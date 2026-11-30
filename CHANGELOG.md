@@ -337,6 +337,16 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A struct array is packed without a path string for each element.** `pack` builds the path of a
+  refusal only when the refusal is thrown, and every refusal keeps its text. On Windows x64 with
+  bun 1.4.283, for 1,000,000 elements of `{ pos: vec3<f32>, vel: vec3<f32>, life: f32 }`, packing
+  went from 343.1 ms to 139.8 ms and a kernel call's check of the argument from 321.9 ms to
+  130.2 ms (`scripts/pack-bench.ts`, medians of 9; host time, not a GPU measurement). Five budgets
+  take the measured size, with the owner's approval of 2026-11-30: `typeshade/runtime` 179215 to
+  179274; `typeshade/fuse` 123244 to 123336 and split total 123982 to 124034;
+  `typeshade/algorithms` 71317 to 71402 and split initial and total 70341 to 70423;
+  `typeshade/random` 52771 to 52836 and split initial and total 51889 to 51943.
+
 - **The manifest and `reflect()` carry `emittedGlsl` on every binding and override** (change 0151,
   stage 1, Rules 3.4 and 11.10). `emittedGlsl` equals `emitted` where the two targets spell the
   name alike, and its type is `string`. A WebGL2 host reads `emittedGlsl` and picks nothing:
