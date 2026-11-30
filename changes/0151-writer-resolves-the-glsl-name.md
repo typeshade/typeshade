@@ -309,12 +309,14 @@ Open for the owner: D1 and D2, and the judgement the reviewer raised: the benefi
 | algorithms            | 71246  | 71239          | 71246  |
 | random                | 52771  | 52763          | 52771  |
 
-- [fact] One number is over its budget: `fuse` `split.initial`, by 1 byte (17764 against 17763). Its ceiling in `scripts/bundle-ceiling.json` is 17780.
+- [fact] On the prototype one number was over its budget: `fuse` `split.initial`, by 1 byte (17764 against 17763). Its ceiling in `scripts/bundle-ceiling.json` is 17780. The budget of that number rose later for another pull request (#1683), so the head of pull request #1691 is under it.
 - [fact] The generated host module changes shape. A binding of a fragment entry always carries `glsl` (before: only where it differed from the authored name). A binding of a compute entry never carries it (before: where it differed). `reads[]` and `uniforms[]` of a kernel loop always carry it (before: where it differed). `src/__api__/surface.md` names none of `EntryBinding`, `HandleBinding`, `DrawBinding`, `FragmentBinding` and `KernelGlLoop` (searched on 2026-11-30). No rule, surface section, export, diagnostic code or example changes.
 - [decision, orchestrating session, 2026-11-30] The orchestrating session decided the split. It reported the decision and the measured cost to the owner in the conversation on 2026-11-30. This amendment changes no text that an author reads. No owner decision on A2 is recorded in this file.
-- Open in pull request #1691:
-  - The pull request measures the bundles again on its head. It sets each number that it exceeds to the measured number and records the numbers in `CHANGELOG.md` (`CLAUDE.md`, Merging).
-  - `src/core/host-draw.ts` is in `scripts/file-size-baseline.json` and may not grow. So `packBindingOf`, `slotOf` and `SUPPLIED` move to a file of their own before the pull request is ready.
+- [fact] Done in pull request #1691:
+  - `packBindingOf`, `slotOf` and `SUPPLIED` moved out of `src/core/host-draw.ts` into `src/core/host-pack-binding.ts`. `bun scripts/move-declarations.ts` also moved `WORDS`, `DATA_FORMAT` and `elemOf`, which `packBindingOf` uses. `host-draw.ts` re-exports `WORDS`, `elemOf`, `slotOf` and `packBindingOf`. `host-draw.ts` has 636 lines, and its baseline in `scripts/file-size-baseline.json` is 636.
+  - `src/algorithms/face.ts` and `src/random/face.ts` baked again with `bun scripts/bake-common-modules.ts`, because `src/common-modules.test.ts` found them stale after the change of the writer.
+  - Bundles measured on 2026-11-30 with `bun scripts/bundle-boundary.ts`, on the head merged with `origin/main` at `1605f2a0`: runtime 179213, runtime split initial 52238, runtime split total 181072, emit 124589, fuse 123242, fuse split initial 17765, fuse split total 123982, algorithms 71317, algorithms split 70341 (initial and total), random 52771, random split 51889 (initial and total).
+  - Five numbers were over their budget: `algorithms` 71317 against 71246, `algorithms` split initial and total 70341 against 70266, and `random` split initial and total 51889 against 51885. Each is under its ceiling in `scripts/bundle-ceiling.json` (71875, 70844 and 52353). `scripts/bundle-budget.json` takes the measured numbers, and `CHANGELOG.md` records them. `bun scripts/bundle-boundary.ts` then exits 0.
 - What it supersedes: plan item 3 of the implementation plan; the stage-2 cell, the Writer cell and the Readers cell of the row "`DrawBinding.glsl`, `HandleBinding.glsl`" in the table; in P2, the sentence on `packBindingOf`, whose pick stage 2 removes with an argument and not with a required `glsl` on every F4 record; in Variant B of "Facts: measured costs", the words "required `glsl` in `host-entry.ts`". Nothing in those sentences is edited in place, as in A1. Read each of them with this amendment. The numbers of D1 and of Variant B stay as the measurements of their time.
 - What does not change: `status: accepted`, D1 (a), D2 (a), P1, P3, P4 and P5, the front matter, the exports, and the facts F1 to F6 at the baseline.
 - Deviation of pull request #1691 from the approved text: plan item 3, closed by this amendment when it merges.
@@ -326,9 +328,15 @@ Does not yet apply. Delivery will require the checks of the plan: the tests of s
 Status on 2026-11-30 (amended by A2):
 
 - Stage 1 merged as #1669 (`c90b7ecc`). Its validation record is not written in this file.
-- Stage 2 is in progress in draft pull request #1691. It implements plan item 3 as amended by A2.
-- The measurements in A2 come from the prototype commits that it names. On commit `2f792dcb` of #1691 the type check and three test files ran again.
-- The pull request records each check when it runs: the tests, the bundle check, the document audit and the gates of CI.
+- Stage 2 is pull request #1691. It implements plan item 3 as amended by A2.
+- The first measurements in A2 come from the prototype commits that it names. The numbers of the item "Done in pull request #1691" come from the head of the pull request.
+- These checks ran on 2026-11-30 on the head merged with `origin/main` at `b43f518e`, before the last merge of `origin/main`:
+  - `bunx tsc` for `tsconfig.json` and for `tsconfig.tests.json`: 0 errors.
+  - `bun run lint` and `bun run format:check`: clean.
+  - `bun scripts/move-purity.ts --base HEAD~1 --head HEAD --require` on the move commit: "Move purity: pure".
+  - `bun scripts/changes.ts --base origin/main`, `bun run docs:refs`, `bun run reqs:sync` and `python3 scripts/doorstop-check.py -C`: passed, and no item needed a stamp.
+  - The full `bunx vitest run`: 994 of 997 files passed. `examples/mnist-training.test.ts`, `src/affected-tests.test.ts` and `src/doc-test-selection.test.ts` failed. They fail the same way on `origin/main` at `b43f518e` in that container.
+- The pull request records the checks of its final head, and CI runs the gates that no container ran: the compile gate and the user journeys.
 
 ## What it owes downstream
 

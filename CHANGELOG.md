@@ -350,6 +350,21 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   (181073), the single bundle (179133) and `typeshade/emit` stay under their budgets. The records of the draw, handle and kernel loop that read `glsl ?? name`
   follow in stage 2.
 
+- **The records of the generated host module carry `glsl` only where WebGL2 looks a name up** (change
+  0151, stage 2, amendment A2, Rules 3.4 and 11.10). A binding of a fragment entry always carries
+  `glsl`, written by `fragmentFace`. A binding of a compute entry carries none. `reads[]` and
+  `uniforms[]` of a kernel loop always carry `glsl`. No reader picks `glsl ?? name`:
+  `packBindingOf` takes the GLSL name as an argument, `drawManifestOf` passes `b.glsl` and
+  `callManifestOf` passes `b.name`. No author-facing name, rule, diagnostic code or example changes.
+  `packBindingOf`, `slotOf`, `SUPPLIED`, `WORDS`, `DATA_FORMAT` and `elemOf` move to
+  `src/core/host-pack-binding.ts`. The baked host faces `src/algorithms/face.ts` and
+  `src/random/face.ts` are baked again. Five bundle budgets take the measured size
+  (`scripts/bundle-budget.json`, gzip bytes, `bun scripts/bundle-boundary.ts` on 2026-11-30, on the
+  head merged with `origin/main` at `1605f2a0`). `typeshade/algorithms`: single file 71246 to
+  71317, split initial and split total 70266 to 70341. `typeshade/random`: split initial and split
+  total 51885 to 51889. Each number is under its ceiling in `scripts/bundle-ceiling.json`. The
+  other bundles stay under their budgets.
+
 - **An explicit `select` evaluates its three arguments left to right** (change 0150, Rule 7.9).
   `select(f, t, c)` is a call: `f`, `t` and `c` are all evaluated, in that order, on every target,
   whichever value `c` picks. A call that writes in `f` or `t` takes effect in that order; before,
