@@ -8,7 +8,7 @@ import type { GeneratedCpu } from '../core/host-entry.js';
 import type { KernelFace } from '../core/host-kernel.js';
 import { madeOf, type KernelMade } from '../core/kernel-made-face.js';
 
-const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 
 export type Call = (...a: unknown[]) => Promise<unknown>;
 
