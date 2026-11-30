@@ -1,4 +1,4 @@
-import type { ComputeEntry, DrawBinding, GlDrawBinding } from '../../../core/host-entry.js';
+import type { ComputeEntry, DrawBinding, FragmentBinding } from '../../../core/host-entry.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { workgroupShapeOf } from '../../../core/ir/nodes.js';
 import { colourOf } from './entry-shapes.js';
@@ -79,7 +79,7 @@ export function computeFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   };
 }
 
-const glslSpelled = (bindings: readonly DrawBinding[], c: FaceCtx): GlDrawBinding[] =>
+const glslSpelled = (bindings: readonly DrawBinding[], c: FaceCtx): FragmentBinding[] =>
   bindings.map((b) => ({
     ...b,
     glsl: emittedName(spellingsOf(c.entry.module).glsl.bindings, b.name),

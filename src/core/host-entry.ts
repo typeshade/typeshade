@@ -113,7 +113,7 @@ export interface HandleBinding {
  *  handle. */
 export type DrawBinding = EntryBinding | HandleBinding;
 
-export type GlDrawBinding = DrawBinding & { readonly glsl: string };
+export type FragmentBinding = DrawBinding & { readonly glsl: string };
 
 export const isBuffer = <B extends DrawBinding>(b: B): b is B & EntryBinding =>
   b.space === 'uniform' || b.space === 'storage';

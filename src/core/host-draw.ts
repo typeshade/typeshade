@@ -45,7 +45,7 @@ import {
   packed,
   type Checked,
   type DrawBinding,
-  type GlDrawBinding,
+  type FragmentBinding,
   type GeneratedCpu,
   type GpuDevice,
   type Layout,
@@ -100,7 +100,7 @@ export interface FragmentEntry {
   readonly params: readonly string[];
   /** The struct field that holds the `@location(0)` colour, or null for a bare `vec4`. */
   readonly out: string | null;
-  readonly bindings: readonly GlDrawBinding[];
+  readonly bindings: readonly FragmentBinding[];
   /** What the WebGL2 tier draws with; absent when it cannot draw the entry. */
   readonly gl?: {
     /** The GLSL ES 3.00 fragment program. */
