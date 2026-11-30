@@ -1,35 +1,20 @@
 // Implements: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
 import {
-  checkBindings,
   describe,
   flavored,
   gpuHandle,
   isBuffer,
   isGuard,
   packed,
-  type Checked,
   type GeneratedCpu,
   type GpuDevice,
 } from '../../core/host-entry.js';
 import { fuseSlot } from '../../core/fuse-scope.js';
 import { checkIncoming, type IncomingReads } from '../../core/host-failure.js';
-import {
-  defaultOwner,
-  inferOwner,
-  ownerOf,
-  resourceOwner,
-  type CallOwner,
-} from '../../core/owner.js';
+import { defaultOwner, type CallOwner } from '../../core/owner.js';
 import { TIERS, type Tier } from '../../core/tiers.js';
-import {
-  decide,
-  kernelQueue,
-  layoutKind,
-  residentState,
-  tentatively,
-  type ResidentArrayState,
-} from '../../core/resident.js';
+import { kernelQueue, tentatively } from '../../core/resident.js';
 import { callSite, throwFailure } from '../../core/submission.js';
 import type { RhiTexture } from '../../rhi/rhi.js';
 import { type PassTargets, type RenderPass } from '../runtime.js';
@@ -48,6 +33,7 @@ import {
   type CompilationInfo,
   type DrawRuntime,
 } from './draw-runtimes.js';
+import { frameOf, hostResidents, type Frame } from './draw-frame.js';
 export {
   samplerOn,
   glImageTexture,
@@ -55,61 +41,6 @@ export {
   glRuntimeOf,
   cpuRuntimeOf,
 } from './draw-runtimes.js';
-
-interface Frame extends Checked {
-  readonly owner: CallOwner;
-  readonly bytes: Map<string, ArrayBuffer>;
-  readonly residents: Map<string, ResidentArrayState>;
-}
-
-function frameOf(e: FragmentEntry, v: unknown, site?: string): Frame {
-  const residents = new Map<string, ResidentArrayState>();
-  let view = v;
-  if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
-    const o: Record<string, unknown> = { ...(v as Record<string, unknown>) };
-    for (const b of e.bindings) {
-      const s = residentState(o[b.name]);
-      if (s === undefined) continue;
-      if (s.destroyed)
-        throw new TypeError('This Buffer was disposed; make a new one with array().');
-      if (!isBuffer(b) || b.space !== 'storage' || b.layout.k !== 'a' || b.layout.n !== null)
-        throw new TypeError(
-          `${e.name}(): binding "${b.name}" (${b.s}) takes no Buffer: only a storage array with no size does.`,
-        );
-      const refusal = s.outside?.(`${e.name}(): binding "${b.name}"`);
-      if (refusal !== undefined) throw refusal;
-      decide(s, layoutKind(b.layout), `${e.name}(): binding "${b.name}"`, site);
-      residents.set(b.name, s);
-      o[b.name] = s.view();
-    }
-    view = o;
-  }
-  const checked = checkBindings(e, view, new Set(residents.keys()));
-  const owner = inferOwner(
-    `${e.name}()`,
-    e.bindings.map((b) => [
-      `binding "${b.name}"`,
-      residents.has(b.name)
-        ? ownerOf(residents.get(b.name)!)
-        : resourceOwner(checked.values[b.name]),
-    ]),
-  );
-  const frame: Frame = { ...checked, bytes: new Map(), residents, owner };
-  for (const b of e.bindings) {
-    if (!isBuffer(b) || residents.has(b.name)) continue;
-    frame.bytes.set(b.name, packed(b, checked.values[b.name]));
-  }
-  return frame;
-}
-
-async function hostResidents(e: FragmentEntry, f: Frame): Promise<void> {
-  for (const b of e.bindings) {
-    const s = f.residents.get(b.name);
-    if (s === undefined || !isBuffer(b)) continue;
-    await s.sync();
-    f.bytes.set(b.name, packed(b, s.host));
-  }
-}
 
 interface Canvas {
   width: number;
