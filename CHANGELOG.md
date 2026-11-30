@@ -337,6 +337,15 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A struct array packs without a path string per element, and two bundle budgets rise**
+  (`Change: none`, a performance change of the call layer). `pack` of `src/core/host-entry.ts`
+  builds no `path[i]` or `path.field` string on the path that passes; a refused element is packed
+  once more with its real path, so every refusal keeps its text. A struct array of 1,000,000
+  elements packs in 138.8 ms (was 343). Two numbers of `scripts/bundle-budget.json` (gzip bytes)
+  move to the measured number of `bun scripts/bundle-boundary.ts` on `origin/main` `ddaa52ac`
+  merged with the branch: `typeshade/runtime` `bytes` 179431 to 179467 and `typeshade/fuse`
+  `bytes` 123244 to 123270. No number reaches `scripts/bundle-ceiling.json`. The owner approved
+  the merge of this work, with its budget rise, on 2026-11-30: "여기서 진행된건 모두 머지 승인합니다".
 - The owner approved on 2026-11-30 a rise of the `typeshade/runtime` budget for the internal
   cleanup that folds single-importer files into their importer (#1718). Measured on the merge with
   #1727: `typeshade/runtime` `bytes` 179413 to 179431 and its split total 181289 to 181351
