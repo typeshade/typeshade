@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as runtime from './runtime.js';
-import { callCompute as programCallCompute } from '../../core/host-entry-program.js';
-import { callDraw as drawCallDraw } from '../../core/host-draw.js';
+import { callCompute as programCallCompute } from './entry-program.js';
+import { callDraw as drawCallDraw } from './draw.js';
 import { callKernel as kernelCallKernel } from '../../core/host-kernel.js';
 import { callMadeKernel as madeCallMadeKernel } from '../../core/host-kernel-made.js';
 import { configure as residentConfigure } from '../../core/resident.js';
@@ -75,7 +75,7 @@ describe('runtime import closure', () => {
 
   it('contains the runtime files it re-exports from', () => {
     expect(files.some((f) => f.endsWith('/core/cpu-codegen-runtime.ts'))).toBe(true);
-    expect(files.some((f) => f.endsWith('/core/host-entry-program.ts'))).toBe(true);
+    expect(files.some((f) => f.endsWith('/runtime/host/entry-program.ts'))).toBe(true);
   });
 });
 

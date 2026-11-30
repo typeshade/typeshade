@@ -8,7 +8,7 @@ import {
   type Entries,
 } from './testing/entry-program-harness.js';
 import { recordingGl, dispatched, lastArgs, bits } from '../runtime/gl-compute-host-harness.js';
-import { cpuRuntimeOf } from './host-draw.js';
+import { cpuRuntimeOf } from '../runtime/host/draw.js';
 import { GlRuntimeImpl } from '../runtime/gl.js';
 import { CPU_PROGRAM } from '../rhi/cpu-program.js';
 import { hostFace } from '../compiler/ts/host-face.js';
