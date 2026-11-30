@@ -88,6 +88,7 @@
     "src/core/testing/entry-program-harness.ts",
     "src/core/testing/move-purity-fixtures.ts",
     "src/core/testing/move-declarations-fixtures.ts",
+    "src/compiler/ts/host-draw-fixtures.ts",
     "src/compiler/ts/remedy-lines/sites.ts",
     "src/compiler/ts/growing-load.ts",
     "examples/**/*.test.ts",

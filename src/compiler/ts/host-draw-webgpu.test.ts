@@ -236,7 +236,7 @@ describe('a draw on the WebGPU tier', () => {
     expect(fake.log).not.toContain('destroyDevice');
   });
 
-  it('binds a Resident as its device buffer, and not through the host copy', async () => {
+  it('binds a Resident as its device buffer', async () => {
     const { fake, canvas, deep } = await setup();
     const data = array(new Float32Array(1));
     expect(residentState(data)!.gpu).toBeUndefined();
