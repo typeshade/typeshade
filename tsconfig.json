@@ -72,7 +72,7 @@
   // Every one of them is still TYPE-CHECKED, by `tsc -p tsconfig.tests.json`, which covers
   // all of examples/ and scripts/ and does load those types.
   //
-  // `coredef-witness.ts` beside `coredef-overloads.test.ts` is its support: the both-halves
+  // `src/testing/coredef-witness.ts` is the support of `coredef-overloads.test.ts`: the both-halves
   // witness (0017). No export reaches it, so it is test code in all but name, and it stays out
   // of dist/ as the tests do. So does `src/api-subpaths.ts`, the one list of API subpaths that
   // `api-doc-coverage.test.ts` and `api-surface.test.ts` both read, and the two files vitest
