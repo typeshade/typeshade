@@ -30,7 +30,7 @@ vi.mock('../../core/gl-image.js', async (original) => ({
   },
 }));
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const SOURCE = `"use typeshade";
 declare const xs: storage<array<f32>, "read_write">;
 declare const us: storage<array<u32>, "read_write">;

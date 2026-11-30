@@ -153,7 +153,7 @@ The largest test files are `src/fuse.test.ts` (7,088), `src/runtime/runtime.test
 - `src/layer-policy.test.ts` lists 32 `KNOWN` edges that go against `MAY_IMPORT`.
   They come from 11 importing files and reach 17 distinct targets.
 - Importing files, with edge counts: `core/host-draw.ts` 8, `core/host-entry-program.ts` 6,
-  `core/testing/fuse-chain.ts` 4, `core/host-runtime.ts` 3, `core/spec-conformance/coredef-witness.ts` 3,
+  `core/testing/fuse-chain.ts` 4, `core/host-runtime.ts` 3, `core/spec-conformance/coredef-witness.ts` 3, <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
   `core/testing/both-halves.ts` 2, `core/testing/cpu-program.ts` 2, and one each for
   `compiler/ts/host-face.ts`, `compiler/ts/host-face-contracts.ts`, `core/cpu-entries.ts` and `core/debug/watch.ts`.
 - `scripts/comment-baseline.json` lists 967 files with 52,644 comment lines in total.
@@ -302,7 +302,7 @@ Status of each row: not started. Under decision D2, each series moves its source
 | ID  | Status      | Files and responsibility                                                                                                                                                                                  | Exit condition                                                                  |
 | --- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | S0  | In progress | The tools and checks, items a to h below.                                                                                                                                                                 | Items a and b are merged; items c to h are merged or recorded as open.          |
-| S1  | In progress | Measured and planned in sections 6.2.1 and 6.2.2; no move yet. The 11 importing files of the 32 `KNOWN` edges. `core/host-draw.ts`, `core/host-entry-program.ts` and `core/host-runtime.ts` move up (D3). | `KNOWN` is empty; `core` imports no other directory.                            |
+| S1  | In progress | Measured and planned in sections 6.2.1 and 6.2.2; no move yet. The 11 importing files of the 32 `KNOWN` edges. `core/host-draw.ts`, `core/host-entry-program.ts` and `core/host-runtime.ts` move up (D3). | `KNOWN` is empty; `core` imports no other directory.                            | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
 | S2  | Not started | `core/ir`: `node.ts` and 3 more files above the limit, then the 1 test file.                                                                                                                              | No file of `core/ir` is in the baseline.                                        |
 | S3  | Not started | `core/backends`: `glsl.ts`, `wgsl.ts`, then their 4 test files.                                                                                                                                           | No file of `core/backends` is in the baseline.                                  |
 | S4  | In progress | `core/passes`: 17 files, then 14 test files. The files include `kernel-lower.ts` (split in R5).                                                                                                           | No file of `core/passes` is in the baseline.                                    |
@@ -387,7 +387,7 @@ Reason: a model of evaluation had three reviews that broke it, and a structure t
 
 ### 6.2 Series S1, the direction of the move
 
-Fact: 17 of the 32 edges come from `core/host-draw.ts`, `core/host-entry-program.ts` and `core/host-runtime.ts`.
+Fact: 17 of the 32 edges come from `core/host-draw.ts`, `core/host-entry-program.ts` and `core/host-runtime.ts`. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
 They import `runtime` and `rhi`. A slice in `core` cannot remove these edges without a design choice.
 
 Decision D3: the three files move up into `src/runtime/host/`. They do not stay in `core`.
@@ -400,7 +400,7 @@ Fact, read at `d4c40db1`: the files differ in what they import.
 - `core/host-entry-program.ts` imports `RuntimeImpl` as a type only. It imports no device factory.
   It imports `ProgramImpl`, `CallBuffer` and `CallWords` from `runtime/program.ts` and `holdValue` from `rhi/cpu.ts`, as values.
   It also imports from `core/host-draw.ts`.
-- `core/host-runtime.ts` imports no `RuntimeImpl` and no device. It is the module that a generated host module imports.
+- `core/host-runtime.ts` imports no `RuntimeImpl` and no device. It is the module that a generated host module imports. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
   It re-exports `callDraw` and `callCompute` from the other two files.
   It re-exports `exportedBinding` from `runtime/resource.ts`, and types from `runtime/host-types.ts` and `runtime/resources.ts`.
 
@@ -408,11 +408,11 @@ The decision holds on this reading: the three files form one unit, and `host-dra
 
 Fact: the importers of the three files are as follows.
 
-- `src/runtime-internal.ts` runs `export *` from `core/host-runtime.ts`.
+- `src/runtime-internal.ts` runs `export *` from `core/host-runtime.ts`. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
 - `src/compiler/ts/host-face-contracts.ts` imports the type `FragmentEntry` from `core/host-draw.ts`.
 - `src/compiler/ts/host-face.ts` and `host-face-contracts.ts` import the type `ClassLayouts` from `runtime/resource.ts`.
-- `src/compiler/ts/growing-load.ts` names the path `core/host-runtime.ts` in a string.
-- Five files of `scripts/` name `core/host-runtime.ts` by import or by path:
+- `src/compiler/ts/growing-load.ts` names the path `core/host-runtime.ts` in a string. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
+- Five files of `scripts/` name `core/host-runtime.ts` by import or by path: <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
   `bare-uniform-cases.ts`, `bench-fuse-scope.ts`, `class-arm.ts`, `entry-calls-page.ts` and `entry-calls.ts`.
 - Four test files import them: `src/runtime/gl-names.test.ts`, `src/compiler/ts/host-draw.test.ts`,
   `src/compiler/ts/host-kernel.test.ts` and `src/compiler/ts/host-entry.test.ts`.
@@ -444,7 +444,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    | ------------------------------------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
    | `core/host-draw.ts`                        | 8     | `rhi/cpu-program` V, `rhi/cpu` V, `rhi/webgpu` V, `runtime/runtime` V, `rhi/rhi` T, `runtime/program` T, `runtime/resources` T, `runtime/gl` T and dynamic |
    | `core/host-entry-program.ts`               | 6     | `rhi/cpu-program` V, `rhi/cpu` V, `runtime/program` V, `rhi/rhi` T, `runtime/gl` T, `runtime/runtime` T                                                    |
-   | `core/host-runtime.ts`                     | 3     | `runtime/resource` V, `runtime/host-types` T, `runtime/resources` T                                                                                        |
+   | `core/host-runtime.ts`                     | 3     | `runtime/resource` V, `runtime/host-types` T, `runtime/resources` T                                                                                        | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
    | `core/testing/fuse-chain.ts`               | 4     | `compiler/ts/compile`, `context`, `host-face`, `kernel-loops`, all V                                                                                       |
    | `core/spec-conformance/coredef-witness.ts` | 3     | `compiler/ts/source-file` V, `language-service/host` V, `language-service/service` V                                                                       |
    | `core/testing/both-halves.ts`              | 2     | `compiler/ts/compile` V, `language-service/service` V                                                                                                      |
@@ -460,9 +460,9 @@ A cycle is a strongly connected component of more than one file of `src/` that i
 
    | File                                       | Lines | Importers (non-test files; tests; scripts or examples)                                                                              | Public entry or measured bundle                                                                                                                                                                  | Move tool (`move-purity --clean-report`)                     |
    | ------------------------------------------ | ----- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-   | `core/host-draw.ts`                        | 887   | `core/host-runtime.ts` (re-export), `core/host-entry-program.ts`, `compiler/ts/host-face-contracts.ts` (type); 2 tests              | In the closures of `typeshade/algorithms`, `typeshade/random`, `typeshade/runtime/internal` (value), and of the root, `vite`, `language-service` entries (type edge of `host-face-contracts.ts`) | Not clean: 1 active unit; cited by line (14 citing segments) |
-   | `core/host-entry-program.ts`               | 421   | `core/host-runtime.ts` (re-export of `callCompute`); no test imports it                                                             | In the closures of `typeshade/algorithms`, `typeshade/random`, `typeshade/runtime/internal`                                                                                                      | Clean: 19 units, 0 active                                    |
-   | `core/host-runtime.ts`                     | 103   | `src/runtime-internal.ts` (`export *`); 2 scripts import it; 59 `.ts` files of `src/` and 8 of `scripts/` name its path in a string | Same three closures. It is what `typeshade/runtime/internal` re-exports                                                                                                                          | Clean: 1 unit, 0 active                                      |
+   | `core/host-draw.ts`                        | 887   | `core/host-runtime.ts` (re-export), `core/host-entry-program.ts`, `compiler/ts/host-face-contracts.ts` (type); 2 tests              | In the closures of `typeshade/algorithms`, `typeshade/random`, `typeshade/runtime/internal` (value), and of the root, `vite`, `language-service` entries (type edge of `host-face-contracts.ts`) | Not clean: 1 active unit; cited by line (14 citing segments) | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
+   | `core/host-entry-program.ts`               | 421   | `core/host-runtime.ts` (re-export of `callCompute`); no test imports it                                                             | In the closures of `typeshade/algorithms`, `typeshade/random`, `typeshade/runtime/internal`                                                                                                      | Clean: 19 units, 0 active                                    | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
+   | `core/host-runtime.ts`                     | 103   | `src/runtime-internal.ts` (`export *`); 2 scripts import it; 59 `.ts` files of `src/` and 8 of `scripts/` name its path in a string | Same three closures. It is what `typeshade/runtime/internal` re-exports                                                                                                                          | Clean: 1 unit, 0 active                                      | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
    | `core/cpu-entries.ts`                      | 142   | `core/testing/cpu-program.ts`                                                                                                       | In no measured bundle and no public closure                                                                                                                                                      | Clean                                                        |
    | `core/debug/watch.ts`                      | 329   | `src/debug.ts` (public `typeshade/debug`), `core/debug/session/stepped-session.ts`, `core/debug/session/types.ts`; 1 test           | In the closure of the `debug` entry (472 files). Not in a measured bundle                                                                                                                        | 1 active unit                                                |
    | `core/spec-conformance/coredef-witness.ts` | 383   | 2 tests                                                                                                                             | In no measured bundle and no public closure                                                                                                                                                      | 2 active units                                               |
@@ -480,7 +480,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    - `core/host-draw.ts` (887 lines, 48 top-level statements). The largest: `programPainter` 92 lines, `callDraw` 70, `drawManifestOf` 70, `packBindingOf` 45, `frameOf` 44, `painterFor` 41, `drawCpuProgram` 35, `pipelineOf` 27.
      `FragmentEntry` (lines 88 to 116) is the one type that another layer reads.
    - `core/host-entry-program.ts` (421 lines, 19 statements). The largest: `onGpuProgram` 94 lines, `callManifestOf` 56, `onGlProgram` 50, `onCpuProgram` 40, `callCpuProgram` 24.
-   - `core/host-runtime.ts` (103 lines): 12 `export ... from` statements and the function `hostConsole`.
+   - `core/host-runtime.ts` (103 lines): 12 `export ... from` statements and the function `hostConsole`. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
 
    What causes each edge of the three files (names imported across the layer, and the declarations that use them):
    - `host-draw.ts`: `RuntimeImpl` (value; in `DrawRuntime`, `samplerOn`, `runtimes`, `cpuRuntime`, `webgpuRuntimeOf`, `cpuRuntimeOf`), `webgpuDevice` (`webgpuRuntimeOf`), `cpuDevice` (`cpuRuntimeOf`), `CPU_PROGRAM` (`drawManifestOf`), and type uses of `GlRuntimeImpl`, `ProgramImpl`, `RenderPipeline`, `Sampler`, `RhiDevice`, `RhiTexture`, `PassTargets`, `RenderPass`, `CpuCode`, `CpuIoField`, `CpuProgram`.
@@ -496,7 +496,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    - Fact: the layer graph has one cycle today: `core`, `rhi`, `compiler`, `language-service` and `runtime` are one strongly connected component.
      With the 17 edges of the three files and the 2 edges of `compiler` removed, `runtime` leaves the component. `core`, `rhi`, `compiler` and `language-service` stay in it, through the 13 edges of the other 8 files.
      With all 32 edges removed, the layer graph has no cycle.
-   - Fact: the importers of the three files are `src/runtime-internal.ts` (not in a layer), `core/host-entry-program.ts`, `core/host-runtime.ts` and `compiler/ts/host-face-contracts.ts` (a type). After the move none of them imports a file that imports the moved file back.
+   - Fact: the importers of the three files are `src/runtime-internal.ts` (not in a layer), `core/host-entry-program.ts`, `core/host-runtime.ts` and `compiler/ts/host-face-contracts.ts` (a type). After the move none of them imports a file that imports the moved file back. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
 
 4. The contracts. `compiler` and `core` take two declarations from the files that move.
    - `FragmentEntry`, an interface of 29 lines in `core/host-draw.ts`. It reads `DrawBinding` from `core/host-entry.ts` and `ConsoleLog` from `core/console.ts`, which are in `core` already.
@@ -512,7 +512,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    - `package.json` `exports`: no path changes. `./runtime/internal` still maps to `src/runtime-internal.ts`. A generated module imports `typeshade/runtime/internal`, so no generated text changes.
    - `src/__api__/surface.md`: no line names `host-draw.ts`, `host-entry-program.ts` or `host-runtime.ts`. Line 984 names `FragmentEntry` in the text of `HostExport`. The name does not change. Not run: `bun run bake:api-surface` after a move.
    - Names an author writes: none changes.
-   - Paths that change (these are repository paths, not author paths): 59 `.ts` files of `src/`, 8 of `scripts/` and `examples/loop-examples.test.ts` name `src/core/host-runtime.ts` in a string. `reqs/rules/RULE-1107.md` names it as a `path:` link, and `docs/language-design.md` line 1475 and `src/AGENTS.md` line 110 name it in prose.
+   - Paths that change (these are repository paths, not author paths): 59 `.ts` files of `src/`, 8 of `scripts/` and `examples/loop-examples.test.ts` name `src/core/host-runtime.ts` in a string. `reqs/rules/RULE-1107.md` names it as a `path:` link, and `docs/language-design.md` line 1475 and `src/AGENTS.md` line 110 name it in prose. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
      22 line citations of `host-draw.ts` stand in 5 files of `src/core/coverage/`, and `docs/capability-coverage.md` carries 14 of them.
    - Bundles: `algorithms` and `random` hold the three files and allow `src/runtime/` already, so `scripts/bundle-boundary.ts` does not refuse the new path.
      Each measured budget is exact on `d28e833`: `algorithms` 71,246 of 71,246 bytes, `random` 52,771 of 52,771, `emit` 124,662 of 124,662, `fuse` 123,237 of 123,237. A byte can change when a move changes the module order, and no margin is left.
@@ -542,11 +542,11 @@ A pull request that holds a moved file is not a pure move (section 6.2.1, item 5
    Check: `checkEvidence`, and the dry run of the move tool on `Ctx2d` no longer prints the refusal about citations.
 3. `FragmentEntry` down into `src/core/fragment-entry.ts` with `bun scripts/move-declarations.ts`. `host-draw.ts` imports it back. It removes no `KNOWN` edge. Approved in advance: commit `Move: pure`, accepted by the checker of `main` (D5). <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
    Order found on 2026-11-25: step 3 follows step 4 for `core/host-draw.ts`. The dry run of the move of `FragmentEntry` is refused while the unit carries banned comment lines (13). Step 2 is on `main` (#1684), and its dry run on `Ctx2d` stopped printing the citation refusal.
-4. First, tests that hold what these comments state, in one ordinary pull request. Then the banned comments of `core/host-draw.ts` (183 lines in `scripts/comment-baseline.json`) and of `core/host-runtime.ts` (14 lines), one pull request each, with `Move: comments` (D8). Each is approved in advance if the checker accepts it.
+4. First, tests that hold what these comments state, in one ordinary pull request. Then the banned comments of `core/host-draw.ts` (183 lines in `scripts/comment-baseline.json`) and of `core/host-runtime.ts` (14 lines), one pull request each, with `Move: comments` (D8). Each is approved in advance if the checker accepts it. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
    Check: `bun run bake:comment-baseline` lowers the baseline.
 5. `core/host-runtime.ts` to `src/runtime/host/runtime.ts`. Repoint `src/runtime-internal.ts`, the 59 files of `src/`, 8 of `scripts/` and `examples/loop-examples.test.ts`. Update `reqs/rules/RULE-1107.md` with `bun run reqs:sync` and a person's `doorstop review`, `docs/language-design.md` line 1475 and `src/AGENTS.md` line 110. Not a pure move. <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
    Check: `src/layer-policy.test.ts` lists 27 edges. `bun scripts/bundle-boundary.ts` passes. `bun run docs:impact` has no must-fix item. The checker on the range reports 1 unit moved and 0 changed.
-6. `core/host-entry-program.ts` to `src/runtime/host/`, in two files or more, each of at most 400 lines (the target of one file would have 424). The pull request writes the files with the move tool, deletes the facade and repoints `core/host-runtime.ts`. Not a pure move.
+6. `core/host-entry-program.ts` to `src/runtime/host/`, in two files or more, each of at most 400 lines (the target of one file would have 424). The pull request writes the files with the move tool, deletes the facade and repoints `core/host-runtime.ts`. Not a pure move. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
    Check: `src/layer-policy.test.ts` lists 21 edges; `file-size-policy` accepts the new files; the bundle check passes. Not determined: whether `bun run bake:file-size-baseline` accepts the removal of the baseline entry of the old path.
 7. `core/host-draw.ts` to `src/runtime/host/`, in files of at most 400 lines (the file has 887 lines and 1 active unit; the unit is not identified). Same method as step 6. After steps 2 to 4.
    Check: `src/layer-policy.test.ts` lists 13 edges, the bundle check passes, the `host-draw` rows of `scripts/file-size-baseline.json` and `scripts/comment-baseline.json` are gone.

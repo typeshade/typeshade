@@ -30,7 +30,7 @@ import { KERNEL_LENGTH_SOURCE } from './kernel-length-cases.js';
 import { uniforms } from '../journeys/bare-uniforms/values.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const RUNTIME = join(ROOT, 'src/core/host-runtime.ts');
+const RUNTIME = join(ROOT, 'src/runtime/host/runtime.ts');
 const PAGE = join(ROOT, 'scripts/entry-calls-page.ts');
 const RENDER_CASE = join(ROOT, 'scripts/render-case.ts');
 const EMPTY_BINDING_FILES = ['empty-bindings', 'empty-bindings-guard'] as const;

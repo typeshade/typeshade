@@ -19,7 +19,7 @@ import { createTypeshadeLanguageService } from '../language-service/service.js';
 import { tscDiagnostics } from '../core/testing/tsc-diagnostics.js';
 import { array, configure, createDevice } from '../runtime.js';
 
-const RUNTIME = resolve(__dirname, '../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const PUBLIC = resolve(__dirname, '../runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {

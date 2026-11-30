@@ -26,7 +26,7 @@ import {
 } from './resource.js';
 import type { f32, vec3 } from './host-types.js';
 
-const RUNTIME = resolve(__dirname, '../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const PUBLIC = resolve(__dirname, '../runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {

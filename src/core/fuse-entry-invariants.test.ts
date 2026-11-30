@@ -6,7 +6,7 @@ import type { FuseLoop, KernelFace } from './host-kernel.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
-const RUNTIME = resolve(__dirname, 'host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 
 const SOURCE = `"use typeshade";
 export function copy(out: array<f32>, x: array<f32>): void {

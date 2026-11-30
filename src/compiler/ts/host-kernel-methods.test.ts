@@ -21,7 +21,7 @@ const findLastIndex = (xs: readonly number[], p: (x: number) => boolean): number
   return -1;
 };
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });

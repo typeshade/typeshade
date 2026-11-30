@@ -1,7 +1,7 @@
 // Change 0127: actual host draws and manifest draws, held to independent host arithmetic.
 // The packed journey uses the same authored fixtures and values. No synthetic shader can
 // satisfy a supported case: each manifest must contain the compiler's real GLSL program.
-import { configure } from '../src/core/host-runtime.js';
+import { configure } from '../src/runtime/host/runtime.js';
 import { byteSize, pack } from '../src/core/host-entry.js';
 import { layoutFromPack } from '../src/core/manifest-types.js';
 import { createRuntime, type Pack, type Runtime } from '../src/runtime.js';
