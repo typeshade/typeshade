@@ -4,7 +4,7 @@ import type { ConsoleEvent } from '../../core/console.js';
 import { printConsole } from '../../core/console-print.js';
 
 export { createCodegenRuntime, type CodegenRuntime } from '../../core/cpu-codegen-runtime.js';
-export { callCompute } from '../../core/host-entry-program.js';
+export { callCompute } from './entry-program.js';
 export {
   type ComputeEntry,
   type DrawBinding,
@@ -13,7 +13,8 @@ export {
   type HandleBinding,
   type Layout,
 } from '../../core/host-entry.js';
-export { callDraw, type FragmentEntry } from '../../core/host-draw.js';
+export { callDraw } from './draw.js';
+export type { FragmentEntry } from '../../core/fragment-entry.js';
 export {
   callKernel,
   type KernelFace,

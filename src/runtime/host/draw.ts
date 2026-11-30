@@ -1,6 +1,6 @@
 // Implements: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
-import { CONSOLE_SLOT_NAMES } from './console-slot-names.js';
+import { CONSOLE_SLOT_NAMES } from '../../core/console-slot-names.js';
 import {
   checkBindings,
   describe,
@@ -13,7 +13,7 @@ import {
   type GeneratedCpu,
   type GpuDevice,
   type Sampling,
-} from './host-entry.js';
+} from '../../core/host-entry.js';
 import {
   PACK_SCHEMA,
   packLayout,
@@ -21,12 +21,18 @@ import {
   type PackBinding,
   type PackConsole,
   type PackEntry,
-} from './manifest-types.js';
-import { VERSION } from './version.js';
-import { fuseSlot } from './fuse-scope.js';
-import { checkIncoming, type IncomingReads } from './host-failure.js';
-import { defaultOwner, inferOwner, ownerOf, resourceOwner, type CallOwner } from './owner.js';
-import { TIERS, type Tier } from './tiers.js';
+} from '../../core/manifest-types.js';
+import { VERSION } from '../../core/version.js';
+import { fuseSlot } from '../../core/fuse-scope.js';
+import { checkIncoming, type IncomingReads } from '../../core/host-failure.js';
+import {
+  defaultOwner,
+  inferOwner,
+  ownerOf,
+  resourceOwner,
+  type CallOwner,
+} from '../../core/owner.js';
+import { TIERS, type Tier } from '../../core/tiers.js';
 import {
   decide,
   kernelQueue,
@@ -34,21 +40,24 @@ import {
   residentState,
   tentatively,
   type ResidentArrayState,
-} from './resident.js';
-import { callSite, throwFailure } from './submission.js';
-import type { RhiDevice, RhiTexture } from '../rhi/rhi.js';
-import { CPU_PROGRAM, type CpuCode, type CpuIoField, type CpuProgram } from '../rhi/cpu-program.js';
-import { GL_IMAGE, type GlImage } from './gl-image.js';
-import { webgpuDevice } from '../rhi/webgpu.js';
-import { cpuDevice } from '../rhi/cpu.js';
-import { RuntimeImpl, type PassTargets, type RenderPass } from '../runtime/runtime.js';
-import type { ProgramImpl, RenderPipeline } from '../runtime/program.js';
-import type { Sampler } from '../runtime/resources.js';
-import type { GlRuntimeImpl } from '../runtime/gl.js';
-import { slotOf, packBindingOf } from './host-pack-binding.js';
-import type { FragmentEntry } from './fragment-entry.js';
-export type { FragmentEntry } from './fragment-entry.js';
-export { WORDS, elemOf, slotOf, packBindingOf } from './host-pack-binding.js';
+} from '../../core/resident.js';
+import { callSite, throwFailure } from '../../core/submission.js';
+import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
+import {
+  CPU_PROGRAM,
+  type CpuCode,
+  type CpuIoField,
+  type CpuProgram,
+} from '../../rhi/cpu-program.js';
+import { GL_IMAGE, type GlImage } from '../../core/gl-image.js';
+import { webgpuDevice } from '../../rhi/webgpu.js';
+import { cpuDevice } from '../../rhi/cpu.js';
+import { RuntimeImpl, type PassTargets, type RenderPass } from '../runtime.js';
+import type { ProgramImpl, RenderPipeline } from '../program.js';
+import type { Sampler } from '../resources.js';
+import type { GlRuntimeImpl } from '../gl.js';
+import { slotOf, packBindingOf } from '../../core/host-pack-binding.js';
+import type { FragmentEntry } from '../../core/fragment-entry.js';
 
 interface Frame extends Checked {
   readonly owner: CallOwner;
@@ -558,7 +567,7 @@ export function webgpuRuntimeOf(device: object): RuntimeImpl {
 export function glRuntimeOf(gl: object): Promise<GlRuntimeImpl> {
   let rt = runtimes.get(gl) as Promise<GlRuntimeImpl> | undefined;
   if (rt === undefined) {
-    rt = import('../runtime/gl.js').then(
+    rt = import('../gl.js').then(
       ({ GlRuntimeImpl }) => new GlRuntimeImpl(gl as WebGL2RenderingContext, false),
     );
     runtimes.set(gl, rt);

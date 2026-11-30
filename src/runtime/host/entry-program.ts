@@ -1,5 +1,9 @@
-import { callCompute as queuedCall, entryPrograms, type EntryPrograms } from './host-compute.js';
-import { CONSOLE_SLOT_NAMES } from './console-slot-names.js';
+import {
+  callCompute as queuedCall,
+  entryPrograms,
+  type EntryPrograms,
+} from '../../core/host-compute.js';
+import { CONSOLE_SLOT_NAMES } from '../../core/console-slot-names.js';
 import {
   boxed,
   fromCpu,
@@ -16,7 +20,7 @@ import {
   type GeneratedCpu,
   type GpuDevice,
   type Workgroups,
-} from './host-entry.js';
+} from '../../core/host-entry.js';
 import {
   PACK_SCHEMA,
   packLayout,
@@ -24,32 +28,25 @@ import {
   type PackBinding,
   type PackConsole,
   type PackEntry,
-} from './manifest-types.js';
-import { VERSION } from './version.js';
-import type { CpuValue } from './cpu-runtime.js';
-import type { IncomingReads } from './host-failure.js';
-import type { Tier } from './tiers.js';
-import {
-  cpuRuntimeOf,
-  glImageTexture,
-  glRuntimeOf,
-  packBindingOf,
-  samplerOn,
-  slotOf,
-  webgpuRuntimeOf,
-} from './host-draw.js';
-import { CPU_PROGRAM, type CpuCode, type CpuProgram } from '../rhi/cpu-program.js';
-import { holdValue } from '../rhi/cpu.js';
-import type { RhiBuffer, RhiShaderModule, RhiTexture } from '../rhi/rhi.js';
+} from '../../core/manifest-types.js';
+import { VERSION } from '../../core/version.js';
+import type { CpuValue } from '../../core/cpu-runtime.js';
+import type { IncomingReads } from '../../core/host-failure.js';
+import type { Tier } from '../../core/tiers.js';
+import { cpuRuntimeOf, glImageTexture, glRuntimeOf, samplerOn, webgpuRuntimeOf } from './draw.js';
+import { packBindingOf, slotOf } from '../../core/host-pack-binding.js';
+import { CPU_PROGRAM, type CpuCode, type CpuProgram } from '../../rhi/cpu-program.js';
+import { holdValue } from '../../rhi/cpu.js';
+import type { RhiBuffer, RhiShaderModule, RhiTexture } from '../../rhi/rhi.js';
 import {
   CallBuffer,
   CallWords,
   ProgramImpl,
   type ComputePipelineImpl,
   type Program,
-} from '../runtime/program.js';
-import type { RuntimeImpl } from '../runtime/runtime.js';
-import type { GlRuntimeImpl } from '../runtime/gl.js';
+} from '../program.js';
+import type { RuntimeImpl } from '../runtime.js';
+import type { GlRuntimeImpl } from '../gl.js';
 
 export function callCompute(
   cpu: GeneratedCpu,
