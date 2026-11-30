@@ -620,6 +620,12 @@ They stay blocked until their citations become symbol anchors: `src/core/gl-comp
 `src/rhi/webgl2.ts` (131), `src/runtime/gl-draw.ts` (93) and `src/runtime/gl.ts` (34).
 Measured with `bun scripts/move-purity.ts --clean-report` on `fda5e901`, 2026-11-24.
 
+Status on 2026-11-30 (pull request #1694, merge commit `1605f2a0`):
+
+1. `src/core/reflect.ts`, `src/core/gl-compute.ts` and `src/core/host-compute.ts` are split into 17 modules in `src/core/reflect/`, `src/core/gl-compute/` and `src/core/host-compute/`. They had 992, 918 and 581 lines. They have 305, 500 and 228 lines.
+2. `src/core/gl-compute.ts` stays at 500 lines. `runGlCompute` is one function of about 465 lines. Cutting it is a design change, not a move.
+3. Tool gap: the move tool does not follow the path keys of the `INTERNAL` list of `src/api-doc-coverage.test.ts`. A move of a declaration that the list names needs an ordinary pull request. No commit of it has a `Move:` line and its title does not begin with `Move:`.
+
 Fact: the 10 + 9 + 1 + 1 + 1 + 2 + 2 + 5 + 2 + 3 + 3 + 2 rows add up to 41.
 The other 82 oversized non-test files are in a cycle (34) or hold an active unit and no cycle (48).
 Some of the 41 are large: `src/core/passes/kernel-lower.ts` has 2,094 lines and `src/compiler/ts/host-face.ts` has 2,006 lines.
