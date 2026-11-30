@@ -270,9 +270,73 @@ Open for the owner: D1 and D2, and the judgement the reviewer raised: the benefi
 - What does not change: no export (`exports` stays as declared), no code, no schema number (D2 (a) stands), no diagnostic, and no example an author writes. The change is the text of three sentences only, so it matches what the code does.
 - Status: `status: accepted` does not change. Delivery of this amendment is added to "Configuration and validation record" when the stage 1 pull request merges.
 
+### Amendment A2. A call entry has no GLSL name to record, so `glsl` is required only where a WebGL2 reader looks it up (2026-11-30)
+
+- [fact] Plan item 3 says: "Make `glsl` required on the F4 records, drop `?? name`, measure first and show the bundle numbers." The table "Which fields the proposal covers" has the row "`DrawBinding.glsl`, `HandleBinding.glsl`" with the cell "yes, stage 2". Plan item 3 and that row were read as "a required `glsl` on every record of F4, `EntryBinding` and `HandleBinding` included".
+- [fact] Draft pull request #1685 built that reading at commit `9468653d`, over `main` at `c90b7ecc`. The implementing session measured it on 2026-11-25. `tsc` gave 21 type errors in 7 files of `src/`: `host-face.ts` 8, `host-face/kernel-words.ts` 3, `fuse-entry.ts` 3, `core/testing/fuse-chain.ts` 3, `host-kernel.ts` 2, `host-face/guard.ts` 1 and `host-kernel-gl.ts` 1. Variant B of "Facts: measured costs" records an earlier trial of the same reading with 26 type errors in 7 files. Pull request #1685 is closed, and pull request #1691 replaces it.
+- [fact] The cause is that a call entry is also built where no GLSL program exists: a compute entry, a kernel and a fused chain. A required `glsl` on its records is written only to satisfy the type, and no reader reads it.
+- [fact] On the records of the generated host module, WebGL2 takes a name from two kinds of record only.
+  - `drawManifestOf` (`src/core/host-draw.ts`) copies the `glsl` of each binding of `FragmentEntry` into `PackBinding.emittedGlsl`. `GlRenderPrograms` (`src/runtime/gl-draw/render-programs.ts`) looks the uniform up by that field.
+  - `onWebgl2` (`src/core/host-kernel-gl.ts`) looks up each record of `reads[]` and `uniforms[]` of `KernelGlLoop` by its `glsl`.
+  - A WebGL2 call of a compute entry binds through the names that `src/core/gl-compute.ts` gives its pass (`_phx_mem`, `_phx_tex` and the others). It reads no `glsl` of a binding record.
+- [decision, orchestrating session, 2026-11-30] The amended design of stage 2 is this. It replaces plan item 3 and the stage-2 cell of the row of `DrawBinding.glsl` and `HandleBinding.glsl`.
+  - A record that a WebGL2 reader looks up by name carries a required `glsl`. These are the bindings of `FragmentEntry` and `reads[]` and `uniforms[]` of `KernelGlLoop`.
+  - The type of a binding of `FragmentEntry` is `FragmentBinding` (`src/core/host-entry.ts`): `DrawBinding & { readonly glsl: string }`.
+  - A record of a call entry carries no `glsl`. These are `EntryBinding`, `HandleBinding` and `DrawBinding`, and the records of compute entries, kernels and fused chains. `EntryBinding.glsl` and `HandleBinding.glsl` are removed.
+  - The writer of a fragment binding is `fragmentFace`, through `glslSpelled` (`src/compiler/ts/host-face/stage-faces.ts`). The writer of the kernel-loop records is `kernelGl` (`src/compiler/ts/host-face.ts`). Both write `emittedName(spellingsOf(module).glsl.bindings, name)`.
+  - `entryBindings` (`src/compiler/ts/host-face/entry-bindings.ts`) and `toDrawBinding` (`src/core/manifest.ts`) write no `glsl`.
+  - `packBindingOf` takes the GLSL name as an argument. `drawManifestOf` passes `b.glsl`. `callManifestOf` passes `b.name`.
+- [fact] The amended design was built as a prototype on 2026-11-30 (commits `c550e53f` and `e3e79d4e` over `main` at `2c467015`). `tsc` reported 0 errors for `src/` and for the tests. The 90 test files that the change reaches passed. On commit `2f792dcb` of pull request #1691 the type check ran again with 0 errors, and three of those test files ran again and passed.
+- [fact] P2 and P5 hold. No reader of the generated host module picks `glsl ?? name`. `drawManifestOf` passes `b.glsl` to `packBindingOf`. `onWebgl2` reads `r.glsl` and `u.glsl`. The writer decides the name, as P1 does for the manifest. D1 (a) stands: the second stage covers the F4 records.
+- [fact] One value remains that no reader reads. `callManifestOf` writes `emittedGlsl: b.name` for each binding of a compute entry, because `PackBinding.emittedGlsl` has been required since stage 1.
+  - On `main` at `be01d453`, `packBindingOf` wrote `emittedGlsl: b.glsl ?? b.name`, and `entryBindings` wrote `glsl` for a compute entry too, from the spelling plan. There the field held the GLSL spelling where the plan respelled the name.
+  - Now it holds the authored name. This is a cost of the amended design, and this amendment records it. It is not a reason to change the design.
+  - A search of `src/` and `scripts/` on 2026-11-30 found two readers of `PackBinding.emittedGlsl` outside tests. `GlRenderPrograms` reads it for a render pipeline, through `GlProgramImpl.render` (`src/runtime/gl/program.ts`). `scripts/bare-uniform-cases.ts` reads it for the `_fp64` guard of a compiled module. A manifest of `callManifestOf` holds compute entries only, so neither reader reads the field there.
+  - A search of the local checkouts of `typeshade/web`, `typeshade/typeaudio`, `typeshade/typecv`, `typeshade/typenn` and `typeshade/typeplot` on 2026-11-30 left out `dist/` and `node_modules/`. It found `emittedGlsl` only in generated bundles of `typeshade/web` (`apps/typeshade/public/benchmarks/artifacts/`).
+  - A WebGL2 reader of a compute entry that binds by a GLSL name would need the record to carry the name again. That reader is not in this repository.
+- [fact] Stage 2 also edits `src/compiler/ts/host-face.ts` and `src/compiler/ts/host-face/`. The row "Applicability / Effectivity" does not list them. Variant B of "Facts: measured costs" already says that stage 2 reaches the host-face output.
+- [fact] Bundles, from `bun scripts/bundle-boundary.ts`, measured on the prototype commits above and not on the head of pull request #1691. The columns are `main` at `2c467015`, the amended design, and the budget in `scripts/bundle-budget.json`.
+
+| Bundle                | main   | amended design | budget |
+| --------------------- | ------ | -------------- | ------ |
+| runtime               | 179133 | 179131         | 179148 |
+| runtime split initial | 52245  | 52243          | 52245  |
+| runtime split total   | 181073 | 181077         | 181081 |
+| emit                  | 124622 | 124610         | 124662 |
+| fuse                  | 123237 | 123235         | 123237 |
+| fuse split initial    | 17763  | 17764          | 17763  |
+| fuse split total      | 123969 | 123969         | 123969 |
+| algorithms            | 71246  | 71239          | 71246  |
+| random                | 52771  | 52763          | 52771  |
+
+- [fact] On the prototype one number was over its budget: `fuse` `split.initial`, by 1 byte (17764 against 17763). Its ceiling in `scripts/bundle-ceiling.json` is 17780. The budget of that number rose later for another pull request (#1683), so the head of pull request #1691 is under it.
+- [fact] The generated host module changes shape. A binding of a fragment entry always carries `glsl` (before: only where it differed from the authored name). A binding of a compute entry never carries it (before: where it differed). `reads[]` and `uniforms[]` of a kernel loop always carry it (before: where it differed). `src/__api__/surface.md` names none of `EntryBinding`, `HandleBinding`, `DrawBinding`, `FragmentBinding` and `KernelGlLoop` (searched on 2026-11-30). No rule, surface section, export, diagnostic code or example changes.
+- [decision, orchestrating session, 2026-11-30] The orchestrating session decided the split. It reported the decision and the measured cost to the owner in the conversation on 2026-11-30. This amendment changes no text that an author reads. No owner decision on A2 is recorded in this file.
+- [fact] Done in pull request #1691:
+  - `packBindingOf`, `slotOf` and `SUPPLIED` moved out of `src/core/host-draw.ts` into `src/core/host-pack-binding.ts`. `bun scripts/move-declarations.ts` also moved `WORDS`, `DATA_FORMAT` and `elemOf`, which `packBindingOf` uses. `host-draw.ts` re-exports `WORDS`, `elemOf`, `slotOf` and `packBindingOf`. `host-draw.ts` has 636 lines, and its baseline in `scripts/file-size-baseline.json` is 636.
+  - `src/algorithms/face.ts` and `src/random/face.ts` baked again with `bun scripts/bake-common-modules.ts`, because `src/common-modules.test.ts` found them stale after the change of the writer.
+  - Bundles measured on 2026-11-30 with `bun scripts/bundle-boundary.ts`, on the head merged with `origin/main` at `1605f2a0`: runtime 179213, runtime split initial 52238, runtime split total 181072, emit 124589, fuse 123242, fuse split initial 17765, fuse split total 123982, algorithms 71317, algorithms split 70341 (initial and total), random 52771, random split 51889 (initial and total).
+  - Five numbers were over their budget: `algorithms` 71317 against 71246, `algorithms` split initial and total 70341 against 70266, and `random` split initial and total 51889 against 51885. Each is under its ceiling in `scripts/bundle-ceiling.json` (71875, 70844 and 52353). `scripts/bundle-budget.json` takes the measured numbers, and `CHANGELOG.md` records them. `bun scripts/bundle-boundary.ts` then exits 0.
+- What it supersedes: plan item 3 of the implementation plan; the stage-2 cell, the Writer cell and the Readers cell of the row "`DrawBinding.glsl`, `HandleBinding.glsl`" in the table; in P2, the sentence on `packBindingOf`, whose pick stage 2 removes with an argument and not with a required `glsl` on every F4 record; in Variant B of "Facts: measured costs", the words "required `glsl` in `host-entry.ts`". Nothing in those sentences is edited in place, as in A1. Read each of them with this amendment. The numbers of D1 and of Variant B stay as the measurements of their time.
+- What does not change: `status: accepted`, D1 (a), D2 (a), P1, P3, P4 and P5, the front matter, the exports, and the facts F1 to F6 at the baseline.
+- Deviation of pull request #1691 from the approved text: plan item 3, closed by this amendment when it merges.
+
 ### Configuration and validation record
 
 Does not yet apply. Delivery will require the checks of the plan: the tests of stage 0, `bun run docs:impact`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C`, the type check, the lint, the format check and the bundle check. Functional validation and the document audit are separate records.
+
+Status on 2026-11-30 (amended by A2):
+
+- Stage 1 merged as #1669 (`c90b7ecc`). Its validation record is not written in this file.
+- Stage 2 is pull request #1691. It implements plan item 3 as amended by A2.
+- The first measurements in A2 come from the prototype commits that it names. The numbers of the item "Done in pull request #1691" come from the head of the pull request.
+- These checks ran on 2026-11-30 on the head merged with `origin/main` at `b43f518e`, before the last merge of `origin/main`:
+  - `bunx tsc` for `tsconfig.json` and for `tsconfig.tests.json`: 0 errors.
+  - `bun run lint` and `bun run format:check`: clean.
+  - `bun scripts/move-purity.ts --base HEAD~1 --head HEAD --require` on the move commit: "Move purity: pure".
+  - `bun scripts/changes.ts --base origin/main`, `bun run docs:refs`, `bun run reqs:sync` and `python3 scripts/doorstop-check.py -C`: passed, and no item needed a stamp.
+  - The full `bunx vitest run`: 994 of 997 files passed. `examples/mnist-training.test.ts`, `src/affected-tests.test.ts` and `src/doc-test-selection.test.ts` failed. They fail the same way on `origin/main` at `b43f518e` in that container.
+- The pull request records the checks of its final head, and CI runs the gates that no container ran: the compile gate and the user journeys.
 
 ## What it owes downstream
 

@@ -8,15 +8,12 @@ declare const tint: uniform<vec4>;
 `;
 
 describe('the bindings of a full-screen draw, where the GLSL writer respells one (Proposal 0070, C8)', () => {
-  it('carries the GLSL spelling of the binding it respells, and of no other', () => {
+  it('carries the GLSL spelling of each binding, the authored name where the writer respells none', () => {
     const host = hostFace(SOURCE, { fileName: '/app/m.shade.ts' });
     expect(host.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     const fs = host.exports?.find((e) => e.name === 'fs');
     if (fs?.kind !== 'fragment') throw new Error(`fs is ${fs?.kind}`);
-    const glsl = Object.fromEntries(
-      fs.entry.bindings.map((b) => [b.name, 'glsl' in b ? b.glsl : undefined]),
-    );
-    expect(glsl).toEqual({ input: 'input_', tint: undefined });
-    expect('glsl' in fs.entry.bindings[1]!).toBe(false);
+    const glsl = Object.fromEntries(fs.entry.bindings.map((b) => [b.name, b.glsl]));
+    expect(glsl).toEqual({ input: 'input_', tint: 'tint' });
   });
 });

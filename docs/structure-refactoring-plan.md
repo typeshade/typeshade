@@ -499,7 +499,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    - Fact: the importers of the three files are `src/runtime-internal.ts` (not in a layer), `core/host-entry-program.ts`, `core/host-runtime.ts` and `compiler/ts/host-face-contracts.ts` (a type). After the move none of them imports a file that imports the moved file back.
 
 4. The contracts. `compiler` and `core` take two declarations from the files that move.
-   - `FragmentEntry`, an interface of 29 lines in `core/host-draw.ts`. It reads `DrawBinding` from `core/host-entry.ts` and `ConsoleLog` from `core/console.ts`, which are in `core` already.
+   - `FragmentEntry`, an interface of 29 lines in `core/host-draw.ts`. It reads `FragmentBinding` from `core/host-entry.ts` and `ConsoleLog` from `core/console.ts`, which are in `core` already.
      It goes down into one new file of `core`. The name `src/core/fragment-entry.ts` is a proposal. `host-draw.ts` and `host-runtime.ts` then import it from there. <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
      This move removes no `KNOWN` edge: the edge `compiler/ts/host-face-contracts.ts -> core/host-draw.ts` is `compiler` to `core` and is allowed. It stops a new edge from `compiler` to `runtime/host/`.
    - `ClassLayouts` goes down in #1670 (`src/core/class-layouts.ts`). It removes 2 edges and `runtime/resource.ts` re-exports the type. <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->

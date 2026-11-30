@@ -1,8 +1,9 @@
-import type { ComputeEntry } from '../../../core/host-entry.js';
+import type { ComputeEntry, DrawBinding, FragmentBinding } from '../../../core/host-entry.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import { workgroupShapeOf } from '../../../core/ir/nodes.js';
 import { colourOf } from './entry-shapes.js';
 import { glDrawOf } from '../../../core/manifest.js';
+import { emittedName, spellingsOf } from '../../../core/spelling-plan.js';
 import { typeLayout } from '../../../core/reflect.js';
 import type { HostExport } from '../host-face-contracts.js';
 import { REASON } from '../host-face-shared.js';
@@ -78,6 +79,12 @@ export function computeFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   };
 }
 
+const glslSpelled = (bindings: readonly DrawBinding[], c: FaceCtx): FragmentBinding[] =>
+  bindings.map((b) => ({
+    ...b,
+    glsl: emittedName(spellingsOf(c.entry.module).glsl.bindings, b.name),
+  }));
+
 export function fragmentFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   const x = c.entry;
   for (const p of f.params)
@@ -102,7 +109,7 @@ export function fragmentFace(name: string, f: FuncDecl, c: FaceCtx): HostExport 
       ...wgslEntryPoint(f, c),
       params: f.params.map((p) => p.builtin!),
       out,
-      bindings,
+      bindings: glslSpelled(bindings, c),
       ...('none' in gl ? { noGl: gl.none } : { gl }),
       ...(noCpu !== undefined ? { noCpu } : {}),
       ...gl,
