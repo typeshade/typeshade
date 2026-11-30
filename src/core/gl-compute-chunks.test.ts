@@ -57,6 +57,7 @@ describe('a dispatch of more than one chunk of records', () => {
       [100, 50, 100],
     ] as const;
     const slices = r.p.slices;
+    expect(slices).toBe(1);
     expect(r.draws.map((d) => [d.first, d.count])).toEqual(
       batches.flatMap(([first, count]) => Array.from({ length: slices }, () => [first, count])),
     );
@@ -75,6 +76,7 @@ describe('a dispatch of more than one chunk of records', () => {
       ...Array.from({ length: 100 }, (_, l) => l),
       ...Array.from({ length: 50 }, (_, l) => l),
     ];
+    expect(r.p.slices).toBe(1);
     expect(r.copies.map((c) => c.layer)).toEqual(
       layers.flatMap((l) => Array.from({ length: r.p.slices }, () => l)),
     );

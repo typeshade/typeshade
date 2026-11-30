@@ -59,7 +59,7 @@ const scatterDraws = (context: Awaited<ReturnType<typeof scattered>>['context'])
 
 describe('the scatter of the writes of one pass', () => {
   it('draws, for each written root and layer, the range from the lowest to the highest writer, cut at each chunk', async () => {
-    const { root, context } = await scattered(
+    const { p, root, context } = await scattered(
       TWO_WRITTEN,
       new Map([
         [1, ['a', 3]],
@@ -78,11 +78,12 @@ describe('the scatter of the writes of one pass', () => {
       { root: b, layer: 0, base: 0, first: 0, count: 4, attached: 0 },
       { root: b, layer: 0, base: 4, first: 4, count: 4, attached: 0 },
       { root: b, layer: 0, base: 8, first: 8, count: 4, attached: 0 },
-    ].sort((x, y) => x.root - y.root);
+    ];
+    expect(a).toBeLessThan(b);
     expect(scatterDraws(context)).toEqual(expected);
-    expect(context.draws.filter((d) => d.program === 1).map((d) => d.units[0]! - 2)).toEqual([
-      0, 1, 2, 0, 1, 2,
-    ]);
+    expect(
+      context.draws.filter((d) => d.program === 1).map((d) => d.units[0]! - p.roots.length),
+    ).toEqual([0, 1, 2, 0, 1, 2]);
   });
 
   it('reads back each root that a pass wrote and no other', async () => {

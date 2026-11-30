@@ -4,6 +4,9 @@ import { buildGlCompute, type GlComputeProgram } from './passes/gl-compute.js';
 import { runGlCompute } from './gl-compute.js';
 import { readbackGl, type ReadbackGl } from './testing/readback-gl.js';
 
+const FIRST_PASS = 1;
+const ALL_RUN = 2;
+
 const build = (source: string) => buildGlCompute(bothTake(source).result.module, 'main');
 
 const atomicSource = (elem: 'u32' | 'i32', call: string, usesResult = true) => `"use typeshade";
@@ -140,7 +143,7 @@ describe('the resolve of an atomic operation of the WebGL2 executor', () => {
   it('runs the next pass with every invocation and no control texels when no one waits on a result', async () => {
     const r = await resolved(build(atomicSource('u32', 'atomicAdd(cell, 1)', false)), [0, 1, 0], 0);
     expect(r.controls).toEqual([]);
-    expect(r.flags).toEqual([3, 2]);
+    expect(r.flags).toEqual([FIRST_PASS | ALL_RUN, ALL_RUN]);
     expect(r.memoryWrites.map((w) => w.data[0])).toEqual([4]);
   });
 });
@@ -173,7 +176,7 @@ describe('the barrier flow of the WebGL2 executor', () => {
     expect(r.report).toEqual({ passes: 3, barrierPhases: 1 });
     expect(r.controls).toHaveLength(1);
     expect([0, 1, 2, 3].map((i) => r.controls[0]![i * 4])).toEqual([0, 0, 1, 1]);
-    expect(r.flags).toEqual([3, 0, 2]);
+    expect(r.flags).toEqual([FIRST_PASS | ALL_RUN, 0, ALL_RUN]);
   });
 
   it('runs only the workgroups that are not finished once a barrier opens', async () => {
@@ -182,6 +185,6 @@ describe('the barrier flow of the WebGL2 executor', () => {
     expect([0, 1, 2, 3, 4, 5, 6, 7].map((i) => r.controls[0]![i * 4])).toEqual([
       1, 1, 1, 1, 0, 0, 0, 0,
     ]);
-    expect(r.flags).toEqual([3, 0]);
+    expect(r.flags).toEqual([FIRST_PASS | ALL_RUN, 0]);
   });
 });
