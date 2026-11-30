@@ -337,6 +337,21 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- The owner approved on 2026-11-30 a rise of the `typeshade/runtime` budget for the internal
+  cleanup that folds single-importer files into their importer (#1718). Measured on the merge with
+  #1727: `typeshade/runtime` `bytes` 179413 to 179431 and its split total 181289 to 181351
+  (`scripts/bundle-budget.json`, gzip bytes, measured on CI).
+
+- **The WebGL2 compute executor splits into parts, and the runtime bundle budget rises**
+  (internal cleanup, `Change: none`). `runGlCompute` moves four parts into
+  `src/core/gl-compute/`: `resources.ts`, `inputs.ts`, `record-store.ts` and `uniform-buffers.ts`.
+  `src/core/gl-compute.ts` goes from 500 to 395 lines. No author-facing name or behaviour
+  changes. The wrapper of four new modules moves two numbers of `scripts/bundle-budget.json`
+  (gzip bytes): `typeshade/runtime` `bytes` 179215 to 179413 and `split.total` 181081 to 181289.
+  Each new number is the measured number of `bun scripts/bundle-boundary.ts`; the other bundles
+  and `split.initial` do not change, and no number reaches `scripts/bundle-ceiling.json`. The owner
+  approved the rise on 2026-11-30: "승인".
+
 - **The manifest and `reflect()` carry `emittedGlsl` on every binding and override** (change 0151,
   stage 1, Rules 3.4 and 11.10). `emittedGlsl` equals `emitted` where the two targets spell the
   name alike, and its type is `string`. A WebGL2 host reads `emittedGlsl` and picks nothing:

@@ -11,10 +11,15 @@ import type {
 import type { GL, GlPassHost, GlTextureKind } from './types.js';
 import type { GlState } from './state.js';
 import { setState } from './draw-state.js';
-import { bindTexture } from './bind-texture.js';
 import { blitScreen } from './screen-blit.js';
 import type { GlPipeline, Slot } from './pipeline.js';
 import type { GlBuffer, GlView, GlSampler, GlGroup } from './handles.js';
+
+function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSampler): void {
+  gl.activeTexture(gl.TEXTURE0 + unit);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.bindSampler(unit, sampler);
+}
 
 const pad = (v: readonly number[]): number[] => [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 0];
 
