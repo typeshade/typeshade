@@ -1,12 +1,6 @@
-import { collectionBuiltins } from './builtins/collection.js';
-import { conversionBuiltins } from './builtins/conversion.js';
-import { integerBuiltins } from './builtins/integer.js';
-import { packingBuiltins } from './builtins/packing.js';
-import { subgroupBuiltins } from './builtins/subgroup.js';
-import { vectorBuiltins } from './builtins/vector.js';
-import { map1, zip2 } from './lanes.js';
 import { type Builtin, type CpuValue, isArr } from './values.js';
 import { type Libm, makeLibm } from '../libm/index.js';
+import { nonMathBuiltins } from './non-math-builtins.js';
 import {
   EXACT_BUILTINS,
   intDiv,
@@ -15,6 +9,7 @@ import {
   minNum,
   roundTiesToEven,
 } from '../scalar-arith.js';
+import { map1, zip2 } from './lanes.js';
 
 export interface Componentwise {
   readonly lane: (...xs: number[]) => number;
@@ -103,7 +98,8 @@ function mixVal(a: CpuValue, b: CpuValue, t: CpuValue): CpuValue {
   return m(a as number, b as number, t as number);
 }
 
-export const mathBuiltins: Record<string, Builtin> = {
+export const BUILTINS: Record<string, Builtin> = {
+  ...nonMathBuiltins,
   ldexp: zip2(CW.ldexp.lane),
   __fround: map1(Math.fround),
   sin: map1(CW.sin.lane),
@@ -187,16 +183,6 @@ export const mathBuiltins: Record<string, Builtin> = {
       ? (a as number[]).map((x, i) => f(x as number, at(b, i), at(c, i)))
       : f(a as number, b as number, c as number);
   },
-};
-
-export const BUILTINS: Record<string, Builtin> = {
-  ...vectorBuiltins,
-  ...integerBuiltins,
-  ...mathBuiltins,
-  ...conversionBuiltins,
-  ...packingBuiltins,
-  ...subgroupBuiltins,
-  ...collectionBuiltins,
 };
 
 export const LIBM: Libm = makeLibm({ B: BUILTINS, L: COMPONENTWISE, intDiv, intRem });
