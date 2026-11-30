@@ -1039,10 +1039,10 @@ src/core/console.ts#ConsoleSite  interface  { args: readonly ({ readonly label: 
 src/core/console.ts#decodeConsole  function  (buffer: Uint32Array, log: ConsoleLog) => { events: ConsoleEvent[]; dropped: number; }
 src/core/console.ts#isConsoleMethod  function  (name: string) => name is ConsoleMethod
 src/core/cpu-codegen.ts#compileModuleJs  function  (m: ModuleDecl, opts?: { gpuStubs?: boolean; precision?: CpuPrecision; consoleSink?: ConsoleSink; overrides?: Readonly<Record<string, CpuValue>>; }) => CpuModule
-src/core/cpu-runtime.ts#CpuStruct  interface  CpuStruct
-src/core/cpu-runtime.ts#CpuValue  type  CpuStruct | boolean | boolean[] | number | number[]
-src/core/cpu-runtime.ts#ORACLE_BUILTIN_NAMES  const  ReadonlySet<string>
-src/core/cpu-runtime.ts#ORACLE_GPU_STUB_NAMES  const  ReadonlySet<string>
+src/core/cpu-runtime/oracle-names.ts#ORACLE_BUILTIN_NAMES  const  ReadonlySet<string>
+src/core/cpu-runtime/oracle-names.ts#ORACLE_GPU_STUB_NAMES  const  ReadonlySet<string>
+src/core/cpu-runtime/values.ts#CpuStruct  interface  CpuStruct
+src/core/cpu-runtime/values.ts#CpuValue  type  CpuStruct | boolean | boolean[] | number | number[]
 src/core/debug/dispatch.ts#WorkgroupCount  type  number | readonly [number, number, number]
 src/core/debug/value.ts#createValueFormatter  function  (m: { readonly structs: readonly StructDecl[]; }, precision?: CpuPrecision) => (value: CpuValue, type?: ShaderType) => string
 src/core/debug/value.ts#formatCpuValue  function  (value: CpuValue, type?: ShaderType, structs?: ReadonlyMap<string, StructDecl>, precision?: CpuPrecision) => string
