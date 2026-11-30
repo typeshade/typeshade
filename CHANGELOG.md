@@ -343,7 +343,7 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   went from 343.1 ms to 139.8 ms and a kernel call's check of the argument from 321.9 ms to
   130.2 ms (`scripts/pack-bench.ts`, medians of 9; host time, not a GPU measurement). Five budgets
   take the measured size, with the owner's approval of 2026-11-30: `typeshade/runtime` 179215 to
-  179274; `typeshade/fuse` 123244 to 123336 and split total 123982 to 124034;
+  179274 and split initial 52245 to 52317 and total 181081 to 181151; `typeshade/fuse` 123244 to 123336 and split initial 17766 to 17840 and total 123982 to 124057;
   `typeshade/algorithms` 71317 to 71402 and split initial and total 70341 to 70423;
   `typeshade/random` 52771 to 52836 and split initial and total 51889 to 51943.
 

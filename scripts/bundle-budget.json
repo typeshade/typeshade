@@ -3,9 +3,9 @@
     "bytes": 179274,
     "floor": 17600,
     "split": {
-      "initial": 52245,
+      "initial": 52317,
       "floor": 18000,
-      "total": 181081
+      "total": 181151
     }
   },
   "typeshade/emit": {
@@ -21,9 +21,9 @@
     "bytes": 123336,
     "floor": 35700,
     "split": {
-      "initial": 17766,
+      "initial": 17840,
       "floor": 6700,
-      "total": 124034
+      "total": 124057
     }
   },
   "typeshade/algorithms": {
