@@ -4,7 +4,7 @@
 // `array(xs)` of a typed array, and `array(length, element)`, make a `Buffer` of scalars (change
 // 0138, Amendment A10, Q-I). Its handle is one buffer of both layers (change 0025): a kernel
 // function called with it (`core/host-kernel.ts`), or an entry given it for a storage array with
-// no size (`core/host-compute.ts`, `core/host-draw.ts`), uploads it on the first call that runs on
+// no size (`core/host-compute.ts`, `runtime/host/draw.ts`), uploads it on the first call that runs on
 // WebGPU and then binds the same buffer at every call after, reading nothing back: a chain of
 // calls costs one upload and, at `await b.read()`, one read. On the CPU tier it is the typed array
 // the handle holds. It takes no range of the region of R17: its host copy is a typed array of its
@@ -216,7 +216,7 @@ export class ResidentArrayState {
   /**
    * Why `subject` may not use this handle, when only the kernel calls in the body of one `fuse`
    * scope may: a scratch array (change 0058). `subject` is what uses it, as a sentence starts.
-   * An entry call (`core/host-compute.ts`) and a draw (`core/host-draw.ts`) ask it of each handle
+   * An entry call (`core/host-compute.ts`) and a draw (`runtime/host/draw.ts`) ask it of each handle
    * they are given, since a scratch array holds no host array for the call to check. It is
    * undefined for every other handle.
    */

@@ -916,7 +916,7 @@ async function drawInPage(input: { jobs: DrawJob[]; broken?: string }): Promise<
   const renderer = String(
     debug === null ? gl.getParameter(gl.RENDERER) : gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
   );
-  // The runtime's full-screen triangle (`core/host-draw.ts`), at the near plane.
+  // The runtime's full-screen triangle (`runtime/host/draw-manifest.ts`), at the near plane.
   const vertex = `#version 300 es
 void main() {
   vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));

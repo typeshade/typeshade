@@ -75,7 +75,7 @@ describe('runtime import closure', () => {
 
   it('contains the runtime files it re-exports from', () => {
     expect(files.some((f) => f.endsWith('/core/cpu-codegen-runtime.ts'))).toBe(true);
-    expect(files.some((f) => f.endsWith('/core/host-entry-program.ts'))).toBe(true);
+    expect(files.some((f) => f.endsWith('/runtime/host/entry-program.ts'))).toBe(true);
   });
 });
 

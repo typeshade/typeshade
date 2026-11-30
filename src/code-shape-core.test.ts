@@ -13,7 +13,7 @@ describe('areaOf', () => {
   });
 
   it('keeps a file directly in a split directory in the parent area', () => {
-    expect(areaOf('src/core/host-draw.ts')).toBe('core');
+    expect(areaOf('src/core/host-entry.ts')).toBe('core');
     expect(areaOf('src/compiler/ts/compile.ts')).toBe('compiler/ts');
   });
 

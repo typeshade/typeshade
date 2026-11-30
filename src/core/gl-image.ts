@@ -53,7 +53,7 @@ const GL_WRAP = {
  *  filter and the address of `s`. The first row of the image is texture coordinate 0, as it is
  *  on WebGPU. A compute entry's call in the plan of a `fuse` scope (`host-compute.ts`) uploads
  *  its images here; a draw and an entry call outside a scope upload into a texture the WebGL2
- *  backend made (`glImageTexture` in `host-draw.ts`, change 0120). */
+ *  backend made (`glImageTexture` in `runtime/host/draw-runtimes.ts`, change 0120). */
 export function uploadImage(
   gl: Pick<GlImage, 'pixelStorei' | 'texImage2D' | 'texParameteri'>,
   source: object,
