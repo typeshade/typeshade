@@ -555,10 +555,14 @@ Deviations:
 - (b) #1700 changed one path in `CLAUDE.md`. The orchestrating session authorized it.
 - (c) #1695 carried Doorstop stamps that a child session recorded. The orchestrating session accepted them after it read `RULE-0608`.
 
+Done after `e5d109d3`, measured on `main` at `e0ce66d8`:
+
+- The re-export in `src/runtime/host/draw.ts` is removed (#1702, `d08b1e00`).
+- The banned comments of `src/debug/watch.ts` are removed (#1704, `061f3aae`). The file has 222 lines, and `scripts/comment-baseline.json` has no entry for it. Its tests are #1703 (`3abf882a`) and #1705 (`df975f07`).
+- `src/debug/config.ts` is split (#1706, `e0ce66d8`). It has 128 lines. The four files of `src/debug/config/` have 246, 111, 108 and 75 lines.
+
 Open:
 
-- `src/debug/config.ts` has 658 lines. It is in `scripts/file-size-baseline.json`.
-- `src/debug/watch.ts` has 328 lines. `scripts/comment-baseline.json` records 106 comment lines for it. They are banned comments.
 - `src/core/testing/` holds support files that read only `core`, except `move-declarations-fixtures.ts`, which reads `scripts/`. They did not move.
 - The name `src/testing/dims.ts` is not decided. The file has 23 lines.
 - `src/core/gl-compute.ts` has 500 lines. `runGlCompute` needs a design change.

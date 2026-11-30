@@ -22,16 +22,11 @@ export {
 
 // The launch configuration: one shape for an IDE's launch.json, the Playground's form and a
 // headless test, with the resolver that turns it into a started session.
-export {
-  startDebugSessionFromConfig,
-  resolveInvocation,
-  resolveBindings,
-  DebugConfigError,
-  DEBUG_LAUNCH_SCHEMA,
-  type DebugLaunchConfig,
-  type DebugInvocation,
-  type DebugInputs,
-} from './debug/config.js';
+export { startDebugSessionFromConfig, DebugConfigError } from './debug/config.js';
+export { resolveInvocation } from './debug/config/invocation.js';
+export { resolveBindings } from './debug/config/bindings.js';
+export { DEBUG_LAUNCH_SCHEMA } from './debug/config/schema.js';
+export type { DebugLaunchConfig, DebugInvocation, DebugInputs } from './debug/config/types.js';
 
 // Watch expressions: what is this expression, here, now. The engine half of a DAP `evaluate`
 // and of a Playground watch box, compiled by the real front end against the paused frame.
