@@ -336,6 +336,10 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   and `tshc migrate`, which rewrites it. The release after this one refuses the written type.
 
 ### Changed
+- The owner approved on 2026-11-30 a rise of the `typeshade/runtime` budget for the internal
+  cleanup that folds single-importer files into their importer (#1718). Measured bundle budgets
+  move (`scripts/bundle-budget.json`, gzip bytes): `typeshade/runtime` 179215 to 179228, and its
+  split total 181081 to 181125.
 
 - **The manifest and `reflect()` carry `emittedGlsl` on every binding and override** (change 0151,
   stage 1, Rules 3.4 and 11.10). `emittedGlsl` equals `emitted` where the two targets spell the
