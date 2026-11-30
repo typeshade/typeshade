@@ -4,16 +4,18 @@ const FIRST_PASS = 1;
 const ALL_RUN = 2;
 import { atomicStep } from './scalar-arith.js';
 import { runPassesAsync, type PassInvocation } from './phase-schedule.js';
-import { byteSize, pack } from './host-entry.js';
-import { layoutFromPack } from './manifest-types.js';
 import { gpuDone } from './gl-fence.js';
 import { compile } from './gl-compute/program-cache.js';
 import { drawn } from './gl-compute/refused-draw-check.js';
-import { BATCH_LAYERS, MAX_ROOT_WORDS, shape, wordTexture } from './gl-compute/word-textures.js';
+import { wordTexture } from './gl-compute/word-textures.js';
 import { renderable, imageIn, imageOut } from './gl-compute/storage-textures.js';
 import { readBack, type Rect, type PackBuffer } from './gl-compute/read-back.js';
 import { NO_FRAGMENTS, scatterSources } from './gl-compute/scatter-program.js';
-import { GUARD, declaresGuard, guardTexture } from './gl-compute/fp64-guard.js';
+import { GUARD } from './gl-compute/fp64-guard.js';
+import { resolveInputs } from './gl-compute/inputs.js';
+import { allocateRecordStore } from './gl-compute/record-store.js';
+import { GlResources } from './gl-compute/resources.js';
+import { uploadUniforms } from './gl-compute/uniform-buffers.js';
 import type { GlComputeInput, GlComputeReport } from './gl-compute/types.js';
 export type { GlComputeInput, GlComputeReport } from './gl-compute/types.js';
 export { compile } from './gl-compute/program-cache.js';
@@ -22,13 +24,6 @@ export { gpuDone };
 
 interface Inv extends PassInvocation {
   readonly index: number;
-}
-
-interface Chunk {
-  readonly base: number;
-  readonly count: number;
-  readonly tex: WebGLTexture;
-  readonly layers: number;
 }
 
 export async function runGlCompute(
@@ -44,121 +39,31 @@ export async function runGlCompute(
   const n = perGroup * groups;
   const maxLayers = gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number;
 
-  const images = (p.storageTextures ?? []).map((t) => {
-    const given = input.storageTextures?.[t.name];
-    if (given === undefined)
-      throw new Error(`typeshade/webgl2: no storage texture for '${t.name}'`);
-    return {
-      ...t,
-      ...given,
-      layers: given.layers ?? 1,
-      root: p.roots.findIndex((r) => r.name === t.name),
-    };
-  });
-  const uniformValues: Record<string, unknown> = { ...input.uniforms };
-  for (const t of images) uniformValues[t.size] = { s: [t.width, t.height, t.layers, 0] };
-  const words = p.roots.map((r) => {
-    if (r.space === 'workgroup') return new Uint32Array(r.fixed * groups);
-    const image = images.find((t) => t.name === r.name);
-    if (image !== undefined) return new Uint32Array(image.width * image.height * image.layers * 4);
-    const m = input.memory[r.name];
-    if (m === undefined) throw new Error(`typeshade/webgl2: no memory for '${r.name}'`);
-    return m;
-  });
-  p.roots.forEach((r, k) => {
-    if (words[k]!.length > MAX_ROOT_WORDS)
-      throw new Error(
-        `typeshade/webgl2: '${r.name}' holds ${String(words[k]!.length)} words, more than the ${String(MAX_ROOT_WORDS)} a write log key can name`,
-      );
-  });
-  const sampled = (p.textures ?? []).map((t) => {
-    const given = input.textures?.[t.name];
-    if (given === undefined) throw new Error(`typeshade/webgl2: no texture for '${t.name}'`);
-    return { ...given, target: targetOf(gl, t.dim) };
-  });
-  const guarded = declaresGuard(p.vertex);
-  const reads = p.roots.length + 2 + sampled.length + (guarded ? 1 : 0);
-  const units = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) as number;
-  if (reads > units)
-    throw new Error(
-      `typeshade/webgl2: the pass program reads ${String(reads)} textures, more than the ${String(units)} a vertex stage of this context binds`,
-    );
-  const resources: (() => void)[] = [];
-  const own = <T>(value: T, release: (value: T) => void): T => {
-    resources.push(() => release(value));
-    return value;
-  };
-  const createTexture = (): WebGLTexture => own(gl.createTexture()!, (t) => gl.deleteTexture(t));
-  const createBuffer = (): WebGLBuffer => own(gl.createBuffer()!, (b) => gl.deleteBuffer(b));
-  const createFramebuffer = (): WebGLFramebuffer =>
-    own(gl.createFramebuffer()!, (f) => gl.deleteFramebuffer(f));
+  const { images, uniformValues, words, sampled, guarded } = resolveInputs(gl, p, input, groups);
+  const resources = new GlResources(gl);
   try {
     const memory = words.map((w, k) =>
-      wordTexture(gl, w, p.layout, `'${p.roots[k]!.name}'`, createTexture),
+      wordTexture(gl, w, p.layout, `'${p.roots[k]!.name}'`, resources.texture),
     );
 
-    const recWidth = p.slices * p.sliceTexels;
-    const perChunk = LH * maxLayers;
     const lens = new Uint32Array(16);
     p.roots.forEach((r, k) => {
       if (r.space === 'storage') lens[k] = (words[k]!.length - r.fixed) / r.stride;
     });
-    const pcs = new Uint32Array(n);
-    const chunks: Chunk[] = [];
-    for (let base = 0; base < n; base += perChunk) {
-      const count = Math.min(perChunk, n - base);
-      const layers = Math.ceil(count / LH);
-      const rows = layers > 1 ? LH : count;
-      const tex = createTexture();
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32UI, recWidth, rows, layers);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      chunks.push({ base, count, tex, layers });
-    }
-    pcs.fill(record0(p));
+    const pcs = new Uint32Array(n).fill(record0(p));
+    const { chunks, invShape, control, invTex, guard, perBatch, tfo, tfBuffers } =
+      allocateRecordStore(gl, p, n, maxLayers, guarded, resources);
 
-    const invShape = shape(n, { width: W, layerRows: LH });
-    const control = new Uint32Array(W * invShape.h * invShape.layers * 4);
-    const invTex = createTexture();
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, invTex);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA32UI, W, invShape.h, invShape.layers);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    const guard = guarded ? guardTexture(gl, createTexture()) : undefined;
-
-    const most = Math.min(n, perChunk);
-    const perBatch = Math.min(most, LH * BATCH_LAYERS);
-    const tfo = own(gl.createTransformFeedback()!, (t) => gl.deleteTransformFeedback(t));
-    const tfBuffers = Array.from({ length: p.slices }, () => {
-      const b = createBuffer();
-      gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, b);
-      gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, perBatch * p.sliceTexels * 16, gl.DYNAMIC_COPY);
-      return b;
-    });
-    gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, null);
-
-    const fbo = createFramebuffer();
-    const readFbo = createFramebuffer();
-    const packBuffer: PackBuffer = { buffer: createBuffer(), bytes: 0 };
-    const vao = own(gl.createVertexArray(), (v) => gl.deleteVertexArray(v));
+    const fbo = resources.framebuffer();
+    const readFbo = resources.framebuffer();
+    const packBuffer: PackBuffer = { buffer: resources.buffer(), bytes: 0 };
+    const vao = resources.vertexArray();
 
     const pass = compile(gl, p.vertex, NO_FRAGMENTS, `${p.entry}'s pass program`, p.varyings);
     const scatter = scatterSources(p);
     const scatterProgram = compile(gl, scatter.vs, scatter.fs, `${p.entry}'s scatter`);
-    const ctl = createBuffer();
-    const uniformBuffers = p.uniforms.map((u, k) => {
-      const v = uniformValues[u.name];
-      if (v === undefined) throw new Error(`typeshade/webgl2: no value for uniform '${u.name}'`);
-      const layout = layoutFromPack(u.layout);
-      const bytes = new ArrayBuffer(Math.max(16, Math.ceil(byteSize(layout, v, u.name) / 16) * 16));
-      pack(new DataView(bytes), 0, layout, v, u.name);
-      const buffer = createBuffer();
-      gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
-      gl.bufferData(gl.UNIFORM_BUFFER, bytes, gl.STATIC_DRAW);
-      gl.uniformBlockBinding(pass, gl.getUniformBlockIndex(pass, u.block), 2 + k);
-      return buffer;
-    });
+    const ctl = resources.buffer();
+    const uniformBuffers = uploadUniforms(gl, p, uniformValues, pass, resources);
 
     const counts = new Uint32Array(n);
     const requests = new Uint32Array(Object.keys(p.requests).length > 0 ? n * 3 : 0);
@@ -481,18 +386,8 @@ export async function runGlCompute(
   } finally {
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    for (let i = resources.length - 1; i >= 0; i--) resources[i]!();
+    resources.release();
   }
-}
-
-function targetOf(gl: WebGL2RenderingContext, dim: '2d-array' | '3d' | 'cube' | undefined): number {
-  return dim === '2d-array'
-    ? gl.TEXTURE_2D_ARRAY
-    : dim === '3d'
-      ? gl.TEXTURE_3D
-      : dim === 'cube'
-        ? gl.TEXTURE_CUBE_MAP
-        : gl.TEXTURE_2D;
 }
 
 function record0(p: GlComputeProgram): number {
