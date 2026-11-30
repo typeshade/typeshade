@@ -273,6 +273,17 @@ The owner's rule, given on 2026-11-17: "한 파일당 주석 포흠 400줄이 �
   The owner raised this on 2026-11-24: "파일 안에 여러 타입 정의부터 클래스가 여러개 정의된다거나
   하는 문제도 있을것 같아서요".
 
+## Where a test file lives
+
+The owner's rule, given on 2026-11-30: ".ts 파일과 .test.ts, .spec.ts 같은 파일은 같은 .ts 위치로".
+A test file of a `.ts` file lives in the same directory as that `.ts` file: a source file and its
+`.test.ts` or `.spec.ts` file stand side by side.
+
+- A test that exercises one source file lives beside that file, under the name `<file>.test.ts`.
+- A test that drives several files, such as a feature test, may stay in the directory of its
+  feature.
+- When a source file moves, its test moves with it, in the same commit.
+
 ## Before pushing
 
 Run the gates `AGENTS.md#tests` lists that the change can reach, before you mark the pull request

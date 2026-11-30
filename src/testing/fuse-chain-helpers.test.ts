@@ -18,8 +18,8 @@ import {
   tripsOf,
   type ModelGroup,
   type ScalarOf,
-} from '../../testing/fuse-chain.js';
-import type { ChainAccess, ChainCall, ChainCorpus } from './random-ir.js';
+} from './fuse-chain.js';
+import type { ChainAccess, ChainCall, ChainCorpus } from '../core/testing/random-ir.js';
 
 const zeroScalar: ScalarOf = () => 0;
 

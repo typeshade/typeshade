@@ -7,7 +7,7 @@
           {
             "type": "command",
             "command": "cd \"$CLAUDE_PROJECT_DIR\" && bun scripts/doc-impact.ts --hook",
-            "timeout": 60
+            "timeout": 180
           }
         ]
       }
