@@ -17,7 +17,8 @@ import {
 } from './host-draw-fixtures.js';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import { configure, kernelQueue, residentState } from '../../core/resident.js';
-import { callDraw, cpuRuntimeOf, samplerOn } from '../../runtime/host/draw.js';
+import { callDraw } from '../../runtime/host/draw.js';
+import { cpuRuntimeOf, samplerOn } from '../../runtime/host/draw-runtimes.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 
 useCanvasFakes();

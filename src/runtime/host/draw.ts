@@ -18,13 +18,6 @@ import {
   type Ctx2d,
   type GpuCanvasContext,
 } from './draw-painters.js';
-export {
-  samplerOn,
-  glImageTexture,
-  webgpuRuntimeOf,
-  glRuntimeOf,
-  cpuRuntimeOf,
-} from './draw-runtimes.js';
 
 function isCanvas(v: unknown): v is Canvas {
   const g = globalThis as unknown as Record<string, (abstract new () => unknown) | undefined>;
