@@ -559,7 +559,6 @@ Open:
 
 - `src/debug/config.ts` has 658 lines. It is in `scripts/file-size-baseline.json`.
 - `src/debug/watch.ts` has 328 lines. `scripts/comment-baseline.json` records 106 comment lines for it. They are banned comments.
-- `src/runtime/host/draw.ts` re-exports `samplerOn`, `glImageTexture`, `webgpuRuntimeOf`, `glRuntimeOf` and `cpuRuntimeOf` from `src/runtime/host/draw-runtimes.ts`.
 - `src/core/testing/` holds support files that read only `core`, except `move-declarations-fixtures.ts`, which reads `scripts/`. They did not move.
 - The name `src/testing/dims.ts` is not decided. The file has 23 lines.
 - `src/core/gl-compute.ts` has 500 lines. `runGlCompute` needs a design change.

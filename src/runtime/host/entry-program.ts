@@ -23,7 +23,13 @@ import {
 import { type Pack } from '../../core/manifest-types.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
 import type { IncomingReads } from '../../core/host-failure.js';
-import { cpuRuntimeOf, glImageTexture, glRuntimeOf, samplerOn, webgpuRuntimeOf } from './draw.js';
+import {
+  cpuRuntimeOf,
+  glImageTexture,
+  glRuntimeOf,
+  samplerOn,
+  webgpuRuntimeOf,
+} from './draw-runtimes.js';
 import { slotOf } from '../../core/host-pack-binding.js';
 import { holdValue } from '../../rhi/cpu.js';
 import type { RhiBuffer, RhiShaderModule, RhiTexture } from '../../rhi/rhi.js';
