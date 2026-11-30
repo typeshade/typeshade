@@ -7,6 +7,7 @@ import {
   samplerT,
   structT,
   texture2dfT,
+  vec2fT,
   vec3fT,
   type ModuleDecl,
   type ShaderType,
@@ -116,6 +117,28 @@ export function fs(a: f32): f32 {
 
   it('leaves the other helpers callable', () => {
     expect(compileWatch(m, scope, 'twice(a)').type).toEqual(f32T);
+  });
+});
+
+describe('an entry point', () => {
+  const m = compiled(`"use typeshade";
+
+function twice(x: f32): f32 {
+  return x * 2.;
+}
+
+@fragment export function fs(uv: location<0, vec2>): vec4 {
+  return vec4(uv.x, 0., 0., 1.);
+}
+`);
+  const scope = new Map<string, ShaderType>([['uv', vec2fT]]);
+
+  it('is not redeclared, so a watch cannot call it', () => {
+    expect(problemsOf(m, scope, 'fs(uv)')).toMatch(/Unknown function/);
+  });
+
+  it('leaves a plain helper of the same module callable', () => {
+    expect(compileWatch(m, new Map([['a', f32T]]), 'twice(a)').type).toEqual(f32T);
   });
 });
 
