@@ -15,7 +15,14 @@
 // (the minimum and the maximum) is printed beside the median, so a single lucky run is visible.
 // The script is not a CI gate: a timing depends on the machine it runs on.
 
-import { packed, byteSize, pack, readInto, type EntryBinding } from '../src/core/host-entry.js';
+import {
+  packed,
+  byteSize,
+  pack,
+  readInto,
+  type EntryBinding,
+  type Layout,
+} from '../src/core/host-entry.js';
 
 const n = Number(process.argv[2] ?? 1_000_000);
 const reps = Number(process.argv[3] ?? 15);
@@ -86,4 +93,83 @@ for (const [label, f] of steps) {
   const samples: number[] = [];
   for (let r = 0; r < reps; r++) samples.push(time(f));
   console.log(`${label.padEnd(22)} ${summary(samples)}`);
+}
+
+const lanes3: Layout = { k: 'v', n: 3, t: 'f32' };
+const particles: EntryBinding = {
+  name: 'ps',
+  group: 0,
+  binding: 0,
+  space: 'storage',
+  writes: true,
+  layout: {
+    k: 'a',
+    n: null,
+    st: 32,
+    e: {
+      k: 'o',
+      sz: 32,
+      f: [
+        ['pos', 0, lanes3],
+        ['vel', 16, lanes3],
+        ['life', 28, { k: 's', t: 'f32' }],
+      ],
+    },
+  },
+  s: 'array<Particle>',
+};
+
+const particleCount = Number(process.argv[4] ?? n);
+const objects = Array.from({ length: particleCount }, (_, i) => ({
+  pos: [i, i + 1, i + 2],
+  vel: [i * 0.5, i * 0.25, i * 0.125],
+  life: i % 7,
+}));
+
+function validateStructArray(): void {
+  const size = byteSize(particles.layout, objects, '');
+  pack(new DataView(new ArrayBuffer(Math.max(4, size))), 0, particles.layout, objects, '');
+}
+
+const structBytes = packed(particles, objects);
+
+function blankParticles(): unknown[] {
+  return Array.from({ length: particleCount }, () => ({
+    pos: undefined,
+    vel: undefined,
+    life: undefined,
+  }));
+}
+
+const structSteps: [string, () => void, (() => unknown) | undefined][] = [
+  ['byteSize', () => void byteSize(particles.layout, objects, ''), undefined],
+  ['pack (packed)', () => void packed(particles, objects), undefined],
+  ['validate (byteSize+pack)', validateStructArray, undefined],
+  [
+    'readInto (existing)',
+    () => void readInto(new DataView(structBytes), 0, particles.layout, objects),
+    undefined,
+  ],
+  ['readInto (blank)', () => void 0, blankParticles],
+];
+
+console.log(
+  `\nstruct array {pos: vec3, vel: vec3, life}, stride 32, ${particleCount} elements, ${reps} repetitions`,
+);
+for (const [label, f, fresh] of structSteps) {
+  if (fresh !== undefined) {
+    const samples: number[] = [];
+    for (let r = 0; r < Math.min(reps, 5); r++) {
+      const target = fresh();
+      samples.push(
+        time(() => void readInto(new DataView(structBytes), 0, particles.layout, target)),
+      );
+    }
+    console.log(`${label.padEnd(24)} ${summary(samples)}`);
+    continue;
+  }
+  for (let w = 0; w < 2; w++) f();
+  const samples: number[] = [];
+  for (let r = 0; r < reps; r++) samples.push(time(f));
+  console.log(`${label.padEnd(24)} ${summary(samples)}`);
 }

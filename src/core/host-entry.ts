@@ -36,6 +36,7 @@ import { retainAdapter } from './device-info.js';
 import { printConsole, printDropped } from './console-print.js';
 import { missingField, shaderField } from './host-key.js';
 import { ProjectedInputView, projectionOf } from './host-input-projection.js';
+import { fixedSize, readLane, readNumber } from './host-entry/layout-reads.js';
 
 export { projectInputLayout } from './host-input-projection.js';
 
@@ -219,10 +220,18 @@ export interface GeneratedCpu {
 
 /** A refusal inside a value, unwound to the call, which names the entry and the binding. */
 export class Misfit {
+  readonly path: string;
   constructor(
-    readonly path: string,
+    path: string,
     readonly problem: string,
-  ) {}
+    lane?: number,
+  ) {
+    this.path = lane === undefined ? path : `${path}[${lane}]`;
+  }
+}
+
+function inside(path: string, err: unknown): never {
+  throw err instanceof Misfit ? new Misfit(path + err.path, err.problem) : err;
 }
 
 const RANGE: Record<'i32' | 'u32', readonly [number, number]> = {
@@ -239,12 +248,12 @@ export function describe(v: unknown): string {
   return `${typeof v} ${String(v)}`;
 }
 
-function checkNumber(t: LayoutNumber, v: unknown, path: string): number {
-  if (typeof v !== 'number') throw new Misfit(path, `got ${describe(v)}`);
+function checkNumber(t: LayoutNumber, v: unknown, path: string, lane?: number): number {
+  if (typeof v !== 'number') throw new Misfit(path, `got ${describe(v)}`, lane);
   if (t === 'i32' || t === 'u32') {
     const [lo, hi] = RANGE[t];
     if (!Number.isInteger(v) || v < lo || v > hi)
-      throw new Misfit(path, `got ${v}, which is not a whole number in the ${t} range`);
+      throw new Misfit(path, `got ${v}, which is not a whole number in the ${t} range`, lane);
   }
   return v;
 }
@@ -330,21 +339,6 @@ export function byteSize(l: Layout, v: unknown, path: string): number {
   return fixedSize(l);
 }
 
-function fixedSize(l: Layout): number {
-  switch (l.k) {
-    case 's':
-      return l.t === 'f64' ? 8 : 4;
-    case 'v':
-      return l.t === 'f64' ? (l.lo ?? 0) + l.n * 4 : l.n * 4;
-    case 'm':
-      return l.c * l.cs;
-    case 'a':
-      return (l.n ?? 0) * l.st;
-    case 'o':
-      return l.sz;
-  }
-}
-
 function writeNumber(dv: DataView, at: number, t: LayoutNumber, x: number): void {
   if (t === 'f64') {
     // The split the WGSL's `vec2<f32>(hi, lo)` holds: `hi` the nearest f32, `lo` the rest.
@@ -354,15 +348,6 @@ function writeNumber(dv: DataView, at: number, t: LayoutNumber, x: number): void
   } else if (t === 'f32') dv.setFloat32(at, x, true);
   else if (t === 'i32') dv.setInt32(at, x, true);
   else dv.setUint32(at, x, true);
-}
-
-function readNumber(dv: DataView, at: number, t: LayoutNumber): number {
-  if (t === 'f64') return dv.getFloat32(at, true) + dv.getFloat32(at + 4, true);
-  return t === 'f32'
-    ? dv.getFloat32(at, true)
-    : t === 'i32'
-      ? dv.getInt32(at, true)
-      : dv.getUint32(at, true);
 }
 
 /** Write lane `j` of a scalar or vector `l` at `at`: an `f64` vector's `hi` and `lo` planes are
@@ -378,13 +363,6 @@ function writeLane(dv: DataView, at: number, l: Layout, j: number, x: number): v
     dv.setFloat32(at + 4 * j, hi, true);
     dv.setFloat32(at + (l.lo ?? 0) + 4 * j, Math.fround(x - hi), true);
   } else writeNumber(dv, at + 4 * j, (l as { t: LayoutNumber }).t, x);
-}
-
-function readLane(dv: DataView, at: number, l: Layout, j: number): number {
-  if (l.k === 'm') return dv.getFloat32(at + Math.floor(j / l.r) * l.cs + 4 * (j % l.r), true);
-  if (l.k === 'v' && l.t === 'f64')
-    return dv.getFloat32(at + 4 * j, true) + dv.getFloat32(at + (l.lo ?? 0) + 4 * j, true);
-  return readNumber(dv, at + 4 * j, (l as { t: LayoutNumber }).t);
 }
 
 /** Write host value `v` into `dv` at `at` by layout `l`, checking it. A written scalar binding's
@@ -405,8 +383,7 @@ export function pack(
     }
     case 'v': {
       const xs = listOf(v, l.n, path);
-      for (let i = 0; i < l.n; i++)
-        writeLane(dv, at, l, i, checkNumber(l.t, xs[i], `${path}[${i}]`));
+      for (let i = 0; i < l.n; i++) writeLane(dv, at, l, i, checkNumber(l.t, xs[i], path, i));
       return;
     }
     case 'm': {
@@ -414,7 +391,7 @@ export function pack(
       for (let c = 0; c < l.c; c++)
         for (let r = 0; r < l.r; r++) {
           const i = c * l.r + r;
-          dv.setFloat32(at + c * l.cs + 4 * r, checkNumber('f32', xs[i], `${path}[${i}]`), true);
+          dv.setFloat32(at + c * l.cs + 4 * r, checkNumber('f32', xs[i], path, i), true);
         }
       return;
     }
@@ -436,16 +413,27 @@ export function pack(
         return;
       }
       const xs = l.n === null ? (v as unknown[]) : listOf(v, l.n, path);
-      for (let i = 0; i < xs.length; i++) pack(dv, at + i * l.st, l.e, xs[i], `${path}[${i}]`);
+      let i = 0;
+      try {
+        for (; i < xs.length; i++) pack(dv, at + i * l.st, l.e, xs[i], '');
+      } catch (err) {
+        inside(`${path}[${i}]`, err);
+      }
       return;
     }
     case 'o': {
       if (typeof v !== 'object' || v === null || Array.isArray(v))
         throw new Misfit(path, `got ${describe(v)}`);
       const o = v as Record<string, unknown>;
-      for (const [name, off, fl] of l.f) {
-        if (!(name in o)) throw new Misfit(`${path}.${name}`, missingField(name));
-        pack(dv, at + off, fl, o[name], `${path}.${name}`);
+      let f = 0;
+      try {
+        for (; f < l.f.length; f++) {
+          const [name, off, fl] = l.f[f]!;
+          if (!(name in o)) throw new Misfit('', missingField(name));
+          pack(dv, at + off, fl, o[name], '');
+        }
+      } catch (err) {
+        inside(`${path}.${l.f[f]![0]}`, err);
       }
       return;
     }
