@@ -299,25 +299,25 @@ Each S0 item is its own pull request. An S0 item is not a pure move. Its commit 
 Proposal: S2 to S13 follow the order of the layers, from the bottom. A row is a series of slices, not a deadline.
 Status of each row: not started. Under decision D2, each series moves its sources first and its tests in the next pull request.
 
-| ID  | Status      | Files and responsibility                                                                                                                                                                                  | Exit condition                                                                  |
-| --- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| S0  | In progress | The tools and checks, items a to h below.                                                                                                                                                                 | Items a and b are merged; items c to h are merged or recorded as open.          |
-| S1  | In progress | Measured and planned in sections 6.2.1 and 6.2.2; no move yet. The 11 importing files of the 32 `KNOWN` edges. `core/host-draw.ts`, `core/host-entry-program.ts` and `core/host-runtime.ts` move up (D3). | `KNOWN` is empty; `core` imports no other directory.                            | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
-| S2  | Not started | `core/ir`: `node.ts` and 3 more files above the limit, then the 1 test file.                                                                                                                              | No file of `core/ir` is in the baseline.                                        |
-| S3  | Not started | `core/backends`: `glsl.ts`, `wgsl.ts`, then their 4 test files.                                                                                                                                           | No file of `core/backends` is in the baseline.                                  |
-| S4  | In progress | `core/passes`: 17 files, then 14 test files. The files include `kernel-lower.ts` (split in R5).                                                                                                           | No file of `core/passes` is in the baseline.                                    |
-| S5  | Not started | `core` root files (22, then 12 test files) and `core/coverage` (6 files), `core/testing`, `core/debug`, `core/spec-conformance`, `core/libm`.                                                             | No file of `core` is in the baseline.                                           |
-| S6  | In progress | `rhi`: 5 files, then 1 test file.                                                                                                                                                                         | No file of `rhi` is in the baseline.                                            |
-| S7  | Not started | `runtime`: 7 files, then 10 test files.                                                                                                                                                                   | No file of `runtime` is in the baseline.                                        |
-| S8  | Not started | `compiler/ts/lower`: 16 files, including `function.ts`, `statement.ts` and `expression-call.ts`.                                                                                                          | No file of `compiler/ts/lower` is in the baseline.                              |
-| S9  | In progress | `compiler/ts` (rest): 25 files, including `abstract-const.ts` and `structs.ts`.                                                                                                                           | No non-test file of `compiler/ts` is in the baseline.                           |
-| S10 | Not started | `language-service`: 7 files, then 11 test files. The files include `diagnostics.ts` and `service.ts`.                                                                                                     | No file of `language-service` is in the baseline.                               |
-| S11 | Not started | Test files of `compiler/ts` (58 files, 53,343 lines), after S8 and S9.                                                                                                                                    | No test file of `compiler/ts` is in the baseline.                               |
-| S12 | Not started | The 14 test files of `src` root, including `fuse.test.ts` (7,088 lines).                                                                                                                                  | No file of `src` root is in the baseline.                                       |
-| S13 | Not started | Facade removal, one pull request per directory, after the series of that directory.                                                                                                                       | No facade without a caller outside its directory; `docs:refs` and `build` pass. |
-| S14 | Not started | Cycles of `src/compiler/ts`: steps 1 to 10 of the structure analysis (section 6.4).                                                                                                                       | No cycle of emitted imports in `src/compiler/ts`.                               |
-| S15 | Not started | Banned comments: the 41 clean oversized files of D12 first, then each directory in the order of S2 to S10, `Move: comments` pull requests (D13, section 6.5).                                             | `scripts/comment-baseline.json` is empty.                                       |
-| S16 | In progress | Evidence citations become symbol anchors: phases P1 to P4 of section 6.6.                                                                                                                                 | No line citation into a `src/` product file; `cited by line path` never fires.  |
+| ID | Status | Files and responsibility | Exit condition |
+| --- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| S0 | In progress | The tools and checks, items a to h below. | Items a and b are merged; items c to h are merged or recorded as open. |
+| S1 | Done | Done at `e5d109d3`; see the status of section 6.2.2. The 11 importing files of the 32 `KNOWN` edges. `core/host-draw.ts`, `core/host-entry-program.ts` and `core/host-runtime.ts` move up (D3). | `KNOWN` is empty; `core` imports no other directory. | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
+| S2 | Not started | `core/ir`: `node.ts` and 3 more files above the limit, then the 1 test file. | No file of `core/ir` is in the baseline. |
+| S3 | Not started | `core/backends`: `glsl.ts`, `wgsl.ts`, then their 4 test files. | No file of `core/backends` is in the baseline. |
+| S4 | In progress | `core/passes`: 17 files, then 14 test files. The files include `kernel-lower.ts` (split in R5). | No file of `core/passes` is in the baseline. |
+| S5 | Not started | `core` root files (22, then 12 test files) and `core/coverage` (6 files), `core/testing`, `core/debug`, `core/spec-conformance`, `core/libm`. | No file of `core` is in the baseline. |
+| S6 | In progress | `rhi`: 5 files, then 1 test file. | No file of `rhi` is in the baseline. |
+| S7 | Not started | `runtime`: 7 files, then 10 test files. | No file of `runtime` is in the baseline. |
+| S8 | Not started | `compiler/ts/lower`: 16 files, including `function.ts`, `statement.ts` and `expression-call.ts`. | No file of `compiler/ts/lower` is in the baseline. |
+| S9 | In progress | `compiler/ts` (rest): 25 files, including `abstract-const.ts` and `structs.ts`. | No non-test file of `compiler/ts` is in the baseline. |
+| S10 | Not started | `language-service`: 7 files, then 11 test files. The files include `diagnostics.ts` and `service.ts`. | No file of `language-service` is in the baseline. |
+| S11 | Not started | Test files of `compiler/ts` (58 files, 53,343 lines), after S8 and S9. | No test file of `compiler/ts` is in the baseline. |
+| S12 | Not started | The 14 test files of `src` root, including `fuse.test.ts` (7,088 lines). | No file of `src` root is in the baseline. |
+| S13 | Not started | Facade removal, one pull request per directory, after the series of that directory. | No facade without a caller outside its directory; `docs:refs` and `build` pass. |
+| S14 | Not started | Cycles of `src/compiler/ts`: steps 1 to 10 of the structure analysis (section 6.4). | No cycle of emitted imports in `src/compiler/ts`. |
+| S15 | Not started | Banned comments: the 41 clean oversized files of D12 first, then each directory in the order of S2 to S10, `Move: comments` pull requests (D13, section 6.5). | `scripts/comment-baseline.json` is empty. |
+| S16 | In progress | Evidence citations become symbol anchors: phases P1 to P4 of section 6.6. | No line citation into a `src/` product file; `cited by line path` never fires. |
 
 ### 6.1 Series S0, the tools and checks
 
@@ -440,37 +440,37 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    - By target layer: `runtime` 12, `rhi` 9, `compiler` 8 (all from `core`), `language-service` 3.
    - By importing file:
 
-   | Importing file                             | Edges | Targets (value `V`, type-only `T`)                                                                                                                         |
-   | ------------------------------------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `core/host-draw.ts`                        | 8     | `rhi/cpu-program` V, `rhi/cpu` V, `rhi/webgpu` V, `runtime/runtime` V, `rhi/rhi` T, `runtime/program` T, `runtime/resources` T, `runtime/gl` T and dynamic | <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file --> |
-   | `core/host-entry-program.ts`               | 6     | `rhi/cpu-program` V, `rhi/cpu` V, `runtime/program` V, `rhi/rhi` T, `runtime/gl` T, `runtime/runtime` T                                                    | <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file --> |
-   | `core/host-runtime.ts`                     | 3     | `runtime/resource` V, `runtime/host-types` T, `runtime/resources` T                                                                                        | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->        |
-   | `core/testing/fuse-chain.ts`               | 4     | `compiler/ts/compile`, `context`, `host-face`, `kernel-loops`, all V                                                                                       |
-   | `core/spec-conformance/coredef-witness.ts` | 3     | `compiler/ts/source-file` V, `language-service/host` V, `language-service/service` V                                                                       | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->        |
-   | `core/testing/both-halves.ts`              | 2     | `compiler/ts/compile` V, `language-service/service` V                                                                                                      | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->        |
-   | `core/testing/cpu-program.ts`              | 2     | `compiler/ts/compile` V, `rhi/cpu-program` T                                                                                                               | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->        |
-   | `core/cpu-entries.ts`                      | 1     | `rhi/cpu-program` T                                                                                                                                        | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->        |
-   | `core/debug/watch.ts`                      | 1     | `compiler/ts/source-file` V (`compileTsSource`)                                                                                                            | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->        |
-   | `compiler/ts/host-face.ts`                 | 1     | `runtime/resource` T (`ClassLayouts`)                                                                                                                      |
-   | `compiler/ts/host-face-contracts.ts`       | 1     | `runtime/resource` T (`ClassLayouts`)                                                                                                                      |
+   | Importing file | Edges | Targets (value `V`, type-only `T`) |
+   | ------------------------------------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+   | `core/host-draw.ts` | 8 | `rhi/cpu-program` V, `rhi/cpu` V, `rhi/webgpu` V, `runtime/runtime` V, `rhi/rhi` T, `runtime/program` T, `runtime/resources` T, `runtime/gl` T and dynamic | <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file --> |
+   | `core/host-entry-program.ts` | 6 | `rhi/cpu-program` V, `rhi/cpu` V, `runtime/program` V, `rhi/rhi` T, `runtime/gl` T, `runtime/runtime` T | <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file --> |
+   | `core/host-runtime.ts` | 3 | `runtime/resource` V, `runtime/host-types` T, `runtime/resources` T | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
+   | `core/testing/fuse-chain.ts` | 4 | `compiler/ts/compile`, `context`, `host-face`, `kernel-loops`, all V |
+   | `core/spec-conformance/coredef-witness.ts` | 3 | `compiler/ts/source-file` V, `language-service/host` V, `language-service/service` V | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+   | `core/testing/both-halves.ts` | 2 | `compiler/ts/compile` V, `language-service/service` V | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+   | `core/testing/cpu-program.ts` | 2 | `compiler/ts/compile` V, `rhi/cpu-program` T | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+   | `core/cpu-entries.ts` | 1 | `rhi/cpu-program` T | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+   | `core/debug/watch.ts` | 1 | `compiler/ts/source-file` V (`compileTsSource`) | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+   | `compiler/ts/host-face.ts` | 1 | `runtime/resource` T (`ClassLayouts`) |
+   | `compiler/ts/host-face-contracts.ts` | 1 | `runtime/resource` T (`ClassLayouts`) |
 
    Command: the `KNOWN` array of `src/layer-policy.test.ts`, each edge matched to the edges of the script.
 
 2. The files, one by one.
 
-   | File                                       | Lines | Importers (non-test files; tests; scripts or examples)                                                                              | Public entry or measured bundle                                                                                                                                                                  | Move tool (`move-purity --clean-report`)                     |
-   | ------------------------------------------ | ----- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-   | `core/host-draw.ts`                        | 887   | `core/host-runtime.ts` (re-export), `core/host-entry-program.ts`, `compiler/ts/host-face-contracts.ts` (type); 2 tests              | In the closures of `typeshade/algorithms`, `typeshade/random`, `typeshade/runtime/internal` (value), and of the root, `vite`, `language-service` entries (type edge of `host-face-contracts.ts`) | Not clean: 1 active unit; cited by line (14 citing segments) | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
-   | `core/host-entry-program.ts`               | 421   | `core/host-runtime.ts` (re-export of `callCompute`); no test imports it                                                             | In the closures of `typeshade/algorithms`, `typeshade/random`, `typeshade/runtime/internal`                                                                                                      | Clean: 19 units, 0 active                                    | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
-   | `core/host-runtime.ts`                     | 103   | `src/runtime-internal.ts` (`export *`); 2 scripts import it; 59 `.ts` files of `src/` and 8 of `scripts/` name its path in a string | Same three closures. It is what `typeshade/runtime/internal` re-exports                                                                                                                          | Clean: 1 unit, 0 active                                      | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
-   | `core/cpu-entries.ts`                      | 142   | `core/testing/cpu-program.ts`                                                                                                       | In no measured bundle and no public closure                                                                                                                                                      | Clean                                                        |
-   | `core/debug/watch.ts`                      | 329   | `src/debug.ts` (public `typeshade/debug`), `core/debug/session/stepped-session.ts`, `core/debug/session/types.ts`; 1 test           | In the closure of the `debug` entry (472 files). Not in a measured bundle                                                                                                                        | 1 active unit                                                | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
-   | `core/spec-conformance/coredef-witness.ts` | 383   | 2 tests                                                                                                                             | In no measured bundle and no public closure                                                                                                                                                      | 2 active units                                               |
-   | `core/testing/both-halves.ts`              | 116   | 5 non-test files; 180 tests                                                                                                         | In no measured bundle and no public closure                                                                                                                                                      | Clean                                                        | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
-   | `core/testing/cpu-program.ts`              | 40    | 6 tests                                                                                                                             | In no measured bundle and no public closure                                                                                                                                                      | Clean                                                        | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
-   | `core/testing/fuse-chain.ts`               | 684   | 2 tests, `scripts/gpu-differential.ts`                                                                                              | In no measured bundle and no public closure                                                                                                                                                      | Clean                                                        | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
-   | `compiler/ts/host-face.ts`                 | 928   | 112 importers; `src/vite.ts`, `src/cli/run.ts`, `src/language-service/index.ts` among them                                          | In the closures of the root, `vite` and `language-service` entries                                                                                                                               | Clean                                                        |
-   | `compiler/ts/host-face-contracts.ts`       | 171   | 14 files, all by `import type`                                                                                                      | Same closures. `src/__api__/surface.md` line 984 names `host-face-contracts.ts#HostExport`                                                                                                       | Clean                                                        |
+   | File | Lines | Importers (non-test files; tests; scripts or examples) | Public entry or measured bundle | Move tool (`move-purity --clean-report`) |
+   | ------------------------------------------ | ----- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+   | `core/host-draw.ts` | 887 | `core/host-runtime.ts` (re-export), `core/host-entry-program.ts`, `compiler/ts/host-face-contracts.ts` (type); 2 tests | In the closures of `typeshade/algorithms`, `typeshade/random`, `typeshade/runtime/internal` (value), and of the root, `vite`, `language-service` entries (type edge of `host-face-contracts.ts`) | Not clean: 1 active unit; cited by line (14 citing segments) | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
+   | `core/host-entry-program.ts` | 421 | `core/host-runtime.ts` (re-export of `callCompute`); no test imports it | In the closures of `typeshade/algorithms`, `typeshade/random`, `typeshade/runtime/internal` | Clean: 19 units, 0 active | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
+   | `core/host-runtime.ts` | 103 | `src/runtime-internal.ts` (`export *`); 2 scripts import it; 59 `.ts` files of `src/` and 8 of `scripts/` name its path in a string | Same three closures. It is what `typeshade/runtime/internal` re-exports | Clean: 1 unit, 0 active | <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file --> |
+   | `core/cpu-entries.ts` | 142 | `core/testing/cpu-program.ts` | In no measured bundle and no public closure | Clean |
+   | `core/debug/watch.ts` | 329 | `src/debug.ts` (public `typeshade/debug`), `core/debug/session/stepped-session.ts`, `core/debug/session/types.ts`; 1 test | In the closure of the `debug` entry (472 files). Not in a measured bundle | 1 active unit | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+   | `core/spec-conformance/coredef-witness.ts` | 383 | 2 tests | In no measured bundle and no public closure | 2 active units |
+   | `core/testing/both-halves.ts` | 116 | 5 non-test files; 180 tests | In no measured bundle and no public closure | Clean | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+   | `core/testing/cpu-program.ts` | 40 | 6 tests | In no measured bundle and no public closure | Clean | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+   | `core/testing/fuse-chain.ts` | 684 | 2 tests, `scripts/gpu-differential.ts` | In no measured bundle and no public closure | Clean | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+   | `compiler/ts/host-face.ts` | 928 | 112 importers; `src/vite.ts`, `src/cli/run.ts`, `src/language-service/index.ts` among them | In the closures of the root, `vite` and `language-service` entries | Clean |
+   | `compiler/ts/host-face-contracts.ts` | 171 | 14 files, all by `import type` | Same closures. `src/__api__/surface.md` line 984 names `host-face-contracts.ts#HostExport` | Clean |
 
    Commands: the script of the method; `closureOf` of `scripts/bundle-boundary.ts` on the 14 entries of `package.json` `exports` and of the `SUBPATHS` of that script; `bun scripts/move-purity.ts --clean-report --json`.
    The measured bundles are `typeshade/runtime`, `emit`, `fuse`, `algorithms` and `random`. The three `host-*` files are in the last two only.
@@ -532,6 +532,37 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    - Commands: `mcp__github__list_pull_requests`, `git ls-remote origin`, and `git diff --name-only origin/main...origin/<branch>` for each branch. Not checked: other branches of `git ls-remote` with no pull request.
 
 ### 6.2.2 The plan of S1
+
+Status, measured on `main` at `e5d109d3`: series S1 is done. `KNOWN` of `src/layer-policy.test.ts` is empty.
+
+| Step | Pull request        | Merge commit                                                 |
+| ---- | ------------------- | ------------------------------------------------------------ |
+| 2    | #1684               | `7ba0231`                                                    |
+| 4    | #1686, #1690, #1692 | `f69b4fe` (tests), `be01d45` (markers), `4a899ac` (comments) |
+| 5    | #1696               | `d147616a`                                                   |
+| 3    | #1697               | `631dfcd2`                                                   |
+| 6, 7 | #1698               | `8e4d91a8`                                                   |
+| 8, B | #1699               | `56ba0e2b`                                                   |
+| 8, A | #1700               | `e5d109d3`                                                   |
+
+- Step 8 part B (#1699) moved the debug session, the launch config and the watch to `src/debug/`. It added the row `debug: ['core', 'compiler']` to `MAY_IMPORT`.
+- Step 8 part A (#1700) moved the test-support files to `src/testing/`. `src/testing/` is not a layer of `MAY_IMPORT`.
+
+Deviations:
+
+- (0) Step 4 ran as three pull requests: tests (#1686), markers of Rules 11.7 and 11.8 (#1690) and comments (#1692). #1692 removed the comments of `host-draw.ts` and `host-runtime.ts` together, not in one pull request each.
+- (a) #1699 and #1700 re-keyed the entries of `scripts/file-size-baseline.json` and `scripts/comment-baseline.json` by hand, with equal numbers. The bake commands refuse a path with no entry. #1700 moved `coredef-witness.ts` from `core/spec-conformance/` and `cpu-entries.ts` from `core/`.
+- (b) #1700 changed one path in `CLAUDE.md`. The orchestrating session authorized it.
+- (c) #1695 carried Doorstop stamps that a child session recorded. The orchestrating session accepted them after it read `RULE-0608`.
+
+Open:
+
+- `src/debug/config.ts` has 658 lines. It is in `scripts/file-size-baseline.json`.
+- `src/debug/watch.ts` has 328 lines. `scripts/comment-baseline.json` records 106 comment lines for it. They are banned comments.
+- `src/runtime/host/draw.ts` re-exports `samplerOn`, `glImageTexture`, `webgpuRuntimeOf`, `glRuntimeOf` and `cpuRuntimeOf` from `src/runtime/host/draw-runtimes.ts`.
+- `src/core/testing/` holds support files that read only `core`, except `move-declarations-fixtures.ts`, which reads `scripts/`. They did not move.
+- The name `src/testing/dims.ts` is not decided. The file has 23 lines.
+- `src/core/gl-compute.ts` has 500 lines. `runGlCompute` needs a design change.
 
 Proposal: each step is its own pull request. Every step needs the step before it, unless a line says otherwise.
 A pull request that holds a moved file is not a pure move (section 6.2.1, item 5). It is an internal cleanup (`CLAUDE.md`, Merging, the item "an internal cleanup", approved by the owner on 2026-11-25: "추천대로"). The session that orchestrates the structure refactoring reads the diff and merges it.
@@ -696,50 +727,50 @@ Fact: the banned comment lines on `HEAD`, by the directories of the clean report
 
 Fact: the banned comment lines of the 41 clean oversized files of D12 (`HEAD`, 2026-11-24). The lines of the file follow the banned lines.
 
-| File                                  | Banned lines | Lines  |
-| ------------------------------------- | ------------ | ------ |
-| `src/compiler/ts/class-names.ts`      | 103          | 593    |
-| `src/compiler/ts/definite.ts`         | 37           | 402    |
-| `src/compiler/ts/entry-locations.ts`  | 69           | 445    |
-| `src/compiler/ts/host-face.ts`        | 224          | 2006   |
-| `src/compiler/ts/link.ts`             | 216          | 1574   |
-| `src/compiler/ts/loop-bound.ts`       | 269          | 1013   |
-| `src/compiler/ts/optional.ts`         | 99           | 579    |
-| `src/compiler/ts/program-refusals.ts` | 126          | 541    |
-| `src/compiler/ts/sequence.ts`         | 100          | 679    |
-| `src/compiler/ts/symbols.ts`          | 136          | 405    |
-| `src/core/backends/wgsl.ts`           | 203          | 632    |
-| `src/core/builtins/coredef.ts`        | 1            | 721    |
-| `src/core/compute/runner.ts`          | 199          | 698    |
-| `src/core/debug/interp.ts`            | 255          | 1077   |
-| `src/core/debug/session.ts`           | 64           | 679    | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->        |
-| `src/core/fuse-group.ts`              | 152          | 513    |
-| `src/core/fuse-plan.ts`               | 95           | 533    |
-| `src/core/gl-compute.ts`              | 159          | 1077   |
-| `src/core/host-compute.ts`            | 187          | 767    |
-| `src/core/host-entry-program.ts`      | 77           | 501    | <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file --> |
-| `src/core/host-values.ts`             | 96           | 452    |
-| `src/core/ir/nodes.ts`                | 10           | 945    |
-| `src/core/ir/types.ts`                | 44           | 1177   |
-| `src/core/oracle.ts`                  | 198          | 915    |
-| `src/core/passes/const-expr.ts`       | 177          | 554    |
-| `src/core/passes/kernel-lower-ir.ts`  | 201          | 858    |
-| `src/core/passes/kernel-lower.ts`     | 259          | 2094   |
-| `src/core/passes/parallel-loop.ts`    | 210          | 1411   |
-| `src/core/passes/uniform-layout.ts`   | 173          | 528    |
-| `src/core/reflect.ts`                 | 136          | 1130   |
-| `src/core/semantic-diff.ts`           | 74           | 593    |
-| `src/core/testing/fuse-chain.ts`      | 213          | 1336   | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->        |
-| `src/core/testing/libm-cases.ts`      | 115          | 857    |
-| `src/language-service/completions.ts` | 94           | 433    |
-| `src/language-service/hover.ts`       | 472          | 1539   |
-| `src/language-service/service.ts`     | 98           | 605    |
-| `src/rhi/cpu.ts`                      | 88           | 1251   |
-| `src/rhi/rhi.ts`                      | 117          | 442    |
-| `src/rhi/webgl2.ts`                   | 176          | 1768   |
-| `src/runtime/gl-draw.ts`              | 128          | 1207   |
-| `src/runtime/gl.ts`                   | 58           | 524    |
-| Total                                 | 5,908        | 36,054 |
+| File | Banned lines | Lines |
+| ------------------------------------- | ------------ | ------ | --------------------------------------------------------------------------------------------- |
+| `src/compiler/ts/class-names.ts` | 103 | 593 |
+| `src/compiler/ts/definite.ts` | 37 | 402 |
+| `src/compiler/ts/entry-locations.ts` | 69 | 445 |
+| `src/compiler/ts/host-face.ts` | 224 | 2006 |
+| `src/compiler/ts/link.ts` | 216 | 1574 |
+| `src/compiler/ts/loop-bound.ts` | 269 | 1013 |
+| `src/compiler/ts/optional.ts` | 99 | 579 |
+| `src/compiler/ts/program-refusals.ts` | 126 | 541 |
+| `src/compiler/ts/sequence.ts` | 100 | 679 |
+| `src/compiler/ts/symbols.ts` | 136 | 405 |
+| `src/core/backends/wgsl.ts` | 203 | 632 |
+| `src/core/builtins/coredef.ts` | 1 | 721 |
+| `src/core/compute/runner.ts` | 199 | 698 |
+| `src/core/debug/interp.ts` | 255 | 1077 |
+| `src/core/debug/session.ts` | 64 | 679 | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+| `src/core/fuse-group.ts` | 152 | 513 |
+| `src/core/fuse-plan.ts` | 95 | 533 |
+| `src/core/gl-compute.ts` | 159 | 1077 |
+| `src/core/host-compute.ts` | 187 | 767 |
+| `src/core/host-entry-program.ts` | 77 | 501 | <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file --> |
+| `src/core/host-values.ts` | 96 | 452 |
+| `src/core/ir/nodes.ts` | 10 | 945 |
+| `src/core/ir/types.ts` | 44 | 1177 |
+| `src/core/oracle.ts` | 198 | 915 |
+| `src/core/passes/const-expr.ts` | 177 | 554 |
+| `src/core/passes/kernel-lower-ir.ts` | 201 | 858 |
+| `src/core/passes/kernel-lower.ts` | 259 | 2094 |
+| `src/core/passes/parallel-loop.ts` | 210 | 1411 |
+| `src/core/passes/uniform-layout.ts` | 173 | 528 |
+| `src/core/reflect.ts` | 136 | 1130 |
+| `src/core/semantic-diff.ts` | 74 | 593 |
+| `src/core/testing/fuse-chain.ts` | 213 | 1336 | <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file --> |
+| `src/core/testing/libm-cases.ts` | 115 | 857 |
+| `src/language-service/completions.ts` | 94 | 433 |
+| `src/language-service/hover.ts` | 472 | 1539 |
+| `src/language-service/service.ts` | 98 | 605 |
+| `src/rhi/cpu.ts` | 88 | 1251 |
+| `src/rhi/rhi.ts` | 117 | 442 |
+| `src/rhi/webgl2.ts` | 176 | 1768 |
+| `src/runtime/gl-draw.ts` | 128 | 1207 |
+| `src/runtime/gl.ts` | 58 | 524 |
+| Total | 5,908 | 36,054 |
 
 Fact: a first run of `bun scripts/remove-comments.ts` on three of these files (a scratch worktree, 2026-11-24):
 
