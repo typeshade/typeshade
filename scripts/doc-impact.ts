@@ -157,7 +157,9 @@ export function atHead(diff: Diff, file: string): string {
       return '';
     }
   }
-  return existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), 'utf8') : '';
+  return existsSync(join(ROOT, file))
+    ? readFileSync(join(ROOT, file), 'utf8').replace(/\r\n/g, '\n')
+    : '';
 }
 
 // ─── the parts of a change ─────────────────────────────────────────────────────────────────
@@ -711,8 +713,30 @@ export async function checkCommit(
   return 2;
 }
 
+// The checks read the tree that holds this script (ROOT). A commit in another work tree is judged by
+// that tree's own copy, run with that tree as its cwd. Null means: judge ROOT here.
+async function judgeOtherTree(command: string, input: HookInput): Promise<number | null> {
+  if (process.env.TYPESHADE_DOCS_ROOT || process.env.TYPESHADE_HOOK_REEXEC) return null;
+  const { commitDirectory, topLevelOf, sameDirectory } = await import('./hook-target.js');
+  const top = topLevelOf(commitDirectory(command, input.cwd ?? process.cwd()));
+  if (top === null) return 0;
+  if (sameDirectory(top, ROOT)) return null;
+  const entry = join(top, 'scripts', 'doc-impact.ts');
+  if (!existsSync(entry)) return 0;
+  const run = spawnSync(process.execPath, [entry, '--hook'], {
+    cwd: top,
+    input: JSON.stringify(input),
+    encoding: 'utf8',
+    env: { ...process.env, TYPESHADE_HOOK_REEXEC: '1' },
+  });
+  process.stderr.write(run.stderr ?? '');
+  return run.error ? 2 : (run.status ?? 2);
+}
+
+type HookInput = { cwd?: string; tool_input?: { command?: string } };
+
 async function hook(): Promise<number> {
-  let input: { tool_input?: { command?: string } };
+  let input: HookInput;
   try {
     input = JSON.parse(readFileSync(0, 'utf8')) as typeof input;
   } catch {
@@ -725,6 +749,8 @@ async function hook(): Promise<number> {
     return 2;
   }
   if (!/(^|[;&|\s])git\s+(?:-C\s+\S+\s+)?commit\b/.test(command)) return 0;
+  const redirected = await judgeOtherTree(command, input);
+  if (redirected !== null) return redirected;
   let message = command;
   const file = /(?:-F|--file)[=\s]+(\S+)/.exec(command)?.[1];
   if (file && existsSync(file)) message += readFileSync(file, 'utf8');

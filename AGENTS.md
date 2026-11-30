@@ -422,7 +422,9 @@ true is a set of steps with tools, each an industry practice, not a memory:
   files, and `bun run precommit --message-file <path>` adds the message-dependent checks.
   `.claude/settings.json` retains `bun scripts/doc-impact.ts --hook` as an early working-tree
   preflight using the same policy. Its input is Claude's JSON tool event, not a Git hook's
-  arguments. Local hooks can be bypassed with `--no-verify`; CI remains the shared enforcement.
+  arguments. It judges the work tree that the commit runs in (the event's `cwd`, then a leading
+  `cd` or `git -C`), through that tree's own copy of the script, and passes a tree with none.
+  Its `timeout` is 180 s. Local hooks can be bypassed with `--no-verify`; CI remains the shared enforcement.
 - **The repositories that vendor the compiler are held too.** The site, the editor
   extension, Radiance, TypeNN, TypeCV and TypeAudio (`DOWNSTREAM_REPOS` in `scripts/changes.ts`) run
   `scripts/downstream-impact.ts` from the pinned compiler on every compiler-pin

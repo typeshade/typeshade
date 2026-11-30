@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compileTsSource } from '../../compiler/ts/source-file.js';
+import { compileTsSource } from '../compiler/ts/source-file.js';
 import {
   arrayT,
   f32T,
@@ -11,8 +11,8 @@ import {
   vec3fT,
   type ModuleDecl,
   type ShaderType,
-} from '../ir/index.js';
-import { compileWatch, DebugWatchError, watchCacheKey } from '../../debug/watch.js';
+} from '../core/ir/index.js';
+import { compileWatch, DebugWatchError, watchCacheKey } from './watch.js';
 
 function compiled(source: string): ModuleDecl {
   const r = compileTsSource(source, { fileName: 'w.shade.ts' });
