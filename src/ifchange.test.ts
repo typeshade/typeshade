@@ -13,8 +13,10 @@ import {
   parseBlocks,
   parseTarget,
   staticProblems,
+  unmet,
   waiver,
 } from '../scripts/ifchange.js';
+import type { Diff } from '../scripts/doc-impact.js';
 
 describe('sanity: the reader finds the blocks', () => {
   it('finds the pairs this tree declares', () => {
@@ -85,6 +87,40 @@ describe('sanity: the reader finds the blocks', () => {
     expect(waiver('fix: x\n\nNO_IFTTT=')).toBeNull();
     expect(waiver('fix: x')).toBeNull();
     expect(waiver('fix: x, the convention (with NO_IFTTT=reason) is documented')).toBeNull();
+  });
+});
+
+describe('unmet', () => {
+  const diffOf = (modified: string[], touched: [string, number[]][]): Diff => ({
+    base: 'HEAD',
+    staged: true,
+    deleted: [],
+    renamed: [],
+    modified,
+    added: [],
+    touched: new Map(touched.map(([f, n]) => [f, new Set(n)])),
+    removedLines: new Map(),
+    removedAt: new Map(),
+  });
+
+  it('reads no file outside the changed set', () => {
+    const read: string[] = [];
+    const found = unmet(diffOf(['docs/a.md'], []), (f) => {
+      read.push(f);
+      return '';
+    });
+    expect(found).toEqual([]);
+    expect(read).toEqual(['docs/a.md']);
+  });
+
+  it('reports a touched block whose target was left alone', () => {
+    const text = ['<!-- LINT.IfChange(a) -->', 'x', '<!-- LINT.ThenChange(docs/b.md) -->'].join(
+      '\n',
+    );
+    const found = unmet(diffOf(['docs/a.md'], [['docs/a.md', [2]]]), (f) =>
+      f === 'docs/a.md' ? text : '',
+    );
+    expect(found.map((u) => [u.block.file, u.target.path])).toEqual([['docs/a.md', 'docs/b.md']]);
   });
 });
 

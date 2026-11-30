@@ -206,17 +206,17 @@ export interface Unmet {
 }
 
 /** The blocks this diff changed whose local targets it left alone. */
-export function unmet(diff: Diff): Unmet[] {
+export function unmet(
+  diff: Diff,
+  readHead: (f: string) => string = (f) => atHead(diff, f),
+): Unmet[] {
   const changedFiles = new Set([
     ...diff.modified,
     ...diff.added,
     ...diff.deleted,
     ...diff.renamed.flatMap(([a, b]) => [a, b]),
   ]);
-  const head = allBlocks(
-    (f) => atHead(diff, f),
-    candidateFiles([...new Set([...trackedFiles(), ...changedFiles])]),
-  );
+  const head = allBlocks(readHead, candidateFiles([...changedFiles]));
   const base = allBlocks((f) => atBase(diff, f), candidateFiles([...changedFiles]));
   const changed: Block[] = [
     ...head.blocks.filter((b) => inside(b, diff.touched.get(b.file))),
