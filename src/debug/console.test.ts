@@ -8,10 +8,10 @@
 // Verifies: Rule 11.9 (a stepped run delivers each console call, a table of a matrix by column).
 
 import { describe, expect, it } from 'vitest';
-import { compile } from '../../compiler/ts/compile.js';
-import type { ConsoleEvent } from '../console.js';
-import { startDebugSessionFromConfig } from '../../debug/config.js';
-import { startDebugSession } from '../../debug/session.js';
+import { compile } from '../compiler/ts/compile.js';
+import type { ConsoleEvent } from '../core/console.js';
+import { startDebugSessionFromConfig } from './config.js';
+import { startDebugSession } from './session.js';
 
 const KERNEL = `"use typeshade";
 @compute([4]) export function main(gid: builtin<"global_invocation_id">): void {

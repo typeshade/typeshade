@@ -174,7 +174,7 @@
   "src/core/spec-conformance/surface-names.test.ts": 795,
   "src/core/spelling-plan.test.ts": 442,
   "src/core/testing/draw-harness.ts": 409,
-  "src/core/testing/random-chain.test.ts": 813,
+  "src/random-chain.test.ts": 813,
   "src/core/testing/random-ir.ts": 1728,
   "src/core/testing/random-kernel-differential.test.ts": 516,
   "src/debug/config.test.ts": 920,
