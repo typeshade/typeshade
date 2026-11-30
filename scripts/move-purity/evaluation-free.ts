@@ -16,6 +16,7 @@ import {
   ACCEPTED_OBJECT_MEMBER_KINDS,
   isAccepted,
 } from './accepted-kinds.js';
+import { isLibConstructor } from './lib-globals.js';
 import { isPrimitiveLiteral } from './primitive-values.js';
 
 export { describeNode, type EvaluationContext };
@@ -260,6 +261,16 @@ function memberReason(member: ts.ClassElement, st: State): string | undefined {
   return undefined;
 }
 
+function baseReason(
+  base: ts.Identifier | ts.PropertyAccessExpression,
+  st: State,
+): string | undefined {
+  const reason = referenceReason(base, st);
+  if (reason === undefined || !ts.isIdentifier(base)) return reason;
+  const declared = st.ctx.checker.getSymbolAtLocation(base) !== undefined;
+  return !declared && isLibConstructor(base.text) ? undefined : reason;
+}
+
 export function classReason(node: ts.ClassLikeDeclaration, st: State): string | undefined {
   if (hasDecorators(node)) return describeNode(node);
   for (const clause of node.heritageClauses ?? []) {
@@ -268,7 +279,7 @@ export function classReason(node: ts.ClassLikeDeclaration, st: State): string | 
       const base = type.expression;
       const reason =
         ts.isIdentifier(base) || ts.isPropertyAccessExpression(base)
-          ? referenceReason(base, st)
+          ? baseReason(base, st)
           : describeNode(base);
       if (reason !== undefined) return reason;
     }
