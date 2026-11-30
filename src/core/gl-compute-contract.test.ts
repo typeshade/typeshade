@@ -6,12 +6,14 @@ import { compile as compileGl, runGlCompute } from './gl-compute.js';
 interface Stub {
   readonly gl: WebGL2RenderingContext;
   readonly calls: unknown[][];
+  readonly made: [string, object][];
   validPrograms: boolean;
   framebufferComplete: boolean;
 }
 
 function stubGl(): Stub {
   const calls: unknown[][] = [];
+  const made: [string, object][] = [];
   const constants = new Map<string, number>([['NO_ERROR', 0]]);
   const state = { validPrograms: true, framebufferComplete: true };
   const gl = new Proxy(
@@ -33,7 +35,11 @@ function stubGl(): Stub {
           if (key === 'clientWaitSync') return constants.get('WAIT_FAILED') ?? 0x1ffff;
           if (key === 'checkFramebufferStatus')
             return state.framebufferComplete ? constants.get('FRAMEBUFFER_COMPLETE') : 0;
-          if (/^(create|fenceSync|getUniformLocation)/.test(key)) return {};
+          if (/^(create|fenceSync|getUniformLocation)/.test(key)) {
+            const object = {};
+            if (key.startsWith('create')) made.push([key, object]);
+            return object;
+          }
           return undefined;
         };
       },
@@ -42,6 +48,7 @@ function stubGl(): Stub {
   return {
     gl,
     calls,
+    made,
     get validPrograms() {
       return state.validPrograms;
     },
@@ -132,5 +139,23 @@ declare const out: storage<array<f32>, "read_write">;
     );
     expect(controls.length).toBeGreaterThan(0);
     expect((controls[0]![2] as Uint32Array)[7]).toBe(GL_FIRST_PASS | GL_ALL_RUN);
+  });
+
+  it.each([
+    ['a read-back fence fails', () => storageEntry('read')],
+    ['a written storage texture cannot be rendered to', () => storageEntry('write')],
+  ])('deletes every object a run created when %s', async (_, entry) => {
+    const stub = stubGl();
+    stub.framebufferComplete = false;
+    await expect(runGlCompute(stub.gl, entry(), storageInput())).rejects.toThrow();
+    const owned = ['Texture', 'Buffer', 'Framebuffer', 'TransformFeedback'];
+    const created = stub.made.filter(([key]) => owned.includes(key.slice('create'.length)));
+    expect(new Set(created.map(([key]) => key))).toEqual(new Set(owned.map((o) => `create${o}`)));
+    for (const [key, object] of created) {
+      const deleted = stub.calls.filter(
+        (c) => c[0] === key.replace('create', 'delete') && c[1] === object,
+      );
+      expect(deleted, `${key} result is deleted once`).toHaveLength(1);
+    }
   });
 });
