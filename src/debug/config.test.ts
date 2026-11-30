@@ -7,16 +7,16 @@
 // that answers a question about a different program.
 
 import { describe, expect, it, vi } from 'vitest';
-import { compileTsSource } from '../../compiler/ts/source-file.js';
-import type { FuncDecl, ModuleDecl, StructDecl } from '../ir/index.js';
-import { f32T, samplerT, texture2dfT, u32T, vec2fT, vec4fT } from '../ir/types.js';
-import type { CpuValue } from '../cpu-runtime.js';
-import { DebugConfigError, startDebugSessionFromConfig } from '../../debug/config.js';
-import { resolveBindings } from '../../debug/config/bindings.js';
-import { resolveInvocation } from '../../debug/config/invocation.js';
-import { DEBUG_LAUNCH_SCHEMA } from '../../debug/config/schema.js';
-import type { DebugLaunchConfig } from '../../debug/config/types.js';
-import { startDebugSessionFromConfig as publicStart } from '../../debug.js';
+import { compileTsSource } from '../compiler/ts/source-file.js';
+import type { FuncDecl, ModuleDecl, StructDecl } from '../core/ir/index.js';
+import { f32T, samplerT, texture2dfT, u32T, vec2fT, vec4fT } from '../core/ir/types.js';
+import type { CpuValue } from '../core/cpu-runtime.js';
+import { DebugConfigError, startDebugSessionFromConfig } from './config.js';
+import { resolveBindings } from './config/bindings.js';
+import { resolveInvocation } from './config/invocation.js';
+import { DEBUG_LAUNCH_SCHEMA } from './config/schema.js';
+import type { DebugLaunchConfig } from './config/types.js';
+import { startDebugSessionFromConfig as publicStart } from '../debug.js';
 
 function compiled(source: string): ModuleDecl {
   const r = compileTsSource(source, { fileName: 'cfg.shade.ts' });
