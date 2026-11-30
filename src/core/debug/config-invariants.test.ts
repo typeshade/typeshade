@@ -3,13 +3,10 @@ import { compileTsSource } from '../../compiler/ts/source-file.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../ir/index.js';
 import { f32T, texture2dfT, type Expr, type ShaderType } from '../ir/index.js';
 import { stampSpans } from '../testing/stamp-spans.js';
-import {
-  DEBUG_LAUNCH_SCHEMA,
-  DebugConfigError,
-  resolveBindings,
-  startDebugSessionFromConfig,
-  type DebugLaunchConfig,
-} from '../../debug/config.js';
+import { DebugConfigError, startDebugSessionFromConfig } from '../../debug/config.js';
+import { resolveBindings } from '../../debug/config/bindings.js';
+import { DEBUG_LAUNCH_SCHEMA } from '../../debug/config/schema.js';
+import type { DebugLaunchConfig } from '../../debug/config/types.js';
 
 function compiled(source: string): ModuleDecl {
   const r = compileTsSource(source, { fileName: 'cfg.shade.ts' });

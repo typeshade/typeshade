@@ -1510,14 +1510,14 @@ src/core/variant-link.ts#WgslMessage  interface  { lineNum?: number; message: st
 src/core/variant-link.ts#WgslValidator  interface  { createShaderModule: (descriptor: { code: string; }) => Module }
 src/core/variant-link.ts#linkVariants  function  <A extends Record<string, readonly unknown[]>>(gl: GlLinker<unknown, unknown>, family: VariantFamily<A>, opts?: EmitOptions) => readonly VariantLinkResult[]
 src/core/variant-link.ts#validateVariantsWgsl  function  <A extends Record<string, readonly unknown[]>>(device: WgslValidator<unknown>, family: VariantFamily<A>, opts?: EmitOptions) => Promise<readonly VariantWgslResult[]>
-src/debug/config.ts#DEBUG_LAUNCH_SCHEMA  const  Readonly<Record<string, unknown>>
 src/debug/config.ts#DebugConfigError  class  { cause?: unknown; message: string; name: string; problems: readonly string[]; stack?: string }
-src/debug/config.ts#DebugInputs  interface  DebugInputs
-src/debug/config.ts#DebugInvocation  interface  { dispatch?: readonly [number, number, number]; inputs?: DebugInputs }
-src/debug/config.ts#DebugLaunchConfig  interface  { bindings?: Readonly<Record<string, CpuValue>>; breakpoints?: readonly DebugBreakpoint[]; derivatives?: "quad" | "zero"; entry: string; invocation?: DebugInvocation; maxSteps?: number; name?: string; precision?: CpuPrecision; program?: string; request?: "launch"; stopOnEntry?: boolean; type?: "typeshade" }
-src/debug/config.ts#resolveBindings  function  (m: ModuleDecl, given: Readonly<Record<string, CpuValue>>, structs: ReadonlyMap<string, StructDecl>, problems: string[], entry?: FuncDecl) => Record<string, CpuValue>
-src/debug/config.ts#resolveInvocation  function  (decl: FuncDecl, invocation: DebugInvocation, structs: ReadonlyMap<string, StructDecl>, problems: string[]) => CpuValue[]
 src/debug/config.ts#startDebugSessionFromConfig  function  (m: ModuleDecl, config: DebugLaunchConfig, hooks?: { readonly consoleSink?: ConsoleSink; }) => DebugSession
+src/debug/config/bindings.ts#resolveBindings  function  (m: ModuleDecl, given: Readonly<Record<string, CpuValue>>, structs: ReadonlyMap<string, StructDecl>, problems: string[], entry?: FuncDecl) => Record<string, CpuValue>
+src/debug/config/invocation.ts#resolveInvocation  function  (decl: FuncDecl, invocation: DebugInvocation, structs: ReadonlyMap<string, StructDecl>, problems: string[]) => CpuValue[]
+src/debug/config/schema.ts#DEBUG_LAUNCH_SCHEMA  const  Readonly<Record<string, unknown>>
+src/debug/config/types.ts#DebugInputs  interface  DebugInputs
+src/debug/config/types.ts#DebugInvocation  interface  { dispatch?: readonly [number, number, number]; inputs?: DebugInputs }
+src/debug/config/types.ts#DebugLaunchConfig  interface  { bindings?: Readonly<Record<string, CpuValue>>; breakpoints?: readonly DebugBreakpoint[]; derivatives?: "quad" | "zero"; entry: string; invocation?: DebugInvocation; maxSteps?: number; name?: string; precision?: CpuPrecision; program?: string; request?: "launch"; stopOnEntry?: boolean; type?: "typeshade" }
 src/debug/session.ts#startDebugSession  function  (m: ModuleDecl, entry: string, args?: readonly CpuValue[], opts?: DebugSessionOptions) => DebugSession
 src/debug/session/types.ts#DebugBreakpoint  interface  { file?: string; line: number }
 src/debug/session/types.ts#DebugPause  interface  { bindingTypes: ReadonlyMap<string, ShaderType>; bindings: ReadonlyMap<string, CpuValue>; frames: readonly DebugStackFrame[]; reason: "breakpoint" | "entry" | "step"; span: SourceSpan; stmt: Stmt }
