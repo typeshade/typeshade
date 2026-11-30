@@ -121,7 +121,7 @@
   "src/core/fuse-plan.ts": 532,
   "src/core/fuse-record.ts": 584,
   "src/core/gl-compute.test.ts": 514,
-  "src/core/gl-compute.ts": 873,
+  "src/core/gl-compute.ts": 857,
   "src/core/host-compute.ts": 509,
   "src/core/host-draw.ts": 886,
   "src/core/host-entry-program.ts": 420,
