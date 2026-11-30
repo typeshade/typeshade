@@ -36,15 +36,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { compile } from '../../compiler/ts/compile.js';
-import { hostFace } from '../../compiler/ts/host-face.js';
-import type { Group } from '../fuse-group.js';
-import type { KernelFace } from '../host-kernel.js';
-import { typeKey } from '../ir/types.js';
-import { determinismReport } from '../passes/determinism.js';
-import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import type { Stmt } from '../ir/index.js';
-import type { OptLevel } from '../passes/opt/optimize.js';
+import { compile } from './compiler/ts/compile.js';
+import { hostFace } from './compiler/ts/host-face.js';
+import type { Group } from './core/fuse-group.js';
+import type { KernelFace } from './core/host-kernel.js';
+import { typeKey } from './core/ir/types.js';
+import { determinismReport } from './core/passes/determinism.js';
+import { eachExpr, eachStmtExpr } from './core/ir/visit.js';
+import type { Stmt } from './core/ir/index.js';
+import type { OptLevel } from './core/passes/opt/optimize.js';
 import {
   contractAgainstFacts,
   dispatchesOf,
@@ -77,8 +77,8 @@ import {
   type Reason,
   type ScalarOf,
   type Sizes,
-} from '../../testing/fuse-chain.js';
-import { describeCorpus, generateChain, type ChainCorpus } from './random-ir.js';
+} from './testing/fuse-chain.js';
+import { describeCorpus, generateChain, type ChainCorpus } from './core/testing/random-ir.js';
 
 const SEEDS = 50;
 
@@ -749,7 +749,7 @@ export function stats(out: array<f32>, xs: array<vec2<f32>>): f32 {
 `;
     const made = hostFace(source, {
       fileName,
-      runtime: resolve(__dirname, '..', '..', 'runtime', 'host', 'runtime.ts'),
+      runtime: resolve(__dirname, 'runtime', 'host', 'runtime.ts'),
       fuse: true,
     });
     expect(made.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
