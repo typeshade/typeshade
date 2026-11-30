@@ -9,7 +9,7 @@ import {
   resolveBindings,
   startDebugSessionFromConfig,
   type DebugLaunchConfig,
-} from './config.js';
+} from '../../debug/config.js';
 
 function compiled(source: string): ModuleDecl {
   const r = compileTsSource(source, { fileName: 'cfg.shade.ts' });

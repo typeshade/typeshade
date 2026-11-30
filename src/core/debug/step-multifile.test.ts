@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../../compiler/ts/compile.js';
 import type { ModuleDecl } from '../ir/nodes.js';
-import { startDebugSession, type DebugBreakpoint } from './session.js';
+import { startDebugSession, type DebugBreakpoint } from '../../debug/session.js';
 
 // Laid out so that line 3 carries a statement in BOTH files: that is what makes a
 // file-qualified breakpoint a different question from a line-only one.

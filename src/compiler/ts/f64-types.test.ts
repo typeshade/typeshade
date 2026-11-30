@@ -21,7 +21,7 @@ import { compileTsSource } from './source-file.js';
 import { compileModule } from '../../core/oracle.js';
 import { LIBM } from '../../core/cpu-runtime.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { fp64Lower } from '../../core/passes/fp64-lower.js';
 import { splitF64 } from '../../core/fp64/df64-lib.js';
 import { F64_SCALAR_TWINS, F64_VEC_TWINS } from '../../core/fp64/twins.js';

@@ -3,9 +3,9 @@ import type { CpuValue } from '../cpu-runtime.js';
 import { f32T, matT, u32T, vec2fT, type FuncDecl, type Stmt } from '../ir/index.js';
 import { autoVars } from '../passes/opt/index.js';
 import { add, call, field, lit, moduleOfFuncs, ref } from '../testing/ir-shorthand.js';
-import { moduleOf } from '../testing/stepped-run.js';
+import { moduleOf } from '../../testing/stepped-run.js';
 import { makeCtx, runFunction } from './interp.js';
-import { startDebugSession } from './session.js';
+import { startDebugSession } from '../../debug/session.js';
 
 const KERNEL = `"use typeshade";
 declare const total: storage<atomic<u32>, "read_write">;

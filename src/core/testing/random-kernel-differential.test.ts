@@ -29,7 +29,7 @@ import { compileModuleJs } from '../cpu-codegen.js';
 import { optimizeAt } from '../passes/opt/optimize.js';
 import { proveKernels } from '../passes/parallel-loop.js';
 import { lowerKernel, type KernelPlan } from '../passes/kernel-lower.js';
-import { startDebugSession } from '../debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import {
   describeCorpus,
   generateKernelModule,

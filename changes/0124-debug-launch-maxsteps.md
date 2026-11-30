@@ -16,6 +16,8 @@ downstream:
     what: Adopt the launch budget in the debug adapter and MCP runner, retire the resolver workaround where applicable, verify bounded runs, and record 0124.
 ---
 
+<!-- doc-refs: skip-file — a record names the paths that the files had before step 8 of the S1 series moved them -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                              |

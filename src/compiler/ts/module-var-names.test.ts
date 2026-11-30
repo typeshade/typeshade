@@ -3,7 +3,7 @@ import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { optimizeAt } from '../../core/passes/opt/optimize.js';
 import { proveKernels } from '../../core/passes/parallel-loop.js';
 import { describeRead } from './kernel-loops.js';

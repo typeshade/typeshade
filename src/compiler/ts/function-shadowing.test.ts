@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { hostFace } from './host-face.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
 describe('function lexical shadowing (#429)', () => {

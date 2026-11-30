@@ -1,7 +1,7 @@
 // Verifies: Rule 7.9
 import { describe, expect, it } from 'vitest';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { mapChildren } from '../../core/ir/visit.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f32T, boolT } from '../../core/ir/types.js';

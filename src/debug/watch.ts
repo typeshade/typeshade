@@ -33,13 +33,13 @@
 // that stub. That is the right way round: a watch that could reach past the language would be
 // answering a question the shader could not have asked.
 
-import type { CpuValue } from '../cpu-runtime.js';
-import type { Expr, ModuleDecl, StructDecl } from '../ir/nodes.js';
-import { eachExpr } from '../ir/visit.js';
-import type { ShaderType } from '../ir/types.js';
-import { typeKey } from '../ir/types.js';
-import { compileTsSource } from '../../compiler/ts/source-file.js';
-import { withCopiedObjects } from '../copied-objects.js';
+import type { CpuValue } from '../core/cpu-runtime.js';
+import type { Expr, ModuleDecl, StructDecl } from '../core/ir/nodes.js';
+import { eachExpr } from '../core/ir/visit.js';
+import type { ShaderType } from '../core/ir/types.js';
+import { typeKey } from '../core/ir/types.js';
+import { compileTsSource } from '../compiler/ts/source-file.js';
+import { withCopiedObjects } from '../core/copied-objects.js';
 
 /** The watch text did not compile, or referred to something the snippet could not be given.
  *

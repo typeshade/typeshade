@@ -3,7 +3,7 @@ import { compileTsSource } from '../../compiler/ts/source-file.js';
 import { f32, f32T, fn, module, type ModuleDecl } from '../ir/index.js';
 import { ValidationError } from '../passes/validate.js';
 import { stampSpans } from '../testing/stamp-spans.js';
-import { startDebugSession } from './session.js';
+import { startDebugSession } from '../../debug/session.js';
 
 function compiled(source: string): ModuleDecl {
   const r = compileTsSource(source, { fileName: 's.shade.ts' });

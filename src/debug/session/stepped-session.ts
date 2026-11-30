@@ -1,12 +1,12 @@
-import type { CpuValue } from '../../cpu-runtime.js';
-import type { FuncDecl, ModuleDecl, ShaderType } from '../../ir/index.js';
-import type { SourceSpan } from '../../ir/span.js';
-import { sourceSpanOf } from '../../ir/span.js';
-import type { CpuPrecision } from '../../oracle.js';
-import { froundF32 } from '../../passes/precision.js';
-import { sameFileName } from '../file-name.js';
+import type { CpuValue } from '../../core/cpu-runtime.js';
+import type { FuncDecl, ModuleDecl, ShaderType } from '../../core/ir/index.js';
+import type { SourceSpan } from '../../core/ir/span.js';
+import { sourceSpanOf } from '../../core/ir/span.js';
+import type { CpuPrecision } from '../../core/oracle.js';
+import { froundF32 } from '../../core/passes/precision.js';
+import { sameFileName } from '../../core/debug/file-name.js';
 import { compileWatch, watchCacheKey, type CompiledWatch, type DebugWatchValue } from '../watch.js';
-import { evalExpr, makeCtx, runFunction, type Signal, type Step } from '../interp.js';
+import { evalExpr, makeCtx, runFunction, type Signal, type Step } from '../../core/debug/interp.js';
 import type { DebugBreakpoint, DebugPause, DebugSession } from './types.js';
 import { snapshot } from './snapshot.js';
 

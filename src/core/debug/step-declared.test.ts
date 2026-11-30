@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { f32T } from '../ir/index.js';
 import { lit, ref, entryModule } from '../testing/ir-shorthand.js';
-import { moduleOf, steppedResult } from '../testing/stepped-run.js';
-import { startDebugSession } from './session.js';
+import { moduleOf, steppedResult } from '../../testing/stepped-run.js';
+import { startDebugSession } from '../../debug/session.js';
 
 const SOURCE = `"use typeshade";
 function reverseBits(x: u32): u32 { return x + 1; }

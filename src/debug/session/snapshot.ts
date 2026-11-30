@@ -1,8 +1,8 @@
-import type { CpuValue } from '../../cpu-runtime.js';
-import type { ShaderType, Stmt } from '../../ir/index.js';
-import type { SourceSpan } from '../../ir/span.js';
-import { sourceSpanOf } from '../../ir/span.js';
-import type { StepFrame } from '../interp.js';
+import type { CpuValue } from '../../core/cpu-runtime.js';
+import type { ShaderType, Stmt } from '../../core/ir/index.js';
+import type { SourceSpan } from '../../core/ir/span.js';
+import { sourceSpanOf } from '../../core/ir/span.js';
+import type { StepFrame } from '../../core/debug/interp.js';
 import type { DebugPause } from './types.js';
 
 export function snapshot(

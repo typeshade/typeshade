@@ -1,14 +1,14 @@
-import type { CpuValue } from '../cpu-runtime.js';
-import { consoleInvocation } from '../console.js';
-import { zeroOf } from '../cpu-runtime.js';
-import type { FuncDecl, ModuleDecl } from '../ir/index.js';
-import type { CpuPrecision } from '../oracle.js';
-import { validate } from '../passes/validate.js';
-import { autoVars } from '../passes/opt/index.js';
-import { treeLoops } from '../passes/parallel-loop.js';
-import { froundF32 } from '../passes/precision.js';
+import type { CpuValue } from '../core/cpu-runtime.js';
+import { consoleInvocation } from '../core/console.js';
+import { zeroOf } from '../core/cpu-runtime.js';
+import type { FuncDecl, ModuleDecl } from '../core/ir/index.js';
+import type { CpuPrecision } from '../core/oracle.js';
+import { validate } from '../core/passes/validate.js';
+import { autoVars } from '../core/passes/opt/index.js';
+import { treeLoops } from '../core/passes/parallel-loop.js';
+import { froundF32 } from '../core/passes/precision.js';
 import { Session } from './session/stepped-session.js';
-import { makeCtx } from './interp.js';
+import { makeCtx } from '../core/debug/interp.js';
 import type { DebugSessionOptions, DebugSession } from './session/types.js';
 export type {
   DebugBreakpoint,

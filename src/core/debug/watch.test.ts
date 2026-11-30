@@ -10,8 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from '../../compiler/ts/source-file.js';
 import { f32T, type ModuleDecl } from '../ir/index.js';
-import { startDebugSession, type DebugSession } from './session.js';
-import { DebugWatchError } from './watch.js';
+import { startDebugSession, type DebugSession } from '../../debug/session.js';
+import { DebugWatchError } from '../../debug/watch.js';
 import { formatCpuValue } from './value.js';
 import { stampSpans } from '../testing/stamp-spans.js';
 
