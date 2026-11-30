@@ -632,7 +632,7 @@ function programPainter(
 
 const runtimes = new WeakMap<object, RuntimeImpl | Promise<GlRuntimeImpl>>();
 
-let cpuRuntime: RuntimeImpl | undefined;
+const cpuTier: { runtime?: RuntimeImpl } = {};
 
 export function webgpuRuntimeOf(device: object): RuntimeImpl {
   let rt = runtimes.get(device) as RuntimeImpl | undefined;
@@ -653,7 +653,7 @@ export function glRuntimeOf(gl: object): Promise<GlRuntimeImpl> {
 }
 
 export function cpuRuntimeOf(): RuntimeImpl {
-  return (cpuRuntime ??= new RuntimeImpl(cpuDevice(), {}, true));
+  return (cpuTier.runtime ??= new RuntimeImpl(cpuDevice(), {}, true));
 }
 
 function webgpuPainter(device: object, ctx: GpuCanvasContext): Painter {
