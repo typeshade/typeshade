@@ -1,7 +1,6 @@
 // Implements: Rule 11.8 (docs/language-design.md; traced in reqs/).
 
 import { CONSOLE_SLOT_NAMES } from './console-slot-names.js';
-import type { ConsoleLog } from './console.js';
 import {
   checkBindings,
   describe,
@@ -11,7 +10,6 @@ import {
   isGuard,
   packed,
   type Checked,
-  type FragmentBinding,
   type GeneratedCpu,
   type GpuDevice,
   type Sampling,
@@ -48,27 +46,9 @@ import type { ProgramImpl, RenderPipeline } from '../runtime/program.js';
 import type { Sampler } from '../runtime/resources.js';
 import type { GlRuntimeImpl } from '../runtime/gl.js';
 import { slotOf, packBindingOf } from './host-pack-binding.js';
+import type { FragmentEntry } from './fragment-entry.js';
+export type { FragmentEntry } from './fragment-entry.js';
 export { WORDS, elemOf, slotOf, packBindingOf } from './host-pack-binding.js';
-
-export interface FragmentEntry {
-  readonly name: string;
-  readonly fn: string;
-  readonly entryPoint?: string;
-  readonly wgsl: string;
-  readonly wgslInteger?: string;
-  readonly params: readonly string[];
-  readonly out: string | null;
-  readonly bindings: readonly FragmentBinding[];
-  readonly gl?: {
-    readonly frag: string;
-    readonly blocks: Readonly<Record<string, string>>;
-    readonly samplers: Readonly<Record<string, string | null>>;
-  };
-  readonly noGl?: string;
-  readonly noCpu?: string;
-  readonly console?: true;
-  readonly log?: ConsoleLog;
-}
 
 interface Frame extends Checked {
   readonly owner: CallOwner;
