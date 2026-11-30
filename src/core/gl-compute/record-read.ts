@@ -30,7 +30,8 @@ async function readTexels(
 }
 
 export async function readRecords(s: RunState): Promise<void> {
-  const { p, n, head, active, pcs, counts, requests, early } = s;
+  const { p, n, active, pcs, counts, requests, early } = s;
+  const head = Math.ceil((p.keysAt + 3) / 4);
   const req = requests.length > 0;
   await readTexels(s, 0, head, (i, px, at) => {
     if (active[i] === 0) return;

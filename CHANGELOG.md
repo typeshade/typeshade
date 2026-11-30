@@ -337,6 +337,16 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **The WebGL2 compute executor's pass loop runs over a `RunState`, and the runtime bundle budget
+  rises** (internal cleanup, `Change: none`). The twelve mutable locals that the pass callbacks of
+  `runGlCompute` closed over are now fields of `RunState` (`src/core/gl-compute/run-state.ts`),
+  passed to `memory-io.ts`, `record-read.ts`, `invocations.ts`, `draw-pass.ts`,
+  `scatter-pass.ts` and `atomic-resolve.ts`. `src/core/gl-compute.ts` goes from 395 to about 150
+  lines. No author-facing name or behaviour changes; GL call order is unchanged. Two numbers of
+  `scripts/bundle-budget.json` (gzip bytes) rise to the measured numbers: `typeshade/runtime`
+  `bytes` 179431 to 179622 (+191) and `split.total` 181351 to 181546 (+195). The owner approved on
+  2026-11-30 ("승인") a rise of at most +206 and +221 over the budget of `main`.
+
 - The owner approved on 2026-11-30 a rise of the `typeshade/runtime` budget for the internal
   cleanup that folds single-importer files into their importer (#1718). Measured on the merge with
   #1727: `typeshade/runtime` `bytes` 179413 to 179431 and its split total 181289 to 181351

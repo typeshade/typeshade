@@ -54,17 +54,11 @@ export async function runGlCompute(
     const packBuffer: PackBuffer = { buffer: resources.buffer(), bytes: 0 };
     const vao = resources.vertexArray();
 
-    const passProgram = compile(
-      gl,
-      p.vertex,
-      NO_FRAGMENTS,
-      `${p.entry}'s pass program`,
-      p.varyings,
-    );
-    const scatter = scatterSources(p);
-    const scatterProgram = compile(gl, scatter.vs, scatter.fs, `${p.entry}'s scatter`);
+    const pass = compile(gl, p.vertex, NO_FRAGMENTS, `${p.entry}'s pass program`, p.varyings);
+    const sources = scatterSources(p);
+    const scatter = compile(gl, sources.vs, sources.fs, `${p.entry}'s scatter`);
     const ctl = resources.buffer();
-    const uniformBuffers = uploadUniforms(gl, p, uniformValues, passProgram, resources);
+    const uniformBuffers = uploadUniforms(gl, p, uniformValues, pass, resources);
 
     const s: RunState = {
       gl,
@@ -73,24 +67,16 @@ export async function runGlCompute(
       LH,
       n,
       workgroups: input.workgroups,
-      perGroup,
-      head: Math.ceil((p.keysAt + 3) / 4),
       memory,
       words,
       sampled,
       uniformBuffers,
-      chunks: store.chunks,
-      invShape: store.invShape,
-      invTex: store.invTex,
-      guard: store.guard,
-      perBatch: store.perBatch,
-      tfo: store.tfo,
-      tfBuffers: store.tfBuffers,
+      ...store,
       fbo,
       readFbo,
       packBuffer,
-      passProgram,
-      scatterProgram,
+      pass,
+      scatter,
       ctl,
       lens,
       slots: 0,
@@ -102,7 +88,6 @@ export async function runGlCompute(
       pcs: new Uint32Array(n).fill(record0(p)),
       counts: new Uint32Array(n),
       active: new Uint8Array(n),
-      control: store.control,
       requests: new Uint32Array(Object.keys(p.requests).length > 0 ? n * 3 : 0),
       early: new Uint32Array(n * 3),
     };

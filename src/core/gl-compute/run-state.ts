@@ -17,8 +17,6 @@ export interface RunContext {
   readonly LH: number;
   readonly n: number;
   readonly workgroups: readonly [number, number, number];
-  readonly perGroup: number;
-  readonly head: number;
   readonly memory: readonly Layered[];
   readonly words: readonly Uint32Array[];
   readonly sampled: ReturnType<typeof resolveInputs>['sampled'];
@@ -33,8 +31,8 @@ export interface RunContext {
   readonly fbo: WebGLFramebuffer;
   readonly readFbo: WebGLFramebuffer;
   readonly packBuffer: PackBuffer;
-  readonly passProgram: WebGLProgram;
-  readonly scatterProgram: WebGLProgram;
+  readonly pass: WebGLProgram;
+  readonly scatter: WebGLProgram;
   readonly ctl: WebGLBuffer;
   readonly lens: Uint32Array;
 }

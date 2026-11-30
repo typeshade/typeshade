@@ -2,8 +2,15 @@ import { drawn } from './refused-draw-check.js';
 import { GUARD } from './fp64-guard.js';
 import type { RunState } from './run-state.js';
 
-function bindInputs(s: RunState): { recUnit: number; firstSampled: number } {
-  const { gl, passProgram: pass } = s;
+export function drawPass(s: RunState, passFlags: number): void {
+  const { gl, p, n, LH, pass } = s;
+  const [nx, ny, nz] = s.workgroups;
+  gl.useProgram(pass);
+  // Why: the scatter leaves a memory layer attached and the pass reads memory, so WebGL
+  // calls a draw with our framebuffer bound a feedback loop.
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.enable(gl.RASTERIZER_DISCARD);
+  gl.uniformBlockBinding(pass, gl.getUniformBlockIndex(pass, '_PhCtl'), 1);
   let unit = 0;
   s.memory.forEach((m, r) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -21,20 +28,7 @@ function bindInputs(s: RunState): { recUnit: number; firstSampled: number } {
     gl.bindSampler(unit, null);
     gl.uniform1i(gl.getUniformLocation(pass, GUARD), unit++);
   }
-  return { recUnit, firstSampled: unit };
-}
-
-export function drawPass(s: RunState, passFlags: number): void {
-  const { gl, p, n, LH, passProgram: pass } = s;
-  const [nx, ny, nz] = s.workgroups;
-  gl.useProgram(pass);
-  // Why: the scatter leaves a memory layer attached and the pass reads memory, so WebGL
-  // calls a draw with our framebuffer bound a feedback loop.
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.enable(gl.RASTERIZER_DISCARD);
-  gl.uniformBlockBinding(pass, gl.getUniformBlockIndex(pass, '_PhCtl'), 1);
-  const { recUnit, firstSampled } = bindInputs(s);
-  let unit = firstSampled;
+  const firstSampled = unit;
   try {
     s.sampled.forEach((t, k) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
