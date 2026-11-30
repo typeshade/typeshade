@@ -534,7 +534,7 @@ function drawManifestOf(e: FragmentEntry, cpu: GeneratedCpu, tier: DrawTier): Pa
   if (byTier === undefined) drawManifests.set(e, (byTier = new Map()));
   const hit = byTier.get(tier);
   if (hit !== undefined) return hit;
-  // The CPU backend binds buffers only: an entry it draws reaches no texture (Rule 8.24).
+  // Why: the CPU backend binds buffers only, and an entry it draws reaches no texture (Rule 8.24).
   const bindings = e.bindings
     .filter((b) => tier !== 'cpu' || isBuffer(b))
     .map((b) => packBindingOf(b));
@@ -861,8 +861,8 @@ interface Ctx2d {
   putImageData(img: object, x: number, y: number): void;
 }
 
-/** Each `2d` context as the CPU backend takes it: with the canvas it draws, at that canvas's size.
- *  One for each context, so the backend keeps one canvas handle for it. */
+/** Why: each `2d` context is taken by the CPU backend with the canvas it draws, one handle for each
+ *  context, so the backend keeps one canvas handle for it. */
 const contexts2d = new WeakMap<object, object>();
 
 function cpuPainter(c2d: Ctx2d, canvas: Canvas): Painter {
