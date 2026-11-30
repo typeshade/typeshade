@@ -89,7 +89,10 @@ export default defineConfig({
     testTimeout: 90_000,
     // One event-loop turn after every test, so a run of synchronous tests cannot starve the
     // worker's RPC replies for 60 s (the file says why; #783).
-    setupFiles: ['./src/core/testing/yield-between-tests.ts'],
+    setupFiles: [
+      './src/core/testing/yield-between-tests.ts',
+      './src/core/testing/call-layer-defaults.ts',
+    ],
     projects: [
       {
         extends: true,
@@ -108,6 +111,7 @@ export default defineConfig({
           isolate: false,
           setupFiles: [
             './src/core/testing/yield-between-tests.ts',
+            './src/core/testing/call-layer-defaults.ts',
             './src/core/testing/no-inlining.ts',
           ],
         },
@@ -120,6 +124,7 @@ export default defineConfig({
           isolate: true,
           setupFiles: [
             './src/core/testing/yield-between-tests.ts',
+            './src/core/testing/call-layer-defaults.ts',
             './src/core/testing/no-inlining.ts',
           ],
         },

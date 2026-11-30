@@ -56,6 +56,8 @@ same principles to proposals and answers.
 - A reply in Korean applies these principles in Korean: short sentences, one topic in each, one
   action in each step, the same term for the same thing. ASD-STE100's dictionary is English and
   governs only English text.
+- Write a request for the owner's decision as a numbered list. Give each item its action, its
+  reason, its risk and whether it can be undone. Put the recommendation first.
 
 **Configuration management.**
 
@@ -209,6 +211,27 @@ the compiler and `number` to the editor, and no test failed.
 - When a bug reached `main` past the tests, its fix says in the pull request which half the tests
   read, and adds the test for the half they missed next to the fix.
 
+## A test leaves the worker as it found it
+
+Most test files run in workers that keep their modules from one file to the next (`isolate: false`
+in `vitest.config.ts`). A test that depends on the order of the files passes in one run and fails
+in the next. On 2026-11-25 such a test was red on `main` for 100 minutes, and five pull requests
+failed on it.
+
+- A test file that calls `vi.mock` or `vi.doMock` is listed in `MOCKS` of `vitest.config.ts`, so
+  that it runs isolated. `src/vitest-isolation-policy.test.ts` fails a file that is not listed.
+- A test that changes the state of the call layer with `configure()` restores it in an
+  `afterEach` or a `finally`. `configure({})` restores the tier preference and the flavor of the
+  emulated double, and `configure({ runtime: null })` restores the runtime.
+  `src/core/testing/call-layer-defaults.ts` runs after every test file and fails the file that
+  leaves that state changed.
+- When a `unit shard` job fails a test that the diff does not touch, do not re-run the job first.
+  The split of the files is fixed for one tree, so a re-run gives the same order. Run the failing
+  file after another file in one worker, and read the order from the output:
+  `bunx vitest run --project shared --no-file-parallelism --reporter=verbose --sequence.shuffle.files --sequence.seed <n> <file A> <file B>`.
+- The fix of such a test is a pull request of its own. It merges before the pull requests that
+  wait on it.
+
 ## Comments
 
 The owner's rule, given on 2026-11-17: "99% 가까운 금지로". A comment cannot be enforced and it
@@ -268,6 +291,11 @@ through the owner's account can too, so the rule is written here:
   check is fixed, never bypassed. On a ready pull request `typecheck + unit` and
   `traceability (Doorstop)` always run: if either shows `skipped`, the checks are those of the
   draft, and they are not green.
+- The checks of a pull request ran on the `main` of that time. Of 40 merges that were measured on
+  2026-11-25, none had the tree that its pull request had tested. When `main` has moved since
+  the run, the merging agent merges `origin/main` and the head in a scratch worktree. There it
+  runs the policy tests, the type check and the tests of the changed files before the merge
+  (`.claude/skills/merge-ready/SKILL.md`).
 - Bypass only the review requirement, and only when the owner has said in the conversation to
   merge that pull request, or the pull request is one the owner has approved in advance (below).
   The owner cannot approve their own pull request, so their go-ahead is the review.
@@ -392,6 +420,28 @@ work, and keep yourself to orchestration).
 - A Haiku sub-agent does mechanical work: reading a CI log, a measurement, a text check, a
   baseline update.
 - The orchestrator checks each report's key facts itself before it commits or merges.
+
+## Sessions and the usage budget
+
+The account has a weekly usage limit. The sessions of the structure refactoring reached it on
+2026-11-25, and every session stopped for almost five days. The record of each archived session
+gives its cost. A slice session that ran for hours, with a context of 300,000 to 700,000 tokens,
+cost 47 to 93 US dollars. A session that did one task cost 0.4 to 13. The orchestrating session
+set the rules below on 2026-11-30. The owner approved the archive of sessions and the size of
+workflows on that day: "네 추천대로".
+
+- Start a new session for each batch of work. Its prompt holds what the batch needs. End the
+  session when its pull request has merged. Do not give a second batch to a session whose context
+  is already large.
+- Run at most three child sessions at the same time.
+- A workflow has two or three agents. Use a larger panel only for a decision that is hard to undo.
+- Commit and push before a turn ends, when the turn changed a file. A turn that stops on the
+  usage limit runs no hook, so work that is only in the container can be lost.
+- Before a session is archived, read its record: `unpushed_work` must be false. If it is true,
+  ask the session to push first, or record what is lost (`.claude/skills/safe-archive/SKILL.md`).
+  The owner approved the archive of a session that has finished, and of a session whose context
+  has grown large, on 2026-11-30.
+- A report that proposes several sessions or a large workflow states the expected cost.
 
 ## Waiting on a pull request
 
