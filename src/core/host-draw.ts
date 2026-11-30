@@ -1,4 +1,4 @@
-// ═══ A fragment entry drawn from host code (Rule 8.24, surface §67) ═══
+// Implements: Rule 11.8 (docs/language-design.md; traced in reqs/).
 //
 // `entry(target, bindings)` on a `@fragment` entry a host file imported (change 0016). The entry
 // reads no builtin but its pixel's `position` and `front_facing`, and writes one `@location(0)`
