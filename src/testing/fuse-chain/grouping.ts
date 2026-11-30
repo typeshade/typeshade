@@ -1,6 +1,6 @@
-import { groupCalls, type Group, type GroupCall } from '../../fuse-group.js';
-import { scheduleKernelPlan } from '../kernel-plan.js';
-import type { ChainCorpus } from '../random-ir.js';
+import { groupCalls, type Group, type GroupCall } from '../../core/fuse-group.js';
+import { scheduleKernelPlan } from '../../core/testing/kernel-plan.js';
+import type { ChainCorpus } from '../../core/testing/random-ir.js';
 import { callArgs, type Inputs } from './inputs.js';
 import type { Lowered } from './types.js';
 

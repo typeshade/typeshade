@@ -5,8 +5,8 @@
 // other. `src/both-halves-policy.test.ts` requires a test that reads `compile()`'s diagnostics
 // to read the editor too.
 
-import { compile, type CompileOptions } from '../../compiler/ts/compile.js';
-import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { compile, type CompileOptions } from '../compiler/ts/compile.js';
+import { createTypeshadeLanguageService } from '../language-service/service.js';
 
 /** The two readings of one program. A diagnostic is written `source code: text`. */
 export interface BothHalves {

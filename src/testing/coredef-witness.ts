@@ -22,13 +22,13 @@
 // row that returns nothing is called as a statement. A family whose rows take other types (a
 // texture, a matrix) extends `row-types.ts` when it lands.
 import ts from 'typescript';
-import { compileTsSource } from '../../compiler/ts/source-file.js';
-import type { ShaderType } from '../ir/types.js';
-import { TypeshadeHost } from '../../language-service/host.js';
+import { compileTsSource } from '../compiler/ts/source-file.js';
+import type { ShaderType } from '../core/ir/types.js';
+import { TypeshadeHost } from '../language-service/host.js';
 import {
   analyzeSourceFile,
   createTypeshadeLanguageServiceWith,
-} from '../../language-service/service.js';
+} from '../language-service/service.js';
 import {
   isTypeshadeScalar,
   isValueType,
@@ -36,8 +36,8 @@ import {
   rowTypes,
   scalarDomain,
   type RowType,
-} from '../builtins/row-types.js';
-import type { CoreDefRow } from '../builtins/coredef-types.js';
+} from '../core/builtins/row-types.js';
+import type { CoreDefRow } from '../core/builtins/coredef-types.js';
 
 export type { CoreDefRow };
 

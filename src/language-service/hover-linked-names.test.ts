@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothTake } from '../core/testing/both-halves.js';
+import { bothTake } from '../testing/both-halves.js';
 import { createTypeshadeLanguageService } from './service.js';
 
 const fence = (text: string): string => `\`\`\`ts\n${text}\n\`\`\``;

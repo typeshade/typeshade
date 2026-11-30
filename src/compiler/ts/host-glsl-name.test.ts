@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { callDraw } from '../../runtime/host/draw.js';
-import { bothTake } from '../../core/testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { recordingGl } from '../../runtime/testing/gl-names-fixtures.js';
 import { hostFace } from './host-face.js';
 

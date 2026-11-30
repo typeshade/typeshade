@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { compile } from './compile.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
 

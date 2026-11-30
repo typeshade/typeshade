@@ -8,7 +8,7 @@ import {
   noGpu,
   refusedByProof,
   type Lowered,
-} from './kernel-lower-refusal-helpers.js';
+} from '../../testing/kernel-lower-refusal-helpers.js';
 
 const MAP = 'for (let i: u32 = 0; i < xs.length; i++) { out[i] = xs[i]; }';
 

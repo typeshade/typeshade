@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emitModuleAt } from '../../../../core/backends/wgsl.js';
-import { bothTake } from '../../../../core/testing/both-halves.js';
+import { bothTake } from '../../../../testing/both-halves.js';
 import { uninlined } from '../../../../core/testing/keep-helpers.js';
 
 const take = (source: string) => uninlined(() => bothTake(source));

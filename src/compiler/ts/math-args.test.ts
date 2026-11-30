@@ -12,7 +12,7 @@ import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { MATH_ARG_SPECS } from './lower/math-args.js';
 import { MATH_FN_ARITY } from './math-alias.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 
 function editorAgrees(source: string): ReturnType<typeof compileTsSource> {
   const r = compileTsSource(source);

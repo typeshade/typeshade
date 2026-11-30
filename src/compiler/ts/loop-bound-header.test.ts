@@ -3,7 +3,7 @@ import type { CmpOp, Expr, Stmt } from '../../core/ir/nodes.js';
 import { boolT, f32T, i32T, type ShaderType } from '../../core/ir/types.js';
 import { compile } from './compile.js';
 import type { Binding, LoweringScope } from './context.js';
-import { bothRefuse } from '../../core/testing/both-halves.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 import { analyzeCountedFor, boundWrittenIn, openLoopError } from './loop-bound.js';
 
 const lit = (value: number, type: ShaderType = i32T): Expr => ({ op: 'lit', type, value });

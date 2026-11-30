@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 
 const program = (declarations: string, body = ''): string =>
   `"use typeshade"\n${declarations}\n@compute([1]) export function main(): void { ${body} }\n`;

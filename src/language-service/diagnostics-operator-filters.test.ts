@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothRefuse, bothTake } from '../core/testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../testing/both-halves.js';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
 
 const FS = (decl: string, body: string): string => `"use typeshade"

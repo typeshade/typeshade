@@ -19,7 +19,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { compileTsSources } from './module.js';
-import { withEditor } from '../../core/testing/both-halves.js';
+import { withEditor } from '../../testing/both-halves.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const editorCycles = (files: readonly { fileName: string; source: string }[]): string[] => {

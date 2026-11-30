@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
-import { bothTake } from '../../core/testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { configure } from '../../runtime.js';
 

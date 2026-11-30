@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothTake } from './testing/both-halves.js';
+import { bothTake } from '../testing/both-halves.js';
 import { compileModule } from './oracle.js';
 import { f32T, voidT } from './ir/index.js';
 import type { BindingDecl, Expr, FuncDecl, ModuleDecl, ModuleVarDecl, Stmt } from './ir/index.js';

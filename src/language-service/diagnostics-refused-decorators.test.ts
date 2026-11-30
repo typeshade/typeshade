@@ -1,5 +1,5 @@
 import { describe, it } from 'vitest';
-import { bothRefuse } from '../core/testing/both-halves.js';
+import { bothRefuse } from '../testing/both-halves.js';
 
 const FS = (decl: string): string => `"use typeshade"
 ${decl}

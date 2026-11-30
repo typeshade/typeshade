@@ -10,7 +10,7 @@ import { f32T, typeKey } from '../../core/ir/types.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { MATH_CONST_ALIAS, resolveMathFn } from './math-alias.js';
 import { stripSpans } from '../../core/testing/strip-spans.js';
-import { bothRefuse } from '../../core/testing/both-halves.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 
 function parseExpr(source: string): { expr: ts.Expression; sourceFile: ts.SourceFile } {
   const text = `const __e = ${source}`;

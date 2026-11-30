@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { packModule } from './pack.js';
 import { hostFace } from './host-face.js';
-import { bothTake } from '../../core/testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const SOURCE = readFileSync(
   new URL('../../../journeys/_console-variants/console.shade.ts', import.meta.url),

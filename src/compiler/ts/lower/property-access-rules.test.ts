@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compile.js';
-import { bothHalves, bothRefuse, bothTake } from '../../../core/testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
 const KERNEL = (body: string): string => `"use typeshade";
 declare const src: storage<array<f32>>;

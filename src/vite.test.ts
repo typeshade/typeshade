@@ -15,7 +15,7 @@ import { hostFace } from './compiler/ts/host-face.js';
 import { compile } from './compiler/ts/compile.js';
 import { compileModule } from './core/oracle.js';
 import { runCli, type CliHost } from './cli/run.js';
-import { bothRefuse } from './core/testing/both-halves.js';
+import { bothRefuse } from './testing/both-halves.js';
 
 const dirs: string[] = [];
 afterAll(() => {

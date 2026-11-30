@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { packModule } from '../compiler/ts/pack.js';
-import { bothTake } from '../core/testing/both-halves.js';
+import { bothTake } from '../testing/both-halves.js';
 import { createRuntime } from './runtime.js';
 
 const SCALE = readFileSync(

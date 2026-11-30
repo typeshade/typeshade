@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 
 const shader = (body: string): string => `"use typeshade";
 declare const k: uniform<f32>;

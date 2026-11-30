@@ -4,7 +4,7 @@ import { SHADE_DTS } from './ambient.js';
 import { FUNCTION_DOCS } from './docs.js';
 import { generatedOverloads } from './builtin-signatures.js';
 import { isRemovedCall } from '../compiler/ts/removed-names.js';
-import { bothHalves, bothTake } from '../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../testing/both-halves.js';
 
 const program = (body: string): string =>
   `"use typeshade"\n@fragment export function fs(uv: location<0, vec2>): vec4 {\n${body}\n  return vec4(0., 0., 0., 1.)\n}\n`;

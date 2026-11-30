@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothTake } from '../../core/testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const fn = (body: string, ret = 'u32'): string => `"use typeshade";
 export function t(vi: u32, ii: i32, x: f32, xs: array<f32, 8>, d: f64, vd: vec3f64): ${ret} {

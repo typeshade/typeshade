@@ -5,16 +5,16 @@
 // builds the same one. It is no part of the runtime's closure: the producers are build-time code
 // and the tests.
 
-import { retIoAttrOf, ioAttrOf } from './ir/entry-io.js';
-import type { FuncDecl, ModuleDecl, StructDecl } from './ir/nodes.js';
-import type { ShaderType } from './ir/types.js';
-import { eachExpr, eachStmtExpr } from './ir/visit.js';
-import { isBarrierIntrinsic } from './intrinsics.js';
-import { GPU_STUBS, zeroOf } from './cpu-runtime.js';
-import { calleesOf, closureOf, layoutOf } from './manifest.js';
-import { packLayout } from './manifest-types.js';
-import { fnReads, fnWrites } from './passes/effects.js';
-import { workgroupShapeOf } from './ir/nodes.js';
+import { retIoAttrOf, ioAttrOf } from '../core/ir/entry-io.js';
+import type { FuncDecl, ModuleDecl, StructDecl } from '../core/ir/nodes.js';
+import type { ShaderType } from '../core/ir/types.js';
+import { eachExpr, eachStmtExpr } from '../core/ir/visit.js';
+import { isBarrierIntrinsic } from '../core/intrinsics.js';
+import { GPU_STUBS, zeroOf } from '../core/cpu-runtime.js';
+import { calleesOf, closureOf, layoutOf } from '../core/manifest.js';
+import { packLayout } from '../core/manifest-types.js';
+import { fnReads, fnWrites } from '../core/passes/effects.js';
+import { workgroupShapeOf } from '../core/ir/nodes.js';
 import type { CpuBinding, CpuEntry, CpuIo, CpuIoField, CpuProgram } from '../rhi/cpu-program.js';
 
 /** Whether `t` holds integers: a varying of it interpolates only `flat`. */

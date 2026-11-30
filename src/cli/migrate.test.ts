@@ -16,7 +16,7 @@ import { CORPUS_FILES } from '../../examples/_example-file.js';
 import { migrateSource } from './migrate.js';
 import { runCli, type CliHost } from './run.js';
 import { compile } from '../compiler/ts/compile.js';
-import { withEditor } from '../core/testing/both-halves.js';
+import { withEditor } from '../testing/both-halves.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 

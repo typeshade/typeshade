@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 
 const header = `"use typeshade"\n`;
 

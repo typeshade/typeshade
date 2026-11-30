@@ -32,6 +32,8 @@ downstream:
     what: The skill's references for host calls and the manifest name the arena record and the running-out behaviour, and drop the refusal of a push over a device-held range once stage A3 lands; compiler-changes.md records 0144
 ---
 
+<!-- doc-refs: skip-file — a record names the paths that the files had before step 8 of the S1 series moved them -->
+
 **Document control**
 
 | Field                         | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |

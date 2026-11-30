@@ -5,7 +5,7 @@ import { cpuOnly } from './host-face/made.js';
 import { routeOf } from './lower/made-array/route.js';
 import type { GrownTerm, MadeArray } from './lower/made-array/registry.js';
 import { madeOf } from '../../core/kernel-made-face.js';
-import { facesOf } from './growing-load.js';
+import { facesOf } from '../../testing/growing-load.js';
 import {
   ELEMENT_PROGRAMS,
   FOR_PROGRAMS,

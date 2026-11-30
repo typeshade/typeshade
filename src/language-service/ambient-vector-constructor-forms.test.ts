@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
 import { SHADE_DTS } from './ambient.js';
-import { bothHalves, bothTake } from '../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../testing/both-halves.js';
 
 const program = (body: string): string =>
   `"use typeshade"\n@fragment export function fs(uv: location<0, vec2>): vec4 {\n${body}\n  return vec4(0., 0., 0., 1.)\n}\n`;

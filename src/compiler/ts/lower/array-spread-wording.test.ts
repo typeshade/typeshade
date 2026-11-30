@@ -1,5 +1,5 @@
 import { describe, it } from 'vitest';
-import { bothRefuse } from '../../../core/testing/both-halves.js';
+import { bothRefuse } from '../../../testing/both-halves.js';
 
 const ELEMENTS = 'which a shader array does not do: write';
 

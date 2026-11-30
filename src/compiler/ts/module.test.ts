@@ -17,7 +17,7 @@ import { compileTsSources } from './module.js';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { keepHelpers } from '../../core/testing/keep-helpers.js';
-import { bothHalves, bothRefuse, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 describe('compileTsSources import', () => {
   it('resolves relative named import onto declRef', () => {

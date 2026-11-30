@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake } from '../testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { emitModule } from '../backends/wgsl.js';
 import { orderWord } from '../host-kernel.js';
 import { compileModule } from '../oracle.js';

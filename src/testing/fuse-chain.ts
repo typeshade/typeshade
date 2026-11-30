@@ -1,8 +1,8 @@
-import { emitModule, lowerWgsl } from '../backends/wgsl.js';
-import type { CpuValue } from '../cpu-runtime.js';
-import { fusedFor, uniformFor, type Fused } from '../fuse-entry.js';
-import { assignSlots, type GroupCall } from '../fuse-group.js';
-import type { EntryBinding, Layout } from '../host-entry.js';
+import { emitModule, lowerWgsl } from '../core/backends/wgsl.js';
+import type { CpuValue } from '../core/cpu-runtime.js';
+import { fusedFor, uniformFor, type Fused } from '../core/fuse-entry.js';
+import { assignSlots, type GroupCall } from '../core/fuse-group.js';
+import type { EntryBinding, Layout } from '../core/host-entry.js';
 import type {
   FuseArray,
   FuseLoop,
@@ -10,22 +10,22 @@ import type {
   KernelFuse,
   KernelLoop,
   KernelParam,
-} from '../host-kernel.js';
-import type { FuncDecl, ModuleDecl, ShaderType } from '../ir/index.js';
-import { toPortable } from '../ir/portable.js';
-import { layoutOf, calleesOf, closureOf } from '../manifest.js';
-import { compileModule } from '../oracle.js';
-import { fnWrites } from '../passes/effects.js';
-import { lowerKernelPruned as lowerKernel } from '../passes/kernel-prune.js';
-import { proveKernels } from '../passes/parallel-loop.js';
-import type { OptLevel } from '../passes/opt/optimize.js';
-import { VERSION } from '../version.js';
-import { compile } from '../../compiler/ts/compile.js';
-import { authorTypeText } from '../../compiler/ts/context.js';
-import { bareArrays, hostTypeOf } from '../../compiler/ts/host-face.js';
-import { describeRead } from '../../compiler/ts/kernel-loops.js';
-import { copy, runKernelPlan, scheduleKernelPlan, tailOf } from './kernel-plan.js';
-import { type ChainArray, type ChainCorpus } from './random-ir.js';
+} from '../core/host-kernel.js';
+import type { FuncDecl, ModuleDecl, ShaderType } from '../core/ir/index.js';
+import { toPortable } from '../core/ir/portable.js';
+import { layoutOf, calleesOf, closureOf } from '../core/manifest.js';
+import { compileModule } from '../core/oracle.js';
+import { fnWrites } from '../core/passes/effects.js';
+import { lowerKernelPruned as lowerKernel } from '../core/passes/kernel-prune.js';
+import { proveKernels } from '../core/passes/parallel-loop.js';
+import type { OptLevel } from '../core/passes/opt/optimize.js';
+import { VERSION } from '../core/version.js';
+import { compile } from '../compiler/ts/compile.js';
+import { authorTypeText } from '../compiler/ts/context.js';
+import { bareArrays, hostTypeOf } from '../compiler/ts/host-face.js';
+import { describeRead } from '../compiler/ts/kernel-loops.js';
+import { copy, runKernelPlan, scheduleKernelPlan, tailOf } from '../core/testing/kernel-plan.js';
+import { type ChainArray, type ChainCorpus } from '../core/testing/random-ir.js';
 import { callArgs, type Inputs } from './fuse-chain/inputs.js';
 import { outcomeOf, type Outcome } from './fuse-chain/apart.js';
 import type { Lowered, PlannedGroup, GroupFault, GroupStep, FusedRun } from './fuse-chain/types.js';

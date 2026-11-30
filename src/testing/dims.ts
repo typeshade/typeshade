@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from './both-halves.js';
 
 export const codedErrorsOf = (src: string) => {
   const halves = bothHalves(src);

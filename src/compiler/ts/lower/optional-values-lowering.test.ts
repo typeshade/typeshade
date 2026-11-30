@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compile.js';
-import { bothRefuse, bothTake } from '../../../core/testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import type { CpuValue } from '../../../core/cpu-runtime.js';
 

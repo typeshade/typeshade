@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothTake } from './testing/both-halves.js';
+import { bothTake } from '../testing/both-halves.js';
 import {
   buildGlCompute,
   GL_ALL_RUN,

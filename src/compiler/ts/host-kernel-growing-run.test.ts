@@ -1,9 +1,9 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { callGrowing } from '../../core/host-kernel-made/growing.js';
-import { load, type Loaded } from './growing-load.js';
+import { load, type Loaded } from '../../testing/growing-load.js';
 import {
   ELEMENT_PROGRAMS,
   FOR_PROGRAMS,

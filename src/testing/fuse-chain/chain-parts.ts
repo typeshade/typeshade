@@ -1,5 +1,5 @@
-import { f32T } from '../../ir/index.js';
-import type { ChainAccess, ChainArray } from '../random-ir.js';
+import { f32T } from '../../core/ir/index.js';
+import type { ChainAccess, ChainArray } from '../../core/testing/random-ir.js';
 
 export const accessOf = (
   param: string,

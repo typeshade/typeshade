@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothRefuse, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const mixins = (a: string, b: string, use: string): string => `"use typeshade";
 class S2 { pos: vec3; }

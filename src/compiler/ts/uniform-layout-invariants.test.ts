@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compiled } from './uniform-layout-compiled.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { padUniformArrays } from '../../core/passes/uniform-layout.js';
 import { UnsupportedFeatureError } from '../../core/backend.js';
 import type { ModuleDecl } from '../../core/ir/nodes.js';

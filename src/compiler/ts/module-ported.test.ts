@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileTsSources } from './module.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 
 describe('compileTsSources — ported from sources.test.ts', () => {
   it('PORTED: resolves relative named imports into one WGSL module', () => {

@@ -18,20 +18,7 @@ const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = {
   cli: ['core', 'compiler', 'language-service', 'runtime'],
 };
 
-const KNOWN: readonly string[] = [
-  'core/cpu-entries.ts -> rhi/cpu-program.ts',
-  'core/spec-conformance/coredef-witness.ts -> compiler/ts/source-file.ts',
-  'core/spec-conformance/coredef-witness.ts -> language-service/host.ts',
-  'core/spec-conformance/coredef-witness.ts -> language-service/service.ts',
-  'core/testing/both-halves.ts -> compiler/ts/compile.ts',
-  'core/testing/both-halves.ts -> language-service/service.ts',
-  'core/testing/cpu-program.ts -> compiler/ts/compile.ts',
-  'core/testing/cpu-program.ts -> rhi/cpu-program.ts',
-  'core/testing/fuse-chain.ts -> compiler/ts/compile.ts',
-  'core/testing/fuse-chain.ts -> compiler/ts/context.ts',
-  'core/testing/fuse-chain.ts -> compiler/ts/host-face.ts',
-  'core/testing/fuse-chain.ts -> compiler/ts/kernel-loops.ts',
-];
+const KNOWN: readonly string[] = [];
 
 const layerOf = (path: string): string => path.split('/')[0]!;
 

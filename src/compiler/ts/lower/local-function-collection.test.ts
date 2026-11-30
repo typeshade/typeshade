@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothRefuse, bothTake } from '../../../core/testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../testing/both-halves.js';
 import { keepHelpers } from '../../../core/testing/keep-helpers.js';
 
 const inFs = (body: string, pre = ''): string => `"use typeshade";

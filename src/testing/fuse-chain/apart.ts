@@ -1,7 +1,7 @@
-import type { CpuValue } from '../../cpu-runtime.js';
-import { compileModule } from '../../oracle.js';
-import { copy } from '../kernel-plan.js';
-import type { ChainCorpus } from '../random-ir.js';
+import type { CpuValue } from '../../core/cpu-runtime.js';
+import { compileModule } from '../../core/oracle.js';
+import { copy } from '../../core/testing/kernel-plan.js';
+import type { ChainCorpus } from '../../core/testing/random-ir.js';
 import { callArgs, type Inputs } from './inputs.js';
 
 export interface Outcome {

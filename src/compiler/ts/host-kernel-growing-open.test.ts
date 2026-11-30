@@ -2,13 +2,13 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { callGrowing, onCpuTier } from '../../core/host-kernel-made/growing.js';
 import { tierFit, type CheckedCall } from '../../core/host-kernel.js';
 import { defaultOwner } from '../../core/owner.js';
 import { madeOf } from '../../core/kernel-made-face.js';
 import { configure } from '../../runtime.js';
-import { facesOf, load, warningsOf, type Loaded } from './growing-load.js';
+import { facesOf, load, warningsOf, type Loaded } from '../../testing/growing-load.js';
 import {
   FIRST_MATCHES,
   firstMatchesJs,

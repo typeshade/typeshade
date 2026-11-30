@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothTake } from '../testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { emitModule } from '../backends/wgsl.js';
 import { lowerModule } from '../passes/match-lower.js';
 import { f32T, i32T, voidT } from './types.js';

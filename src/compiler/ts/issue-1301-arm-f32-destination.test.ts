@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../core/testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const HELPER_I32 = 'function h(a: i32): i32 {\n  return a;\n}\n';
 const HELPER_F32 = 'function h(a: f32): f32 {\n  return a;\n}\n';
