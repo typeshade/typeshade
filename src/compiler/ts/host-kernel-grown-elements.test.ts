@@ -10,7 +10,7 @@ import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { madeOf } from '../../core/kernel-made-face.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });

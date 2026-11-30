@@ -70,7 +70,7 @@ vi.mock('./core/gl-compute.js', async (original) => {
   };
 });
 
-const RUNTIME = resolve(__dirname, 'core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, 'runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
@@ -231,7 +231,7 @@ const generatedForFusion = hostFace(OPS, {
 });
 expect(generatedForFusion.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
 
-/** A generated module, loaded: its calls go through `core/host-runtime.ts`. */
+/** A generated module, loaded: its calls go through `runtime/host/runtime.ts`. */
 async function loadCode(code: string, name = 'ops'): Promise<Ops> {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-fuse-'));
   dirs.push(dir);

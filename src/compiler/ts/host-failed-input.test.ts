@@ -32,7 +32,7 @@ async function load(
   const uri = '/failure/input.shade.ts';
   const face = hostFace(source, {
     fileName: uri,
-    runtime: resolve(__dirname, '../../core/host-runtime.ts'),
+    runtime: resolve(__dirname, '../../runtime/host/runtime.ts'),
     fuse,
     readDocument: (name) => documents[name],
   });

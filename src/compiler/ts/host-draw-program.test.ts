@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
 import { cpuDevice } from '../../rhi/cpu.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const ROOT = resolve(__dirname, '../../..');
 const PLASMA = readFileSync(join(ROOT, 'journeys/plasma/plasma.shade.ts'), 'utf8');
 

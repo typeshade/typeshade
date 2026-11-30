@@ -8,7 +8,7 @@ import { array, configure } from '../runtime.js';
 import { callKernel, type KernelFace } from './host-kernel.js';
 import { residentState } from './resident.js';
 
-const RUNTIME = resolve(__dirname, 'host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const dirs: string[] = [];
 beforeAll(() => {
   configure({ prefer: ['cpu'] });

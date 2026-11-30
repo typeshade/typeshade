@@ -22,7 +22,7 @@ import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { array } from '../../runtime.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const ROOT = resolve(__dirname, '../../..');
 const dirs: string[] = [];
 afterAll(() => {
@@ -333,7 +333,7 @@ export function fill(xs: array<f32>, v: f32) {
 }
 `;
   const runtime = async () =>
-    (await import(pathToFileURL(RUNTIME).href)) as typeof import('../../core/host-runtime.js');
+    (await import(pathToFileURL(RUNTIME).href)) as typeof import('../../runtime/host/runtime.js');
   const reds = (c: FakeCanvas): number[] => [...c.pixels!].filter((_, i) => i % 4 === 0);
 
   it('types a storage array with no size as the typed array or a Resident of it, and still waits', () => {

@@ -57,7 +57,7 @@ export async function loadEntries(
 ): Promise<Entries> {
   const face = makeFace(source, {
     fileName: '/app/m.shade.ts',
-    runtime: resolve(__dirname, '../host-runtime.ts'),
+    runtime: resolve(__dirname, '../../runtime/host/runtime.ts'),
     ...(recordConsole ? { console: 'gpu' as const } : {}),
   });
   if (face.diagnostics.some((d) => d.category === 'error')) throw new Error('does not compile');

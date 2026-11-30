@@ -24,7 +24,7 @@ import { array, type Buffer } from '../src/runtime.js';
 import type { f32 } from '../src/runtime/host-types.js';
 import { bindCacheStats, type GpuDevice } from '../src/core/host-entry.js';
 
-const RUNTIME = new URL('../src/core/host-runtime.ts', import.meta.url).pathname;
+const RUNTIME = new URL('../src/runtime/host/runtime.ts', import.meta.url).pathname;
 const UNIFORM = 64;
 const STORAGE = 128;
 

@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
 import { configure } from '../../core/resident.js';
 
-export const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+export const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 export const dirs: string[] = [];
 
 export const SOURCE = `"use typeshade";

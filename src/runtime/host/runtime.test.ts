@@ -3,18 +3,18 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as runtime from './host-runtime.js';
-import { callCompute as programCallCompute } from './host-entry-program.js';
-import { callDraw as drawCallDraw } from './host-draw.js';
-import { callKernel as kernelCallKernel } from './host-kernel.js';
-import { callMadeKernel as madeCallMadeKernel } from './host-kernel-made.js';
-import { configure as residentConfigure } from './resident.js';
-import { exportedBinding as resourceExportedBinding } from '../runtime/resource.js';
-import { createCodegenRuntime } from './cpu-codegen-runtime.js';
-import type { ConsoleEvent } from './console.js';
+import * as runtime from './runtime.js';
+import { callCompute as programCallCompute } from '../../core/host-entry-program.js';
+import { callDraw as drawCallDraw } from '../../core/host-draw.js';
+import { callKernel as kernelCallKernel } from '../../core/host-kernel.js';
+import { callMadeKernel as madeCallMadeKernel } from '../../core/host-kernel-made.js';
+import { configure as residentConfigure } from '../../core/resident.js';
+import { exportedBinding as resourceExportedBinding } from '../resource.js';
+import { createCodegenRuntime } from '../../core/cpu-codegen-runtime.js';
+import type { ConsoleEvent } from '../../core/console.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ENTRY = resolve(HERE, 'host-runtime.ts');
+const ENTRY = resolve(HERE, 'runtime.ts');
 
 function importsOf(file: string): { relative: string[]; bare: string[] } {
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest);
@@ -61,7 +61,7 @@ function closure(entry: string): { files: string[]; bare: string[] } {
 const event = (over: Partial<ConsoleEvent> = {}): ConsoleEvent =>
   ({ method: 'log', args: ['x', 4.5], ...over }) as ConsoleEvent;
 
-describe('host-runtime import closure', () => {
+describe('runtime import closure', () => {
   const { files, bare } = closure(ENTRY);
 
   it('reaches no file of the compiler or the language service', () => {
@@ -79,7 +79,7 @@ describe('host-runtime import closure', () => {
   });
 });
 
-describe('host-runtime exports', () => {
+describe('runtime exports', () => {
   it('re-exports the call layer the generated module closes over', () => {
     expect(runtime.callCompute).toBe(programCallCompute);
     expect(runtime.callDraw).toBe(drawCallDraw);

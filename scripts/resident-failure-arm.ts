@@ -70,7 +70,7 @@ async function bundle(disabled: boolean): Promise<string> {
   try {
     const face = hostFace(SOURCE, {
       fileName: '/failure.shade.ts',
-      runtime: join(root, 'src/core/host-runtime.ts'),
+      runtime: join(root, 'src/runtime/host/runtime.ts'),
       fuse: true,
     });
     const ls = createTypeshadeLanguageService();

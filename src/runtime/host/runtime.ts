@@ -1,10 +1,10 @@
 // Implements: Rule 11.7 (docs/language-design.md; traced in reqs/).
 
-import type { ConsoleEvent } from './console.js';
-import { printConsole } from './console-print.js';
+import type { ConsoleEvent } from '../../core/console.js';
+import { printConsole } from '../../core/console-print.js';
 
-export { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-runtime.js';
-export { callCompute } from './host-entry-program.js';
+export { createCodegenRuntime, type CodegenRuntime } from '../../core/cpu-codegen-runtime.js';
+export { callCompute } from '../../core/host-entry-program.js';
 export {
   type ComputeEntry,
   type DrawBinding,
@@ -12,14 +12,19 @@ export {
   type GeneratedCpu,
   type HandleBinding,
   type Layout,
-} from './host-entry.js';
-export { callDraw, type FragmentEntry } from './host-draw.js';
-export { callKernel, type KernelFace, type KernelParam, type KernelLoop } from './host-kernel.js';
-export { callMadeKernel } from './host-kernel-made.js';
-export { configure } from './resident.js';
-export type { Pack } from './manifest-types.js';
-export type { Texture } from '../runtime/resources.js';
-export { exportedBinding, type Buffer, type Uniform } from '../runtime/resource.js';
+} from '../../core/host-entry.js';
+export { callDraw, type FragmentEntry } from '../../core/host-draw.js';
+export {
+  callKernel,
+  type KernelFace,
+  type KernelParam,
+  type KernelLoop,
+} from '../../core/host-kernel.js';
+export { callMadeKernel } from '../../core/host-kernel-made.js';
+export { configure } from '../../core/resident.js';
+export type { Pack } from '../../core/manifest-types.js';
+export type { Texture } from '../resources.js';
+export { exportedBinding, type Buffer, type Uniform } from '../resource.js';
 export type {
   f32,
   f64,
@@ -69,7 +74,7 @@ export type {
   mat4x3f,
   mat4x4f,
   array,
-} from '../runtime/host-types.js';
+} from '../host-types.js';
 export {
   toShader,
   fromShader,
@@ -82,7 +87,7 @@ export {
   type HostNumber,
   type HostClasses,
   type MemberSpec,
-} from './host-values.js';
+} from '../../core/host-values.js';
 
 export function hostConsole(e: ConsoleEvent): void {
   printConsole(e, 'CPU');

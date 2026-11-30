@@ -36,7 +36,7 @@ import { hasWarned } from '../core/deprecation.js';
 import { createDevice } from './device.js';
 import { endUse, pushUse } from './default-device.js';
 
-const RUNTIME = resolve(__dirname, '../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const PUBLIC = resolve(__dirname, '../runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {

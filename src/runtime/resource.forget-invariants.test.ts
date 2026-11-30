@@ -11,7 +11,7 @@ import { throwFailure } from '../core/submission.js';
 import { Region } from './region.js';
 import { makeBuffer } from './resource.js';
 
-const RUNTIME = resolve(__dirname, '../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const dirs: string[] = [];
 beforeAll(() => {
   configure({ prefer: ['cpu'] });

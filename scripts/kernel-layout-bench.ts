@@ -11,7 +11,7 @@ mkdirSync('.cache', { recursive: true });
 const dir = mkdtempSync(join(tmpdir(), 'typeshade-layout-'));
 try {
   const output = process.argv[2] ?? '.cache/kernel-layout-bench.json';
-  const runtime = resolve('src/core/host-runtime.ts');
+  const runtime = resolve('src/runtime/host/runtime.ts');
   const imports: string[] = [];
   const cases: string[] = [];
   for (const reads of [1, 4, 8]) {

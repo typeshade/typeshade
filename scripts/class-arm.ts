@@ -94,7 +94,7 @@ import { createTypeshadeLanguageService } from '../src/language-service/service.
 import { hash32, uniform } from '../src/random/index.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const RUNTIME = join(ROOT, 'src/core/host-runtime.ts');
+const RUNTIME = join(ROOT, 'src/runtime/host/runtime.ts');
 const read = (file: string): string | undefined =>
   existsSync(file) ? readFileSync(file, 'utf8') : undefined;
 

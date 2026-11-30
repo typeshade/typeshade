@@ -12,7 +12,7 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
 import { isGuard } from '../../core/host-entry.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dir = mkdtempSync(join(tmpdir(), 'typeshade-empty-bindings-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const RED = '@fragment export function fs(): vec4 { return vec4(1., 0., 0., 1.); }';
