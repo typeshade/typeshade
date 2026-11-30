@@ -564,7 +564,7 @@ Done after `e5d109d3`, measured on `main` at `e0ce66d8`:
 Open:
 
 - `src/core/testing/` holds support files that read only `core`, except `move-declarations-fixtures.ts`, which reads `scripts/`. They did not move.
-- The name `src/testing/dims.ts` is not decided. The file has 23 lines.
+- The helper file of the two-halves dimension errors is `src/testing/dim-error.ts`. It had another name before.
 - `src/core/gl-compute.ts` has 500 lines. `runGlCompute` needs a design change.
 
 Proposal: each step is its own pull request. Every step needs the step before it, unless a line says otherwise.
