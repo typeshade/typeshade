@@ -109,7 +109,7 @@ Browser gates used `TYPESHADE_CHROMIUM=/usr/bin/chromium` and SwiftShader.
 - `bun run test`: 468 files passed; 10,831 tests passed, four skipped and one todo.
 - `bunx vitest run src/compiler/ts/kernel-project.test.ts src/compiler/ts/host-kernel.test.ts src/compiler/ts/key-types.test.ts src/api-surface.test.ts`:
   115 tests passed across four files, including the unchanged public API snapshot.
-- `bunx vitest run src/changes.test.ts src/doc-references.test.ts`: 30 tests passed across two files.
+- `bunx vitest run scripts/changes.test.ts src/doc-references.test.ts`: 30 tests passed across two files.
 - `bun run gate:compile`: passed shader compilation, render pipelines and entry calls.
 - `bun run gate:differential`: passed every arm. WebGPU compared 3,229,148 values bit for bit
   across 360 calls, including nine projected inputs and eight Record cases. Rounded oracle

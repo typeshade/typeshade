@@ -24,7 +24,7 @@ import {
   locateCompiler,
   removedExports,
   touchedLines,
-} from '../scripts/downstream-impact.js';
+} from './downstream-impact.js';
 
 const bake = (...names: string[]): string =>
   ['## `.` — exports', '```', ...names, '```'].join('\n');

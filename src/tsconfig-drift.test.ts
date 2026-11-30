@@ -149,7 +149,7 @@ describe('X-GIS #1681 B1 — tsconfig self-containment', () => {
     expect(cfg.include).toEqual(['src/**/*.ts', 'examples/**/*.ts']);
     // The three PATTERNS, not the whole list: the per-file `examples/*.ts` entries beside
     // them are "everything unreachable from examples/index.ts", and repeating them here
-    // would make this arm a second copy of a list `src/publish-manifest.test.ts` D4 already
+    // would make this arm a second copy of a list `scripts/publish-manifest.test.ts` D4 already
     // recomputes from the closure. Witnesses, not an authority.
     expect(cfg.exclude).toContain('src/**/*.test.ts');
     expect(cfg.exclude).toContain('examples/**/*.test.ts');

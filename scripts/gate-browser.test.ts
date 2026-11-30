@@ -6,7 +6,7 @@ import {
   verifyGateGpu,
   withGateBrowser,
   type GateGpuReport,
-} from '../scripts/gate-browser.js';
+} from './gate-browser.js';
 
 afterEach(() => vi.restoreAllMocks());
 

@@ -18,7 +18,7 @@ export function layerSources(ctx: ShapeContext): ts.SourceFile[] {
 }
 
 export function policyOf(ctx: ShapeContext): LayerPolicy | undefined {
-  const source = ctx.all.find((sf) => ctx.rel(sf) === LAYER_POLICY_PATH);
+  const source = ctx.program.getSourceFiles().find((sf) => ctx.rel(sf) === LAYER_POLICY_PATH);
   return source === undefined ? undefined : parseLayerPolicy(source);
 }
 

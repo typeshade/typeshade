@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-const SRC = fileURLToPath(new URL('.', import.meta.url));
+const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 
 const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = {
   core: [],
@@ -59,7 +59,7 @@ describe('a directory of src/ imports only the layers below it', () => {
     const added = found.filter((edge) => !KNOWN.includes(edge));
     expect(
       added,
-      'Each import goes against MAY_IMPORT of src/layer-policy.test.ts: core imports no ' +
+      'Each import goes against MAY_IMPORT of scripts/code-shape/layer-policy.test.ts: core imports no ' +
         'other directory, rhi and compiler import core, runtime imports core and rhi, ' +
         'language-service imports core and compiler. Move the code that both sides need ' +
         'into the lower layer, or move this file into the layer its imports belong to. ' +

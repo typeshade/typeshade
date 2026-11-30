@@ -42,16 +42,16 @@
 // author-facing name (`names:`) must carry a non-empty `## Why the compiler cannot do it`
 // section that is not the template's prompt: what the compiler can decide (an optimization, a
 // numerical relaxation, a tuning parameter) is the compiler's work, never an author-facing
-// construct, and a proposal whose answer is "the compiler can" is not needed. src/changes.test.ts
+// construct, and a proposal whose answer is "the compiler can" is not needed. scripts/changes.test.ts
 // applies `compilerFirstProblems` to every proposal on disk.
 //
 // ONE ID, ONE PROPOSAL. A pull request that adds a proposal (or renames one) under an id the tip of
 // the base branch gives to another file fails: two branches that claimed the same next number
-// in parallel each pass src/changes.test.ts alone (`idCollisions`; 0122, #1037 and #1044).
+// in parallel each pass scripts/changes.test.ts alone (`idCollisions`; 0122, #1037 and #1044).
 //
 // Where it runs: the shared commit policy (scripts/precommit.ts), the Claude hook
 // (scripts/doc-impact.ts --hook), and CI on every pull request.
-// A proposal's own shape (front matter, ids, status) is held by src/changes.test.ts.
+// A proposal's own shape (front matter, ids, status) is held by scripts/changes.test.ts.
 //
 // Usage:
 //   bun scripts/changes.ts                     working tree against the merge base with main
@@ -207,7 +207,7 @@ export function addedProposalFiles(diff: Pick<Diff, 'added' | 'renamed'>): strin
 
 /**
  * What stops a pull request that adds a proposal under an id the base branch already gives to
- * another file. src/changes.test.ts holds the ids of one tree unique; this holds two trees apart:
+ * another file. scripts/changes.test.ts holds the ids of one tree unique; this holds two trees apart:
  * two branches that each claim the next free number pass on their own, and the second to merge
  * would collide (0122, #1037 and #1044). `added` is each added file with its head-side text;
  * `onBase` is the proposals at the tip of the base branch, not at the merge base, since the
@@ -223,7 +223,7 @@ export function idCollisions(
     try {
       ids.add(parseProposal(file, text).id);
     } catch {
-      // A malformed front matter is src/changes.test.ts's to report; the file name still counts.
+      // A malformed front matter is scripts/changes.test.ts's to report; the file name still counts.
     }
     for (const p of onBase) {
       if (p.file === file || !ids.has(p.id)) continue;

@@ -8,15 +8,8 @@
 // carry, so a marker pattern that stopped matching cannot pass `toEqual([])` below.
 
 import { describe, expect, it } from 'vitest';
-import {
-  allBlocks,
-  parseBlocks,
-  parseTarget,
-  staticProblems,
-  unmet,
-  waiver,
-} from '../scripts/ifchange.js';
-import type { Diff } from '../scripts/doc-impact.js';
+import { allBlocks, parseBlocks, parseTarget, staticProblems, unmet, waiver } from './ifchange.js';
+import type { Diff } from './doc-impact.js';
 
 describe('sanity: the reader finds the blocks', () => {
   it('finds the pairs this tree declares', () => {

@@ -13,7 +13,7 @@ import {
   startChild,
   stopChild,
   stopLiveChildren,
-} from '../scripts/gate-children.js';
+} from './gate-children.js';
 
 /** A server: it listens on the port in `argv[1]`, says so, and stays up. */
 const SERVER = [

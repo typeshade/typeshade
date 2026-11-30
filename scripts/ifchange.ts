@@ -28,7 +28,7 @@
 //
 // Two checks, and where each runs:
 //   static  every block closes, no block nests, every target file and label exists
-//           (`src/ifchange.test.ts`, in `bun run test`)
+//           (`scripts/ifchange.test.ts`, in `bun run test`)
 //   diff    the rule above: the commit hook (`scripts/doc-impact.ts --hook`) and CI on every
 //           pull request, where `NO_IFTTT=` is read from the commit messages of the range
 //
@@ -73,7 +73,7 @@ const THEN = /^\s*(?:\/\/|#|<!--|\/\*|\*)\s*LINT\.ThenChange\(([^)]*)\)\s*(?:-->
 
 /** The files a block can live in: tracked text, minus this checker, its test and the generated. */
 export function candidateFiles(files = trackedFiles()): string[] {
-  const self = new Set(['scripts/ifchange.ts', 'src/ifchange.test.ts']);
+  const self = new Set(['scripts/ifchange.ts', 'scripts/ifchange.test.ts']);
   return files.filter(
     (f) =>
       /\.(ts|mts|mjs|js|md|ya?ml|json|css|astro|html|sh)$/.test(f) &&

@@ -7,8 +7,8 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CONTROL_FILES, fingerprint } from '../scripts/doc-test-selection.js';
-import { selectTests } from '../scripts/affected-tests.js';
+import { CONTROL_FILES, fingerprint } from './doc-test-selection.js';
+import { selectTests } from './affected-tests.js';
 
 const repository = resolve(import.meta.dirname, '..');
 const selector = join(repository, 'scripts/affected-tests.ts');

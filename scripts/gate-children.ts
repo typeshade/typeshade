@@ -15,7 +15,7 @@
 // `portIsHeld` covers what the list of direct children cannot see: a server that a wrapper
 // started stays alive after the wrapper has gone, and it still holds its port.
 //
-// Each check can fail: `src/gate-children.test.ts` runs a wrapper that leaves its server behind,
+// Each check can fail: `scripts/gate-children.test.ts` runs a wrapper that leaves its server behind,
 // as `npx` did (AGENTS.md#gate-discipline, prove the instrument).
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { connect } from 'node:net';

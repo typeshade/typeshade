@@ -1,9 +1,6 @@
 {
-  "src/affected-tests.test.ts": 832,
   "src/api-doc-coverage.test.ts": 524,
   "src/api-surface.test.ts": 667,
-  "src/capability-sources.test.ts": 964,
-  "src/changes.test.ts": 506,
   "src/compiler/ts/abstract-const.test.ts": 1511,
   "src/compiler/ts/abstract-const.ts": 4436,
   "src/compiler/ts/array-methods.test.ts": 614,
@@ -179,7 +176,6 @@
   "src/core/testing/random-chain.test.ts": 813,
   "src/core/testing/random-ir.ts": 1728,
   "src/core/testing/random-kernel-differential.test.ts": 516,
-  "src/doc-test-selection.test.ts": 409,
   "src/fuse.test.ts": 7088,
   "src/language-service/ambient-parity.test.ts": 1111,
   "src/language-service/ambient.test.ts": 1639,
@@ -213,12 +209,10 @@
   "src/runtime/resource.ts": 1237,
   "src/runtime/runtime.test.ts": 5110,
   "src/runtime/runtime.ts": 801,
-  "src/scope-backtest.test.ts": 995,
   "src/scope-pack.test.ts": 972,
   "src/scope-resolve.test.ts": 415,
   "src/scope-rules.test.ts": 660,
   "src/self-contained.test.ts": 471,
-  "src/szz.test.ts": 874,
   "src/testing/fuse-chain.ts": 683,
   "src/vite.test.ts": 662
 }

@@ -5,9 +5,9 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { recordBuildInfo, sourceRevision, stampBuildInfo } from '../scripts/build-info.js';
-import { buildInfo } from './core/build-info.js';
-import { VERSION } from './core/version.js';
+import { recordBuildInfo, sourceRevision, stampBuildInfo } from './build-info.js';
+import { buildInfo } from '../src/core/build-info.js';
+import { VERSION } from '../src/core/version.js';
 
 const dirs: string[] = [];
 afterEach(() => {

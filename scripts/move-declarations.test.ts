@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkMove } from '../scripts/move-purity.js';
-import { applied, plan } from './core/testing/move-declarations-fixtures.js';
+import { checkMove } from './move-purity.js';
+import { applied, plan } from '../src/core/testing/move-declarations-fixtures.js';
 
 const LIB = `export const helper = (x: number): number => x;\n`;
 

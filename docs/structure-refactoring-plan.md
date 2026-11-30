@@ -150,7 +150,7 @@ The largest test files are `src/fuse.test.ts` (7,088), `src/runtime/runtime.test
 
 ### 2.3 Layer violations and other baselines
 
-- `src/layer-policy.test.ts` lists 32 `KNOWN` edges that go against `MAY_IMPORT`.
+- `scripts/code-shape/layer-policy.test.ts` lists 32 `KNOWN` edges that go against `MAY_IMPORT`.
   They come from 11 importing files and reach 17 distinct targets.
 - Importing files, with edge counts: `core/host-draw.ts` 8, `core/host-entry-program.ts` 6, <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file -->
   `core/testing/fuse-chain.ts` 4, `core/host-runtime.ts` 3, `core/spec-conformance/coredef-witness.ts` 3, <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
@@ -174,7 +174,7 @@ Fact: the import cycles, the load-time effects and a proposed module tree for `s
 2. `bun --version`, `node --version`, and `grep '"version"' node_modules/typescript/package.json`
 3. `git ls-files -z -- src`, filtered to `.ts`, then a count of lines per file (a script in the session scratchpad, not committed).
 4. The sums of `scripts/file-size-baseline.json` and `scripts/comment-baseline.json`, by the same script.
-5. A read of the `KNOWN` array of `src/layer-policy.test.ts`, grouped by importing file.
+5. A read of the `KNOWN` array of `scripts/code-shape/layer-policy.test.ts`, grouped by importing file.
 
 ### 2.5 Status of the six steps
 
@@ -182,7 +182,7 @@ Fact: the import cycles, the load-time effects and a proposed module tree for `s
 | ---- | ----------- | ------------------------------------------------------------------------------------------------------ |
 | 1    | In progress | This document. The delegation of section 1.1 lets the orchestrating agent accept it once it is merged. |
 | 2    | Done        | Section 2 of this document, measured again on `d4c40db1`.                                              |
-| 3    | Already met | `src/layer-policy.test.ts`, `src/file-size-policy.test.ts`, `src/comment-policy.test.ts`.              |
+| 3    | Already met | `scripts/code-shape/layer-policy.test.ts`, `scripts/file-size-policy.test.ts`, `scripts/comment-policy.test.ts`.              |
 | 4    | Not started | Series S1 to S12 below. They wait for series S0 (decision D1).                                         |
 | 5    | Not started | Section 5, rule 1. The move-purity check of S0 item a (`scripts/move-purity.ts`) enforces it.          |
 | 6    | Not started | Series S13 below.                                                                                      |
@@ -192,7 +192,7 @@ Step 3 needs no new work. S0 adds more ratchets (section 6).
 
 ## 3. Target structure
 
-Proposal: the layer order is `MAY_IMPORT` of `src/layer-policy.test.ts`, unchanged.
+Proposal: the layer order is `MAY_IMPORT` of `scripts/code-shape/layer-policy.test.ts`, unchanged.
 Series S0 item g may add an order inside `core` (section 6).
 
 ```text
@@ -247,7 +247,7 @@ Do these steps in order. A slice of S1 to S13 starts only after S0 items a and b
 7. Keep every import of a caller outside the directory working without edit.
 8. Leave the test files unedited. The next pull request moves them (decision D2).
 9. Run `bun run bake:file-size-baseline`. The numbers go down and no number goes up.
-10. When a `KNOWN` edge of `src/layer-policy.test.ts` is gone, delete its line.
+10. When a `KNOWN` edge of `scripts/code-shape/layer-policy.test.ts` is gone, delete its line.
 11. Run `bun run bake:comment-baseline` only if a comment moved with the code. After step 0 the units carry no banned comment, so it is normally not needed.
 12. Run the move-purity check of S0 item a (`bun run move:check --base origin/main --require`). It includes the module-surface check of S0 item f.
 13. Run the checks of section 8. If the bundle check of item 6 fails for a budget, follow decision D14 before step 15.
@@ -284,7 +284,7 @@ Proof that behaviour did not change:
    Moved code keeps its comments. The move does not add a comment line to any file.
 5. A facade removal is a separate later pull request, one per directory.
 6. A slice does not raise a number in `scripts/file-size-baseline.json` or `scripts/comment-baseline.json`.
-7. A slice does not add a `KNOWN` edge to `src/layer-policy.test.ts`.
+7. A slice does not add a `KNOWN` edge to `scripts/code-shape/layer-policy.test.ts`.
 8. A slice reaches into one directory. A move across directories is its own slice.
 9. A compiler or editor path that an author can read keeps both halves in step (`CLAUDE.md`, A test reads both halves).
    A move needs no new test of this kind, but the existing `bothTake` and `bothRefuse` tests must still pass.
@@ -435,7 +435,7 @@ An edge is type-only when the clause is `import type` or every named binding car
 It is `dynamic` for a literal `import(...)`.
 A cycle is a strongly connected component of more than one file of `src/` that is not a test.
 
-1. The `KNOWN` edges of `src/layer-policy.test.ts`: 32 edges, 11 importing files.
+1. The `KNOWN` edges of `scripts/code-shape/layer-policy.test.ts`: 32 edges, 11 importing files.
    - By kind: 19 value, 12 type-only, 1 that holds a type import and a dynamic `import(...)` (`core/host-draw.ts -> runtime/gl.ts`).
    - By target layer: `runtime` 12, `rhi` 9, `compiler` 8 (all from `core`), `language-service` 3.
    - By importing file:
@@ -454,7 +454,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
    | `compiler/ts/host-face.ts` | 1 | `runtime/resource` T (`ClassLayouts`) |
    | `compiler/ts/host-face-contracts.ts` | 1 | `runtime/resource` T (`ClassLayouts`) |
 
-   Command: the `KNOWN` array of `src/layer-policy.test.ts`, each edge matched to the edges of the script.
+   Command: the `KNOWN` array of `scripts/code-shape/layer-policy.test.ts`, each edge matched to the edges of the script.
 
 2. The files, one by one.
 
@@ -533,7 +533,7 @@ A cycle is a strongly connected component of more than one file of `src/` that i
 
 ### 6.2.2 The plan of S1
 
-Status, measured on `main` at `e5d109d3`: series S1 is done. `KNOWN` of `src/layer-policy.test.ts` is empty.
+Status, measured on `main` at `e5d109d3`: series S1 is done. `KNOWN` of `scripts/code-shape/layer-policy.test.ts` is empty.
 
 | Step | Pull request        | Merge commit                                                 |
 | ---- | ------------------- | ------------------------------------------------------------ |
@@ -571,7 +571,7 @@ Proposal: each step is its own pull request. Every step needs the step before it
 A pull request that holds a moved file is not a pure move (section 6.2.1, item 5). It is an internal cleanup (`CLAUDE.md`, Merging, the item "an internal cleanup", approved by the owner on 2026-11-25: "추천대로"). The session that orchestrates the structure refactoring reads the diff and merges it.
 
 1. Wait for #1670 (`ClassLayouts` down). Wait for the stage 1 code of proposal 0151, which edits `host-draw.ts` and `host-entry-program.ts`. Do not open a pull request for the branch `claude/slice2-stepC-host-entry-program`: step 5 replaces it.
-   Check: `src/layer-policy.test.ts` lists 30 edges.
+   Check: `scripts/code-shape/layer-policy.test.ts` lists 30 edges.
 2. Symbol anchors for the 22 line citations of `host-draw.ts` in `src/core/coverage/`, with `bun run bake:capability-coverage` for the 14 lines of `docs/capability-coverage.md`. This is a batch of series S16, phase P3. It is an ordinary change, and a person reads the batch.
    Check: `checkEvidence`, and the dry run of the move tool on `Ctx2d` no longer prints the refusal about citations.
 3. `FragmentEntry` down into `src/core/fragment-entry.ts` with `bun scripts/move-declarations.ts`. `host-draw.ts` imports it back. It removes no `KNOWN` edge. Approved in advance: commit `Move: pure`, accepted by the checker of `main` (D5). <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
@@ -579,11 +579,11 @@ A pull request that holds a moved file is not a pure move (section 6.2.1, item 5
 4. First, tests that hold what these comments state, in one ordinary pull request. Then the banned comments of `core/host-draw.ts` (183 lines in `scripts/comment-baseline.json`) and of `core/host-runtime.ts` (14 lines), one pull request each, with `Move: comments` (D8). Each is approved in advance if the checker accepts it. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
    Check: `bun run bake:comment-baseline` lowers the baseline.
 5. `core/host-runtime.ts` to `src/runtime/host/runtime.ts`. Repoint `src/runtime-internal.ts`, the 59 files of `src/`, 8 of `scripts/` and `examples/loop-examples.test.ts`. Update `reqs/rules/RULE-1107.md` with `bun run reqs:sync` and a person's `doorstop review`, `docs/language-design.md` line 1475 and `src/AGENTS.md` line 110. Not a pure move. <!-- doc-refs: skip — a proposed or branch-only path that the tree does not have yet -->
-   Check: `src/layer-policy.test.ts` lists 27 edges. `bun scripts/bundle-boundary.ts` passes. `bun run docs:impact` has no must-fix item. The checker on the range reports 1 unit moved and 0 changed.
+   Check: `scripts/code-shape/layer-policy.test.ts` lists 27 edges. `bun scripts/bundle-boundary.ts` passes. `bun run docs:impact` has no must-fix item. The checker on the range reports 1 unit moved and 0 changed.
 6. `core/host-entry-program.ts` to `src/runtime/host/`, in two files or more, each of at most 400 lines (the target of one file would have 424). The pull request writes the files with the move tool, deletes the facade and repoints `core/host-runtime.ts`. Not a pure move. <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
-   Check: `src/layer-policy.test.ts` lists 21 edges; `file-size-policy` accepts the new files; the bundle check passes. Not determined: whether `bun run bake:file-size-baseline` accepts the removal of the baseline entry of the old path.
+   Check: `scripts/code-shape/layer-policy.test.ts` lists 21 edges; `file-size-policy` accepts the new files; the bundle check passes. Not determined: whether `bun run bake:file-size-baseline` accepts the removal of the baseline entry of the old path.
 7. `core/host-draw.ts` to `src/runtime/host/`, in files of at most 400 lines (the file has 887 lines and 1 active unit; the unit is not identified). Same method as step 6. After steps 2 to 4. <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file -->
-   Check: `src/layer-policy.test.ts` lists 13 edges, the bundle check passes, the `host-draw` rows of `scripts/file-size-baseline.json` and `scripts/comment-baseline.json` are gone.
+   Check: `scripts/code-shape/layer-policy.test.ts` lists 13 edges, the bundle check passes, the `host-draw` rows of `scripts/file-size-baseline.json` and `scripts/comment-baseline.json` are gone.
 8. The 13 edges that remain are in 8 files that no public entry reaches, except `core/debug/watch.ts`. Proposal: the five test-support files (`core/testing/both-halves.ts`, `cpu-program.ts`, `fuse-chain.ts`, `core/spec-conformance/coredef-witness.ts`, `core/cpu-entries.ts`) move to one directory that is not a layer of `MAY_IMPORT`, for example `src/testing/`. They import `compiler`, `language-service` and `rhi`, so they belong above those layers. `core/cpu-entries.ts` has one importer, `core/testing/cpu-program.ts`. <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->
    The move repoints 185 importers of `both-halves.ts` and 12 more files. It is an ordinary change with no author-facing effect, and its destination is a choice of the orchestrating agent (section 1.1).
    Not determined: where `core/debug/watch.ts` goes. It calls `compileTsSource` and is imported by `src/debug.ts` and by two files of `core/debug/session/`. Either the session moves with it, or the session receives the compile function as a parameter. <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->
@@ -669,11 +669,11 @@ A clean file can still need a decomposition (decision D7) when one unit passes 4
 
 Fact: the tool `scripts/move-declarations.ts` refused all five clean oversized files that pull request #1525 tried.
 Each refusal named banned comment lines in the units to move: 33, 11, 62, 3 and 3 lines.
-A new file is not in `scripts/comment-baseline.json`, so `src/comment-policy.test.ts` fails a new file that carries a banned comment.
+A new file is not in `scripts/comment-baseline.json`, so `scripts/comment-policy.test.ts` fails a new file that carries a banned comment.
 So a file needs its comments removed before its declarations can move.
 
 Fact: `bun scripts/bake-comment-baseline.ts` measured on `HEAD` (`60e386b3`, 2026-11-24): the baseline holds 52,644 banned comment lines in 967 files.
-`src/comment-policy.test.ts` counts the same lines. The 41 files of D12 hold 5,908 of them.
+`scripts/comment-policy.test.ts` counts the same lines. The 41 files of D12 hold 5,908 of them.
 
 Decision D13: each file loses its banned comments before its declarations move.
 Authority: `CLAUDE.md`, Comments (the owner's rule of 2026-11-17: "99% 가까운 금지로"; an existing comment goes in a pull request for its directory; a test or an assert holds an invariant before its comment goes).
@@ -815,7 +815,7 @@ The review queue holds 994 segments. A write on a copy of the tree rewrote the 4
 - Run at most six sub-agents at the same time (`CLAUDE.md`, Running sub-agents). Start the next one when one finishes.
 - Slices in different directories can run in parallel. They touch different files.
 - Two slices of one directory run in sequence. They would edit the same file and the same baseline lines.
-- `scripts/file-size-baseline.json` and `src/layer-policy.test.ts` are shared. Each slice edits only its own lines.
+- `scripts/file-size-baseline.json` and `scripts/code-shape/layer-policy.test.ts` are shared. Each slice edits only its own lines.
 - `main` changes every day. Keep each slice small. Rebase on `main` before merge, and run `bun run bake:file-size-baseline` after the rebase.
 - A slice that conflicts in the baseline file re-bakes it. It never resolves the conflict by hand.
 - A sub-agent writes its working files under a directory of its own, and stops every process it started before it reports.
@@ -971,7 +971,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
      A Markdown document may only follow an exact file path that the range renamed.
      It may write the path from the repository root or from its own directory.
      Neither baseline may grow: the number of entries, each entry and the sum stay equal or fall.
-     A new file with banned comments is therefore not a pure move, as in `src/comment-policy.test.ts`.
+     A new file with banned comments is therefore not a pure move, as in `scripts/comment-policy.test.ts`.
      `src/__api__/surface.md` may change paths only, and the `KNOWN` list may lose lines only.
      A removed or renamed file may not stay named in a string of a declaration or in any tracked
      text file that is not Markdown.
@@ -1202,7 +1202,7 @@ Signals 1, 3, 4 and 5 point to a remedy. Signal 2 gives none and points to signa
 
 | Signal      | What it measures                                                                                                                                                                                                                                                                                                                                                                 | Remedy it points to                                                                                                                                                                                  |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 LAYER     | The static imports against `MAY_IMPORT` of `src/layer-policy.test.ts`, grouped by importing file. It reads every file of `src/` except `*.test.ts`, so its edge list matches `KNOWN` (finding kind `layer-edge`).                                                                                                                                                                | Move the file.                                                                                                                                                                                       |
+| 1 LAYER     | The static imports against `MAY_IMPORT` of `scripts/code-shape/layer-policy.test.ts`, grouped by importing file. It reads every file of `src/` except `*.test.ts`, so its edge list matches `KNOWN` (finding kind `layer-edge`).                                                                                                                                                                | Move the file.                                                                                                                                                                                       |
 | 2 BREADTH   | The number of other areas that a file imports from, value imports apart from type-only imports. An area is `core/<dir>`, `compiler/ts/<dir>` or a top directory. A parent area and a child area are not other areas of each other.                                                                                                                                               | None (report). The summary points to signal 4 for the cut.                                                                                                                                           |
 | 3 HOME      | A file whose coupling (the files it imports and the files that import it, by directory, over product files only) sits more in one other directory than in its own (finding kind `directory-coupling`). Each pair of files is one edge. A type-only edge weighs less. A file with an entry name, the parent file of its module directory and a re-export facade are not reported. | Move the file.                                                                                                                                                                                       |
 | 4 COHESION  | The graph of the top-level declarations of one file: components after the hubs (if any) are removed, imports that one component alone uses, and the largest declaration. A hub is referenced by more than 30% of the other declarations, in a file of 8 or more declarations (`HUB_MIN_DECLARATIONS`).                                                                           | Several components that share only a hub: the hub is a cut line for a split. One component under a giant declaration: a split by moving declarations does not separate it; a cut would be inside it. |

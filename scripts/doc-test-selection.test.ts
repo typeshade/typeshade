@@ -10,7 +10,7 @@ import {
   fingerprint,
   selectDocuments,
   type DocumentContract,
-} from '../scripts/doc-test-selection.js';
+} from './doc-test-selection.js';
 
 const repository = resolve(import.meta.dirname, '..');
 const roots: string[] = [];
