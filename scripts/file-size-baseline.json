@@ -123,7 +123,7 @@
   "src/core/gl-compute.test.ts": 514,
   "src/core/gl-compute.ts": 918,
   "src/core/host-compute.ts": 581,
-  "src/core/host-draw.ts": 702,
+  "src/core/host-draw.ts": 636,
   "src/core/host-entry-program.ts": 420,
   "src/core/host-entry.ts": 2026,
   "src/core/host-kernel.ts": 2587,
