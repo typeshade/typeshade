@@ -16,6 +16,7 @@ afterAll(() => {
 });
 afterEach(() => {
   configure({ runtime: null });
+  configure({});
   vi.restoreAllMocks();
 });
 

@@ -220,6 +220,11 @@ failed on it.
 
 - A test file that calls `vi.mock` or `vi.doMock` is listed in `MOCKS` of `vitest.config.ts`, so
   that it runs isolated. `src/vitest-isolation-policy.test.ts` fails a file that is not listed.
+- A test that changes the state of the call layer with `configure()` restores it in an
+  `afterEach` or a `finally`. `configure({})` restores the tier preference and the flavor of the
+  emulated double, and `configure({ runtime: null })` restores the runtime.
+  `src/core/testing/call-layer-defaults.ts` runs after every test file and fails the file that
+  leaves that state changed.
 - When a `unit shard` job fails a test that the diff does not touch, do not re-run the job first.
   The split of the files is fixed for one tree, so a re-run gives the same order. Run the failing
   file after another file in one worker, and read the order from the output:
