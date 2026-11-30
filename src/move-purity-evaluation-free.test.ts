@@ -102,6 +102,10 @@ describe('evaluation-free moves only (P4)', () => {
     ['a class with a static block', 'class C {\n  static {\n    init();\n  }\n}\n'],
     ['a class with a static property from a call', 'class C {\n  static x = make();\n}\n'],
     ['a class that extends a call', 'class C extends mix(Base) {}\n'],
+    [
+      'a class that extends a declared variable named like a lib global',
+      'declare const Error: new () => object;\nclass K extends Error {}\n',
+    ],
     ['a class that extends an undeclared name', 'class C extends Missing {}\n'],
     ['a class that extends a mutable global value', 'class C extends globalThis.Missing {}\n'],
     ['a decorated class', '@dec\nclass C {}\n'],
