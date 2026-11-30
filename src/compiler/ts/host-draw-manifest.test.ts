@@ -44,7 +44,7 @@ describe('the binding of a draw manifest', () => {
   });
 
   it('writes a buffer as 32-bit words, a storage buffer with its data texture, and a guard as injected', () => {
-    const uniform = packBindingOf(buffer({ space: 'uniform', layout: scalar('f32') }));
+    const uniform = packBindingOf(buffer({ space: 'uniform', layout: scalar('f32') }), 'b');
     expect(uniform).toMatchObject({
       space: 'uniform',
       layout: WORDS,
@@ -52,13 +52,21 @@ describe('the binding of a draw manifest', () => {
       resource: { resourceKind: 'uniform-buffer' },
     });
     expect(uniform).not.toHaveProperty('dataTexture');
-    const read = packBindingOf(buffer({ layout: { k: 'a', n: null, st: 4, e: scalar('u32') } }));
+    const read = packBindingOf(
+      buffer({ layout: { k: 'a', n: null, st: 4, e: scalar('u32') } }),
+      'b',
+    );
     expect(read).toMatchObject({
       access: 'read',
       layout: WORDS,
       dataTexture: { format: 'r32uint', lanes: 1 },
     });
-    const write = packBindingOf(buffer({ rw: true, layout: scalar('i32') }), 'compute', 'renamed');
+    const write = packBindingOf(
+      buffer({ rw: true, layout: scalar('i32') }),
+      'b',
+      'compute',
+      'renamed',
+    );
     expect(write).toMatchObject({
       name: 'renamed',
       emitted: 'b',
@@ -67,22 +75,25 @@ describe('the binding of a draw manifest', () => {
       dataTexture: { format: 'r32sint' },
     });
     expect(read).toMatchObject({ emittedGlsl: 'b' });
-    expect(packBindingOf(buffer({ glsl: 'b_', layout: scalar('f32') }))).toMatchObject({
+    expect(packBindingOf(buffer({ layout: scalar('f32') }), 'b_')).toMatchObject({
       emittedGlsl: 'b_',
     });
     const handle = { name: 't', group: 0, binding: 2, space: 'texture', s: 't' } as const;
-    expect(packBindingOf(handle)).toMatchObject({ space: 'handle' });
-    expect(packBindingOf(handle)).not.toHaveProperty('injected');
-    expect(packBindingOf({ ...handle, guard: true })).toMatchObject({ injected: true });
-    expect(packBindingOf({ ...handle, space: 'sampler' }).resource).toEqual({
+    expect(packBindingOf(handle, 't')).toMatchObject({ space: 'handle' });
+    expect(packBindingOf(handle, 't')).not.toHaveProperty('injected');
+    expect(packBindingOf({ ...handle, guard: true }, 't')).toMatchObject({ injected: true });
+    expect(packBindingOf({ ...handle, space: 'sampler' }, 't').resource).toEqual({
       resourceKind: 'sampler',
     });
     expect(
-      packBindingOf({
-        ...handle,
-        space: 'storage-texture',
-        storage: { format: 'r32float', access: 'write-only' },
-      }).resource,
+      packBindingOf(
+        {
+          ...handle,
+          space: 'storage-texture',
+          storage: { format: 'r32float', access: 'write-only' },
+        },
+        't',
+      ).resource,
     ).toEqual({
       resourceKind: 'storage-texture',
       storageFormat: 'r32float',

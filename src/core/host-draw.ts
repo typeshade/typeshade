@@ -45,6 +45,7 @@ import {
   packed,
   type Checked,
   type DrawBinding,
+  type GlDrawBinding,
   type GeneratedCpu,
   type GpuDevice,
   type Layout,
@@ -99,7 +100,7 @@ export interface FragmentEntry {
   readonly params: readonly string[];
   /** The struct field that holds the `@location(0)` colour, or null for a bare `vec4`. */
   readonly out: string | null;
-  readonly bindings: readonly DrawBinding[];
+  readonly bindings: readonly GlDrawBinding[];
   /** What the WebGL2 tier draws with; absent when it cannot draw the entry. */
   readonly gl?: {
     /** The GLSL ES 3.00 fragment program. */
@@ -435,13 +436,14 @@ export const slotOf = (b: DrawBinding): string =>
  *  (`core/host-entry-program.ts`), under the name `name`. */
 export function packBindingOf(
   b: DrawBinding,
+  glsl: string,
   stage: 'fragment' | 'compute' = 'fragment',
   name = slotOf(b),
 ): PackBinding {
   const at = {
     name,
     emitted: b.name,
-    emittedGlsl: b.glsl ?? b.name,
+    emittedGlsl: glsl,
     group: b.group,
     binding: b.binding,
     type: b.s,
@@ -537,7 +539,7 @@ function drawManifestOf(e: FragmentEntry, cpu: GeneratedCpu, tier: DrawTier): Pa
   // Why: the CPU backend binds buffers only, and an entry it draws reaches no texture (Rule 8.24).
   const bindings = e.bindings
     .filter((b) => tier !== 'cpu' || isBuffer(b))
-    .map((b) => packBindingOf(b));
+    .map((b) => packBindingOf(b, b.glsl));
   const entry: PackEntry = {
     name: e.name,
     emitted: e.entryPoint ?? e.fn,

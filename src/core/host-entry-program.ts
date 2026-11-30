@@ -113,7 +113,7 @@ function callManifestOf(e: ComputeEntry, tier: CallTier, cpu?: GeneratedCpu): Pa
     tier === 'cpu' ? isBuffer(b) : gl ? isBuffer(b) || isGuard(b) || handles!.has(b.name) : true,
   );
   const bindings = reached.map((b): PackBinding => {
-    const p = packBindingOf(b, 'compute', gl ? b.name : slotOf(b));
+    const p = packBindingOf(b, b.name, 'compute', gl ? b.name : slotOf(b));
     return gl && isBuffer(b) && b.space === 'uniform' ? { ...p, layout: packLayout(b.layout) } : p;
   });
   const entry: PackEntry = {

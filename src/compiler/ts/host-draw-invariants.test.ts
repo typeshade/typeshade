@@ -207,6 +207,7 @@ const storageEntry = (): FragmentEntry => ({
       writes: false,
       layout: { k: 'a', n: null, st: 4, e: { k: 's', t: 'f32' } },
       s: 'array<f32>',
+      glsl: 'data',
     },
   ],
   gl: {
