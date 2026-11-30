@@ -281,7 +281,7 @@ A test file of a `.ts` file lives in the same directory as that `.ts` file: a so
 
 - A test that exercises one source file lives beside that file, under the name `<file>.test.ts`.
 - A test that drives several files, such as a feature test, may stay in the directory of its
-  feature. It keeps no name that points at one file it does not test.
+  feature.
 - When a source file moves, its test moves with it, in the same commit.
 
 ## Before pushing
