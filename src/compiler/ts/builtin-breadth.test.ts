@@ -11,7 +11,7 @@ import { compileTsSource } from './source-file.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { BUILTINS, type CpuValue } from '../../core/cpu-runtime.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const U = `class U { k: u32; s: i32; v: vec2i; m: mat4; w: vec4 }

@@ -1,9 +1,9 @@
 import { expect } from 'vitest';
-import { bothTake } from './both-halves.js';
-import { uninlined } from './keep-helpers.js';
-import type { CpuValue } from '../cpu-runtime.js';
+import { bothTake } from '../core/testing/both-halves.js';
+import { uninlined } from '../core/testing/keep-helpers.js';
+import type { CpuValue } from '../core/cpu-runtime.js';
 import { startDebugSession, type DebugSession } from '../debug/session.js';
-import type { ModuleDecl } from '../ir/index.js';
+import type { ModuleDecl } from '../core/ir/index.js';
 
 type Options = NonNullable<Parameters<typeof startDebugSession>[3]>;
 

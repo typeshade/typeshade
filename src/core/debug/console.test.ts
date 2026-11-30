@@ -10,8 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../../compiler/ts/compile.js';
 import type { ConsoleEvent } from '../console.js';
-import { startDebugSessionFromConfig } from './config.js';
-import { startDebugSession } from './session.js';
+import { startDebugSessionFromConfig } from '../../debug/config.js';
+import { startDebugSession } from '../../debug/session.js';
 
 const KERNEL = `"use typeshade";
 @compute([4]) export function main(gid: builtin<"global_invocation_id">): void {

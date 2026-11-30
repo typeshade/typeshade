@@ -18,7 +18,7 @@ import {
   resolveInvocation,
   startDebugSessionFromConfig,
   type DebugLaunchConfig,
-} from './config.js';
+} from '../../debug/config.js';
 import { startDebugSessionFromConfig as publicStart } from '../../debug.js';
 
 function compiled(source: string): ModuleDecl {

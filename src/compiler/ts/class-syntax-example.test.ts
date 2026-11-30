@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { exampleSource } from '../../../examples/_example-file.js';
 
 function expectClose(actual: unknown, expected: unknown): void {

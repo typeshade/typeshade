@@ -13,7 +13,7 @@ import { compile } from './compile.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const FRAGMENT = `interface VsOut { pos: builtin<"position">; uv: location<0, vec2>; }

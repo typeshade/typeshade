@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { steppedResult } from '../testing/stepped-run.js';
+import { steppedResult } from '../../testing/stepped-run.js';
 
 const SOURCE = `"use typeshade";
 export function matTimesVec(m: mat2x3, v: vec2): vec3 { return m * v; }

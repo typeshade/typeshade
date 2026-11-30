@@ -20,8 +20,8 @@ import {
   param,
   ref,
 } from '../testing/ir-shorthand.js';
-import { steppedResult } from '../testing/stepped-run.js';
-import { startDebugSession } from './session.js';
+import { steppedResult } from '../../testing/stepped-run.js';
+import { startDebugSession } from '../../debug/session.js';
 
 const SOURCE = `"use typeshade";
 class P {

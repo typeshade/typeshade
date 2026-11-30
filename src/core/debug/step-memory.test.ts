@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CpuValue } from '../cpu-runtime.js';
-import { moduleOf, steppedResult } from '../testing/stepped-run.js';
+import { moduleOf, steppedResult } from '../../testing/stepped-run.js';
 import { dispatchCompute } from './dispatch.js';
 import { dispatchPhased } from './phased.js';
 

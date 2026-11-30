@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { compileModule } from './oracle.js';
 import { compileModuleJs } from './cpu-codegen.js';
-import { startDebugSession } from './debug/session.js';
+import { startDebugSession } from '../debug/session.js';
 
 /** `run()` on the oracle, the codegen and the debugger, each at f64 and f32 where it has both. */
 function everyPath(src: string): unknown[] {

@@ -16,7 +16,7 @@ import type { ModuleDecl, ShaderType } from '../ir/index.js';
 import type { CpuValue } from '../cpu-runtime.js';
 import { compileModule } from '../oracle.js';
 import { generateModule, describeCorpus, mulberry32, type Corpus } from '../testing/random-ir.js';
-import { startDebugSession } from './session.js';
+import { startDebugSession } from '../../debug/session.js';
 
 const SEEDS = 16;
 const INPUTS_PER_FN = 6;

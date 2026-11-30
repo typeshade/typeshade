@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const RNG = `"use typeshade";

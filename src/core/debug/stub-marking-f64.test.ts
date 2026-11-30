@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { f32T } from '../ir/index.js';
 import { call, entryModule, lit, param, ref } from '../testing/ir-shorthand.js';
-import { startDebugSession } from './session.js';
+import { startDebugSession } from '../../debug/session.js';
 
 describe('stubbedLocals at f64 precision, where a compound assignment is not rewritten', () => {
   const m = entryModule([

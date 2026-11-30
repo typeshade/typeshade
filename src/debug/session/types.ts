@@ -1,8 +1,8 @@
-import type { CpuValue } from '../../cpu-runtime.js';
-import type { ConsoleSink } from '../../console.js';
-import type { ShaderType, Stmt } from '../../ir/index.js';
-import type { SourceSpan } from '../../ir/span.js';
-import type { CpuPrecision } from '../../oracle.js';
+import type { CpuValue } from '../../core/cpu-runtime.js';
+import type { ConsoleSink } from '../../core/console.js';
+import type { ShaderType, Stmt } from '../../core/ir/index.js';
+import type { SourceSpan } from '../../core/ir/span.js';
+import type { CpuPrecision } from '../../core/oracle.js';
 import type { DebugWatchValue } from '../watch.js';
 
 /** A breakpoint, as an editor sets one: a zero-based line, optionally in a named file.

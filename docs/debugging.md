@@ -782,7 +782,7 @@ both (`docs/use-typeshade-surface.md` §15). The oracle now has texture memory: 
 tier's memory (change 0077) bound with `CpuModule.setBinding` is read and written by
 `textureLoad`, `textureDimensions` and `textureStore`. What still holds is that a launch
 configuration has no way to fill one: a texture or sampler binding the entry reaches is
-a `DebugConfigError` naming the binding (`resolveBindings` in `src/core/debug/config.ts`), and
+a `DebugConfigError` naming the binding (`resolveBindings` in `src/debug/config.ts`), and
 the positional `startDebugSession` stops at the missing binding value in the same way.
 
 When the configuration gains them, the shape this document proposes is a binding value that is one

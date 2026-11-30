@@ -28,7 +28,7 @@ import {
   type ShaderType,
   type Stmt,
 } from '../ir/index.js';
-import { startDebugSession, type DebugSession } from './session.js';
+import { startDebugSession, type DebugSession } from '../../debug/session.js';
 import { stampSpans } from '../testing/stamp-spans.js';
 
 const param = (name: string, type: ShaderType = f32T): Expr => ({ op: 'param', type, name });

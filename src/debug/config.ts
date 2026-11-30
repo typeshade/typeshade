@@ -1,14 +1,14 @@
-import type { CpuValue } from '../cpu-runtime.js';
-import type { ConsoleSink } from '../console.js';
-import type { FuncDecl, ModuleDecl, StructDecl } from '../ir/nodes.js';
-import { stageOf, workgroupShapeOf } from '../ir/nodes.js';
-import { eachExpr, eachStmtExpr } from '../ir/visit.js';
-import type { ShaderType } from '../ir/types.js';
-import { typeKey } from '../ir/types.js';
-import type { CpuPrecision } from '../oracle.js';
+import type { CpuValue } from '../core/cpu-runtime.js';
+import type { ConsoleSink } from '../core/console.js';
+import type { FuncDecl, ModuleDecl, StructDecl } from '../core/ir/nodes.js';
+import { stageOf, workgroupShapeOf } from '../core/ir/nodes.js';
+import { eachExpr, eachStmtExpr } from '../core/ir/visit.js';
+import type { ShaderType } from '../core/ir/types.js';
+import { typeKey } from '../core/ir/types.js';
+import type { CpuPrecision } from '../core/oracle.js';
 import type { DebugBreakpoint, DebugSession } from './session.js';
 import { startDebugSession } from './session.js';
-import { coerceValue, isUnsized, shapeError, zeroValueOf } from './value.js';
+import { coerceValue, isUnsized, shapeError, zeroValueOf } from '../core/debug/value.js';
 
 /** One invocation's inputs, keyed the way the shader declares them.
  *

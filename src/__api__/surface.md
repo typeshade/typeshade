@@ -1043,27 +1043,9 @@ src/core/cpu-runtime.ts#CpuStruct  interface  CpuStruct
 src/core/cpu-runtime.ts#CpuValue  type  CpuStruct | boolean | boolean[] | number | number[]
 src/core/cpu-runtime.ts#ORACLE_BUILTIN_NAMES  const  ReadonlySet<string>
 src/core/cpu-runtime.ts#ORACLE_GPU_STUB_NAMES  const  ReadonlySet<string>
-src/core/debug/config.ts#DEBUG_LAUNCH_SCHEMA  const  Readonly<Record<string, unknown>>
-src/core/debug/config.ts#DebugConfigError  class  { cause?: unknown; message: string; name: string; problems: readonly string[]; stack?: string }
-src/core/debug/config.ts#DebugInputs  interface  DebugInputs
-src/core/debug/config.ts#DebugInvocation  interface  { dispatch?: readonly [number, number, number]; inputs?: DebugInputs }
-src/core/debug/config.ts#DebugLaunchConfig  interface  { bindings?: Readonly<Record<string, CpuValue>>; breakpoints?: readonly DebugBreakpoint[]; derivatives?: "quad" | "zero"; entry: string; invocation?: DebugInvocation; maxSteps?: number; name?: string; precision?: CpuPrecision; program?: string; request?: "launch"; stopOnEntry?: boolean; type?: "typeshade" }
-src/core/debug/config.ts#resolveBindings  function  (m: ModuleDecl, given: Readonly<Record<string, CpuValue>>, structs: ReadonlyMap<string, StructDecl>, problems: string[], entry?: FuncDecl) => Record<string, CpuValue>
-src/core/debug/config.ts#resolveInvocation  function  (decl: FuncDecl, invocation: DebugInvocation, structs: ReadonlyMap<string, StructDecl>, problems: string[]) => CpuValue[]
-src/core/debug/config.ts#startDebugSessionFromConfig  function  (m: ModuleDecl, config: DebugLaunchConfig, hooks?: { readonly consoleSink?: ConsoleSink; }) => DebugSession
 src/core/debug/dispatch.ts#WorkgroupCount  type  number | readonly [number, number, number]
-src/core/debug/session.ts#startDebugSession  function  (m: ModuleDecl, entry: string, args?: readonly CpuValue[], opts?: DebugSessionOptions) => DebugSession
-src/core/debug/session/types.ts#DebugBreakpoint  interface  { file?: string; line: number }
-src/core/debug/session/types.ts#DebugPause  interface  { bindingTypes: ReadonlyMap<string, ShaderType>; bindings: ReadonlyMap<string, CpuValue>; frames: readonly DebugStackFrame[]; reason: "breakpoint" | "entry" | "step"; span: SourceSpan; stmt: Stmt }
-src/core/debug/session/types.ts#DebugSession  interface  { continue: () => DebugPause; discarded: boolean; done: boolean; evaluate: (expression: string, frameIndex?: number) => DebugWatchValue; pause: DebugPause; precision: CpuPrecision; result: CpuValue; setBreakpoints: (breakpoints: readonly DebugBreakpoint[]) => void; stepIn: () => DebugPause; stepOut: () => DebugPause; stepOver: () => DebugPause; stubbedIntrinsics: readonly string[]; terminate: () => void }
-src/core/debug/session/types.ts#DebugSessionOptions  interface  { bindings?: Readonly<Record<string, CpuValue>>; breakpoints?: readonly DebugBreakpoint[]; consoleSink?: ConsoleSink; gpuStubs?: boolean; maxSteps?: number; precision?: CpuPrecision; stopOnEntry?: boolean }
-src/core/debug/session/types.ts#DebugStackFrame  interface  { callSpan: SourceSpan; fnName: string; fnSpan: SourceSpan; localTypes: ReadonlyMap<string, ShaderType>; locals: ReadonlyMap<string, CpuValue>; span: SourceSpan; stubbedLocals: ReadonlySet<string> }
 src/core/debug/value.ts#createValueFormatter  function  (m: { readonly structs: readonly StructDecl[]; }, precision?: CpuPrecision) => (value: CpuValue, type?: ShaderType) => string
 src/core/debug/value.ts#formatCpuValue  function  (value: CpuValue, type?: ShaderType, structs?: ReadonlyMap<string, StructDecl>, precision?: CpuPrecision) => string
-src/core/debug/watch.ts#CompiledWatch  interface  { expr: Expr; reads: readonly string[]; type: ShaderType }
-src/core/debug/watch.ts#DebugWatchError  class  { cause?: unknown; message: string; name: string; problems: readonly string[]; stack?: string }
-src/core/debug/watch.ts#DebugWatchValue  interface  { stubbed: boolean; type: ShaderType; value: CpuValue }
-src/core/debug/watch.ts#compileWatch  function  (m: ModuleDecl, scope: ReadonlyMap<string, ShaderType>, expression: string) => CompiledWatch
 src/core/decode-log.ts#DecodedName  interface  { authored: readonly string[]; emitted: string }
 src/core/decode-log.ts#decodeShaderLog  function  (log: string, renames: ReadonlyMap<string, string>) => string
 src/core/decode-log.ts#invertRenames  function  (renames: ReadonlyMap<string, string>) => ReadonlyMap<string, DecodedName>
@@ -1528,6 +1510,24 @@ src/core/variant-link.ts#WgslMessage  interface  { lineNum?: number; message: st
 src/core/variant-link.ts#WgslValidator  interface  { createShaderModule: (descriptor: { code: string; }) => Module }
 src/core/variant-link.ts#linkVariants  function  <A extends Record<string, readonly unknown[]>>(gl: GlLinker<unknown, unknown>, family: VariantFamily<A>, opts?: EmitOptions) => readonly VariantLinkResult[]
 src/core/variant-link.ts#validateVariantsWgsl  function  <A extends Record<string, readonly unknown[]>>(device: WgslValidator<unknown>, family: VariantFamily<A>, opts?: EmitOptions) => Promise<readonly VariantWgslResult[]>
+src/debug/config.ts#DEBUG_LAUNCH_SCHEMA  const  Readonly<Record<string, unknown>>
+src/debug/config.ts#DebugConfigError  class  { cause?: unknown; message: string; name: string; problems: readonly string[]; stack?: string }
+src/debug/config.ts#DebugInputs  interface  DebugInputs
+src/debug/config.ts#DebugInvocation  interface  { dispatch?: readonly [number, number, number]; inputs?: DebugInputs }
+src/debug/config.ts#DebugLaunchConfig  interface  { bindings?: Readonly<Record<string, CpuValue>>; breakpoints?: readonly DebugBreakpoint[]; derivatives?: "quad" | "zero"; entry: string; invocation?: DebugInvocation; maxSteps?: number; name?: string; precision?: CpuPrecision; program?: string; request?: "launch"; stopOnEntry?: boolean; type?: "typeshade" }
+src/debug/config.ts#resolveBindings  function  (m: ModuleDecl, given: Readonly<Record<string, CpuValue>>, structs: ReadonlyMap<string, StructDecl>, problems: string[], entry?: FuncDecl) => Record<string, CpuValue>
+src/debug/config.ts#resolveInvocation  function  (decl: FuncDecl, invocation: DebugInvocation, structs: ReadonlyMap<string, StructDecl>, problems: string[]) => CpuValue[]
+src/debug/config.ts#startDebugSessionFromConfig  function  (m: ModuleDecl, config: DebugLaunchConfig, hooks?: { readonly consoleSink?: ConsoleSink; }) => DebugSession
+src/debug/session.ts#startDebugSession  function  (m: ModuleDecl, entry: string, args?: readonly CpuValue[], opts?: DebugSessionOptions) => DebugSession
+src/debug/session/types.ts#DebugBreakpoint  interface  { file?: string; line: number }
+src/debug/session/types.ts#DebugPause  interface  { bindingTypes: ReadonlyMap<string, ShaderType>; bindings: ReadonlyMap<string, CpuValue>; frames: readonly DebugStackFrame[]; reason: "breakpoint" | "entry" | "step"; span: SourceSpan; stmt: Stmt }
+src/debug/session/types.ts#DebugSession  interface  { continue: () => DebugPause; discarded: boolean; done: boolean; evaluate: (expression: string, frameIndex?: number) => DebugWatchValue; pause: DebugPause; precision: CpuPrecision; result: CpuValue; setBreakpoints: (breakpoints: readonly DebugBreakpoint[]) => void; stepIn: () => DebugPause; stepOut: () => DebugPause; stepOver: () => DebugPause; stubbedIntrinsics: readonly string[]; terminate: () => void }
+src/debug/session/types.ts#DebugSessionOptions  interface  { bindings?: Readonly<Record<string, CpuValue>>; breakpoints?: readonly DebugBreakpoint[]; consoleSink?: ConsoleSink; gpuStubs?: boolean; maxSteps?: number; precision?: CpuPrecision; stopOnEntry?: boolean }
+src/debug/session/types.ts#DebugStackFrame  interface  { callSpan: SourceSpan; fnName: string; fnSpan: SourceSpan; localTypes: ReadonlyMap<string, ShaderType>; locals: ReadonlyMap<string, CpuValue>; span: SourceSpan; stubbedLocals: ReadonlySet<string> }
+src/debug/watch.ts#CompiledWatch  interface  { expr: Expr; reads: readonly string[]; type: ShaderType }
+src/debug/watch.ts#DebugWatchError  class  { cause?: unknown; message: string; name: string; problems: readonly string[]; stack?: string }
+src/debug/watch.ts#DebugWatchValue  interface  { stubbed: boolean; type: ShaderType; value: CpuValue }
+src/debug/watch.ts#compileWatch  function  (m: ModuleDecl, scope: ReadonlyMap<string, ShaderType>, expression: string) => CompiledWatch
 src/emit-prod.ts#aliasTypes  function  (opts?: { renames?: Map<string, string>; }) => EmitPlugin
 src/emit-prod.ts#inline  function  (opts?: { opaque?: InlineOpaque; maxGrowth?: number; report?: InlineDecision[]; }) => EmitPlugin
 src/emit-prod.ts#mangle  function  (opts?: { renames?: Map<string, string>; }) => EmitPlugin

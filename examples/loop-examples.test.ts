@@ -17,7 +17,7 @@ import { exampleFile } from './_example-file.js';
 import { hostFace } from '../src/compiler/ts/host-face.js';
 import { compile } from '../src/compiler/ts/compile.js';
 import { compileModule } from '../src/core/oracle.js';
-import { startDebugSession } from '../src/core/debug/session.js';
+import { startDebugSession } from '../src/debug/session.js';
 import { fromCpu, toCpu } from '../src/core/host-entry.js';
 import { fromShader, toShader } from '../src/core/host-values.js';
 import type { KernelFace } from '../src/core/host-kernel.js';

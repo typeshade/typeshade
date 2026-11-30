@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { f32T, type Stmt } from '../ir/index.js';
 import { entryModule, lit } from '../testing/ir-shorthand.js';
-import { steppedToEnd } from '../testing/stepped-run.js';
-import { startDebugSession } from './session.js';
+import { steppedToEnd } from '../../testing/stepped-run.js';
+import { startDebugSession } from '../../debug/session.js';
 
 const runBody = (body: Stmt[]): void => {
   startDebugSession(entryModule(body), 'fs', [1]).continue();

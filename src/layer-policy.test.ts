@@ -12,6 +12,7 @@ const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = {
   compiler: ['core'],
   runtime: ['core', 'rhi'],
   'language-service': ['core', 'compiler'],
+  debug: ['core', 'compiler'],
   algorithms: ['core', 'runtime'],
   random: ['core', 'runtime'],
   cli: ['core', 'compiler', 'language-service', 'runtime'],
@@ -19,7 +20,6 @@ const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = {
 
 const KNOWN: readonly string[] = [
   'core/cpu-entries.ts -> rhi/cpu-program.ts',
-  'core/debug/watch.ts -> compiler/ts/source-file.ts',
   'core/spec-conformance/coredef-witness.ts -> compiler/ts/source-file.ts',
   'core/spec-conformance/coredef-witness.ts -> language-service/host.ts',
   'core/spec-conformance/coredef-witness.ts -> language-service/service.ts',

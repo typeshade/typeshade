@@ -21,7 +21,7 @@
 import { compileTsSource } from '../src/compiler/ts/source-file.js';
 import { compileModule } from '../src/core/oracle.js';
 import { compileModuleJs } from '../src/core/cpu-codegen.js';
-import { startDebugSession } from '../src/core/debug/session.js';
+import { startDebugSession } from '../src/debug/session.js';
 import type { ModuleDecl } from '../src/core/ir/index.js';
 
 const SOURCE = `"use typeshade"

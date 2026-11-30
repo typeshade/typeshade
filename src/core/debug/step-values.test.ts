@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { steppedToEnd, steppedResult } from '../testing/stepped-run.js';
+import { steppedToEnd, steppedResult } from '../../testing/stepped-run.js';
 
 const SOURCE = `"use typeshade";
 export function invert(x: i32): i32 { return ~x; }

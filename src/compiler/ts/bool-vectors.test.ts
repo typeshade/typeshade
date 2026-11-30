@@ -10,7 +10,7 @@ import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 
 const FS = (body: string) => `"use typeshade"
 @fragment export function fs(uv: location<0, vec2>): vec4 {
