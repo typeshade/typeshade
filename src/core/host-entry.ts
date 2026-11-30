@@ -230,10 +230,6 @@ export class Misfit {
   }
 }
 
-function inside(path: string, err: unknown): never {
-  throw err instanceof Misfit ? new Misfit(path + err.path, err.problem) : err;
-}
-
 const RANGE: Record<'i32' | 'u32', readonly [number, number]> = {
   i32: [-0x80000000, 0x7fffffff],
   u32: [0, 0xffffffff],
@@ -365,6 +361,17 @@ function writeLane(dv: DataView, at: number, l: Layout, j: number, x: number): v
   } else writeNumber(dv, at + 4 * j, (l as { t: LayoutNumber }).t, x);
 }
 
+function packField(
+  dv: DataView,
+  at: number,
+  [name, off, fl]: Extract<Layout, { k: 'o' }>['f'][number],
+  o: Record<string, unknown>,
+  path: string,
+): void {
+  if (!(name in o)) throw new Misfit(path, missingField(name));
+  pack(dv, at + off, fl, o[name], path);
+}
+
 /** Write host value `v` into `dv` at `at` by layout `l`, checking it. A written scalar binding's
  *  host value is a one-element typed array (`box`), since a number cannot be written in place. */
 export function pack(
@@ -381,18 +388,12 @@ export function pack(
       writeNumber(dv, at, l.t, x);
       return;
     }
-    case 'v': {
-      const xs = listOf(v, l.n, path);
-      for (let i = 0; i < l.n; i++) writeLane(dv, at, l, i, checkNumber(l.t, xs[i], path, i));
-      return;
-    }
+    case 'v':
     case 'm': {
-      const xs = listOf(v, l.c * l.r, path);
-      for (let c = 0; c < l.c; c++)
-        for (let r = 0; r < l.r; r++) {
-          const i = c * l.r + r;
-          dv.setFloat32(at + c * l.cs + 4 * r, checkNumber('f32', xs[i], path, i), true);
-        }
+      const n = l.k === 'v' ? l.n : l.c * l.r;
+      const xs = listOf(v, n, path);
+      for (let i = 0; i < n; i++)
+        writeLane(dv, at, l, i, checkNumber(l.k === 'v' ? l.t : 'f32', xs[i], path, i));
       return;
     }
     case 'a': {
@@ -417,7 +418,8 @@ export function pack(
       try {
         for (; i < xs.length; i++) pack(dv, at + i * l.st, l.e, xs[i], '');
       } catch (err) {
-        inside(`${path}[${i}]`, err);
+        pack(dv, at + i * l.st, l.e, xs[i], `${path}[${i}]`);
+        throw err;
       }
       return;
     }
@@ -425,15 +427,12 @@ export function pack(
       if (typeof v !== 'object' || v === null || Array.isArray(v))
         throw new Misfit(path, `got ${describe(v)}`);
       const o = v as Record<string, unknown>;
-      let f = 0;
+      let e = l.f[0]!;
       try {
-        for (; f < l.f.length; f++) {
-          const [name, off, fl] = l.f[f]!;
-          if (!(name in o)) throw new Misfit('', missingField(name));
-          pack(dv, at + off, fl, o[name], '');
-        }
+        for (e of l.f) packField(dv, at, e, o, '');
       } catch (err) {
-        inside(`${path}.${l.f[f]![0]}`, err);
+        packField(dv, at, e, o, `${path}.${e[0]}`);
+        throw err;
       }
       return;
     }
@@ -460,11 +459,7 @@ export function readInto(dv: DataView, at: number, l: Layout, target: unknown): 
     case 'm': {
       const n = l.k === 'v' ? l.n : l.c * l.r;
       const out = writableList(target, n) ?? new Array<number>(n);
-      if (l.k === 'v') for (let i = 0; i < n; i++) out[i] = readLane(dv, at, l, i);
-      else
-        for (let c = 0; c < l.c; c++)
-          for (let r = 0; r < l.r; r++)
-            out[c * l.r + r] = dv.getFloat32(at + c * l.cs + 4 * r, true);
+      for (let i = 0; i < n; i++) out[i] = readLane(dv, at, l, i);
       return out;
     }
     case 'a': {

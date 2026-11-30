@@ -121,7 +121,7 @@
   "src/core/fuse-record.ts": 584,
   "src/core/gl-compute.test.ts": 514,
   "src/core/gl-compute.ts": 500,
-  "src/core/host-entry.ts": 2014,
+  "src/core/host-entry.ts": 2009,
   "src/core/host-kernel.ts": 2587,
   "src/core/host-values.test.ts": 401,
   "src/core/host-values.ts": 452,
