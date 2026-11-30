@@ -42,7 +42,7 @@ import {
   type PlanFault,
 } from './testing/kernel-plan.js';
 
-const RUNTIME = resolve(__dirname, 'host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 
 // ─── the sources ─────────────────────────────────────────────────────────────────────────────
 

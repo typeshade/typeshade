@@ -17,7 +17,7 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 import { WGSL_PREDECLARED, WGSL_RESERVED } from '../../core/reserved-words.js';
 import { isGlslReserved } from '../../core/backends/glsl-sanitize.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });

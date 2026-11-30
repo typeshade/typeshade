@@ -17,7 +17,7 @@ import { hostFace } from './host-face.js';
 import { TS_CODES } from './codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 
 const module = (body: string): string => `"use typeshade";\n${body}\n`;
 

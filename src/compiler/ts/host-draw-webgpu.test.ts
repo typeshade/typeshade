@@ -8,7 +8,7 @@ import { array } from '../../runtime.js';
 import { configure, residentState } from '../../core/resident.js';
 import { webgpuRuntimeOf } from '../../core/host-draw.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const RENDER_ATTACHMENT = 16;
 const dirs: string[] = [];
 afterAll(() => {

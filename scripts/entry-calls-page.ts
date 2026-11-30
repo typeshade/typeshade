@@ -36,7 +36,7 @@
 // the gate to hold to the picture the case computes, and draws the frames again with a depth test
 // the scene does not want, which the gate must see differ (AGENTS.md#gate-discipline).
 
-import { configure } from '../src/core/host-runtime.js';
+import { configure } from '../src/runtime/host/runtime.js';
 import { observeDrawShaders } from '../journeys/_host-import/src/draw-shader-observer.js';
 import {
   runAliasFixture,

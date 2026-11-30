@@ -9,7 +9,7 @@ import { grid, orderWord, tierFit, type CheckedCall, type KernelFace } from './h
 import type { CallOwner } from './owner.js';
 import { failurePending } from './submission.js';
 
-const RUNTIME = resolve(__dirname, 'host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
@@ -351,7 +351,9 @@ describe('the calls of a program that holds lengths', () => {
 
   it('throws the failure of a call nobody awaited at the next call, once', async () => {
     const m = await load(PUSHES);
-    const rt = (await import(pathToFileURL(RUNTIME).href)) as typeof import('./host-runtime.js');
+    const rt = (await import(
+      pathToFileURL(RUNTIME).href
+    )) as typeof import('../runtime/host/runtime.js');
     const call = (name: string, ...a: unknown[]): Promise<void> | unknown =>
       (m[name] as unknown as (...a: unknown[]) => unknown)(...a);
     try {

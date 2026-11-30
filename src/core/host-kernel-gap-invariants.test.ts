@@ -9,7 +9,7 @@ import { TRIP_WORDS } from './passes/kernel-lower/range-entries.js';
 import { reduceOnGpu, type Reduction } from './host-kernel.js';
 import type { DispatchBatch, GpuBuffer, GpuDevice } from './host-entry.js';
 
-const RUNTIME = resolve(__dirname, 'host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const dirs: string[] = [];
 beforeAll(() => {
   configure({ prefer: ['cpu'] });

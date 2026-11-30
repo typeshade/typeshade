@@ -749,7 +749,7 @@ export function stats(out: array<f32>, xs: array<vec2<f32>>): f32 {
 `;
     const made = hostFace(source, {
       fileName,
-      runtime: resolve(__dirname, '..', 'host-runtime.ts'),
+      runtime: resolve(__dirname, '..', '..', 'runtime', 'host', 'runtime.ts'),
       fuse: true,
     });
     expect(made.diagnostics.filter((d) => d.category === 'error')).toEqual([]);

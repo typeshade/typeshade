@@ -13,7 +13,7 @@ import type { RhiBuffer } from '../rhi/rhi.js';
 import { cpuRuntime } from './cpu.js';
 import type { RuntimeImpl } from './runtime.js';
 
-const RUNTIME = resolve(__dirname, '../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const LEVELS = ['O0', 'O1', 'O2'] as const;
 
 const COMPUTE = `"use typeshade";

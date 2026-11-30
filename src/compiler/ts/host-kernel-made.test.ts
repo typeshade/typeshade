@@ -15,7 +15,7 @@ import type { KernelFace } from '../../core/host-kernel.js';
 import { array } from '../../runtime.js';
 import { fuse } from '../../fuse.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
