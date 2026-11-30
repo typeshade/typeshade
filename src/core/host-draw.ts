@@ -806,7 +806,7 @@ function programPainter(
 const runtimes = new WeakMap<object, RuntimeImpl | Promise<GlRuntimeImpl>>();
 
 /** The CPU tier's program runtime: one software device for every canvas. */
-const cpuRuntimes: RuntimeImpl[] = [];
+const cpuTier: { runtime?: RuntimeImpl } = {};
 
 /** The program runtime the call layer draws and calls entries with on a `GPUDevice`, one for each
  *  device, which it never destroys. */
@@ -833,7 +833,7 @@ export function glRuntimeOf(gl: object): Promise<GlRuntimeImpl> {
 
 /** The CPU tier's program runtime: one software device for every canvas and entry call. */
 export function cpuRuntimeOf(): RuntimeImpl {
-  return (cpuRuntimes[0] ??= new RuntimeImpl(cpuDevice(), {}, true));
+  return (cpuTier.runtime ??= new RuntimeImpl(cpuDevice(), {}, true));
 }
 
 function webgpuPainter(device: object, ctx: GpuCanvasContext): Painter {
