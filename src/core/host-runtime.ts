@@ -1,4 +1,4 @@
-// ═══ What a generated host module imports (Rule 11.7) ═══
+// Implements: Rule 11.7 (docs/language-design.md; traced in reqs/).
 //
 // A module the Vite plugin generates for a `.shade.ts` (`src/compiler/ts/host-face.ts`) holds the
 // CPU tier's code for the module's functions as module code, and imports only this: the runtime
