@@ -43,7 +43,9 @@ export interface CpuStruct {
 
 export const FIELD_IDX: Record<string, number> = { x: 0, y: 1, z: 2, w: 3, r: 0, g: 1, b: 2, a: 3 };
 
-export const isArr = Array.isArray;
+export function isArr(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
 
 export type ElemKind = NumKind | 'f64' | 'bool';
 
