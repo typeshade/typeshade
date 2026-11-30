@@ -688,6 +688,7 @@ f32(a + a)` gave 0, where TypeScript gives -4294967296, and the accumulator
   not named.
 
   Newly refused against `main`, with the decision that covers each:
+
   - `let g = f; g += (5|0)/2` and the same for `-=`, `*=`, `/=` and `%=` (`main` gave 5, 0, 6.25,
     1 and 0), and `let g = 3; g *= (5|0)/2` (`main` gave 7.5): D-b ("이대로"), a compound
     assignment states no type for its right side.
@@ -3687,11 +3688,11 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   3.5). The GLSL writer keeps an early-return entry's body in a wrapper function, named
   `<entry>_impl`. The entry `main` reaches the writer as `main_`, so the wrapper was `main__impl`,
   and every entry name that ends in `_` gave a name with `__`. GLSL ES 3.00 §3.8 reserves such a
-  name, and ANGLE refused the shader: "identifiers containing two consecutive underscores (\__)
+  name, and ANGLE refused the shader: "identifiers containing two consecutive underscores (__)
   are reserved as possible future keywords". A helper named `fs_impl` beside an early-return
   entry `fs` gave a second body for one function, which ANGLE refused too. The wrapper is now
   named from the entry name without its trailing `_` (`main_impl`, `fs_impl`), and it takes a
-number when that name is in use (`fs_impl0`). `src/core/backends/glsl-entry-wrapper-name.test.ts`
+  number when that name is in use (`fs_impl0`). `src/core/backends/glsl-entry-wrapper-name.test.ts`
   holds both halves, and the compile gate's entry-wrapper leg compiles the programs on ANGLE.
 
 - **Seven hovers no longer promise a GPU result outside a function's domain.** `asin` and
@@ -6657,74 +6658,76 @@ whole workgroup shares (a uniform, a module const, @builtin("workgroup_id")).` T
   a sized binding's and a local's keep their literal size, and the hover is pinned beside the
   compiler's one refusal of `src.length * 0.5`, which is also the editor's only diagnostic
   there. WGSL's phony assignment `_ = max(a, 1.)`, which
-  compiles, drew TS2304 "Cannot find name '_'" in the editor, and `_ = a + 1.`read as two
-  diagnostics.`_`has no WGSL, ECMAScript or §9.3 source, so it is not declared in the ambient
-  library; the language service drops TS2304 on the`_`of the statement the compiler lowers as
+  compiles, drew TS2304 "Cannot find name '_'" in the editor, and `_ = a + 1.` read as two
+  diagnostics. `_` has no WGSL, ECMAScript or §9.3 source, so it is not declared in the ambient
+  library; the language service drops TS2304 on the `_` of the statement the compiler lowers as
   phony (an expression statement, or the body of an arrow that returns nothing) and nowhere
-  else, so`_ = max(a, 1.)`is clean,`_ = a + 1.`is the compiler's one TS8099, and a`_`read
+  else, so `_ = max(a, 1.)` is clean, `_ = a + 1.` is the compiler's one TS8099, and a `_` read
   as a value is the compiler's one TS8022 in the merged list.
   A message the front end writes names the type of a value, a field, a parameter or a return,
-  and a class its sentence is about as a whole, through`authorTypeText`instead of the IR key
-  or the emitted struct name:`Function "k" return type mismatch: declared B, got A.`where it
-  said`declared struct:B, got struct:A`; `N.P`for a class in a namespace, which printed as the
-  emitted`N_P`; `Slot<f32>`for an instance of a generic class, which printed as`Slot_f32`;
-  `cannot * vec3u and vec3`for`vec3<u32> and vec3<f32>`; `mat3x3`for`mat3x3<f32>`; `vec3f64`  and`vec2b`for`vec3<f64>`and`vec2<bool>`; `array<vec3u, 4>`for`array<vec3<u32>,4>`; a
+  and a class its sentence is about as a whole, through `authorTypeText` instead of the IR key
+  or the emitted struct name: `Function "k" return type mismatch: declared B, got A.` where it
+  said `declared struct:B, got struct:A`; `N.P` for a class in a namespace, which printed as the
+  emitted `N_P`; `Slot<f32>` for an instance of a generic class, which printed as `Slot_f32`;
+  `cannot * vec3u and vec3` for `vec3<u32> and vec3<f32>`; `mat3x3` for `mat3x3<f32>`; `vec3f64`
+  and `vec2b` for `vec3<f64>` and `vec2<bool>`; `array<vec3u, 4>` for `array<vec3<u32>,4>`; a
   storage texture with the string literals the author writes, `texture_storage_2d<"rgba8unorm",
-  "write">`; and what `atomicCompareExchangeWeak`returns as the ambient library declares it,
- `{ old_value: u32; exchanged: bool }`. The sentences about a class read its written name too:
+"write">`; and what `atomicCompareExchangeWeak` returns as the ambient library declares it,
+  `{ old_value: u32; exchanged: bool }`. The sentences about a class read its written name too:
   its declaration (`Field "x" is declared twice on "Slot<f32>"`, `Optional field "y?" on "N.P"`,
   `Field names on "N.P" must be plain identifiers`, `Struct "N.P" is declared more than once`,
   `Struct "S.E" has no fields`), its base and its mixins (`"N.Q" extends "E"`, `"C" extends
-  "B<f32>"`where it printed`B_f32`, `"N.D" gets the field "t" twice through its mixins`,
+"B<f32>"` where it printed `B_f32`, `"N.D" gets the field "t" twice through its mixins`,
   `"B" declares "f" as f32, and "A" declares it as N.P`), a literal, an entry or a
   method call of it (`Struct N.P has no field "z"`, `give "S.VOut" a field with
-  @builtin("position")`, `"N.P" has no method "q"`), and a struct two files of one program
+@builtin("position")`, `"N.P" has no method "q"`), and a struct two files of one program
   declare (`Struct "N.P" is declared in both "a.ts" and "b.ts"`). The interstage refusal (TS8010)
   reads `@location(0) leaves "vs" as vec3 (VOut.uv) and enters "fs" as vec2 (FIn.uv)`.
-  A remedy that quotes a type or a call compiles when pasted: `Cast it, e.g. vec3(...)`was
- `vec3<f32>(...)`and`add ": vec4" to the signature`was`": vec4<f32>"`, both TS2315 in the
+  A remedy that quotes a type or a call compiles when pasted: `Cast it, e.g. vec3(...)` was
+  `vec3<f32>(...)` and `add ": vec4" to the signature` was `": vec4<f32>"`, both TS2315 in the
   editor; a module const whose annotation no call converts (`const K: A = sin(1.)`,
-  `mat3x3<f64>`, and `const K: vec3u = u32(floor(2.))`, whose splat `vec3u(u32(...))`is not
-  constant) is told`Change the annotation to u32.`, while `const K: vec3i = countOneBits(5)`  keeps`Cast it, e.g. vec3i(...)`; a class built as a literal is told `new Slot<f32>(...)`; an
+  `mat3x3<f64>`, and `const K: vec3u = u32(floor(2.))`, whose splat `vec3u(u32(...))` is not
+  constant) is told `Change the annotation to u32.`, while `const K: vec3i = countOneBits(5)`
+  keeps `Cast it, e.g. vec3i(...)`; a class built as a literal is told `new Slot<f32>(...)`; an
   array element of a struct type is no longer told to "cast it"; and a static called on a value
   names its class with no type arguments, `"Slot.m" is static; call it on the class:
-  Slot.m(...).`, where it said `"Slot<f32>" has no method "m"`. A static of a class in a
-  namespace is called nowhere yet (`N.P.m()`reads`N`as an unknown value), so its sentence
-  names no call:`"N.P.m" is static, so a value of N.P does not have it.`, where it named
+Slot.m(...).`, where it said `"Slot<f32>" has no method "m"`. A static of a class in a
+  namespace is called nowhere yet (`N.P.m()` reads `N` as an unknown value), so its sentence
+  names no call: `"N.P.m" is static, so a value of N.P does not have it.`, where it named
   `N_P.m(...)`. A read or a write of a storage binding whose declared type was refused says
-  nothing more (Rule 12.4): `storage<array<vec2h>>`and`storage<mat2x3<f64>>`hold a
-  placeholder struct, and`vh[0]`, `vh++`, `mnd = mat2x3()`and`mnd *= 2.` each added a
+  nothing more (Rule 12.4): `storage<array<vec2h>>` and `storage<mat2x3<f64>>` hold a
+  placeholder struct, and `vh[0]`, `vh++`, `mnd = mat2x3()` and `mnd *= 2.` each added a
   sentence about it (`Cannot index struct:array`, `cannot assign to struct:mat2x3
-  struct:mat2x3 and mat2x3<f32>`), and a function that writes no return type and returns such a
+struct:mat2x3 and mat2x3<f32>`), and a function that writes no return type and returns such a
   read, `function g() { return vh[0].x; }`, a method or an arrow alike, made its caller say
   `cannot assign to f32 f32 and void`; each program is now its one TS8002 or TS8027, and a
   write to a read binding keeps its TS8005. A value returned from a function that says it
   returns nothing reads `returns a value of type vec3`, where #249's sentence said `vec3<f32>`.
   An assignment reads in the order it is written, `cannot assign B to A. Types must match.`,
   where it named the place twice (`cannot assign to A A and B`), and its remedy casts the value,
-  `e.g. a = vec3(f32(b.x), f32(b.y), f32(b.z))`and`a = i32(b)`, where it added to the place
+  `e.g. a = vec3(f32(b.x), f32(b.y), f32(b.z))` and `a = i32(b)`, where it added to the place
   (`a + vec3(…)`); a vector assigned to a scalar is no longer told to splat. An argument of
   another class names both, `Argument 1 of "N.f" is P, and "N.f" takes N.P. A struct is its own
-  type whatever its fields, so pass a value of type N.P.`, where it said `Argument 1 of "N.f" type
-  mismatch.`and nothing more: TypeScript takes one class for another with the same fields, so
-  the editor is silent, and`N.f(new P())`with a top-level`P`beside the namespace's compiled on
-  main only because the parameter's`P`resolved to the top-level class (§1); and the note on a
+type whatever its fields, so pass a value of type N.P.`, where it said `Argument 1 of "N.f" type
+mismatch.` and nothing more: TypeScript takes one class for another with the same fields, so
+  the editor is silent, and `N.f(new P())` with a top-level `P` beside the namespace's compiled on
+  main only because the parameter's `P` resolved to the top-level class (§1); and the note on a
   base and a derived class names them as written;
-  and the host import names a type as written where a call or a binding has no host value,`a
-  vec3f64 waits for change 0013's f64 split`for`an vec3<f64>`, and a binding in its runtime
-  errors, `binding "pts" (array<vec2>)`for`(array<vec2<f32>>)`. So do the sentences main
+  and the host import names a type as written where a call or a binding has no host value, `a
+vec3f64 waits for change 0013's f64 split` for `an vec3<f64>`, and a binding in its runtime
+  errors, `binding "pts" (array<vec2>)` for `(array<vec2<f32>>)`. So do the sentences main
   added since: an array with no size in a parameter, a result or a local (Rule 12.6) reads
-  `array<vec4>`for`array<vec4<f32>>`and`N.T`for the struct`N_T`, and 0020's refusal of a
-  static builder names an instance of a generic base `Base`and`Base<f32>`, where it said
+  `array<vec4>` for `array<vec4<f32>>` and `N.T` for the struct `N_T`, and 0020's refusal of a
+  static builder names an instance of a generic base `Base` and `Base<f32>`, where it said
   `Base_f32`; the form it names, `static make<C extends Base<f32>>(this: { new (): C; … }): C`,
   compiles, where the generic class's own copy of the static returned the class `Base`, which is
   no struct, and was refused as `declared Base, got Base<f32>`. The backend's TS8015, from
   `src/core`'s uniform layout, keeps WGSL's spelling (`array<vec2<f32>,4>`). Measured: the
   audit's and three reviews' probe programs (a class, a namespaced and a generic class, a
   vector, a matrix, an array, a sampler and a texture in each message family) print the author's
-  spelling in `compile()`and in
-  the editor, and`type-spelling.test.ts`pins them by code and text and pastes every spelling and
-  every remedy back; 22 valid programs around`.length`, `_`, namespaced, generic and mixin
+  spelling in `compile()` and in
+  the editor, and `type-spelling.test.ts` pins them by code and text and pastes every spelling and
+  every remedy back; 22 valid programs around `.length`, `_`, namespaced, generic and mixin
   classes, statics, object literals, entries, module consts, binding reads and writes and
   unannotated returns, and a two-file program, give the same diagnostics, WGSL and GLSL as on
   `main`, Tint accepts each, and the emit goldens and the API surface did not move.
