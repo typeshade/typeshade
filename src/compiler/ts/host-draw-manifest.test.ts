@@ -3,7 +3,7 @@ import { webgl2Device } from '../../rhi/webgl2.js';
 import { fakeGl } from '../../rhi/webgl2-fake-gl.js';
 import { GL_IMAGE } from '../../core/gl-image.js';
 import type { DrawBinding, Layout } from '../../core/host-entry.js';
-import { glImageTexture } from '../../runtime/host/draw.js';
+import { glImageTexture } from '../../runtime/host/draw-runtimes.js';
 import { WORDS, elemOf, packBindingOf, slotOf } from '../../core/host-pack-binding.js';
 
 const scalar = (t: 'f32' | 'i32' | 'u32'): Layout => ({ k: 's', t });

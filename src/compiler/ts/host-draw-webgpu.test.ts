@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
 import { array } from '../../runtime.js';
 import { configure, residentState } from '../../core/resident.js';
-import { webgpuRuntimeOf } from '../../runtime/host/draw.js';
+import { webgpuRuntimeOf } from '../../runtime/host/draw-runtimes.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const RENDER_ATTACHMENT = 16;
