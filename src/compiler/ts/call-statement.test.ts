@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { emitStmt, withDeclaredFns } from '../../core/emit.js';

@@ -9,7 +9,7 @@ import type { ModuleDecl } from './ir/nodes.js';
 import { buildManifest } from './manifest.js';
 import { reflect } from './reflect.js';
 import { glslOverrideNames } from './gl-overrides.js';
-import { bothTake } from './testing/both-halves.js';
+import { bothTake } from '../testing/both-halves.js';
 import { allKindsModule } from './testing/all-kinds-module.js';
 
 const SOURCE = `"use typeshade";

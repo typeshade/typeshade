@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves } from '../../../../core/testing/both-halves.js';
+import { bothHalves } from '../../../../testing/both-halves.js';
 
 const refuses = (body: string, code: string, sentence: string): void => {
   const halves = bothHalves(`"use typeshade"\n${body}`);

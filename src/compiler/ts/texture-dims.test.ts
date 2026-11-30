@@ -19,8 +19,8 @@ import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { reflect } from '../../core/reflect.js';
 import { compileModule } from '../../core/oracle.js';
-import { bothTake } from '../../core/testing/both-halves.js';
-import { codedErrorsOf, codedPlus2769, errorsOf, errorsPlus2769 } from './texture-dims-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
+import { codedErrorsOf, codedPlus2769, errorsOf, errorsPlus2769 } from '../../testing/dims.js';
 
 const both = (src: string): { wgsl: string; glsl: string } => {
   const r = bothTake(src).result;

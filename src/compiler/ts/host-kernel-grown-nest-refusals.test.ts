@@ -2,11 +2,11 @@
 
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { madeOf } from '../../core/kernel-made-face.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { hostFace } from './host-face.js';
-import { warningsOf } from './growing-load.js';
+import { warningsOf } from '../../testing/growing-load.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 

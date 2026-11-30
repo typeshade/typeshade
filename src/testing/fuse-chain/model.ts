@@ -1,5 +1,5 @@
-import { KERNEL_TREE } from '../../kernel-tree.js';
-import type { ChainCall, ChainCorpus } from '../random-ir.js';
+import { KERNEL_TREE } from '../../core/kernel-tree.js';
+import type { ChainCall, ChainCorpus } from '../../core/testing/random-ir.js';
 import { tripsOf, type Sizes } from './inputs.js';
 
 export type Reason =

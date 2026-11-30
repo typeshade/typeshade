@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothRefuse, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
 

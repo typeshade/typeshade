@@ -40,7 +40,7 @@ Fact: the measurement used the TypeScript compiler API (TypeScript 5.6.3) and no
 12. Assign each file of `src/compiler/ts` to a proposed module by its name pattern (section 8).
     Count the edges that go from a lower module to a module above it in the order.
 
-Fact: the dynamic `import()` calls are not edges. The graph records 8 of them, for example in `src/cli/bin.ts` and `src/compiler/ts/growing-load.ts`.
+Fact: the dynamic `import()` calls are not edges. The graph records 8 of them, for example in `src/cli/bin.ts` and `src/testing/growing-load.ts`.
 
 ## 3. Edge classes
 

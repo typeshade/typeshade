@@ -2,10 +2,10 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { bothHalves, bothRefuse } from '../../core/testing/both-halves.js';
+import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
 import { madeOf } from '../../core/kernel-made-face.js';
 import { configure } from '../../runtime.js';
-import { facesOf } from './growing-load.js';
+import { facesOf } from '../../testing/growing-load.js';
 import {
   ELEMENT_PROGRAMS,
   FOR_PROGRAMS,
@@ -96,7 +96,7 @@ describe('the face of a function that takes Route 3 (change 0114, A12, section 3
   });
 
   it('names the reason on WebGPU and on WebGL2 when no CPU tier is listed', async () => {
-    const { load } = await import('./growing-load.js');
+    const { load } = await import('../../testing/growing-load.js');
     const m = await load(HEADER + NEST_PROGRAMS.find((p) => p.name === 'innerWhile')!.source);
     try {
       for (const tier of ['webgpu', 'webgl2'] as const) {

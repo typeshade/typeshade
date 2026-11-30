@@ -1,7 +1,7 @@
 // Verifies: Rule 6.2 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothRefuse, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { reflect } from '../../core/reflect.js';
 
 const COMPUTE = '@compute([64])\nexport function main(gid: builtin<"global_invocation_id">)';

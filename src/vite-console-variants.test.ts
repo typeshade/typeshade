@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { bothTake } from './core/testing/both-halves.js';
+import { bothTake } from './testing/both-halves.js';
 import { typeshade } from './vite.js';
 
 const SOURCE = `"use typeshade";

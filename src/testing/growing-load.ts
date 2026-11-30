@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { bothHalves } from '../../core/testing/both-halves.js';
-import { hostFace } from './host-face.js';
-import type { GeneratedCpu } from '../../core/host-entry.js';
-import type { KernelFace } from '../../core/host-kernel.js';
-import { madeOf, type KernelMade } from '../../core/kernel-made-face.js';
+import { bothHalves } from './both-halves.js';
+import { hostFace } from '../compiler/ts/host-face.js';
+import type { GeneratedCpu } from '../core/host-entry.js';
+import type { KernelFace } from '../core/host-kernel.js';
+import { madeOf, type KernelMade } from '../core/kernel-made-face.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 

@@ -1,7 +1,7 @@
-import type { KernelFace } from '../../host-kernel.js';
-import type { ModuleDecl } from '../../ir/index.js';
-import type { KernelPlan } from '../../passes/kernel-prune.js';
-import type { PlanFold, PlanSchedule } from '../kernel-plan.js';
+import type { KernelFace } from '../../core/host-kernel.js';
+import type { ModuleDecl } from '../../core/ir/index.js';
+import type { KernelPlan } from '../../core/passes/kernel-prune.js';
+import type { PlanFold, PlanSchedule } from '../../core/testing/kernel-plan.js';
 
 export interface Lowered {
   readonly face: KernelFace;

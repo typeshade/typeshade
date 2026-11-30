@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothTake } from '../testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { emitModule } from '../backends/wgsl.js';
 import { lowerKernel, type KernelPlan, type LowerOptions } from './kernel-lower.js';
 import { proveKernels } from './parallel-loop.js';

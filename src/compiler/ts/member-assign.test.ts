@@ -7,7 +7,7 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 import type { ModuleDecl } from '../../core/ir/nodes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { withEditor } from '../../core/testing/both-halves.js';
+import { withEditor } from '../../testing/both-halves.js';
 
 const STRUCTS = `
   class P {

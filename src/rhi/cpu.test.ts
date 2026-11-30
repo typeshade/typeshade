@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { hostFace } from '../compiler/ts/host-face.js';
-import { cpuProgramOf } from '../core/testing/cpu-program.js';
+import { cpuProgramOf } from '../testing/cpu-program.js';
 import { cpuDevice } from './cpu.js';
 import type { CpuProgram } from './cpu-program.js';
 import { CONFORMANCE, differences, runConformance } from './rhi-conformance.js';

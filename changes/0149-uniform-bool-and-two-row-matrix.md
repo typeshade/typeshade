@@ -23,6 +23,8 @@ downstream:
     what: The skill and any hover, completion or fixture text that names the TS8051 sentences for a bool or a two-row matrix follow the new text. Replace a fixture that expects those refusals with one of the refusals that remain. compiler-changes.md records 0149
 ---
 
+<!-- doc-refs: skip-file — a record names the paths that the files had before step 8 of the S1 series moved them -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                                                                             |

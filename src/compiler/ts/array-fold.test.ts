@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
-import { bothRefuse } from '../../core/testing/both-halves.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 

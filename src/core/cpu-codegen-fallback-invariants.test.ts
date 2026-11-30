@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Expr, Stmt, ModuleDecl, ShaderType } from './ir/index.js';
 import { f32T, u32T, boolT, voidT, vec3fT, vec3iT, vec3uT, vec3bT } from './ir/index.js';
 import { compileModule, type CpuPrecision } from './oracle.js';
-import { bothTake } from './testing/both-halves.js';
+import { bothTake } from '../testing/both-halves.js';
 import type { ConsoleEvent } from './console.js';
 import { compileModuleJs } from './cpu-codegen.js';
 import type { CpuValue } from './cpu-runtime.js';

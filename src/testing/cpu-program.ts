@@ -5,11 +5,11 @@
 // the way the text becomes a function differs: a test builds it with `new Function`, which a
 // generated module never needs, since it is module code.
 
-import { compile } from '../../compiler/ts/compile.js';
-import { generateModuleJs } from '../cpu-codegen.js';
-import { createCodegenRuntime, type CodegenRuntime } from '../cpu-codegen-runtime.js';
-import { cpuEntriesOf } from '../cpu-entries.js';
-import type { CpuCode, CpuProgram } from '../../rhi/cpu-program.js';
+import { compile } from '../compiler/ts/compile.js';
+import { generateModuleJs } from '../core/cpu-codegen.js';
+import { createCodegenRuntime, type CodegenRuntime } from '../core/cpu-codegen-runtime.js';
+import { cpuEntriesOf } from './cpu-entries.js';
+import type { CpuCode, CpuProgram } from '../rhi/cpu-program.js';
 
 /** The CPU program of `source`, whose diagnostics must have no error and whose every function
  *  the generator must write. */

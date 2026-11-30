@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
-import { bothHalves, bothTake } from '../testing/both-halves.js';
-import type { ModuleDecl } from '../ir/nodes.js';
-import { lowerKernel, type KernelPlan } from './kernel-lower.js';
-import { proveKernels, type KernelProof } from './parallel-loop.js';
+import { bothHalves, bothTake } from './both-halves.js';
+import type { ModuleDecl } from '../core/ir/nodes.js';
+import { lowerKernel, type KernelPlan } from '../core/passes/kernel-lower.js';
+import { proveKernels, type KernelProof } from '../core/passes/parallel-loop.js';
 
 export const FILE = 'm.shade.ts';
 

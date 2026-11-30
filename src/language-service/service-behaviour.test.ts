@@ -6,7 +6,7 @@ import {
   createTypeshadeLanguageServiceWith,
   importHooksOf,
 } from './service.js';
-import { bothRefuse } from '../core/testing/both-halves.js';
+import { bothRefuse } from '../testing/both-halves.js';
 import type { TypeshadeTextEdit } from './types.js';
 
 const MAIN = '/app/main.shade.ts';

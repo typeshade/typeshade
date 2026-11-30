@@ -1,6 +1,11 @@
-import type { CpuValue } from '../../cpu-runtime.js';
-import type { ShaderType } from '../../ir/index.js';
-import { mulberry32, type ChainArray, type ChainCall, type ChainCorpus } from '../random-ir.js';
+import type { CpuValue } from '../../core/cpu-runtime.js';
+import type { ShaderType } from '../../core/ir/index.js';
+import {
+  mulberry32,
+  type ChainArray,
+  type ChainCall,
+  type ChainCorpus,
+} from '../../core/testing/random-ir.js';
 
 export interface Sizes {
   readonly n: number;

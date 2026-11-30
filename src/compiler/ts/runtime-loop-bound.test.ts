@@ -14,7 +14,7 @@ import { compileTsSource } from './source-file.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 
 const errorsOf = (src: string): { code?: string; message: string }[] => {
   const errors = compileTsSource(src).diagnostics.filter((d) => d.category === 'error');

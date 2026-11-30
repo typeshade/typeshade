@@ -21,6 +21,8 @@ downstream:
     what: The skill and any hover, completion or fixture text that says `select` compiles to the same code as a ternary follow the new text. compiler-changes.md records 0150
 ---
 
+<!-- doc-refs: skip-file — a record names the paths that the files had before step 8 of the S1 series moved them -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                                                                                                         |

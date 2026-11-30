@@ -2,7 +2,7 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { describe, it } from 'vitest';
-import { bothRefuse } from '../../core/testing/both-halves.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 
 const H = `"use typeshade";\n`;
 const NO_CONSTANT = (form: string, length: string): string =>

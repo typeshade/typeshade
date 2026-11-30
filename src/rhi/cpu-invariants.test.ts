@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cpuProgramOf } from '../core/testing/cpu-program.js';
+import { cpuProgramOf } from '../testing/cpu-program.js';
 import { cpuDevice } from './cpu.js';
 import type { CpuProgram } from './cpu-program.js';
 import { STAGE, type RhiBindLayoutEntry, type RhiDevice } from './rhi.js';

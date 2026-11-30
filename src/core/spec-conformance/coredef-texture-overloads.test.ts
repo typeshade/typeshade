@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { compile } from '../../compiler/ts/compile.js';
 import { SHADE_DTS } from '../../language-service/ambient.js';
-import { readCall } from './coredef-witness.js';
+import { readCall } from '../../testing/coredef-witness.js';
 
 /** One `fn texture*` overload of `core.def`, as `scripts/bake-coredef-textures.ts` writes it. */
 interface CoreDefRow {

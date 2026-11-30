@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 const SRC = fileURLToPath(new URL('.', import.meta.url));
 
 /** The test files that read only `compile()` when this check landed. Convert one with
- *  `bothHalves` (`src/core/testing/both-halves.ts`), then remove its line. Never add a line. */
+ *  `bothHalves` (`src/testing/both-halves.ts`), then remove its line. Never add a line. */
 const KNOWN: readonly string[] = [];
 
 /** Whether the text of a test file reads a refusal of `compile()` and not the editor. */
@@ -52,7 +52,7 @@ describe('a test of a refusal reads both halves (Rule 12.7)', () => {
       added,
       'Each file names a TS8xxx code on a "use typeshade" source and never reads the language ' +
         'service. Assert both halves with bothTake or bothRefuse of ' +
-        'src/core/testing/both-halves.ts. Do not add the file to KNOWN.',
+        'src/testing/both-halves.ts. Do not add the file to KNOWN.',
     ).toEqual([]);
   });
 
@@ -66,7 +66,7 @@ describe('a test of a refusal reads both halves (Rule 12.7)', () => {
 const r = compile('"use typeshade";');
 expect(r.diagnostics[0].code).toBe('TS8003');`;
     expect(readsOnlyTheCompiler('x.test.ts', only)).toBe(true);
-    const both = `${only}\nimport { bothRefuse } from './core/testing/both-halves.js';`;
+    const both = `${only}\nimport { bothRefuse } from './testing/both-halves.js';`;
     expect(readsOnlyTheCompiler('x.test.ts', both)).toBe(false);
     expect(readsOnlyTheCompiler('x.test.ts', `// TS8003\n${only.replace('TS8003', 'x')}`)).toBe(
       false,

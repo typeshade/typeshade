@@ -4,7 +4,7 @@ import { compileTsSource } from './source-file.js';
 import { STORAGE_BUFFER_ACCESS } from './bindings.js';
 import { compile, reflect } from '../../index.js';
 import { compileModule } from '../../core/oracle.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 
 function editorAgrees(source: string): ReturnType<typeof compileTsSource> {
   const r = compileTsSource(source);

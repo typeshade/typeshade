@@ -6,8 +6,8 @@
 // Verifies: Rule 7.7, Rule 9.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothTake } from '../../core/testing/both-halves.js';
-import { compile, compileTsSource } from './builtins-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
+import { compile, compileTsSource } from '../../testing/builtins-halves.js';
 import { typeKey } from '../../core/ir/types.js';
 import type { Expr } from '../../core/ir/nodes.js';
 

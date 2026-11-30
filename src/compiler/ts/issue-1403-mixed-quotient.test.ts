@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../core/testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { optimizeAt, type OptLevel } from '../../core/passes/opt/optimize.js';
 

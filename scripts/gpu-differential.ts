@@ -48,7 +48,7 @@
 // and the plan makes it a zeroed buffer otherwise. Each chain runs at two sizes, the large one
 // past a workgroup of 256 where the chain reduces, and two chains run again at 70,000 iterations,
 // where the partials of a reduction need two levels of folds. The planner of `core/fuse-group.ts`
-// groups the calls from their faces (`lowerFace`, `core/testing/fuse-chain.ts`, which builds a face
+// groups the calls from their faces (`lowerFace`, `testing/fuse-chain.ts`, which builds a face
 // from IR as `fuseRecord` does from a compiled source). A group of several calls is dispatched as
 // the entry `fusedFor` builds, with the scratch arrays the planner contracted held as locals, and
 // every other call as its own lowered plan. A call that reduces is dispatched as the runtime
@@ -199,7 +199,7 @@ import {
   type Outcome as ChainOutcome,
   type PlannedGroup,
   type Sizes,
-} from '../src/core/testing/fuse-chain.js';
+} from '../src/testing/fuse-chain.js';
 import {
   describeCorpus,
   generateChain,

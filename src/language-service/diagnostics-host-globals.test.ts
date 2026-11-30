@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothRefuse } from '../core/testing/both-halves.js';
+import { bothHalves, bothRefuse } from '../testing/both-halves.js';
 
 const FS = (decl: string, body = '  return vec4(1.);'): string => `"use typeshade"
 ${decl}

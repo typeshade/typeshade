@@ -1,4 +1,4 @@
-import type { ChainAccess, ChainArray, ChainCorpus } from '../random-ir.js';
+import type { ChainAccess, ChainArray, ChainCorpus } from '../../core/testing/random-ir.js';
 import type { ModelGroup } from './model.js';
 import type { PlannedGroup } from './types.js';
 

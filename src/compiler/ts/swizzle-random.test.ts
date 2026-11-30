@@ -4,7 +4,7 @@ import { typeKey } from '../../core/ir/types.js';
 import { parseSwizzle } from './swizzle.js';
 import { vec2fT, vec3fT, vec4fT, f32T } from '../../core/ir/types.js';
 import { stripSpans } from '../../core/testing/strip-spans.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 
 function editorAgrees(source: string): ReturnType<typeof compileTsSource> {
   const r = compileTsSource(source);

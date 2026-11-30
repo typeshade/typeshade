@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../core/testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const fn = (result: string, body: string, params = ''): string =>
   `"use typeshade"\nexport function f(${params}): ${result} { ${body} }`;

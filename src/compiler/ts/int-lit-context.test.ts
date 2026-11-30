@@ -12,7 +12,7 @@ import { compile } from './compile.js';
 import { typeKey } from '../../core/ir/types.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
-import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 
 const USE = '"use typeshade";\n';
 

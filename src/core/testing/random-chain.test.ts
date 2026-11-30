@@ -77,7 +77,7 @@ import {
   type Reason,
   type ScalarOf,
   type Sizes,
-} from './fuse-chain.js';
+} from '../../testing/fuse-chain.js';
 import { describeCorpus, generateChain, type ChainCorpus } from './random-ir.js';
 
 const SEEDS = 50;

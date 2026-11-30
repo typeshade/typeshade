@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { bothTake } from '../core/testing/both-halves.js';
+import { bothTake } from './both-halves.js';
 import { uninlined } from '../core/testing/keep-helpers.js';
 import type { CpuValue } from '../core/cpu-runtime.js';
 import { startDebugSession, type DebugSession } from '../debug/session.js';

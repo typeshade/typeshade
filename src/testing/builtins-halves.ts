@@ -1,5 +1,5 @@
-import { bothHalves } from '../../core/testing/both-halves.js';
-import { compileTsSource as readFrontEnd } from './source-file.js';
+import { bothHalves } from './both-halves.js';
+import { compileTsSource as readFrontEnd } from '../compiler/ts/source-file.js';
 
 const agree = (source: string): ReturnType<typeof bothHalves>['result'] => {
   const halves = bothHalves(source);

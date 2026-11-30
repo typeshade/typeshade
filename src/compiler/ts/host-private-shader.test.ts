@@ -1,7 +1,7 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 
 const FRAGMENT = (decl: string, body: string): string => `"use typeshade"
 ${decl}

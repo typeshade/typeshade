@@ -1,5 +1,5 @@
 import { describe, it } from 'vitest';
-import { bothRefuse } from '../../core/testing/both-halves.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 
 const program = (result: string, body: string): string =>
   `"use typeshade";\nexport function t(ii: i32, vi: u32, f: f32): ${result} {\n  ${body}\n}\n`;

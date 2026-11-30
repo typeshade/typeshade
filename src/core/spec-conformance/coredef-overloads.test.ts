@@ -36,7 +36,7 @@ import {
   readCall,
   spellWitnessable,
   type Instance,
-} from './coredef-witness.js';
+} from '../../testing/coredef-witness.js';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const fixture = COREDEF;

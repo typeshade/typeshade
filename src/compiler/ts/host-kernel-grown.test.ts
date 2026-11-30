@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { hostFace } from './host-face.js';
-import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 
