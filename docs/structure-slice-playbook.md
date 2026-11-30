@@ -94,6 +94,17 @@ Step C — move the declarations (`Move: pure`).
    2. Leave the edge for S1.
 9. A `Move:` range may change nothing else: no test, no document sentence, no other file. If `src/AGENTS.md` or another document describes the file's inside and is now inexact, fix it in a later documentation-only pull request (`Change: none, documentation only`).
 
+## Lessons of series S1
+
+Each rule names the pull request that showed it.
+
+- Module state that moves with its users lives in a `const` holder. A top-level `let` makes a file unclean for `scripts/move-declarations.ts` (#1693).
+- Known tool gap: `scripts/move-declarations.ts` does not follow the path keys of the `INTERNAL` list of `src/api-doc-coverage.test.ts`. After a move, run `src/api-doc-coverage.test.ts` and `src/common-modules.test.ts`. A merged-tree check before a merge includes them (#1694).
+- One non-move line in a range means that no commit carries `Move:` and the title has no "Move:". The merging session checks each tool-made move commit against its parent with the checker of `main` (#1694, #1698).
+- The bake commands refuse a path with no entry. When a file moves, re-key its entry by hand with the same number. Say so in the body (#1699, #1700).
+- Push, then wait until the push is visible on the pull request, then mark it ready. A ready event that races a push can leave only the run of the draft. Its required checks are `skipped`, and `skipped` is not green (#1698).
+- Never run vitest in two worktrees of one checkout at the same time. They share `node_modules/.vitest-cache`.
+
 ## Before every push
 
 - Check the open pull requests for your file (`mcp__github__list_pull_requests`, then the files of any that might touch it). If another open pull request edits the file, skip to your next file and come back later; if it is still open when everything else is done, stop and list it.
