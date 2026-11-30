@@ -122,7 +122,7 @@ const INTERNAL: Readonly<Record<string, string>> = {
     'a lowering-pipeline pass entry. Running it by hand yields a half-lowered module whose ' +
     'nodes are rebuilt, which breaks the object identity the authored-source location table ' +
     'is keyed on — so validate()/diagnose() must run BEFORE it, not after (X-GIS #1695).',
-  'src/core/reflect.ts#typeLayout':
+  'src/core/reflect/layout.ts#typeLayout':
     'the leaf of the layout engine, exported for `passes/uniform-layout.ts` alone (§51): that ' +
     'pass computes a struct AS EMITTED, after inserting the wrapper structs a uniform array ' +
     'needs, so it owns its own struct and array recursion but must read the SAME scalar, ' +
