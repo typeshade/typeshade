@@ -561,11 +561,22 @@ Done after `e5d109d3`, measured on `main` at `e0ce66d8`:
 - The banned comments of `src/debug/watch.ts` are removed (#1704, `061f3aae`). The file has 222 lines, and `scripts/comment-baseline.json` has no entry for it. Its tests are #1703 (`3abf882a`) and #1705 (`df975f07`).
 - `src/debug/config.ts` is split (#1706, `e0ce66d8`). It has 128 lines. The four files of `src/debug/config/` have 246, 111, 108 and 75 lines.
 
+Done after `edfd09bc`, measured on `main` at `edfd09bc`:
+
+- `console.test.ts` moved to `src/debug/` (#1723, `3873351e`).
+- `random-chain.test.ts` moved to `src/`, and `fuse-chain-helpers.test.ts` moved to `src/testing/` (#1725, `c8d95c98`).
+- A test holds that a failed WebGL2 compute run deletes every object it created (#1726, `34bafd72`).
+- `src/core/gl-compute.ts` went from 500 to 395 lines. Four files in `src/core/gl-compute/` took the parts: `inputs.ts`, `record-store.ts`, `resources.ts` and `uniform-buffers.ts` (#1727, `edfd09bc`). The `typeshade/runtime` budget rose from 179215 to 179413 bytes, and its split total from 181081 to 181289. The owner approved the rise on 2026-11-30: "승인".
+
+Decided and closed:
+
+- `src/core/testing/` stays. 183 files import it.
+- `gl-model.test.ts`, `gl-model-invariants.test.ts` and `random-kernel-differential.test.ts` stay in `src/core/testing/`, beside the core files they test.
+- The name `src/testing/dims.ts` stays. A longer name wraps an import line of `src/compiler/ts/texture-dims.test.ts`. That file has 710 lines, its baseline in `scripts/file-size-baseline.json`.
+
 Open:
 
-- `src/core/testing/` holds support files that read only `core`, except `move-declarations-fixtures.ts`, which reads `scripts/`. They did not move.
-- The name `src/testing/dims.ts` is not decided. The file has 23 lines.
-- `src/core/gl-compute.ts` has 500 lines. `runGlCompute` needs a design change.
+- `runGlCompute` holds the pass loop as closures over shared locals. Its range is lines 29 to 391 of `src/core/gl-compute.ts`. The design change is S3 of a design note that is not in the tree.
 
 Proposal: each step is its own pull request. Every step needs the step before it, unless a line says otherwise.
 A pull request that holds a moved file is not a pure move (section 6.2.1, item 5). It is an internal cleanup (`CLAUDE.md`, Merging, the item "an internal cleanup", approved by the owner on 2026-11-25: "추천대로"). The session that orchestrates the structure refactoring reads the diff and merges it.
