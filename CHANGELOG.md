@@ -337,6 +337,11 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- The owner approved on 2026-11-30 a rise of the `typeshade/runtime` budget for the internal
+  cleanup that folds single-importer files into their importer (#1718). Measured on the merge with
+  #1727: `typeshade/runtime` `bytes` 179413 to 179431 and its split total 181289 to 181351
+  (`scripts/bundle-budget.json`, gzip bytes, measured on CI).
+
 - **The WebGL2 compute executor splits into parts, and the runtime bundle budget rises**
   (internal cleanup, `Change: none`). `runGlCompute` moves four parts into
   `src/core/gl-compute/`: `resources.ts`, `inputs.ts`, `record-store.ts` and `uniform-buffers.ts`.
