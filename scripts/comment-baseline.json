@@ -759,7 +759,6 @@
   "src/core/version.ts": 2,
   "src/core/vertex-layout.ts": 12,
   "src/debug.ts": 20,
-  "src/debug/watch.ts": 106,
   "src/dev.ts": 22,
   "src/doc-references.test.ts": 22,
   "src/doc-test-selection.test.ts": 6,
