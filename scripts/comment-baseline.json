@@ -380,7 +380,6 @@
   "src/core/cpu-int-semantics.test.ts": 15,
   "src/core/cpu-names.test.ts": 15,
   "src/core/cpu-only-ids.ts": 8,
-  "src/core/cpu-runtime.ts": 378,
   "src/core/cpu-texture.test.ts": 9,
   "src/core/cpu-texture.ts": 36,
   "src/debug/console.test.ts": 12,
