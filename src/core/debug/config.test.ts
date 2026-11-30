@@ -11,14 +11,11 @@ import { compileTsSource } from '../../compiler/ts/source-file.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../ir/index.js';
 import { f32T, samplerT, texture2dfT, u32T, vec2fT, vec4fT } from '../ir/types.js';
 import type { CpuValue } from '../cpu-runtime.js';
-import {
-  DEBUG_LAUNCH_SCHEMA,
-  DebugConfigError,
-  resolveBindings,
-  resolveInvocation,
-  startDebugSessionFromConfig,
-  type DebugLaunchConfig,
-} from '../../debug/config.js';
+import { DebugConfigError, startDebugSessionFromConfig } from '../../debug/config.js';
+import { resolveBindings } from '../../debug/config/bindings.js';
+import { resolveInvocation } from '../../debug/config/invocation.js';
+import { DEBUG_LAUNCH_SCHEMA } from '../../debug/config/schema.js';
+import type { DebugLaunchConfig } from '../../debug/config/types.js';
 import { startDebugSessionFromConfig as publicStart } from '../../debug.js';
 
 function compiled(source: string): ModuleDecl {
