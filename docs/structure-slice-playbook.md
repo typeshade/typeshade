@@ -104,6 +104,8 @@ Each rule names the pull request that showed it.
 - The bake commands refuse a path with no entry. When a file moves, re-key its entry by hand with the same number. Say so in the body (#1699, #1700).
 - Push, then wait until the push is visible on the pull request, then mark it ready. A ready event that races a push can leave only the run of the draft. Its required checks are `skipped`, and `skipped` is not green (#1698).
 - Never run vitest in two worktrees of one checkout at the same time. They share `node_modules/.vitest-cache`.
+- A move can change a path that a Doorstop item names, in a `path:` link or in an Enforced-by sentence. The commit hook then refuses the commit until a person reviews the item. A child session may not record stamps. The orchestrating session makes such a move itself. Or the child commits first the part that no item names (#1723, #1725).
+- After a move or a split, run `src/core/spec-conformance/` and the capability-coverage tests. A coverage row cites a symbol by file. A moved symbol leaves the row stale (#1727).
 
 ## Before every push
 
