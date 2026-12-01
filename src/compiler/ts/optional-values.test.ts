@@ -1,11 +1,4 @@
 // Verifies: Rule 7.10, Rule 8.18, Rule 8.19, Rule 8.21, Rule 12.7 (docs/language-design.md; traced in reqs/).
-//
-// An optional value, `T | undefined` (proposal 0088). The compiler lowers each one to a value
-// and a presence flag, follows TypeScript's narrowing of a local or a parameter, and refuses an
-// un-narrowed read with its own TS8003 sentence where TypeScript reports TS18048 (Rule 12.7).
-// Every program here is read twice, by `compile()` and by the language service over the ambient
-// library (CLAUDE.md, "A test reads both halves"), and the values run on the CPU oracle and the
-// CPU codegen, present and absent, as the proposal's functional validation asks.
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
@@ -17,8 +10,6 @@ import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { emitGlslModule } from '../../core/backends/glsl.js';
 import { stageOf } from '../../core/ir/index.js';
 
-/** A program with a fragment entry that reads `call`, so the GLSL ES 3.00 fragment, which
- *  carries only what its entry reaches, holds the functions under test. */
 const program = (body: string, call = '0.'): string => `"use typeshade";
 ${body}
 @fragment export function fs(uv: location<0, vec2>): vec4 {
@@ -31,7 +22,6 @@ const errorsOf = (source: string): string[] =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** Everything the editor reports on `source`: TypeScript's share and the compiler's alike. */
 function editorOf(source: string): string[] {
   const service = createTypeshadeLanguageService();
   service.openDocument('/optional/a.ts', source);
@@ -40,13 +30,11 @@ function editorOf(source: string): string[] {
     .map((d) => `${d.source} ${String(d.code)} ${d.message}`);
 }
 
-/** The compiler's sentences in the editor's list, without TypeScript's own share. */
 const editorCompilerSentences = (source: string): string[] =>
   editorOf(source)
     .filter((d) => d.startsWith('typeshade '))
     .map((d) => d.slice('typeshade '.length));
 
-/** Both halves take the program: `compile()` has no error, and the editor has nothing to say. */
 function bothAccept(source: string): ReturnType<typeof compile> {
   const r = compile(source);
   expect(r.diagnostics).toEqual([]);
@@ -54,8 +42,6 @@ function bothAccept(source: string): ReturnType<typeof compile> {
   return r;
 }
 
-/** Both halves refuse the program with exactly `sentences`, the compiler's, and the editor
- *  shows no TypeScript TS18048 or TS2532 beside them (Rule 12.7). */
 function bothRefuse(source: string, sentences: readonly string[]): void {
   expect(errorsOf(source)).toEqual(sentences);
   const editor = editorOf(source);
@@ -63,7 +49,6 @@ function bothRefuse(source: string, sentences: readonly string[]): void {
   expect(editor.filter((d) => /^typescript (18048|2532) /.test(d))).toEqual([]);
 }
 
-/** The CPU oracle and the CPU codegen of a compiled module, held to one answer. */
 function cpu(r: ReturnType<typeof compile>): (fn: string, ...args: CpuValue[]) => CpuValue {
   const oracle = compileModule(r.module).fns;
   const js = compileModuleJs(r.module).fns;
@@ -80,11 +65,7 @@ function cpu(r: ReturnType<typeof compile>): (fn: string, ...args: CpuValue[]) =
 const present = (value: CpuValue): CpuValue => ({ value, present: true });
 const absent = (value: CpuValue): CpuValue => ({ value, present: false });
 
-// ─── (a) Each allowed position, for each element kind ───
-
 describe('each allowed position holds an optional of each element kind (Rule 7.10, Rule 8.19)', () => {
-  /** `[kind, the type, the value `opt` builds from `k`, the WGSL struct name, an f32 the entry
-   *  reads from `opt(uv.x)`, the CPU value at k = 3, its zero, a fallback the CPU passes]` */
   const KINDS: readonly (readonly [
     string,
     string,
@@ -144,21 +125,16 @@ export function viaCb(x: f32, d: ${type}): ${type} { return cb(opt, x, d); }`,
         call,
       );
       const r = bothAccept(source);
-      // WGSL: the internal struct, the present and absent constructions, and the pick.
       expect(r.wgsl).toContain(`struct ${struct} {\n  value: `);
       expect(r.wgsl).toContain(`, false);`);
       expect(r.wgsl).toContain(`, true);`);
-      // Since change 0105 every call of `opt` writes into a `var`, so WGSL emits only its
-      // `_into` copy.
       expect(r.wgsl).toContain(`fn opt_into(_dst: ptr<function, ${struct}>, k: f32) {`);
       expect(r.wgsl).toContain(`fn inferred(k: f32) -> ${struct} {`);
       expect(r.wgsl).toContain(`fn pick(v: ${struct}, d: `);
       expect(r.wgsl).toMatch(/select\([^\n]*v\.present\)|if \(v\.present\) \{/);
       expect(r.wgsl).toContain(`var v: ${struct} = ${struct}(`);
-      // GLSL ES 3.00 emits the same struct for the fragment stage.
       expect(r.glsl?.fragment).toContain(`struct ${struct} {`);
       expect(r.glsl?.fragment).toContain(`${struct} opt(float k) {`);
-      // The CPU oracle and the CPU codegen: one value, present and absent, through each form.
       const run = cpu(r);
       expect(run('opt', 3)).toEqual(present(at3));
       expect(run('opt', -3)).toEqual(absent(zero));
@@ -197,8 +173,6 @@ export function pick(v: i32 | undefined): i32 { return v ?? 1; }`,
   });
 });
 
-// ─── (b) `??` evaluates its right side only when the left is absent ───
-
 describe('v ?? d evaluates d only when v is absent (Rule 7.9, Rule 7.10)', () => {
   const source = program(
     `let counter: f32 = 0.;
@@ -217,17 +191,12 @@ export function lazy(v: f32 | undefined): f32 { return (v ?? bump()) + counter *
 
   it('runs the right side on the CPU only for an absent left', () => {
     const run = cpu(compile(source));
-    // Present: the value, and the counter still 0.
     expect(run('lazy', present(5))).toBe(5);
-    // Absent: bump ran once, so the result is 1 and the counter reads 1.
     expect(run('lazy', absent(0))).toBe(101);
   });
 });
 
-// ─── (c) The narrowing forms the compiler follows ───
-
 describe('the compiler follows the narrowing forms TypeScript follows (Rule 7.10, Rule 12.7)', () => {
-  /** `[name, body, the CPU calls to make and their answers]` */
   const FORMS: readonly (readonly [
     string,
     string,
@@ -394,9 +363,6 @@ describe('the compiler follows the narrowing forms TypeScript follows (Rule 7.10
   }
 
   it('a for condition carries the test, as a while condition does (change 0136)', () => {
-    // This was `TS8006 for exit joins the bound "i < 3" with "v !== undefined", …`: the
-    // counted-loop rule refused the `&&` exit before the narrowing was read. A `for` that is not
-    // counted is an open loop now, and its condition narrows the body as Rule 7.10 lists.
     const source = program(
       `export function run(v: f32 | undefined): f32 { let s = 0.; for (let i = 0; i < 3 && v !== undefined; i++) { s = s + v; } return s; }`,
     );
@@ -405,9 +371,6 @@ describe('the compiler follows the narrowing forms TypeScript follows (Rule 7.10
   });
 
   it('a bare discard is no exit to the narrowing, as it is none to TypeScript (Rule 12.7)', () => {
-    // TypeScript's flow does not read `discard;` as an exit, so a read after
-    // `if (v === undefined) { discard; }` is TS18048 to the editor. The compiler follows
-    // TypeScript, and both halves refuse the read with the compiler's one sentence.
     const source = `"use typeshade";
 @fragment export function fs(uv: location<0, vec2>, w: location<1, f32>): vec4 {
   let v: f32 | undefined;
@@ -442,8 +405,6 @@ describe('the compiler follows the narrowing forms TypeScript follows (Rule 7.10
   });
 });
 
-// ─── (d) Each refused position and form, pinned to its sentence ───
-
 describe('each refused position and form says one sentence, and nothing more at later uses', () => {
   const POSITION = (written: string, position: string, inner: string): string =>
     `TS8002 "${written}" holds a value and a flag saying whether it is there, which a local, a ` +
@@ -459,7 +420,6 @@ describe('each refused position and form says one sentence, and nothing more at 
     `TS8003 "${name}" is "${type}" here, and ${takes} ${inner}. Test it first, ` +
     `"if (${name} !== undefined)", or give the absent case a value, "${name} ?? ${zero}".`;
 
-  /** `[name, body, the sentences, as the compiler says them]` */
   const REFUSED: readonly (readonly [string, string, readonly string[]])[] = [
     [
       'a binding',
@@ -646,9 +606,6 @@ export function run(x: f32): f32 { let s = 0.; while ((root(x) ?? 0.) > s) { s =
   }
 
   it('an interface member, a type literal member and a parameter property hold an optional, and a binding of the struct is refused naming the field', () => {
-    // The three spellings of a struct share one rule (Rule 7.10, change 0093): a field may
-    // hold an optional in function scope, and a binding that names the struct is refused at
-    // the binding, naming the field.
     const sentence =
       'TS8002 "S" holds "w: f32 | undefined", a value and a flag saying whether it is there, ' +
       "which a local, a parameter, a function's result, a struct field or an array element may " +
@@ -668,8 +625,6 @@ export function run(x: f32): f32 { let s = 0.; while ((root(x) ?? 0.) > s) { s =
   });
 
   it('null alone as a type is refused by TS8002 in both halves, naming T | undefined', () => {
-    // TypeScript parses `null` in a type as a literal type, not as the null keyword; the
-    // mapper gives it the keyword's sentence all the same.
     const source = program(`function f(x: null): f32 { return 0.; }`);
     const errors = errorsOf(source);
     expect(errors).toEqual([
@@ -688,8 +643,6 @@ export function run(x: f32): f32 { let s = 0.; while ((root(x) ?? 0.) > s) { s =
   });
 
   it('a plain-T function keeps its bare-return refusal, and its fall-through stays the IR lint (change 0099, decision D4)', () => {
-    // TypeScript refuses the bare `return;` too (TS2322), so the compiler's sentence is the one
-    // the editor shows for it (Rule 12.7).
     const source = program(
       `export function run(x: f32): f32 { if (x < 0.) { return; } return x; }`,
       'run(uv.x)',
@@ -715,14 +668,7 @@ export function run(x: f32): f32 { let s = 0.; while ((root(x) ?? 0.) > s) { s =
   });
 });
 
-// ─── (e) Equality ───
-
 describe('a bare return and a path that ends the body are the absent value (Rule 7.10, Rule 8.19, change 0099)', () => {
-  // TypeScript reads both as `undefined` when the result includes it, and infers
-  // `T | undefined` for a function with no written result whose `return;` or fall-through
-  // stands beside a `return` with a value. The compiler gives each the value
-  // `return undefined;` lowers to, so the WGSL, the GLSL ES 3.00 and the CPU oracle are the
-  // ones the spelled-out program produces (decisions D1, D2); the editor has nothing to say.
   const spelled = (bare: boolean, tail: boolean) =>
     program(
       `export function root(x: f32): f32 | undefined {
@@ -761,7 +707,6 @@ export function plainIf(a: f32): f32 | undefined {
     expect(r.wgsl).toMatch(/var _opt\w*: _opt_f32_ = \w+;/);
     expect(r.wgsl).toContain('_opt_f32_(0.0, false)');
     expect(r.wgsl).toContain('_opt_f32_(sqrt(');
-    // A body whose returns are all bare returns nothing, as before.
     expect(r.wgsl).toContain('fn nothing(x: f32) {');
     const run = cpu(r);
     expect(run('root', 4)).toEqual(present(2));
@@ -851,8 +796,6 @@ export function eqVecTwo(a: vec2 | undefined, b: vec2 | undefined): bool { retur
   });
 });
 
-// ─── (f) `?.` ───
-
 describe('o?.f, o?.xy and o?.[i] give an optional of the member (Rule 7.10)', () => {
   const source = program(
     `class P { x: f32; y: f32; }
@@ -893,8 +836,6 @@ export function mka(x: f32): array<f32, 3> | undefined { if (x < 0.) { return un
   });
 });
 
-// ─── (g) Rule 8.18: a function that returns T where T | undefined is taken ───
-
 describe('a function-typed parameter with an optional result takes a function returning T (Rule 8.18)', () => {
   const source = program(`class Swarm {
   count: i32;
@@ -932,11 +873,9 @@ export function viaMethod(): f32 { const sw = new Swarm(); return sw.each((i: f3
       ).not.toContain('-1.0');
     }
     expect(body('viaArrowOpt')).toContain('-1.0');
-    // The method's copy loops three trips, which O2 unrolls; the front end's wrap is the O1 text.
     expect(emitModuleAt(r.module, 'O1')).toContain(
       'var _opt: _opt_f32_ = _opt_f32_(plainF(f32(i)), true);',
     );
-    // Since change 0105 `sw` is a WGSL `var`, so the method's copy takes it by pointer.
     expect(r.wgsl).toContain('fn Swarm_each_plainF(self_: ptr<function, Swarm>) -> f32 {');
   });
 
@@ -950,8 +889,6 @@ export function viaMethod(): f32 { const sw = new Swarm(); return sw.each((i: f3
     expect(run('viaMethod')).toBe(7);
   });
 });
-
-// ─── (h) Hover ───
 
 describe('the editor hovers an optional as the compiler types it, `f32 | undefined` (Rule 12.7)', () => {
   const source = program(`export function hoverMe(v: f32 | undefined): f32 | undefined {
@@ -980,8 +917,6 @@ describe('the editor hovers an optional as the compiler types it, `f32 | undefin
   });
 });
 
-// ─── (i) Change 0093: a struct field, an array element, a member path and an optional parameter ───
-
 describe('a struct field and an array element hold an optional in function scope (Rule 7.10, change 0093)', () => {
   it('each of the three struct spellings, a parameter property and f?: T, on every target', () => {
     for (const decl of [
@@ -998,7 +933,6 @@ export function read(h: Hit): f32 { return (h.n?.x ?? -1.) + (h.k ?? -10.); }`,
           'read(build(uv.x)) + read(omit(uv.y))',
         ),
       );
-      // The optional structs are declared before the struct that holds them (decision D11).
       const wgsl = r.wgsl!;
       expect(wgsl.indexOf('struct _opt_vec2_f32_ {'), decl).toBeLessThan(
         wgsl.indexOf('struct Hit {'),
@@ -1007,8 +941,6 @@ export function read(h: Hit): f32 { return (h.n?.x ?? -1.) + (h.k ?? -10.); }`,
       expect(wgsl, decl).toContain(
         'struct Hit {\n  t: f32,\n  n: _opt_vec2_f32_,\n  k: _opt_f32_,\n}',
       );
-      // O2 fuses read(build(...)) and removes Hit from the reachable GLSL.
-      // A helper-only module retains its external helper ABI and pins the layout.
       expect(
         emitGlslModule({
           ...r.module,
@@ -1019,7 +951,6 @@ export function read(h: Hit): f32 { return (h.n?.x ?? -1.) + (h.k ?? -10.); }`,
       const run = cpu(r);
       expect(run('build', 2), decl).toEqual({ t: 2, n: present([2, 1]), k: present(2) });
       expect(run('build', -2), decl).toEqual({ t: -2, n: absent([0, 0]), k: present(-2) });
-      // `{ t, n: undefined }` omits `k?`, and the omitted field is absent (decision D3).
       expect(run('omit', 1), decl).toEqual({ t: 1, n: absent([0, 0]), k: absent(0) });
       expect(run('read', { t: 2, n: present([2, 1]), k: present(2) }), decl).toBe(4);
       expect(run('read', { t: 1, n: absent([0, 0]), k: absent(0) }), decl).toBe(-11);
@@ -1054,11 +985,9 @@ export function count(xs: array<f32 | undefined, 3>): i32 { let n: i32 = 0; for 
       /array<_opt_f32_, 3>\(_opt_f32_\(\w+, true\), _opt_f32_\(0\.0, false\), _opt_f32_\(\(\w+ \* 2\.0\), true\)\)/,
     );
     expect(emitModuleAt(r.module, 'O1')).toContain('select(0.0, xs[i].value, xs[i].present)');
-    // O2 unrolls the three trips and splits the array they read, so no element is read by index.
     expect(r.wgsl).not.toMatch(/_flow\d+_arg\[/);
     const run = cpu(r);
     expect(run('fill', 1)).toEqual([present(1), absent(0), present(2)]);
-    // An array of structs is a CPU value the oracle runs; the type names a scalar array only.
     const xs = [present(1), absent(0), present(2)] as unknown as CpuValue;
     expect(run('sum', xs)).toBe(3);
     expect(run('count', xs)).toBe(2);
@@ -1076,7 +1005,6 @@ export function viaOpt(x: f32): f32 { return opt(x)?.i.d ?? -1.; }`,
       ),
     );
     const wgsl = r.wgsl!;
-    // `_opt_f32_` before `Inner`, `Inner` before `Outer`, `_opt_Outer_` after `Outer`.
     expect(wgsl.indexOf('struct _opt_f32_ {')).toBeLessThan(wgsl.indexOf('struct Inner {'));
     expect(wgsl.indexOf('struct Outer {')).toBeLessThan(wgsl.indexOf('struct _opt_Outer_ {'));
     const run = cpu(r);
@@ -1160,9 +1088,6 @@ describe('a layout that holds an optional is refused where it is declared, namin
     });
   }
 
-  // #792 (probe Q24 of typeshade/typecv#259): a kernel function's result crosses to the host,
-  // which has no value for an optional (Rule 8.21). It compiled with no diagnostic to a host
-  // view of "never"; both halves now refuse it at the result type, naming the two forms.
   const KERNEL_RESULT = (subject: string, inner: string): string =>
     `TS8002 ${subject} a value and a flag saying whether it is there, which a local, a ` +
     `parameter, a function's result, a struct field or an array element may hold; a kernel ` +
@@ -1342,8 +1267,6 @@ export function kept(x: f32): f32 { let h = new Hit(); h.k = x; h.peek(); h.a = 
   });
 
   it('an element access with a literal index is not narrowed, in both halves (a recorded divergence)', () => {
-    // TypeScript narrows `xs[0]` after a test; the compiler does not, and says so with the copy
-    // to write. The editor shows the compiler's sentence alone (Rule 12.7).
     const source = program(
       `export function run(xs: array<f32 | undefined, 2>): f32 { if (xs[0] !== undefined) { return xs[0]; } return 0.; }`,
     );
@@ -1373,12 +1296,9 @@ export function written(x: f32): f32 { return clampTo(x, undefined) + scaled(1, 
         'clampTo(uv.x) + scaled(uv.y)',
       ),
     );
-    // Since change 0105 the shared absent value `_cse0` is a WGSL `var`, so the call on it
-    // takes a pointer, through a `_function` copy.
     expect(r.wgsl).toContain(
       'fn clampTo_function(x: f32, limit: ptr<function, _opt_f32_>) -> f32 {',
     );
-    // The omitted argument is the absent value, filled where the call is, as a default is.
     expect(r.wgsl).toMatch(/clampTo_function\(uv\.x, (_opt_f32_\(0\.0, false\)|&_cse\d+)\)/);
     expect(r.wgsl).toMatch(/twice\(x, (_opt_f32_\(0\.0, false\)|&_cse\d+)\)/);
     expect(r.wgsl).toMatch(/whole\(x, (_opt_f32_\(0\.0, false\)|&_cse\d+)\)/);
@@ -1390,7 +1310,6 @@ export function written(x: f32): f32 { return clampTo(x, undefined) + scaled(1, 
     expect(run('scaled', 2, present(2), present(1))).toBe(5);
     expect(run('boxes', 1)).toBe(2 + 4);
     expect(run('local', 1)).toBe(1.5 + 2);
-    // twice: 2 + 2; whole: 3 + 2; arrow: 1 + 3; typed arrow: 4 + 2.
     expect(run('handed', 1)).toBe(4 + 5 + 4 + 6);
     expect(run('written', 1)).toBe(1 + 5);
   });
@@ -1462,7 +1381,6 @@ function run(): f32 { return apply((x?: f32) => x ?? 0.); }`,
       expect(errorsOf(source)).toEqual([sentence]);
       const editor = editorOf(source);
       expect(editorCompilerSentences(source)).toEqual([sentence]);
-      // TypeScript's own TS1015 and TS1016 give way to the compiler's sentence (Rule 12.7).
       expect(editor.filter((d) => /^typescript (1015|1016) /.test(d))).toEqual([]);
     });
   }
@@ -1482,7 +1400,6 @@ function run(): f32 { return apply((x?: f32) => x ?? 0.); }`,
   });
 });
 
-// Change 0098: nullable declarations and three-state values.
 const NULL_CASES = [
   {
     name: 'control: existing undefined helper',
@@ -1555,7 +1472,6 @@ describe('nullable values (change 0098)', () => {
   }
 });
 
-// Inference, conversions and effect order are separate regression contracts.
 describe('nullable inference and conversion (change 0098)', () => {
   const cases = [
     [

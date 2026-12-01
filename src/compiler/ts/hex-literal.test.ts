@@ -1,8 +1,3 @@
-// A literal written with a `0x`, `0b` or `0o` prefix is an integer whatever its digits
-// (Rule 5.1, #182). The classifier used to look for `e` or `E` in the text, the test for a
-// decimal exponent, without excluding the prefix, so `0xE` and every standard hash constant
-// (`0x9e3779b9`, `0x85ebca6b`, ...) typed as f32.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from '../../index.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -66,8 +61,6 @@ export function f(): f32 {
 });
 
 describe('a union of literal types reads the literal as written', () => {
-  // `node.text` is normalized by TypeScript (`1.0` reads `1`, `0xE` reads `14`), so the
-  // classifier reads the source text.
   it('1.0 | 2.0 is an f32', () => {
     const r = compile(`"use typeshade";
 type Level = 1.0 | 2.0;

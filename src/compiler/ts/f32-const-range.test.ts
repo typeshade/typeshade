@@ -1,23 +1,3 @@
-// An f32 constant expression past f32's range (#374). A literal past it was refused as it was
-// written, and the value arithmetic folds to was not: each program below compiled with no
-// diagnostic, and Tint refused its WGSL at every level. The front end now folds the value as
-// the zero-divisor proof does (#68), through literals, negation, vector constructors and
-// consts, and refuses it with the literal's sentence (Rule 12.6).
-//
-// Measured on Tint (Chromium, SwiftShader):
-//
-//   y + 1e30 * 1e30, and const K: f32 = 1e30 * 1e30   value 1e60 cannot be represented as 'f32'
-//   const K: f32 = 1e30; … y + K * K        'K * K' cannot be represented as 'f32'
-//   y + -1e30 * 1e30, y + 1e30 / 1e-30, a vector of 1e30 times 1e30, K + K over 2e38   the same
-//   const K: f32 = 1e19; … y + K * K        accepted: 1e38 is in range
-//   y + 1e-30 * 1e-30                       accepted: a value too small rounds, it does not overflow
-//   y + 1e38 * 3.4028234                    accepted: just below the largest f32
-//
-// WGSL evaluates literals alone exactly and an expression over `f32` constants in `f32` steps,
-// so a value is refused only where both readings leave the range. `1e38 * 3.40282348` is past
-// the largest f32 exactly and inside it in `f32` steps, and Tint refuses it: that one is left to
-// Tint, a false negative, never a false refusal.
-//
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -74,9 +54,7 @@ describe('an f32 constant expression past the range (#374)', () => {
       ['y = y + 1e-30 * 1e-30', ''],
       ['y = y + 1e38 * 3.4028234', ''],
       ['y = y + K * 1.', 'const K: f32 = 3.4e38'],
-      // Past the largest f32 exactly, inside it in f32 steps: Tint refuses it, this does not.
       ['y = y + 1e38 * 3.40282348', ''],
-      // A double holds 1e60: the check is for f32 alone.
       ['const d = f64(1e30)\n  y = f32(d * d * 1e-30 * 1e-30)', ''],
     ] as const) {
       const src = fs(body, consts);

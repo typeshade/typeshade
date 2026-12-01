@@ -1,0 +1,88 @@
+import type { SameMistake } from './same-mistake-type.js';
+
+export const TYPE_MISTAKES: readonly SameMistake[] = [
+  {
+    typescript: 2353,
+    typeshade: new Set(['TS8010']),
+    reason: 'An object literal that names a field its struct does not have.',
+  },
+  {
+    typescript: 2561,
+    typeshade: new Set(['TS8010']),
+    reason: 'The same, with a suggestion.',
+  },
+  {
+    typescript: 2322,
+    typeshade: new Set(['TS8003']),
+    reason: 'A value of the wrong type, assigned or declared.',
+  },
+  {
+    typescript: 18047,
+    typeshade: new Set(['TS8003']),
+    reason: 'A nullable value read before its absence has been excluded (Rule 7.10, change 0098).',
+  },
+  {
+    typescript: 18049,
+    typeshade: new Set(['TS8003']),
+    reason: 'A nullable value read before its absence has been excluded (Rule 7.10, change 0098).',
+  },
+  {
+    typescript: 2531,
+    typeshade: new Set(['TS8003']),
+    reason: 'A nullable value read before its absence has been excluded (Rule 7.10, change 0098).',
+  },
+  {
+    typescript: 2533,
+    typeshade: new Set(['TS8003']),
+    reason: 'A nullable value read before its absence has been excluded (Rule 7.10, change 0098).',
+  },
+  {
+    typescript: 18048,
+    typeshade: new Set(['TS8003']),
+    reason:
+      "An optional value read where its `T` is needed (`'v' is possibly 'undefined'`): the " +
+      'compiler follows the same narrowing and names the test to write (Rule 7.10, change 0088).',
+  },
+  {
+    typescript: 2538,
+    typeshade: new Set(['TS8003']),
+    reason:
+      "An optional used as an index (`Type 'undefined' cannot be used as an index type`), which " +
+      'the compiler reports as the same un-narrowed read (Rule 7.10, change 0088).',
+  },
+  {
+    typescript: 2532,
+    typeshade: new Set(['TS8003']),
+    reason:
+      "The same read through a member or an index (`Object is possibly 'undefined'`), which " +
+      'the compiler reports on the object (Rule 7.10, change 0088).',
+  },
+  {
+    typescript: 2365,
+    typeshade: new Set(['TS8003']),
+    reason:
+      'Operands that do not combine: a comparison of two vectors of different sizes, or of a ' +
+      'vector and a scalar, which TypeScript reports as an operator it cannot apply.',
+  },
+  {
+    typescript: 2367,
+    typeshade: new Set(['TS8003']),
+    reason:
+      'The same at `===` and `!==`, which TypeScript reports as a comparison of two types that ' +
+      'have no overlap.',
+  },
+  {
+    typescript: 7053,
+    typeshade: new Set(['TS8003']),
+    reason:
+      'A `Record` indexed by a value that is none of its keys, a number or another key type ' +
+      '(change 0081), which TypeScript reports as an index it cannot type.',
+  },
+  {
+    typescript: 2678,
+    typeshade: new Set(['TS8003', 'TS8017']),
+    reason:
+      'A `case` label that is no value of the switch: a number over a key type, a string that ' +
+      'is none of its members, or a member over a number (change 0081).',
+  },
+];

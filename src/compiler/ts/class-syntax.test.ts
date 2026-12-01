@@ -9,8 +9,7 @@ import {
   createTypeshadeLanguageServiceWith,
 } from '../../language-service/service.js';
 import { TS_CODES } from './codes.js';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { CLASS_MEMBER_REFUSED_TEXT } from './class-member-refusals.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { startDebugSession } from '../../debug/session.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
@@ -104,8 +103,6 @@ export function run(f: f32): f32 {
     expect(w).toContain(
       'fn Temperature_set_celsius(self_: ptr<function, Temperature>, v: f32) {\n  (*self_).celsius = max(v, -200.0);\n}',
     );
-    // `set fahrenheit(v)` takes the getter's type, and its `this.celsius = …` is the other
-    // setter, handed the reference it holds.
     expect(w).toContain(
       'fn Temperature_set_fahrenheit(self_: ptr<function, Temperature>, v: f32) {\n  Temperature_set_celsius(self_, ((v - 32.0) / 1.8));\n}',
     );
@@ -119,15 +116,11 @@ export function run(f: f32): f32 {
   });
 
   it('the oracle, the codegen and the debugger agree', () => {
-    // 212 °F is 100 °C; then += 5 and ++.
     expect(runAll(TEMP, [212])).toBeCloseTo(106, 5);
-    // The setter clamps, and the compound forms go through it.
     expect(runAll(TEMP, [-1000])).toBe(-194);
   });
 
   it('a static accessor is read and written on the class, over a private static', () => {
-    // `static #gain` and the accessor `gain` are two members: `Cfg.gain = 10.` is the setter,
-    // which clamps, and never the variable the private field became.
     const src = `"use typeshade"
 class Cfg {
   static #gain = 1.
@@ -193,7 +186,6 @@ export function run(): f32 {
   return b.v + d.v
 }${TAIL}`;
     expect(runAll(src)).toBe(116);
-    // Derived overrides the getter alone, so it has no setter, as in TypeScript.
     expect(only(src.replace('return b.v + d.v', 'd.v = 1.\n  return d.v'))).toBe(
       `${M} "Derived.v" has a getter and no setter, so it cannot be assigned. Declare "set v(value)" beside the getter.`,
     );
@@ -247,9 +239,6 @@ export function run(): f32 { return new Sq(3.).describe() }${TAIL}`;
     ).toBe(
       `${M} "C.y" has a setter and no getter, so there is nothing for this assignment to read. Declare "get y()" beside the setter, or assign it with "=".`,
     );
-    // A getter that writes no type says it in its body, and a setter's value that writes none
-    // takes what the getter returns (Rule 8.19); with no getter, nothing says its type, and an
-    // assignment to it adds nothing to the one refusal (Rule 12.4).
     expect(errorsOf(C('  get y() { return this.x }'))).toEqual([]);
     expect(errorsOf(C('  get y() { return this.x }\n  set y(v) { this.x = v }'))).toEqual([]);
     expect(
@@ -351,7 +340,6 @@ class D { y: f32; read(c: C): f32 { return c.#x } }${TAIL}`),
     ).toBe(
       `${M} "#x" is private to "C", and this code is outside its class body. Reach it through a member "C" declares without the "#".`,
     );
-    // A public name never reaches a private member: `c.x` is not `#x`.
     expect(
       only(`"use typeshade"
 class C { #x: f32 = 1. }
@@ -454,7 +442,6 @@ export function run(): f32 {
     expect(r.wgsl).toContain('const Stats_WEIGHT: f32 = 0.5;');
     expect(r.wgsl).toContain('Stats_hits += (v * Stats_WEIGHT);');
     expect(r.glsl?.fragment).toContain('float Stats_hits = 0.0;');
-    // hits = 2 + 1, made = 1, plus the value.
     expect(runAll(STATS)).toBe(14);
   });
 
@@ -464,7 +451,6 @@ export function run(): f32 {
 class C { static readonly K = 3.; x: f32 }
 export function run(): f32 { C.K = 4.; return C.K }${TAIL}`),
     ).toBe(`${TS_CODES.CONST_ASSIGN} Cannot assign to "C.K" — it is static readonly.`);
-    // `new this()` builds the class in a static member; in a method `this` is the object.
     expect(
       only(`"use typeshade"
 class A { x: f32 = 1.; clone(): A { return new this() } }${TAIL}`),
@@ -610,8 +596,6 @@ export function run(): f32 {
     expect(r.wgsl).toContain(
       'fn Clamped_get_value(self_: ptr<function, Clamped>) -> f32 {\n  return Clamped_super_Counter_get_value(self_);',
     );
-    // A compound assignment through `super` reads through the base's getter and writes through
-    // its setter.
     expect(r.wgsl).toContain(
       'Clamped_super_Counter_set_value(self_, (Clamped_super_Counter_get_value(self_) * 2.0));',
     );
@@ -626,8 +610,6 @@ export function run(): f32 {
       'fn Clamped_super_Counter_bump(self_: ptr<function, Clamped>) {\n  (*self_).n += 1.0;',
     );
     expect(r.wgsl).toContain('Clamped_super_Counter_bump(self_);');
-    // c: 2.5, bumped to 3.5, doubled to 7; d: 3, doubled twice to 12 through the base's
-    // setter, which `super.value *= 2.` reaches directly and which does not clamp.
     expect(runAll(COUNTER)).toBe(712);
   });
 
@@ -674,11 +656,8 @@ export function run(): f32 {
 }${TAIL}`;
     const r = uninlined(() => compile(src));
     expect(r.diagnostics).toEqual([]);
-    // `Base.b`'s body lowered for `Mid`, with `this` as `Mid`: it reads `Mid`'s own `K`.
     expect(r.wgsl).toContain('fn Mid_b() -> f32 {\n  return Mid_K;');
-    // `Leaf` overrides `b`, and `Base.a` lowered for `Leaf` calls `Leaf`'s.
     expect(r.wgsl).toContain('fn Leaf_a() -> f32 {\n  return Leaf_b();');
-    // 1 + 2 * 10 + 300 + 1 * 1000 + 3 * 10000, as TypeScript computes it.
     expect(runAll(src)).toBe(31321);
   });
 
@@ -691,17 +670,13 @@ class D extends B { static k(): f32 { return 2. } }
 export function run(): f32 { return V.a() + U.a() * 10. + V.b() * 100. + D.k() * 1000. + new D().x }${TAIL}`;
     const r = uninlined(() => compile(src));
     expect(r.diagnostics).toEqual([]);
-    // `V` extends a namespace and is one, so no struct; `D` has `B`'s field and is a struct.
     expect(r.wgsl).not.toContain('struct V');
     expect(r.wgsl).toContain('struct D {\n  x: f32,\n}');
     expect(r.wgsl).toContain('fn V_a() -> f32 {\n  return V_K;');
-    // 4 + 30 + 400 + 2000 + 1.
     expect(runAll(src)).toBe(2435);
   });
 
   it('new this() builds the class the call names, and returns it', () => {
-    // The `this` parameter is how TypeScript says it, so `Derived.make()` is a `Derived` to the
-    // editor as it is here (0020).
     const src = `"use typeshade"
 class Base {
   x: f32 = 1.
@@ -717,7 +692,6 @@ export function run(): f32 {
 }${TAIL}`;
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
-    // O1 preserves the constructor ABI; O2 may fuse its method consumers.
     expect(emitModuleAt(r.module, 'O1')).toContain(
       'fn Derived_make_into(_dst: ptr<function, Derived>) {\n  Derived_new_into(_dst);',
     );
@@ -725,9 +699,6 @@ export function run(): f32 {
   });
 
   it('a static declared to return its own class that builds with new this() is refused where a class inherits it (0020)', () => {
-    // TypeScript reads `: Base` as written, so the editor types `Derived.make()` as a `Base`
-    // where this compiler builds and returns a `Derived` (Rule 12.7). Both halves say so: the
-    // language service merges this diagnostic into its own.
     const src = `"use typeshade"
 class Base {
   x: f32 = 1.
@@ -750,7 +721,6 @@ export function run(): f32 { return Derived.make().x }${TAIL}`;
         .filter((d) => d.severity === 'error')
         .map((d) => [d.code, d.message]),
     ).toEqual([['TS8035', message]]);
-    // The form it names compiles, and the editor types the call as the compiler does.
     const fixed = src.replace(
       'static make(): Base {',
       'static make<C extends Base>(this: { new (): C; SCALE: f32 }): C {',
@@ -762,7 +732,6 @@ export function run(): f32 { return Derived.make().x }${TAIL}`;
     expect(
       service.getHover('/f.shade.ts', service.positionAt('/f.shade.ts', at))?.contents,
     ).toContain('make<Derived>');
-    // A static no class inherits keeps its return type: its caller is always its own class.
     const alone = src
       .replace('class Derived extends Base {}\n', '')
       .replace('Derived.make()', 'Base.make()');
@@ -770,8 +739,6 @@ export function run(): f32 { return Derived.make().x }${TAIL}`;
   });
 
   it('names an instance of a generic base as the author writes it in the 0020 refusal', () => {
-    // The struct `Base<f32>` is emitted as `Base_f32`; the sentence names the class `Base` and
-    // spells its type `Base<f32>` (Rule 12.7, proposal 0008 §5), where it said `Base_f32`.
     const src = `"use typeshade"
 class Base<T = f32> {
   x: f32 = 1.
@@ -793,8 +760,6 @@ export function run(): f32 { return Derived.make().x }${TAIL}`;
         .filter((d) => d.severity === 'error')
         .map((d) => [d.code, d.message]),
     ).toEqual([['TS8035', message]]);
-    // The form it names compiles: the generic class's own copy returns the instance its
-    // constraint names, `Base<f32>`, which is what its `new this()` builds.
     const fixed = src.replace(
       'static make(): Base {',
       'static make<C extends Base<f32>>(this: { new (): C; SCALE: f32 }): C {',
@@ -803,15 +768,11 @@ export function run(): f32 { return Derived.make().x }${TAIL}`;
     service.openDocument('/f.shade.ts', fixed);
     expect(service.getDiagnostics('/f.shade.ts')).toEqual([]);
     expect(runAll(fixed)).toBe(2);
-    // Called on the generic class itself, the copy returns `Base<f32>` too.
     const own = fixed.replace('Derived.make().x', 'Base.make().x');
     expect(compile(own).diagnostics).toEqual([]);
     expect(uninlined(() => compile(own)).wgsl).toContain('fn Base_make() -> Base_f32 {');
   });
 
-  // #944: a static builder written on an `abstract` base. `new this()` there builds the class the
-  // call names, and the abstract class itself has no instance to build. TypeScript accepts the
-  // declaration, and refuses only a call through the abstract class (TS2684).
   const OSCILLATORS = `"use typeshade";
 abstract class Oscillator {
   protected phase: f32 = 0.;
@@ -857,8 +818,6 @@ class Square extends Oscillator {
 }${RUN_TAIL}`;
     const r = uninlined(() => compile(src));
     expect(r.diagnostics).toEqual([]);
-    // The body is lowered for `Saw` and for `Square`, `this` being each; the abstract class has no
-    // function of that name, since there is no instance of it to build.
     expect(r.wgsl).toContain(
       'fn Saw_at_into(_dst: ptr<function, Saw>, f: f32, sr: f32) {\n  Saw_new_into(_dst);',
     );
@@ -871,11 +830,7 @@ class Square extends Oscillator {
       'Square Square_at(float f, float sr) {\n  Square o = Square_new();',
     );
     expect(r.glsl?.fragment).not.toContain('Oscillator_at');
-    // `Saw` at 0.25 reads 2 * 0.25 - 1 = -0.5 and `Square` at 0.125 reads 1, on the oracle, the CPU
-    // codegen and the debugger: -0.5 * 10 + 1.
     expect(runAll(src)).toBe(-4);
-    // The editor reads the same program: no error, and each call is the class it names, as the
-    // compiler builds it.
     expect(editorErrors(src)).toEqual([]);
     const service = createTypeshadeLanguageService();
     service.openDocument('/m.shade.ts', src);
@@ -888,8 +843,6 @@ class Square extends Oscillator {
     );
     expect(hover('let a', 'let '.length)).toContain('let a: Saw');
     expect(hover('let b', 'let '.length)).toContain('let b: Square');
-    // A call written nowhere is no mistake: the abstract class declares the static, and no
-    // function of it is made.
     const unused = `${OSCILLATORS}${TAIL}`;
     expect(compile(unused).diagnostics).toEqual([]);
     expect(editorErrors(unused)).toEqual([]);
@@ -905,7 +858,6 @@ class Square extends Oscillator {
       '"Oscillator.at()" builds its value with "new this()", and "Oscillator" is abstract, so ' +
       'there is no instance of it to build. Call it through a class that extends it, "Saw.at()".';
     const src = through('Oscillator');
-    // One diagnostic on the call, not on the `new this()` of the declaration (Rule 12.4).
     const r = compile(src);
     expect(r.diagnostics.map((d) => [d.code, d.message])).toEqual([['TS8035', first]]);
     const call = 'Oscillator.at(0.25, 1.)';
@@ -914,15 +866,11 @@ class Square extends Oscillator {
       call.length,
     ]);
     expect(r.wgsl).toBeUndefined();
-    // The editor says the same, once: TypeScript's own report of the call (TS2684, on the class
-    // name) is there beside it until the merge drops it as the same mistake (Rule 12.7).
     expect(editorErrors(src)).toEqual([`typeshade TS8035: ${first}`]);
     const unmerged = editorErrors(src, true);
     expect(unmerged).toHaveLength(2);
     expect(unmerged[0]).toMatch(/^typescript 2684: The 'this' context of type 'typeof Oscillator'/);
     expect(unmerged[1]).toBe(`typeshade TS8035: ${first}`);
-    // The remedy offers the first class that extends the abstract one, whichever abstract class
-    // the call names, and none when nothing extends it.
     const mid = through(
       'Mid',
       'abstract class Mid extends Oscillator {}\n' +
@@ -945,9 +893,6 @@ class Square extends Oscillator {
   });
 
   it('of two statics of an abstract class that build with new this(), only the one without the this parameter is refused (#944)', () => {
-    // Without the `this` parameter, `this` is the abstract class itself and TypeScript refuses the
-    // `new` (TS2511), so the declaration is the mistake, whoever calls it. With it, `this` is a
-    // constructor and TypeScript accepts the `new` (above).
     const src = `"use typeshade";
 abstract class S {
   a: f32 = 1.;
@@ -969,13 +914,11 @@ export function run(): f32 {
     expect(r.diagnostics.map((d) => [d.code, d.message])).toEqual([['TS8035', said]]);
     expect(r.diagnostics[0]!.start).toBe(src.indexOf('new this()'));
     expect(editorErrors(src)).toEqual([`typeshade TS8035: ${said}`]);
-    // TypeScript's own half is the premise: it refuses the first `new` and takes the second.
     const unmerged = editorErrors(src, true);
     expect(unmerged).toEqual([
       'typescript 2511: Cannot create an instance of an abstract class.',
       `typeshade TS8035: ${said}`,
     ]);
-    // With the first static gone the program is whole: `T.build()` builds a `T`.
     const fixed = src
       .replace(/  static make\(\): f32 \{[^]*?\n  \}\n/, '')
       .replace('T.make() + ', '');
@@ -985,10 +928,6 @@ export function run(): f32 {
   });
 
   it('a new this() refused in such a static says nothing more of the object it would have built, in both halves (#973)', () => {
-    // The refusal is said once for the file, where the `new` is written. The static is lowered
-    // again for each class that extends the abstract one, and a call reaches that copy. The four
-    // uses of the object the `new` would have built, a write, a compound write, a call of a method
-    // and a read, say nothing: the `new` is the one mistake, so it is the one diagnostic (Rule 12.4).
     const said =
       '"Shape" is abstract, so there is no instance of it to build. Construct a class that extends it.';
     const src = `"use typeshade";
@@ -1014,13 +953,10 @@ export function run(): f32 {
     expect(r.diagnostics.map((d) => [d.code, d.message])).toEqual([['TS8035', said]]);
     expect(r.diagnostics[0]!.start).toBe(src.indexOf('new this()'));
     expect(editorErrors(src)).toEqual([`typeshade TS8035: ${said}`]);
-    // TypeScript's own half is the premise: it refuses the `new` too.
     expect(editorErrors(src, true)).toEqual([
       'typescript 2511: Cannot create an instance of an abstract class.',
       `typeshade TS8035: ${said}`,
     ]);
-    // A static that returns the object: the sentence about the call (above) and the `new`'s, and
-    // no sentence about `s`.
     const returned = `"use typeshade";
 abstract class Shape {
   area: f32 = 0.;
@@ -1047,9 +983,6 @@ export function run(): f32 {
   });
 
   it('any refusal of the semantic pass in a copy a class inherits leaves the names it declares unspoken of (#973)', () => {
-    // The `new` is not the whole cause. The check for a name that a refusal already covers reads
-    // the list the body is lowered into, and the copy a class inherits is lowered into a list of
-    // its own. An `await`, which the semantic pass also refuses once for the file, is the same case.
     const said = 'await is host control flow. Shader functions are synchronous.';
     const src = `"use typeshade";
 function next(): f32 {
@@ -1074,14 +1007,11 @@ export function run(): f32 {
   });
 
   it('one error in such a static names the affected classes together, called or not (#975)', () => {
-    // The abstract class has no lowering of the body, so a class that extends it is the only one
-    // there is, as with an abstract class's method. Rule 12.4 still counts one source mistake.
     const src = `${OSCILLATORS.replace('o.inc = f / sr;', 'o.incc = f / sr;')}${TAIL}`;
     const said = (cls: string): string => `Unknown field "incc" on ${cls}. Did you mean "inc"?`;
     expect(compile(src).diagnostics.map((d) => [d.code, d.message])).toEqual([
       ['TS8022', said('Saw and Square')],
     ]);
-    // The editor shows the compiler's sentences, TypeScript's TS2551 of the same mistake merged.
     expect(editorErrors(src)).toEqual([`typeshade TS8022: ${said('Saw and Square')}`]);
     const unmerged = editorErrors(src, true);
     expect(unmerged).toContain(
@@ -1124,9 +1054,7 @@ class C extends B { }
 export function run(): f32 { return C.k() + B.both() * 1000. }${TAIL}`;
     const r = uninlined(() => compile(src));
     expect(r.diagnostics).toEqual([]);
-    // `super.k()` in `B.k`, run for `C`, is `A.k` with `this` as `C`, whose `K` is `B`'s.
     expect(r.wgsl).toContain('fn C_super_A_k() -> f32 {\n  return B_K;');
-    // 5 * 10 + 2, and (2 * 100 + 5) * 1000.
     expect(runAll(src)).toBe(205052);
   });
 
@@ -1141,8 +1069,6 @@ class Derived extends Base { y: f32 = 0.; }
     expect(only(BASE + `export function run(): f32 { Derived.count++; return 1. }${TAIL}`)).toBe(
       WRITE,
     );
-    // `Base.record` run for `Derived` writes through `this`, which is `Derived`: said once a
-    // call makes it happen, and not at all while nothing does.
     expect(only(BASE + `export function run(): f32 { Derived.record(); return 1. }${TAIL}`)).toBe(
       WRITE,
     );
@@ -1180,7 +1106,6 @@ export function run(): f32 { ${call}; return Base.get() }${TAIL}`);
     expect(
       of('static #h(): f32 { return 3. } static n(): f32 { return this.#h() }', 'Derived.n()'),
     ).toBe(MISS.replaceAll('#k', '#h'));
-    // Named through the class that declares it, it is that class's, whoever runs the body.
     expect(
       runAll(`"use typeshade"
 class Base { x: f32 = 1.; static #k = 2.; static n(): f32 { return Base.#k } }
@@ -1241,7 +1166,6 @@ export function run(): f32 { const c = new C(); const d = new D(); return c.sum(
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('struct C {\n  x: f32,\n  p: f32,\n  y: f32,\n}');
     expect(r.wgsl).toContain('fn C_pm(self_: ptr<function, C>) -> f32');
-    // 1 + 2 + 1 + 2 + 4, 3, 3, and 2 + 2 + 2 + 5 + 5.
     expect(runAll(src)).toBe(32);
   });
 
@@ -1265,7 +1189,6 @@ export function run(): f32 { const c = new C(); const d = new D(); return c.sum(
     expect(only(C + `export function run(c: C): f32 { return c.p }${TAIL}`)).toBe(PROTECTED('p'));
     expect(only(C + `export function run(c: C): f32 { return c.pg }${TAIL}`)).toBe(PROTECTED('pg'));
     expect(only(C + `export function run(): f32 { return C.qs }${TAIL}`)).toBe(PROTECTED('qs'));
-    // TypeScript's TS2446: a class that extends "C" reaches "p" on its own kind of object only.
     expect(only(C + `class D extends C { f(o: C): f32 { return o.p } }${TAIL}`)).toBe(
       `${M} "C.p" is protected, and "D" may name it only on a "D"; this object is a "C". Reach it through a public member of "C".`,
     );
@@ -1331,12 +1254,10 @@ export function run(): f32 {
     expect(r.wgsl).toContain(
       '  var _chain: V = V(0.0, 0.0);\n  V_setX(&_chain, 3.0);\n  var v: V = V_setY(&_chain, 4.0);',
     );
-    // A chain that is a `return` runs its first call ahead of it, on the same object.
     expect(r.wgsl).toContain(
       'fn W_reset(self_: ptr<function, W>) -> W {\n  W_setX(self_, 0.0);\n  return W_setY(self_, 0.0);',
     );
     expect(r.glsl?.fragment).toContain('  V_setX(u, 6.0);\n  float l = V_len(u);');
-    // 5 * 100, `w` reset to nothing, and `u` set to 6 before its length is read.
     expect(runAll(src)).toBe(512);
   });
 
@@ -1385,7 +1306,6 @@ class Derived extends Mid { static hits = 10. }
 export function run(): f32 { Derived.record(); return Derived.hits * 100. + Base.hits }${RUN_TAIL}`;
     expect(compile(src).wgsl).toContain('var<private> Derived_hits: f32 = 10.0;');
     expect(runAll(src)).toBe(1100);
-    // Through `Mid`, which declares no `hits`, TypeScript would give `Mid` one of its own.
     expect(
       only(
         src.replace(
@@ -1399,9 +1319,6 @@ export function run(): f32 { Derived.record(); return Derived.hits * 100. + Base
   });
 
   it('an inherited body that fails only for the class that inherits it is said where it is called', () => {
-    // `Derived.next` writes `this.count` through `Derived`, which is refused; nothing calls it,
-    // so it is dropped, and so is `Derived.twice`, which calls it: no call is left without its
-    // function.
     const src = `"use typeshade"
 class Base {
   static count = 0.
@@ -1415,7 +1332,6 @@ export function run(): f32 { return Base.twice() }${RUN_TAIL}`;
     expect(r.wgsl).not.toContain('Derived_next');
     expect(r.wgsl).not.toContain('Derived_twice');
     expect(runAll(src)).toBe(3);
-    // An instance body is the same: `weigh(this)` takes a `Material`, and a `Presets` is not one.
     const PRESETS = `"use typeshade";
 class Material { rough: f32 = 0.5; score(): f32 { return weigh(this); } }
 function weigh(m: Material): f32 { return m.rough * 2.; }
@@ -1505,7 +1421,6 @@ class A { protected limit: f32 = 1.; get lim(): f32 { return this.limit } }
 class B extends A { protected limit: f32 = 5. }
 class C extends A { limit: f32 = 7. }
 export function run(): f32 { return new Metal().shade(2.) + new B().lim * 10. + new C().limit * 100. }${RUN_TAIL}`;
-    // A public redeclaration of a protected field makes it public, as TypeScript allows.
     expect(runAll(src)).toBe(756);
     expect(
       only(`"use typeshade"
@@ -1535,7 +1450,6 @@ export function run(): f32 {
     expect(r.wgsl).toContain(
       '  let _at = cursor;\n  Slot_claim(&slots[_at], 1.0);\n  Slot_tag(&slots[_at], 2.0);',
     );
-    // `claim` moves `cursor`, and `tag` still tags the slot it claimed, as in TypeScript.
     expect(runAll(src)).toBe(21);
   });
 
@@ -1550,8 +1464,6 @@ export function run(): f32 {
   const b = new B()
   return b.limit + b.doubled * 1000. + new C().limit * 100000. + new E().x * 10000000. + new A().limit * 0.1
 }${RUN_TAIL}`;
-    // B: A's initializer (1) and body (2), then B's own (5, and doubled 10), then B's body (50).
-    // C inherits A's constructor: 1, 2, then its own 7. E has no constructor at all: 1, then 3.
     expect(runAll(src)).toBeCloseTo(50 + 10000 + 700000 + 30000000 + 0.2, 1);
   });
 });
@@ -1584,12 +1496,10 @@ export function run(): f32 {
       'fn Ship_drift(self_: ptr<function, Ship>, dt: f32) -> vec2<f32> {\n  Body_step(&(*self_).hull, dt);\n  return (*self_).hull.pos;\n}',
     );
     expect(r.glsl!.fragment).toContain('vec2 Ship_drift(inout Ship self_, float dt) {');
-    // 0.5 from the first drift, then 0.25 + 0.5 on y.
     expect(runAll(SHIP)).toBeCloseTo(50.75, 5);
   });
 
   it('at any depth, through an element, a getter and a chain, and before the class is declared', () => {
-    // Three levels: Top.run calls Mid.go, which calls Leaf.bump.
     expect(
       runAll(`"use typeshade"
 class Leaf { v: f32 = 1.; bump(): void { this.v *= 2. } }
@@ -1597,28 +1507,24 @@ class Mid { leaf: Leaf = new Leaf(); go(): void { this.leaf.bump() } }
 class Top { mid: Mid = new Mid(); run(): f32 { this.mid.go(); this.mid.leaf.bump(); return this.mid.leaf.v } }
 export function run(): f32 { let t = new Top(); const r = t.run(); return r + t.mid.leaf.v * 10. }${RUN_TAIL}`),
     ).toBe(44);
-    // An element of a field.
     expect(
       runAll(`"use typeshade"
 class Leaf { v: f32 = 1.; bump(): void { this.v *= 2. } }
 class Pool { items: array<Leaf, 2> = [new Leaf(), new Leaf()]; bumpAt(i: i32): void { this.items[i].bump() } }
 export function run(): f32 { let p = new Pool(); p.bumpAt(1); p.bumpAt(1); return p.items[0].v + p.items[1].v * 10. }${RUN_TAIL}`),
     ).toBe(41);
-    // The class that holds the field is declared first.
     expect(
       runAll(`"use typeshade"
 class Outer { inner: Inner = new Inner(); step(): f32 { return this.inner.next() } }
 class Inner { v: f32 = 0.; next(): f32 { this.v += 1.; return this.v } }
 export function run(): f32 { let o = new Outer(); o.step(); return o.step() }${RUN_TAIL}`),
     ).toBe(2);
-    // A chain of return-this methods on a field.
     expect(
       runAll(`"use typeshade"
 class V { x: f32 = 0.; y: f32 = 0.; setX(v: f32): V { this.x = v; return this } setY(v: f32): V { this.y = v; return this } }
 class Holder { v: V = new V(); init(): void { this.v.setX(1.).setY(2.) } }
 export function run(): f32 { let h = new Holder(); h.init(); return h.v.x * 10. + h.v.y }${RUN_TAIL}`),
     ).toBe(12);
-    // A getter that writes its object, read on a field.
     expect(
       runAll(`"use typeshade"
 class Cache { hits: f32 = 0.; get value(): f32 { this.hits += 1.; return this.hits } }
@@ -1633,7 +1539,6 @@ class Inner { v: f32 = 1.; get(): f32 { return this.v } }
 class Outer { inner: Inner = new Inner(); peek(): f32 { return this.inner.get() } }
 export function run(): f32 { const o = new Outer(); return o.peek() }${RUN_TAIL}`;
     const r = uninlined(() => compile(src));
-    // Pin the unfused ABI at O1 and the consumed constructor at O2.
     expect(emitModuleAt(r.module, 'O1')).toContain(
       'fn Outer_peek(self_: ptr<function, Outer>) -> f32 {\n  return Inner_get(&(*self_).inner);',
     );
@@ -1683,7 +1588,6 @@ class V { x: f32 = 0.; y: f32 = 0.; setX(v: f32): V { this.x = v; return this; }
     expect(emitModuleAt(r.module, 'O1')).toContain(
       'var v: V;\n  V_new_into(&v);\n  return (v.x + 1.0);',
     );
-    // O2 keeps the caller-owned destination but narrows it to the demanded field.
     expect(r.wgsl).toMatch(/struct _spec\d+_result \{\n  x: f32,\n\}/);
     expect(r.wgsl).toMatch(/_spec\d+_V_new_into\(&v\)/);
     expect(runAll(src)).toBe(1);
@@ -1712,7 +1616,6 @@ class V { x: f32 = 0.; y: f32 = 0.; setX(v: f32): V { this.x = v; return this; }
     ).toContain(
       `${TS_CODES.UNSUPPORTED} "b" would name an object that "pick(a, c, 1.)" gives back`,
     );
-    // The name itself is still bound once.
     expect(
       only(
         `${V}export function run(): f32 { const v = new V(); v = new V(); return v.x }${RUN_TAIL}`,
@@ -1740,8 +1643,6 @@ describe('a field that holds a function (Rule 8.16)', () => {
         `class A { x: f32 = 2.; #half = (): f32 => this.x * 0.5; get h(): f32 { return this.#half() } }\nexport function run(): f32 { return new A().h }`,
         1,
       ],
-      // An override by another field, and one of a method, as TypeScript lets a property stand
-      // where a method was.
       [
         `class A { x: f32 = 2.; f = (): f32 => this.x; g(): f32 { return this.f() * 10. } }\nclass B extends A { f = (): f32 => this.x + 1. }\nexport function run(): f32 { return new B().g() + new A().g() }`,
         50,
@@ -1774,11 +1675,7 @@ describe('a field that holds a function (Rule 8.16)', () => {
     expect(only(C('f = <T>(v: T): T => v'))).toBe(
       `${M} "A.f" takes type parameters, and a method does not; write it as a generic function of the module.`,
     );
-    // An expression body with no return type returns its value, whose type it is (Rule 8.19).
     expect(errorsOf(C('f = () => this.x'))).toEqual([]);
-    // The sentence a method of the same shape gets, said once where it is written, and the
-    // `Promise` it names adds nothing to it (Rule 12.4); the remedy names the type a plain
-    // function returns in its place, and that one compiles (Rule 12.1).
     expect(only(C('f = async (): Promise<f32> => 1.'))).toBe(
       `${M} "A.f" is async, and a shader function runs to completion in one call: there is no ` +
         `event loop to wait on. Remove "async" and each "await", and write its return type as ` +
@@ -1790,7 +1687,6 @@ describe('a field that holds a function (Rule 8.16)', () => {
   it('a member keeps its kind down a class chain, as TypeScript requires', () => {
     const R = (classes: string): string =>
       only(`"use typeshade"\n${classes}\nexport function run(): f32 { return 1. }${RUN_TAIL}`);
-    // TS2425, through a class that does not declare it.
     expect(
       R(
         `class A { x: f32 = 1.; f = (): f32 => 1. }\nclass B extends A { }\nclass C extends B { f(): f32 { return 2. } }`,
@@ -1798,8 +1694,6 @@ describe('a field that holds a function (Rule 8.16)', () => {
     ).toBe(
       `${M} "C.f" is a method, and the "A.f" it overrides is a field that holds a function; TypeScript refuses an override of another kind. Declare it as a field that holds a function, or rename it.`,
     );
-    // TS2425 on a field of a shader type, TS2426, TS2423, TS2610: each compiled before, to the
-    // derived class's member.
     expect(
       R(`class A { x: f32 = 1.; f: f32 = 1. }\nclass B extends A { f(): f32 { return 2. } }`),
     ).toBe(
@@ -1812,7 +1706,6 @@ describe('a field that holds a function (Rule 8.16)', () => {
     ).toBe(
       `${M} "B.f" is a method, and the "A.f" it overrides is an accessor; TypeScript refuses an override of another kind. Declare it as an accessor, or rename it.`,
     );
-    // A getter and a setter are one member, said once.
     expect(
       R(
         `class A { x: f32 = 1.; f(): f32 { return 1. } }\nclass B extends A { get f(): f32 { return 2. } set f(v: f32) { this.x = v } }`,
@@ -1827,11 +1720,9 @@ describe('a field that holds a function (Rule 8.16)', () => {
     ).toBe(
       `${M} "B.f" is a field that holds a function, and the "A.f" it overrides is an accessor; TypeScript refuses an override of another kind. Declare it as an accessor, or rename it.`,
     );
-    // A parameter property is a field.
     expect(
       R(`class A { constructor(public f: f32) {} }\nclass B extends A { f(): f32 { return 2. } }`),
     ).toContain(`${M} "B.f" is a method, and the "A.f" it overrides is a field;`);
-    // TS2855: a field is the object's own.
     expect(
       R(
         `class A { x: f32 = 1.; f = (): f32 => 1. }\nclass B extends A { g(): f32 { return super.f() } }`,
@@ -1839,7 +1730,6 @@ describe('a field that holds a function (Rule 8.16)', () => {
     ).toBe(
       `${M} "super.f" names a field that holds a function, and a field is the object's own, which "super" does not reach. Declare "A.f" as a method, or write "this.f".`,
     );
-    // TypeScript takes this one; a struct here cannot mean it.
     expect(
       R(
         `abstract class A { x: f32 = 1.; abstract f: f32; g(): f32 { return this.f * 10. } }\nclass B extends A { get f(): f32 { return 2. } }`,
@@ -1847,7 +1737,6 @@ describe('a field that holds a function (Rule 8.16)', () => {
     ).toBe(
       `${M} "B.f" is an accessor, and the "A.f" it overrides is an abstract field, which every struct below "A" holds as a member, so a read of it would never reach the accessor. Declare it in "A" as "abstract get f(): f32".`,
     );
-    // What TypeScript allows compiles: a field over an abstract accessor, and the fix above.
     expect(
       runAll(`"use typeshade"
 abstract class A { x: f32 = 1.; abstract get f(): f32; g(): f32 { return this.f * 10. } }
@@ -1922,7 +1811,6 @@ export function run(): f32 { return new N().f(2) }${RUN_TAIL}`;
       R(`class N { x: f32 = 1.; f(n: i32): f32 { return n <= 0 ? this.x : this.f(n - 1) } }
 export function run(): f32 { return new N().f(2) }`),
     ).toBe(cycle('"N.f" -> "N.f"'));
-    // Through a top-level function, a getter, a setter and new.
     expect(
       R(`class N { x: f32 = 1.; f(n: i32): f32 { return top(this, n) } }
 function top(o: N, n: i32): f32 { return n <= 0 ? o.x : o.f(n - 1) }
@@ -1940,7 +1828,6 @@ export function run(): f32 { let n = new N(); n.v = 2.; return n.x }`),
       R(`class N { x: f32 = 1.; constructor() { this.x = new N().x } }
 export function run(): f32 { return new N().x }`),
     ).toBe(cycle('"new N" -> "new N"'));
-    // In a branch the optimizer would drop, as a call written by name is (Rule 8.4).
     expect(
       R(`class N { x: f32 = 1.; f(n: i32): f32 { if (false) { return this.f(n) } return this.x } }
 export function run(): f32 { return new N().f(2) }`),
@@ -1977,11 +1864,6 @@ export function run(): f32 { return new A().g() }${RUN_TAIL}`),
 });
 
 describe('TS8035 refuses what its catalogue entry says, and nothing that compiles', () => {
-  // The CLASS_MEMBER comment in codes.ts listed a getter or setter, an overload, a static field
-  // and a method that assigns to `this` as refused; after #190 each of them compiles. The
-  // comment is what a reader of the code catalogue takes as the contract, so it is pinned
-  // against the compiler: each shape it says compiles, compiles, and each it says is refused
-  // is TS8035.
   const COMPILES: Record<string, string> = {
     'a mutating method on a parameter': `class A { x: f32; bump(): void { this.x = this.x + 1. } }
 export function f(a: A): f32 { a.bump(); return a.x }`,
@@ -2061,21 +1943,15 @@ export function f(): f32 { let a: A = { x: 1. }; a.y = 2.; return a.x }`,
   });
 
   it('does not list a shape that compiles among the refused ones', () => {
-    const CODES_TS = fileURLToPath(new URL('./codes.ts', import.meta.url));
-    const src = readFileSync(CODES_TS, 'utf8');
-    const doc = src.slice(
-      src.lastIndexOf('/**', src.indexOf("CLASS_MEMBER: 'TS8035'")),
-      src.indexOf("CLASS_MEMBER: 'TS8035'"),
-    );
-    const refused = doc.slice(doc.indexOf('What is refused'));
-    expect(doc).toContain('What is refused');
+    const refused = CLASS_MEMBER_REFUSED_TEXT;
+    expect(refused).toContain('What is refused');
     for (const phrase of [
       'a static field',
       'a getter or setter',
       'an overload',
       'assigns to `this`',
     ]) {
-      expect(refused.replace(/\s*\*\s*/g, ' ')).not.toContain(phrase);
+      expect(refused).not.toContain(phrase);
     }
   });
 });

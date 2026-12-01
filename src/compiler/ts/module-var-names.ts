@@ -5,13 +5,9 @@ import { staticConstName } from './static-const-name.js';
 
 const sourceNames = new WeakMap<ModuleVarDecl, string>();
 
-/** The name the source scope resolves, before a module variable is separated from parameters. */
 export const moduleVarSourceName = (decl: ModuleVarDecl): string =>
   sourceNames.get(decl) ?? decl.name;
 
-/** A parameter and a module variable must occupy different IR environment slots (#1009).
- *  Rename the variable before lowering bodies, keeping authored parameter/entry names intact.
- *  Run after duplicate declarations have been diagnosed under their original names. */
 export function separateModuleVars(
   sourceFile: ts.SourceFile,
   vars: readonly ModuleVarDecl[],

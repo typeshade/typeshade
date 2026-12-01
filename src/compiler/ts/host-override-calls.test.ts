@@ -1,6 +1,4 @@
 // Verifies: Rule 8.24, Rule 11.8, Rule 11.11, Rule 11.13 (docs/language-design.md; traced in reqs/).
-// Exercise generated host code, CPU invocation builtins and real device plans, not a copy of
-// the specialization helper. Browser journeys hold the same path to WebGPU and WebGL2.
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,8 +87,6 @@ describe('entry-call constants on generated CPU closures (0084)', () => {
     const { scale } = await load(SOURCE.replace('src[i] * gain', 'src[i] * GAIN'));
     const src = Float32Array.of(30),
       dst = new Float32Array(1);
-    // Both this value and 1 are the same f32 constant. Multiplying first and rounding only
-    // the result would instead give 30.000001907348633.
     await scale({ src, dst }, 1, { constants: { GAIN: 1 + 0.9 * 2 ** -24 } });
     expect([...dst]).toEqual([30]);
   });
@@ -155,7 +151,6 @@ describe('entry-call constants on generated CPU closures (0084)', () => {
     const { scale } = await load();
     const src = array(Float32Array.of(2)),
       dst = array(Float32Array.of(123));
-    // A call on a Buffer is checked at the call (change 0138, R2; Amendment A10, Q-I).
     expect(() => scale({ src, dst }, 1, { constants: { WORK: 1.5 } })).toThrow('whole number');
     expect([...(await dst.read())]).toEqual([123]);
     void scale({ src, dst }, 1, { constants: { GAIN: 3 } });

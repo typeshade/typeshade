@@ -7,7 +7,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.device`',
     covers: ['GPUCanvasConfiguration.device'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions',
     webgpu: raw(
       'createRuntime({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
@@ -20,7 +20,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.format`',
     covers: ['GPUCanvasConfiguration.format'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts:51-58',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions.device',
     webgpu: raw(
       'createRuntime({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
@@ -33,7 +33,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.usage`',
     covers: ['GPUCanvasConfiguration.usage'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts:51-58',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions.device',
     webgpu: raw(
       'createRuntime({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
@@ -46,7 +46,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.viewFormats`',
     covers: ['GPUCanvasConfiguration.viewFormats'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts:51-58',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions.device',
     webgpu: raw(
       'createRuntime({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
@@ -59,7 +59,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.colorSpace`',
     covers: ['GPUCanvasConfiguration.colorSpace'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts:609-616; src/runtime/gl-draw.ts#recordPass~"currentTexture"',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#isWebGl2',
     webgpu: raw(
       'createRuntime({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
@@ -77,7 +77,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.toneMapping`',
     covers: ['GPUCanvasConfiguration.toneMapping'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts:51-58',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions.device',
     webgpu: raw(
       'createRuntime({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
@@ -90,7 +90,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUCanvasConfiguration.alphaMode`',
     covers: ['GPUCanvasConfiguration.alphaMode'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts:609-616; src/runtime/gl-draw.ts#recordPass~"currentTexture"',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw.ts#painterFor~"as GpuCanvasContext"; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#isWebGl2; src/runtime/host/draw.ts#painterFor~"premultipliedAlpha: false"',
     webgpu: raw(
       'createRuntime({ device })',
       'the host configures its context; the call layer configures an opaque one (Rule 8.24)',
@@ -110,7 +110,8 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUCanvasToneMapping.mode`',
     covers: ['GPUCanvasToneMapping.mode'],
-    evidence: 'src/runtime/runtime.ts:105-170; src/runtime/runtime.ts:51-58',
+    evidence:
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#RuntimeOptions.device',
     webgpu: raw('createRuntime({ device })', 'host-configured context'),
     webgl2: na('WebGL2 has no tone mapping of a context'),
   },
@@ -120,7 +121,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUColorDict.r`',
     covers: ['GPUColorDict.r'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/gl-draw.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
+      'src/runtime/runtime.ts#PassTargets.color~"readonly clear?:"; src/runtime/gl-draw.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
     webgpu: typed('journeys/hdr-target/journey.mjs', 'PassTargets clear is an [r, g, b, a] tuple'),
     webgl2: typed('journeys/hdr-target/journey.mjs', 'PassTargets clear is an [r, g, b, a] tuple'),
   },
@@ -130,7 +131,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUColorDict.g`',
     covers: ['GPUColorDict.g'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/gl-draw.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
+      'src/runtime/runtime.ts#PassTargets.color~"readonly clear?:"; src/runtime/gl-draw.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
     webgpu: typed('journeys/hdr-target/journey.mjs', 'PassTargets clear is an [r, g, b, a] tuple'),
     webgl2: typed('journeys/hdr-target/journey.mjs', 'PassTargets clear is an [r, g, b, a] tuple'),
   },
@@ -140,7 +141,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUColorDict.b`',
     covers: ['GPUColorDict.b'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/gl-draw.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
+      'src/runtime/runtime.ts#PassTargets.color~"readonly clear?:"; src/runtime/gl-draw.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
     webgpu: typed('journeys/hdr-target/journey.mjs', 'PassTargets clear is an [r, g, b, a] tuple'),
     webgl2: typed('journeys/hdr-target/journey.mjs', 'PassTargets clear is an [r, g, b, a] tuple'),
   },
@@ -150,7 +151,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUColorDict.a`',
     covers: ['GPUColorDict.a'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/gl-draw.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
+      'src/runtime/runtime.ts#PassTargets.color~"readonly clear?:"; src/runtime/gl-draw.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
     webgpu: typed('journeys/hdr-target/journey.mjs', 'PassTargets clear is an [r, g, b, a] tuple'),
     webgl2: typed('journeys/hdr-target/journey.mjs', 'PassTargets clear is an [r, g, b, a] tuple'),
   },
@@ -160,7 +161,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUColorTargetState.format`',
     covers: ['GPUColorTargetState.format'],
     evidence:
-      'src/runtime/program.ts#TargetState; src/runtime/program.ts:277; src/runtime/gl-draw.ts#GlRenderPrograms~"plan.targets"',
+      'src/runtime/program.ts#TargetState; src/runtime/program.ts#RenderState.targets; src/runtime/gl-draw.ts#GlRenderPrograms~"plan.targets"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'RenderState.targets'),
       6,
@@ -179,7 +180,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUColorTargetState.blend`',
     covers: ['GPUColorTargetState.blend'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/rhi/webgl2.ts#drawStateOf~"first?.blend"; src/runtime/gl-draw.ts#checkState~"first?.blend"|GlRenderPrograms~"plan.targets"',
+      'src/runtime/program.ts#TargetState; src/rhi/webgl2.ts#drawStateOf~"first?.blend"; src/runtime/gl-draw.ts#checkState~"first?.blend"|GlRenderPrograms~"plan.targets"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a target blend on WebGPU; RenderState.targets',
@@ -197,7 +198,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUColorTargetState.writeMask`',
     covers: ['GPUColorTargetState.writeMask'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/rhi/webgl2.ts#drawStateOf~"writeMask ?? 15"|drawStateOf~"(mask & 1)"|setState~"colorMask"; src/runtime/gl-draw.ts#checkState~"writeMask"',
+      'src/runtime/program.ts#TargetState; src/rhi/webgl2.ts#drawStateOf~"writeMask ?? 15"|drawStateOf~"(mask & 1)"|setState~"colorMask"; src/runtime/gl-draw.ts#checkState~"writeMask"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a write mask on WebGPU; RenderState.targets',

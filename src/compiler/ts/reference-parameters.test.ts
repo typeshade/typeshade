@@ -1,12 +1,4 @@
 // Verifies: Rule 8.25, Rule 8.8, Rule 8.10, Rule 8.17, Rule 6.10, Rule 7.9, Rule 2.1, Rule 12.7
-// (docs/language-design.md; traced in reqs/).
-//
-// An object parameter that its function writes is the caller's object (change 0142, stage 1,
-// which replaced proposal 0040's `@inout`): `p: T` on a function of the file, `x` at the call. A
-// number or a vector is a value, so a function gives it back as a result. Both halves read each program, as a test of what an author can write must: the compiler
-// (its diagnostics with their code and text, its WGSL and GLSL, and every CPU path: the oracle at
-// both precisions, the generated JS at both, the optimized module and the debugger) and the
-// language service (its diagnostics, and its hover where the type is the point).
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
@@ -23,14 +15,12 @@ interface Color { color: location<0, vec4>; }
 }
 @fragment export function fs(v: VsOut): Color { return { color: vec4(run(), v.uv.x, 0., 1.) }; }`;
 
-/** The editor's diagnostics on `source`, as `code message`. */
 function editor(source: string): string[] {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', source);
   return service.getDiagnostics('a.ts').map((d) => `${String(d.code)} ${d.message}`);
 }
 
-/** Compile `body` with a fragment entry that calls `run`, and hold every CPU path to `expected`. */
 function check(body: string, expected: number) {
   const source = `"use typeshade";\n${body}\n${FRAGMENT}`;
   const r = compile(source);
@@ -49,7 +39,6 @@ function check(body: string, expected: number) {
   return r;
 }
 
-/** The compiler's errors and the editor's diagnostics on `body`, which must agree. */
 function refused(body: string): { compiler: string[]; editor: string[] } {
   const source = `"use typeshade";\n${body}`;
   const compiler = compile(source)
@@ -83,8 +72,6 @@ export function run(): f32 {
   reset(ys);
   return r.origin.x + xs[0] + xs[1] + xs[2] + ys[1];
 }`,
-      // `reset` assigns its parameter whole: from then on the name is a local, and the caller's
-      // array keeps its values, as in JavaScript (Table 1).
       14,
     );
   });
@@ -108,8 +95,6 @@ export function run(): f32 {
   });
 
   it('makes a method that hands its object to a writing function one that writes it', () => {
-    // Rule 8.10: `grow(this)` changes the object as `this.n += 10.` does, so the method takes
-    // its object by reference; in an arrow function and through a second method too.
     const r = check(
       `function grow(c: C): void { c.n += 10.; }
 class C {
@@ -156,8 +141,6 @@ export function run(): f32 { const ys = array<f32, 2>(0., 0.); addOne(ys); addOn
   });
 
   it('runs a call that writes the variable before the call that takes its object', () => {
-    // Rule 7.9: the call that writes `a` is bound ahead of the statement, so every target reads
-    // its write through the parameter.
     const r = check(
       `class Acc { v: f32; }
 function addTo(a: Acc, b: f32): void { a.v = a.v + b; }
@@ -251,7 +234,6 @@ export function run(): f32 { let r = new R(); r.d = 2.; g(r); return r.o; }`,
   });
 
   it('runs a local function that writes the object before the call that takes it', () => {
-    // Rule 7.9, as for a captured let: `f()` is bound ahead of `addTo`, so `addTo` reads its write.
     check(
       `${CELL}function addTo(a: Cell, b: f32): void { a.v = a.v + b; }
 function g(p: Cell): void { const f = (): f32 => { p.v += 1.; return p.v; }; addTo(p, f()); }
@@ -371,7 +353,6 @@ export function r(): f32 { let o = new Ob(); o.a = new Cell(); o.a.v = 1.; g(o);
   });
 
   it('accepts two objects of one variable when the callee writes neither', () => {
-    // Measured on Tint: `f(&o.a, &o.b)` with `f` reading both compiles (references.ts).
     check(
       `class Cell { v: f32; }
 class Ob { a: Cell; b: Cell; }
@@ -389,7 +370,6 @@ namespace N { export function ref(x: f32): f32 { return x * 2.; } export functio
 });
 
 describe('the qualifiers are removed, and so is their type form (change 0142, decision 8)', () => {
-  /** Both halves' whole lists on `body`, as `code message`. */
   const halves = (body: string): { compiler: string[]; editor: string[] } => {
     const source = `"use typeshade";\n${body}`;
     return {
@@ -530,7 +510,6 @@ export function run(): f32 { let x: f32 = 1.; let y: f32 = 2.; swap(x, y); let s
         expect(service.rename('q.ts', at(offset), 'renamed')).toEqual({});
       }
     }
-    // The parameter itself keeps TypeScript's references and rename.
     const edits = service.rename('q.ts', at(SOURCE.indexOf('a: f32, @inout b')), 'p');
     expect(edits['q.ts']).toHaveLength(3);
   });
@@ -550,7 +529,6 @@ export function run(): f32 { let x: f32 = 1.; let y: f32 = 2.; swap(x, y); let s
     expect(service.getHover('q.ts', at(SOURCE.indexOf('swap(x') + 1))?.contents).toContain(
       'function swap(a: f32, b: f32): void',
     );
-    // The object parameter that `put` writes is the caller's object, written qualifier or not.
     const object = service.getHover('q.ts', at(SOURCE.indexOf('c.v = 1')))?.contents ?? '';
     expect(object).toContain('(parameter) c: Cell');
     expect(object).toContain("The caller's object: this function writes it");

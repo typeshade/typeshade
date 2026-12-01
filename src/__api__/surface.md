@@ -1544,9 +1544,9 @@ src/language-service.ts#TypeshadeLanguageServiceOptions  interface  { fileName?:
 src/language-service.ts#TypeshadePosition  interface  { character: number; line: number }
 src/language-service.ts#TypeshadeRange  interface  { end: TypeshadePosition; start: TypeshadePosition }
 src/language-service.ts#TypeshadeTextSpan  interface  { length: number; start: number }
-src/language-service/ambient.ts#ATTRIBUTE_NAMES  const  readonly string[]
 src/language-service/ambient.ts#SHADE_DTS  const  string
-src/language-service/ambient.ts#WGSL_BUILTIN_NAMES  const  readonly string[]
+src/language-service/ambient/attributes.ts#ATTRIBUTE_NAMES  const  readonly string[]
+src/language-service/ambient/attributes.ts#WGSL_BUILTIN_NAMES  const  readonly string[]
 src/language-service/check.ts#CheckDiagnostic  interface  { code: string; column: number; endColumn: number; endLine: number; file: string; length: number; line: number; message: string; offset: number; severity: "error" | "info" | "warning"; source: "typescript" | "typeshade" }
 src/language-service/check.ts#CheckDocument  interface  { path: string; text: string; uri: string }
 src/language-service/check.ts#CheckOptions  interface  { deprecations?: boolean; readDocument?: (uri: string) => string }
@@ -1556,9 +1556,9 @@ src/language-service/check.ts#checkOpenDocument  function  (service: TypeshadeLa
 src/language-service/docs.ts#ATTRIBUTE_DOCS  const  Readonly<Record<string, string>>
 src/language-service/docs.ts#BUILTIN_DOCS  const  Readonly<Record<string, string>>
 src/language-service/docs.ts#CONSTANT_DOCS  const  Readonly<Record<string, string>>
-src/language-service/docs.ts#FUNCTION_DOCS  const  Readonly<Record<string, string>>
 src/language-service/docs.ts#MATH_MEMBER_DOCS  const  Readonly<Record<string, string>>
-src/language-service/docs.ts#TYPE_DOCS  const  Readonly<Record<string, string>>
+src/language-service/docs/function-docs.ts#FUNCTION_DOCS  const  Readonly<Record<string, string>>
+src/language-service/docs/type-docs.ts#TYPE_DOCS  const  Readonly<Record<string, string>>
 src/language-service/host.ts#AMBIENT_LIB_URI  const  "typeshade:shade.d.ts"
 src/language-service/host.ts#TypeshadeLanguageServiceHost  interface  { ambientLib?: string; ambientLibUri?: string; readDocument?: (uri: string) => string; resolveImport?: (fromUri: string, specifier: string) => string }
 src/language-service/positions.ts#offsetAt  function  (sourceFile: SourceFile, position: TypeshadePosition) => number

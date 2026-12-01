@@ -32,8 +32,6 @@ function candidate(decl: ts.VariableDeclaration): boolean {
     (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0
   );
 }
-/** Only a direct nongeneric function declaration with an implementation says a demand.
- * Reuse closure resolution so a shadowing variable or parameter cannot mean a module fn. */
 function declaredParameter(call: ts.CallExpression, index: number): string | undefined {
   const callee = stripParens(call.expression);
   if (!ts.isIdentifier(callee)) return undefined;
@@ -59,8 +57,6 @@ function scalarAnnotation(type: ts.TypeNode | undefined): string | undefined {
   return name === 'i32' || name === 'u32' || name === 'f32' || name === 'f64' ? name : undefined;
 }
 
-/** Source declarations are available before class lowering, including in the warning pass.
- * Resolve them through the same lexical/namespace authority as `new`, never emitted names. */
 class DeclaredContexts {
   constructor(private readonly sourceFile: ts.SourceFile) {}
 
@@ -207,7 +203,6 @@ class DeclaredContexts {
         member !== undefined &&
         (ts.isPropertyDeclaration(member) || ts.isGetAccessor(member) || ts.isParameter(member))
       ) {
-        // A getter's result type the editor's projection wrote is not the author's (#1280).
         type =
           ts.isGetAccessor(member) && hasNoWrittenResult(member, this.sourceFile)
             ? undefined
@@ -216,8 +211,6 @@ class DeclaredContexts {
         type = member.parameters[0]?.type;
       }
     } else if (ts.isCallExpression(node)) {
-      // A result type the editor's projection wrote is not the author's (change 0134): the call
-      // lends no written type, as `compile()` reads the same text (#1280).
       const callable = this.callable(node, seen);
       type =
         callable === undefined || hasNoWrittenResult(callable, this.sourceFile)

@@ -1,12 +1,3 @@
-// Type aliases that are not object types (roadmap 0.3 item T2, design #92, §2).
-// `type Meters = f32` is ordinary TypeScript for "another name for this type", and it is the
-// shape a developer reaches for before any of the GPU ones. Measured on `main` before this:
-// the alias fell through to the capitalized-name arm of the type map and became a struct named
-// after itself, so `m * 0.5` was "cannot * struct:Meters and f32" and a lowercase alias was an
-// unknown type. What is pinned here: the alias resolves wherever a type may stand, an alias of
-// an object type is still a struct, a cycle is named rather than recursed, and the shapes that
-// were refused before are refused still.
-//
 // Verifies: Rule 4.2 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -61,7 +52,6 @@ function lit(m: Mask): bool {
       const target = file(written, `  return vec4(1.)`);
       expect(signature(source, name), name).toBe(signature(target, name));
     }
-    // No struct was invented for any of the three.
     expect(r.wgsl).not.toContain('struct Meters');
     expect(r.wgsl).not.toContain('struct Color');
   });
@@ -150,7 +140,6 @@ function mid(p: P): f32 {
     );
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('struct P {');
-    // An alias cannot shadow a builtin name: `vec3` is the vector, not the alias.
     const shadow = compile(
       file(
         `type vec3 = f32\nfunction f(v: vec3): f32 {\n  return v.x\n}\n`,
@@ -164,8 +153,6 @@ function mid(p: P): f32 {
   });
 
   it('an unused host-shaped alias stays invisible', () => {
-    // The reachability rule collectStructs already had: a declaration that describes a type
-    // nothing uses is not a shader type and draws no diagnostic.
     expect(
       errorsOf(
         file(
@@ -202,9 +189,6 @@ describe('what a type alias still does not do', () => {
   });
 
   it('a union of two types and a generic alias keep their refusals', () => {
-    // The union says what it is and what to write instead now (roadmap 0.3 item T10, #92),
-    // rather than "unsupported type syntax"; a union whose members name ONE type is the case
-    // that is no longer refused, and union.test.ts holds it.
     expect(
       errorsOf(
         file(
@@ -229,9 +213,6 @@ describe('what a type alias still does not do', () => {
 
 describe('an optional class field is an optional value, which a binding may not hold', () => {
   it('refuses the binding, naming the field (Rule 7.10, change 0093)', () => {
-    // Measured before 0088: the class took the `?` and emitted `y: f32` as a required member
-    // with no diagnostic, so the three spellings of one struct disagreed about it silently.
-    // Under 0093 the three spellings agree that `y?: f32` is `y: f32 | undefined`.
     expect(
       errorsOf(`"use typeshade"
 class P {

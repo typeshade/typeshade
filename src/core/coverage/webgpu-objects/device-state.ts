@@ -34,7 +34,7 @@ export const DEVICE_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.features`',
     covers: ['GPUDevice.features'],
-    evidence: 'src/runtime/runtime.ts:644-654',
+    evidence: 'src/runtime/runtime.ts#createRuntime~"requiredFeatures"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'requested from programs (Rule 10.2)'),
       6,
@@ -71,7 +71,7 @@ export const DEVICE_STATE_ROWS: readonly Row[] = [
     name: '`GPUDevice.queue`',
     covers: ['GPUDevice.queue'],
     evidence:
-      'src/runtime/runtime.ts:419-432; src/rhi/webgpu.ts:270-272, 433-436; src/runtime/gl.ts#GlFrameImpl.submit',
+      'src/runtime/runtime.ts#RuntimeImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.writeBuffer|WebGpuDevice.submit; src/runtime/gl.ts#GlFrameImpl.submit',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: typed('journeys/mesh-raycast/journey.mjs'),
   },

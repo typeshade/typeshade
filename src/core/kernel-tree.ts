@@ -17,6 +17,7 @@
 //
 // This file is part of `typeshade/runtime`: the generated CPU code calls it through `$`.
 
+import { F32_MAX } from './f32-max.js';
 import type { CpuValue } from './cpu-runtime.js';
 import type { ShaderType } from './ir/types.js';
 
@@ -67,9 +68,6 @@ function blocks(
   }
   return out;
 }
-
-/** The largest finite `f32`, `(2 - 2^-23) * 2^127`. */
-const F32_MAX = 3.4028234663852886e38;
 
 /**
  * The identity of `op` for one component of `scalar`: the value `x op identity` leaves `x`

@@ -1,4 +1,3 @@
-// #321 names#19: super() does not repeat a base constructor's signature refusal.
 // Verifies: Rule 12.4 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';

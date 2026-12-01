@@ -86,6 +86,16 @@ describe('source spelling scope lifetimes', () => {
     expect(classOfStruct(type.name).inNamespace).toBe(false);
   });
 
+  it('writes a top-level class called N_P as N_P, not as a namespaced P', () => {
+    const sf = parsed('class N_P {}');
+    const node = sf.statements[0] as ts.ClassDeclaration;
+    withWrittenStructs(() => {
+      useWrittenStructs([{ decl: { name: 'N_P' }, classNode: node }]);
+      expect(authorTypeText(structT('N_P'))).toBe('N_P');
+      expect(classOfStruct('N_P').inNamespace).toBe(false);
+    });
+  });
+
   it('restores linked text and file ownership after a nested origin throws', () => {
     const { origin, a, b } = linked();
     const other = linked();
@@ -98,7 +108,6 @@ describe('source spelling scope lifetimes', () => {
       expect(programFileOf(b)).toBe(1);
       expect(() =>
         withLinkedOrigin(other.origin, () => {
-          // Equal paths and text do not make two source-file objects the same compilation.
           expect(writtenName(b)).toBe('b');
           expect(programFileOf(b)).toBe(0);
           expect(writtenName(other.b)).toBe('libraryValue');

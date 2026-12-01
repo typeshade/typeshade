@@ -1,15 +1,4 @@
 // Verifies: Rule 8.18 (docs/language-design.md; traced in reqs/).
-// An array's map, forEach, some, every and reduce (Rule 8.18, surface §63): each call is a call of
-// a function of the module made for the array's type and the function handed over, a counted
-// loop over the indices (Rule 7.5). Before this, every method of an array was `TS8099 JS Array
-// method ".map" is not a shader op. Use sum/min/any/all/zip/fill.`
-//
-// What is pinned here: the loop each method makes, on WGSL and GLSL ES 3.00; one value for each
-// on the CPU oracle and codegen at both precisions, on the debugger, and on the oracle over the
-// optimized module, for a fixed-size array and for a runtime-sized storage array; what a
-// function handed over captures, by value and by reference; a function that writes the array
-// ahead of the loop, which the loop reads as TypeScript does; every refusal by code and text;
-// and the editor agreeing, with no diagnostic on the programs the compiler accepts.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -23,7 +12,6 @@ import { autoVars } from '../../core/passes/opt/index.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
-/** ECMAScript's `findLastIndex`, which the tests' library (before ES2023) does not declare. */
 const findLastIndex = (xs: readonly number[], p: (x: number) => boolean): number => {
   for (let i = xs.length - 1; i >= 0; i--) if (p(xs[i]!)) return i;
   return -1;
@@ -31,11 +19,9 @@ const findLastIndex = (xs: readonly number[], p: (x: number) => boolean): number
 
 const F = TS_CODES;
 
-/** `body` with an entry that calls `run(2.)`: the GLSL writer emits only what an entry reaches. */
 const RUN = (body: string): string =>
   `"use typeshade";\n${body}\n@fragment export function fs(): vec4 { return vec4(run(2.), 0., 0., 1.); }\n`;
 
-/** A `run(k)` whose body starts with `const xs = array<f32, 4>(1., 2., 3., 4.)`. */
 const XS = (body: string, before = ''): string =>
   RUN(`${before}
 export function run(k: f32): f32 {
@@ -48,22 +34,18 @@ const errorsOf = (src: string): string[] =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** The one error `src` has (Rule 12.4). */
 const only = (src: string): string => {
   const errors = errorsOf(src);
   expect(errors, src).toHaveLength(1);
   return errors[0]!;
 };
 
-/** What the editor reports on `src`, which must be nothing on a program the compiler accepts. */
 function editor(src: string): string[] {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.shade.ts', src);
   return service.getDiagnostics('a.shade.ts').map((d) => `${d.code} ${d.message}`);
 }
 
-/** `run(2)` on every CPU path, which must agree: the oracle and the codegen at f64 and at f32,
- *  the debugger (f32), and the oracle over the optimized module the targets are written from. */
 function run(src: string, arg = 2): unknown {
   const r = compile(src);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -80,9 +62,6 @@ function run(src: string, arg = 2): unknown {
   return oracle;
 }
 
-/** The compute entry `main` run once for each `gid.x` below `n`, on the oracle and the codegen
- *  at both precisions and on the debugger, each with its own copy of `bindings`; they must
- *  agree. What each left in the binding named `out`. */
 function kernel(src: string, bindings: Record<string, unknown>, n: number): number[] {
   const r = compile(src);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -129,10 +108,8 @@ describe("each of an array's five methods is a loop the call runs (Rule 8.18, su
   const total = scaled.reduce((acc, x) => acc + x, 0.);
   const most = xs.reduce((a, b) => max(a, b));
   return total + glow + (big ? 100. : 0.) + (pos ? 1000. : 0.) + most;`);
-    // scaled = 1, 4, 9, 16: total 30; glow = 10 * 2 = 20; 3 > 2; all positive; most 4.
     expect(run(src)).toBe(1154);
     const r = compile(src);
-    // The loop each method makes, as the front end lowers it: O2 unrolls a loop of four trips.
     const wgsl = emitModuleAt(r.module, 'O1');
     expect(wgsl).toContain(`fn array_map_run_f(xs: ptr<function, array<f32, 4>>) -> array<f32, 4> {
   var out: array<f32, 4>;
@@ -177,10 +154,8 @@ function index(x: f32, i: i32): i32 {
   return i;
 }`,
     );
-    // 10 + 16 + 2.
     expect(run(src)).toBe(28);
     const r = compile(src);
-    // As the front end lowers it: O2 unrolls a loop of four trips.
     const wgsl = emitModuleAt(r.module, 'O1');
     expect(wgsl).toContain('out[i] = sq((*xs)[i]);');
     expect(wgsl).toContain(
@@ -202,7 +177,6 @@ function index(x: f32, i: i32): i32 {
     return x < 2.5;
   });
   return calls + (s ? 100. : 0.) + (e ? 1000. : 0.);`);
-    // some calls twice and passes at 2; every calls three times and fails at 3.
     expect(run(src)).toBe(132);
   });
 
@@ -211,7 +185,6 @@ function index(x: f32, i: i32): i32 {
   const n = xs.reduce((c: i32, x) => (x > k ? c + 1 : c), 0);
   const s = xs.reduce((a, x) => a + x, 0);
   return v.x + v.y + f32(n) + s;`);
-    // v = (10, 4); two elements above 2; a written 0 nothing declares an integer is an f32.
     expect(run(src)).toBe(26);
     const r = compile(src);
     expect(r.wgsl).toContain(
@@ -229,7 +202,6 @@ function index(x: f32, i: i32): i32 {
     const src = XS(`const inner = xs.map((x) => xs.reduce((a, y) => a + x * y, 0.));
   const both = k > 0. && xs.some((x) => x > k);
   return inner.reduce((a, b) => a + b, 0.) + (both ? 1. : 0.) + max(xs.reduce((a, b) => a + b, 0.), k);`);
-    // inner sums to 10 * 10; 3 > 2; the sum is 10.
     expect(run(src)).toBe(111);
   });
 });
@@ -243,13 +215,8 @@ describe('what the function handed over captures (Rules 8.17, 8.18)', () => {
     });
   });
   return total;`);
-    // (1 + 2 + 3 + 4)^2 * 2.
     expect(run(src)).toBe(200);
     const r = compile(src);
-    // The inner call's function writes `total`, so both loops take it by reference; the outer
-    // function captures `xs` for the inner call, and the outer loop reads the array through it.
-    // In WGSL `xs` is a `var` since change 0105, so the loops read it through a pointer too;
-    // GLSL still copies it.
     expect(r.wgsl).toContain(
       'fn array_forEach_run_f_f(total: ptr<function, f32>, x: f32, k: f32, xs: ptr<function, array<f32, 4>>) {',
     );
@@ -274,7 +241,6 @@ export function run(k: f32): f32 {
   xs.forEach(add);
   return total + apply((x) => x * k, xs);
 }`);
-    // total = 20; apply maps 4 to 8.
     expect(run(src)).toBe(28);
     const r = compile(src);
     expect(r.wgsl).toContain(
@@ -308,12 +274,8 @@ export function run(k: f32): f32 {
   b.bump();
   return xs[3] + b.items[2] * k;
 }`);
-    // Running sums, each element read after the one before it was added in: 1, 3, 6, 10; and
-    // 1, 3, 6 on the object's own array.
     expect(run(src)).toBe(22);
     const r = compile(src);
-    // One reference, the one the function writes through. As the front end lowers it: O2
-    // unrolls a loop of four trips.
     const wgsl = emitModuleAt(r.module, 'O1');
     expect(wgsl).toContain(`fn array_forEach_run_f(xs: ptr<function, array<f32, 4>>) {
   for (var i: i32 = 0; (i < 4); i = (i + 1)) {
@@ -370,7 +332,6 @@ declare const out: storage<array<f32>, "read_write">;
       },
       2,
     );
-    // gid 0: in the first light, glow 2 + (1/4 + 1); gid 1: in neither, glow 1 + (1/3 + 1).
     expect(got.map((v) => Math.fround(v))).toEqual(
       [3.25 + 6.5 + 100, 2 + 1 / 3 + 6.5 + 1000].map((v) => Math.fround(v)),
     );
@@ -417,8 +378,6 @@ declare const out: storage<array<f32>, "read_write">;
       },
       1,
     );
-    // The running sums 1, 3, 6, 10; cell 0's own, 1, 2, 3, though `j` moved to 1 in the first
-    // call; `j` is 1 after.
     expect(got).toEqual([10 + 300 + 1000, 0]);
     expect(compile(src).wgsl).toContain(
       'fn array_forEach_main_f_1(j: ptr<function, u32>, gid: vec3<u32>, at: u32) {',
@@ -490,7 +449,6 @@ declare const out: storage<array<f32>, "read_write">;
   });
 
   it('refuses a fill on what it cannot write, and a search for a vector', () => {
-    // A const that holds an array it made may change what it holds, as in TypeScript (Rule 6.10).
     expect(run(XS('xs.fill(k);\n  return xs[0] + xs[3];'))).toBe(4);
     expect(only(XS('array<f32, 2>(k, k).fill(1.);\n  return xs[0];'))).toBe(
       `${F.UNSUPPORTED} "array<f32, 2>(k, k).fill" writes the array it is called on, which here is a value no name holds: call it on an array variable by its name, or on a storage binding.`,

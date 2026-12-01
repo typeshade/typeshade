@@ -1,10 +1,4 @@
 // Verifies: Rule 7.6, Rule 8.25, Rule 12.7 (docs/language-design.md; traced in reqs/).
-//
-// A read before an assignment (proposal 0043). The compiler refuses a read of a local before it
-// is assigned on every path, by TypeScript's TS2454 rule, and the editor shows the compiler's
-// TS8075 in TypeScript's place. Change 0142 removed `@out`, the one difference there was: an
-// argument is a read, as TypeScript reads it. Every target starts a local at zero, GLSL ES 3.00
-// included.
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { compile } from './compile.js';
@@ -21,7 +15,6 @@ const FRAGMENT = `interface VsOut { pos: builtin<"position">; }
 interface Color { color: location<0, vec4>; }
 @fragment export function fs(): Color { return { color: vec4(run(), 0., 0., 1.) }; }`;
 
-/** Each place the compiler reports TS8075 in `body`, as `line:column` of the read. */
 function compilerReads(body: string): string[] {
   const source = `"use typeshade";\n${body}`;
   const sf = ts.createSourceFile('a.ts', source, ts.ScriptTarget.Latest, true);
@@ -33,10 +26,6 @@ function compilerReads(body: string): string[] {
     });
 }
 
-/** Each place TypeScript itself reports TS2454 in `body`, read with `f32` as `number` and the
- *  library's `bool` as `boolean` and `i32` as `number`, as `line:column`. A `switch` over a
- *  literal type is left out: TypeScript knows such a list of cases is whole, and the walk,
- *  which reads no types, does not (`definite.ts`). */
 function typescriptReads(body: string): string[] {
   const source = `"use typeshade";\n${body}\ntype f32 = number; type bool = boolean; type i32 = number;`;
   const host = ts.createCompilerHost({ strict: true, noEmit: true });
@@ -57,8 +46,6 @@ function typescriptReads(body: string): string[] {
 }
 
 describe('a read before an assignment is refused as TypeScript refuses it (Rule 7.6)', () => {
-  // Each body is a whole function, so the compiler's reports and
-  // TypeScript's must fall on the same reads.
   const corpus: Record<string, string> = {
     'a read with no assignment': `export function run(c: bool): f32 { let s: f32; return s; }`,
     'an assignment, then a read': `export function run(c: bool): f32 { let s: f32; s = 1.; return s; }`,
@@ -130,17 +117,12 @@ ${FRAGMENT}`);
   );
 
   it('leaves a local bare on GLSL when the next statement writes it on every path first', () => {
-    // The `if`/`else` writes `s` before anything reads it, so its zero would never be read: the
-    // shape of the slots the compiler hoists (`_sel`, `_seq`), where the zero was a store in a
-    // ray march's inner loop. The observable `t` needs its explicit zero on the false path;
-    // the unread local can disappear with its stores.
     const r = uninlined(() =>
       compile(`"use typeshade";
 export function run(c: bool): f32 { let s: f32; if (c) { s = 1.; } else { s = 2.; } let t: f32 = 0.; if (c) { t = 3.; } let unread: f32; if (c) { unread = 7.; } return s + t; }
 ${FRAGMENT.replace('run()', 'run(true)')}`),
     );
     expect(r.diagnostics).toEqual([]);
-    // Keep both paths in the helper ABI; the entry specializes run(true) at O2.
     const glsl = emitGlslModule({
       ...r.module,
       funcs: r.module.funcs.filter((f) => stageOf(f) === undefined),

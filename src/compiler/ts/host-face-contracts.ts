@@ -1,4 +1,3 @@
-// Data shared by export analysis and the two host generators; no compilation or output generation.
 import type { ClassLayouts } from '../../core/class-layouts.js';
 import { type CpuValue } from '../../core/cpu-runtime.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
@@ -83,33 +82,18 @@ export type HostExport =
       readonly typeOnly?: true;
     };
 
-// ─── classes (change 0109) ───────────────────────────────────────────────────────────────────
-//
-// An exported class is a value of the host face: the view declares it as a class, and the
-// generated module exports a JavaScript class of its name, whose instances are the struct's host
-// value (Rule 8.21) with the fields as their own properties. `exports` reports it as the struct
-// it is, so `hostFace` keeps the shape of its result; the view and the module read the class.
-
-/** A function of the module that a member of an exported class runs: its host signature, and
- *  what the call does with the instance. */
 export interface MemberCall {
-  /** The IR function: `OnePole_tick`, `OnePole_get_gain`, `OnePole_new`. */
   readonly fn: string;
   readonly params: readonly { readonly name: string; readonly type: HostType }[];
   readonly result: HostType;
-  /** It takes its object by reference (Rule 8.10), so the call writes the instance back. */
   readonly writes: boolean;
-  /** Every `return` is `return this` (Rule 8.10), so the call returns the instance itself. */
   readonly self: boolean;
 }
 
-/** Why a host cannot call a member (Rule 8.20, D3): the member is declared `never`. */
 export interface Refused {
   readonly reason: string;
 }
 
-/** A member of an exported class: a method, a field that holds a function among them (Rule
- *  8.16), or an accessor property, each part with its call or the reason it has none. */
 export type ClassMember =
   | {
       readonly kind: 'method';
@@ -128,7 +112,6 @@ export type ClassMember =
       readonly reason?: string;
     };
 
-/** A field of an exported class as the view declares it. */
 export interface ClassField {
   readonly name: string;
   readonly type: HostType;
@@ -136,29 +119,18 @@ export interface ClassField {
   readonly readonly: boolean;
 }
 
-/** An exported class a host builds with `new` (Rules 8.20 and 8.21). */
 export interface ClassExport {
   readonly kind: 'class';
   readonly name: string;
-  /** The struct, whose host value an instance is. */
   readonly type: HostType & { k: 'struct' };
   readonly abstract: boolean;
-  /** The structs of the classes it extends, nearest first (Rule 8.9). */
   readonly bases: readonly string[];
   readonly fields: readonly ClassField[];
-  /** How `new` builds an instance: the constructor's function, the zero struct for a class with
-   *  none, as `new` gives it in the module (surface §26), or why a host cannot (D3). Absent on
-   *  an abstract class, which has no instance of its own. */
   readonly ctor?: MemberCall | { readonly zero: CpuValue } | Refused;
   readonly members: readonly ClassMember[];
-  /** The struct's layouts for a host resource (change 0138, R7, R9): `u` as one uniform, `s` as
-   *  an array with no size in storage, or the reason each has none. The module puts them on the
-   *  class, and `uniform()`, `zeros()` and `array()` of `typeshade/runtime` read them. */
   readonly layouts: ClassLayouts;
 }
 
-/** A class with a field that has no host value (D4): a type of the host face, with each field
- *  typed by its host value, `never` where it has none, and no value. */
 interface ShapeExport {
   readonly kind: 'shape';
   readonly name: string;
@@ -166,5 +138,4 @@ interface ShapeExport {
   readonly fields: readonly (readonly [string, HostType | undefined])[];
 }
 
-/** An export as the view and the module are built from it. */
 export type FaceExport = HostExport | ClassExport | ShapeExport;

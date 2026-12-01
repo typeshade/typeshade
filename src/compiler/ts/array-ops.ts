@@ -12,7 +12,6 @@ export function unrollMinMax(fn: 'min' | 'max', xs: Expr): Expr | string {
   if (n === undefined) return `${fn}(xs) needs a fixed-size array.`;
   const elem = xs.type.kind === 'array' ? xs.type.elem : undefined;
   if (!elem) return `${fn}(xs) needs an array.`;
-  // Check before unrolling: a one-element array emits no min/max call for Tint to check.
   const numeric =
     (elem.kind === 'scalar' && elem.scalar !== 'bool') ||
     (elem.kind === 'vec' && elem.elem !== 'bool') ||
@@ -32,8 +31,6 @@ export function unrollMinMax(fn: 'min' | 'max', xs: Expr): Expr | string {
   return acc;
 }
 
-/** `leading` are the arguments every call of `fn` passes ahead of the elements: what it
- *  captures, when it is a local function that reads the body around it (Rule 8.17). */
 export function unrollZip(
   xs: Expr,
   ys: Expr,

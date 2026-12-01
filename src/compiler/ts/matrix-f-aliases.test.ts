@@ -1,15 +1,3 @@
-// ═══ WGSL's predeclared `matCxRf` aliases (#183, proposal 0011) ═══
-//
-// WGSL predeclares `mat2x2f` … `mat4x4f` beside the `vecNf` aliases (Predeclared aliases), and
-// Rule 2.1(a) makes them source (a) names. The vectors had their aliases from the start; the
-// matrices were left out when #166 made every `matCxR` a type, so `mat2x2f` was
-// `TS8002 Unknown type` while the list that diagnostic printed held `vec2f`.
-//
-// Both halves read the same source (CLAUDE.md, "A test reads both halves"): `compile()` accepts
-// the alias as a parameter, a return, a local annotation and a constructor call, and emits
-// exactly what the `matCxR` spelling emits on both targets; the language service reports
-// nothing on it and names the matrix on hover.
-//
 // Verifies: Rule 2.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -20,7 +8,6 @@ const SHAPES = [2, 3, 4] as const;
 const ALL = SHAPES.flatMap((c) => SHAPES.map((r) => [c, r] as const));
 const comps = (n: number): string => Array.from({ length: n }, (_, i) => `${i + 1}.`).join(', ');
 
-/** One program over a matrix spelled `name`: parameter, return, local annotation, constructor. */
 const program = (name: string, cols: number, rows: number): string => `"use typeshade";
 
 export function f(m: ${name}): ${name} {

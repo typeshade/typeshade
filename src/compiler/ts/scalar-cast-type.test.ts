@@ -1,16 +1,3 @@
-// A scalar cast yields a value of its type (Rule 5.3).
-//
-// `u32(7)` is a `u32`, so `u32(7) / 2` is WGSL's truncating integer division, `3`, and
-// `u32(7) - 8` wraps to `4294967295`. The front end folded such an expression with
-// ECMAScript doubles: it emitted `3.5` for `f32(u32(7) / 2)`, `-1.0` for `f32(u32(7) - 8)`, and
-// for `xs[u32(7) / 2]` a `u32` literal `3.5` that the writer refused (`TS8015`, `SD0017`). The
-// fold of an integer-typed node now follows `foldIntLit`, the rule the optimizer's constant
-// folder already uses. A written number is not typed by a cast and keeps its ECMAScript value:
-// `7 / 2` is `3.5`.
-//
-// Each case reads both halves on one source (Rule 12.7): `compile()` (its diagnostics, the WGSL
-// and GLSL ES 3.00 text, the CPU oracle in both precisions) and the language service.
-//
 // Verifies: Rule 5.3 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -30,8 +17,6 @@ export function t(vi: u32, xs: array<f32, 8>): f32 {
 }`;
 const ARGS = [1, [1, 2, 3, 4, 5, 6, 7, 8]] as const;
 
-/** Both halves accept `body`; the WGSL returns `emitted`; both oracle precisions give `value`
- *  (`f32Value` in 'f32' precision, where it differs by the f32 rounding of the result). */
 const typed = (body: string, emitted: string, value: number, f32Value = value): void => {
   const source = fn(body);
   const result = compile(source);
@@ -53,7 +38,6 @@ describe('a scalar cast of a written number is a value of its type', () => {
   });
 
   it('u32(7) - 8 wraps as a u32 does: 4294967295 (-1 before)', () => {
-    // 'f32' precision rounds the result to the nearest f32, 4294967296.
     typed('f32(u32(7) - 8)', '4294967295.0', 4294967295, 4294967296);
   });
 
@@ -70,7 +54,6 @@ describe('a scalar cast of a written number is a value of its type', () => {
   });
 
   it('xs[u32(7) / 2] indexes element 3 (a backend failure before)', () => {
-    // The written `u32(7)` states its type, so the index is the u32 3 (decision Q11).
     typed('xs[u32(7) / 2]', 'xs[3u]', 4);
   });
 

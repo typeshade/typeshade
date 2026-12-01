@@ -1,13 +1,6 @@
 // Verifies: Rule 8.24 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.7 (docs/language-design.md; traced in reqs/).
-//
-// A `@compute` entry called from host code (change 0016, part 1): `entry(bindings, workgroups)`.
-// Read twice, as every host call is: `tsc` reads the host view (the bindings object's type, the
-// workgroup count), and the program runs the generated module. Node has no WebGPU, so the calls
-// here run on the CPU tier, and each is held against the interpreter's own lockstep dispatch
-// (`CpuModule.dispatch`) on the same values. The WebGPU tier is checked in a browser by the
-// import journey (`scripts/user-journey.ts`).
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -55,8 +48,6 @@ const entryOf = (exports: readonly HostExport[], name: string) => {
   return e;
 };
 
-// The particle step as the `@compute` entry the particles journey was before it became a loop
-// (change 0013): a uniform, a storage array of structs and a bound check of the author's own.
 const PARTICLES = `"use typeshade";
 
 class Particle {
@@ -149,7 +140,6 @@ declare const out: storage<array<vec4>, "read_write">;
   });
 
   it('names the type of a binding with no host layout as the author writes it', () => {
-    // It printed the IR's key, a spelling the editor refuses (proposal 0008 §5).
     const f = face(`"use typeshade";
 declare const u: storage<array<mat3x3<f64>>, "read_write">;
 @compute([1]) export function k() {
@@ -179,10 +169,7 @@ describe('the host view of an entry', () => {
     expect(f.view).toContain(
       'export declare function scale(bindings: { readonly k: f32; readonly xs: Float32Array | Buffer<f32>; readonly ys: Float32Array | Buffer<f32>; readonly pts: Float32Array | Buffer<vec2> | Buffer<f32> }, workgroups: number | readonly [number, number?, number?] | { readonly indirect: Buffer<u32>; readonly offset?: number }, options?: { readonly constants?: Readonly<Record<string, number | boolean>> }): Promise<void>;',
     );
-    // A written binding a Buffer cannot stand for (a struct, a boxed scalar) always waits.
     expect(entryOf(face(HISTOGRAM).exports, 'histogram').queuedType).toBeUndefined();
-    // An array of structs of no exported class takes no Buffer (Amendment A11, Q4): no call on a
-    // resource that does not wait.
     expect(entryOf(face(PARTICLES).exports, 'step').queuedType).toContain(
       'readonly particles: never',
     );
@@ -214,14 +201,12 @@ describe('the host view of an entry', () => {
         `import { scale } from './m.shade.ts';\nimport { array } from ${JSON.stringify(resolve(__dirname, '../../runtime.ts'))};\nconst ys = array(${xs});\nconst queued: void = scale({ k: 2, xs: ${xs}, ys, pts: array(new Float32Array(32)) }, 2);\nexport const out: Float32Array = await ys.read();\nvoid queued;\n`,
         [],
       ],
-      // No overload takes a misspelled binding.
       [
         'misspelled',
         `import { scale } from './m.shade.ts';\nawait scale({ k: 2, xz: ${xs}, ys: ${xs}, pts: ${xs} }, 2);\nexport {};\n`,
         ['TS2769'],
       ],
     ] as const;
-    // Independent modules share one program's library and generated-view checks.
     const files = cases.map(([name, source]) => {
       const file = resolve(dir, `${name}.ts`);
       writeFileSync(file, source);
@@ -280,9 +265,6 @@ declare const s: storage<S, "read_write">;
 });
 
 describe('the bytes the call binds (#367)', () => {
-  // The call makes a storage binding's buffer at the size of its bytes and binds it whole, and
-  // WGSL's `arrayLength` is the bound size over the stride. Padded to 16, five `u32`s were an
-  // array of 8 to `out.length` on WebGPU. A uniform's bytes stay padded to 16.
   it('packs a storage binding to its data and a uniform to a multiple of 16', () => {
     const e = entryOf(face(SCALE).exports, 'scale');
     const binding = (name: string) =>
@@ -307,7 +289,7 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
     const first = particles[0];
     const step = m.step as (b: unknown, w: unknown) => Promise<void>;
     for (let k = 0; k < 5; k++) await step({ sim, particles }, Math.ceil(particles.length / 64));
-    expect(particles[0]).toBe(first); // the same objects, updated
+    expect(particles[0]).toBe(first);
     const cpu = compileModule(compile(PARTICLES).module, { precision: 'f32' });
     const ref = make();
     cpu.setBinding('sim', { ...sim, gravity: Math.fround(9.8), bounce: Math.fround(0.6) } as never);
@@ -348,9 +330,6 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
   });
 
   it('reads past the end of an array as the interpreter does, where the shader checks nothing (#410)', async () => {
-    // One workgroup of 8 invocations over 3 elements: the last 5 read an element that is not
-    // there, which is `undefined`, and its product with 2 is NaN, written past the array's end
-    // and not read back. The CPU tier's code must not read a component of it.
     const SRC = `"use typeshade";
 declare const pos: storage<array<vec3>>;
 declare const out: storage<array<vec3>, "read_write">;
@@ -363,7 +342,6 @@ declare const out: storage<array<vec3>, "read_write">;
     const out = new Float32Array(9);
     await scale({ pos, out }, 1);
     expect([...out]).toEqual([2, 4, 6, 8, 10, 12, 14, 16, 18]);
-    // What the interpreter's own dispatch of the same workgroup leaves in the first 3 elements.
     const cpu = compileModule(compile(SRC).module, { precision: 'f32' });
     const ref = [
       [0, 0, 0],
@@ -448,7 +426,6 @@ declare const ps: storage<array<vec3f64>, "read_write">;
       st: 8,
       e: { k: 's', t: 'f64' },
     });
-    // `DF64Vec3`: the hi plane at 0, the lo plane at 16, 32 bytes an element.
     expect((byName.get('ps') as EntryBinding).layout).toEqual({
       k: 'a',
       n: null,
@@ -456,15 +433,12 @@ declare const ps: storage<array<vec3f64>, "read_write">;
       e: { k: 'v', n: 3, t: 'f64', lo: 16 },
     });
     expect(byName.get('_fp64')).toMatchObject({ space: 'texture', guard: true });
-    // The generated module carries the WGSL under both flavors of the emulated double, and each
-    // entry names both; the integer text declares no guard (change 0073).
     const { code } = face(DOUBLES);
     expect(code).toContain('const __ts_wgsl_integer = ');
     expect(code).toContain(', wgsl: __ts_wgsl, wgslInteger: __ts_wgsl_integer };');
     const integer = /const __ts_wgsl_integer = ("(?:[^"\\]|\\.)*");/.exec(code)![1]!;
     expect(JSON.parse(integer) as string).not.toContain('_fp64');
     expect(JSON.parse(integer) as string).toContain('fn df64_ipack');
-    // A module that emulates no f64 carries one text, as before.
     const plain = face(`"use typeshade";
 declare const xs: storage<array<f32>, "read_write">;
 @compute([64]) export function twice(gid: builtin<"global_invocation_id">) {
@@ -476,13 +450,10 @@ declare const xs: storage<array<f32>, "read_write">;
 `).code;
     expect(plain).not.toContain('__ts_wgsl_integer');
     expect(plain).toContain(', wgsl: __ts_wgsl };');
-    // The editor's half reads the same source with no diagnostic, and the host view it types
-    // against does not change: the second text is the call layer's alone (change 0073).
     const editor = createTypeshadeLanguageService();
     editor.openDocument('/app/m.shade.ts', DOUBLES);
     expect(editor.getDiagnostics('/app/m.shade.ts')).toEqual([]);
     expect(face(DOUBLES).view).not.toContain('wgslInteger');
-    // The host passes doubles, never the guard.
     expect(e.bindingsType).toBe(
       '{ readonly affine: { readonly k: f64; readonly shift: f64 }; readonly xs: Float64Array; readonly ys: Float64Array; readonly ps: Float64Array }',
     );
@@ -497,7 +468,6 @@ declare const xs: storage<array<f32>, "read_write">;
       { affine: { k: 3, shift: 0.25 + 1e-10 }, xs, ys, ps },
       1,
     );
-    // An f32 would round these at the seventh digit.
     expect([...ys]).toEqual([...xs].map((x) => x * 3 + (0.25 + 1e-10)));
     expect([...ps]).toEqual([...xs].flatMap((x, i) => [x, 3, ys[i]!]));
   });
@@ -511,7 +481,6 @@ declare const xs: storage<array<f32>, "read_write">;
     expect(hi).toBe(Math.fround(x));
     expect(dv.getFloat32(4, true)).toBe(Math.fround(x - hi));
     expect(readInto(dv, 0, { k: 's', t: 'f64' }, undefined)).toBeCloseTo(x, 15);
-    // A vector's planes are apart: hi at 0, lo at `lo`.
     const dv3 = new DataView(new ArrayBuffer(32));
     pack(dv3, 0, { k: 'v', n: 3, t: 'f64', lo: 16 }, [x, 2, -x], '');
     expect(dv3.getFloat32(16, true)).toBe(Math.fround(x - Math.fround(x)));
@@ -527,7 +496,6 @@ describe('a resident binding, the order of calls and the tiers (Rule 11.8)', () 
   const runtime = async () =>
     (await import(pathToFileURL(RUNTIME).href)) as typeof import('../../runtime/host/runtime.js');
   const xs = Float32Array.from({ length: 16 }, (_, i) => i * 0.25);
-  // The entry, and a kernel function of the same module that writes what it writes.
   const SHARED = `${SCALE}
 export function double(vs: array<f32>) {
   for (let i: u32 = 0; i < vs.length; i++) {
@@ -542,7 +510,6 @@ export function double(vs: array<f32>) {
     const pts = array(new Float32Array(32));
     const scale = m.scale as (b: unknown, w: unknown) => Promise<void>;
     const double = m.double as (ys: unknown) => Promise<void>;
-    // Neither is awaited: each runs after the call before it.
     void scale({ k: 3, xs, ys, pts }, 2);
     void double(ys);
     const out = await ys.read();
@@ -550,7 +517,6 @@ export function double(vs: array<f32>) {
     expect([...(await pts.read())].filter((_, i) => i % 2 === 0)).toEqual(
       Array.from({ length: 16 }, (_, i) => i),
     );
-    // A plain array written beside a Buffer: the call waits and fills it (Amendment A11, Q7).
     const plain = new Float32Array(16);
     await scale({ k: 1, xs, ys: plain, pts }, 2);
     expect([...plain]).toEqual([...xs]);
@@ -565,12 +531,10 @@ export function double(vs: array<f32>) {
       void scale({ k: 3, xs, ys, pts }, 2);
       return [await ys.read(), await pts.read()];
     };
-    // A zeroed Buffer reads what a Buffer of the same zeros reads.
     const zeroed = await same((n) => array(n, 'f32') as never);
     const plain = await same((n) => array(new Float32Array(n)) as never);
     expect(zeroed).toEqual(plain);
     expect(zeroed[0]).not.toEqual(new Float32Array(16));
-    // An element that is not the array's is refused at the call, naming the binding.
     expect(() => scale({ k: 3, xs, ys: array(16, 'i32'), pts: array(32, 'f32') }, 2)).toThrow(
       /binding "ys"/,
     );
@@ -590,7 +554,6 @@ export function double(vs: array<f32>) {
     expect(() => scale({ k: 1, xs: r, ys: r, pts: new Float32Array(32) }, 2)).toThrow(
       new TypeError('scale(): binding "ys" is the same Buffer as binding "xs".'),
     );
-    // A call on a Buffer is checked at the call, and a refused call leaves the Buffer as it was.
     expect(() => scale({ k: 1, xs: new Float32Array(3), ys: r, pts: 7 }, 2)).toThrow(
       /^scale\(\): binding "pts"/,
     );
@@ -622,7 +585,6 @@ export function double(vs: array<f32>) {
 });
 
 describe('a workgroup count a Buffer<u32> holds (change 0075)', () => {
-  // `plan` writes the next count; `mark` runs over it, and records the grid it ran.
   const INDIRECT = `"use typeshade";
 declare const counts: storage<array<u32>, "read_write">;
 declare const n: uniform<u32>;
@@ -655,13 +617,11 @@ declare const shape: storage<array<u32>, "read_write">;
     const counts = array(3, 'u32');
     const seen = array(new Uint32Array(16));
     const shape = array(new Uint32Array(3));
-    // Neither call is awaited: the second reads the counts when it runs.
     void plan({ counts, n: 4 }, 1);
     void mark({ seen, shape }, { indirect: counts });
     expect(await shape.read()).toEqual(Uint32Array.of(4, 1, 1));
     const out = await seen.read();
     expect(out).toEqual(Uint32Array.from({ length: 16 }, (_, i) => (i < 8 ? i + 1 : 0)));
-    // The interpreter's own dispatch of four workgroups writes the same elements.
     const cpu = compileModule(compile(INDIRECT).module, { precision: 'f32' });
     const ref = { seen: new Array<number>(16).fill(0), shape: [0, 0, 0] };
     cpu.setBinding('seen', ref.seen as never);
@@ -681,12 +641,10 @@ declare const shape: storage<array<u32>, "read_write">;
     void mark({ seen, shape }, { indirect: counts });
     expect(await counts.read()).toEqual(Uint32Array.of(0, 1, 1));
     expect(await shape.read()).toEqual(new Uint32Array(3));
-    // No WebGPU device: the limit is the specification's default, 65535 (D5).
     void plan({ counts, n: 65536 }, 1);
     void mark({ seen, shape }, { indirect: counts });
     expect(await seen.read()).toEqual(new Uint32Array(8));
     expect(await shape.read()).toEqual(new Uint32Array(3));
-    // The three counts from element 3.
     const six = array(Uint32Array.of(9, 9, 9, 3, 1, 1));
     await mark({ seen, shape }, { indirect: six, offset: 3 });
     expect(await shape.read()).toEqual(Uint32Array.of(3, 1, 1));
@@ -718,7 +676,6 @@ declare const shape: storage<array<u32>, "read_write">;
     const host = (count: string) =>
       `import { mark } from './m.shade.ts';\nimport { array } from ${JSON.stringify(resolve(__dirname, '../../runtime.ts'))};\nconst seen = array(new Uint32Array(8));\nconst shape = array(new Uint32Array(3));\nconst counts = array(new Uint32Array(6));\nmark({ seen, shape }, ${count});\nexport {};\n`;
     const app = join(dir, 'app.ts');
-    // The checker the build runs (tsc), and the one an editor runs over the same files.
     let text = '';
     const editor = ts.createLanguageService({
       getScriptFileNames: () => [app],
@@ -748,7 +705,6 @@ declare const shape: storage<array<u32>, "read_write">;
       ['{ indirect: array(new Float32Array(3)) }', ['TS2769']],
       ['{ indirect: counts, offset: "3" }', ['TS2769']],
     ] as const;
-    // Each case remains a module, but the program reads its shared library files once.
     const files = cases.map(([count], i) => {
       const file = resolve(dir, `app${i}.ts`);
       writeFileSync(file, host(count));
@@ -768,14 +724,11 @@ declare const shape: storage<array<u32>, "read_write">;
       expect(errors.get(files[i]!), count).toEqual(want);
       expect(edited(host(count)), count).toEqual(want);
     });
-    // The editor's hover on the call shows the indirect form.
     text = host('{ indirect: counts, offset: 3 }');
     const info = editor.getQuickInfoAtPosition(app, text.indexOf('mark({') + 1);
     expect(ts.displayPartsToString(info?.displayParts).replace(/\s+/g, ' ')).toContain(
       '| { readonly indirect: Buffer<u32>; readonly offset?: number; }, options?: { readonly constants?: Readonly<Record<string, number | boolean>>; }): void (+2 overloads)',
     );
-    // The shader half: the language service reads the module with no diagnostic, and its hover
-    // types the builtin an indirect count fills as the compiler does.
     const service = createTypeshadeLanguageService();
     service.openDocument('/app/m.shade.ts', INDIRECT);
     expect(service.getDiagnostics('/app/m.shade.ts')).toEqual([]);
@@ -804,7 +757,6 @@ declare const ys: storage<array<f32>, "read_write">;
     expect(dev.code).toMatch(/"name":"report".*log: __ts_console \};/);
     expect(dev.code).not.toMatch(/"name":"quiet".*log: __ts_console/);
     expect(dev.code).toContain('_console');
-    // The view is the same in dev and in a build.
     const build = face(LOGS);
     expect(dev.view).toBe(build.view);
     expect(build.code).not.toContain('__ts_console');
@@ -824,7 +776,6 @@ declare const ys: storage<array<f32>, "read_write">;
     } finally {
       console.log = log;
     }
-    // The tier, the call's file and line, and the invocation, then the arguments (surface §66).
     const cpu = 'background:#0f766e;color:#fff;border-radius:3px;padding:0 4px';
     expect(lines).toEqual(
       [1.5, 2.5, 3.5, 4.5].map((x, i) => [
@@ -840,9 +791,6 @@ declare const ys: storage<array<f32>, "read_write">;
 });
 
 describe("a function the module declares under a builtin's name, called from host code (Rule 9.5)", () => {
-  // The program of #403. The generated module's CPU tier runs the declaration, as WebGPU does: the
-  // run-time argument and the literal both reach the author's `fract`, 0.75, and the builtin's
-  // 0.25 is no tier's answer. The WGSL the module carries for WebGPU is the renamed declaration.
   const SRC = `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
 function fract(x: f32): f32 { return x - floor(x) + 0.5; }

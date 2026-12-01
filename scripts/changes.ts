@@ -116,7 +116,7 @@ const list = (v: unknown): string[] =>
 
 /** A proposal from its text; throws, naming the field, on a shape the process does not take. */
 export function parseProposal(file: string, text: string): Proposal {
-  const m = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
   if (!m) throw new Error(`${file}: no front matter`);
   const f = parseFront(m[1]!);
   const status = String(f.status ?? '') as Status;

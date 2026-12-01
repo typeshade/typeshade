@@ -24,7 +24,8 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUCanvasConfigurationOut.viewFormats`',
     covers: ['GPUCanvasConfigurationOut.viewFormats'],
-    evidence: 'src/runtime/runtime.ts:105-170; src/runtime/runtime.ts:51-58',
+    evidence:
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#RuntimeOptions.device',
     webgpu: raw(
       'createRuntime({ device })',
       'PassTargets.color takes the context the host configured',
@@ -36,7 +37,8 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUCanvasConfigurationOut.toneMapping`',
     covers: ['GPUCanvasConfigurationOut.toneMapping'],
-    evidence: 'src/runtime/runtime.ts:105-170; src/runtime/runtime.ts:51-58',
+    evidence:
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#RuntimeOptions.device',
     webgpu: raw(
       'createRuntime({ device })',
       'PassTargets.color takes the context the host configured',
@@ -49,7 +51,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     name: '`GPUBindGroupDescriptor.layout`',
     covers: ['GPUBindGroupDescriptor.layout'],
     evidence:
-      'src/runtime/runtime.ts:349-365; src/runtime/program.ts:1746-1783; src/rhi/webgpu.ts:362-379',
+      'src/runtime/runtime.ts#RuntimeImpl.bindGroup; src/runtime/program.ts#ProgramImpl~"this.rt.bindGroup(g.layout"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"layout: native(layout)"',
     webgpu: typed(
       'journeys/overrides/journey.mjs',
       'built by name from the manifest (Rule 11.11); never written by the host',
@@ -62,7 +64,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     name: '`GPUBindGroupDescriptor.entries`',
     covers: ['GPUBindGroupDescriptor.entries'],
     evidence:
-      'src/runtime/runtime.ts:349-365; src/runtime/program.ts:1746-1783; src/rhi/webgpu.ts:362-379',
+      'src/runtime/runtime.ts#RuntimeImpl.bindGroup; src/runtime/program.ts#ProgramImpl~"resources.push"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"entries: entries.map"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'built by name from the manifest (Rule 11.11); never written by the host',
@@ -75,7 +77,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     name: '`GPUBindGroupEntry.binding`',
     covers: ['GPUBindGroupEntry.binding'],
     evidence:
-      'src/runtime/program.ts:1746-1843; src/rhi/webgpu.ts:362-379; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
+      'src/runtime/program.ts#ProgramImpl~"binding: s.binding.binding"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"entries.map(({ binding"; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'bindings by name; also: raw (a host GPUBuffer, GPUSampler or GPUTextureView bound as is; a host GPUTexture through its default view)',
@@ -88,7 +90,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     name: '`GPUBindGroupEntry.resource`',
     covers: ['GPUBindGroupEntry.resource'],
     evidence:
-      'src/runtime/program.ts:1746-1843; src/rhi/webgpu.ts:362-379; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
+      'src/runtime/program.ts#ProgramImpl~"resource: r })"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"r.native"; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'bindings by name; also: raw (a host GPUBuffer, GPUSampler or GPUTextureView bound as is; a host GPUTexture through its default view)',
@@ -100,7 +102,8 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBindGroupLayoutDescriptor.entries`',
     covers: ['GPUBindGroupLayoutDescriptor.entries'],
-    evidence: 'src/runtime/program.ts:1541-1545; src/rhi/webgpu.ts:358-360',
+    evidence:
+      'src/runtime/program.ts#ProgramImpl~"createBindGroupLayout(entriesOf)"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroupLayout~"entries: entries.map"',
     webgpu: typed('src/runtime/runtime.test.ts', 'from the manifest, never layout: auto'),
     webgl2: na('WebGL2 has no bind group layout; its bindings are set by name'),
   },
@@ -109,7 +112,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBindGroupLayoutEntry.binding`',
     covers: ['GPUBindGroupLayoutEntry.binding'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"binding: b.binding"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'visibility from the stages that reach the binding; sampleType from the calls (Rule 11.10)',
@@ -121,7 +124,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBindGroupLayoutEntry.visibility`',
     covers: ['GPUBindGroupLayoutEntry.visibility'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"visibility }"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'visibility from the stages that reach the binding; sampleType from the calls (Rule 11.10)',
@@ -133,7 +136,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBindGroupLayoutEntry.buffer`',
     covers: ['GPUBindGroupLayoutEntry.buffer'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"buffer: { type:"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'visibility from the stages that reach the binding; sampleType from the calls (Rule 11.10)',
@@ -145,7 +148,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBindGroupLayoutEntry.sampler`',
     covers: ['GPUBindGroupLayoutEntry.sampler'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"sampler: { type:"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'visibility from the stages that reach the binding; sampleType from the calls (Rule 11.10)',
@@ -157,7 +160,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBindGroupLayoutEntry.texture`',
     covers: ['GPUBindGroupLayoutEntry.texture'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"texture: {"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'visibility from the stages that reach the binding; sampleType from the calls (Rule 11.10)',
@@ -169,7 +172,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBindGroupLayoutEntry.storageTexture`',
     covers: ['GPUBindGroupLayoutEntry.storageTexture'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"storageTexture: {"',
     webgpu: typed(
       'scripts/compile-gate.ts',
       'visibility from the stages that reach the binding; sampleType from the calls (Rule 11.10)',
@@ -181,7 +184,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBindGroupLayoutEntry.externalTexture`',
     covers: ['GPUBindGroupLayoutEntry.externalTexture'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"switch (r.resourceKind)"',
     webgpu: gap(
       12,
       'no manifest binding is an external texture; refused today with no rule number: texture_external is not spelled (docs/language-design.md:1539; roadmap 0.4 item 13c, docs/roadmap.md:229)',

@@ -1,21 +1,8 @@
-// `Math` takes scalars, as ECMAScript's does (change 0112, part 2).
-//
-// A `Math` member takes and returns a number. The vector form of the same operation is the WGSL
-// name (`sqrt(v)`, `max(v, 0.)`). Before this change the compiler took `Math.sqrt(v)` on a
-// `vec3` where the editor refused it (TS2345), and the ambient `MathObject` declared vector
-// overloads of `Math.max` and `Math.min`, so `Math.max(v, 0.)` passed both halves.
-//
-// Every row reads both halves of the same source (Rule 12.7): `compile()`, its diagnostics (code
-// and text, Rule 12.5) or its emit and the oracle's values, and the language service's
-// `getDiagnostics`, with `getHover` where the type is the point.
-//
 // Verifies: Rule 9.4 (docs/language-design.md; traced in reqs/).
-// Change 0112.
 
 import { describe, expect, it } from 'vitest';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
-/** Both halves take `source`: returns what `compile()` returned. */
 const bothResult = (source: string) => bothTake(source).result;
 
 const program = (expr: string, ret = 'vec3'): string =>

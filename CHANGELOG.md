@@ -337,6 +337,30 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **The largest finite `f32` is defined once, and one bundle budget rises** (internal cleanup,
+  `Change: none`). `3.4028234663852886e38` had five definitions under three names:
+  `MAX_F32` of `src/compiler/ts/lower/expression.ts` and of `src/compiler/ts/loop-bound/const-proofs.ts`,
+  `F32_MAX` of `src/core/overrides.ts` and of `src/core/kernel-tree.ts`, and `F32_MAX_VALUE` of
+  `src/core/passes/kernel-lower/reductions.ts`. All five are now `F32_MAX` of `src/core/f32-max.ts`,
+  and `src/compiler/ts/overrides.ts` imports it from there. No author-facing name or behaviour
+  changes. Measured on `origin/main` at `9810dcc9cfeb870de5f0aa7ce7ffa771607a75d8`, one number of
+  `scripts/bundle-budget.json` (gzip bytes) rises to the measured number: `typeshade/random`
+  `bytes` 52772 to 52782 (+10; ceiling 53268). The owner approved on 2026-12-01 a rise of at most
+  40 bytes in total for this cleanup, so +10 is inside it. No other number changes. Measured
+  before and after, the bundles that shrank: `typeshade/runtime` `bytes` 179680 to 179662 (-18)
+  and `split.initial` 52224 to 52217 (-7); `typeshade/algorithms` `bytes` 71386 to 71376 (-10);
+  `typeshade/fuse` `split.initial` 17770 to 17768 (-2) and `split.total` 123974 to 123966 (-8).
+  `typeshade/emit` is unchanged.
+
+- **A constant negative index of a runtime-sized array is refused** (bug fix, `Change: none`;
+  Rules 12.6 and 13.3). The front end checked a constant index only against a compile-time bound,
+  so an array with none accepted `-1`, and Tint refused the WGSL with `index -1 out of bounds`.
+  Before: `dst[0] = src[-1];` on `storage<array<f32>>` compiled to `src[-1]`, and so did a write,
+  a compound assignment, `atomicAdd(bins[(-1)], 1)` and an index through `const I = -1`. After:
+  all report `TS8016`, `Index -1 is out of range: an index cannot be negative.` in `compile()` and
+  in the editor. A fixed-size array keeps `Index -1 is out of range for length 4.` `src[0]`,
+  `src[2147483647]` and an `i32` variable index still compile.
+
 - **A WebGPU readback reads the mapped range once, and two bundle budgets rise**
   (`Change: none`, a performance change of the call layer). `src/core/gpu-readback.ts` runs the
   reader on the mapped range before `unmap()`, instead of copying the range into a new
@@ -374,6 +398,29 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   -2147483648 to 2147483647 the same way. The source-mutation differential found the difference
   (`src/testing/source-mutation-differential.test.ts`).
 
+- **A workgroup size that no WGSL text can carry is refused** (bug fix, `Change: none`; Rules
+  12.6 and 13.3). The front end accepted what Tint refuses. Before: `@compute([64, 1e40, 1])`
+  compiled to `@workgroup_size(64, 1e+40)` and `@compute([64, 1, 4294967296])` to
+  `@workgroup_size(64, 1, 4294967296)`. Tint answered `'@workgroup_size' argument must be a
+constant or override-expression of type ...` and `value 4294967296 cannot be represented as
+'i32'`. The editor gave only the `TS8026` warning. After: both halves report `TS8037`,
+  `compute takes an array of one to three whole numbers, "@compute([64, 1, 1])"; "[64, 1e40, 1]"
+is not a workgroup shape: a size written as a number is at most 2147483647.` A product of
+  constant sizes above 4294967295, such as `[65536, 65536, 1]`, is refused the same way (`: the
+sizes multiply to at most 4294967295`); an override size is not counted, as Tint does not count
+  it. `@workgroup_size([2147483648])` of a kernel gets the existing `TS8037` sentence. A module
+  constant of `u32` or `i32` keeps any value of its type, and a size over the default device limit
+  keeps its `TS8026` warning. The 12 mutants of `KNOWN_REFUSALS` with the cause
+  `workgroup-size-literal` are refused by `compile()`, and the list is empty.
+
+- **A `@location` number above 2147483647 is refused** (bug fix, `Change: none`; Rules 12.6 and
+  13.3). The front end accepted what Tint refuses. Before: `uv: location<4294967296, vec2>`
+  compiled to `@location(4294967296)`, and `1e40` to `@location(1e+40)`. Tint answered `error: value
+4294967296 cannot be represented as 'i32'`. The editor reported no error. After: both halves
+  report `TS8028`, `@location takes one integer literal from 0 to 2147483647: @location(0).` The
+  bound is the same for a vertex input, an inter-stage field and a fragment output. `-1` and `0.5`
+  keep their sentence. A program that Tint accepted still compiles.
+
 - **An `f32` override's default outside the range of `f32` is refused on the declaration** (bug
   fix, `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint refuses. Before:
   `const WG: override<f32> = 1e40;` compiled to `override WG: f32 = 1e+40;`, and Tint answered
@@ -382,6 +429,16 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   bound is the one that a constant `f32` literal already has (3.4028234663852886e38), so `3.4e38`
   still compiles and `3.5e38` is refused, as Tint does. A program that Tint accepted still
   compiles.
+
+- **The length of `array<T, N>` above `2147483647` is refused where the type is read** (bug fix,
+  `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint refuses. Before:
+  `let tile: workgroup<array<u32, 4294967296>>;` compiled to `array<u32, 4294967296>`, and Tint
+  answered `value 4294967296 cannot be represented as 'i32'`; `1e40` gave the same with 'f32'. In
+  `examples/gallery/clip-planes/clip-planes.shade.ts` a `builtin<"clip_distances", array<f32,
+4294967296>>` made `compile()` throw `RangeError: Array length must be a positive integer of safe
+magnitude`. After: both halves report `TS8002`, `array<T, 4294967296> is not a list. A list's
+length is a whole number from 1 to 2147483647; ...`, in every position of an array type. The
+  bound is the `i32` that WGSL gives a length. A program that Tint accepted still compiles.
 
 - **A compound assignment no longer takes a float-written whole literal as an integer** (bug
   fix, `Change: none`; Rule 5.5, owner decision of 2026-12-01). Rule 5.5 lets a float-written

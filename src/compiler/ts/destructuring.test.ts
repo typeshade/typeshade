@@ -1,10 +1,3 @@
-// `const { x, y } = v` (roadmap 0.3 item T7, design #92, §14). A destructuring declaration is
-// the reads it stands for, so it lowers to one declaration per name. Measured on `main` before
-// this: every form was "TS8099 Destructuring is not supported". What is pinned here: the reads
-// it emits from a vector and from a struct, the renaming and nesting forms, the value on the
-// right being lowered once, `let` staying mutable, and the shapes that have no form with the
-// read to write instead.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -22,7 +15,6 @@ ${head}@fragment export function fs(uv: location<0, vec2>): vec4 {
 ${body}
 }
 `;
-/** Both CPU paths on the module, with `u` bound when the program declares it. */
 const agree = (r: ReturnType<typeof compile>, u: unknown, expected: number[]): void => {
   for (const make of [compileModule, compileModuleJs]) {
     const cm = make(r.module);
@@ -58,12 +50,10 @@ declare const u: uniform<P>
   it('lowers the value on the right once, and reads a bare name again for free', () => {
     const expr = compile(file('', `  const { x, y } = uv * 2.\n  return vec4(x, y, 0., 1.)`));
     expect(expr.diagnostics).toEqual([]);
-    // One local for the product, then the two reads off it.
     expect(expr.wgsl).toContain('let _d = (uv * 2.0);');
     expect(expr.wgsl).toContain('let x = _d.x;');
     expect(expr.wgsl).toContain('let y = _d.y;');
     agree(expr, undefined, [1, 0.5, 0, 1]);
-    // A bare name names no new local.
     expect(
       compile(file('', `  const { x } = uv\n  return vec4(x, 0., 0., 1.)`)).wgsl,
     ).not.toContain('_d');

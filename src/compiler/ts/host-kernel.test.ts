@@ -1,12 +1,6 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
-//
-// A kernel function called from host code (change 0013, part 2): `await render(k, 512, img)`.
-// Read twice, as every host call is: `tsc` reads the host view (the parameter types, the promise),
-// and the program runs the generated module. Node has no WebGPU, so the calls here run on the CPU
-// tier and are held against the CPU oracle on the same arguments; the WebGPU tier, each loop one
-// dispatch, is checked in a browser by the import journey (`scripts/user-journey.ts`).
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,7 +25,6 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 import { exampleSource } from '../../../examples/_example-file.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
-// `array()` of `typeshade/runtime`, which makes a `Buffer` (change 0138, Amendment A10, Q-I).
 const RUNTIME_API = resolve(__dirname, '../../runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
@@ -92,7 +85,6 @@ describe('the host view of a kernel function (Rule 8.21)', () => {
   const f = face(TERRAIN);
 
   it('is asynchronous with plain data, and types each array as the typed array or objects it takes', () => {
-    // A call with plain data takes each array as its typed array or its objects (Rule 8.21).
     expect(f.view).toContain(
       'export declare function render(k: vec4, size: u32, out: Float32Array): Promise<void>;',
     );
@@ -104,24 +96,18 @@ describe('the host view of a kernel function (Rule 8.21)', () => {
 
   it('gives a call on a Buffer its own signature: nothing back, or a Buffer for each value (change 0138, Amendment A10)', () => {
     expect(f.view).toContain(`import type { Buffer } from ${JSON.stringify(RUNTIME)};`);
-    // A call on a resource does not block (R2): a written array is a `Buffer` alone.
     expect(f.view).toContain(
       'export declare function render(k: vec4 | Buffer<vec4>, size: u32 | Buffer<u32>, out: Buffer<f32>): void;',
     );
-    // A function with a result gives a `Buffer` of one element (Q-C, D-i closed).
     expect(f.view).toContain(
       'export declare function total(xs: Float32Array | Buffer<f32>): Buffer<f32>;',
     );
-    // A call on a resource that writes a plain array waits (Amendment A11, Q7).
     expect(f.view).toContain(
       'export declare function render(k: vec4 | Buffer<vec4>, size: u32 | Buffer<u32>, out: Float32Array | Buffer<f32>): Promise<void>;',
     );
-    // A host makes no Buffer of structs of no class (Amendment A11, Q4), but a result's
-    // Buffer<S> is an argument of an array<S> (Amendment A12, Q6).
     expect(f.view).toContain(
       'export declare function drift(ps: Buffer<{ pos: vec4; vel: vec4 }>, dt: f32 | Buffer<f32>): void;',
     );
-    // A helper stays synchronous (0009).
     expect(f.view).toContain('export declare function height(p: vec2, k: vec4): f32;');
   });
 
@@ -141,7 +127,6 @@ describe('the host view of a kernel function (Rule 8.21)', () => {
     const dir = tempDir();
     writeFileSync(join(dir, 'm.shade.ts'), TERRAIN);
     writeFileSync(join(dir, 'm.shade.typeshade.ts'), f.view);
-    // Separate modules share one library check, while diagnostics stay with their own case.
     const apps = {
       accepted: `import { render, total } from './m.shade.ts';\nconst img = new Float32Array(16);\nawait render([1, 0.5, 2, 0.25], 4, img);\nexport const s: number = await total(img);\n`,
       buffer: `import { render, total } from './m.shade.ts';\nimport { array, type Buffer, type f32 } from ${JSON.stringify(RUNTIME_API)};\nconst dev = array(new Float32Array(16));\nconst queued: void = render([1, 0.5, 2, 0.25], 4, dev);\nconst sum: Buffer<f32> = total(dev);\nexport const [s] = await sum.read();\nexport const n: number = s!;\nexport const img: Float32Array = await dev.read();\nvoid queued;\n`,
@@ -202,7 +187,6 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
   });
 
   it('checks an array a loop only reads against the indices it reads, before anything runs (#655)', async () => {
-    // `a` is shorter than `out`: the CPU tier read past its end and threw an internal TypeError.
     const m = await load(
       `"use typeshade";\nexport function copy4(out: array<vec4f>, a: array<vec4f>): void {\n  for (let i: u32 = 0; i < out.length; i++) {\n    out[i] = a[i] * 2.;\n  }\n}\n`,
     );
@@ -218,8 +202,6 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
   });
 
   it('checks a read under a guard on the counter over the iterations the guard keeps, and a read with none over them all (#997)', async () => {
-    // The loop reads `xs` at `i` for `i` from 0 to 7, but only where `guard` holds. The call took
-    // the counter's whole range for the range of the read and refused a 4-element `xs`.
     const loop = (inside: string, extra = ''): string =>
       `"use typeshade";\nexport function padTo(out: array<f32>, xs: array<f32>${extra}): void {\n  for (let i: u32 = 0; i < 8; i++) {\n    let v = 0.;\n    ${inside}\n    out[i] = v;\n  }\n}\n`;
     const guarded = (guard: string, extra = ''): string =>
@@ -232,7 +214,6 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
         : padTo(out, Float32Array.from(xs), n));
       return [...out];
     };
-    /** What the loop does as a plain loop: the read where the guard holds, 0 elsewhere. */
     const plain = (holds: (i: number) => boolean, xs: number[], at = (i: number) => i): number[] =>
       Array.from({ length: 8 }, (_, i) => (holds(i) ? xs[at(i)]! : 0));
     const refused = (xs: number, top: number, bottom = 0): TypeError =>
@@ -240,14 +221,10 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
         `padTo(): parameter "xs" holds ${String(xs)} elements, and loop 1 reads it at indices ${String(bottom)} to ${String(top)}.`,
       );
     const four = [1, 2, 3, 4];
-    // The loop of the issue.
     expect(await run(guarded('i < 4'), four)).toEqual(plain((i) => i < 4, four));
-    // The same read with no guard is still refused for every index it reaches.
     await expect(run(loop('v = xs[i];'), four)).rejects.toThrow(refused(4, 7));
-    // A guard that does not keep the read inside the array.
     await expect(run(guarded('i < 6'), four)).rejects.toThrow(refused(4, 5));
     await expect(run(guarded('i < 4'), [1, 2, 3])).rejects.toThrow(refused(3, 3));
-    // Each form of the comparison the proof reads, and the bound on either side.
     expect(await run(guarded('i <= 3'), four)).toEqual(plain((i) => i <= 3, four));
     expect(await run(guarded('4 > i'), four)).toEqual(plain((i) => i < 4, four));
     await expect(run(guarded('i <= 4'), four)).rejects.toThrow(refused(4, 4));
@@ -255,11 +232,9 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
       plain((i) => i >= 4, [0, 0, 0, 0, 5, 6, 7, 8]),
     );
     await expect(run(guarded('i >= 4'), [1, 2, 3, 4])).rejects.toThrow(refused(4, 7, 4));
-    // A bound the call holds: a parameter, and the length of the array itself.
     expect(await run(guarded('i < n', ', n: u32'), four, 4)).toEqual(plain((i) => i < 4, four));
     await expect(run(guarded('i < n', ', n: u32'), four, 6)).rejects.toThrow(refused(4, 5));
     expect(await run(guarded('i < xs.length'), four)).toEqual(plain((i) => i < 4, four));
-    // Two comparisons, one inside the other, and the else of a comparison.
     expect(await run(guarded('i >= 2 && i < 6'), [0, 0, 3, 4, 5, 6, 0, 0])).toEqual(
       plain((i) => i >= 2 && i < 6, [0, 0, 3, 4, 5, 6, 0, 0]),
     );
@@ -267,15 +242,12 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
     expect(
       await run(loop('if (i >= 4) {\n      v = 1.;\n    } else {\n      v = xs[i];\n    }'), four),
     ).toEqual(plain((i) => i < 4, four).map((x, i) => (i >= 4 ? 1 : x)));
-    // A guard that is not a comparison of the counter with a bound says nothing: the whole range.
     await expect(run(guarded('i % 2 == 0'), four)).rejects.toThrow(refused(4, 7));
     await expect(run(guarded('i < 2 || i > 5'), four)).rejects.toThrow(refused(4, 7));
     await expect(run(guarded('n > 0', ', n: u32'), four, 1)).rejects.toThrow(refused(4, 7));
-    // A read under a guard beside the same read with none: the second sets the range.
     await expect(
       run(loop('if (i < 4) {\n      v = xs[i];\n    }\n    v += xs[i];'), four),
     ).rejects.toThrow(refused(4, 7));
-    // The read under the guard at a shifted index is held to the shifted range.
     await expect(run(loop('if (i < 4) {\n      v = xs[i + 1];\n    }'), four)).rejects.toThrow(
       refused(4, 4, 1),
     );
@@ -317,9 +289,6 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
   });
 
   it('checks a store at the counter added to a value the loop does not change before anything runs (#983)', async () => {
-    // The loop writes `tape[at + n]`: the call refuses a tape that does not hold `at` through
-    // `at + block.length - 1`, as it does for `out[i * s + 1]`, and the elements land where a
-    // plain loop puts them.
     const m = await load(
       `"use typeshade";\nexport function keep(tape: array<f32>, block: array<f32>, at: u32): void {\n  for (let n: u32 = 0; n < block.length; n++) tape[at + n] = block[n];\n}\n`,
     );
@@ -358,9 +327,6 @@ describe('the call, on the CPU tier where there is no WebGPU', () => {
   });
 
   it('loads when a kernel function is named after a global the module reads', async () => {
-    // A name the file declares is the file's (Rule 2.1), and the generated module binds none of
-    // them (proposal 0008 §1): a kernel function bound as written, `Object`, left the enum's
-    // `Object.freeze` undefined, and the module did not load.
     const m = await load(`"use typeshade";
 export enum Mode { A, B = 4 }
 export function Object(xs: array<f32>) {
@@ -414,11 +380,8 @@ export function stats(xs: array<f64>, k: f64): vec2f64 {
     if (e?.kind !== 'kernel') throw new Error(`stats is ${e?.kind}`);
     const g = e.face.gpu!;
     expect(e.face.noGpu).toBeUndefined();
-    // The module emulates f64, so its WGSL reads the `_fp64` guard, which the call binds.
     expect(g.guard).toEqual({ group: 0, binding: 4 });
     expect(g.wgsl).toContain('var _fp64: texture_2d<f32>;');
-    // The face carries the WGSL under the integer flavor too, which declares no guard and does
-    // its arithmetic through integer primitives (change 0073).
     expect(g.wgslInteger).toBeDefined();
     expect(g.wgslInteger).not.toContain('_fp64');
     expect(g.wgslInteger).toContain('fn df64_ipack');
@@ -427,14 +390,12 @@ export function stats(xs: array<f64>, k: f64): vec2f64 {
       ['sum', '+', 'f64', 1],
       ['lo', 'min', 'f64', 1],
     ]);
-    // Each partial is an f64 the runtime joins from its hi and lo.
     expect(g.loops[0]!.reduce!.vars[0]!.binding.layout).toEqual({
       k: 'a',
       n: null,
       st: 8,
       e: { k: 's', t: 'f64' },
     });
-    // An 8-byte element is not the WebGL2 tier's.
     expect(e.face.noWebgl2).toBeDefined();
   });
 
@@ -456,16 +417,13 @@ describe('a Buffer of scalars and the tiers (Rule 11.8; change 0138, Amendment A
     const src = new Float32Array(16);
     const dev = rt.array(src);
     const k = [1, 0.5, 2, 0.25];
-    // A call on a Buffer does not block and returns nothing (R2): read() waits for it.
     expect((m.render as (...a: unknown[]) => unknown)(k, 4, dev)).toBeUndefined();
     const img = await dev.read();
     const oracle = compileModule(compile(TERRAIN).module, { precision: 'f32' });
     const want = new Array<number>(16).fill(0);
     oracle.fns.render!(k as never, 4 as never, want as never);
     expect([...img]).toEqual(want);
-    // The caller's array is not the Buffer's.
     expect([...src]).toEqual(new Array(16).fill(0));
-    // A reduction reads it where it takes an array, and gives a Buffer of one element (Q-C).
     const sum = (m.total as (xs: unknown) => { read(): Promise<Float32Array> })(dev);
     const [total] = await sum.read();
     expect(total).toBeCloseTo(
@@ -518,10 +476,8 @@ describe('a Buffer of scalars and the tiers (Rule 11.8; change 0138, Amendment A
     writeFileSync(join(dir, 'm.shade.ts'), TERRAIN);
     writeFileSync(join(dir, 'm.shade.typeshade.ts'), f.view);
     const head = `import { render } from './m.shade.ts';\nimport { array, type Buffer, type f32, type i32, type u32 } from ${JSON.stringify(RUNTIME_API)};\n`;
-    // One program holds every case, a file each: a program reads the library files once.
     const apps: Record<string, string> = {
       accepted: `${head}const r: Buffer<f32> = array(8, 'f32');\nconst q: Buffer<i32> = array(8, 'i32');\nconst u: Buffer<u32> = array(8, 'u32');\nconst queued: void = render([1, 0.5, 2, 0.25], 4, r);\nvoid [q, u, queued];\n`,
-      // An element that is not the array's element is refused before the run, as it is at the run.
       wrongArray: `${head}render([1, 0.5, 2, 0.25], 4, array(8, 'i32'));\n`,
       wrongType: `${head}const r: Buffer<i32> = array(8, 'f32');\nvoid r;\n`,
       f64: `${head}array(8, 'f64');\nexport {};\n`,
@@ -559,7 +515,6 @@ describe('a Buffer of scalars and the tiers (Rule 11.8; change 0138, Amendment A
     const m = await load(TERRAIN);
     const rt = await api();
     const dev = rt.array(16, 'f32');
-    // No call has written it: read() returns zeros, and keeps no host copy.
     expect(await dev.read()).toEqual(new Float32Array(16));
     const k = [1, 0.5, 2, 0.25];
     (m.render as (...a: unknown[]) => unknown)(k, 4, dev);
@@ -590,7 +545,6 @@ export function ints(out: array<i32>) {
 `);
     const rt = await api();
     const call = (name: string, ...a: unknown[]) => (m[name] as (...a: unknown[]) => unknown)(...a);
-    // The Buffer of a Float32Array is the oracle: the zeroed Buffer holds what it holds.
     for (const name of ['lift', 'lift3'] as const) {
       const plain = rt.array(new Float32Array(12));
       const zero = rt.array(12, 'f32');
@@ -598,11 +552,9 @@ export function ints(out: array<i32>) {
       call(name, zero);
       expect(await zero.read()).toEqual(await plain.read());
     }
-    // A length that is not a whole number of vectors is refused at the call (Amendment A11, Q5).
     expect(() => call('lift', rt.array(10, 'f32'))).toThrow(
       /not a whole number of 4-component elements/,
     );
-    // An element that is not the array's is refused, as the typed array is.
     expect(() => call('ints', rt.array(4, 'f32'))).toThrow(/only an array of f32/);
     const right = rt.array(4, 'i32');
     call('ints', right);
@@ -619,12 +571,10 @@ export function copy4(out: array<vec4f>, a: array<vec4f>): void {
 `);
     const rt = await api();
     const copy4 = m.copy4 as (...a: unknown[]) => unknown;
-    // A Buffer of the typed array takes the place of the typed array.
     const src = rt.array(new Float32Array([1, 2, 3, 4, 5, 6, 7, 8]));
     const out = rt.array(new Float32Array(8));
     copy4(out, src);
     expect(Array.from(await out.read())).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    // A length that is not a multiple of 4 is a TypeError before any loop runs.
     await expect(copy4(new Float32Array(8), new Float32Array(6))).rejects.toThrow(
       new TypeError(
         'copy4(): parameter "a" (array<vec4>): got 6 numbers, which is not a whole number of 4-component elements.',
@@ -658,7 +608,6 @@ export function copy4(out: array<vec4f>, a: array<vec4f>): void {
         'array(): with an element, the first argument is the length, a whole number; got an array.',
       ),
     );
-    // A value that is not an array (Q3), and an array that holds anything but numbers (Q4).
     expect(() => rt.array(5 as never)).toThrow(
       new TypeError(
         'array(): takes an array; got a number. A value the host keeps on the device is uniform(Class, init); pass any other value to the call as it is (change 0138, Amendment A11, Q3).',
@@ -739,10 +688,6 @@ export function odds(out: array<f32>, n: i32) {
   });
 
   it('says where the iteration starts in the body of the function that holds it (change 0058)', () => {
-    // The four statements before the iteration of a map's entry index the invocation, return a
-    // workgroup wholly past the trip count, set the lane's flag and clamp its index (change
-    // 0096). A consumer cuts them by the number the plan records, not by a 4 of its own: the
-    // number and the body are one construction.
     const map = lowered(
       `"use typeshade";
 export function scale(out: array<f32>, x: array<f32>, k: f32) {
@@ -765,7 +710,6 @@ export function scale(out: array<f32>, x: array<f32>, k: f32) {
     expect(entry.body[0]).toMatchObject({ s: 'let', name: '_k' });
     expect(entry.body[m!.iteration]).toMatchObject({ s: 'let', name: 'i' });
 
-    // A loop that reduces runs its iteration in a helper, which is all iteration.
     const sum = lowered(
       `"use typeshade";
 export function stats(xs: array<f32>, out: array<f32>): f32 {
@@ -814,7 +758,6 @@ export function f(out: array<f32>, x: array<f32>) {
     if ('noGpu' in plan) throw new Error(plan.noGpu);
     const [loop] = plan.loops;
     expect(loop!.continues).toBe(want);
-    // The same fact from the lowered body: its own continue is the only return in the iteration.
     const entry = plan.module.funcs.find((f) => f.name === loop!.iterates)!;
     expect(JSON.stringify(entry.body.slice(loop!.iteration)).includes('"s":"return"')).toBe(want);
   });
@@ -858,7 +801,6 @@ export function stats(xs: array<f32>, out: array<f32>): f32 {
     ]);
     const fold = plan.module.funcs.find((f) => f.name === 'stats_loop0_fold')!;
     expect(fold.workgroupSize).toBe(256);
-    // The tail combines what the GPU folded, then returns: no loop is left in it.
     const tail = plan.ranges.find((f) => f.name === 'stats__tail')!;
     expect(tail.params.map((p) => p.name)).toEqual(['xs', 'out', '_t0_s', '_t0_m']);
     expect(tail.body.some((st) => st.s === 'for')).toBe(false);
@@ -877,7 +819,6 @@ export function histogram(xs: array<f32>, bins: array<u32>, lo: f32, scale: f32)
       'histogram',
     );
     if ('noGpu' in plan) throw new Error(plan.noGpu);
-    // A scatter has no write check; the read of `xs[i]` is checked like any read (#655).
     expect(plan.loops[0]).toMatchObject({
       entry: 'histogram_loop0',
       writes: ['bins'],
@@ -892,8 +833,6 @@ export function histogram(xs: array<f32>, bins: array<u32>, lo: f32, scale: f32)
   });
 
   it("gives each scatter its own operator's atomic when two loops scatter into one array", () => {
-    // The lowering kept one operator per array, the last loop's, so the first loop's `&=` ran as
-    // `atomicOr` on WebGPU. The generated-kernel differential found it (#349).
     const source = `"use typeshade";
 export function mask(ks: array<u32>, bits: array<u32>) {
   for (let i: u32 = 0; i < ks.length; i++) {
@@ -916,7 +855,6 @@ export function mask(ks: array<u32>, bits: array<u32>) {
       ].map((m) => m[1]!);
     expect(atomics('mask_loop0')).toEqual(['atomicAnd']);
     expect(atomics('mask_loop1')).toEqual(['atomicOr']);
-    // What the plugin writes into the generated module, which the WebGPU tier dispatches.
     const kernel = face(source).exports.find((e) => e.kind === 'kernel');
     const wgsl = kernel?.kind === 'kernel' ? (kernel.face.gpu?.wgsl ?? '') : '';
     expect(wgsl.match(/atomic(And|Or)\(&bits\[/g)).toEqual(['atomicAnd(&bits[', 'atomicOr(&bits[']);
@@ -953,7 +891,6 @@ export function axpy(a: f32, xs: array<f32>, ys: array<f32>, out: array<f32>) {
     });
     expect(loop!.uniforms.map((u) => u.name)).toEqual(['a', '_start']);
     const glsl = emitGlslModule(loop!.module, 'fragment');
-    // One texel per iteration: the write is the fragment's output, a `continue` its discard.
     expect(glsl).toContain('_ret = floatBitsToUint(');
     expect(glsl).toContain('discard;');
     expect(glsl).toContain('uniform sampler2D xs;');
@@ -1152,7 +1089,6 @@ export function sizes(out: array<f32>, a: array<f32>, b: array<f32>) {
 }
 `;
 
-  /** The face of kernel function `name`, with facts enabled or explicitly omitted. */
   const kernelFace = (source: string, name: string, fuse: boolean): KernelFace => {
     const f = hostFace(source, {
       fileName: '/app/m.shade.ts',
@@ -1175,7 +1111,6 @@ export function sizes(out: array<f32>, a: array<f32>, b: array<f32>) {
       expect(off.fuse).toBeUndefined();
       expect(on.fuse).toBeDefined();
       const { fuse: _fuse, ...rest } = on;
-      // The loops the call dispatches carry no field of the record: the same JSON, byte for byte.
       expect(JSON.stringify(rest)).toBe(JSON.stringify(off));
     }
     const code = (fuse: boolean): string =>
@@ -1211,7 +1146,6 @@ export function sizes(out: array<f32>, a: array<f32>, b: array<f32>) {
         iteration: 4,
       },
     ]);
-    // An update in place reads what it writes.
     expect(factsOf('axpy')[0]!.arrays).toEqual([
       { param: 'x', access: 'read', atI: true },
       { param: 'y', access: 'readwrite', atI: true },
@@ -1237,7 +1171,6 @@ export function sizes(out: array<f32>, a: array<f32>, b: array<f32>) {
       },
       { param: 'x', access: 'read', atI: true },
     ]);
-    // The second loop's counter is `i_1` in the IR, and `i` in the author's file.
     const [, second] = factsOf('twice');
     expect(second!.arrays[1]).toEqual({
       param: 't',
@@ -1282,7 +1215,6 @@ export function sizes(out: array<f32>, a: array<f32>, b: array<f32>) {
   });
 
   it('names the arrays an iteration measures by their length, in the order of the parameters', () => {
-    // An array a loop reaches by an element and also measures is in both lists.
     const lenscale = factsOf('lenscale')[0]!;
     expect(lenscale.arrays).toEqual([
       { param: 'out', access: 'write', atI: true },
@@ -1291,14 +1223,11 @@ export function sizes(out: array<f32>, a: array<f32>, b: array<f32>) {
     expect(lenscale.bare).toEqual([
       { param: 'x', first: { text: 'x.length', line: lineOf('f32(x.length)') } },
     ]);
-    // An array it only measures reaches no element, so it is in no fact of the arrays.
     const measure = factsOf('measure')[0]!;
     expect(measure.arrays).toEqual([{ param: 'out', access: 'write', atI: true }]);
     expect(measure.bare).toEqual([
       { param: 'shape', first: { text: 'shape.length', line: lineOf('f32(shape.length)') } },
     ]);
-    // The loop's own bound is the range function's, and not the iteration's: `out.length` there
-    // names nothing. `out.length` in the body does, and so do the other arrays, in parameter order.
     expect(factsOf('sizes')[0]!.bare!.map((b) => [b.param, b.first.text])).toEqual([
       ['out', 'out.length'],
       ['a', 'a.length'],
@@ -1319,7 +1248,6 @@ export function sizes(out: array<f32>, a: array<f32>, b: array<f32>) {
     expect(reverse.bare).toEqual([
       { param: 'x', first: { text: 'x.length', line: lineOf('x[x.length - 1 - i]') } },
     ]);
-    // The same measure in an access that is not at the counter, in the first access's words.
     expect(reverse.arrays[1]).toEqual({
       param: 'x',
       access: 'read',
@@ -1353,8 +1281,6 @@ export function sizes(out: array<f32>, a: array<f32>, b: array<f32>) {
   });
 
   it("carries the lowered module as IR, which the WGSL writer emits as the face's WGSL when nothing is cut", () => {
-    // A helper the function calls, a reduction with its tree, a scatter, and a struct array: each
-    // face's own functions are all it has, so the cut leaves the module whole.
     const sources: [string, string][] = [
       [
         'a map that calls a helper',
@@ -1435,7 +1361,6 @@ export function scale(xs: array<f64>, k: f64) {
       expect(kernels.length, what).toBeGreaterThan(0);
       for (const e of kernels) {
         if (e.kind !== 'kernel') continue;
-        // Through JSON, as the generated module carries it.
         const fuse = (JSON.parse(JSON.stringify(e.face)) as KernelFace).fuse!;
         expect(emitModule(fromPortable(fuse.ir)), `${what}: ${e.name}`).toBe(e.face.gpu!.wgsl);
       }
@@ -1462,7 +1387,6 @@ export function scale(xs: array<f64>, k: f64) {
       const face = kernelFace(OPS, name, true);
       const restored = fromPortable(face.fuse!.ir);
       expect(restored.funcs.map((x) => x.name).sort(), name).toEqual([...kept].sort());
-      // The module the lowering made, less the helpers no entry reaches: the same WGSL.
       const plan = lowerOf(name);
       expect(
         plan.module.funcs.map((x) => x.name),
@@ -1474,14 +1398,12 @@ export function scale(xs: array<f64>, k: f64) {
           funcs: plan.module.funcs.filter((x) => (kept as readonly string[]).includes(x.name)),
         }),
       );
-      // And the face's own WGSL cuts them too (#1093).
       expect(face.gpu!.wgsl).not.toContain('fn neverCalled(');
       expect(emitModule(restored)).not.toContain('fn neverCalled(');
     }
   });
 
   it('holds on the shipped loop examples: as before without the option, and the IR is the WGSL with it', () => {
-    // The kernel functions of these three leave no helper of their file unreached.
     for (const example of ['loop-kernel', 'loop-reduction', 'loop-struct-array']) {
       const source = exampleSource(example);
       const options = { fileName: `/app/${example}.shade.ts`, runtime: RUNTIME };
@@ -1517,8 +1439,6 @@ describe('a lane past the trip count (change 0096, Rule 8.22)', () => {
     if ('noGpu' in plan) throw new Error(plan.noGpu);
     return { module: r.module, plan, wgsl: emitModule(plan.module) };
   };
-  /** The function on the f32 oracle and its plan on the same oracle, for `args`: the arrays each
-   *  wrote and the result, which must be the same bits. */
   const both = (source: string, fn: string, args: CpuValue[]) => {
     const { module, plan } = lowered(source, fn);
     const cpu = compileModule(module, { precision: 'f32' });
@@ -1555,7 +1475,6 @@ export function scale(out: array<f32>, x: array<f32>, k: f32) {
         '}',
       ].join('\n'),
     );
-    // The guard of the whole workgroup is the one early return.
     expect(wgsl.match(/return;/g)).toHaveLength(1);
   });
 
@@ -1626,10 +1545,8 @@ export function fill(img: texture_storage_2d<"r32float", "write">, w: u32, n: u3
   });
 
   it('the plan gives the bits of the function for a partial last workgroup: a map, a reduction, a push', () => {
-    // 100 elements in workgroups of 64: the second holds 28 lanes past the trip count.
     const map = both(SCALE, 'scale', [floats(100, 1), floats(100, 2), 1.5]);
     expect(map.got).toEqual(map.want);
-    // 300 elements in the tree of 256: the second workgroup holds 212 lanes past it.
     const sum = both(
       `"use typeshade";
 export function total(xs: array<f32>): f32 {
@@ -1661,8 +1578,6 @@ export function strong(xs: array<f32>, t: f32, out: array<u32>): u32 {
   });
 
   it('the plan gives the bits of the function when the grid spills into y, where whole workgroups lie past the trip count', () => {
-    // Workgroups of one lane: 65,537 iterations are a grid of 65,535 by 2, whose second row holds
-    // one lane within the trip count and 65,533 workgroups wholly past it.
     const { got, want } = both(
       `"use typeshade";
 @workgroup_size([1]) export function ramp(out: array<f32>, k: f32) {
@@ -1734,8 +1649,6 @@ export function repeated(xs: array<u32>, bins: array<u32>): void {
       expect(v).toContain('@builtin(subgroup_id) _sgid: u32');
       expect(v).toContain('@builtin(num_subgroups) _nsg: u32');
       expect(v).toContain('workgroupBarrier();');
-      // One barrier per entry in place of the tree's eight (one before the first stride and one
-      // after each stride but the last).
       expect(v.match(/workgroupBarrier\(\);/g)).toHaveLength(2);
       expect(g.wgsl.match(/workgroupBarrier\(\);/g)).toHaveLength(2 * 8);
       expect(v).not.toContain('@diagnostic');
@@ -1762,12 +1675,10 @@ export function repeated(xs: array<u32>, bins: array<u32>): void {
       expect(v).toContain('if (subgroupElect()) {');
       expect(v).toContain('_ = atomicAdd(&bins[_sgkey0], _sgs0);');
       expect(v).toContain('_sgp0 = select(_sgp0, false, _sgm0);');
-      // The lane's write stays one atomic in the tree text.
       expect(g.wgsl).toContain('_ = atomicAdd(&bins[');
       expect(g.wgsl.match(/atomicAdd/g)).toHaveLength(1);
       expect(v.match(/atomicAdd/g)).toHaveLength(1);
     }
-    // The write under the author's `if` is predicated into the slots, not moved.
     expect(gpuOf(f, 'masked').wgslSubgroup).toContain('if ((xs[i] > 3u)) {\n    _sgw0 = _live;');
   });
   it('keeps a float sum, a loop that continues and a write inside an inner loop on the tree and the atomics', () => {

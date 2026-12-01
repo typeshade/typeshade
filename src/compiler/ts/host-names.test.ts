@@ -1,23 +1,3 @@
-// A name is what declares it, not how it is spelled (proposal 0008 §1, Rule 2.1). The front end
-// kept a list of 59 JavaScript globals and refused an identifier by its TEXT, as TS8012 "is a
-// host/JS API": at the declaration and at every use of an `enum Status { Error }`, a `window`
-// parameter or a `class Date` the file declares, and a second time, beside the unknown-name
-// sentence, where nothing declared it. `Uint8Array` was not on the list and was already one plain
-// TS8022. The list and TS8012 are gone. What is pinned here:
-//
-//   - a name the file declares compiles whatever its spelling, as TypeScript takes it;
-//   - a name nothing declares is one diagnostic where it is used, from the code that owns the
-//     position: TS8022 for a value, TS8004 for a callee (a string or a function handed to it says
-//     nothing more), TS8002 for a type, in the words and with the remedy proposal 0007 gave
-//     every unknown name;
-//   - a declaration of the file wins over a §9.3 constant of the same name, as it does in the
-//     editor: `enum E`, `namespace PI`, `class TAU` and `function PI` are never e, π or τ, and
-//     each, like any enum, namespace, class or type the file declares, read as a value is told
-//     what it is, once, in the compiler and in the editor;
-//   - `eval` and `arguments`, which strict mode lets no declaration bind, are the one spelling
-//     refused: once, where a variable, a parameter or a function binds one, as TypeScript
-//     refuses it (TS8068).
-//
 // Verifies: Rule 2.1, Rule 12.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -31,7 +11,6 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 const diagnosticsOf = (src: string): string[] =>
   compile(src).diagnostics.map((d) => `${d.code} ${d.message}`);
 
-/** The editor's errors on `src`, its merged list, TypeScript's entries included. */
 const editorOf = (src: string): string[] => {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', src);
@@ -41,7 +20,6 @@ const editorOf = (src: string): string[] => {
     .map((d) => `${d.source} ${d.code} ${d.message}`);
 };
 
-/** The sentence a capitalized type name nothing declares gets. */
 const unknownType = (name: string): string =>
   `${TS_CODES.UNKNOWN_TYPE} Unknown type "${name}". Declare it in this file, or import it from another shader module.`;
 
@@ -50,7 +28,6 @@ const FS = `@fragment export function fs(): vec4 {
 }
 `;
 
-/** A program whose `fs` returns `f()` in all four lanes, run on both CPU paths. */
 const runs = (head: string, expected: number): void => {
   const r = compile(`"use typeshade";\n${head}@fragment export function fs(): vec4 {
   const v = f();
@@ -106,12 +83,6 @@ describe('a name the file declares is the file’s, whatever it spells', () => {
 });
 
 describe('eval and arguments, which strict mode lets no declaration bind', () => {
-  // The list refused `eval` by its spelling, at the declaration and at every use, and never had
-  // `arguments`. With the list gone, `const eval = 1.` compiled while the editor said TS1215, and
-  // the JavaScript the host import generates, which is strict code, did not load. A declaration
-  // that binds either name is refused once, on the name, where TypeScript refuses it, and its
-  // TS1215 (TS1210 in a class) merges into that; a write of the name, and a read of `arguments`
-  // that TypeScript takes for the function's own object, add nothing (Rule 2.1, Rule 12.4).
   const strict = (name: string, noun: string): string =>
     `${TS_CODES.RESERVED_NAME} "${name}" is reserved in ECMAScript's strict mode, which every ` +
     `"use typeshade" file is in, so ${noun} of that name cannot be declared. Rename it.`;
@@ -162,8 +133,6 @@ describe('eval and arguments, which strict mode lets no declaration bind', () =>
   });
 
   it('a read of arguments nothing declares is the unknown name alone', () => {
-    // TypeScript takes it for the function's own object and says `length` is no member of
-    // `IArguments`; the compiler's unknown name is the one mistake.
     const src = `"use typeshade";\nfunction g(x: f32): f32 {\n  return arguments.length;\n}\n${FS}`;
     const said = [`${TS_CODES.UNKNOWN_NAME} Unknown identifier "arguments".`];
     expect(diagnosticsOf(src)).toEqual(said);
@@ -172,9 +141,6 @@ describe('eval and arguments, which strict mode lets no declaration bind', () =>
 });
 
 describe('a type the file declares is the file’s, whatever the library calls its own', () => {
-  // Each was TS8002 '"Mat" is not a shader type: the library declares it for TypeScript's own
-  // use.' in every position a type is written, although TypeScript resolves the name to the
-  // file's declaration, and main compiled each one (Rule 2.1).
   const MAT = `class Mat {\n  m: f32 = 1.;\n}\n`;
 
   it('a class Mat as a parameter, a local, a return and a field type', () => {
@@ -233,9 +199,6 @@ ${FS}`;
   });
 
   it('a callee is TS8004 on its name, and a string or a function handed to it says nothing', () => {
-    // A string and a function handed to a callee that does not exist are there only because the
-    // call is: the callee is the one mistake on the line. `fetch("x")` was TS8012 once while the
-    // host list stood, and without it read as TS8004 beside a refusal of the string.
     for (const [call, name] of [
       ['fetch("x")', 'fetch'],
       ['parseFloat("1.5")', 'parseFloat'],
@@ -260,8 +223,6 @@ ${FS}`),
   });
 
   it('a type is TS8002, and no longer a struct of its own name that Tint refuses', () => {
-    // Measured on main: `x: Date` emitted `fn g(x: Date)` and Tint answered "unresolved type
-    // 'Date'"; `x: Foo` did the same with no diagnostic at all.
     for (const name of ['Date', 'Float32Array', 'Foo']) {
       expect(
         diagnosticsOf(`"use typeshade";\nfunction g(x: ${name}): f32 {\n  return 1.;\n}\n${FS}`),
@@ -277,12 +238,7 @@ ${FS}`),
 });
 
 describe('a declaration of the file wins over a §9.3 constant of its name', () => {
-  // Measured on main: each compiled with no diagnostic, to `return 2.718281828459045;`, π or τ,
-  // while the editor read the file's declaration (TS2322).
   it('an enum, a namespace and a class read as a value are the file’s, not e, π or τ', () => {
-    // Each said `Unknown identifier "E"` of a name the file declares, and the editor added
-    // TypeScript's TS2322 about `typeof E`: it says what the name is, once, and the value it
-    // offers, in the words a `new` of it is told (Rule 12.4).
     for (const [head, name, sentence] of [
       ['enum E {\n  A = 1,\n}\n', 'E', '"E" is an enum, whose values are its members: E.A.'],
       [
@@ -334,16 +290,12 @@ describe('a declaration of the file wins over a §9.3 constant of its name', () 
       expect(diagnosticsOf(src), body).toEqual([`${TS_CODES.UNKNOWN_NAME} ${sentence}`]);
       expect(editorOf(src), body).toEqual([`typeshade ${TS_CODES.UNKNOWN_NAME} ${sentence}`]);
     }
-    // Each remedy compiles.
     const src = `"use typeshade";\n${top}function g(): f32 {\n  return f32(Mode.A) + N.a + new Q().a + new N.P().a + S.k;\n}\n${FS}`;
     expect(diagnosticsOf(src)).toEqual([]);
     expect(editorOf(src)).toEqual([]);
   });
 
   it('a static member of a class inside a namespace is a member read, not a value read', () => {
-    // `N.P.g()` calls a static and `N.P.K` reads one: neither reads `N.P` as a value, and a
-    // shader reads the statics of a top-level class only. An enum inside a namespace is refused
-    // where it is declared (TS8014), and a read of it through the namespace adds nothing.
     const ns = [
       'namespace N {',
       '  export class P {',
@@ -376,7 +328,6 @@ describe('a declaration of the file wins over a §9.3 constant of its name', () 
       expect([...diagnosticsOf(src)].sort(), body).toEqual([...expected].sort());
       expect([...editorOf(src)].sort(), body).toEqual(expected.map((e) => `typeshade ${e}`).sort());
     }
-    // The remedy compiles: the classes at the top level, their statics read there.
     const fixed = `"use typeshade";
 class P {
   static K = 2.;
@@ -434,9 +385,6 @@ ${FS}`;
 });
 
 describe('a name the library declares for TypeScript is what it is, read or called', () => {
-  // Each was 'Unknown identifier' or 'Unknown function … Declare it in this file', which the
-  // editor contradicts (TypeScript's TS2693 says the library declares a type of the name), and a
-  // `new` of the same name already said what it is.
   const body = (line: string) =>
     `"use typeshade";\nfunction g(x: f32): f32 {\n  const k = ${line};\n  return 1.;\n}\n${FS}`;
   const type = (name: string) =>
@@ -454,7 +402,6 @@ describe('a name the library declares for TypeScript is what it is, read or call
     ]) {
       expect(diagnosticsOf(body(line!)), line).toEqual([message]);
     }
-    // The conversions it names compile.
     expect(
       diagnosticsOf(body('f32(x) + f32(i32(x)) + f32(u32(x)) + select(0., 1., bool(x))')),
     ).toEqual([]);
@@ -482,9 +429,6 @@ describe('a name the library declares for TypeScript is what it is, read or call
 });
 
 describe('a name nothing declares in a body no call lowers is said too', () => {
-  // Each compiled with no diagnostic while the editor said TS2304 (Rule 12.7): an uncalled
-  // generic, a function that takes a function, and a method of a class nothing builds are never
-  // lowered. While the host list stood, `window` there was TS8012.
   it('a value, a callee and a target, in the words the lowering uses', () => {
     for (const [head, message] of [
       [
@@ -534,9 +478,6 @@ describe('a name nothing declares in a body no call lowers is said too', () => {
 });
 
 describe('a type name nothing declares is TS8002 wherever it is written, once', () => {
-  // Measured before this change: each was a single TS8012 while the host list stood, and then
-  // nothing at all, since none of these positions is mapped by a body the compiler lowers: the
-  // editor showed TS2304 alone (Rule 12.7).
   const lower = (name: string) =>
     `${TS_CODES.UNKNOWN_TYPE} Unknown type "${name}". Supported names: ${SUPPORTED_TYPE_NAMES.join(', ')}.`;
 
@@ -571,8 +512,6 @@ describe('a type name nothing declares is TS8002 wherever it is written, once', 
   });
 
   it('as a type argument, of a type and of a new', () => {
-    // `x: B<Date>` emitted `fn g(x: B)` with no struct B, and `new B<Foo>()` was told that nothing
-    // in the file says what to build it at, although the file writes `B<Foo>`.
     const head = 'class B<T> {\n  v: T;\n}\n';
     for (const [line, name] of [
       ['function g(x: B<Date>): f32 {\n  return 1.;\n}\n', 'Date'],
@@ -586,10 +525,6 @@ describe('a type name nothing declares is TS8002 wherever it is written, once', 
   });
 
   it('inside a WGSL generic that is itself a type argument of a class', () => {
-    // `x: B<vec3<Foo>>` compiled with no diagnostic to `fn g(x: B)` with no struct B, which Tint
-    // refuses ("unresolved type 'B'"), and `new B<vec3<Foo>>()` was told the file writes no type
-    // argument. `B` collects no instance from `vec3<Foo>` and says nothing of it, so `vec3`'s own
-    // sentence is never said there: the name is.
     const head = 'class B<T> {\n  v: T;\n}\n';
     for (const [line, message] of [
       ['function g(x: B<vec3<Foo>>): f32 {\n  return 1.;\n}\n', unknownType('Foo')],
@@ -608,8 +543,6 @@ describe('a type name nothing declares is TS8002 wherever it is written, once', 
   });
 
   it('as the base of a class or an interface, used or not', () => {
-    // Each was TS8010 '"C" extends "Date", which this file does not declare as a struct', beside
-    // TypeScript's TS2304 on `Date`; an interface no one used said nothing at all.
     for (const head of [
       'class C extends Date {\n  a: f32 = 1.;\n}\nfunction g(): f32 {\n  return new C().a;\n}\n',
       'interface I extends Date {\n  a: f32;\n}\nfunction g(i: I): f32 {\n  return i.a;\n}\n',
@@ -617,7 +550,6 @@ describe('a type name nothing declares is TS8002 wherever it is written, once', 
     ]) {
       expect(diagnosticsOf(`"use typeshade";\n${head}${FS}`), head).toEqual([unknownType('Date')]);
     }
-    // A class that holds a mixin applied is a base the file declares.
     const r =
       compile(`"use typeshade";\nclass B {\n  a: f32 = 1.;\n}\nfunction Tinted<TBase extends AnyClass>(Base: TBase) {\n  return class extends Base {\n    t: f32 = 2.;\n  };\n}\nconst TB = Tinted(B);\nclass C extends TB {\n  c: f32 = 3.;\n}\n@fragment export function fs(): vec4 {
   const c = new C();
@@ -628,7 +560,6 @@ describe('a type name nothing declares is TS8002 wherever it is written, once', 
   });
 
   it('as the type of a binding, which a read of the binding adds nothing to', () => {
-    // A read was also 'Unknown field "a" on Foo.', of the struct the binding was recovered as.
     expect(
       diagnosticsOf(
         `"use typeshade";\ndeclare const u: uniform<Foo>;\nfunction g(): f32 {\n  return u.a;\n}\n${FS}`,
@@ -660,7 +591,6 @@ describe('a type name nothing declares is TS8002 wherever it is written, once', 
 
 describe('a type nothing declares is one diagnostic in every position that reads it', () => {
   it('an argument of a WGSL generic, which says what it takes', () => {
-    // Each was the generic's own sentence and a second TS8002 for the argument, one mistake.
     for (const [type, message] of [
       ['vec3<Foo>', 'vec3<T> T must be f32, i32, u32, or f64.'],
       ['vec3<float>', 'vec3<T> T must be f32, i32, u32, or f64.'],
@@ -675,8 +605,6 @@ describe('a type nothing declares is one diagnostic in every position that reads
   });
 
   it('a module let, a static field and a module const, which say nothing more', () => {
-    // Each was TS8002 and then its initializer refused against a struct of the name, `"K" is
-    // declared struct:Foo but its initializer is f32`, an IR key for a type nobody declared.
     for (const head of [
       'let K: Foo = 1.;\n',
       'class S {\n  a: f32 = 1.;\n  static K: Foo = 1.;\n  static bump(): void {\n    S.K = 1.;\n  }\n}\n',
@@ -687,7 +615,6 @@ describe('a type nothing declares is one diagnostic in every position that reads
   });
 
   it('a type the library declares for TypeScript is declared, and no shader type', () => {
-    // Each was 'Unknown type', which the editor contradicts: TypeScript resolves them.
     for (const [name, remedy] of [
       ['Number', ' Write f32, i32 or u32.'],
       ['Boolean', ' Write bool.'],
@@ -704,10 +631,6 @@ describe('a type nothing declares is one diagnostic in every position that reads
 });
 
 describe('the editor says the one sentence the compiler says', () => {
-  // Rule 12.4 and Rule 12.7 in the editor: TypeScript's own report of the same mistake (TS2304
-  // on `Date`, TS2351 on an enum, TS2693 on a type, TS7009 on a function, TS2511 on an abstract
-  // class) is merged into the compiler's, and a name the file declares draws nothing. Before
-  // this each `new` read as the compiler's sentence beside TypeScript's.
   const body = (head: string, line: string) =>
     `"use typeshade";\n${head}function g(): f32 {\n  const d = ${line};\n  return 1.;\n}\n${FS}`;
 
@@ -761,9 +684,6 @@ describe('the editor says the one sentence the compiler says', () => {
   });
 
   it('a new of a function another document declares, which the editor reads with it', () => {
-    // TypeScript's TS7009 on `new g()` merges into the compiler's sentence. The editor analyses
-    // a document with the documents it imports (Rule 3.9), so it knows `g` is a function, as
-    // `compile()` with a readDocument does; before change 0022 it named `g` unknown.
     const files: Readonly<Record<string, string>> = {
       '/lib.ts': `"use typeshade";\nexport function g(): f32 {\n  return 1.;\n}\n`,
       '/main.ts': `"use typeshade";\nimport { g } from "./lib";\nfunction f(): f32 {\n  const d = new g();\n  return 1.;\n}\n${FS}`,

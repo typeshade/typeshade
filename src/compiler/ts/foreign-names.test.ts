@@ -1,7 +1,4 @@
-// GLSL and HLSL names (#218): the compiler refuses them, and the refusal names TypeShade's
-// spelling as its remedy (Rule 12.1) instead of "declare it in this file". The table the
-// sentences come from is held to the ambient library: every target is a name TypeShade has,
-// and no source is one (Rules 2.1 and 9.6: no name is added, only a sentence).
+// Verifies: Rule 12.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
@@ -20,14 +17,12 @@ import {
 } from '../../language-service/docs.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
-/** Every error `compile()` reports, as `<code> <message>`. */
 function errors(source: string): string[] {
   return compile(`"use typeshade";\n${source}`)
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code ?? ''} ${d.message}`);
 }
 
-/** Every error `compile()` reports, as `<code> <message> @<the text its span covers>`. */
 function errorsAt(source: string): string[] {
   const text = `"use typeshade";\n${source}`;
   return compile(text)
@@ -35,8 +30,6 @@ function errorsAt(source: string): string[] {
     .map((d) => `${d.code ?? ''} ${d.message} @${text.slice(d.start, d.start + d.length)}`);
 }
 
-/** Every diagnostic the editor shows for the same text, as `<source> <code> <message> @<the text
- *  its span covers>`: the two halves merged, TypeScript's entries included. */
 function editorAt(source: string): string[] {
   const text = `"use typeshade";\n${source}`;
   const service = createTypeshadeLanguageService();
@@ -49,8 +42,6 @@ function editorAt(source: string): string[] {
     );
 }
 
-/** The editor shows what `compile()` says of `source`, line for line and span for span, with no
- *  report of TypeScript's beside it (Rule 12.7). */
 function expectSameInEditor(source: string): void {
   expect(editorAt(source), source).toEqual(errorsAt(source).map((line) => `typeshade ${line}`));
 }
@@ -80,7 +71,6 @@ describe('a GLSL or HLSL name is refused with TypeShade spelling as the remedy (
       `${TS_CODES.UNKNOWN_NAME} Unknown identifier "gl_FragCoord". GLSL's gl_FragCoord is a ` +
         'parameter here: pos: builtin<"position">.',
     ],
-    // What a GLSL vertex shader ends with: an output, so a field of the entry's return.
     gl_Position: [
       '@vertex export function f(): vec4 {\n  gl_Position = vec4(0.);\n  return vec4(0.);\n}',
       `${TS_CODES.UNKNOWN_NAME} Cannot assign to unknown name "gl_Position". GLSL's ` +
@@ -95,13 +85,11 @@ describe('a GLSL or HLSL name is refused with TypeShade spelling as the remedy (
   for (const [name, [source, sentence]] of Object.entries(rows)) {
     it(`${name}: one diagnostic, naming the TypeShade spelling`, () => {
       expect(errors(source)).toEqual([sentence]);
-      // The editor reads the same source and shows the same sentence, on the same span.
       expectSameInEditor(source);
     });
   }
 
   it('keeps the sentence a name the table does not have always had', () => {
-    // The callee's name is quoted, as TS8002 and TS8022 quote theirs, and not the whole call.
     const helper = 'export function f(a: f32): f32 {\n  return myHelper(a);\n}';
     expect(errors(helper)).toEqual([
       `${TS_CODES.UNKNOWN_FN} Unknown function "myHelper". Declare it in this file, or import ` +
@@ -122,12 +110,6 @@ describe('a GLSL or HLSL name is refused with TypeShade spelling as the remedy (
   });
 });
 
-// An address space is the wrapper of a type here, `let x: workgroup<T>`, so the only place a GLSL
-// or HLSL one is written is `groupshared<T>` or `shared<T>`. It was "Type arguments are not
-// supported yet", which names no fix, on the whole `groupshared<array<f32, 64>>`: a generic's
-// name was outside the one order a name is refused in, so its row of the table never spoke
-// (Rule 12.1, #218). It is an unknown type like any other, on the name, in every place a type is
-// written, and the editor shows the same sentence, alone.
 describe('an address space is refused where it is written, and names the wrapper (#218)', () => {
   const SPACES = [
     ['groupshared', 'HLSL'],
@@ -153,7 +135,6 @@ describe('an address space is refused where it is written, and names the wrapper
         const sentence =
           `${TS_CODES.UNKNOWN_TYPE} Unknown type "${space}". ${from}'s ${space} is the ` +
           'workgroup address space here: let x: workgroup<T>.';
-        // The name itself, not the `groupshared<array<f32, 64>>` around it (Rule 12.1).
         expect(errorsAt(source)).toEqual([`${sentence} @${space}`]);
         expect(editorAt(source)).toEqual([`typeshade ${sentence} @${space}`]);
       });
@@ -161,7 +142,6 @@ describe('an address space is refused where it is written, and names the wrapper
   }
 
   it('names a wrapper that compiles, in both halves', () => {
-    // The remedy is `let x: workgroup<T>`: the program the sentence sends the author to is clean.
     const source = positions['a module let']!('workgroup<array<f32, 64>>');
     expect(errors(source)).toEqual([]);
     expect(editorAt(source)).toEqual([]);
@@ -169,7 +149,6 @@ describe('an address space is refused where it is written, and names the wrapper
   });
 
   it('is the same sentence for the type argument written any way', () => {
-    // The generic's own arguments are not read: the base is what is unknown.
     for (const type of ['groupshared<f32>', 'groupshared<f32[]>', 'groupshared<Foo>']) {
       expect(
         errorsAt(positions['a parameter']!(type)).filter((line) =>
@@ -184,7 +163,6 @@ describe('an address space is refused where it is written, and names the wrapper
   });
 });
 
-/** Every name the ambient library declares at its top level. */
 function ambientNames(): ReadonlySet<string> {
   const names = new Set<string>();
   const file = ts.createSourceFile('shade.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
@@ -229,8 +207,6 @@ describe('FOREIGN_NAMES translates only to names TypeShade has, and only names i
   });
 
   it('names no source TypeShade declares, so none can shadow a real name', () => {
-    // `mod`, `saturate` and `clamp` are TypeShade's own; a translation for one of them would
-    // replace its meaning with another language's.
     expect(Object.keys(FOREIGN_NAMES).filter((name) => declared.has(name))).toEqual([]);
     expect(
       Object.keys(FOREIGN_NAMES).filter((name) => TABLES.some((t) => Object.hasOwn(t, name))),
@@ -243,8 +219,6 @@ describe('FOREIGN_NAMES translates only to names TypeShade has, and only names i
       .filter(([, row]) => !Object.hasOwn(TABLE_OF_KIND[row.kind] ?? {}, row.name!))
       .map(([name, row]) => `${name} -> ${row.name!} (${row.kind})`);
     expect(wrong).toEqual([]);
-    // A row with no target says what to write instead, and only an operator or a statement
-    // lacks one.
     for (const [name, row] of Object.entries(FOREIGN_NAMES)) {
       if (row.name === undefined) {
         expect(row.note, name).toBeDefined();
@@ -285,8 +259,6 @@ describe('the editor shows the compiler sentence for a foreign name, and keeps a
   };
 
   it("drops TypeScript's nearest-spelling guess for fmod, which would be mod", () => {
-    // TS2552 says "Did you mean 'mod'?", and mod floors where fmod truncates: the one
-    // suggestion that compiles and gives another answer for a negative operand.
     expect(shown('export function f(a: f32): f32 {\n  return fmod(a, 2.);\n}')).toEqual([
       'typeshade TS8004 Unknown function "fmod". HLSL\'s fmod is the % operator, which ' +
         'truncates like fmod; mod() floors.',
@@ -294,8 +266,6 @@ describe('the editor shows the compiler sentence for a foreign name, and keeps a
   });
 
   it('names the spelling fix for a name that is only misspelled, in the same sentence', () => {
-    // The compiler's own "Did you mean" (Rule 12.1), after the foreign table and by TypeScript's
-    // spelling rule, so the editor shows the sentence the build prints (Rule 12.7).
     expect(shown('export function f(x: f32): f32 {\n  return clmap(x, 0., 1.);\n}')).toEqual([
       'typeshade TS8004 Unknown function "clmap". Did you mean "clamp"?',
     ]);

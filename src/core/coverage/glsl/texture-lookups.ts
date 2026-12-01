@@ -76,7 +76,7 @@ export const TEXTURE_LOOKUPS_ROWS: readonly Row[] = [
     name: '`texelFetch`',
     covers: ['glsl:builtinFunctions:8.8:texelFetch'],
     evidence:
-      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.texelFetch; src/compiler/ts/math-alias.ts:206',
+      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.texelFetch; src/compiler/ts/math-alias.ts#TEXTURE_BUILTIN_NAMES~"\'textureLoad\'"',
     note: 'textureLoad',
     webgpu: typed('src/core/backends/glsl.test.ts'),
     webgl2: typed('src/core/backends/glsl.test.ts'),

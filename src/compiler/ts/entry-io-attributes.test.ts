@@ -1,25 +1,3 @@
-// Entry IO ATTRIBUTES as WGSL declares them (§53, #158).
-//
-// A file of its own rather than `entry-io.test.ts`, which #109 already wrote about what an
-// entry may RETURN: that is the shape of the return, this is what the attributes on it say.
-//
-// Measured on Chromium 141 (`chromium_headless_shell-1194`), with the broken-shader
-// instrument check passing on both compilers first:
-//
-//   WGSL  `@location(0) id: u32` on a vertex output, bare
-//         REFUSED — "integral user-defined vertex outputs must have a '@interpolate(flat)'
-//         attribute"
-//   WGSL  the same with `@interpolate(flat)`                        ACCEPTED
-//   GLSL  `in uint id;`   REFUSED — "'in' : must use 'flat' interpolation here"
-//   GLSL  `flat in uint id;`                                        ACCEPTED
-//   WGSL  `enable dual_source_blending;`
-//         REFUSED — "extension 'dual_source_blending' is not allowed in the current
-//         environment"; `adapter.features.has('dual-source-blending')` is false on this
-//         adapter, which is why no gate example carries `@blend_src`.
-//
-// So the two writers had disagreed about one program: the GLSL writer had always added `flat`
-// and the WGSL writer had not, and the module Tint refused was the one the compiler emitted.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -36,8 +14,6 @@ function diagnose(source: string): { code?: string; message: string } {
   const r = compileTsSource(`"use typeshade"\n${source}`);
   const errors = r.diagnostics.filter((d) => d.category === 'error');
   expect(errors.length, 'expected a diagnostic, got none').toBeGreaterThan(0);
-  // One mistake, one sentence: a rule that reads the struct alone must not be raised once per
-  // stage that uses it (the same struct is a vertex output AND a fragment input).
   expect(new Set(errors.map((d) => d.message)).size, errors.map((d) => d.message).join('\n')).toBe(
     errors.length,
   );
@@ -58,8 +34,6 @@ describe('an integer varying is flat, because neither target can interpolate one
   it('emits @interpolate(flat) on every integer varying and GLSL keeps flat', () => {
     const c = compiled(VARYINGS);
     expect(c.wgsl).toContain('@location(0) @interpolate(flat) id: u32,');
-    // The float varying beside it is untouched, because it is a float: it interpolates, which
-    // is the whole point of a varying, so nothing is derived for it.
     expect(c.wgsl).toContain('@location(1) uv: vec2<f32>,');
     expect(c.glsl!.vertex).toContain('flat out uint id;');
     expect(c.glsl!.fragment).toContain('flat in uint id;');
@@ -96,10 +70,6 @@ describe('a varying spelled as a bare entry parameter, not a struct field', () =
 }`;
 
   it('derives flat for an integer varying taken as a parameter', () => {
-    // The struct rewrite reaches no struct here, so this spelling stayed bare: Tint answers
-    // `integral user-defined fragment inputs must have a '@interpolate(flat)' attribute`
-    // while the GLSL writer, which reads the field's own type wherever it finds one, emitted
-    // `flat in uint id;` — one source, two programs.
     const c = compiled(`${VS}
 @fragment export function fs(id: location<0, u32>, uv: location<1, vec2>): vec4 {
   return vec4(f32(id), uv, 1.)
@@ -110,8 +80,6 @@ describe('a varying spelled as a bare entry parameter, not a struct field', () =
   });
 
   it('carries an @interpolate written on a parameter to both targets', () => {
-    // It was read on a struct field and nowhere else, so the attribute an author wrote here
-    // was dropped silently and reached neither target.
     const c = compiled(`interface VsOut {
   pos: builtin<"position">
   uv: location<0, vec2, { interpolate: ["perspective", "centroid"] }>
@@ -125,10 +93,6 @@ describe('a varying spelled as a bare entry parameter, not a struct field', () =
   });
 
   it('refuses two parameters at one location, and interpolate on a builtin parameter', () => {
-    // The vertex stage here writes no location<0, …>, so the compiler and the editor list the
-    // missing-output rows first, at the fragment entry's declaration (Rule 12.7). The rule
-    // under test is the clash row, which both halves must say. The decorated parameters and
-    // the attribute types give the same rows at the same places.
     const decorated = `"use typeshade";
 @vertex export function vs(): vec4 { return vec4(0., 0., 0., 1.); }
 @fragment export function fs(@location(0) a: f32, @location(0) b: f32): vec4 {
@@ -151,7 +115,6 @@ describe('a varying spelled as a bare entry parameter, not a struct field', () =
     const { rows, lines } = read(clash);
     expect(rows).toContain(said);
     expect(read(decorated)).toEqual({ rows, lines });
-    // The missing-output rows sit on the fragment entry's line, not on the file's first.
     expect(lines).toEqual([3, 3, 3]);
     const service = createTypeshadeLanguageService();
     service.openDocument('c.ts', clash);
@@ -182,17 +145,12 @@ describe('@interpolate, @invariant and @blend_src', () => {
 @fragment export function fs(v: VsOut): vec4 { return vec4(v.uv, 0., 1.) }`);
     expect(c.wgsl).toContain('@invariant @builtin(position) pos: vec4<f32>,');
     expect(c.wgsl).toContain('@location(0) @interpolate(perspective, centroid) uv: vec2<f32>,');
-    // GLSL ES 3.00 spells perspective interpolation `smooth`, and `invariant` is a statement
-    // about `gl_Position` rather than an attribute on a declaration.
     expect(c.glsl!.vertex).toContain('invariant gl_Position;');
     expect(c.glsl!.vertex).toContain('smooth centroid out vec2 uv;');
     expect(c.glsl!.fragment).toContain('smooth centroid in vec2 uv;');
   });
 
   it('fails GLSL closed for the two interpolations it does not have', () => {
-    // `linear` and the `sample` position are WGSL-only: GLSL ES 3.00 has `smooth`, `flat` and
-    // `centroid` and nothing else, so a module using one has no GLSL form at all rather than
-    // a silently different one.
     for (const arg of ['"linear"', '["perspective", "sample"]']) {
       const c = compiled(`interface VsOut {
   pos: builtin<"position">
@@ -214,9 +172,6 @@ describe('@interpolate, @invariant and @blend_src', () => {
     expect(c.wgsl).toContain('enable dual_source_blending;');
     expect(c.wgsl).toContain('@location(0) @blend_src(0) color: vec4<f32>,');
     expect(c.wgsl).toContain('@location(0) @blend_src(1) mask: vec4<f32>,');
-    // A dual-source pair is the one shape that puts two members at one location on purpose,
-    // so the slot rule has to read the blend source too — and GLSL ES 3.00 has no second
-    // source, so the module has no GLSL form.
     expect(c.glsl).toBeUndefined();
   });
 });
@@ -250,9 +205,6 @@ describe('the entry IO shapes that are refused, one sentence each', () => {
   });
 
   it('refuses a non-flat @interpolate on an integer varying', () => {
-    // Tint: `interpolation type must be 'flat' for integral user-defined IO types`. It
-    // mattered because the GLSL writer answers from the TYPE and emitted `flat` whatever the
-    // attribute said, so the one source described two programs again.
     const d = diagnose(`class VsOut {
   @builtin("position") pos: vec4
   @location(0) @interpolate("perspective") id: u32
@@ -261,7 +213,6 @@ describe('the entry IO shapes that are refused, one sentence each', () => {
 @fragment export function fs(v: VsOut): vec4 { return vec4(f32(v.id)) }`);
     expect(d.code).toBe(TS_CODES.TYPE_MISMATCH);
     expect(d.message).toContain('so its interpolation is "flat"');
-    // `flat` with either of its samplings is what an integer HAS, so it stays legal.
     expect(
       compiled(`interface VsOut {
   pos: builtin<"position">
@@ -273,8 +224,6 @@ describe('the entry IO shapes that are refused, one sentence each', () => {
   });
 
   it('refuses a duplicate @location that arrives through extends', () => {
-    // The slot rule ran on the class's own fields, before the base was spliced in, so this
-    // walked past it: Tint answers `'@location(0)' appears multiple times`.
     const d = diagnose(`class Base { @location(0) a: vec2 }
 class VsOut extends Base {
   @builtin("position") pos: vec4
@@ -299,8 +248,6 @@ class CsIn {
   });
 
   it('refuses a @blend_src with no pair', () => {
-    // Stated from the spec rather than measured: the gate's adapter has no
-    // `dual-source-blending` feature, so Tint refuses the directive before reaching the rule.
     const d = diagnose(`class Out { @location(0) @blend_src(0) color: vec4 }
 @fragment export function fs(): Out { return { color: vec4(1., 1., 1., 1.) } }`);
     expect(d.code).toBe(TS_CODES.STRUCT_FIELD);
@@ -320,7 +267,6 @@ class CsIn {
 class FsIn { @builtin("position") pos: vec4; @location(0) uv: vec3 }
 @vertex export function vs(): VsOut { return { pos: vec4(0., 0., 0., 1.), uv: vec2(0., 0.) } }
 @fragment export function fs(v: FsIn): vec4 { return vec4(v.uv, 1.) }`);
-    // Each type as the author wrote it, `vec2`, not the key `vec2<f32>` (Rule 12.7).
     expect(`${d.code ?? ''} ${d.message}`).toBe(
       'TS8010 @location(0) leaves "vs" as vec2 (VsOut.uv) and enters "fs" as vec3 (FsIn.uv); ' +
         'an interstage slot is one type on both sides.',
@@ -328,7 +274,6 @@ class FsIn { @builtin("position") pos: vec4; @location(0) uv: vec3 }
   });
 
   it('compares the EMITTED interpolation, not the spelling', () => {
-    // Three pairs WGSL resolves to one answer, and comparing the text refused all three.
     for (const [out, into] of [
       ['@interpolate("flat") id: u32', 'id: u32'],
       ['@interpolate("flat", "first") uv: vec2', '@interpolate("flat") uv: vec2'],
@@ -366,7 +311,6 @@ class FsIn { @builtin("position") pos: vec4; @location(3) uv: vec2 }
 
 describe('the interstage shapes that stay legal', () => {
   it('takes a fragment that reads a SUBSET of the vertex output', () => {
-    // WGSL constrains only the slots the fragment names, so an output it ignores is fine.
     const c = compiled(`interface VsOut {
   pos: builtin<"position">
   uv: location<0, vec2>

@@ -7,7 +7,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUStencilFaceState.compare`',
     covers: ['GPUStencilFaceState.compare'],
     evidence:
-      'src/runtime/program.ts:118 (StencilFaceState); src/runtime/program.ts:750 (planOf); src/rhi/webgl2.ts#compareOf|drawStateOf~"f.compare"',
+      'src/runtime/program.ts#StencilFaceState.compare (StencilFaceState); src/runtime/program.ts#stencilOf~"o.compare" (planOf); src/rhi/webgl2.ts#compareOf|drawStateOf~"f.compare"',
     webgpu: typed(
       'src/runtime/render-state-parity.test.ts',
       'RenderState.depth.stencil.compare; the pass of each draw in the journey',
@@ -23,7 +23,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUStencilFaceState.failOp`',
     covers: ['GPUStencilFaceState.failOp'],
     evidence:
-      'src/runtime/program.ts:118 (StencilFaceState); src/runtime/program.ts:750 (planOf); src/rhi/webgl2.ts#stencilOpOf',
+      'src/runtime/program.ts#StencilFaceState.failOp (StencilFaceState); src/runtime/program.ts#stencilOf~"o.failOp" (planOf); src/rhi/webgl2.ts#drawStateOf~"f.failOp"',
     webgpu: typed(
       'src/runtime/render-state-parity.test.ts',
       'RenderState.depth.stencil.failOp; the pass of each draw in the journey',
@@ -39,7 +39,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUStencilFaceState.depthFailOp`',
     covers: ['GPUStencilFaceState.depthFailOp'],
     evidence:
-      'src/runtime/program.ts:118 (StencilFaceState); src/runtime/program.ts:750 (planOf); src/rhi/webgl2.ts#stencilOpOf',
+      'src/runtime/program.ts#StencilFaceState.depthFailOp (StencilFaceState); src/runtime/program.ts#stencilOf~"o.depthFailOp" (planOf); src/rhi/webgl2.ts#drawStateOf~"f.depthFailOp"',
     webgpu: typed(
       'src/runtime/render-state-parity.test.ts',
       'RenderState.depth.stencil.depthFailOp; the pass of each draw in the journey',
@@ -55,7 +55,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUStencilFaceState.passOp`',
     covers: ['GPUStencilFaceState.passOp'],
     evidence:
-      'src/runtime/program.ts:118 (StencilFaceState); src/runtime/program.ts:750 (planOf); src/rhi/webgl2.ts#stencilOpOf',
+      'src/runtime/program.ts#StencilFaceState.passOp (StencilFaceState); src/runtime/program.ts#stencilOf~"o.passOp" (planOf); src/rhi/webgl2.ts#drawStateOf~"f.passOp"',
     webgpu: typed(
       'src/runtime/render-state-parity.test.ts',
       'RenderState.depth.stencil.passOp; the pass of each draw in the journey',
@@ -70,7 +70,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUStorageTextureBindingLayout.access`',
     covers: ['GPUStorageTextureBindingLayout.access'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"storageAccess"',
     webgpu: andGap(
       typed('scripts/compile-gate.ts', "from the binding's format and access"),
       6,
@@ -86,7 +86,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUStorageTextureBindingLayout.format`',
     covers: ['GPUStorageTextureBindingLayout.format'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"storageFormat"',
     webgpu: andGap(
       typed('scripts/compile-gate.ts', "from the binding's format and access"),
       6,
@@ -100,7 +100,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUStorageTextureBindingLayout.viewDimension`',
     covers: ['GPUStorageTextureBindingLayout.viewDimension'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"storageTexture: {"',
     webgpu: gap(
       15,
       "typed in code; no test reads it on this target (Rule 11.18): no test reads a storageTexture entry; the entry's viewDimension comes from the manifest's textureDim (src/runtime/program.ts:1351); from the binding's format and access; refused today with no rule number: storage 1d and 3d are not spelled (docs/language-design.md:1539; roadmap 0.4 item 13c, docs/roadmap.md:229)",
@@ -130,7 +130,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUTexelCopyBufferLayout.offset`',
     covers: ['GPUTexelCopyBufferLayout.offset'],
     evidence:
-      'src/runtime/resources.ts:35-70, 262-274; src/rhi/webgpu.ts:312-336; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels(0, 0, w, h, f, t, 0)"',
+      'src/runtime/resources.ts#Texture.read|TextureImpl.read; src/rhi/webgpu.ts#WebGpuDevice.readTexture; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels(0, 0, w, h, f, t, 0)"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets or reads an offset on read() (src/rhi/webgpu.ts:322-326); rows tightly packed on read(); also: write is planned (0050)',
@@ -148,7 +148,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUTexelCopyBufferLayout.bytesPerRow`',
     covers: ['GPUTexelCopyBufferLayout.bytesPerRow'],
     evidence:
-      'src/runtime/resources.ts:35-70, 262-274; src/rhi/webgpu.ts:312-336; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"PACK_ALIGNMENT"',
+      'src/runtime/resources.ts#Texture.read|TextureImpl.read; src/rhi/webgpu.ts#WebGpuDevice.readTexture; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"PACK_ALIGNMENT"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'rows tightly packed on read(); also: write is planned (0050)',
@@ -165,7 +165,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUTexelCopyBufferLayout.rowsPerImage`',
     covers: ['GPUTexelCopyBufferLayout.rowsPerImage'],
     evidence:
-      'src/runtime/resources.ts:35-70, 262-274; src/rhi/webgpu.ts:312-336; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels(0, 0, w, h, f, t, 0)"',
+      'src/runtime/resources.ts#Texture.read|TextureImpl.read; src/rhi/webgpu.ts#WebGpuDevice.readTexture; src/rhi/webgl2.ts#GlDevice.readTexture|readTexels~"gl.readPixels(0, 0, w, h, f, t, 0)"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): the one-layer read sets no rowsPerImage (src/runtime/resources.ts:286); rows tightly packed on read(); also: write is planned (0050)',
