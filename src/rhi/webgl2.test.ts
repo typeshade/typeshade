@@ -1,10 +1,3 @@
-// The WebGL2 backend takes a `flat` interstage value from the first vertex of a primitive, as
-// WebGPU does (Rule 1.6). GLSL ES 3.00 takes it from the last. The compile gate holds the pixels on
-// a real context (`rhi-conformance.ts`, the three flat cases), and a real context goes one of two
-// ways. This suite holds both to the calls a context receives: one that has
-// `WEBGL_provoking_vertex`, and one that lacks it, where the backend draws each triangle with its
-// first vertex last and refuses a line.
-
 import { describe, expect, it } from 'vitest';
 import type { RhiDevice, RhiRenderPass } from './rhi.js';
 import { firstVertexLast, webgl2Device } from './webgl2.js';
@@ -13,10 +6,6 @@ const FIRST = 0x8e4d;
 const LAST = 0x8e4e;
 const PROVOKING = 0x8e4f;
 
-/** A WebGL2 context that draws nothing and logs every call as `name(args)`, each constant by its
- *  name. `extension` says whether it has `WEBGL_provoking_vertex`, whose convention starts as the
- *  last vertex. `uploads` holds the data of each `bufferData`, and `hostIndices` is what
- *  `getBufferSubData` reads back. */
 function fakeGl(extension: boolean, hostIndices: readonly number[] = []) {
   const calls: string[] = [];
   const uploads: number[][] = [];
@@ -99,7 +88,6 @@ layout(location = 0) out vec4 o;
 void main() { o = vec4(1.0); }
 `;
 
-/** A pipeline of `topology` whose vertex program declares `varying`. */
 const pipelineOf = (device: RhiDevice, varying: string, topology = 'triangle-list') =>
   device.createRenderPipeline({
     label: 'the pipeline of the test',
@@ -115,7 +103,6 @@ const pipelineOf = (device: RhiDevice, varying: string, topology = 'triangle-lis
     multisample: { count: 1, mask: 0xffffffff },
   });
 
-/** A pass of `device` into a texture of its own, run by `draws` and ended. */
 function pass(device: RhiDevice, draws: (pass: RhiRenderPass) => void): void {
   const t = device.createTexture({ size: [8, 8, 1], format: 'rgba8unorm', usage: ['render'] });
   const p = device.createCommandEncoder().beginRenderPass({
@@ -127,7 +114,6 @@ function pass(device: RhiDevice, draws: (pass: RhiRenderPass) => void): void {
   p.end();
 }
 
-/** The draw calls and the provoking vertex calls among `calls`. */
 const drawn = (calls: readonly string[]): string[] =>
   calls.filter((c) => /^(draw(Arrays|Elements)Instanced|provokingVertexWEBGL)\(/.test(c));
 
@@ -139,7 +125,6 @@ describe('firstVertexLast: the triangles of a draw, each with its first vertex l
   });
 
   it('makes a list of a strip, an odd triangle wound as the strip winds it', () => {
-    // Triangle 1 of a strip is vertices 1, 2 and 3, wound 2 1 3: with vertex 1 last, 3 2 1.
     expect([...firstVertexLast(5, true)]).toEqual([1, 2, 0, 3, 2, 1, 3, 4, 2]);
     expect([...firstVertexLast(2, true)]).toEqual([]);
   });
@@ -165,7 +150,6 @@ describe('a flat value on a context without WEBGL_provoking_vertex', () => {
     pass(device, (p) => {
       p.setPipeline(pipeline);
       p.draw(6, 2);
-      // A second draw of no more vertices reuses the buffer.
       p.draw(3);
     });
     expect(drawn(calls)).toEqual([
@@ -269,7 +253,6 @@ describe('a flat value on a context without WEBGL_provoking_vertex', () => {
           `the pipeline of the test: a flat interstage value on a ${topology} is not supported yet on the WebGL2 tier without WEBGL_provoking_vertex (Rule 11.11), and this context lacks it. WebGPU takes a flat value from the first vertex of a line and GLSL ES 3.00 from the last, and a line turned round covers other pixels at its ends.`,
         ),
       );
-    // A line with no flat value has no first vertex to take.
     await expect(pipelineOf(device, 'out float v;', 'line-list')).resolves.toBeDefined();
     expect(device.caps.hasFeature('WEBGL_provoking_vertex')).toBe(false);
   });
