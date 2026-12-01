@@ -1760,8 +1760,8 @@ and impact. Alongside it, main ships a skill aimed at security researchers that 
 model up front, that tsc is a build tool and not a sandbox, followed by what it does and does not
 guarantee (`ts-main/SECURITY.md`; `ts-main/.github/skills/security-report-check/SKILL.md`).
 
-**TypeShade.** Neither repository has a `SECURITY.md`. There is no stated threat model and no
-private reporting route, so a vulnerability report would arrive as a public issue.
+**TypeShade.** The compiler repository has a root `SECURITY.md` (#1794): GitHub private
+vulnerability reporting as the route, and a threat model. The site repository has none yet.
 
 **Gap.** TypeShade has a sharper threat-model question than TypeScript does, and no answer written
 down. It compiles untrusted TypeScript, it evaluates the IR on the host in the CPU oracle, it
