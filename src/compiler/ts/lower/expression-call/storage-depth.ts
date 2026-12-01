@@ -13,9 +13,9 @@ import {
   intArg,
   dimsArgs,
   arity,
-  pushDiag,
 } from '../expression-call.js';
 import { arraySuffix } from './array-suffix.js';
+import { pushDiag } from '../push-diag.js';
 
 export function lowerStorageTextureCall(
   id: string,

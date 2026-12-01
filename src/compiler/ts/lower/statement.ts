@@ -148,12 +148,11 @@ import { lowerUntypedList } from './expression-array/untyped-list.js';
 import { lowerFor, lowerForOf, lowerUpdate, lowerWhile, mainReadTypes } from './control.js';
 import { lowerSwitch } from './control/switch.js';
 import { refusedBySemantics } from '../semantic.js';
-import { makeDiagnostic } from '../diagnostic.js';
 import { withSpan } from '../span.js';
 import { localNumericInference } from '../local-numeric-inference.js';
 import { foldNumericLit } from '../lit-coerce.js';
 import { constShiftAmountOutOfRange, foldConstComponents, foldConstValue } from '../loop-bound.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { publicFieldNames } from './expression-prop.js';
@@ -165,6 +164,7 @@ import {
   refuseVec64LaneWrite,
   refuseParamWrite,
 } from './statement/writable.js';
+import { pushDiag } from './push-diag.js';
 
 /** The value an assignment to `left` writes, when its uses have not decided its type yet: a
  *  name, or a field or a static field (`this.n`, `S.n`) whose lowered `target` reads one. */
@@ -2894,16 +2894,6 @@ function lowerBranch(
 function isNumericScalar(t: ShaderType): boolean {
   const k = typeKey(t);
   return k === 'f32' || k === 'i32' || k === 'u32';
-}
-
-export function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
 function truncate(s: string, n = 60): string {
