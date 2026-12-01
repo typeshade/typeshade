@@ -1,15 +1,14 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
+import { methodWritesThis, namesOfOneObject } from '../object-reference.js';
 import {
   writesAnObject,
   rootOf,
   ARRAY_MUTATORS,
   fileFunction,
-  methodWritesThis,
   writeTargets,
   declaresAgain,
-  namesOfOneObject,
-} from '../object-reference.js';
+} from './places.js';
 
 export function objectWrites(
   name: string,

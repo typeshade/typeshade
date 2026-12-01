@@ -9,10 +9,10 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { cloneIr, type LoweringScope } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
-import { bare } from '../object-reference.js';
 import { aliasedCall, isNewObject, isObjectType } from '../new-object.js';
 import { deferRefusal } from './pending-shares.js';
 import { objectWrittenAround, usesOfDeclared, wholeWrite } from '../object-share/uses.js';
+import { bare } from '../object-reference/places.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],

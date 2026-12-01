@@ -1,13 +1,8 @@
 import ts from 'typescript';
-import {
-  ARRAY_MUTATORS,
-  bare,
-  fileFunction,
-  methodWritesThis,
-  writeTargets,
-} from '../object-reference.js';
+import { methodWritesThis } from '../object-reference.js';
 import { accessorMayWrite, takesThePlace } from '../object-reference/written.js';
 import { Reader, isPropertyName, within } from '../source-types.js';
+import { ARRAY_MUTATORS, bare, fileFunction, writeTargets } from '../object-reference/places.js';
 
 export type Fn = ts.FunctionLikeDeclaration;
 
