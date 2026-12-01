@@ -21,13 +21,15 @@ import {
   checkFieldAccess,
   checkPrivateStatic,
   checkStaticFieldAccess,
-  inheritedPrivateStaticField,
   lowerAccessorRead,
   lowerSuperAccessorRead,
-  staticFieldRead,
-  staticOwnerOf,
   visibleField,
 } from './class-access.js';
+import {
+  inheritedPrivateStaticField,
+  staticFieldRead,
+  staticOwnerOf,
+} from './static-field-access.js';
 import { parseSwizzle } from '../swizzle.js';
 import { declaredTypeNamesOf, isLibraryTypeName } from '../type-map.js';
 import { numericMismatch } from '../numeric.js';

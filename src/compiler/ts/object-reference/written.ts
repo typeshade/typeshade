@@ -167,3 +167,10 @@ export function accessorMayWrite(name: string, sourceFile: ts.SourceFile): boole
 }
 
 const ACCESSORS = new WeakMap<ts.SourceFile, Map<string, boolean>>();
+
+export function referenceOf(
+  p: ts.ParameterDeclaration,
+  sourceFile: ts.SourceFile = p.getSourceFile(),
+): 'inout' | undefined {
+  return isWrittenObjectParameter(p, sourceFile) ? 'inout' : undefined;
+}

@@ -64,7 +64,8 @@ import { moduleIndexConst } from '../index-bound.js';
 import { kernelSourceNames, type KernelNames } from '../kernel-loops.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
-import { staticConstName, writtenConstNames } from '../module-names.js';
+import { writtenConstNames } from '../module-names.js';
+import { staticConstName } from '../static-const-name.js';
 import { moduleVarSourceName } from '../module-var-names.js';
 import { inferredModuleVar } from '../module-vars.js';
 import {

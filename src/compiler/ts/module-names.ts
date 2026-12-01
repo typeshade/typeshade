@@ -8,8 +8,7 @@ import { localFunctionOf } from './lower/local-functions.js';
 import { declarationOf, importsName } from './lower/closures.js';
 import { newTargetOf } from './lower/new-target.js';
 import { staticThisClass } from './class-names.js';
-
-export const staticConstName = (owner: string, member: string): string => `${owner}_${member}`;
+import { staticConstName } from './static-const-name.js';
 
 export function writtenConstNames(sourceFile: ts.SourceFile): [string, string][] {
   const out: [string, string][] = [];
