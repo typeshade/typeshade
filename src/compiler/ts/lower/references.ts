@@ -15,7 +15,7 @@ import { type ShaderType } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { fnReads, fnWrites } from '../../../core/passes/effects.js';
 import { sourceSpanOf } from '../../../core/ir/span.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   authorTypeText,
   irNameOf,

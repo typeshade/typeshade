@@ -42,7 +42,7 @@ import { eachExpr } from '../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../core/intrinsics.js';
 import { callWrites, fnWrites, type FnWrites } from '../../core/passes/effects.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { diagnosticAtSpan } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { isOrderedSelect, stripOrdered } from './sequence/ordered-select.js';

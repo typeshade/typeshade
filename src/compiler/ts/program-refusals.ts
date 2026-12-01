@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { LinkedFile, LinkedProgram } from './link/types.js';
 import { relatedSitesOf, setRelatedSites, usesOf, type DiagnosticSite } from './diagnostic.js';
 import {

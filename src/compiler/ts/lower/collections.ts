@@ -24,7 +24,7 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { lowerExpression } from './expression.js';
 import { collectionKeyOf } from '../key-types.js';
 

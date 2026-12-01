@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { relatedSitesOf } from '../diagnostic.js';
 
 export interface Span {
