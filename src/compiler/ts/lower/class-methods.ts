@@ -35,7 +35,6 @@ import {
 import { spanOf, withSpan } from '../span.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { numericMismatch } from '../numeric.js';
-import { lowerExpression } from './expression.js';
 import { lowerGenericCall, lowerUserCall } from './expression-misc.js';
 import { parseParams, parseReturnType } from './function-signature.js';
 import { recordParamDefaults } from './param-defaults.js';
@@ -1277,7 +1276,7 @@ function initAssigns(
   const out: Stmt[] = [];
   for (const f of inits) {
     if (type.kind === 'struct' && scope.isWithheld(type.name, f.name)) continue;
-    const lowered = lowerExpression(f.init, sourceFile, scope, diagnostics, f.type);
+    const lowered = scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type);
     if (!lowered) continue;
     const retargeted = retargetIntLitCtx(lowered, f.init, f.type);
     const init =
@@ -1628,7 +1627,7 @@ export function lowerClassCall(
     }
     return lowerUserCall(node, decl!, sourceFile, scope, diagnostics, { shown });
   }
-  const recv = lowerExpression(obj, sourceFile, scope, diagnostics);
+  const recv = scope.lower.expression(obj, sourceFile, scope, diagnostics);
   if (!recv) return undefined;
   if (recv.type.kind !== 'struct') {
     seen.recv = recv;

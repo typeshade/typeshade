@@ -51,7 +51,6 @@ import {
 } from '../lit-coerce.js';
 import { spanOf } from '../span.js';
 import { internalOpOf, lowerInternalOp } from '../internal-ops.js';
-import { lowerExpression } from './expression.js';
 import { refuseOptionalCall, refuseOptionalUse } from './optional-values.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { lowerAtomicCall } from './atomics.js';
@@ -158,7 +157,7 @@ function vectorMethodMessage(
     // The builtin's own checks, on the arguments lowered where nothing is reported.
     const scratch: TsCompilerDiagnostic[] = [];
     const args = peekingReads(() =>
-      node.arguments.map((a) => lowerExpression(a, sourceFile, scope, scratch)),
+      node.arguments.map((a) => scope.lower.expression(a, sourceFile, scope, scratch)),
     );
     const takes = (list: Expr[]): boolean =>
       (expectedArity(method) ?? list.length) === list.length &&
@@ -351,7 +350,7 @@ export function lowerCall(
           continue;
         }
         if (ts.isTemplateExpression(arg)) return undefined;
-        const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+        const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
         if (!lowered) return undefined;
         labels.push(args.length);
         args.push(lowered);
@@ -438,7 +437,7 @@ export function lowerCall(
       ) {
         const elem = seen.recv.type.elem;
         const arg = node.arguments[0]!;
-        const lowered = lowerExpression(arg, sourceFile, scope, diagnostics, elem);
+        const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, elem);
         if (lowered === undefined) return undefined;
         const value = retargetDeclaredIntLit(lowered, arg, elem);
         if (typeKey(value.type) !== typeKey(elem)) {
@@ -561,7 +560,7 @@ export function lowerCall(
       // The arguments are still lowered, for their own mistakes, as an unknown function's are.
       for (const arg of node.arguments) {
         if (isFunctionArgument(arg, scope) || ts.isStringLiteralLike(arg)) continue;
-        lowerExpression(arg, sourceFile, scope, diagnostics);
+        scope.lower.expression(arg, sourceFile, scope, diagnostics);
       }
       return undefined;
     }
@@ -606,7 +605,7 @@ export function lowerCall(
     if (name === 'workgroupUniformLoad') {
       const loaded: Expr[] = [];
       for (const a of node.arguments) {
-        const lowered = lowerExpression(a, sourceFile, scope, diagnostics);
+        const lowered = scope.lower.expression(a, sourceFile, scope, diagnostics);
         if (!lowered) return undefined;
         loaded.push(lowered);
       }
@@ -629,7 +628,7 @@ export function lowerCall(
       if (internalOp !== undefined) {
         const lowered: Expr[] = [];
         for (const a of node.arguments) {
-          const arg = lowerExpression(a, sourceFile, scope, diagnostics);
+          const arg = scope.lower.expression(a, sourceFile, scope, diagnostics);
           if (!arg) return undefined;
           lowered.push(arg);
         }
@@ -697,14 +696,14 @@ export function lowerCall(
       );
     for (const arg of node.arguments) {
       if (isFunctionArgument(arg, scope) || ts.isStringLiteralLike(arg)) continue;
-      lowerExpression(arg, sourceFile, scope, diagnostics);
+      scope.lower.expression(arg, sourceFile, scope, diagnostics);
     }
     return undefined;
   }
 
   const args: Expr[] = [];
   for (const arg of node.arguments) {
-    const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     // No builtin and no constructor takes an optional: one nothing narrowed names the test to
     // write (Rule 7.10, change 0093).
@@ -1154,7 +1153,7 @@ function lowerMatrixCtor(
   const colT: ShaderType = { kind: 'vec', n: rows, elem: 'f32' };
   const args: Expr[] = [];
   for (const arg of node.arguments) {
-    const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     if (refuseOptionalUse(lowered, arg, sourceFile, diagnostics)) return undefined;
     args.push(lowered);
@@ -1405,7 +1404,7 @@ function lowerStructuredClone(
     );
     return undefined;
   }
-  const value = lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const value = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
   const classes = new Set(
     scope
@@ -1471,7 +1470,7 @@ function lowerSelectCall(
   }
   const lowered: Expr[] = [];
   for (const arg of node.arguments) {
-    const one = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const one = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!one) return undefined;
     lowered.push(one);
   }
@@ -1547,16 +1546,18 @@ function lowerBoolReduce(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const peek = peekingReads(() => lowerExpression(node.arguments[0]!, sourceFile, scope, []));
+  const peek = peekingReads(() =>
+    scope.lower.expression(node.arguments[0]!, sourceFile, scope, []),
+  );
   // The argument's own mistakes are said where it is lowered, once.
-  if (!peek) return lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  if (!peek) return scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
   // `all(e: bool) -> bool` and `any(e: bool) -> bool` are overloads of both builtins, and both
   // "Return e" (wgsl.txt:21294-21314). The ambient lib always admitted the scalar; the front
   // end refused it, so the editor and the compiler disagreed about a program WGSL defines.
   // Lowered to the ARGUMENT, not to a call: a one-component reduction is the value itself, and
   // GLSL ES 3.00 has no `all(bool)` overload at all, so emitting the call would fail there.
   if (peek.type.kind === 'scalar' && peek.type.scalar === 'bool') {
-    return lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+    return scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
   }
   if (peek.type.kind !== 'vec' || peek.type.elem !== 'bool') {
     // An array is the fold change 0112 removed, and its sentence names the method that replaces it.
@@ -1573,7 +1574,7 @@ function lowerBoolReduce(
     );
     return undefined;
   }
-  const arg = lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const arg = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
   if (!arg) return undefined;
   return { op: 'call', type: boolT, fn: name, args: [arg] };
 }

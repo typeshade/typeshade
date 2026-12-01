@@ -8,7 +8,6 @@ import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import { isIntegerLiteralTree, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { declarationOf } from '../closures.js';
-import { lowerExpression } from '../expression.js';
 import { shortText, unparenthesized } from '../array-constructor/form.js';
 import { MADE_ADMITS, MADE_ELEMENTS } from './candidate.js';
 import { madeCandidateOf, madeLoweringOf, setMadeCandidate, setMadeLowering } from './registry.js';
@@ -168,7 +167,7 @@ export function refusedPlace(
 }
 
 function fillValue(arg: ts.Expression, want: ShaderType | undefined, at: MadeAt): Expr | undefined {
-  const lowered = lowerExpression(arg, at.sourceFile, at.scope, at.diagnostics, want);
+  const lowered = at.scope.lower.expression(arg, at.sourceFile, at.scope, at.diagnostics, want);
   if (lowered === undefined) return undefined;
   return want === undefined || !isIntegerLiteralTree(arg)
     ? lowered
@@ -220,7 +219,7 @@ export function lowerMade(
     return refused();
   }
   if (refusedPlace(decl, stub, fn, at)) return refused();
-  const n = lowerExpression(length, at.sourceFile, at.scope, at.diagnostics);
+  const n = at.scope.lower.expression(length, at.sourceFile, at.scope, at.diagnostics);
   if (n === undefined) return refused();
   if (n.type.kind !== 'scalar' || !MADE_ELEMENTS.has(n.type.scalar)) {
     at.diagnostics.push(
