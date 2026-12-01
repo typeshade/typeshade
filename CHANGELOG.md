@@ -2802,6 +2802,12 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **A constant `for` step written with another integer type than its counter is refused (Rule 12.6, Rule 7.1; follow-up of #1755).
+  `i += u32(1)` on an `i32` counter, and a step that reads a `u32` constant, were retyped to the
+  counter's type without a word. Both `compile()` and the editor now report `TS8003`, the sentence of an
+  ordinary `+=` of the same two types. A number, a constant of no fixed type and a step written with the
+  counter's own type are unchanged.
+
 - **A `for` step of another scalar type than its counter is refused (Rule 12.6, Rule 7.1; PR #1755).**
   A step that is not a constant (`i += s` with an `i32` counter and a `u32` step) reached the emit
   in both `compile()` and the editor, and Tint refused the WGSL. Both now report `TS8003`, the

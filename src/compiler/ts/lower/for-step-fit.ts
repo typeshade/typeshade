@@ -18,10 +18,12 @@ export function refuseStepThatDoesNotFit(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  if (folded === undefined) {
-    if (!isScalar(counterType) || !isScalar(step.type) || counterType.scalar === step.type.scalar) {
-      return false;
-    }
+  const mismatched =
+    isScalar(counterType) &&
+    isScalar(step.type) &&
+    counterType.scalar !== step.type.scalar &&
+    (folded === undefined || step.type.scalar !== 'f32');
+  if (mismatched) {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -31,6 +33,7 @@ export function refuseStepThatDoesNotFit(
     );
     return true;
   }
+  if (folded === undefined) return false;
   if (!isIntScalar(counterType) || fitsTarget(folded, counterType)) return false;
   pushDiag(
     diagnostics,
