@@ -53,7 +53,7 @@
   "src/compiler/ts/lower/expression-call.ts": 2102,
   "src/compiler/ts/lower/expression-misc.ts": 456,
   "src/compiler/ts/lower/expression-prop.ts": 677,
-  "src/compiler/ts/lower/expression.ts": 2220,
+  "src/compiler/ts/lower/expression.ts": 2219,
   "src/compiler/ts/lower/function-signature.ts": 1186,
   "src/compiler/ts/lower/function.ts": 2629,
   "src/compiler/ts/lower/local-functions.ts": 487,
