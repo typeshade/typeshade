@@ -250,8 +250,6 @@ export function top(n: i32): i32 { return h(n); }
     expect(r.wgsl).toContain('fn top');
   });
 
-  it.todo('a function name declared in two files is refused');
-
   it('a same-named node in another file contributes its edges rather than vanishing', () => {
     const errors = compileTsSources([
       {
