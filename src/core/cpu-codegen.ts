@@ -85,7 +85,6 @@ import {
   type TreeLoop,
 } from './passes/parallel-loop.js';
 import { treeIdentity } from './kernel-tree.js';
-import type { CpuPrecision } from './oracle.js';
 import { consoleTableRows, type ConsoleSink } from './console.js';
 import {
   type CpuValue,
@@ -103,12 +102,13 @@ import {
   comparesAsF32,
   TYPED_BIT_BUILTINS,
 } from './cpu-runtime.js';
-import { compileModule, type CpuModule } from './oracle.js';
+import { compileModule, type CpuModule, type CpuPrecision } from './oracle.js';
 import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { fnWrites } from './passes/effects.js';
 import { dispatchCompute, dispatchEach, needsLockstep } from './debug/dispatch.js';
 import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-runtime.js';
-import { arrayJs, unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
+import { arrayJs } from './cpu-codegen/array-literal.js';
+import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 
 /** Sentinel: a per-fn body used an IR construct the codegen can't emit
  *  bit-identically. Caught by compileModuleJs → that fn falls back to the
