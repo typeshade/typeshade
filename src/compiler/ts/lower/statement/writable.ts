@@ -23,8 +23,8 @@ import {
   rootLValueName,
   staticRootOf,
   unwrapParens,
-  pushDiag,
 } from '../statement.js';
+import { pushDiag } from '../push-diag.js';
 
 export function checkRootWritable(
   node: ts.Expression,

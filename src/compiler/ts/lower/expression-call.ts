@@ -84,8 +84,7 @@ import {
 } from './expression-misc.js';
 import { captureArguments, declaresFunction } from './local-functions.js';
 import { declarationOf, functionAround } from './closures.js';
-import { makeDiagnostic } from '../diagnostic.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs, mathTakesElem } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound.js';
@@ -99,6 +98,7 @@ import { lowerGatherCall } from './expression-call/gather.js';
 import { lowerStorageTextureCall, lowerDepthTextureCall } from './expression-call/storage-depth.js';
 import { BIT_CALLS, TEXTURE_CALLS, BIT_BUILTINS, PACKED_DOTS } from '../builtin-names.js';
 import { unknownFunctionSentence, numberPredicateSentence } from '../unknown-sentences.js';
+import { pushDiag } from './push-diag.js';
 
 /** What a `vecN<T>(…)` type argument may name, by the text the author wrote (#150). `f64` is
  *  here because `vec3<f64>` is the long spelling of `vec3f64`, which the surface already has. */
@@ -2388,14 +2388,4 @@ function isFunctionArgument(arg: ts.Expression, scope: LoweringScope): boolean {
     scope.resolve(arg.text) === undefined &&
     (scope.resolveCallee(arg.text) !== undefined || scope.isGenericFunction(arg.text))
   );
-}
-
-export function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
