@@ -332,7 +332,7 @@ declare const U_: uniform<U>
 declare const U_: uniform<U>
 @fragment export function fs(): vec4 { return vec4(U_.xs[0]) }`,
       TS_CODES.UNKNOWN_TYPE,
-      "array<T, 0> is not a list. A list's length is a whole number of 1 or more; a list " +
+      "array<T, 0> is not a list. A list's length is a whole number from 1 to 2147483647; a list " +
         'whose length the shader does not know is array<T> in storage.',
     ],
   ])('refuses %s in one sentence', (_what, source, code, message) => {

@@ -383,6 +383,16 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   still compiles and `3.5e38` is refused, as Tint does. A program that Tint accepted still
   compiles.
 
+- **The length of `array<T, N>` above `2147483647` is refused where the type is read** (bug fix,
+  `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint refuses. Before:
+  `let tile: workgroup<array<u32, 4294967296>>;` compiled to `array<u32, 4294967296>`, and Tint
+  answered `value 4294967296 cannot be represented as 'i32'`; `1e40` gave the same with 'f32'. In
+  `examples/gallery/clip-planes/clip-planes.shade.ts` a `builtin<"clip_distances", array<f32,
+4294967296>>` made `compile()` throw `RangeError: Array length must be a positive integer of safe
+magnitude`. After: both halves report `TS8002`, `array<T, 4294967296> is not a list. A list's
+length is a whole number from 1 to 2147483647; ...`, in every position of an array type. The
+  bound is the `i32` that WGSL gives a length. A program that Tint accepted still compiles.
+
 - **A compound assignment no longer takes a float-written whole literal as an integer** (bug
   fix, `Change: none`; Rule 5.5, owner decision of 2026-12-01). Rule 5.5 lets a float-written
   whole literal take an integer type in a declaration only. `j += 1.` on an `i32` was accepted,
