@@ -226,12 +226,7 @@ function binResultType(a: ShaderType, b: ShaderType, ctx: string): ShaderType {
     }
     throw dslError('SD0004', `${ctx}: ${typeKey(a)} / ${typeKey(b)}`);
   }
-  // The matrix products of wgsl.txt:9960-9995, which GLSL ES 3.00 spells identically:
-  //
-  //   m * s, s * m  componentwise scaling, result the matrix's own type
-  //   m * v         matCxR * vecC -> vecR        (the vector is a column)
-  //   v * m         vecR * matCxR -> vecC        (the vector is a row)
-  //   m * n         matKxR * matCxK -> matCxR    (the shared dimension cancels)
+  // Why: WGSL fixes these matrix products (wgsl.txt:9960-9995) and GLSL ES 3.00 spells them identically.
   if (isMat(a) && isMat(b)) {
     // The PRODUCT rule is `*`'s alone. WGSL gives `+` and `-` on two matrices the
     // component-wise meaning, which needs identical shapes, and gives a matrix no `/` or `%`
@@ -536,11 +531,7 @@ export class ReadonlyNode<K extends string = string> {
     const bn: ReadonlyNode = typeof o === 'number' ? (t.scalar === 'u32' ? u32(o) : i32(o)) : o;
     return new Node({ op: 'binop', type: t, bop, a: this.expr, b: bn.expr });
   }
-  // `& | ^` need BOTH sides the same int kind on both targets, so the node operand
-  // is kind-matched to the receiver (`K & ('i32'|'u32')` is `never` for a float LHS
-  // — the SD0005 author-run throw already owns that case, numbers aside). Shifts are
-  // the deliberate exception, mirroring the mixed-scalar lint's SHIFT_OPS carve-out:
-  // WGSL types EVERY shift amount as u32 regardless of the LHS's kind.
+  // Why: WGSL types every shift amount as u32, whatever the kind of the left operand.
   bitAnd(o: ReadonlyNode<K & ('i32' | 'u32')> | number): Node<K> {
     return this.bitBin('&', o) as Node<K>;
   }
