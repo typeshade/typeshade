@@ -74,9 +74,9 @@ ${KERNEL} { const c = new C(); out[g.x] = c.a[1][0] + c.b[3].x; }
 
   it('a length at the limit keeps the element list, and one past it does not', () => {
     const atLimit = bothTake(fragmentWith(ZERO_ARRAY_LITERAL_LIMIT)).result.wgsl!;
-    expect(atLimit).toContain('array<f32, 16384>(0.0, 0.0, 0.0,');
+    expect(atLimit).toContain('array<f32, 65536>(0.0, 0.0, 0.0,');
     const past = bothTake(fragmentWith(ZERO_ARRAY_LITERAL_LIMIT + 1)).result.wgsl!;
-    expect(past).toContain('array<f32, 16385>()');
+    expect(past).toContain('array<f32, 65537>()');
   });
 
   it('a length that keeps its element list emits as it did', () => {

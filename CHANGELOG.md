@@ -2919,9 +2919,9 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   A class field such as `array<f32, 2147483647>`, a local `array<f32, N>()` and a zero optional
   array built the zero value one element at a time. Before: `compile()` took 8.6 s and wrote 5 MB of
   WGSL at a length of 1e6, and 74 s at 1e7; the editor hung
-  while an author typed the length. After: a zero array above 16384 literals is one node and
+  while an author typed the length. After: a zero array above 65536 literals is one node and
   emits `var self_: C = C(array<f32, 100000000>());` at any length, in about 0.4 s. A length of
-  16384 or less emits as before. GLSL ES 3.00 has no zero-value array constructor, so a render
+  65536 or less emits as before. GLSL ES 3.00 has no zero-value array constructor, so a render
   entry that needs one above that limit gets a `TS8015` backend warning and no GLSL text, where it
   got a text of one zero per element. A `new Array(n).fill(v)` of a value other than zero still
   lists its elements.

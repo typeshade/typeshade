@@ -1,7 +1,7 @@
 import type { Expr } from './nodes.js';
 import type { ShaderType } from './types.js';
 
-export const ZERO_ARRAY_LITERAL_LIMIT = 16384;
+export const ZERO_ARRAY_LITERAL_LIMIT = 65536;
 
 type ArrayType = Extract<ShaderType, { kind: 'array' }>;
 export type ZeroArray = Extract<Expr, { op: 'construct' }> & { readonly type: ArrayType };

@@ -6199,7 +6199,7 @@ the same type `const x = 1` gives.
 
 `array<T, N>()` with no arguments is the zero value of the array, as WGSL's `T()` is (§17.1.1):
 every element is its type's zero, a struct's and a matrix's included, and the compiler writes
-them out as it writes `vec3()`, so `array<u32, 32>()` emits 32 `0u` on both targets. Above 16384 literals the compiler does not
+them out as it writes `vec3()`, so `array<u32, 32>()` emits 32 `0u` on both targets. Above 65536 literals the compiler does not
 write them out: WGSL gets `array<u32, 100000>()`, and a render entry that needs the value gets a
 backend warning (`TS8015`) and no GLSL text, since GLSL ES 3.00 has no such constructor. It is the
 value change 0043's `TS8075` asks a local array to be declared with. A count other than `N` is
@@ -8281,7 +8281,7 @@ things:
 
 ```js
 const log = result.console;
-const buf = device.createBuffer({ size: 8 + 4 * 16384, usage: STORAGE | COPY_SRC | COPY_DST });
+const buf = device.createBuffer({ size: 8 + 4 * 65536, usage: STORAGE | COPY_SRC | COPY_DST });
 // bind `buf` at @group(log.group) @binding(log.binding), with the module's other resources;
 device.queue.writeBuffer(buf, 0, new Uint32Array([0, 0])); // before each dispatch or draw
 // after it: copy `buf` into a MAP_READ buffer, map it, and
