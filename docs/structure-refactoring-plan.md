@@ -827,6 +827,50 @@ Counts by class: `exact` 598, `inside-large` 638, `between` 164, `out-of-bounds`
 Of the 598 `exact` segments, 192 have `no-row-word-nearby` and go to the review queue. `--write --only exact` would rewrite 406 segments in 6 coverage files.
 The review queue holds 994 segments. A write on a copy of the tree rewrote the 406 segments, `checkEvidence` accepted the result, and a second run changed nothing. No row of the tree changed in P2.
 
+### 6.7 Milestones M1 to M7 (from 2026-12-07)
+
+The owner decided on 2026-12-01: "러너는 병합 목록을 모아서 한번에 하는걸로" (CI runs once for a collected list of merges) and "깃 브렌치 전략 사용해주시고, 마일스톤으로 잡아줘요" (use a git branch strategy and organise the work as milestones).
+The procedure of the branches is in `docs/structure-slice-playbook.md`, section "Batches, milestone branches and milestones".
+
+Proposal: the work runs in seven milestones of one week each. Each milestone has the integration branch `refactor/mN` and the GitHub milestone "Refactor MN".
+The dates and the content of a row are an estimate. A series moves to a later row when its input is not ready.
+
+| Milestone | Dates                    | Content                                                                                                                                     |
+| --------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1        | 2026-12-07 to 12-13      | S14 steps 1 to 7, S2, S3, and S15 for `core/ir`, `core/backends`, `rhi` and `language-service`. Ask the owner for the design of S14 step 9. |
+| M2        | 2026-12-14 to 12-20      | S14 steps 8 to 10 (step 9 after the owner's decision), S10, S16 P3, and S15 continues.                                                      |
+| M3        | 2026-12-21 to 12-27      | S8, S4 and S15.                                                                                                                             |
+| M4        | 2026-12-28 to 2027-01-03 | S9, S5 part 1, S7 and S16 P4.                                                                                                               |
+| M5        | 2027-01-04 to 01-10      | S5 part 2 and S11 part 1.                                                                                                                   |
+| M6        | 2027-01-11 to 01-17      | S11 part 2.                                                                                                                                 |
+| M7        | 2027-01-18 to 01-24      | S12, S13 and the rest of S15.                                                                                                               |
+
+Fact: the numbers below were measured on `main` at `0babb3b6` on 2026-12-01.
+Each series counts the files of the baseline `scripts/file-size-baseline.json`, test files included, in the directories of its row of section 6.
+
+| Series | Files | Lines  |
+| ------ | ----- | ------ |
+| S2     | 4     | 6,069  |
+| S3     | 6     | 7,615  |
+| S4     | 25    | 22,851 |
+| S5     | 45    | 39,900 |
+| S6     | 4     | 2,787  |
+| S7     | 13    | 17,793 |
+| S8     | 15    | 20,273 |
+| S9     | 17    | 19,296 |
+| S10    | 15    | 16,266 |
+| S11    | 58    | 53,315 |
+| S12    | 9     | 12,272 |
+
+- S14: `bun scripts/move-purity.ts --clean-report` finds five cycles of emitted value imports in `src/compiler/ts`. They have 46, 9, 6, 5 and 2 files.
+- S15: `bun scripts/bake-comment-baseline.ts` counts 37,660 banned comment lines in 867 files.
+- S16: `bun scripts/move-purity.ts --clean-report --json` lists 20 files that evidence cites by line. They hold 618 citing segments.
+
+Fact: the 15 files of `src/compiler/ts/lower` in the baseline are all inside the cycle of 46 files (`bun scripts/move-purity.ts --clean-report --json`, field `inCycle`).
+A file in a cycle is not clean (section 6.4), and a file that is not clean cannot move purely.
+Decision for the order: S14 comes before S8 and S9. Reason: S8 and S9 move files that stay unclean until S14 breaks the cycle.
+The cycle of 46 files shortens at S14 steps 8 to 10, so M3 holds S8 and M4 holds S9.
+
 ## 7. Parallel work and conflicts
 
 - Run at most six sub-agents at the same time (`CLAUDE.md`, Running sub-agents). Start the next one when one finishes.

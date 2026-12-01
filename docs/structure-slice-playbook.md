@@ -134,6 +134,47 @@ Do this when `bun scripts/bundle-boundary.ts` prints FAIL for a budget at the he
 
 The orchestrating session is the one that the opening prompt names. If the session has none, report the same facts in the final status.
 
+## Batches, milestone branches and milestones
+
+The owner decided on 2026-12-01 how the structure refactoring merges. The owner's words: "러너는 병합 목록을 모아서 한번에 하는걸로" (CI runs once for a collected list of merges) and "깃 브렌치 전략 사용해주시고, 마일스톤으로 잡아줘요" (use a git branch strategy and organise the work as milestones).
+The plan of the milestones is in `docs/structure-refactoring-plan.md`, section 6.7.
+This section is a procedure for the orchestrating session. A child session follows steps 2 and 3 only.
+For an item whose pull request has the base `refactor/mN`, this section holds where "Merging" below differs.
+
+1. Keep `main` as the baseline. Each milestone N has one integration branch, `refactor/mN`. The orchestrating session makes it from `main` when the milestone starts.
+2. Give each item of work a branch of its own (the branch of a child session). Open a DRAFT pull request for it whose base is `refactor/mN`. A draft runs only `change scope`.
+3. Do not merge an item yourself. A child session reports the pull request and its head, and stops.
+4. Read the diff of the item in the orchestrating session.
+5. Run the local checks on `refactor/mN` merged with the item.
+6. Merge the item into `refactor/mN` with a merge commit. Use no squash, no rebase and no force push.
+7. Record the Doorstop stamps in the orchestrating session, on `refactor/mN`.
+8. When 3 to 6 items are in, merge `origin/main` into `refactor/mN`.
+9. Run the merged-tree checks on the result.
+10. Open one pull request from `refactor/mN` to `main`, ready for review. CI runs once on it.
+11. List in its body every item with its pull request, its kind of advance approval (`CLAUDE.md`, Merging) and its checks.
+12. Put an item that needs the owner in a batch of its own, or leave it out until the owner decides.
+13. Assign the batch pull request to its GitHub milestone. The milestones 1 to 7 ("Refactor M1" to "Refactor M7") exist.
+
+Rules for the batch pull request:
+
+- A batch range carries no `Move:` line, because it holds merge commits and non-move commits.
+- Before the batch merges, the merging session checks each tool-made move commit against its parent with the checker of `main`. This is the lesson of series S1 (#1694, #1698).
+- Measure the bundle numbers on the batch tree.
+- Merge the batch only when the rules of "Merging" in `CLAUDE.md` hold for it.
+
+When the batch CI fails:
+
+1. Find the item with `git bisect` over the item merges of `refactor/mN`.
+2. Revert the merge of that item on `refactor/mN`. A revert is a new commit, never a force push.
+3. Send the item back to its session.
+4. Push `refactor/mN` and wait for CI once more.
+
+After the batch merges:
+
+1. Merge `main` into `refactor/mN`.
+2. Start the next batch.
+3. At the end of the milestone, leave the branch as it is. Deleting branches is the owner's work.
+
 ## Merging — you close your own work
 
 - A `Move: comments` or `Move: pure` pull request is approved in advance (`CLAUDE.md`, Merging). Before the merge, run the checker of `main` on the range and read "pure": `git worktree add --detach /tmp/mainwt origin/main && ln -s "$PWD/node_modules" /tmp/mainwt/node_modules && (cd /tmp/mainwt && bun scripts/move-purity.ts --repo <your checkout> --base origin/main --head <your branch> --require); git worktree remove --force /tmp/mainwt`. Merge (method `merge`) only when every required check is green on the current head (`typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)`, `user journeys (packed tarball, WebGPU)`; a skipped GPU gate counts as passed — change 0147 skips the two GPU gates for `Move: comments`; `typecheck + unit` and `traceability (Doorstop)` must show `success`, because `skipped` on those two means the checks of the draft) and there is no conflict. A red check is fixed, never bypassed.
