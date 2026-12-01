@@ -25,12 +25,10 @@ import {
   type IntHelperUse,
 } from './glsl-int.js';
 import { fragmentRequires, type EmitFragment, type FragmentDeclares } from '../fragment.js';
-import { bodyHasRaw } from '../passes/opt/dce.js';
 import { collectLocals, collectMutatedRoots } from '../passes/opt/expr-utils.js';
 import { singleExitBody } from '../passes/single-exit.js';
 import { mapExpr, mapStmt } from '../passes/opt/ir-transform.js';
 import { isPortableComputeEntry } from '../passes/portable-kernel.js';
-import { reachFrom } from '../passes/stage-bindings.js';
 import { texturePairs } from '../passes/texture-pairs.js';
 import {
   emitBody,
@@ -70,6 +68,8 @@ import { localLegalizationState, writtenFirst, localZero } from './glsl/local-ze
 import { topoSortStructs, topoSortFuncs } from './glsl/topo-sort.js';
 import { lowerHostLooseBlocks } from './glsl/host-loose-blocks.js';
 import { lowerComputeToFragment } from './glsl/compute-lowering.js';
+import { isEntry, stageScope } from './glsl/stage-scope.js';
+
 export { lowerComputeToFragment } from './glsl/compute-lowering.js';
 
 export { UnsupportedFeatureError } from '../backend.js';
@@ -83,11 +83,6 @@ function glslModuleVar(v: ModuleVarDecl, structs?: ReadonlyMap<string, StructDec
   const init = v.init ? emitExprNeutral(v.init, glslEs300Backend) : glslZero(v.type, structs);
   return `${type} ${v.name} = ${init};`;
 }
-
-const isEntry = (f: FuncDecl): boolean => {
-  const s = stageOf(f);
-  return s === 'vertex' || s === 'fragment';
-};
 
 const BUILTIN_IN: Readonly<Record<string, string>> = {
   // Why: gl_FragCoord's origin is bottom-left and WGSL's fragment position is top-left, so a read of `.y` differs between the targets.
@@ -817,36 +812,6 @@ function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
   };
   const rS = (s: Stmt): Stmt => mapStmtExpr(s, rE);
   return { ...m, bindings, funcs: m.funcs.map((f) => ({ ...f, body: f.body.map(rS) })) };
-}
-
-function stageScope(
-  m: ModuleDecl,
-  entries: readonly FuncDecl[],
-): { fns: Set<string>; bindings: Set<string>; structs: Set<string> } | null {
-  if (entries.length === 0) return null;
-  if (m.funcs.some((f) => bodyHasRaw(f.body))) return null;
-
-  const { fns, bindings, refs } = reachFrom(m, entries);
-
-  const structs = new Set(refs.structs);
-  for (const b of m.bindings) if (bindings.has(b.name)) typeStructNames(b.type, structs);
-  for (const c of m.consts) typeStructNames(c.type, structs);
-  for (const v of m.vars ?? []) typeStructNames(v.type, structs);
-  const structByNameMap = new Map(m.structs.map((s) => [s.name, s]));
-  const work = [...structs];
-  while (work.length > 0) {
-    const s = structByNameMap.get(work.pop()!);
-    if (!s) continue;
-    const fieldStructs = new Set<string>();
-    for (const f of s.fields) typeStructNames(f.type, fieldStructs);
-    for (const n of fieldStructs)
-      if (!structs.has(n)) {
-        structs.add(n);
-        work.push(n);
-      }
-  }
-
-  return { fns, bindings, structs };
 }
 
 /** The options accepted by {@link emitGlslModule}, {@link emitGlslStages} and
