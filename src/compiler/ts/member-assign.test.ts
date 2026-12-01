@@ -1,4 +1,4 @@
-// Verifies: Rule 6.2 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 6.2, Rule 6.10 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';

@@ -1,3 +1,4 @@
+// Implements: Rule 12.1 (docs/language-design.md; traced in reqs/).
 // === GLSL and HLSL names, and what TypeShade calls the same thing (#218) ===
 //
 // A model writing a shader reaches first for the names it has read most, which are GLSL's and
