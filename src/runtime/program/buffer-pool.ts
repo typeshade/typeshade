@@ -63,7 +63,6 @@ export class BufferLease {
   release(done: Promise<unknown>): void {
     const taken = this.#inOrder().reverse();
     this.#taken = new Map();
-    for (const [buffer] of taken) this.pool.leaving(buffer);
     const back = (): void => {
       for (const [buffer, { key, bytes }] of taken) this.pool.checkIn(key, buffer, bytes);
     };
@@ -137,11 +136,8 @@ export class BufferPool {
     return { buffer, key, order: ++this.#order, bytes: rounded };
   }
 
-  leaving(buffer: RhiBuffer): void {
-    this.#held.delete(buffer);
-  }
-
   checkIn(key: string, buffer: RhiBuffer, bytes: number): void {
+    this.#held.delete(buffer);
     this.#free.put(key, buffer, bytes);
   }
 

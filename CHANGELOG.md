@@ -2928,8 +2928,11 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   could hand a console staging buffer out again before the buffer was read. `rt.submit()` reads back
   the console of what was recorded into the encoders it is given and into passes the host began. A
   frame that gave its `encoder` out also takes over the passes the host began after that. The
-  bundle `typeshade/runtime` grows from 179680 to 180284 gzip bytes, and its budget in
-  `scripts/bundle-budget.json` takes the measured number (approved by the owner on 2026-12-01).
+  bundle `typeshade/runtime` grows from 179685 to 180278 gzip bytes (measured at the merge with
+  `origin/main` at 32e13d82a), and its budget in `scripts/bundle-budget.json` takes 180284, which
+  is above that number (approved by the owner on 2026-12-01). Its split budgets stay: initial 51838
+  of 52245 and total 181380 of 181547. A submit that throws before it returns, and a call that fails
+  before its submit, give their buffers back at once.
 
 - **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
   A function reached by a back edge, and every helper when one body is raw, got a forward prototype
