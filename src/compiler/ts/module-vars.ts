@@ -28,7 +28,7 @@ import { foldConstComponents } from './loop-bound.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetDeclaredIntLit } from './lit-coerce.js';
 import { hasNoWrittenType, moduleAbstractConst } from './abstract-const.js';
 import { useInferenceActive, type InferredValue } from './use-inference.js';
-import { lowerExpression } from './lower/expression.js';
+import { createLoweringScope } from './lower/dispatch.js';
 import { lowerArrayLiteral, refuseListSpread } from './lower/expression-array.js';
 import { isOverrideType } from './overrides.js';
 import { inferredModuleValue } from './module-vars/inferred-value.js';
@@ -165,7 +165,7 @@ export function collectModuleVars(
 ): ModuleVarDecl[] {
   const out: ModuleVarDecl[] = [];
   const seen = new Set<string>();
-  const scope = new LoweringScope(undefined, undefined);
+  const scope = createLoweringScope();
   const sizeOverrides = new Map(
     overrides.map((override) => [
       override.name,
@@ -522,7 +522,7 @@ function lowerPlain(
     return one;
   }
   const before = diagnostics.length;
-  const init = lowerExpression(decl.initializer, sourceFile, scope, diagnostics);
+  const init = scope.lower.expression(decl.initializer, sourceFile, scope, diagnostics);
   if (!init) {
     refuseIfSilent(name, before, sourceFile, scope, diagnostics);
     return undefined;
@@ -588,7 +588,7 @@ function finish(
     lowered ??
     (ts.isArrayLiteralExpression(decl.initializer)
       ? lowerArrayLiteral(decl.initializer, type, sourceFile, scope, diagnostics)
-      : lowerExpression(decl.initializer, sourceFile, scope, diagnostics, type));
+      : scope.lower.expression(decl.initializer, sourceFile, scope, diagnostics, type));
   if (!init) {
     refuseIfSilent(name, before, sourceFile, scope, diagnostics);
     return undefined;

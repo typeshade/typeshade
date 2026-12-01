@@ -14,7 +14,7 @@
   "src/compiler/ts/class-methods.test.ts": 819,
   "src/compiler/ts/class-syntax.test.ts": 2081,
   "src/compiler/ts/closures.test.ts": 706,
-  "src/compiler/ts/context.ts": 1015,
+  "src/compiler/ts/context.ts": 981,
   "src/compiler/ts/convert-ctor.test.ts": 464,
   "src/compiler/ts/declared-builtin-names.test.ts": 720,
   "src/compiler/ts/entry-locations.test.ts": 519,

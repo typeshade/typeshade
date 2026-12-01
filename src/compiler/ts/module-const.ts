@@ -39,7 +39,7 @@ import { lowerUntypedList, untypedListOf } from './lower/expression-array/untype
 import { containsCall } from './expression-calls.js';
 import { listBinding } from './lower/expression-array/list-values.js';
 import { writtenTypeOf } from './lower/written-type.js';
-import { lowerExpression } from './lower/expression.js';
+import { createLoweringScope } from './lower/dispatch.js';
 import { lowerArrayLiteral, refuseListSpread } from './lower/expression-array.js';
 import { eachNamespaceStatement, namespaceMemberName } from './namespaces.js';
 import { isResourceCall } from './bindings.js';
@@ -164,7 +164,7 @@ function collectEnum(
       for (const [bare, v] of seen) {
         scope.define({ kind: 'module', name: bare, type: i32T, mutable: false, constValue: v });
       }
-      const init = lowerExpression(member.initializer, sourceFile, scope, diagnostics);
+      const init = scope.lower.expression(member.initializer, sourceFile, scope, diagnostics);
       const folded = init === undefined ? undefined : foldConstValue(init, scope);
       scope.pop();
       if (!init) continue;
@@ -218,7 +218,7 @@ export function collectModuleConsts(
   symbols?: DeclaredSymbolSink,
   structs: readonly StructDecl[] = [],
 ): ConstDecl[] {
-  const scope = new LoweringScope(undefined, symbols);
+  const scope = createLoweringScope(undefined, symbols);
   scope.setStructs(structs);
   scope.markModuleConstants();
   const out: ConstDecl[] = [];
@@ -490,7 +490,7 @@ function lowerOne(
   } else {
     const initializer = decl.initializer;
     const lower = (into = diagnostics): Expr | undefined =>
-      lowerExpression(initializer, sourceFile, scope, into, annotated);
+      scope.lower.expression(initializer, sourceFile, scope, into, annotated);
     if (annotated !== undefined) {
       init = annotated.kind === 'f64' ? scope.withF64ConstPrecision(() => lower()) : lower();
     } else {

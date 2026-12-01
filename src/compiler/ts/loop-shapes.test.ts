@@ -22,7 +22,7 @@ import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { compileTsSource, type TsCompilerDiagnostic } from './source-file.js';
 import { compile } from './compile.js';
-import { LoweringScope } from './context.js';
+import { createLoweringScope } from './lower/dispatch.js';
 import { lowerStatements } from './lower/statement.js';
 import { checkDocuments } from '../../language-service/check.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
@@ -369,7 +369,7 @@ describe('a for update is lowered or refused, never dropped (Rules 7.5, 12.6)', 
     const silent: TsCompilerDiagnostic[] = [];
     const push = silent.push.bind(silent);
     silent.push = (...ds) => push(...ds.filter((d) => d.code === 'TS8099'));
-    expect(lowerStatements(body, sourceFile, new LoweringScope(), silent)).toEqual([]);
+    expect(lowerStatements(body, sourceFile, createLoweringScope(), silent)).toEqual([]);
     expect(silent.map((d) => ({ code: d.code, message: d.message }))).toEqual([
       {
         code: 'TS8099',
