@@ -196,11 +196,10 @@ describe('a multiplicative step is a counted loop', () => {
     expect(diagnose('let i: u32 = u32(0); i < u32(16); i += -1')).toBe(
       'for step "i += -1" does not fit "i", which is u32: -1 is outside its range.',
     );
-    // A step WRITTEN as a float but valued as a whole number is still accepted, because it was
-    // before: `i += 2.0` emitted `i += 2` on the merge base and still does. Refusing it here
-    // would take back source that compiles.
-    accepts('let i: i32 = 0; i < 16; i += 2.0');
-    accepts('let i: i32 = 0; i < 16; i += (1.5 + 1.5)');
+    const mismatch =
+      'Type mismatch: cannot += i32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).';
+    expect(diagnose('let i: i32 = 0; i < 16; i += 2.0')).toBe(mismatch);
+    expect(diagnose('let i: i32 = 0; i < 16; i += (1.5 + 1.5)')).toBe(mismatch);
   });
 
   it('takes an update that is none of the counted forms as an open loop', () => {

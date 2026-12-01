@@ -40,7 +40,7 @@ import {
   twoReadingsOf,
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { writtenIntegerTree, writtenTypeOf } from './written-type.js';
+import { takesIntLiteral, writtenIntegerTree, writtenTypeOf } from './written-type.js';
 import { listValueOf } from './expression-array/list-values.js';
 import { foldIndexConst } from '../index-bound.js';
 import ts from 'typescript';
@@ -2144,7 +2144,7 @@ function lowerBitwiseAssignOpTo(
   const folded = foldNumericLit(
     abstractTreeOf(right)?.integerWritten === true ? (abstractLiteralOf(value) ?? value) : value,
   );
-  if (folded.op === 'lit' && typeof folded.value === 'number' && Number.isInteger(folded.value)) {
+  if (takesIntLiteral(folded, right)) {
     // `n |= K` reads a constant of no fixed type as the target's integer.
     if (folded !== value) noteIntegerRead(right, typeKey(want) === 'u32' ? 'u32' : 'i32');
     if (folded.value < 0 && (isShift || typeKey(want) === 'u32')) {
@@ -2362,7 +2362,7 @@ function lowerAssignOpTo(
     isNumericScalar(target.type) &&
     // `a /= f32(2)`: a written conversion keeps its type (decision Q11 of change 0134).
     !statesType(right) &&
-    (Number.isInteger(value.value) || !isIntScalar(target.type))
+    (!isIntScalar(target.type) || takesIntLiteral(value, right))
   ) {
     value = { op: 'lit', type: target.type, value: value.value };
   } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {
