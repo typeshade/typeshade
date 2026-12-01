@@ -9,17 +9,16 @@ import {
   abstractTreeOf,
   originOf,
   withReadTypes,
-  type AbstractConst,
   noteFoldedRead,
   peekingReads,
 } from '../abstract-const.js';
+import type { AbstractConst } from '../abstract-const/types.js';
 import { localNumericInference } from '../local-numeric-inference.js';
 import ts from 'typescript';
 import { objectWrites } from '../object-reference/written.js';
 import { optionalInner, logicalTypeKey as typeKey } from '../optional.js';
 import type { BinOp, Expr, Stmt } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
-import { boolT, i32T, isVec, isVec64, u32T } from '../../../core/ir/types.js';
+import { boolT, i32T, isVec, isVec64, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, dropsRecoveredUse, type LoweringScope } from '../context.js';
 import { cloneIr, irNameOf, readOnlyPhrase, writableRemedy, writeRules } from '../context.js';
@@ -31,7 +30,7 @@ import {
   forUpdateRefusal,
   openLoopError,
 } from '../loop-bound.js';
-import { isIntegerLiteralTree, isIntegerWritten, isIntScalar } from '../lit-coerce.js';
+import { isIntegerLiteralTree, isIntScalar } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { numericMismatch } from '../numeric.js';
 import { withSpan } from '../span.js';
@@ -47,6 +46,7 @@ import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '.
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
 import { pushDiag } from './push-diag.js';
+import { isIntegerWritten } from '../integer-written.js';
 
 /**
  * A `for` statement (Rule 7.5), or undefined after an error that says why it was refused.

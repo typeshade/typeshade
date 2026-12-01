@@ -52,9 +52,9 @@ import {
   decoratorParts,
   isQualifierTypeForm,
 } from '../compiler/ts/decorated-form.js';
-import { writesAnObject } from '../compiler/ts/object-reference.js';
 import { shortBuiltinForm, writtenBuiltinTypes } from '../compiler/ts/builtin-type-form.js';
 import { stageCallOf, type StageCall } from '../compiler/ts/stage-call.js';
+import { writesAnObject } from '../compiler/ts/object-reference/places.js';
 
 export interface MigrateResult {
   /** The rewritten text; the input itself when nothing changed. */

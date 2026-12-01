@@ -1,7 +1,11 @@
 import ts from 'typescript';
 import { LoweringScope, type Binding } from '../../context.js';
 import { emittedMemberName } from '../../class-names.js';
-import { inheritedPrivateStaticField, staticFieldRead, staticOwnerOf } from '../class-access.js';
+import {
+  inheritedPrivateStaticField,
+  staticFieldRead,
+  staticOwnerOf,
+} from '../static-field-access.js';
 
 export function rootLValueName(node: ts.Expression): ts.Identifier | ts.ThisExpression | undefined {
   if (ts.isIdentifier(node)) return node;

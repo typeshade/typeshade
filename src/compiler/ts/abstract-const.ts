@@ -40,7 +40,6 @@ import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
-import { programFileOf, writtenRange, writtenText } from './context.js';
 import type { AbstractConstDecl, AbstractConstRead } from './symbols.js';
 import { loweredTypeOf } from './symbols.js';
 import {
@@ -106,6 +105,7 @@ import {
   sameReadings,
   type Reading,
 } from './abstract-const/reading.js';
+import type { AbstractConst, Carried, IntegerRead, Origin } from './abstract-const/types.js';
 import { builtinReadingsOf } from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
@@ -118,43 +118,9 @@ import type {
   SourceChange,
 } from './remedies/contracts.js';
 import { checkModuleEdits, compilingCheckedEdit } from './remedies/validate.js';
+import { programFileOf, writtenRange, writtenText } from './written-context.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
-
-/** One read of a constant that an integer position typed. */
-interface IntegerRead {
-  readonly type: 'i32' | 'u32';
-  /** The expression that was read as the integer: the name, or arithmetic that holds it. */
-  readonly node: ts.Node;
-}
-
-/** One constant of no fixed type, shared by its declaration's binding and every read. */
-export interface AbstractConst {
-  /** The name as the author wrote it (`K`, or `S.K` for a static field). */
-  readonly name: string;
-  /** The ECMAScript value of the initializer (decision Q1). */
-  readonly value: number;
-  /** Whether every written number of the initializer is integer-written (Rule 5.1). */
-  readonly integerWritten: boolean;
-  /** `const` for the remedy line; a static field is written `static`. A value its uses decide
-   *  (change 0134 item 1) is a `let`, a static field, a field (no keyword, `''`), or the result
-   *  of a function its callers decide (`function`), whose declaration no edit names. */
-  readonly keyword: 'const' | 'static' | 'let' | '' | 'function';
-  /** The constant's name in its declaration, to name the declaration in a remedy, which is
-   *  given only in the file that declares it (`sameFile`). */
-  readonly nameNode: ts.Node;
-  /** The initializer as the author wrote it, for the remedy line. */
-  readonly written: string;
-  /** The constants of no fixed type the initializer reads (`const M = K * 2` reads `K`). A
-   *  read of `M` as an integer reads `K` as one, and a `/` over `M` reaches `K`. */
-  readonly sources: readonly AbstractConst[];
-  /** Each read of this constant, or of one derived from it, that an integer position typed. */
-  readonly integerReads: IntegerRead[];
-  /** Set for the counter of a `for` that is not counted and whose uses give it no type: it
-   *  reads as an `f32`, and was an `i32` on `main` (the owner's decision of 2026-11-11, "A2
-   *  우선: 거부"). */
-  readonly openCounter?: true;
-}
 
 /** A `/` whose operands have no declared type, and the constants it reaches. */
 interface Division {
@@ -580,28 +546,6 @@ export function abstractConstFacts(sourceFile: ts.SourceFile): {
     reads.push({ start, length: node.getEnd() - start, type: one ? first : null });
   }
   return { decls, reads };
-}
-
-/** Where a value comes from, when it comes from constants of no fixed type with no declared
- *  type between (Amendment A3 of change 0134, "보수적 추적 규칙"): the constants it reaches, and
- *  whether a float-written literal or a float-written constant takes part, which makes a `/`
- *  over it a float division (A3, "실수 나눗셈으로 허용"). */
-export interface Origin {
-  readonly reaches: readonly AbstractConst[];
-  readonly float: boolean;
-}
-
-/** A binding, a function result or a loop counter that carries an origin. */
-export interface Carried extends Origin {
-  /** For a variable: `let` or `const`, its name, its initializer as written and whether the
-   *  initializer's type is an integer, for the remedy of a `/=` (`let y: f32 = f32(k << 1)`). */
-  readonly variable?: {
-    readonly keyword: 'let' | 'const' | 'static' | '';
-    readonly name: string;
-    readonly init: string;
-    /** The variable's scalar type: `i32`, `u32` or `f32`. */
-    readonly type: string;
-  };
 }
 
 const carriedByNode = {

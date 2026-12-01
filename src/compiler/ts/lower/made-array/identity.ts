@@ -1,13 +1,13 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
 import { isNewObject } from '../../new-object.js';
-import { bare } from '../../object-reference.js';
 import { declarationOf } from '../closures.js';
 import { shortText } from '../array-constructor/form.js';
 import type { LoweringScope } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
+import { bare } from '../../object-reference/places.js';
 
 interface MadeAt {
   readonly sourceFile: ts.SourceFile;

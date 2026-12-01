@@ -12,7 +12,7 @@ import {
   writeRules,
 } from '../../context.js';
 import { classFunctionOf } from '../class-methods/model.js';
-import { inheritedStaticWrite, staticConstantWrite } from '../class-access.js';
+import { inheritedStaticWrite, staticConstantWrite } from '../static-field-access.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { TS_CODES } from '../../codes.js';
 import { readonlyWriteThrough } from '../readonly-promise.js';

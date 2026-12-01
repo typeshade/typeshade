@@ -1,15 +1,14 @@
-// Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 7.10, Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
+import { methodWritesThis, namesOfOneObject } from '../object-reference.js';
 import {
   writesAnObject,
   rootOf,
   ARRAY_MUTATORS,
   fileFunction,
-  methodWritesThis,
   writeTargets,
   declaresAgain,
-  namesOfOneObject,
-} from '../object-reference.js';
+} from './places.js';
 
 export function objectWrites(
   name: string,
@@ -167,3 +166,10 @@ export function accessorMayWrite(name: string, sourceFile: ts.SourceFile): boole
 }
 
 const ACCESSORS = new WeakMap<ts.SourceFile, Map<string, boolean>>();
+
+export function referenceOf(
+  p: ts.ParameterDeclaration,
+  sourceFile: ts.SourceFile = p.getSourceFile(),
+): 'inout' | undefined {
+  return isWrittenObjectParameter(p, sourceFile) ? 'inout' : undefined;
+}

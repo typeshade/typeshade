@@ -1,4 +1,4 @@
-import { carriedOf, inferredOfExpr, markInferredRead, softDemands } from '../use-inference.js';
+import { inferredOfExpr, markInferredRead, softDemands } from '../use-inference.js';
 import { markCarriedRead } from '../abstract-const.js';
 import { noteIntegerContext } from '../abstract-const.js';
 import {
@@ -38,6 +38,7 @@ import {
 } from '../key-types.js';
 import { foldConstValue } from '../loop-bound.js';
 import { foldIndexConst } from '../index-bound.js';
+import { carriedOf } from '../inferred-origin.js';
 
 export function lowerIndex(
   node: ts.ElementAccessExpression,

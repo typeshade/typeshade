@@ -22,7 +22,7 @@ import { TS_CODES } from './codes.js';
 import { hasNoWrittenType } from './abstract-const.js';
 import { f32T } from '../../core/ir/types.js';
 import { isIntegerLiteralTree } from './lit-coerce.js';
-import { initializerType } from './structs.js';
+import { initializerType } from './initializer-type.js';
 import { decidedType } from './use-inference.js';
 import { authorTypeText } from './written-context.js';
 
