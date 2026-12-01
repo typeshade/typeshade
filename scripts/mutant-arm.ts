@@ -219,6 +219,7 @@ export function mutantCorpus(): MutantCorpus {
 }
 
 export function mutantJobs(): MutantJob[] {
+  if (process.env['MUTANT_OFF']) return [];
   return [...mutantCorpus().jobs];
 }
 
