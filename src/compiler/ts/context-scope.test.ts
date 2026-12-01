@@ -4,7 +4,7 @@ import { CAS_RESULT_STRUCTS, f32T } from '../../core/ir/types.js';
 import type { FuncDecl, StructDecl } from '../../core/ir/nodes.js';
 import { optionalT } from './optional/registry.js';
 import { fileFunctionsOf, LoweringScope, refusedDeclarationsOf } from './context.js';
-import type { PrivateField } from './structs.js';
+import type { PrivateField } from './struct-model.js';
 
 const struct = (name: string, ...fields: string[]): StructDecl => ({
   name,

@@ -27,10 +27,11 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { closureUse } from './closures.js';
 import { captureArguments, declaresFunction, namesLocalFunction } from './local-functions.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
-import { misfit, type FunctionShape } from './function-types.js';
+import { misfit } from './function-types.js';
 import { isAsyncOrGenerator } from '../semantic.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
+import type { FunctionShape } from './function-types.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],

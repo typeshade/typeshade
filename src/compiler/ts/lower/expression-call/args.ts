@@ -1,0 +1,219 @@
+import { abstractLiteralOf, isAbstractRead, noteIntegerRead } from '../../abstract-const.js';
+import ts from 'typescript';
+import { logicalTypeKey as typeKey } from '../../optional.js';
+import type { Expr } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import { f32T, u32T } from '../../../../core/ir/types.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { authorTypeText, type LoweringScope } from '../../context.js';
+import { foldNumericLit } from '../../lit-coerce.js';
+import { TS_CODES } from '../../codes.js';
+import { pushDiag } from '../push-diag.js';
+
+export function foldConstComponent(arg: Expr, scope: LoweringScope): Expr {
+  if (arg.op === 'constref') {
+    const binding = scope.resolve(arg.name);
+    if (binding?.kind === 'module' && typeof binding.constValue === 'number') {
+      return { op: 'lit', type: arg.type, value: binding.constValue };
+    }
+  }
+  return foldNumericLit(arg);
+}
+
+function elemNameOf(t: ShaderType): string {
+  return t.kind === 'scalar'
+    ? t.scalar
+    : t.kind === 'vec'
+      ? t.elem
+      : t.kind === 'f64' || t.kind === 'vec64'
+        ? 'f64'
+        : authorTypeText(t);
+}
+
+export function vecArg(
+  id: string,
+  tex: Extract<ShaderType, { kind: 'texture' | 'depth-texture' | 'storage-texture' }>,
+  arg: Expr,
+  node: ts.Expression,
+  what: 'coordinate' | 'gradient',
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const want =
+    tex.dim === '1d'
+      ? 1
+      : tex.dim === '2d' || tex.dim === '2d-array' || tex.dim === '2d-ms'
+        ? 2
+        : 3;
+  const n =
+    arg.type.kind === 'vec' || arg.type.kind === 'vec64'
+      ? arg.type.n
+      : arg.type.kind === 'scalar' || arg.type.kind === 'f64'
+        ? 1
+        : 0;
+  if (n !== want) {
+    const shape =
+      want === 1
+        ? `single ${id === 'textureLoad' ? 'integer' : 'f32'} ${what}`
+        : (tex.dim === 'cube' || tex.dim === 'cube-array') && what === 'coordinate'
+          ? 'vec3 direction'
+          : `vec${want} ${what}`;
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `${id} on a ${authorTypeText(tex)} takes a ${shape}; got ${authorTypeText(arg.type)}.`,
+      TS_CODES.TEXTURE_ARGUMENT,
+    );
+    return false;
+  }
+  const wantInt = what === 'coordinate' && (id === 'textureLoad' || id === 'textureStore');
+  const elem = elemNameOf(arg.type);
+  const ok = wantInt ? elem === 'i32' || elem === 'u32' : elem === 'f32';
+  if (ok || (wantInt && isBareNumber(node))) return true;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    wantInt
+      ? `${id} on a ${authorTypeText(tex)} takes an integer ${what}, an i32 or a u32; got ` +
+          `${authorTypeText(arg.type)}.`
+      : `${id} on a ${authorTypeText(tex)} takes an f32 ${what}; got ${authorTypeText(arg.type)}.`,
+    TS_CODES.TEXTURE_ARGUMENT,
+  );
+  return false;
+}
+
+function isBareNumber(node: ts.Expression): boolean {
+  const inner = ts.isPrefixUnaryExpression(node) ? node.operand : node;
+  return ts.isNumericLiteral(inner) || isAbstractRead(inner);
+}
+
+function argText(node: ts.Expression, sourceFile: ts.SourceFile): string {
+  const text = node.getText(sourceFile).replace(/\s+/g, ' ').trim();
+  return text.length > 24 ? `${text.slice(0, 24).trimEnd()}…` : text;
+}
+
+export function floatArg(
+  id: string,
+  arg: Expr,
+  node: ts.Expression,
+  what: string,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const lit = foldNumericLit(arg);
+  if (isBareNumber(node) && lit.op === 'lit' && typeof lit.value === 'number')
+    return typeKey(lit.type) === 'f32' ? arg : { op: 'lit', type: f32T, value: lit.value };
+  if (typeKey(arg.type) === 'f32') return arg;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    `${id} ${what} must be an f32; got ${authorTypeText(arg.type)}. Write f32(${argText(node, sourceFile)}).`,
+    TS_CODES.TEXTURE_ARGUMENT,
+  );
+  return undefined;
+}
+
+export function intArg(
+  id: string,
+  arg: Expr,
+  node: ts.Expression,
+  want: ShaderType,
+  what: string,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  if (arg.type.kind === 'f64' || arg.type.kind === 'vec64') {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `A texture ${what} must be an i32 or u32; got ${authorTypeText(arg.type)}. An emulated double ` +
+        `narrows to f32 first, so write i32(f32(x)).`,
+      TS_CODES.TYPE_MISMATCH,
+    );
+    return undefined;
+  }
+  const lit = foldNumericLit(abstractLiteralOf(arg) ?? arg);
+  if (!isBareNumber(node) || lit.op !== 'lit' || typeof lit.value !== 'number') {
+    const key = typeKey(arg.type);
+    if (key === 'i32' || key === 'u32') return arg;
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `${id} ${what} must be an i32 or a u32; got ${authorTypeText(arg.type)}. ` +
+        `Write ${authorTypeText(want)}(${argText(node, sourceFile)}).`,
+      TS_CODES.TEXTURE_ARGUMENT,
+    );
+    return undefined;
+  }
+  const v = lit.value;
+  noteIntegerRead(node, typeKey(want) === 'u32' ? 'u32' : 'i32');
+  if (!Number.isInteger(v) || v < 0) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `A texture ${what} must be a whole number of 0 or more, got ${String(v)}. ` +
+        `WGSL rejects a fractional or negative one and GLSL ES 3.00 silently rounds it, ` +
+        `so the two targets would disagree.`,
+      TS_CODES.TEXTURE_ARGUMENT,
+    );
+    return undefined;
+  }
+  if (typeKey(lit.type) === 'i32' || typeKey(lit.type) === 'u32') return lit;
+  return { op: 'lit', type: want, value: v };
+}
+
+export function dimsArgs(
+  id: string,
+  args: readonly Expr[],
+  node: ts.CallExpression,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr[] | undefined {
+  if (args.length === 1) return [...args];
+  if (args.length !== 2) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `${id} on a ${authorTypeText(args[0]!.type)} expects 1 argument(s), or 2 with an explicit mip ` +
+        `level, got ${args.length}.`,
+      TS_CODES.ARITY_MISMATCH,
+    );
+    return undefined;
+  }
+  const level = intArg(
+    id,
+    args[1]!,
+    node.arguments[1]!,
+    u32T,
+    'mip level',
+    sourceFile,
+    diagnostics,
+  );
+  return level ? [args[0]!, level] : undefined;
+}
+
+export function arity(
+  id: string,
+  args: readonly Expr[],
+  want: number,
+  node: ts.CallExpression,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (args.length === want) return true;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    `${id} on a ${authorTypeText(args[0]!.type)} expects ${want} argument(s), got ${args.length}.`,
+    TS_CODES.ARITY_MISMATCH,
+  );
+  return false;
+}

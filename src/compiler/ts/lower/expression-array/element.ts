@@ -7,7 +7,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { foldNumericLit, isIntScalar, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { TS_CODES } from '../../codes.js';
-import { pushDiag } from '../expression-array.js';
+import { pushDiag } from '../push-diag.js';
 
 export function typeArrayElement(
   node: ts.Expression,

@@ -3,12 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
-import { EXPAND_ARITY, expandMath, type ExpandId } from './math-expand.js';
+import { EXPAND_ARITY, expandMath } from './math-expand.js';
 import { MATH_EXPAND_ALIAS, resolveMathExpand, isCanonicalMathFn } from './math-alias.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f32T } from '../../core/ir/types.js';
 import { stripSpans } from '../../core/testing/strip-spans.js';
 import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
+import type { ExpandId } from './math-expand-id.js';
 
 describe('missing Math + shader free math', () => {
   it('classifies expansions and free names', () => {
