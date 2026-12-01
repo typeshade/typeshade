@@ -189,6 +189,7 @@
   "src/compiler/ts/lower/expression.test.ts": 3,
   "src/compiler/ts/lower/expression.ts": 451,
   "src/compiler/ts/lower/function-args.ts": 43,
+  "src/compiler/ts/lower/function-shape.ts": 9,
   "src/compiler/ts/lower/function-types.ts": 26,
   "src/compiler/ts/lower/function.test.ts": 4,
   "src/compiler/ts/lower/index-select.ts": 41,
