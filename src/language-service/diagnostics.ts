@@ -71,7 +71,7 @@ const FUNCTION_ATTRIBUTES: ReadonlySet<string> = new Set([
   'workgroup_size',
 ]);
 
-function isAttributeOnTopLevelFunction(
+export function isAttributeOnTopLevelFunction(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
 ): boolean {
@@ -82,7 +82,7 @@ function isAttributeOnTopLevelFunction(
   return ts.isIdentifier(e) && FUNCTION_ATTRIBUTES.has(e.text);
 }
 
-function isDecoratorOnTopLevelFunctionParameter(
+export function isDecoratorOnTopLevelFunctionParameter(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
 ): boolean {
@@ -95,7 +95,7 @@ function isDecoratorOnTopLevelFunctionParameter(
   );
 }
 
-function isQualifierOnModuleFunction(
+export function isQualifierOnModuleFunction(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
 ): boolean {
@@ -112,7 +112,7 @@ function isQualifierOnModuleFunction(
   );
 }
 
-function isArraySizeValueTypeArgument(
+export function isArraySizeValueTypeArgument(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
 ): boolean {
@@ -130,7 +130,7 @@ function isArraySizeValueTypeArgument(
   );
 }
 
-function isFieldLiteralOfClass(
+export function isFieldLiteralOfClass(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
 ): boolean {
@@ -154,7 +154,7 @@ function isFieldLiteralOfClass(
   );
 }
 
-function isRemovedCallCallbackParameter(
+export function isRemovedCallCallbackParameter(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
 ): boolean {
@@ -174,7 +174,7 @@ function isRemovedCallCallbackParameter(
   );
 }
 
-function isPhonyAssignmentTarget(
+export function isPhonyAssignmentTarget(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
 ): boolean {
@@ -200,7 +200,10 @@ function isPhonyAssignmentTarget(
   );
 }
 
-function isLostBrandMember(context: DiagnosticFilterContext, diagnostic: ts.Diagnostic): boolean {
+export function isLostBrandMember(
+  context: DiagnosticFilterContext,
+  diagnostic: ts.Diagnostic,
+): boolean {
   const pos = diagnostic.start ?? 0;
   let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined && !ts.isPropertyAccessExpression(node)) node = node.parent;
@@ -216,7 +219,7 @@ function isLostBrandMember(context: DiagnosticFilterContext, diagnostic: ts.Diag
   return shape !== undefined && !shape.startsWith(MATRIX_SHAPE_PREFIX);
 }
 
-function isNullableImplicitReturn(
+export function isNullableImplicitReturn(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
 ): boolean {
