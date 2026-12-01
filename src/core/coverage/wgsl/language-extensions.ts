@@ -180,7 +180,7 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
     name: '`uniform_buffer_standard_layout`',
     covers: ['wgsl:languageExtensions:uniform_buffer_standard_layout'],
     evidence:
-      'docs/use-typeshade-surface.md:5894-5899; docs/use-typeshade-surface.md:5943-5945; src/core/backends/glsl.ts#emitGlslUbo~"layout(std140) uniform"',
+      'docs/use-typeshade-surface.md:5894-5899; docs/use-typeshade-surface.md:5943-5945; src/core/backends/glsl/assembly.ts#emitGlslUbo~"layout(std140) uniform"',
     webgpu: gap(
       12,
       'refused today with no rule number: surface §50 and §51; the array is padded instead (Rule 6.8 agrees); no rule names the extension',
