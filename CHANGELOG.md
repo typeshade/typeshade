@@ -351,6 +351,17 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   123324, `typeshade/algorithms` 71317 to 71366 gzip bytes. Each new module adds a wrapper in Bun's
   single-file output.
 
+- **An integer override's default outside its 32-bit range is refused on the declaration** (bug
+  fix, `Change: none`; Rules 12.5 and 12.7). `docs/use-typeshade-surface.md` says that an `i32` or
+  `u32` override's default is a whole number inside its 32-bit range, checked on the declaration.
+  The front end checked the whole number and the sign, not the range. `compile()` then failed in
+  the writers with `TS8015` ("Backend emit failed … literal cannot be spelled by the target"), and
+  the editor reported no error. Before: `const N: override<u32> = 4294967296;` gave `TS8015` in
+  `compile()` and nothing in the editor. After: both report `TS8014`,
+  `override "N" is u32; its default must be inside 0 to 4294967295.` An `i32` default is held to
+  -2147483648 to 2147483647 the same way. The source-mutation differential found the difference
+  (`src/testing/source-mutation-differential.test.ts`).
+
 - **A compound assignment no longer takes a float-written whole literal as an integer** (bug
   fix, `Change: none`; Rule 5.5, owner decision of 2026-12-01). Rule 5.5 lets a float-written
   whole literal take an integer type in a declaration only. `j += 1.` on an `i32` was accepted,
@@ -2825,6 +2836,11 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   `docs/ir-builder.md` describes the builder for engines and tools.
 
 ### Fixed
+
+- **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
+  A function reached by a back edge, and every helper when one body is raw, got a forward prototype
+  without `inout`, so the prototype and the definition disagreed, which GLSL ES 3.00 refuses. The
+  prototype now spells its parameters as the definition does. No program an author writes reached it.
 
 - **A constant `for` step written as an `f32` on an integer counter is refused (Rule 12.6, Rule 7.1; follow-up of #1760).
   `i += f32(1)` on an `i32` counter, and a step that reads a typed `f32` constant, were retyped to the

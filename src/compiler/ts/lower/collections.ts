@@ -25,7 +25,6 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { lowerExpression } from './expression.js';
 import { collectionKeyOf } from '../key-types.js';
 
 /** The builtins a Map's or a Set's members lower to (change 0080). */
@@ -103,7 +102,7 @@ function valueOf(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const lowered = lowerExpression(arg, sourceFile, scope, diagnostics, want);
+  const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, want);
   if (lowered === undefined) return undefined;
   const value = retargetDeclaredIntLit(lowered, arg, want);
   if (typeKey(value.type) !== typeKey(want))

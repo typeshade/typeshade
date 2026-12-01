@@ -19,7 +19,6 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { integerQuotientAt, retargetIntLit, retypeKindlessDeclared } from '../lit-coerce.js';
-import { lowerExpression } from './expression.js';
 import {
   continuesOptionalChain,
   convertOptional,
@@ -61,7 +60,7 @@ function lowerIndexOf(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const base = lowerExpression(node.expression, sourceFile, scope, diagnostics);
+  const base = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
   if (!base || !node.argumentExpression) return undefined;
   if (refuseOptionalUse(base, node.expression, sourceFile, diagnostics)) return undefined;
   // A Record is indexed by a value of its key type, a member written as a string included,
@@ -84,7 +83,7 @@ function lowerIndexOf(
   let idx: Expr | undefined =
     rec?.numeric === true && ts.isStringLiteral(arg) && rec.keys.includes(arg.text)
       ? { op: 'lit', type: i32T, value: Number(arg.text) }
-      : lowerExpression(arg, sourceFile, scope, diagnostics, rec?.key);
+      : scope.lower.expression(arg, sourceFile, scope, diagnostics, rec?.key);
   if (!idx) return undefined;
   if (rec?.numeric === true) {
     const folded = foldConstValue(idx, scope);
@@ -204,7 +203,7 @@ export function lowerSelect(
     pushDiag(diagnostics, sourceFile, node.condition, optional, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  const cond = lowerExpression(node.condition, sourceFile, scope, diagnostics);
+  const cond = scope.lower.expression(node.condition, sourceFile, scope, diagnostics);
   // Both arms sit in the ternary's own position, so both take its context (#8 A11). A
   // `return c ? { … } : { … }` in a function declared `A` is two object literals in a
   // declared position, not two literals in none; without this each fell through to the
@@ -222,8 +221,8 @@ export function lowerSelect(
   const readArm = (arm: ts.Expression, context?: ShaderType): Expr | undefined =>
     context === undefined
       ? (lowerOptionalInitializer(arm, sourceFile, scope) ??
-        lowerExpression(arm, sourceFile, scope, diagnostics))
-      : lowerExpression(arm, sourceFile, scope, diagnostics, context);
+        scope.lower.expression(arm, sourceFile, scope, diagnostics))
+      : scope.lower.expression(arm, sourceFile, scope, diagnostics, context);
   let ifTrue =
     contextual === undefined && trueAbsent !== undefined
       ? undefined
@@ -241,7 +240,8 @@ export function lowerSelect(
     if (inner !== undefined && mask !== 0) {
       const target = optionalT(inner, mask as Absence);
       const fit = (v: Expr | undefined, arm: ts.Expression): Expr | undefined => {
-        if (v === undefined) return lowerExpression(arm, sourceFile, scope, diagnostics, target);
+        if (v === undefined)
+          return scope.lower.expression(arm, sourceFile, scope, diagnostics, target);
         if (optionalInner(v.type) !== undefined)
           return convertOptional(v, target, arm, sourceFile, scope, diagnostics);
         return typeKey(v.type) === typeKey(inner) ? presentOf(target, v) : v;

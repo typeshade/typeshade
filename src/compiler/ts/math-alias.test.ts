@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { lowerExpression } from './lower/expression.js';
-import { LoweringScope } from './context.js';
+import { createLoweringScope } from './lower/dispatch.js';
 import type { TsCompilerDiagnostic } from './source-file.js';
 import { compileTsSource } from './source-file.js';
 import { f32T, typeKey } from '../../core/ir/types.js';
@@ -29,7 +29,7 @@ function parseExpr(source: string): { expr: ts.Expression; sourceFile: ts.Source
 
 function lower(source: string): { expr: Expr | undefined; diagnostics: TsCompilerDiagnostic[] } {
   const { expr: node, sourceFile } = parseExpr(source);
-  const scope = new LoweringScope();
+  const scope = createLoweringScope();
   scope.define({ kind: 'param', name: 'a', type: f32T, mutable: true });
   scope.define({ kind: 'param', name: 'b', type: f32T, mutable: true });
   const diagnostics: TsCompilerDiagnostic[] = [];
