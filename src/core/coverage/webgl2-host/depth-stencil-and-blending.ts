@@ -9,7 +9,7 @@ export const DEPTH_STENCIL_AND_BLENDING_ROWS: readonly Row[] = [
       'webgl:WebGLRenderingContextBase.depthFunc',
       'webgl:WebGLRenderingContextBase.depthMask',
     ],
-    evidence: 'src/runtime/program.ts:278-284; src/rhi/webgl2.ts (depthFunc, depthMask)',
+    evidence: 'src/runtime/program.ts#RenderState.depth; src/rhi/webgl2.ts (depthFunc, depthMask)',
     note: 'RenderState.depth; the switch that turns the test on is in Capability switches',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
@@ -51,7 +51,7 @@ export const DEPTH_STENCIL_AND_BLENDING_ROWS: readonly Row[] = [
     kind: 'WebGL2 capability',
     name: '`EXT_depth_clamp`',
     covers: ['webgl:EXT_depth_clamp'],
-    evidence: 'src/runtime/program.ts:268-326 (no unclipped depth field)',
+    evidence: 'src/runtime/program.ts#RenderState (no unclipped depth field)',
     note: 'depth clamping is unclippedDepth on WebGPU; the runtime sets no depth clamp on either tier; no DEPTH_CLAMP use in src/runtime or src/core',
     webgpu: gap(1, 'unclippedDepth (depth clamp)', 632),
     webgl2: andGap(

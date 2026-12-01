@@ -103,7 +103,7 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
       'webgl:WEBGL_multi_draw.multiDrawElementsInstancedWEBGL',
       'webgl:WEBGL_multi_draw.multiDrawElementsWEBGL',
     ],
-    evidence: 'src/runtime/program.ts:328-359 (one draw per call, from a Geometry)',
+    evidence: 'src/runtime/program.ts#Geometry (one draw per call, from a Geometry)',
     note: 'WebGPU has no multi-draw; the nearest form is indirect draw',
     webgpu: gap(
       5,
@@ -124,7 +124,7 @@ export const INTROSPECTION_AND_EXTENSIONS_ROWS: readonly Row[] = [
       'webgl:WEBGL_draw_instanced_base_vertex_base_instance',
       'webgl:WEBGL_multi_draw_instanced_base_vertex_base_instance',
     ],
-    evidence: 'src/runtime/program.ts:328-359',
+    evidence: 'src/runtime/program.ts#Geometry',
     note: 'first and base offsets have no typed form',
     webgpu: gap(2, 'firstInstance needs indirect-first-instance (group 5) for indirect draws', 633),
     webgl2: gap(2, 'first and base offsets have no typed form', 633),

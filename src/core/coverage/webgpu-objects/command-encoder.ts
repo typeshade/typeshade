@@ -21,7 +21,7 @@ export const COMMAND_ENCODER_ROWS: readonly Row[] = [
     name: '`GPUCommandEncoder.beginRenderPass()`',
     covers: ['GPUCommandEncoder.beginRenderPass'],
     evidence:
-      'src/runtime/runtime.ts:195-224; src/runtime/gl.ts#GlFrameImpl.pass; src/runtime/gl-draw.ts#recordPass~"beginRenderPass"',
+      'src/runtime/runtime.ts#Frame.pass; src/runtime/gl.ts#GlFrameImpl.pass; src/runtime/gl-draw.ts#recordPass~"beginRenderPass"',
     webgpu: typed('src/runtime/runtime.test.ts', 'Frame.pass()'),
     webgl2: typed('scripts/compile-gate.ts', 'Frame.pass()'),
   },
@@ -31,7 +31,7 @@ export const COMMAND_ENCODER_ROWS: readonly Row[] = [
     name: '`GPUCommandEncoder.beginComputePass()`',
     covers: ['GPUCommandEncoder.beginComputePass'],
     evidence:
-      'src/runtime/runtime.ts:195-224; src/runtime/gl.ts#GlFrameImpl.dispatch|GlComputePipelineImpl.dispatch',
+      'src/runtime/runtime.ts#Frame.dispatch; src/runtime/gl.ts#GlFrameImpl.dispatch|GlComputePipelineImpl.dispatch',
     webgpu: typed('journeys/mesh-raycast/journey.mjs', 'Frame.dispatch()'),
     webgl2: typed('journeys/mesh-raycast/journey.mjs', 'Frame.dispatch()'),
   },

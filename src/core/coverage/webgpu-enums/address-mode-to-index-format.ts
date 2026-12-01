@@ -28,7 +28,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUBlendFactor`',
     covers: ['GPUBlendFactor'],
-    evidence: 'src/runtime/program.ts#Bindings; src/runtime/program.ts:1532',
+    evidence: 'src/runtime/program.ts#Bindings; src/runtime/program.ts#TargetState',
     note: '17 members. passed through; src1 factors need @blend_src; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant',
     webgpu: gap(
       15,
@@ -66,7 +66,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUBufferBindingType`',
     covers: ['GPUBufferBindingType'],
     evidence:
-      'src/runtime/program.ts:1334-1338; src/runtime/gl.ts#GlComputePipelineImpl~"b.space"; src/core/reflect.ts#resourceKind~"\'storage-buffer\'"',
+      'src/runtime/program.ts#layoutEntry~"read-only-storage"; src/runtime/gl.ts#GlComputePipelineImpl~"b.space"; src/core/reflect.ts#resourceKind~"\'storage-buffer\'"',
     note: '3 members.',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: typed(
@@ -79,7 +79,8 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUBufferMapState`',
     covers: ['GPUBufferMapState'],
-    evidence: 'src/rhi/webgpu.ts:274-280, 328-335; docs/language-design.md:1328',
+    evidence:
+      'src/rhi/webgpu.ts#WebGpuDevice.readBuffer|WebGpuDevice.readTexture; docs/language-design.md:1328',
     note: '3 members.',
     webgpu: raw(
       'GPUBuffer',
@@ -93,7 +94,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUCanvasAlphaMode`',
     covers: ['GPUCanvasAlphaMode'],
     evidence:
-      'src/runtime/runtime.ts:526-530; src/rhi/webgpu.ts:346-348; src/runtime/gl-draw.ts#recordPass~"currentTexture"; docs/language-design.md:906',
+      'src/runtime/runtime.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw.ts#recordPass~"currentTexture"; docs/language-design.md:906',
     note: '2 members. the host configures; the call layer draws opaque (Rule 8.24)',
     webgpu: raw(
       'createRuntime({ device })',
@@ -114,7 +115,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUCanvasToneMappingMode`',
     covers: ['GPUCanvasToneMappingMode'],
-    evidence: 'src/runtime/runtime.ts:530',
+    evidence: 'src/runtime/runtime.ts#viewOf',
     note: '2 members.',
     webgpu: raw(
       'createRuntime({ device })',
@@ -128,7 +129,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUCompareFunction`',
     covers: ['GPUCompareFunction'],
     evidence:
-      'src/runtime/program.ts:278-284; src/runtime/resources.ts#SamplerOptions.compare|Sampler|ADDRESS',
+      'src/runtime/program.ts#RenderState.depth|COMPARE_FUNCTIONS; src/runtime/resources.ts#SamplerOptions.compare|Sampler|ADDRESS',
     note: '8 members. depth compare and sampler compare',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
@@ -153,7 +154,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUCullMode`',
     covers: ['GPUCullMode'],
-    evidence: 'src/runtime/program.ts:301-307',
+    evidence: 'src/runtime/program.ts#RenderState.primitive',
     note: '3 members.',
     webgpu: gap(
       15,
@@ -192,7 +193,8 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUErrorFilter`',
     covers: ['GPUErrorFilter'],
-    evidence: 'src/runtime/runtime.ts#RuntimeImpl.submit; src/rhi/webgpu.ts:438-440',
+    evidence:
+      'src/runtime/runtime.ts#RuntimeImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.pushValidationScope',
     note: '3 members. validation only',
     webgpu: gap(
       15,
@@ -247,7 +249,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUFrontFace`',
     covers: ['GPUFrontFace'],
-    evidence: 'src/runtime/program.ts:301-307',
+    evidence: 'src/runtime/program.ts#RenderState.primitive',
     note: '2 members.',
     webgpu: gap(
       15,

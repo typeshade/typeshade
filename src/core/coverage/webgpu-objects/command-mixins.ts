@@ -6,7 +6,8 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUBindingCommandsMixin.setBindGroup()`',
     covers: ['GPUBindingCommandsMixin.setBindGroup'],
-    evidence: 'src/runtime/program.ts:1943; src/runtime/program.ts:1943',
+    evidence:
+      'src/runtime/program.ts#ComputePipelineImpl~"pass.setBindGroup"; src/runtime/program.ts#RenderPipelineImpl~"pass.setBindGroup"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'setBindGroup by the runtime'),
       7,
@@ -38,7 +39,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDebugCommandsMixin.pushDebugGroup()`',
     covers: ['GPUDebugCommandsMixin.pushDebugGroup'],
-    evidence: 'src/runtime/runtime.ts:172-176, 195-199',
+    evidence: 'src/runtime/runtime.ts#RenderPass.raw|Frame.encoder',
     webgpu: raw('Frame.encoder', 'RenderPass.raw also reaches it'),
     webgl2: na('a WebGPU debug label; WebGL2 has no debug group command'),
   },
@@ -47,7 +48,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDebugCommandsMixin.popDebugGroup()`',
     covers: ['GPUDebugCommandsMixin.popDebugGroup'],
-    evidence: 'src/runtime/runtime.ts:172-176, 195-199',
+    evidence: 'src/runtime/runtime.ts#RenderPass.raw|Frame.encoder',
     webgpu: raw('Frame.encoder', 'RenderPass.raw also reaches it'),
     webgl2: na('a WebGPU debug label; WebGL2 has no debug group command'),
   },
@@ -56,7 +57,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDebugCommandsMixin.insertDebugMarker()`',
     covers: ['GPUDebugCommandsMixin.insertDebugMarker'],
-    evidence: 'src/runtime/runtime.ts:172-176, 195-199',
+    evidence: 'src/runtime/runtime.ts#RenderPass.raw|Frame.encoder',
     webgpu: raw('Frame.encoder', 'RenderPass.raw also reaches it'),
     webgl2: na('a WebGPU debug label; WebGL2 has no debug group command'),
   },
@@ -66,7 +67,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setPipeline()`',
     covers: ['GPURenderCommandsMixin.setPipeline'],
     evidence:
-      'src/runtime/program.ts:1942, 2009; src/runtime/runtime.ts#RenderPass; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.setPipeline"',
+      'src/runtime/program.ts#ComputePipelineImpl~"pass.setPipeline"|RenderPipelineImpl~"pass.setPipeline"; src/runtime/runtime.ts#RenderPass; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.setPipeline"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'draw(pipeline, bindings, geometry) sets the pipeline; the draw rows name what it lacks',
@@ -81,7 +82,8 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPURenderCommandsMixin.setIndexBuffer()`',
     covers: ['GPURenderCommandsMixin.setIndexBuffer'],
-    evidence: 'src/runtime/program.ts:331-361; src/rhi/webgl2.ts#GlRenderPass.setIndexBuffer',
+    evidence:
+      'src/runtime/program.ts#Geometry.indices; src/rhi/webgl2.ts#GlRenderPass.setIndexBuffer',
     webgpu: typed('src/runtime/runtime.test.ts', 'Geometry.indices'),
     webgl2: typed('scripts/compile-gate.ts', 'Geometry.indices'),
   },
@@ -91,7 +93,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setVertexBuffer()`',
     covers: ['GPURenderCommandsMixin.setVertexBuffer'],
     evidence:
-      'src/runtime/program.ts:331-361; src/rhi/webgl2.ts#GlRenderPass.setVertexBuffer|GlRenderPass~"vertexAttribPointer"',
+      'src/runtime/program.ts#Geometry.vertices; src/rhi/webgl2.ts#GlRenderPass.setVertexBuffer|GlRenderPass~"vertexAttribPointer"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'Geometry.vertices: one buffer'),
       2,
@@ -111,7 +113,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.draw()`',
     covers: ['GPURenderCommandsMixin.draw'],
     evidence:
-      'src/runtime/program.ts:331-361; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.draw(count"',
+      'src/runtime/program.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.draw(count"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,
@@ -131,7 +133,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.drawIndexed()`',
     covers: ['GPURenderCommandsMixin.drawIndexed'],
     evidence:
-      'src/runtime/program.ts:331-361; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
+      'src/runtime/program.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,

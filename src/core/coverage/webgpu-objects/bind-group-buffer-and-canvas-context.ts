@@ -6,7 +6,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`GPUBindGroup`',
     covers: ['GPUBindGroup'],
-    evidence: 'src/runtime/runtime.ts:349-363',
+    evidence: 'src/runtime/runtime.ts#RuntimeImpl.bindGroup',
     webgpu: typed('src/runtime/runtime.test.ts', 'cached by identity'),
     webgl2: na('WebGPU-only concept: WebGL2 has no bind group object'),
   },
@@ -15,7 +15,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`GPUBindGroupLayout`',
     covers: ['GPUBindGroupLayout'],
-    evidence: 'src/runtime/program.ts:1541-1544',
+    evidence: 'src/runtime/program.ts#ProgramImpl~"createBindGroupLayout"',
     webgpu: typed('src/runtime/runtime.test.ts', 'from the manifest'),
     webgl2: na('WebGPU-only concept: WebGL2 has no bind group layout object'),
   },
@@ -116,7 +116,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.canvas`',
     covers: ['GPUCanvasContext.canvas'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts:105-170; src/runtime/runtime.ts:526-530; src/rhi/webgpu.ts:346-348',
+      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
     webgpu: raw(
       'createRuntime({ device })',
       'the host holds the canvas of its own context; PassTargets.color reads only getCurrentTexture (src/runtime/runtime.ts:530)',
@@ -131,7 +131,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.configure()`',
     covers: ['GPUCanvasContext.configure'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts:105-170; src/runtime/host/draw-painters.ts#webgpuPainter~"getPreferredCanvasFormat"|webgpuPainter~"ctx.configure("',
+      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw-painters.ts#webgpuPainter~"getPreferredCanvasFormat"|webgpuPainter~"ctx.configure("',
     webgpu: raw(
       'createRuntime({ device })',
       'the call layer configures a context it makes, with the preferred format and an opaque alpha mode (src/runtime/host/draw-painters.ts#webgpuPainter~"getPreferredCanvasFormat"|webgpuPainter~"ctx.configure("); the host configures its own context with the device it passes in',
@@ -146,7 +146,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.unconfigure()`',
     covers: ['GPUCanvasContext.unconfigure'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts:105-170; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("',
+      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("',
     webgpu: raw(
       'createRuntime({ device })',
       'the host unconfigures its own context; the call layer never does (src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure(")',
@@ -161,7 +161,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.getConfiguration()`',
     covers: ['GPUCanvasContext.getConfiguration'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts:105-170; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("',
+      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("',
     webgpu: raw(
       'createRuntime({ device })',
       'the host reads the configuration of its own context; the call layer never does (src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure(")',
@@ -176,7 +176,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.getCurrentTexture()`',
     covers: ['GPUCanvasContext.getCurrentTexture'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts:105-170; src/runtime/runtime.ts#FrameImpl.submit; src/rhi/webgpu.ts:346-348',
+      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
     webgpu: raw(
       'createRuntime({ device })',
       'a context the host configured, as a PassTargets.color entry (src/runtime/runtime.ts:530)',
