@@ -37,7 +37,7 @@ export const FLOAT_BITS_AND_PACKING_ROWS: readonly Row[] = [
     name: '`floatBitsToInt`',
     covers: ['glsl:builtinFunctions:8.3:floatBitsToInt'],
     evidence:
-      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.floatBitsToInt; src/compiler/ts/lower/expression-call.ts#BITCAST_ID|lowerBitBuiltinCall~"authorTypeText(target.from)" (the bitcast targets and the TS8003 site); docs/roadmap.md:185 (roadmap 0.2 item 8a)',
+      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.floatBitsToInt; src/compiler/ts/lower/expression-call.ts#BITCAST_ID|lowerBitBuiltinCall~"the signed forms are not here yet" (the bitcast targets and the TS8003 site); docs/roadmap.md:185 (roadmap 0.2 item 8a)',
     note: 'bitcast<i32>',
     webgpu: gap(
       9,
