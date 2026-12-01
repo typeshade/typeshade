@@ -1,10 +1,3 @@
-// `xs.length`, the one spelling of what WGSL's `arrayLength(&xs)` reads on a runtime-sized storage
-// array (#46, second half; the free call `arrayLength(xs)` was removed by change 0112). What the
-// operand may be is what WGSL's builtin accepts, measured on Tint: a pointer to a runtime-sized
-// array in storage, the binding or a trailing struct field. `unsized-array-length.test.ts`
-// covers the `.length` shapes; this file covers the operand rules, the refusal of the removed
-// call, and what the CPU backends compute.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -70,8 +63,6 @@ declare const src: storage<array<f32>>;
   });
 
   it('has no length on an element: the pointee must be the runtime-sized array', () => {
-    // Tint: `arrayLength(&src[0])` has no matching call. An element is an `f32`, which has no
-    // `.length`, and the front end says what it got.
     const src = `"use typeshade";
 declare const src: storage<array<f32>>;
 @fragment export function fs(): vec4 { return vec4(f32(src[0].length), 0., 0., 1.); }
@@ -99,9 +90,6 @@ declare const src: storage<array<f32, 8>>;
 declare const u: uniform<array<f32>>;
 @fragment export function fs(): vec4 { return vec4(f32(u.length), 0., 0., 1.); }
 `);
-    // Two independent problems, so both are reported: the `.length` read below, and the
-    // declaration itself — a runtime-sized array cannot live in the uniform address space at
-    // all (`TS8051`, §51), which is the more fundamental of the two.
     expect(uniform).toHaveLength(2);
     expect(uniform.filter((m) => m.startsWith(TS_CODES.LAYOUT))).toHaveLength(1);
     const lengthError = uniform.filter((m) => m.startsWith(TS_CODES.UNSIZED_ARRAY_LENGTH));
@@ -111,8 +99,6 @@ declare const u: uniform<array<f32>>;
     const param = errorsOf(`"use typeshade";
 function n(xs: array<f32>): u32 { return xs.length; }
 `);
-    // A parameter cannot hold an array with no size at all (Rule 12.6), which is the more
-    // fundamental problem, and the function is not lowered past it.
     expect(param).toHaveLength(1);
     expect(param[0]).toContain(TS_CODES.FUNCTION_SHAPE);
     expect(param[0]).toContain('Parameter "xs" is array<f32>, an array with no size');
@@ -131,9 +117,6 @@ declare const src: storage<array<f32>>;
   });
 
   it('a function the file declares with that name keeps winning the call', () => {
-    // The additivity rule the §10 names follow: a removed name stays the file's own when the
-    // file declares it (Rule 9.5). It is emitted as `arrayLength_`, a name WGSL does not
-    // predeclare, and the call through it with that name.
     const src = `"use typeshade";
 function arrayLength(x: f32): f32 { return x * 2.; }
 @fragment export function fs(): vec4 { return vec4(arrayLength(1.5), 0., 0., 1.); }
@@ -155,7 +138,6 @@ function arrayLength(x: f32): f32 { return x * 2.; }
       cm.setBinding('src', src);
       cm.setBinding('dst', dst);
       for (let g = 0; g < 4; g++) cm.fns['main_k']!([g, 0, 0]);
-      // Three doubled, the fourth invocation guarded out by the length it read.
       expect(dst, make.name).toEqual([2, 4, 6, 0]);
     }
   });

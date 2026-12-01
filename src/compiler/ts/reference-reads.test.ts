@@ -1,12 +1,4 @@
 // Verifies: Rule 8.28, Rule 8.10, Rule 8.11, Rule 8.25, Rule 12.7
-// (docs/language-design.md; traced in reqs/).
-//
-// A call does not copy a struct or an array its callee only reads when the argument is a place
-// (change 0103). Both halves read each program: the compiler (its diagnostics, its WGSL and
-// GLSL, and every CPU path where the program runs on the CPU: the oracle at both precisions,
-// the generated JS at both, the optimized module and the debugger) and the language service
-// (its diagnostics). The CPU paths see the IR before the targets choose a spelling, so they are
-// the check that the spelling changed no value.
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
@@ -31,15 +23,12 @@ class Color { color: location<0, vec4>; }
   return { pos: vec4(0., 0., 0., 1.), uv: vec2(0., 0.) };
 }`;
 
-/** The editor's diagnostics on `source`, as `code message`. */
 function editor(source: string): string[] {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', source);
   return service.getDiagnostics('a.ts').map((d) => `${String(d.code)} ${d.message}`);
 }
 
-/** Compile `body`, which declares what the fragment entry `fs` calls, and require both halves
- *  to say nothing. */
 function emit(body: string) {
   const source = `"use typeshade";\n${body}\n${FRAGMENT}`;
   const r = compile(source);
@@ -50,7 +39,6 @@ function emit(body: string) {
   return { wgsl: r.wgsl!, glsl: r.glsl!.fragment, module: r.module };
 }
 
-/** `emit`, and hold every CPU path's `run()` to `expected`. */
 function runs(body: string, expected: number) {
   const out = emit(
     `${body}\n@fragment export function fs(v: VsOut): Color { return { color: vec4(run(), 0., 0., 1.) }; }`,
@@ -84,7 +72,6 @@ function run(): f32 {
       expect(wgsl).toContain('fn Big_twice(self_: ptr<function, Big>, i: i32) -> f32');
       expect(wgsl).toContain('Big_pick(self_, i)');
       expect(wgsl).toContain('Big_twice(&b, 2)');
-      // GLSL ES 3.00 has no reference that only reads: a local stays an `in` copy.
       expect(glsl).toContain('float Big_twice(Big self_, int i)');
     }),
   );
@@ -103,7 +90,6 @@ function run(): f32 {
       );
       expect(wgsl).toContain('fn Big_pick_private(self_: ptr<private, Big>, i: i32) -> f32');
       expect(wgsl).toContain('Big_pick_private(&G, 1)');
-      // `twice`, which nothing calls, is still emitted, by value, and calls the by-value copy.
       expect(wgsl).toContain('fn Big_twice(self_: Big, i: i32) -> f32');
       expect(wgsl).toContain('Big_pick_value(self_, i)');
       expect(glsl).toContain('float Big_pick_G(int i)');
@@ -128,7 +114,6 @@ const R = storage<array<P>>();
       expect(wgsl).toContain('fn P_sum(self_: ptr<storage, P, read>) -> f32');
       expect(wgsl).toContain('Big_twice(&U, i)');
       expect(wgsl).toContain('P_sum(&R[u32(i)])');
-      // GLSL reads the block by name, and no longer rebuilds it whole at the call.
       expect(glsl).toContain('Big_twice_U(i)');
       expect(glsl).not.toMatch(/Big_value\(U\./);
     }),
@@ -182,7 +167,6 @@ function run(): f32 {
     );
     const wgsl = emitModuleAt(module, 'O1');
     expect(optimized).toMatch(/fn _flow\d+_fused\(/);
-    // Change 0105: the struct local is a `var`, so its method takes a pointer.
     expect(wgsl).toContain('fn Big_pick_function(self_: ptr<function, Big>, i: i32) -> f32');
     expect(wgsl).toContain('Big_pick_function(&_cse0, 0)');
   });

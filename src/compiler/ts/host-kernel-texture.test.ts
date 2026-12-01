@@ -3,11 +3,6 @@
 // Verifies: Rule 11.7 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
-//
-// A kernel function that takes a texture (change 0077, part 2): its face, its host view and the
-// checks its call makes before anything runs, and the call on the CPU tier's texture memory.
-// Node has no WebGPU; the WebGPU dispatch, and the CPU tier's run of the same call, are held in a
-// browser by the import journey (`scripts/user-journey.ts`).
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,7 +11,6 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
 import type { KernelFace } from '../../core/host-kernel.js';
-// A device's fuse() runs through the planner `typeshade/fuse` loads (change 0071).
 import '../../fuse.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -63,8 +57,6 @@ const kernelOf = (f: ReturnType<typeof face>, name: string): KernelFace => {
   return (e as { face: KernelFace }).face;
 };
 
-/** A device's texture as the call layer reads it: its size, its format, its usage and the view
- *  it binds, under the key a program runtime's texture hands its view by. */
 function fakeTexture(width: number, height: number, format: string, usage = 0x1f): object {
   return {
     width,
@@ -141,7 +133,6 @@ describe('the call of a kernel function that takes a texture', () => {
     await expect(invert(src, fakeTexture(4, 4, 'rgba8unorm', 0x17), 4, 4)).rejects.toThrow(
       'invert(): parameter "dst" (texture_storage_2d<"rgba8unorm", "write">): the texture was made without storage: true.',
     );
-    // 5 texels to a row reach past a 4-wide texture; 4 rows of 4 past a 4x3 one.
     await expect(invert(src, fakeTexture(4, 4, 'rgba8unorm'), 5, 3)).rejects.toThrow(
       'invert(): parameter "dst" is a 4x4 texture, and loop 1 stores it 5 texels to a row at iterations 0 to 14, which reach row 2.',
     );
@@ -185,7 +176,6 @@ export function seed(dst: texture_storage_2d<"rgba8unorm", "write">, w: u32, h: 
       void invert(src, dst, 4, 3);
     });
     // Verifies: Rule 11.13. Each texture call is a group of its own; a group on the CPU tier
-    // carries no reason (surface §71).
     expect(report.groups.length).toBe(2);
     const round = (v: number): number => Math.round(Math.min(Math.max(v, 0), 1) * 255);
     const seeded = Array.from({ length: 12 }, (_, i) => {
@@ -193,7 +183,6 @@ export function seed(dst: texture_storage_2d<"rgba8unorm", "write">, w: u32, h: 
       return [round(v), round(Math.fround(1 - v)), round(0.25), 255];
     }).flat();
     expect([...(await src.read())]).toEqual(seeded);
-    // invert reads each byte as v / 255 and stores 1 - v, which rounds back to 255 - byte.
     expect([...(await dst.read())]).toEqual(seeded.map((b, j) => (j % 4 === 3 ? b : 255 - b)));
     await dev.dispose();
   });

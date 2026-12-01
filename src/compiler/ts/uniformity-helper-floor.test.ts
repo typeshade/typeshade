@@ -1,8 +1,3 @@
-// A pure callee does not prove its caller's facts sound (#180, #1088).
-// Measured 2026-11-07, Chromium 156.0.8078.4 / Google SwiftShader, broken shader first:
-// Tint refuses varying reference writes and compound-assignment inputs/control flow with
-// "'workgroupBarrier' must only be called from uniform control flow". Uniform neighbors
-// compile, but retain the prior conservative floor until caller origins are sound.
 // Verifies: Rule 8.5 (docs/language-design.md).
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -71,7 +66,6 @@ describe('helper conditions retain the unknown floor after caller writes', () =>
     ],
   ])('keeps the unknown floor with %s', (_name, helpers, body) => {
     const { result, compiler } = readBoth(shader(helpers, body));
-    // Includes references introduced by class/closure lowering, without an authored qualifier.
     expect(result.module.funcs.some((f) => f.params.some((p) => p.mode !== undefined))).toBe(true);
     expect(compiler).toHaveLength(1);
     expect(compiler[0]).toContain('TS8052 workgroupBarrier() is reached under');

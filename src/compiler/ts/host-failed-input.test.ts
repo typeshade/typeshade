@@ -1,13 +1,6 @@
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.13 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
-// Generated calls propagate failed content inputs (0129), while independent work and writers recover.
-//
-// A call on a Buffer is checked at the call (change 0138, R2), so the failures here come from a
-// call that fails when it runs: its count is a Buffer<u32> read when the call runs (Amendment A10,
-// Q-C). The 0129 rules hold for the calls made before the failure is known. A Buffer a failed call
-// wrote throws its error at each later call that takes it, until set(data) or resize() (A7,
-// decision b), as every Buffer does (Amendment A10, Q-I).
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -61,7 +54,6 @@ async function load(
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-failure-'));
   dirs.push(dir);
   const path = join(dir, 'shader.mjs');
-  // The generated executable alone carries private facts. Their absence models an old artifact.
   const code = legacy ? face.code!.replace(/, __ts_reads\d+(?=\);)/g, '') : face.code!;
   writeFileSync(path, code);
   return (await import(/* @vite-ignore */ pathToFileURL(path).href)) as Record<string, Call>;
@@ -99,8 +91,6 @@ export function combine(out: array<f32>, first: array<f32>, second: array<f32>) 
   for (let i: u32 = 0; i < out.length; i++) out[i] = first[i] + second[i];
 }
 `;
-/** Record a call of `fn` that writes `count` elements of `a` when it runs: the count is a
- *  Buffer<u32> of `owner`, which the check at the call does not read. */
 function fail(
   m: Record<string, Call>,
   owner: { array(v: Uint32Array): unknown },
@@ -112,8 +102,6 @@ function fail(
   if (fn === 'fill') void m.fill!(a, n, 9);
   else void m[fn]!(a, n);
 }
-/** Let the recorded calls run, and take the pending copy of a failure, thrown once (A5, default
- *  7), so that it reaches no later call of the test. */
 async function settle(): Promise<void> {
   await new Promise((r) => setImmediate(r));
   await kernelQueue.idle();
@@ -123,9 +111,7 @@ async function settle(): Promise<void> {
     // The pending copy: each Buffer the call wrote keeps the error too.
   }
 }
-/** The error a Buffer keeps. */
 const errorOf = (b: unknown): unknown => residentState(b)?.error;
-/** What a call throws at the call. */
 const thrown = (f: () => unknown): unknown => {
   try {
     f();
@@ -170,7 +156,6 @@ describe('generated calls admit healthy content dependencies (0129)', () => {
         await settle();
         expect(errorOf(a)).toBeUndefined();
         expect([...(await a.read())]).toEqual(Array.from({ length: 4 }, (_, i) => (i < n ? 7 : 3)));
-        // A Buffer a failed call left is refused at the call (A7, decision b).
         fail(m, d, a);
         await settle();
         const e = errorOf(a);
@@ -275,7 +260,6 @@ describe('generated calls admit healthy content dependencies (0129)', () => {
         fail(m, d, a);
         void m.fill!(a, 4, 7);
         await settle();
-        // With the facts, the write-only call recovers the Buffer; without them, it reads it.
         if (legacy) expect(errorOf(a)).toBeInstanceOf(TypeError);
         else expect(errorOf(a)).toBeUndefined();
       } finally {
@@ -416,8 +400,6 @@ describe('generated compute and draw dependencies (0129)', () => {
       expect(e).toBeInstanceOf(TypeError);
       expect(errorOf(dst)).toBe(e);
       expect(await capture(dst.read())).toBe(e);
-      // A write-only entry made before the failure was known recovers dst, and a capacity read
-      // of xs is no content read.
       const out = d.array(new Float32Array(4));
       const ys = d.array(new Float32Array(4).fill(3));
       fail(m, d, ys);
@@ -464,7 +446,6 @@ describe('generated compute and draw dependencies (0129)', () => {
       await settle();
       const e = errorOf(counts);
       expect(e).toBeInstanceOf(TypeError);
-      // Refused before anything is taken: dst changes not and keeps no error.
       expect(thrown(() => m.reset!({ dst }, { indirect: counts }))).toBe(e);
       expect(errorOf(dst)).toBeUndefined();
       expect([...(await dst.read())]).toEqual([1, 1, 1, 1]);
@@ -532,7 +513,6 @@ describe('generated compute and draw dependencies (0129)', () => {
       expect(fresh.contexts).toBe(0);
       await m.sizeColor!(canvas, { xs });
       expect([...canvas.pixels]).toEqual([255, 0, 0, 255]);
-      // A whole set(data) recovers it (A7, decision b).
       xs.set(new Float32Array(4).fill(0.25));
       await m.color!(canvas, { xs });
       expect([...canvas.pixels]).toEqual([64, 0, 0, 255]);
@@ -569,7 +549,6 @@ describe('held data dependencies (0129)', () => {
       const length = d.array(Uint32Array.of(0));
       fail(m, d, out, 'words');
       void m.append!({ array: out, length }, 2);
-      // The failed call also marked its held word. A separate writer recovers that word first.
       void m.words!(length, 1);
       void m.appendOnly!({ array: out, length }, 2);
       await settle();
@@ -704,7 +683,6 @@ export function words(out: array<u32>, n: u32) {
   const d = await createDevice({ prefer: ['cpu'] });
   const use = d.use();
   try {
-    // An array of structs is a Buffer of its class (Amendment A11, Q4).
     const Cell = m.Cell as unknown as abstract new () => { value: number };
     const xs = array(
       Cell,

@@ -1,4 +1,3 @@
-// #975: one mistake in an abstract class body is not one mistake per derived class.
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

@@ -1,38 +1,3 @@
-// A uniform block's struct used as a value, on GLSL ES 3.00.
-//
-// `declare const u: uniform<U>` is a std140 block on GLSL, `layout(std140) uniform U { … } u;`,
-// whose tag is the struct's own name, the one a GLSL host binds it by (`BindEntry.structName`).
-// GLSL gives a block name no other use, so the writer declared no `struct U`, and every VALUE of
-// `U` named a type that did not exist: a helper's parameter `float f(U x)`, a local `U copy;`, the
-// `self_` of a method called on the uniform, a field `U inner;` of another block. `compile()`
-// returned that text with no diagnostic, the editor's GLSL pane showed the same text, and ANGLE
-// refused the stage. The WGSL was valid throughout. A local `const c = u` escaped only because
-// copy propagation removes the local.
-//
-// Such a value now takes a twin struct, `U_value`, and a read of the block whole is rebuilt from
-// its members (src/core/backends/glsl-block-values.ts). The block itself is emitted as before.
-//
-//
-// Since change 0103 (Rule 8.28) a helper or a method called on the block itself no longer takes
-// it as a value: the call reads the block by its name through a copy of the callee
-// (src/core/backends/glsl-global-places.ts), so no twin is needed there. The cases below that
-// hand a struct value on start from a local copy of the block, which is still a value, and the
-// last describe pins the read by name.
-//
-// Which half the tests read (CLAUDE.md, "A test reads both halves"): the two halves agreed, and
-// rightly, since the program is valid: `compile()` reported nothing and neither did the editor.
-// What no test read was this shape's GLSL on a driver. The compile gate compiles the registered
-// examples, and none of them hands a uniform to a helper or copies one, so the text below is
-// what these tests pin for both halves, and the measurement is the driver's.
-// Measured on 2026-09-24 through the compile gate's instruments (Chromium's WebGPU and WebGL2 on
-// SwiftShader, each handed a broken shader first), over temporary examples holding these
-// programs (Rule 13.3). Before the fix, Tint accepted every WGSL and WebGL2 refused the fragment
-// stage of the helper program and of the method program with `'U' : syntax error`, of the local
-// copy with `'U' : variable expected`, and of the nested block with `'U' : syntax error`, while
-// the `const c = u` program compiled. After it, every program compiled and linked, and so did
-// one holding a module constant, a module variable, a struct holding the type, a list of it, a
-// conditional between the uniform and a local, and a helper called from the vertex stage.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { emitGlslFragment } from '../../core/backends/glsl.js';
@@ -73,7 +38,6 @@ const U = `class U {
 
 declare const u: uniform<U>;`;
 
-/** The block exactly as it was emitted before this change: the host's names do not move. */
 const BLOCK = `layout(std140) uniform U {
   float a;
   vec2 b;
@@ -84,7 +48,6 @@ const TWIN = `struct U_value {
   vec2 b;
 };`;
 
-/** Every line of `glsl` that spells the name `U` on its own. The block's tag is the only one. */
 const namesU = (glsl: string): string[] => glsl.split('\n').filter((l) => /\bU\b/.test(l));
 
 const CASES: readonly (readonly [label: string, source: string, lines: readonly string[]])[] = [
@@ -234,7 +197,6 @@ describe('what does not move', () => {
 
 describe('the twin and its name', () => {
   it('is numbered past a name the module already has', () => {
-    // `value()` on `U` is the module function `U_value`.
     const r = uninlined(() =>
       compile(
         program(

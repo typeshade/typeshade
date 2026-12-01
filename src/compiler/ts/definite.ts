@@ -1,30 +1,3 @@
-// ═══ A read before an assignment (Rule 7.6, proposal 0043) ═══
-//
-// TypeScript reports TS2454 ("Variable 'x' is used before being assigned") where a local declared
-// with no initializer is read on a path that has not assigned it. The compiler accepted those
-// programs, and the targets disagreed on what such a read gives: WGSL and the CPU read zero, and
-// GLSL ES 3.00 an undefined value. This pass refuses them with `TS8075`, by TypeScript's rule, so
-// the compiler and the editor say one thing (Rule 12.7). The flow is walked here, on the source,
-// in TypeScript's terms:
-//
-//   - a `let` with no initializer starts unassigned; `x = e` assigns `x` after `e`; `x += e`,
-//     `x++`, `x.f = e` and `x[i] = e` read `x` and assign nothing, as TypeScript reads them;
-//   - `if`, `?:`, `&&`, `||`, `??`, `switch` and the loops join their paths: a variable is
-//     assigned after them when every path that reaches there assigned it; a loop's body may not
-//     run, so what only the body assigns is unassigned after a `while` or a `for`;
-//   - `return`, `break`, `continue` and `throw` end a path;
-//   - a read inside a local function or a function written as an argument is not checked, as
-//     TypeScript does not check it, and an assignment there does not count outside it.
-//
-// The walk reads no types, so one case is stricter than TypeScript: a `switch` with no `default`
-// whose cases cover every value of a literal type (`switch (c ? 1 : 2) { case 1: … case 2: … }`)
-// joins the path that matches no case, which TypeScript knows cannot run. A shader's `switch`
-// is over an `i32` or a `u32`, which no list of cases covers.
-//
-// Change 0142 removed `@out` (a call no longer assigns the caller's local through an argument,
-// and no parameter is held to its definite writes) and `TS8080` with the value reading of an
-// array parameter.
-
 import ts from 'typescript';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';

@@ -1,11 +1,5 @@
 // Verifies: Rule 9.9 (docs/language-design.md; traced in reqs/).
 
-// A name an ECMAScript spelling carries in every case is not authorable (Rule 9.9). Each removed
-// spelling is read through both halves on one source (CLAUDE.md, "A test reads both halves"):
-// `compile()`'s diagnostic, code and sentence, and the language service's `getDiagnostics`, which
-// merges the compiler's report with TypeScript's. Each replacement is read the same way, clean in
-// both, and its emit and its CPU result are held to what the removed spelling computed.
-
 import { describe, expect, it } from 'vitest';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { SHADE_DTS } from '../../language-service/ambient.js';
@@ -20,7 +14,6 @@ import {
   isRemovedConstant,
 } from './removed-names.js';
 
-/** One entry-point program, with `decl` at module scope and `body` inside a fragment entry. */
 const FS = (decl: string, body: string): string => `"use typeshade";
 ${decl}
 @fragment export function fs(uv: location<0, vec2>): vec4 {
@@ -31,13 +24,11 @@ ${body}
 const XS = '  const xs: array<f32, 3> = [1., 2., 3.];\n';
 const STORAGE = 'declare const xs: storage<array<f32>>;';
 
-/** The errors `compile()` reports, as `code: message`. */
 const compilerSays = (src: string): string[] =>
   compile(src)
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${String(d.code)}: ${d.message}`);
 
-/** The diagnostics of the language service from every source, as `source code: message`. */
 const editorAll = (src: string): { source: string; text: string }[] => {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', src);
@@ -46,7 +37,6 @@ const editorAll = (src: string): { source: string; text: string }[] => {
     .map((d) => ({ source: String(d.source), text: `${String(d.code)}: ${String(d.message)}` }));
 };
 
-/** What the editor says that TypeShade says: the compiler's own diagnostics, merged. */
 const editorSays = (src: string): string[] =>
   editorAll(src)
     .filter((d) => d.source === 'typeshade')
@@ -104,8 +94,6 @@ describe('a removed call is refused on both halves, with the spelling to write',
   for (const [name, src, expected] of calls) {
     it(`${name}(...)`, () => {
       expect(compilerSays(src)).toEqual([expected]);
-      // The editor says it once, in the compiler's words: TypeScript's own report of an unknown
-      // name, and of the callback's parameter, is dropped for the compiler's sentence.
       expect(editorAll(src)).toEqual([{ source: 'typeshade', text: expected }]);
     });
   }
@@ -164,7 +152,6 @@ describe('the array folds of any and all are refused with the arity code, and th
       const src = FS('', body);
       expect(compilerSays(src)).toEqual([expected]);
       expect(editorSays(src)).toEqual([expected]);
-      // TypeScript's callback-parameter report is dropped, so the editor shows no second line.
       expect(editorAll(src).map((d) => d.source)).not.toContain('typescript 7006');
       expect(editorAll(src).filter((d) => d.text.startsWith('7006'))).toEqual([]);
     });
@@ -244,7 +231,6 @@ describe('each replacement is clean on both halves and computes what the removed
     expect(editorAll(src)).toEqual([]);
   };
 
-  /** The oracle and the JavaScript CPU tier give the same value for `f(...args)`. */
   const valueOf = (src: string, ...args: number[]): number => {
     const r = compile(src);
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -292,7 +278,6 @@ declare const dst: storage<array<f32>, "read_write">;
   });
 
   it('a ** b keeps the shapes pow(a, b) refused: a vector beside a scalar, on both halves', () => {
-    // Tint refuses `pow(vec3<f32>, f32)`, and so did the free name; `**` says so in one sentence.
     const src = `"use typeshade";\nexport function f(a: vec3, s: f32): vec3 {\n  return a ** s;\n}\n`;
     const expected = `${TS_CODES.TYPE_MISMATCH}: Type mismatch: cannot ** vec3 and f32. ** is pow(a, b), which takes two values of one type; splat the exponent, e.g. v ** vec3(2.).`;
     expect(compilerSays(src)).toEqual([expected]);
@@ -326,8 +311,6 @@ declare const dst: storage<array<f32>, "read_write">;
     );
     clean(src);
     expect(valueOf(src, 1, 2)).toBe(5);
-    // The order is the unrolled left fold, (((a + b) + 1) + 1), so a sum that depends on it agrees.
-    // The oracle adds in f64, so the witness is one where f64 addition is not associative.
     expect(valueOf(src, 1e16, 1)).toBe(1e16 + 1 + 1 + 1);
     expect(1e16 + 1 + 1 + 1).not.toBe(1e16 + (1 + 1 + 1));
   });

@@ -1,25 +1,4 @@
 // Implements: Rule 12.1 (docs/language-design.md; traced in reqs/).
-// === GLSL and HLSL names, and what TypeShade calls the same thing (#218) ===
-//
-// A model writing a shader reaches first for the names it has read most, which are GLSL's and
-// HLSL's, and so does an author coming from those languages. The compiler refuses such a name,
-// and that is right: under Rule 2.1 an author-facing name comes from WGSL, from ECMAScript or
-// from the table of §9.3, and `lerp` is none of the three, and Rule 9.6 keeps §9.3 shrink-only.
-// An alias would also be wrong where the meanings differ: GLSL's `mod` floors where HLSL's
-// `fmod` and WGSL's `%` truncate, and a wrong alias compiles in silence. But a refusal's second
-// sentence is its remedy (Rule 12.1), and for `lerp` the remedy is `mix`, not "declare it in
-// this file". This table is what the refusals name.
-//
-// ONE TABLE. It began as the MCP server's (typeshade/vscode-typeshade,
-// `packages/mcp-server/src/vocabulary.ts`), whose `from`, `name` and `note` are carried here
-// unchanged; the language service exports it beside the ambient library, so the compiler, the
-// editor and that server read the same rows (Rule 12.7). `kind` and `io` are what a refusal
-// needs to phrase a row: a built-in value is a parameter or a return field, not a name to call.
-//
-// Two invariants, held by `foreign-names.test.ts` against the ambient library: every target is
-// a name TypeShade has, and no source is one. So a name TypeShade itself declares (`mod`,
-// `saturate`, `clamp`) can never enter the table, and a refusal can never send an author to a
-// name that fails in turn.
 
 import { WGSL_BUILTIN_TYPES } from '../../core/sot.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -182,12 +161,9 @@ export const FOREIGN_NAMES: Readonly<Record<string, ForeignName>> = {
   gl_NumWorkGroups: { from: 'GLSL', name: 'num_workgroups', kind: 'builtin', io: 'input' },
 };
 
-/** The parameter or field name a remedy writes for a built-in value: `pos` for the position,
- *  as the surface's own examples name it, and the id in camel case otherwise. */
 const paramName = (id: string): string =>
   id === 'position' ? 'pos' : id.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
 
-/** `GLSL's`, `HLSL's`, or both. */
 const possessive = (from: ForeignName['from']): string =>
   from === 'GLSL and HLSL' ? "GLSL's and HLSL's" : `${from}'s`;
 
@@ -205,20 +181,16 @@ export function foreignNameRemedy(name: string): string | undefined {
   const row = FOREIGN_NAMES[name]!;
   const whose = `${possessive(row.from)} ${name}`;
   if (row.name === undefined) {
-    // A note is Markdown for the MCP server; a diagnostic is plain text.
     return `${whose} is ${(row.note ?? '').replace(/`/g, '')}.`;
   }
   switch (row.kind) {
     case 'attribute':
-      // The stage attribute and the attribute type an author writes (changes 0111 and 0130).
       return `${whose} is ${row.name === 'compute' ? '@compute([x, y, z])' : `${row.name}<…>`} here.`;
     case 'address space':
       return `${whose} is the ${row.name} address space here: let x: ${row.name}<T>.`;
     case 'builtin': {
       const type = WGSL_BUILTIN_TYPES[row.name as keyof typeof WGSL_BUILTIN_TYPES] as
         ShaderType | undefined;
-      // A built-in value takes its type from WGSL, so none is written (Rule 6.6, change 0135);
-      // `clip_distances` is the one name that writes its `array<f32, N>`.
       const declaration = `${paramName(row.name)}: builtin<"${row.name}"${type === undefined ? ', …' : ''}>`;
       const where =
         row.io === 'output'
@@ -233,8 +205,6 @@ export function foreignNameRemedy(name: string): string | undefined {
   }
 }
 
-/** `sentence` with `name`'s foreign-name remedy after it, when `name` has one: the shape of a
- *  refusal whose first sentence already names the mistake and has no second of its own. */
 export function withForeignRemedy(sentence: string, name: string): string {
   const remedy = foreignNameRemedy(name);
   return remedy === undefined ? sentence : `${sentence} ${remedy}`;

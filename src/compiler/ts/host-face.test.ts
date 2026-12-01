@@ -41,7 +41,6 @@ async function hostErrors(source: string, host: string): Promise<string[]> {
   const f = face(source, 'terrain');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-view-'));
   dirs.push(dir);
-  // The source beside its view, so the check proves the view wins over it.
   writeFileSync(join(dir, 'terrain.shade.ts'), source);
   writeFileSync(join(dir, 'terrain.shade.typeshade.ts'), f.view);
   writeFileSync(join(dir, 'app.ts'), host);
@@ -170,7 +169,6 @@ export function usesBump(x: f32): f32 { let c = new Cell(); c.v = x; bump(c); re
     expect(k.sampled).toMatch(/resource binding|not supported yet on the CPU tier/);
     expect(k.fromTile).toMatch(/^it reaches a workgroup variable/);
     expect(k.fs).toMatch(/^parameter "uv" is what a vertex entry writes/);
-    // Each refusal names the work that adds it, or says none does yet.
     for (const e of f.exports)
       if (e.kind === 'never')
         expect(e.reason).toMatch(
@@ -194,8 +192,6 @@ export interface I { x: f32; }
 export function mk(a: f32): P { const p = new P(); p.x = a; return p; }
 export function ix(i: I): f32 { return i.x; }
 `);
-    // `exports` reports a class as the struct it is (change 0109): the view and the module carry
-    // the class, a value besides.
     expect(kinds(f.exports)).toEqual({
       K: 'const',
       Mode: 'enum',
@@ -241,10 +237,7 @@ export function scale(x: f32): f32 {
     expect(f.diagnostics).toEqual([]);
     expect(kinds(f.exports ?? [])).toEqual({ scale: 'function', mk: 'function' });
     expect(f.view).toContain('export declare function scale(x: f32): f32;');
-    // `P` is not an export of this module, so the view spells its layout where the signature
-    // names it.
     expect(f.view).toContain('export declare function mk(a: f32): { x: f32; v: vec2 };');
-    // The files the face was read from, which the plugin watches.
     expect(f.files).toEqual(['/app/m.shade.ts', '/app/lib.shade.ts']);
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-host-'));
     dirs.push(dir);
@@ -286,9 +279,6 @@ declare const samp: sampler;
 `);
     const gpu = '{ readonly mapAsync: unknown; readonly getMappedRange: unknown }';
     const numbers = 'Float32Array | Int32Array | Uint32Array | Float64Array';
-    // Each binding spelled with the host type family (change 0116): a runtime-sized storage
-    // array is its plain host value or a Buffer of its scalars, and a uniform struct is its
-    // fields, with no Buffer (change 0138, Amendments A10, Q-I, and A11, Q3).
     const viewT = `{ readonly viewProj: mat4x4 | ${numbers}; readonly time: f32 }`;
     expect(f.view).toContain(
       `declare const program: Pack<{ readonly vs: { readonly view: ${viewT} | ${gpu}; readonly cells: Float32Array | Buffer<vec2> | Buffer<f32> | ${gpu} }; readonly fs: { readonly albedo: object; readonly samp: object } }>;`,
@@ -309,8 +299,6 @@ export function list(xs: array<f32, 3>): array<vec2, 2> { return array(vec2(xs[0
 export function record(s: S): S { return s; }
 export function nothing(x: f32) { let y = x; }
 `);
-    // Each row in the host type family's names (change 0116), an argument and a result alike
-    // (decision D1); a struct goes by its name as an argument and as a result (decision D7).
     expect(f.view).toContain(
       'export declare function scalars(a: f32, b: i32, c: u32, d: bool): f32;',
     );
@@ -319,7 +307,6 @@ export function nothing(x: f32) { let y = x; }
     );
     expect(f.view).toContain('export declare function matrix(m: mat2x3): mat2x3;');
     expect(f.view).toContain('export declare function list(xs: array<f32, 3>): array<vec2, 2>;');
-    // A class is a value and an interface a type (change 0109): the row of a struct splits.
     expect(f.view).toContain(
       'export declare class S {\n  constructor();\n  a: f32;\n  v: vec2;\n}',
     );
@@ -327,7 +314,6 @@ export function nothing(x: f32) { let y = x; }
     expect(f.view).toContain('export declare function record(s: S): S;');
     expect(f.view).toContain('export declare function jx(j: J): J;');
     expect(f.view).toContain('export declare function nothing(x: f32): void;');
-    // The view imports the names it writes, in the family's order, and no other.
     expect(f.view).toContain(
       'import type { f32, i32, u32, bool, vec2, vec3, vec4u, vec2i, vec2b, mat2x3, array } from',
     );
@@ -359,24 +345,17 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
 `;
     expect(compile(source).diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     const v = face(source).view;
-    // An interface by its name, an exported class by the class, a struct the view declares no
-    // name for by its fields (D7).
     expect(v).toContain(
       'export declare function use(c: Cam, h: { readonly a: f32 }, k: Keyed, p: P): P;',
     );
-    // An abstract class is the class as an argument, and an object of its fields as a result,
-    // which is no instance (change 0109); a constant is a frozen object of its fields.
     expect(v).toContain('export declare function area(s: Shape): f32;');
     expect(v).toContain('export declare function asShape(w: f32): { w: f32 };');
     expect(v).toContain(
       'export declare const ORIGIN: { readonly scale: vec2; readonly time: f32 };',
     );
-    // In an array with no size a struct that holds a key is its fields, with the key's id.
     expect(v).toContain(
       'export declare function kern(xs: readonly P[], ks: readonly { readonly c: u32; readonly w: f32 }[], out: Float32Array): Promise<void>;',
     );
-    // An entry's bindings object takes the names too, and the manifest writes each struct
-    // binding's name beside its packed forms (D8).
     expect(v).toContain(
       'bindings: { readonly cam: Cam; readonly ps: readonly P[]; readonly hs: readonly { readonly a: f32 }[] }',
     );
@@ -387,9 +366,6 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
     expect(v).toContain(
       `readonly ps: readonly (P | { readonly x: f32; readonly v: vec2 | ${numbers} })[] | ${gpu};`,
     );
-    // Under tsc: a plain object where the interface goes, an instance where the class goes, and
-    // a packed form where the manifest takes one. A plain object where a class with a method goes
-    // is refused (D10); a class of fields alone takes one, as TypeScript compares by shape.
     const runtime = JSON.stringify(resolve(__dirname, '../../runtime.ts'));
     const host = (line: string): string =>
       `import { use, area, kern, step, Ball, P } from './terrain.shade.ts';\nimport program from './terrain.shade.ts';\nimport type { BindingsOf } from ${runtime};\nconst ks = [{ c: 1, w: 2 }];\n${line}\nexport {};\n`;
@@ -435,8 +411,6 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
   });
 
   it('type-checks a host program that writes the names of the host type family (change 0116)', async () => {
-    // A host file imports the names from `typeshade/runtime` (here its source), and they meet the
-    // view's: a plain literal is a value of each, and a name is not another name.
     const runtime = JSON.stringify(resolve(__dirname, '../../runtime.ts'));
     const host = (line: string): string =>
       `import type { f32, u32, vec2, vec4 } from ${runtime};\nimport { height } from './terrain.shade.ts';\nconst p: vec2 = [0.5, 0.5];\nconst k: vec4 = [1, 0.5, 2, 0.25];\n${line}\n`;
@@ -465,8 +439,6 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
   });
 
   it('the source itself is what a host program without the view would read (the 29 errors)', () => {
-    // The instrument, proved: without moduleSuffixes the import reads the shader source, which a
-    // host program cannot type-check (change 0009, "Why" 1). The view is what makes the zero.
     const dir = mkdtempSync(join(tmpdir(), 'typeshade-view-'));
     dirs.push(dir);
     writeFileSync(join(dir, 'terrain.shade.ts'), TERRAIN);
@@ -487,25 +459,17 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
   });
 });
 
-// The view carries the author's JSDoc (change 0108, surface §64). A view is text that two readers
-// take: `tsc` and the editor. So each row of the proposal is checked on the text of the view, and the
-// editor's hover is checked on the rows a developer hovers: what the author wrote shows first, and
-// the compiler's sentence follows it.
 describe("the host view carries the author's JSDoc (change 0108)", () => {
-  // The sentences the view writes itself (the "Not callable" reason aside), as they stand.
   const KERNEL =
     'A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise.';
   const compute = (shape: string): string =>
     `An \`@compute([${shape}])\` entry: \`workgroups\` counts workgroups, dispatched as written, or is \`{ indirect, offset? }\`, the three counts at element \`offset\` of a Buffer<u32> a call wrote (change 0075). The shape shown is its default; options.constants selects declared overrides without changing workgroups (Rules 8.24 and 11.8).`;
-  // What a kernel function called on a resource returns for a value (change 0138, Amendment A10, Q-C).
   const RETURNS =
     'Called on a resource, it returns its result at once as Buffers: one element for a number, a vector, a bool, a key or a matrix, N for an array<T, N>, and for a struct or a Record an object of them by field; another call takes each as an argument, and read() gives its values (Amendment A10, Q-C; Amendment A12, decision 4).';
   const FRAGMENT =
     'A full-screen `@fragment` entry: draws one frame into `target`, filling its width by height, on WebGPU, then WebGL2, then the CPU. The first draw into a canvas decides its tier. The promise resolves when the frame is submitted; nothing is read back (Rule 8.24).';
   const GENERIC =
     'Not callable from host code (Rule 8.20): it is generic, and a generic function exists only as the instances the module uses; no proposal adds it yet.';
-  // Item 3, as change 0138 makes it (R2; Amendments A10 and A11): a call with plain data, a call on
-  // a resource, and a call on a resource that writes a plain array.
   const queued = (_written: 'arrays' | 'bindings'): string =>
     'Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).';
 
@@ -610,7 +574,6 @@ export function use(p: Probe, q: Pair): f32 {
   return p.value + q.left + q.right;
 }
 `);
-    // A class is declared as a class (change 0109), and its fields carry their comments.
     expect(f.view).toContain(`/** A particle. */
 export declare class Particle {
   constructor();
@@ -623,8 +586,6 @@ export declare class Particle {
   mass: f32;
 }
 `);
-    // An interface and a type alias stay `export interface`, where the module uses them as structs.
-    // The continuation lines of a block take the indentation of the view, not that of the source.
     expect(f.view).toContain(`/** What a probe read. */
 export interface Probe {
   /**
@@ -703,8 +664,6 @@ export class Base {
     });
     expect(f.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     const view = f.view!;
-    // A class below an exported class extends it (change 0109), so the field comes from the base,
-    // which carries its comment.
     expect(view).toContain(`/** A shape. */
 export declare class Shape {
   constructor();
@@ -719,7 +678,6 @@ export declare class Circle extends Shape {
   r: f32;
 }
 `);
-    // A base the module does not export is not extended: the class holds its fields, and their comments.
     expect(view).toContain(`export declare class Shown {
   constructor();
   /** The hidden field. */
@@ -734,7 +692,6 @@ export declare class Circle extends Shape {
   tag: u32;
 }
 `);
-    // A base another file declares is found in the linked source and read in its own file.
     expect(view).toContain(`export declare class Derived {
   constructor();
   /** The base's own field, from the library. */
@@ -771,10 +728,6 @@ export class OnePole {
   static LIMIT: f32 = 4.;
 }
 `);
-    // The comment of the class, of each field and of each member the view declares is carried (item
-    // 4): the constructor, the method, and the member declared `never` with the sentence of change
-    // 0109 at the end of its block. A static field is no member of the host class (§26), so the view
-    // declares it nowhere and carries no comment of it.
     const lines = f.view.split('\n');
     const at = lines.indexOf('export declare class OnePole {');
     expect(lines.slice(at - 1, at + 9)).toEqual([
@@ -834,7 +787,6 @@ export function read(p: Probe): f32 { return p.value; }
       '/** The shading. */\nexport declare const Shading: { readonly Flat: 0; readonly Smooth: 1; readonly [value: number]: string };\n',
     );
     expect(f.view).toContain('/** A probe. */\nexport interface Probe { value: f32; id: u32 }\n');
-    // A class is written as change 0109 declares it, with the comment of the class above it.
     expect(f.view).toContain(
       '/** A particle. */\nexport declare class Particle {\n  constructor();\n  pos: vec2;\n  mass: f32;\n}\n',
     );
@@ -849,7 +801,6 @@ declare const out: storage<array<u32>, "read_write">;
   out[gid.x] = gid.x;
 }
 `);
-    // The comment sits above the first of the two signatures, as the sentence did.
     expect(commentAbove(f.view, 'export declare function fill(')).toEqual([
       '/** Fills `out` with the index of each invocation.',
       ' *',
@@ -996,7 +947,6 @@ export declare const Shading: {
 };
 `);
     expect(view).toContain('/** The limit of the library. */\nexport declare const LIMIT: f32;\n');
-    // The module's own export and its renamed one keep the comment of their declarations.
     expect(view).toContain('/** Makes a wave. */\nexport declare function mk(');
     expect(view).toContain(
       '/** The local helper, exported under another name. */\nexport declare function renamed(',
@@ -1024,7 +974,6 @@ export function bad<T>(x: T): T {
       '/** The first block. */',
       '/** The second block. */',
     ]);
-    // The compiler's sentence goes in the last block, which is the one the editor shows.
     expect(commentAbove(f.view, 'export declare const bad: never')).toEqual([
       '/** The first of two. */',
       '/** The last of two.',
@@ -1132,7 +1081,6 @@ export function ident<T>(x: T): T {
 }
 `);
     const lines = f.view.split('\n');
-    // No comment but the compiler's own, each on one line, as before.
     expect(lines.filter((l) => l.startsWith('/**')).every((l) => l.endsWith(' */'))).toBe(true);
     expect(lines.some((l) => l.startsWith(' *'))).toBe(false);
     expect(lines).toContain('export declare const EPS: f32;');
@@ -1147,13 +1095,11 @@ export function ident<T>(x: T): T {
       '  mass: f32;',
       '}',
     ]);
-    // A class with a field that has no host value is a type, with the reason on its line (change 0109).
     expect(lines).toContain('export interface Holder { n: u32; v: never }');
     expect(commentAbove(f.view, 'export interface Holder')).toEqual([
       expect.stringMatching(/^\/\*\* A type with no host value \(Rule 8\.21\): .* \*\/$/),
     ]);
     expect(lines).toContain('export declare function twice(x: f32): f32;');
-    // The sentences of a kernel function and of a @compute entry, each ending with the queue sentence.
     const one = (declaration: string): string[] => commentAbove(f.view, declaration);
     expect(one('export declare function scale(')).toEqual([`/** ${KERNEL} ${queued('arrays')} */`]);
     expect(one('export declare function total(')).toEqual([
@@ -1165,7 +1111,6 @@ export function ident<T>(x: T): T {
     expect(one('export declare function sized(')).toEqual([
       `/** ${compute('8, 1, 1')} ${queued('bindings')} */`,
     ]);
-    // The sentences of a full-screen @fragment entry and of an export declared never are as they were.
     expect(one('export declare function fs(')).toEqual([`/** ${FRAGMENT} */`]);
     expect(one('export declare const ident: never')).toEqual([`/** ${GENERIC} */`]);
   });
@@ -1227,7 +1172,6 @@ export { h, s, p };
     expect(scaled.startsWith('Scales `a` in place.')).toBe(true);
     expect(scaled).toContain(KERNEL);
     expect(scaled).toContain(queued('arrays'));
-    // The editor shows the last block of a declaration, which is where the sentence stands.
     const never = read('ident;').documentation;
     expect(never.startsWith('Returns what it is given.')).toBe(true);
     expect(never).toContain(GENERIC);
@@ -1235,21 +1179,13 @@ export { h, s, p };
   });
 });
 
-// Item 4 of change 0108 (Amendment 1): the members of an exported class. The view declares a class
-// over several lines (change 0109), so the comment of a member stands on the member's line, as that
-// of a field does. Each case reads the text of the view, which is what `tsc` and the editor take, and
-// the last one reads the editor's hover on a host file.
 describe('the view carries the comments of the members of an exported class (change 0108, item 4)', () => {
   const BINDING =
     'it reaches a resource binding, which a helper call passes none of; call the entry that uses it (Rule 8.24)';
   const TAKES_FUNCTION =
     'it takes a function, and such a function exists only as the copies the module uses; no proposal adds it yet';
-  /** The sentence of change 0109 for a member the view declares `never`. */
   const refused = (reason: string): string => `Not callable from host code (Rule 8.20): ${reason}.`;
 
-  /** Both readers of the shader take the program with no diagnostic (Rule 12.7): `compile()` and
-   *  the editor's language service. `files` holds the module, `/app/m.shade.ts`, and the files it
-   *  imports. */
   function bothHalvesTake(files: Readonly<Record<string, string>>): void {
     const compiled = compile(files['/app/m.shade.ts']!, {
       fileName: '/app/m.shade.ts',
@@ -1263,7 +1199,6 @@ describe('the view carries the comments of the members of an exported class (cha
     }
   }
 
-  /** The face of `source` as `m.shade.ts`, once both readers of the shader have taken it. */
   function faceOf(source: string) {
     bothHalvesTake({ '/app/m.shade.ts': source });
     return face(source);
@@ -1415,9 +1350,6 @@ export class Limits {
   }
 }
 `);
-    // A static field is the module constant `Limits_MAX` and no member of the host class (change
-    // 0109 declares the static functions), so no line of the view can carry its comment, and the
-    // comment of the static function beside it stays on its own line.
     expect(f.view).toContain(`export declare class Limits {
   constructor();
   v: f32;
@@ -1452,10 +1384,6 @@ export class Counter {
   }
 }
 `;
-    // Both readers of the shader take the program (Rule 12.7), and it is the compiler that writes
-    // the view. `#n` is the field `n` of the struct (Rule 8.12), which the view declares `#n`
-    // (§26): its line carries the author's blocks, with their tags, as the line of a field
-    // written `private` or public does. A static field is a constant of the module and has no line.
     const f = faceOf(source);
     expect(f.view).toContain(`export declare class Counter {
   constructor();
@@ -1519,9 +1447,6 @@ export class Derived extends Base {
   #mine: f32 = 0.;
 }
 `);
-    // `Hidden` is no export, so `Shown` is declared whole, and the private field it takes carries
-    // the comment of the base's `#level`. `Derived` stands below an exported base, which keeps the
-    // line and the comment of `#count`, and declares its own.
     expect(f.view).toContain(`export declare class Shown {
   constructor();
   /** The level of the hidden class. */
@@ -1665,7 +1590,6 @@ export class Bare {
   unlit: never;
 }
 `);
-    // A constructor a host cannot call is declared `protected`, and carries its comment the same way.
     expect(f.view).toContain(`export declare class Lit {
   /** Reads the uniform, so a host cannot build one.
    *
@@ -1675,7 +1599,6 @@ export class Bare {
   k: f32;
 }
 `);
-    // With no comment of the author's, the sentence stands alone on one line, as change 0109 writes it.
     expect(f.view).toContain(`export declare class Bare {
   /** ${refused(BINDING)} */
   protected constructor();
@@ -1717,9 +1640,6 @@ export class Circle extends Shape {
   }
 }
 `);
-    // The base declares each member with its comment. The derived class declares what it adds, and
-    // its constructor, which runs the base's, with the comment of that constructor. `move` and `area`
-    // stand in the base: the view takes them from it, so it carries no second declaration of them.
     expect(f.view).toContain(`/** A shape. */
 export declare class Shape {
   /** Builds a shape at \`x\`. */
@@ -1849,8 +1769,6 @@ export class Base {
       readDocument: (name) => files[name],
     });
     expect(f.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // `Hidden` is no export, so `Shown` is declared whole: the constructor, the accessor and the
-    // method it takes carry the comment of the base member, and its own `note` carries its own.
     expect(f.view).toContain(`export declare class Shown {
   /** Builds a hidden one. */
   constructor(h: f32);
@@ -1864,7 +1782,6 @@ export class Base {
   get gain(): f32;
 }
 `);
-    // A base another file declares is read in its own file, as its fields are.
     expect(f.view).toContain(`export declare class Derived {
   /** Builds the base, in the library. */
   constructor(id: f32);
@@ -2002,8 +1919,6 @@ export class OnePole {
   }
 }
 `;
-    // Both halves read the same source: the compiler gives no diagnostic, the editor gives none, and
-    // the view the compiler writes is what the editor's TypeScript reads for the host file.
     expect(compile(source, { fileName: 'm.shade.ts' }).diagnostics).toEqual([]);
     const service = createTypeshadeLanguageService();
     service.openDocument('m.shade.ts', source);
@@ -2025,7 +1940,6 @@ export { t, g, u };
     expect(read('OnePole(0.1').documentation).toBe(
       'Builds the filter with the smoothing factor `k`.',
     );
-    // The editor shows the comment of both halves of an accessor, on a read and on a write.
     expect(read('gain;').documentation).toBe(
       'The gain of the filter.\nSets the gain of the filter.',
     );
@@ -2033,18 +1947,12 @@ export { t, g, u };
       'The gain of the filter.\nSets the gain of the filter.',
     );
     expect(read('unit()').documentation).toBe('A filter that passes its input.');
-    // A member declared `never` shows the author's words first and the sentence of change 0109 after.
     const never = read('lit;').documentation;
     expect(never.startsWith('Scales by the uniform.')).toBe(true);
     expect(never).toContain(refused(BINDING));
   });
 
   describe('the static builder of an abstract class (#974)', () => {
-    // `new this()` under the `this` parameter of change 0020 builds the class a call names, so the
-    // module has no function of that static for the abstract class: it is lowered for `Saw` and for
-    // `Square`. The view declares it `never` on the abstract class, and the reason is the sentence
-    // the compiler gives a call through that class (TS8035), not the one every member that was not
-    // lowered gets.
     const source = `"use typeshade";
 
 /** A source of samples. */
@@ -2080,7 +1988,6 @@ export class Square extends Mid {
       '"Oscillator.at()" builds its value with "new this()", and "Oscillator" is abstract, so there is no instance of it to build. Call it through a class that extends it, "Saw.at()"';
 
     it('is declared never with that sentence as its reason, on its line of the view and in a host’s hover', () => {
-      // Both halves of the shader take the program (Rule 12.7); the view is the compiler's.
       const f = faceOf(source);
       expect(f.view).toContain(`export declare abstract class Oscillator {
   protected inc: f32;
@@ -2093,7 +2000,6 @@ export class Square extends Mid {
 }
 `);
       expect(f.view).not.toContain('was not lowered');
-      // An abstract class below it names itself, and the class that extends that one.
       expect(f.view).toContain(`export declare abstract class Mid extends Oscillator {
   /** Builds the oscillator the call names.
    *
@@ -2104,11 +2010,8 @@ export class Square extends Mid {
   static at: never;
 }
 `);
-      // The classes that extend it declare the static, and a host calls it through them.
       expect(f.view).toContain('  static at(f: f32, sr: f32): Saw;');
       expect(f.view).toContain('  static at(f: f32, sr: f32): Square;');
-      // The editor's hover over the member in a host program shows the author's words and then the
-      // reason, and the call is a type error at the host's line; the call through `Saw` is not.
       const host = `import { Oscillator, Saw } from './m.shade.ts';
 const a = Oscillator.at(0.25, 1);
 const b = Saw.at(0.5, 1);
@@ -2146,7 +2049,6 @@ export function make(): f32 {
           .filter((d) => d.severity === 'error')
           .map((d) => [d.code, d.message]),
       ).toEqual([['TS8035', said]]);
-      // The view of the program that has no such call says it word for word.
       expect(faceOf(source).view).toContain(said);
     });
 
@@ -2162,12 +2064,6 @@ export function make(): f32 {
   });
 
   describe('the instance members of an abstract class that no exported class a host can build extends (#989)', () => {
-    // A member is lowered for the classes below its class (Rule 8.9), and `Oscillator` has no class
-    // below it that is not abstract, so no function of the module is its `tick`, its `step`, its
-    // `scale` or its `wave`. The view declares each `never` on the class, and the reason is what a
-    // host needs to know: the class is abstract, so no instance of it runs the member, and no
-    // exported class a host can build extends it. It is not the reason of every member that was not
-    // lowered.
     const source = `"use typeshade";
 
 /** A source of samples. */
@@ -2196,7 +2092,6 @@ export abstract class Mid extends Oscillator {}
       `"${shown}" is abstract, so there is no instance of it on which "${member}" could run. No exported class that a host can build extends it. Add an exported class that extends it`;
 
     it('is declared never with that sentence as its reason, on each member’s line of the view and in a host’s hover', () => {
-      // Both halves of the shader take the program (Rule 12.7); the view is the compiler's.
       const f = faceOf(source);
       expect(f.view).toContain(`/** A source of samples. */
 export declare abstract class Oscillator {
@@ -2222,7 +2117,6 @@ export declare abstract class Oscillator {
 }
 `);
       expect(f.view).not.toContain('was not lowered');
-      // An abstract class below it names itself, since a host holds a value of that class too.
       expect(f.view).toContain(`/** A class between the two. */
 export declare abstract class Mid extends Oscillator {
   /** The next sample.
@@ -2244,8 +2138,6 @@ export declare abstract class Mid extends Oscillator {
   wave: never;
 }
 `);
-      // The editor's hover over each member in a host program shows the author's words and then the
-      // reason, and a call of a method is a type error at the host's line.
       const host = `import type { Oscillator } from './m.shade.ts';
 export function use(o: Oscillator): void {
   o.tick();
@@ -2303,7 +2195,6 @@ export { Form as Shape };
       for (const member of ['tick', 'scale', 'wave'])
         expect(() => (Oscillator.prototype[member] as () => unknown)()).toThrow(thrown(member));
       expect(() => Oscillator.prototype.step).toThrow(thrown('step'));
-      // The static works, and `new` of the class is refused as it was.
       expect(Oscillator.unit()).toBe(1);
       expect(() => new (m.Oscillator as new () => unknown)()).toThrow(
         new TypeError(
@@ -2313,8 +2204,6 @@ export { Form as Shape };
     });
 
     it('holds when the only class below is generic and the module builds none of it', () => {
-      // A generic class exists as the instances the module uses, and there is none: the view
-      // declares the class `never` with its own reason, and no instance runs a member of the base.
       const f = faceOf(`"use typeshade";
 
 export abstract class Shape {
@@ -2348,8 +2237,6 @@ export class Box<T> extends Shape {}
   }
 }
 `;
-      // A class that is exported and a class that is not: the members take the types of the
-      // functions lowered for it, and the view declares them as functions of the class.
       for (const below of [
         'export class Square extends Shape {}',
         'class Square extends Shape {}',
@@ -2363,7 +2250,6 @@ export class Box<T> extends Shape {}
 `);
         expect(f.view).not.toContain('Add an exported class');
       }
-      // The classes below carry the members, so the abstract class's own prototype has none.
       const m = await load(
         `"use typeshade";\n\n${abstractClass}\nexport class Square extends Shape {}\n`,
       );
@@ -2454,11 +2340,6 @@ export function isB(m: i32): bool { return m === Mode.B; }
   });
 
   it('loads a module whose exports are named after the globals its code reads', async () => {
-    // A name the file declares is the file's (Rule 2.1), and the generated module binds none of
-    // them: each export is bound under a name of its own and exported under the file's. Bound as
-    // written, an export `Object` beside an enum left its `Object.freeze` undefined, and `Math`
-    // the `Math.imul` of an integer product and the `Math.fround` of a comparison, so the module
-    // did not load; an enum `eval` was a module the host could not parse.
     const source = `"use typeshade";
 export enum Mode { A, B = 4 }
 export enum eval { C = 7 }
@@ -2474,8 +2355,6 @@ export const globalThis: f32 = 3.;
 export const Error: f32 = 4.;
 export const Number: f32 = 5.;
 `;
-    // The code reads each global the exports would have shadowed: `Math.fround` once, where
-    // the CPU tier's code binds it (#410).
     const code = face(source).code;
     for (const read of ['Object.freeze(', 'Math.imul(', 'const $fr = Math.fround;'])
       expect(code).toContain(read);
@@ -2490,7 +2369,6 @@ export const Number: f32 = 5.;
     expect(call('Infinity', 1)).toBe(2.5);
     expect(call('undefined', 2)).toBe(-2);
     expect([m.Array, m.Symbol, m.globalThis, m.Error, m.Number]).toEqual([1, 2, 3, 4, 5]);
-    // A callable export keeps the file's name as its own.
     expect((m.Object as () => unknown).name).toBe('Object');
   });
 

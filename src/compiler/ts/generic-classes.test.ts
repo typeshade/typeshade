@@ -1,19 +1,4 @@
 // Verifies: Rule 12.4 (docs/language-design.md; traced in reqs/).
-// A generic CLASS by monomorphisation (roadmap 0.3 item T9, #92), the half of that item the
-// generic functions in `generics.test.ts` are the other of.
-//
-// Neither target has a generic struct: a WGSL or GLSL struct is ONE layout, its fields' types
-// fixed. So a generic class is collected once per set of type arguments the file WRITES it
-// with — read off the source rather than discovered as the lowering runs, because a struct has
-// to exist before anything is lowered against it: its methods are functions of the module, its
-// fields decide every layout that holds it, and the inheritance splice runs over the collected
-// list. Every use is a type node, an `extends`, or a `new`, and all three are syntactic.
-//
-// Every spelling below type-checks under `tsc` with the ambient lib as well as compiling here,
-// which is the lesson T8 taught; `examples/gallery/generic-class/generic-class.shade.ts` carries the same surface and
-// `src/language-service/ambient.test.ts` runs tsc over it. What tsc will NOT take is arithmetic
-// on an unconstrained type parameter, so a generic class here holds, selects, indexes and
-// returns, and the arithmetic happens on what it gives back.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -55,10 +40,8 @@ class Pair<T> {
     );
     expect(wgsl).toContain('struct Pair_f32 {');
     expect(wgsl).toContain('struct Pair_vec3 {');
-    // Each receiver is a `var` (change 0105), so each method takes it by pointer.
     expect(wgsl).toContain('fn Pair_f32_first(self_: ptr<function, Pair_f32>) -> f32 {');
     expect(wgsl).toContain('fn Pair_vec3_first(self_: ptr<function, Pair_vec3>) -> vec3<f32> {');
-    // A generic is not a struct the module has; its instances are.
     expect(wgsl).not.toMatch(/struct Pair \{/);
     expect(wgsl).not.toMatch(/fn Pair_first\b/);
   });
@@ -128,7 +111,6 @@ class Span<T> {
 `,
       'O1',
     );
-    // Each builds into its local through a pointer (change 0105).
     expect(wgsl).toContain(
       'fn Span_f32_new_into(_dst: ptr<function, Span_f32>, lo: f32, hi: f32) {',
     );
@@ -245,9 +227,7 @@ function value(g: Grid): f32 {
   return vec4(value(g), 0., 0., 1.);
 }
 `);
-    // `Grid` and `Grid<f32>` are ONE struct, so the file writes one instance and not two.
     expect(wgsl.match(/struct Grid_f32 \{/g)).toHaveLength(1);
-    // `g` is a `var` (change 0105), so `value` takes it by pointer.
     expect(wgsl).toContain('fn value(g: ptr<function, Grid_f32>) -> f32 {');
   });
 
@@ -363,13 +343,10 @@ class Op<T> {
   return vec4(b.get(), Op.unit() * a.get(), 1.);
 }
 `);
-    // TypeScript refuses a static that mentions `T` (TS2302), so a static is the same function
-    // however many instances there are: one copy, under the name the call site writes.
     expect(wgsl).toContain('fn Op_unit() -> f32 {');
     expect(wgsl.match(/fn Op_unit\b/g)).toHaveLength(1);
     expect(wgsl).not.toContain('Op_f32_unit');
     expect(wgsl).not.toContain('Op_vec2_unit');
-    // …while every method still has one copy per instance.
     expect(wgsl).toContain('fn Op_f32_get(self_: ptr<function, Op_f32>) -> f32 {');
     expect(wgsl).toContain('fn Op_vec2_get(self_: ptr<function, Op_vec2>) -> vec2<f32> {');
   });
@@ -394,7 +371,6 @@ class FBox extends Box<f32> {
 `);
     expect(wgsl).toContain('struct Box_f32 {');
     expect(wgsl).toContain('struct FBox {\n  v: f32,\n  w: f32,\n}');
-    // Its inherited body reads `T` as the base's instance bound it, not as an unknown name.
     expect(wgsl).toContain('fn FBox_get(self_: ptr<function, FBox>) -> f32 {');
   });
 });
@@ -420,10 +396,6 @@ function relay<U>(p: Pair<U>): U {
   });
 
   it('refuses a base written with a type parameter once, and nothing about what it would give', () => {
-    // `class D<T> extends B<T>` leaves each instance of D extending a `B_f32` nothing collects.
-    // The TS8002 at `B<T>` was followed by TS8010 naming the emitted `B_f32`, TS8010 "has no
-    // fields" of a class whose base has one, TS8035 "declares only static members … D_f32.f" at
-    // the `new`, and "Unknown field" at a read of the base's field (Rule 12.4).
     const sentence =
       `${TS_CODES.UNKNOWN_TYPE} "B<T>" is written with the type parameter "T", which names no ` +
       'layout until the declaration around it is instantiated. A struct is collected before ' +
@@ -451,7 +423,6 @@ ${derived}
         derived,
       ).toEqual([sentence]);
     }
-    // The base written at a concrete type is what the sentence asks for, and compiles.
     expect(
       errorsOf(`"use typeshade";
 class B<T> {
@@ -471,9 +442,6 @@ class D<T> extends B<f32> {
   });
 
   it('reports too many type arguments once, and still collects the instance', () => {
-    // The whole of T10 (#111) in one case: the surplus argument is a mistake, the ones the class
-    // declares are still read, and the struct exists — so there is no second refusal at the
-    // annotation and no "Unknown identifier" at every read of the binding.
     const errors = errorsOf(`"use typeshade";
 class Pair<T> {
   a: T;

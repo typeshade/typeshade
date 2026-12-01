@@ -1,7 +1,3 @@
-// The compiler-internal operations of the libm's source are not names of the language (change
-// 0042, Amendment A1; OD-3). An author's file that calls one is refused, and both halves say
-// so in the same words: `compile()` and the language service (Rule 12.7).
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileLibmSource } from './libm-source.js';
@@ -16,7 +12,6 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 import { SHADE_DTS } from '../../language-service/ambient.js';
 import { keepHelpers } from '../../core/testing/keep-helpers.js';
 
-/** A call of each internal operation with arguments of its types. */
 const CALLS: Readonly<Record<string, string>> = {
   __f64Hi: '__f64Hi(x)',
   __f64Lo: '__f64Lo(x)',
@@ -41,7 +36,6 @@ describe('an author cannot write a compiler-internal operation', () => {
     expect(Object.keys(CALLS).sort()).toEqual(Object.keys(INTERNAL_OPS).sort());
   });
 
-  // The ids the CPU engines alone carry: the internal operations and the rounding step.
   const names = [...Object.keys(CALLS), '__fround'];
 
   for (const name of names) {
@@ -50,7 +44,6 @@ describe('an author cannot write a compiler-internal operation', () => {
       const sentence = `TS8004 Unknown function "${name}". Declare it in this file, or import it from another shader module.`;
       expect(compilerDiagnostics(source)).toEqual([sentence]);
       expect(editorDiagnostics(source)).toEqual([sentence]);
-      // No shader text and no oracle for the refused program.
       const result = compile(source);
       expect(result.wgsl).toBeUndefined();
       expect(() => result.eval('f', [1])).toThrow();
@@ -68,14 +61,12 @@ describe('an author cannot write a compiler-internal operation', () => {
   });
 
   it('what the libm source does without stays refused for an author on both halves', () => {
-    // The f64 forms that sin and cos did not need (change 0042, Amendment A1): not added.
     for (const call of ['i32(x)', 'u32(x)', 'trunc(x)', 'ceil(x)', 'x % x', 'ldexp(x, 2)']) {
       const source = program(call);
       const fromCompiler = compilerDiagnostics(source);
       expect([call, fromCompiler.length]).toEqual([call, 1]);
       expect(editorDiagnostics(source)).toEqual(fromCompiler);
     }
-    // The bits of an f64 are not a bitcast.
     const source = program('bitcast<u32>(x)');
     expect(compilerDiagnostics(source)[0]).toMatch(/^TS8003 bitcast<u32> reads the bits of an f32/);
     expect(editorDiagnostics(source)).toEqual(compilerDiagnostics(source));
@@ -120,14 +111,12 @@ export function toInt(x: f64): i32 { return __f64ToI32(x); }
         string,
         (...a: number[]) => number
       >;
-      // pi is 0x400921FB 0x54442D18.
       expect(fns['hi']!(Math.PI)).toBe(0x400921fb);
       expect(fns['lo']!(Math.PI)).toBe(0x54442d18);
       expect(fns['hi']!(-0)).toBe(0x80000000);
       expect(fns['make']!(0x400921fb, 0x54442d18)).toBe(Math.PI);
       expect(fns['make']!(0x7ff00000, 0)).toBe(Infinity);
       expect(Object.is(fns['make']!(0x80000000, 0), -0)).toBe(true);
-      // Truncation toward zero; a NaN is 0; a value past the range is the nearest bound.
       expect(
         [-3.9, 3.9, -0.5, NaN, 1e300, -1e300, 2147483647.5].map((v) => fns['toInt']!(v)),
       ).toEqual([-3, 3, 0, 0, 2147483647, -2147483648, 2147483647]);
@@ -182,7 +171,6 @@ function __f64Hi(x: f32): f32 { return x + 1.0; }
 @fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(__f64Hi(uv.x), 0., 0., 1.); }
 `);
       expect(r.diagnostics).toEqual([]);
-      // Each writer spells the declared function's name its own way, and calls it.
       expect(r.wgsl).toContain('_f64Hi_(uv.x)');
       expect(r.glsl?.fragment).toMatch(/f64Hi_?\(uv\.x\)/);
     }),

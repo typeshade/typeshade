@@ -1,11 +1,5 @@
 // Verifies: Rule 3.3 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 3.4 (docs/language-design.md; traced in reqs/).
-//
-// A kernel function's array parameter is a storage binding in WGSL and a sampler in WebGL2
-// (#602). The emitted binding takes a fresh spelling when the target reserves the authored name;
-// the host face, the reflection and the CPU tier keep the authored name. Each test reads both
-// halves of the language (CLAUDE.md, "A test reads both halves"): the compiler's face and emit,
-// and the editor's diagnostics on the same source.
 
 import { describe, expect, it, afterAll } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,7 +17,6 @@ afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-/** A kernel whose array parameter `p` is read and whose array `out` is written at `i`. */
 const kernel = (p: string): string => `"use typeshade";
 export function k(out: array<f32>, ${p}: array<f32>) {
   for (let i: u32 = 0; i < out.length; i++) {
@@ -31,13 +24,9 @@ export function k(out: array<f32>, ${p}: array<f32>) {
   }
 }`;
 
-/** The spelling a target gives an authored name: the name itself, or a fresh one when reserved. */
 const spelled = (name: string, reserved: (name: string) => boolean): string =>
   reserved(name) ? `${name}_` : name;
 
-/** The words the sample covers: the four the issue names, the WGSL keywords and reserved words
- *  it lists, and the GLSL ES 3.00 words of Rule 3.4 a WebGPU host also refuses. Each is a valid
- *  TypeScript identifier. */
 const WORDS = [
   'filter',
   'std',
@@ -100,9 +89,7 @@ describe('Rule 3.3: a kernel array parameter named by a WGSL reserved word', () 
   it.each(WORDS)('the emitted WGSL declares no reserved binding for "%s"', (word) => {
     const { face } = kernelOf(kernel(word));
     const wgsl: string = face.gpu.wgsl;
-    // A binding is module scope: a name WGSL predeclares takes a fresh spelling too (Proposal 0070, C10).
     const name = spelled(word, (n) => WGSL_RESERVED.has(n) || WGSL_PREDECLARED.has(n));
-    // The binding and its references carry the spelling the WGSL allows.
     expect(wgsl).toContain(`var<storage, read> ${name}: array<f32>;`);
     expect(wgsl).toContain(`${name}[i]`);
     if (name !== word) expect(wgsl).not.toMatch(new RegExp(`(^|[^\\w.])${word}\\s*[:\\[]`, 'm'));

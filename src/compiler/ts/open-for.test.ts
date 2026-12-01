@@ -1,13 +1,3 @@
-// Every `for` loop TypeScript accepts compiles, except one proved never to end (change 0136).
-//
-// A `for` that is not counted is an open loop, as a `while` is: the IR `for` with no `counted`.
-// Each header below was refused before change 0136, most often with a sentence that said to
-// write the loop as a `while`. Read twice, as every program an author writes is (CLAUDE.md, "A
-// test reads both halves"): `compile()`'s diagnostics and emit, and the language service's
-// diagnostics and hover on the same source. The value each loop computes is held on both CPU
-// engines, the oracle and the codegen; the WGSL and the GLSL ES 3.00 each print the loop, and
-// the compile gate's open-loop leg holds them to Tint and ANGLE (Rule 13.3).
-//
 // Verifies: Rule 7.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -17,7 +7,6 @@ import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import type { Stmt } from '../../core/ir/nodes.js';
 
-/** A module with one function `f(n: i32): f32`, `body` its statements. */
 const module = (body: string): string => `"use typeshade";
 interface U { n: i32; m: u32 }
 declare const u: uniform<U>;
@@ -40,7 +29,6 @@ const editorErrorsOf = (src: string): string[] => {
     .map((d) => `${String(d.code)} ${d.message}`);
 };
 
-/** The hover text at the `offset`th character of the first `needle` in `src`. */
 const hoverAt = (src: string, needle: string, offset = 0): string | undefined => {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.shade.ts', src);
@@ -51,7 +39,6 @@ const hoverAt = (src: string, needle: string, offset = 0): string | undefined =>
   })?.contents;
 };
 
-/** Every `for` statement of the module's functions, outermost first. */
 function loopsOf(src: string): (Stmt & { s: 'for' })[] {
   const out: (Stmt & { s: 'for' })[] = [];
   const walk = (body: readonly Stmt[]): void => {
@@ -69,8 +56,6 @@ function loopsOf(src: string): (Stmt & { s: 'for' })[] {
   return out;
 }
 
-/** The headers of item 1 of change 0136 that were refused only for not being counted, the body
- *  each runs, and what `f(n)` returns for each `n` of `[n, value]`. */
 const OPEN: readonly (readonly [string, string, readonly (readonly [number, number])[]])[] = [
   [
     'no condition, left at a break',
@@ -166,7 +151,6 @@ describe('a for that is not counted is an open loop (Rule 7.5, change 0136)', ()
       const c = compile(src);
       expect(c.wgsl).toMatch(/\bfor \(/);
       expect(c.glsl?.fragment ?? '').toMatch(/\bfor \(/);
-      // The open loop carries no counted fact; the proof of a kernel function reads that.
       expect(loopsOf(src).every((l) => l.counted === undefined)).toBe(true);
       for (const make of [compileModule, compileModuleJs]) {
         const fn = make(c.module).fns['f']!;
@@ -185,7 +169,6 @@ describe('a for that is not counted is an open loop (Rule 7.5, change 0136)', ()
       bound: 10,
       trips: 10,
     });
-    // A float literal against an integer bound is the i32 counter it was before the change.
     const float = module('let a = 0.; for (let i = 0.; i < 10; i++) { a += f32(i); } return a;');
     expect(loopsOf(float)[0]!.counted?.trips).toBe(10);
     expect(compile(float).eval('f', [0])).toBe(45);
@@ -219,8 +202,6 @@ describe('a for that is not counted is an open loop (Rule 7.5, change 0136)', ()
   });
 
   it('reads the counter in a local function as a per-trip binding would', () => {
-    // ECMAScript gives a `let` of a `for` header a fresh binding on each trip; a local function
-    // (Rule 8.17) called in the trip reads the trip's value either way.
     const src = module(`let a = 0.;
   for (let x = 0.; x < 1.; x += 0.25) {
     function twice(): f32 { return x * 2.; }
@@ -264,7 +245,6 @@ describe('a loop proved never to end stays refused (Rule 7.5, change 0136)', () 
   }
 
   it('keeps the rules that are not Rule 7.5', () => {
-    // An increment used as a value is a statement, not a value, in a `for` as in a `while`.
     const src = module('let a = 0.; for (let i = 0; i++ < 5;) { a += 1.; } return a;');
     expect(errorsOf(src)).toEqual(['TS8099 ++/-- is a statement, not a value.']);
     expect(editorErrorsOf(src)).toEqual(['TS8099 ++/-- is a statement, not a value.']);

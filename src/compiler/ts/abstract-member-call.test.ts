@@ -1,4 +1,3 @@
-// #1008: a declared method on an abstract receiver is not a missing method.
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

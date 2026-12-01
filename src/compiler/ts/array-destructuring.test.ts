@@ -1,4 +1,3 @@
-// Change 0086: fixed-array bindings use the existing indexed reads on every backend.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { compile } from './compile.js';

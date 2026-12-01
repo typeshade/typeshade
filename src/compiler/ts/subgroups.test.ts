@@ -1,25 +1,4 @@
 // Verifies: Rule 11.21 (docs/language-design.md; traced in reqs/).
-//
-// ═══ The subgroup built-in functions and values (change 0117, surface §77) ═══
-//
-// Both halves on one source (Rule 12.7): `compile()` and the language service read the same
-// program, and the program must draw no error from either. Then each tier's meaning: WGSL's
-// own calls behind `enable subgroups;`, the one-lane values of GLSL ES 3.00 and of the CPU
-// oracle (Rule 11.21), the determinism rows for what the one-lane meaning cannot keep, and the
-// refusals the front end states before Tint would (Rule 12.6).
-//
-// MEASURED ON TINT (Chrome for Testing 153.0.8010.12, SwiftShader, 2026-11-02), with a broken
-// shader fed to the same instrument first:
-//   - the 21 functions, `subgroup_id` and `num_subgroups` compile behind `enable subgroups;`;
-//   - `subgroupBroadcast(x, gid.x % 4u)`: "the 'sourceLaneIndex' argument of
-//     'subgroupBroadcast' must be a const-expression"; `subgroupBroadcast(x, 2)` compiles;
-//   - `subgroupAdd` under `if (gid.x > 4u)`: "'subgroupAdd' must only be called from subgroup
-//     uniform control flow"; under `if (u.k > 0.5)` on a uniform it compiles; the right side
-//     of `subgroupElect() && subgroupAny(...)` is refused the same way;
-//   - `@builtin(subgroup_id)` on a fragment entry: "is only valid as a compute shader input",
-//     and `num_subgroups` likewise;
-//   - a call with no `enable subgroups;`: "cannot call built-in function 'subgroupAdd' without
-//     extension 'subgroups'", which is why the call derives the capability.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -39,7 +18,6 @@ interface V {
 }
 `;
 
-/** Every subgroup function once, in a fragment entry, with the two fragment built-in values. */
 const EVERY = `${HEAD}@fragment export function fs(v: V, lane: builtin<"subgroup_invocation_id">, size: builtin<"subgroup_size">): vec4 {
   const x = v.uv.x;
   const u = u32(x * 8.);
@@ -147,21 +125,14 @@ describe('GLSL ES 3.00 and the CPU oracle: a subgroup of one invocation (Rule 11
     expect(glsl).toContain('uint lane = 0u;');
     expect(glsl).toContain('uint size = 1u;');
     expect(glsl).toContain('uvec4 ballot = uvec4(uint((x > 0.5)), 0u, 0u, 0u);');
-    // An exclusive scan is the identity of the operator (the folder then drops `0.0 + x`,
-    // and the constant `e` with it); an inclusive scan, a fold and a lane read are the lane's own
-    // value.
     expect(glsl).toContain('float c = ((x + 1.0) + x);');
     expect(glsl).toContain('float d = ((_gv0 + x) + x);');
     expect(glsl).not.toContain('vec2 e');
-    // A vote is the lane's own bool and the lane is elected.
     expect(glsl).toContain('mix(0.0, 1.0, (x > 0.0))');
     expect(glsl).toContain('+ 1.0);');
   });
 
   it('leaves an assigned binding whole: the rewrite clones only the subtrees it changes', () => {
-    // `autoVars` materialises an assigned binding by the identity of its expressions, after this
-    // rewrite; a clone of an untouched expression would orphan every later read (the GLSL would
-    // read the initializer forever).
     const c = compile(`${HEAD}@fragment export function fs(v: V): vec4 {
   let acc = vec2(-1., -1.);
   if (v.uv.x > 0.5) {
@@ -180,7 +151,6 @@ describe('GLSL ES 3.00 and the CPU oracle: a subgroup of one invocation (Rule 11
   it('gives the same values on the oracle, and the compute pair the workgroup size and the index', () => {
     const c = compile(EVERY);
     const cm = compileModule(c.module, { precision: 'f32' });
-    // x = 0.75: a = 3 * 0.75, b = 6 + 6 + 6 (u = 6), c = 0 + 0.75 + 1 + 0.75, d = 6 * 0.75, e.x = 0.
     const out = cm.fns.fs!({ pos: [0, 0, 0, 1], uv: [0.75, 0] }, 0, 1) as number[];
     expect(out[0]).toBeCloseTo(0.75 * 4 + 18 + 2.5 + 4.5 + 0, 5);
     expect(out[1]).toBe(1);
@@ -203,7 +173,6 @@ declare const out: storage<array<u32>, "read_write">;
   it('lists a float fold as order and a lane read as target, and an integer fold not at all', () => {
     const c = compile(EVERY);
     const rows = determinismReport(c.module).map((r) => `${r.op} ${r.kind} ${r.elem}`);
-    // A read of lane 0 is the one lane the two tiers have, and `subgroupBroadcastFirst` reads it.
     expect(rows).not.toContain('subgroupBroadcastFirst target f32');
     const laneZero = compile(
       `${HEAD}export function f(x: f32): f32 { return subgroupBroadcast(x, 0) + subgroupShuffleXor(x, 0); }`,

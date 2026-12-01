@@ -1,5 +1,4 @@
 // Verifies: Rule 4.8, Rule 6.8, Rule 11.10 (docs/language-design.md; traced in reqs/).
-// Change 0127: private GLSL blocks do not change authored types or serialized host layouts.
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { hostFace } from './host-face.js';

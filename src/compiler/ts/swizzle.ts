@@ -1,5 +1,3 @@
-// === Vector swizzle validation (matches EDSL Node.swizzle / WGSL) ===
-
 import type { ShaderType } from '../../core/ir/types.js';
 import { boolT, f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
 import { authorTypeText } from './context.js';
@@ -40,10 +38,6 @@ export function parseSwizzle(base: ShaderType, comps: string): SwizzleResult {
       return { ok: false, message: `.${comps} out of range on ${authorTypeText(base)}.` };
     }
   }
-  // An emulated-double vector swizzles by the same rules — the fp64 pass rebuilds the picked
-  // lanes out of the hi and lo planes (`laneSwizzle`, passes/fp64-lower.ts), which it has
-  // always done for the `member` node the fn() EDSL builds; only the front end refused to
-  // build one, so `a.x` on a `vec3f64` had no spelling (#151 F64-04).
   if (base.kind === 'vec64') {
     const type: ShaderType =
       comps.length === 1 ? f64T : { kind: 'vec64', n: comps.length as 2 | 3 | 4 };

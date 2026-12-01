@@ -1,12 +1,3 @@
-// The attribute types of change 0111 (decision D2, D8, amendment 1): an entry input's or
-// output's attribute written in its type, `builtin<'position'>`, `location<0, vec2>`. A
-// function gives a number back as its result (change 0142), in both programs, and each entry
-// carries its stage attribute (change 0130). Each
-// program is read by both halves, and the emit of each pair is the decorated form's byte for
-// byte. A plain `tsc` is no criterion of the surface (Rule 1.8), so no test here asks one
-// (change 0140, amendment A1): `src/language-service/new-entry-forms.test.ts` holds the
-// language service to no TS1206 and no TS2564 on the attribute form and on every example.
-//
 // Verifies: Rule 6.6, Rule 6.7, Rule 7.2, Rule 7.6, Rule 8.2, Rule 8.25 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -46,7 +37,6 @@ export function fs(v: VsOut): vec4 {
 `;
 
 type Struct = 'class' | 'interface' | 'type';
-// A class's field is written with "!" here, which is accepted and changes nothing (Rule 6.6).
 const TYPED = (struct: Struct, bang = struct === 'class' ? '!' : ''): string => `"use typeshade";
 ${struct === 'type' ? 'type VsOut = {' : `${struct} VsOut {`}
   pos${bang}: builtin<"position", { invariant: true }>;
@@ -76,9 +66,6 @@ describe('an attribute type compiles as the decorator it stands for (change 0111
     it(`entry IO declared as a ${struct}: the same WGSL and GLSL ES 3.00, and no diagnostic`, () => {
       const a = compiled(DECORATED);
       const b = compiled(TYPED(struct));
-      // The decorated form warns once on each decorator of a parameter or a field (TS8028,
-      // change 0111, milestone 4), and says nothing else; a stage attribute (change 0130) is
-      // the language's form, with no warning.
       expect(a.diagnostics.filter((d) => !isDecoratedFormWarning(d))).toEqual([]);
       expect(a.diagnostics).toHaveLength(
         DECORATED.match(/@\w+/g)!.filter((d) => !/^@(vertex|fragment|compute)$/.test(d)).length,

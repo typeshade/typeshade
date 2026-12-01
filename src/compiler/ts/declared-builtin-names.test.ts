@@ -1,21 +1,3 @@
-// A function the file declares wins over every builtin function of its name (Rule 9.5, change
-// 0029).
-//
-// The program of #403 had three answers. WebGPU called the author's `fract`, because WGSL lets a
-// module-scope declaration hide a predeclared function; the CPU and the constant folder called the
-// builtin, because the builtins that predate the rule kept their precedence over a function of the
-// module; and WebGL2 had no answer at all, because GLSL ES 3.00 does not let a program redeclare
-// one of its built-in functions. It is one answer now: the declaration wins in the folder, on the
-// three CPU walks and on both targets, and each writer emits it under a name its target does not
-// predeclare, so a call of the builtin, the author's or the compiler's own, still reaches the
-// builtin. A value constructor keeps its precedence over a declaration, as a type name does over an
-// alias (Rule 4.2).
-//
-// Each test reads both halves (CLAUDE.md, "A test reads both halves"): the compiler, its
-// diagnostics and its emit, and the language service on the same source. The compile gate hands the
-// emit to Tint and to ANGLE (`scripts/compile-gate.ts`, the declared-names leg), and to WebGPU, where
-// the answer is the CPU oracle's.
-//
 // Verifies: Rule 3.2, Rule 9.5 (docs/language-design.md; traced in reqs/).
 
 import { readFileSync } from 'node:fs';
@@ -33,14 +15,12 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 const errorsOf = (r: ReturnType<typeof compile>): string[] =>
   r.diagnostics.filter((d) => d.category === 'error').map((d) => `${d.code} ${d.message}`);
 
-/** The editor's verdict on a source: every diagnostic the service reports, as text. */
 function editorDiagnostics(source: string, uri = 'a.ts'): string[] {
   const service = createTypeshadeLanguageService();
   service.openDocument(uri, source);
   return service.getDiagnostics(uri).map((d) => `${d.source} ${String(d.code)}: ${d.message}`);
 }
 
-/** The editor's hover on the first `needle` of a source. */
 function editorHover(source: string, needle: string, uri = 'a.ts'): string {
   const service = createTypeshadeLanguageService();
   service.openDocument(uri, source);
@@ -48,15 +28,12 @@ function editorHover(source: string, needle: string, uri = 'a.ts'): string {
   return service.getHover(uri, at)?.contents ?? '';
 }
 
-// The program of #403, as its table gives it: `out[1]` holds 1.25, so the author's `fract` answers
-// 0.75 for the run-time argument and for the literal, and the builtin 0.25 for both.
 const ISSUE_403 = `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
 function fract(x: f32): f32 { return x - floor(x) + 0.5; }
 @compute([1]) export function main() { out[0] = fract(out[1]); out[2] = fract(1.25); }
 `;
 
-/** The same declaration, called from a fragment entry, which is what GLSL ES 3.00 has a program for. */
 const ISSUE_403_FRAGMENT = `"use typeshade";
 function fract(x: f32): f32 { return x - floor(x) + 0.5; }
 interface Color {
@@ -73,15 +50,10 @@ describe('#403: a declared fract has one answer', () => {
   it('reaches the declaration in the constant folder, on every CPU walk and in the WGSL', () => {
     const c = compile(ISSUE_403);
     expect(errorsOf(c)).toEqual([]);
-    // WebGPU. The declaration has a name WGSL does not predeclare, so no `fract(…)` of the module
-    // reaches the builtin by accident, and the literal argument is a call of the declaration: the
-    // folder folds `fract(1.25)` only for the builtin, whose 0.25 this line would be.
     expect(c.wgsl).toContain('fn fract_(x: f32) -> f32 {');
     expect(c.wgsl).toContain('out[0] = fract_(out[1]);');
     expect(c.wgsl).toContain('out[2] = fract_(1.25);');
     expect(c.wgsl).not.toMatch(/\bfract\(/);
-    // The CPU: the interpreter and its `new Function` twin, each called and dispatched (which
-    // runs the debugger's walk), and the debugger itself.
     const cases: { name: string; out: number[] }[] = [];
     for (const [name, make] of [
       ['interpreter', compileModule],
@@ -109,12 +81,10 @@ describe('#403: a declared fract has one answer', () => {
     const c = compile(ISSUE_403_FRAGMENT);
     expect(errorsOf(c)).toEqual([]);
     const fragment = c.glsl?.fragment ?? '';
-    // A declaration of a built-in function's name is what ANGLE refuses; `fract_` is not one.
     expect(fragment).toContain('float fract_(float x) {');
     expect(fragment).not.toMatch(/float fract\(/);
     expect(fragment).toMatch(/fract_\(p\.x\)/);
     expect(fragment).toMatch(/fract_\(1\.25\)/);
-    // Both targets spell the declaration the one way, and the oracle answers with it.
     expect(c.wgsl).toContain('fn fract_(x: f32) -> f32 {');
     expect(c.eval('fs', [[1.25, 0, 0, 1]])).toEqual({ color: [0.75, 0.75, 0, 1] });
   });
@@ -129,9 +99,6 @@ describe('#403: a declared fract has one answer', () => {
 });
 
 describe('the builtin a call of the compiler names keeps its name', () => {
-  // `random(x)` expands to `fract(sin(x) * 43758.5453123)`, a call of the builtin the author did
-  // not write. Beside a declared `fract` it called the declaration on WebGPU and the builtin on the
-  // CPU, and now reaches the builtin on every target.
   const RANDOM = (decl: string): string => `"use typeshade";
 ${decl}
 export function g(x: f32): f32 {
@@ -151,13 +118,10 @@ interface Color {
     const c = compile(RANDOM(DECLARED));
     expect(errorsOf(c)).toEqual([]);
     for (const text of [c.wgsl ?? '', c.glsl?.fragment ?? '']) {
-      // The author's call, and the compiler's, in one function, each under its own name.
       expect(text).toContain('fract_(x)');
       expect(text).toContain('fract((sin(x) * 43758.5453123))');
       expect(text).not.toMatch(/(?:fn|float) fract\(/);
     }
-    // The CPU: 99 from the declaration, and random's own value, which the same expression gives
-    // with no declaration in the module at all.
     const bare = compile(
       RANDOM('').replace('fract(x) + random(x)', 'random(x)').replace(DECLARED, ''),
     );
@@ -171,8 +135,6 @@ interface Color {
   });
 
   it('is no recursion when a declared fract calls random()', () => {
-    // `random` expands to a call of the builtin `fract`, and the function that makes it is named
-    // `fract`: a call cycle by name, and none in fact.
     const source = `"use typeshade";
 function fract(x: f32): f32 { return random(x); }
 export function g(x: f32): f32 { return fract(x); }
@@ -188,8 +150,6 @@ export function g(x: f32): f32 { return fract(x); }
     }
   });
 
-  // Each row: a builtin the compiler writes for a `Math` call, a function of the same name the
-  // file declares with a signature the builtin does not have, and the value the call has.
   it.each([
     ['pow', 'function pow(a: f32): f32 { return 99.; }', 'pow(x) + Math.pow(x, 2.)', 99 + 9],
     [
@@ -224,12 +184,9 @@ interface Color {
 `;
     const c = compile(source);
     expect(errorsOf(c)).toEqual([]);
-    // The validation every emit runs, and the CPU tiers, read a call of the builtin as one: it is
-    // not checked against the declaration's parameters.
     for (const make of [compileModule, compileModuleJs]) {
       expect(make(c.module).fns.g!(3) as number, make.name).toBeCloseTo(want, 5);
     }
-    // And the two targets name the declaration apart from the builtin the `Math` call reaches.
     expect(c.wgsl).toContain(`fn ${name}_(`);
     expect(c.glsl?.fragment).toContain(` ${name}_(`);
     expect(editorDiagnostics(source)).toEqual([]);
@@ -254,17 +211,13 @@ export function g(): f32 {
   it('builds the value, and the declaration is a function nothing calls by its name', () => {
     const c = compile(SOURCE);
     expect(errorsOf(c)).toEqual([]);
-    // 3 + 2 + 3 + 6: every call is the constructor, and none is 99.
     for (const make of [compileModule, compileModuleJs]) {
       expect(make(c.module).fns.g!(), make.name).toBe(14);
     }
-    // The declarations are emitted under names the target does not predeclare: a declared `f32`
-    // hides the type in the whole module, and so does `array`.
     for (const name of ['f32', 'vec3', 'mat2x2f', 'array']) {
       expect(c.wgsl, name).toContain(`fn ${name}_(`);
       expect(c.wgsl, name).not.toContain(`fn ${name}(`);
     }
-    // g builds each value with the constructor: it calls none of the declarations.
     const wgsl = c.wgsl ?? '';
     const g = wgsl.slice(wgsl.indexOf('fn g('));
     expect(g).not.toMatch(/\b(f32|vec3|mat2x2f|array)_\(/);
@@ -285,8 +238,6 @@ export function g(): f32 {
     ]) {
       expect(isValueConstructor(name), name).toBe(true);
     }
-    // `bool` and `f64` stay the declaration's, as before item 8 made them callable, and a
-    // builtin function is never a constructor.
     for (const name of [
       'bool',
       'f64',
@@ -301,9 +252,6 @@ export function g(): f32 {
     }
   });
 
-  // A callback follows the call, and a call of the name is the constructor: no fold, method or
-  // function takes one, so the declaration handed by that name is refused with the rule named,
-  // where a builtin function's name hands the declaration over.
   it.each([
     [
       'a fold',
@@ -345,7 +293,6 @@ export function g(x: f32): f32 { return apply(vec3, x); }
       expect(errors[0]!.message).toContain(
         `(Rule 9.5); ${taker} takes a function declared in this file`,
       );
-      // The editor says what the compiler says, at the same word.
       expect(editorDiagnostics(source)).toEqual([
         `typeshade ${errors[0]!.code}: ${errors[0]!.message}`,
       ]);
@@ -363,7 +310,6 @@ export function g(x: f32): f32 {
 `;
     expect(errorsOf(compile(source))).toEqual([]);
     const c = compile(source);
-    // (3 * 2 + 1 * 2) + 10 + 2
     for (const make of [compileModule, compileModuleJs]) {
       expect(make(c.module).fns.g!(3), make.name).toBe(8 + 10 + 2);
     }
@@ -373,9 +319,6 @@ export function g(x: f32): f32 {
 
 describe('a fold follows the call', () => {
   it('hands the declaration to zip, where the name is a builtin function', () => {
-    // `zip(xs, ys, atan2)` was refused, because the intrinsic won the name and a fold has no
-    // intrinsic-valued callback; the call `atan2(a, b)` reaches the declaration now, and so does
-    // the fold, as `zip(xs, ys, fma)` beside a declared `fma` always did.
     const source = `"use typeshade";
 function atan2(a: f32, b: f32): f32 { return a * 10. + b; }
 export function g(xs: array<f32, 2>, ys: array<f32, 2>): array<f32, 2> { return zip(xs, ys, atan2); }
@@ -391,11 +334,6 @@ export function g(xs: array<f32, 2>, ys: array<f32, 2>): array<f32, 2> { return 
 });
 
 describe('the declaration stands where TypeScript finds it', () => {
-  // A namespace member wins inside its namespace and is no name outside it, a generic function is
-  // found by the types it is called with, a function handed to a fold or to `map` by its name is
-  // the declaration, and a local function or a parameter hides nothing outside the block or the
-  // function that declares it. Each program is worked out by hand: the builtin of the name is the
-  // other reading, and it gives another number.
   const CASES: readonly (readonly [string, string, readonly unknown[], number])[] = [
     [
       'a member of a namespace, inside it and by its qualified name',
@@ -407,7 +345,6 @@ namespace A {
 export function f(x: f32): f32 { return A.g(x) + abs(x - 10.) + A.abs(1.); }
 `,
       [3],
-      // 1003 inside, the builtin outside (|3 - 10| = 7), 1001 by the qualified name.
       1003 + 7 + 1001,
     ],
     [
@@ -452,7 +389,6 @@ export function f(x: f32): f32 {
 }
 `,
       [3],
-      // The module's `sin` (10), and WGSL's `cos(0)` (1) outside the block that declares `cos`.
       10 + 1,
     ],
     [
@@ -465,7 +401,6 @@ export function f(x: f32): f32 {
 }
 `,
       [3],
-      // The function handed over inside `g` (6), the module's `sin` outside it (10).
       6 + 10,
     ],
     [
@@ -492,10 +427,6 @@ export function f(x: f32): f32 { const v: V = { v: x }; return v.min(1.) + min(x
 });
 
 describe('every builtin function a file can call', () => {
-  // The name of each builtin function `lowerCall` resolves, read from the tables it resolves
-  // through (`builtinCalleeNames`): a name of `Math`, WGSL's built-in functions, and the extensions
-  // that are functions. `mod` is a reserved word in WGSL, not a builtin, so it is left out; since
-  // change 0070 a function of that name compiles under a fresh spelling.
   const NAMES = builtinCalleeNames().filter((n) => !isValueConstructor(n) && n !== 'mod');
 
   it('reads a scan that has something to scan', () => {
@@ -513,8 +444,6 @@ describe('every builtin function a file can call', () => {
     ]) {
       expect(NAMES, name).toContain(name);
     }
-    // The names change 0112 removed are no builtin: a file's declaration of one is its own, which
-    // `removed-names.test.ts` reads on both halves.
     for (const name of ['pow', 'sum', 'none', 'arrayLength', 'log10', 'cbrt', 'hypot']) {
       expect(NAMES, name).not.toContain(name);
     }
@@ -537,8 +466,6 @@ interface Color {
 }
 `;
 
-  // WGSL's own names, from the specification (the baked fixture of `spec-conformance`), not from
-  // the list the writer renames by: what the target predeclares is what the module may not hide.
   const wgslNames = JSON.parse(
     readFileSync(
       join(
@@ -563,7 +490,6 @@ interface Color {
         expect(wgsl).toContain(`fn ${name}_(x: f32) -> f32 {`);
         expect(wgsl).toContain(`return ${name}_(1.0);`);
       }
-      // No declared function of the module hides a builtin function of WGSL, whatever its name.
       for (const [, declared] of wgsl.matchAll(/^fn (\w+)\(/gm)) {
         expect(WGSL_BUILTINS.has(declared!), declared).toBe(false);
       }
@@ -573,8 +499,6 @@ interface Color {
   );
 
   it('is read the same way by the editor: one document that declares and calls every one', () => {
-    // One document, so the editor's program is built once; a diagnostic names the line, which is
-    // the function it is about.
     const body = NAMES.map((n) => `export function ${n}(x: f32): f32 { return x + 99.; }`).join(
       '\n',
     );
@@ -593,12 +517,6 @@ interface Color {
 });
 
 describe('an entry point named like something WGSL predeclares (Rule 3.2)', () => {
-  // WGSL hides a predeclared name in the whole module beside a module-scope `fn fract`, so the
-  // `fract` that `random(p)` expands to would call the entry, a `fn f32` would hide the type that
-  // `array<f32>` spells, and a `fn read` the access mode of a read-only storage binding. Before
-  // change 0070 the front end refused such an entry (TS8068). Now the entry takes a fresh emitted
-  // spelling, recorded beside the authored name, and the host creates the pipeline by the name
-  // written (D7). GLSL ES 3.00 spells every entry `main`.
   const HIDING: readonly [name: string, source: string][] = [
     [
       'fract',
@@ -656,11 +574,6 @@ function fract(x: f32): f32 { return x; }
 });
 
 describe('a local or helper parameter named like a builtin its function calls (Proposal 0070, D-C10-1)', () => {
-  // TypeScript lets a local named `max` stand beside `Math.max`, and a local named `fract` beside
-  // `random(p)`, whose WGSL calls `fract`. In WGSL the local hides the builtin in its function, and
-  // Tint refuses the call (probe `Q1b/param-max-called` of the compile gate). The writer gives such
-  // a local a fresh spelling, but only in a function that calls the builtin: `sign` in a function
-  // that never calls `sign` keeps its name (the owner's decision of 2026-10-19, a rule by use).
   const SOURCE = `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
 function clampTo(max: f32, x: f32): f32 { return Math.max(max, x); }
@@ -697,9 +610,6 @@ function twice(sign: f32): f32 { return sign * 2.; }
 });
 
 describe('a declaration named like a stage-restricted builtin is no such builtin', () => {
-  // `dpdx` is a fragment-only builtin, and the front end refused a call of the name from a
-  // compute or a vertex entry by the call's name. Beside a declared `dpdx` the call reaches the
-  // declaration, which differences nothing, so the call is the file's own function on every stage.
   const COMPUTE = `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
 function dpdx(x: f32): f32 { return x * 2.; }

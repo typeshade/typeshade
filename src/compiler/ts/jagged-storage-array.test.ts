@@ -1,16 +1,3 @@
-// A storage binding whose element is an array with no size (#793, probe Q49 of
-// typeshade/typecv#259). It compiled with no diagnostic to `var<storage, read> cells:
-// array<array<u32>>;`, which WGSL forbids: an array's element must have a creation-fixed
-// footprint. The front end now refuses it with TS8002 and names the offsets-and-values form.
-//
-// Measured against Tint once (Rule 13.3) on 2026-10-27, through `createShaderModule` and
-// `getCompilationInfo` in Chromium 153.0.8010.12 (chrome-headless-shell, the compile gate's
-// browser, with the gate's software flags):
-// - `var<storage, read> cells: array<array<u32>>;` is refused at 1:55, "an array element type
-//   cannot contain a runtime-sized array".
-// - `var<storage, read> cells: array<array<u32, 4>>;` is accepted.
-// - The offsets-and-values pair, `values[offsets[gid.x] + 0u]`, is accepted.
-// Each program is read by both halves (CLAUDE.md, "A test reads both halves").
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

@@ -1,13 +1,4 @@
 // Verifies: Rule 8.28, Rule 12.7
-// (docs/language-design.md; traced in reqs/).
-//
-// A local that only reads a place reads the place, and a struct a call returns into a local is
-// written there (change 0104); a struct or array local is a place, a struct returns into a module
-// place too, an index that holds one value is not bound, and a write to another part of the place
-// keeps the local in place (change 0105). Both halves read each program: the compiler (its diagnostics, its
-// WGSL and GLSL, and every CPU path where the program runs on the CPU, which sees the IR before
-// either writer rewrites it, so it holds the rewrite to the value the source means) and the
-// language service (its diagnostics).
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
@@ -28,8 +19,6 @@ function editor(source: string): string[] {
   return service.getDiagnostics('a.ts').map((d) => `${String(d.code)} ${d.message}`);
 }
 
-/** Compile `body` beside a fragment entry, require both halves to say nothing, and hand back the
- *  emitted text. */
 function emit(body: string, fs: string) {
   const source = `"use typeshade";\n${body}\n${FRAGMENT}\n${fs}`;
   const r = compile(source);
@@ -40,7 +29,6 @@ function emit(body: string, fs: string) {
 
 const RUN_FS = `@fragment export function fs(v: VsOut): Color { return { color: vec4(run(), 0., 0., 1.) }; }`;
 
-/** `emit` with an entry that calls `run()`, and every CPU path's `run()` held to `expected`. */
 function runs(body: string, expected: number) {
   const out = emit(body, RUN_FS);
   for (const precision of ['f64', 'f32'] as const) {
@@ -55,7 +43,6 @@ function runs(body: string, expected: number) {
 
 const Q = `class Q { a: f32; b: f32; ws: array<f32, 4>; }`;
 
-/** The text of the WGSL function `name`. */
 const fnText = (wgsl: string, name: string): string => {
   const at = wgsl.indexOf(`fn ${name}(`);
   return wgsl.slice(at, wgsl.indexOf('\n}\n', at));
@@ -76,13 +63,10 @@ describe('item 1: a local that only reads a place reads the place', () => {
     );
     const fs = fnText(wgsl, 'fs');
     expect(fs).not.toMatch(/let q = /);
-    // The index calls no function of the module and nothing writes its names in the loop body,
-    // so it holds one value and needs no temporary (change 0105, item 3).
     expect(fs).not.toContain('_pl0');
     expect(fs).toMatch(/let _at = \(u32\(i\) \+ \w+\);/);
     expect(fs).toContain('items[_at].a');
     expect(fs).toMatch(/items\[_at\]\.c\[\(i & 3\)\]/);
-    // On WebGL2 the emulated element is read one field at a time, which compiles.
     expect(glsl).not.toMatch(/\bS\w* q = /);
   });
 
@@ -100,7 +84,6 @@ function run(): f32 {
 }`,
       2 + 4 + 12 + 8,
     );
-    // The front end's place, before O2 unrolls the two trips.
     const run = fnText(emitModuleAt(module, 'O1'), 'run');
     expect(run).not.toMatch(/let q = /);
     expect(run).toContain('qs[_at].a');
@@ -178,11 +161,9 @@ function run(): f32 {
     );
     expect(wgsl).toContain('fn probe_into(_dst: ptr<function, Hit>, k: f32) {');
     expect(wgsl).toContain('(*_dst) = Hit(');
-    // The front end's call through the pointer, before O2 unrolls the three trips.
     const run = fnText(emitModuleAt(module, 'O1'), 'run');
     expect(run).toContain('var h: Hit;\n  probe_into(&h, 1.5);');
     expect(run).toContain('probe_into(&best, f32(j));');
-    // GLSL ES 3.00's `out` is a copy back, so it keeps the return (Decision D1).
     expect(glsl).toContain('Hit probe(float k)');
   });
 
@@ -234,7 +215,6 @@ function run(): f32 {
 }`,
       4 + 8,
     );
-    // Pin the pointer ABI before O2 connects and fuses the constructor and method.
     const wgsl = emitModuleAt(module, 'O1');
     expect(optimized).not.toContain('Ship_total(');
     const run = fnText(wgsl, 'run');
@@ -311,7 +291,6 @@ function run(): f32 {
 }`,
       1 + 2 + 1 + 6,
     );
-    // The front end's places, before O2 unrolls the two trips.
     const run = fnText(emitModuleAt(module, 'O1'), 'run');
     expect(run).not.toMatch(/var q: /);
     expect(run).not.toMatch(/var w: /);

@@ -34,8 +34,6 @@ describe('missing Math + shader free math', () => {
     }
   });
 
-  // The free `log10(x)` was removed (change 0112); the member is the one spelling, and it is the
-  // expansion written out.
   it('Math.log10(x) is log(x) * Math.LOG10E', () => {
     const a = compileTsSource(
       `"use typeshade"; export function f(x: f32): f32 { return log(x) * Math.LOG10E; }`,
@@ -97,16 +95,10 @@ describe('missing Math + shader free math', () => {
   });
 });
 
-// The compiler's half of the `Math` members it expands, which the editor declares from the tables
-// this file reads (`ambient.ts`, Rule 12.7, #186). `ambient-parity.test.ts` reads the other half
-// of each program below, and holds the declaration to the count of arguments `EXPAND_ARITY`
-// gives. The values are pinned as they are so that a change to one is an edit of this file: how
-// closely each answers like ECMAScript's is a separate question (#186), and none of it moves here.
 describe('the Math members WGSL has no builtin for are ECMAScript names with no free spelling (Rule 9.4)', () => {
   const programOf = (expression: string): string =>
     `"use typeshade"\nexport function f(x: f32, y: f32, z: f32): f32 {\n  return ${expression}\n}\n`;
 
-  /** `[the name, the arguments written, the return the WGSL has]` */
   const ROWS: readonly (readonly [string, string, string])[] = [
     ['log10', 'x', 'return (log(x) * 0.4342944819032518);'],
     ['log1p', 'x', 'return log((x + 1.0));'],
@@ -124,7 +116,6 @@ describe('the Math members WGSL has no builtin for are ECMAScript names with no 
       const compiled = compile(member);
       expect(compiled.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
       expect(compiled.wgsl).toContain(wgslReturn);
-      // The free name was removed (change 0112): one sentence, which names the member.
       expect(
         compileTsSource(free).diagnostics.map((d) => `${String(d.code)} ${d.message}`),
       ).toEqual([`TS8004 ${name} was removed: write Math.${name}.`]);
@@ -149,7 +140,6 @@ describe('the Math members WGSL has no builtin for are ECMAScript names with no 
 
 describe('EXPAND_ARITY is the count of arguments expandMath takes (#186)', () => {
   const argument = (): Expr => ({ op: 'lit', type: f32T, value: 1 });
-  /** The sentence each expansion answers a wrong count with, code apart: text is contract. */
   const SENTENCE: Readonly<Record<ExpandId, string>> = {
     log10: 'log10 expects 1 argument.',
     log1p: 'log1p expects 1 argument.',

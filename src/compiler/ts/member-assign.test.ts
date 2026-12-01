@@ -53,8 +53,6 @@ describe('rejections', () => {
   });
 
   it('accepts a swizzle of distinct components, xyzw and rgba alike (change 0106)', () => {
-    // Before change 0106 these were TS8018; src/compiler/ts/swizzle-assign.test.ts holds what
-    // they lower to and compute.
     for (const target of ['v.xy', 'v.zx', 'c.rg', 'c.bar']) {
       const r = compileTsSource(`"use typeshade";
 export function f(a: f32): vec4 {
@@ -82,9 +80,6 @@ export function f(a: f32): vec4 {
   });
 
   it('rejects a write through a const local that may hold another value', () => {
-    // `const v = vec3(0.)` holds a value nothing else does, and is written through as
-    // TypeScript's `const` is (Rule 6.10); `const v = w` may be one `w` holds, which TypeScript
-    // would change with it and a copy here would not.
     const src = `
       export function f(a: f32): vec3 {
         let w = vec3(0.);
@@ -146,8 +141,6 @@ export function f(a: f32): vec4 {
       }
     `;
     expect(diagnose(src)).toBe('Cannot assign to unknown name "q".');
-    // TS8022, the same code the bare-identifier arm gives the same sentence: an unresolved
-    // root is an unknown name, not a target of the wrong shape (which is what TS8018 says).
     expect(code(src)).toBe('TS8022');
   });
 
@@ -214,7 +207,6 @@ describe('binding a value to another name copies it, as it does on the GPU', () 
       }
     `);
     expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // `var w = v` is a value copy in WGSL and GLSL; the CPU oracle used to alias the two.
     expect(c.wgsl).toContain('var w: vec3<f32> = v;');
     expect(c.eval('f', [3])).toBe(3);
   });
@@ -254,10 +246,6 @@ describe('binding a value to another name copies it, as it does on the GPU', () 
   });
 
   it('copies on ASSIGNMENT too, not only on a binding', () => {
-    // The binding half alone left the hole open: `w = v` stores without binding, so both CPU
-    // backends kept one array under two names and a later `w.x = 100.` reached through to
-    // `v` — 100 on the CPU where WGSL and GLSL both give 3. Asserted on the interpreter AND
-    // the generator, since the two have to stay bit-identical.
     const module = buildModule(`
       export function viaVector(x: f32): f32 {
         let v = vec3(x, 0., 0.);
@@ -281,9 +269,6 @@ describe('binding a value to another name copies it, as it does on the GPU', () 
   });
 
   it('does not copy a compound assignment result, which is already fresh', () => {
-    // `w += u` builds its value with applyBin, which maps into a NEW array, so there is
-    // nothing to alias and neither backend clones there — a copy per compound assignment in a
-    // hot loop, bought for nothing. Pinned so the two backends stay symmetric about it.
     const module = buildModule(`
       export function f(x: f32): f32 {
         let v = vec3(x, 0., 0.);

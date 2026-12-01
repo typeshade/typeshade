@@ -1,11 +1,4 @@
 // Verifies: Rule 8.21, Rule 8.22, Rule 8.23, Rule 11.8 (docs/language-design.md; traced in reqs/).
-//
-// `out.push(v)` in a kernel function's loop (change 0078): the face of the function, its WGSL,
-// and its call on the CPU tier, which is the oracle. A push after a held length (change 0094,
-// part 2): `{ array, length, offset? }`, read by both halves (`compile()` and the language
-// service, the host view under `tsc` and in the editor), the second WGSL text, the call on the CPU
-// tier, each refusal, two loops that push onto one array, and the plan on the oracle against the
-// function. The recording device of `src/fuse.test.ts` holds the dispatches.
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,7 +15,6 @@ import { proveKernels } from '../../core/passes/parallel-loop.js';
 import { lowerKernel } from '../../core/passes/kernel-lower.js';
 import { runKernelHeld, runKernelPlan, type HeldLengths } from '../../core/testing/kernel-plan.js';
 import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
-// A device's fuse() runs through the planner `typeshade/fuse` loads (change 0071).
 import '../../fuse.js';
 import { array } from '../../runtime.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
@@ -88,10 +80,8 @@ describe('the face of a kernel function that pushes (change 0078)', () => {
       'strong_loop0_scan',
       'strong_loop0_push',
     ]);
-    // The pushed array and the counts are no array the host passes: the face binds the counts.
     expect(k.gpu!.arrays.map((b) => b.name)).toEqual(['xs', 'out']);
     const wgsl = k.gpu!.wgsl;
-    // A lane past the trip count counts the last iteration and stores no count (change 0096).
     expect(wgsl).toContain('let _cnt = strong_loop0_count(_kc);');
     expect(wgsl).toContain('if (_live) {\n    strong_loop0_push[_k] = _cnt;');
     expect(wgsl).toContain('strong_loop0_push[strong_args._n] = _at;');
@@ -141,9 +131,6 @@ describe('the face of a kernel function that pushes (change 0078)', () => {
     ).toBe(
       'loop 1 pushes and reads back what it writes to "ys", which its counting step does not write',
     );
-    // gate:differential, seed 24, found that the second loop appends after the first, while a
-    // GPU loop's offsets started at 0 (change 0078, deviation 3). Both loops now start at the
-    // array's length word, and the function lowers (change 0094).
     expect(
       gap(`export function f(xs: array<u32>, out: array<u32>): u32 {
   for (let i: u32 = 0; i < xs.length; i++) {
@@ -155,7 +142,6 @@ describe('the face of a kernel function that pushes (change 0078)', () => {
   return out.length;
 }`),
     ).toBeUndefined();
-    // A write the iteration does not read back runs in the store step, and the loop lowers.
     expect(
       gap(`export function f(xs: array<u32>, out: array<u32>, ys: array<u32>) {
   for (let i: u32 = 0; i < xs.length; i++) {
@@ -227,7 +213,6 @@ export function f(xs: array<u32>, out: array<u32>): u32 {
 
 describe('a loop that pushes in a fuse scope (change 0078, Rule 11.13)', () => {
   // Verifies: Rule 11.13. A fuse plan gives the bits of the calls run apart, a loop that pushes
-  // between two array loops among them.
   const CHAIN = `"use typeshade";
 export function scale(xs: array<f32>, ys: array<f32>, k: f32) {
   for (let i: u32 = 0; i < xs.length; i++) {
@@ -269,10 +254,8 @@ export function mark(xs: array<f32>, zs: array<f32>) {
           void keep(ys, 1.5, out).then((n) => (count = n));
           void mark(xs, zs);
         });
-        // keep stands apart, so no group holds a call on each side of it.
         expect(report.groups.map((g) => g.calls)).toEqual([['scale'], ['keep'], ['mark']]);
       } else {
-        // Apart: each call a plan of its own, on the same device.
         await dev.fuse(() => void scale(xs, ys, 2));
         await dev.fuse(() => void keep(ys, 1.5, out).then((n) => (count = n)));
         await dev.fuse(() => void mark(xs, zs));
@@ -288,14 +271,11 @@ export function mark(xs: array<f32>, zs: array<f32>) {
     };
     const apart = await run(false);
     expect(await run(true)).toEqual(apart);
-    // The count and the indices a sequential run appends.
     const want = [...input].flatMap((x, i) => (Math.fround(Math.fround(x) * 2) > 1.5 ? [i] : []));
     expect(apart[0]).toEqual([want.length]);
     expect(apart[2]!.slice(0, want.length)).toEqual(want);
   });
 });
-
-// ─── a push after a held length (change 0094, part 2) ─────────────────────────────────────────
 
 const HELD = `"use typeshade";
 export function keepAbove(xs: array<f32>, t: f32, list: array<u32>): void {
@@ -349,9 +329,6 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
 
   it('types a pushed array with its held length, and no other array, under tsc and in the editor (decision D5)', async () => {
     const f = face(HELD);
-    // A held length is a Buffer<u32> (change 0138, Amendment A10, confirmation item 3), so a call
-    // with one is a call on a resource: one that does not block, and one that writes a plain
-    // array and waits (Amendment A11, Q7).
     const held = (array: string): string =>
       `{ readonly array: ${array}; readonly length: Buffer<u32>; readonly offset?: number }`;
     expect(f.view).toContain(
@@ -363,7 +340,6 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
     expect(f.view).toContain(
       `export declare function keepAbove(xs: Float32Array | Buffer<f32>, t: f32 | Buffer<f32>, list: Uint32Array | Buffer<u32> | ${held('Uint32Array | Buffer<u32>')}): Promise<void>;`,
     );
-    // An array no loop pushes onto takes no held length.
     expect(f.view).toContain(
       `export declare function keepStore(xs: Float32Array | Buffer<f32>, list: Buffer<u32> | ${held('Buffer<u32>')}, count: Buffer<u32>): void;`,
     );
@@ -385,7 +361,6 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
       lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
       types: [],
     };
-    // One program, one call a line: the build and the editor give each line the same codes.
     const calls = [
       ['keepAbove(xs, 0.5, { array: list, length: count });', []],
       [
@@ -413,7 +388,6 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
     const tsc = await tscDiagnostics([app], options);
     expect(tsc.filter((d) => d.fileName !== app)).toEqual([]);
     expect(byLine(tsc)).toEqual(want);
-    // The editor reads the same files as the build.
     const editor = ts.createLanguageService({
       getScriptFileNames: () => [app],
       getScriptVersion: () => '1',
@@ -440,7 +414,6 @@ describe('a push after a held length, read by both halves (change 0094)', () => 
         })),
       ),
     ).toEqual(want);
-    // The editor's hover on the call shows the held length.
     const info = editor.getQuickInfoAtPosition(app, text.indexOf('keepAbove(xs') + 1);
     expect(ts.displayPartsToString(info?.displayParts).replace(/\s+/g, ' ')).toContain(
       'list: Buffer<u32> | { readonly array: Buffer<u32>; readonly length: Buffer<u32>; readonly offset?: number; }): void (+2 overloads)',
@@ -466,11 +439,9 @@ describe('the face of a push after a held length (change 0094)', () => {
   it('gives a call with a held length a second WGSL text, and leaves the first as it was', () => {
     const k = kernelOf(face(HELD), 'keepAbove');
     const g = k.gpu!;
-    // The first text: the pushes start at 0, as they always did (the Exclusions of change 0094).
     expect(g.words).toBeUndefined();
     expect(g.wgsl).not.toContain('_len0');
     expect(g.wgsl).toContain('var _acc: u32 = 0u;');
-    // The second: the first invocation of the scan starts at the word and writes the new length.
     const held = g.held!;
     expect(held.wgsl).toContain(
       '@group(0) @binding(4) var<storage, read_write> keepAbove_len0: array<u32>;',
@@ -485,7 +456,6 @@ describe('the face of a push after a held length (change 0094)', () => {
         binding: { name: 'keepAbove_len0', binding: 4, rw: true },
       },
     ]);
-    // The same loops and bindings, and one more field in the uniform.
     expect(held.args.layout).toMatchObject({ k: 'o' });
     expect(JSON.stringify(held.args.layout)).toContain('"_off0"');
     expect(JSON.stringify(g.args.layout)).not.toContain('"_off0"');
@@ -496,7 +466,6 @@ describe('the face of a push after a held length (change 0094)', () => {
     expect(k.noGpu).toBeUndefined();
     const g = k.gpu!;
     expect(g.words).toMatchObject([{ param: 'out', field: '_off0', loops: [0, 1] }]);
-    // Every pushed array has its word already: a held length runs the same text.
     expect(g.held).toBeUndefined();
     expect(g.wgsl.match(/var _acc: u32 = both_len0\[both_args\._off0\];/g)).toHaveLength(2);
     expect(g.wgsl.match(/both_len0\[both_args\._off0\] = _acc;/g)).toHaveLength(2);
@@ -521,16 +490,13 @@ describe('a push after a held length on the CPU tier (change 0094, Rule 8.23)', 
     await m.keepAbove!(xs, 0.5, { array: list, length: count, offset: 1 });
     expect([...list]).toEqual([99, 99, 99, 0, 2, 4, 99, 99]);
     expect(await words(count)).toEqual([0, 6, 0]);
-    // `offset` is 0 when left out; the result is the new length; a count past the capacity counts.
     const c0 = array(new Uint32Array([6]));
     expect(await m.keepCount!(xs, 0.5, { array: list, length: c0 })).toBe(9);
     expect([...list]).toEqual([99, 99, 99, 0, 2, 4, 0, 2]);
     expect(await words(c0)).toEqual([9]);
-    // A held length past the capacity stores nothing, and still counts.
     const far = array(new Uint32Array([20]));
     expect(await m.keepCount!(xs, 0.5, { array: list, length: far })).toBe(23);
     expect([...list]).toEqual([99, 99, 99, 0, 2, 4, 0, 2]);
-    // The array may be a Resident too, and a zeroed length starts at 0.
     const r = array(new Uint32Array(4));
     const z = array(1, 'u32');
     await m.keepAbove!(xs, 0.5, { array: r, length: z });
@@ -542,7 +508,6 @@ describe('a push after a held length on the CPU tier (change 0094, Rule 8.23)', 
     const m = (await load(HELD)) as Record<string, Call>;
     const out = new Uint32Array(8);
     const n = array(new Uint32Array([2]));
-    // Loop 1 appends 7, 8, 9 after 2; loop 2 appends the index of each even value.
     expect(await m.both!(Uint32Array.of(7, 8, 9), { array: out, length: n })).toBe(6);
     expect([...out]).toEqual([0, 0, 7, 8, 9, 1, 0, 0]);
     expect(await words(n)).toEqual([6]);
@@ -613,9 +578,7 @@ describe('the refusals of a held length, before anything runs (change 0094)', ()
       floats: array(new Float32Array(1)),
     };
     const [fn, ...rest] = args(r) as unknown as readonly [string, ...unknown[]];
-    // A call on a Buffer is checked at the call (change 0138, R2; Amendment A10, Q-I).
     expect(() => m[fn]!(...rest)).toThrow(new TypeError(message));
-    // Nothing ran: the array is as it was.
     expect([...r.list]).toEqual([9, 9, 9, 9]);
   });
 
@@ -630,14 +593,11 @@ describe('the refusals of a held length, before anything runs (change 0094)', ()
         'keepAbove(): "list.length": this Buffer was disposed; make a new one with array().',
       ),
     );
-    // A call refused at the call leaves the length as it was (B2).
     const kept = array(new Uint32Array(1));
     expect(() => m.keepAbove!(xs, 0.5, { array: list, length: kept, offset: 1 })).toThrow(
       'keepAbove(): "list.offset" is 1, and the length at it needs 2 elements; "list.length" holds 1.',
     );
     expect([...((await kept.read()) as Uint32Array)]).toEqual([0]);
-    // Another key makes it no held length, and the call one with plain data: the array's own check
-    // refuses it as a wrong value.
     const count = array(new Uint32Array(1));
     await expect(m.keepAbove!(xs, 0.5, { array: list, length: count, extra: 1 })).rejects.toThrow(
       /^keepAbove\(\): parameter "list" \(array<u32>\): /,
@@ -668,7 +628,6 @@ describe('the refusals of a held length, before anything runs (change 0094)', ()
           'keepAbove(): "list.length" is a scratch array of fuse(), which the host never reads. Make the length with array() or device.array().',
         ),
       );
-      // Inside a device's scope, a length of another owner is refused as the call is recorded.
       expect(() =>
         a.fuse(() => {
           void m.keepAbove!(xs, 0.5, {
@@ -759,7 +718,6 @@ describe('the plan of a push after a held length on the oracle (change 0094)', (
         );
       }
     }
-    // A loop that runs no iteration leaves the held length, which the result reads.
     const empty = { list: { words: [4], offset: 0 } };
     const args: CpuValue[] = [[], 0.5, [7, 7]];
     expect(

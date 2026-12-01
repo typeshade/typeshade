@@ -36,7 +36,6 @@ describe('compile()', () => {
     expect(s.glsl?.vertex).toMatch(/#version 300 es/);
     const red = s.eval('fs') as { color: number[] };
     expect(red.color).toEqual([1, 0, 0, 1]);
-    // Two constant vectors: nothing in the module may differ by driver.
     expect(s.determinism).toEqual([]);
   });
 });

@@ -1,33 +1,3 @@
-// A constant call of a builtin outside its domain, or past the range of f32 (#613).
-//
-// `pow` and `sqrt` are `@const` builtins (WGSL §17.5.46, §17.5.58): a call whose arguments are
-// all constant is a const-expression, and one outside the domain, or one that overflows, is a
-// shader-creation error (§15.7.2). Each program below compiled with no diagnostic, and Tint
-// refused the WGSL. A module constant whose value the oracle folded to NaN drew TS8003 with a
-// sentence about its type ("f32 is neither"), and one it folded to 4 compiled and reached Tint.
-// The front end now refuses each call where it is written, in the author's words (Rule 12.6),
-// and passes each neighbour Tint accepts.
-//
-// Measured on Tint (Chromium 141.0.7390.37, SwiftShader, 2026-10-13), as loop-bound.ts records:
-//
-//   pow(-2.0, 0.5), pow(-2.0, 2.0)      '-2.0 ^ 2.0' cannot be represented as 'abstract-float'
-//   pow(0.0, -1.0)                      '0.0 ^ -1.0' cannot be represented as 'abstract-float'
-//   pow(10.0, 40.0)                     value 1000…0752.0 cannot be represented as 'f32'
-//   sqrt(-1.0)                          sqrt must be called with a value >= 0
-//   const K: f32 = pow((-2.0), 2.0)     '-2.0 ^ 2.0' cannot be represented as 'abstract-float'
-//   smoothstep(1.0, 1.0, x), x run-time smoothstep called with 'low' (1.0) equal to 'high' (1.0)
-//
-// and accepted: pow(2.0, 0.5), pow(10.0, 2.0), pow(-0.0, 2.0), pow(0.0, 2.0), pow(x, 2.0),
-// pow(-2.0, x), pow(x, -1.0), sqrt(-0.0), exp(88.0), smoothstep(2.0, 1.0, x), x / sqrt(0.0).
-// The compile gate's const-call leg compiles the accepted neighbours on Tint
-// (scripts/compile-gate.ts).
-//
-// The free name `pow` was removed (change 0112): the programs below write `Math.pow(a, b)`, or `**`
-// for a vector, which lower to the same builtin, and the sentence names the spelling written.
-//
-// Both halves read each source: `compile()`'s diagnostics (code and text, Rule 12.5) and the
-// language service's `getDiagnostics`.
-//
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -118,7 +88,6 @@ describe('a constant call outside its domain is refused where it is written (#61
   });
 
   it('gives the module constant the call sentence, not the type sentence', () => {
-    // The neighbour the issue quotes: refused before, with "f32 is neither".
     both(fs('y = y + K', 'const K: f32 = Math.pow(-2., 0.5)'), [
       outside('Math.pow(-2., 0.5)', 'Math.pow', 'the base -2 is below 0', NO_VALUE),
     ]);
@@ -184,7 +153,6 @@ describe('the neighbours Tint accepts compile, in both halves (#613)', () => {
     ])
       both(fs(body), []);
     both(fs('y = Math.pow(K, 2.)', 'const K: f32 = 2.'), []);
-    // A function of the file named pow is not the builtin (Rule 9.5).
     both(fs('y = pow(-2.)', 'function pow(x: f32): f32 { return x * x; }'), []);
   });
 });

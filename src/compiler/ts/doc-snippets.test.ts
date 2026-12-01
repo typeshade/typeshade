@@ -1,36 +1,3 @@
-// ═══ Every `"use typeshade"` block in the docs compiles ═══
-//
-// The drift this catches, measured 2026-09-14: README.md, docs/use-typeshade-surface.md §8
-// and the org profile all carried the same Camera/paint example with `@align(16)` on a
-// struct field — and the compiler REJECTS a field `@align` on purpose (structs.ts, "@align
-// on a field is not applied", TS8010). The repository's front page therefore opened with a
-// shader that does not compile. Nothing in the suite read the docs, so nothing said so.
-//
-// WHAT IS COMPILED. Every ```ts / ```typescript fence in README.md, AUTHORING.md,
-// docs/*.md and examples/*.md that declares itself a TypeShade compilation unit. AUTHORING.md
-// is the user guide typeshade.dev renders section by section, so a sample there that stopped
-// compiling is on the website too:
-//
-//   single   the first code line is the `"use typeshade"` directive → compileTsSource
-//   multi    `// name.ts` headers split the block into several files, each with the
-//            directive → compile() of the LAST section, the entry, which is how the docs
-//            order them, reading the others through `readDocument` (Rule 3.9)
-//
-// A fence with no directive anywhere is a grammar fragment (a bare `class` body, a host-side
-// snippet) and is not a compilation unit — those are skipped. The gate is that a fence which
-// DOES mention the directive but fits neither shape fails the test rather than being quietly
-// skipped, so a half-written example cannot hide in the "fragment" bucket. The documented
-// escape hatch is an explicit marker directly above the fence:
-//
-//   <!-- doc-snippets: skip — why this block cannot be compiled -->
-//
-// and the reason is required, so a skip always carries its justification in the doc itself.
-//
-// WHY ERRORS ONLY. `diagnostics` also carries warnings, which say how an example could be
-// written better; an error, by contrast, means the example cannot become shader code at all.
-// Asserting on errors is the claim the docs actually make. (A return type an example leaves off
-// is the body's to say, Rule 8.19; it was a "defaulting to void" warning before.)
-//
 // Verifies: Rule 13.8, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -44,12 +11,6 @@ import { checkDocuments } from '../../language-service/check.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-/** Reads the compiler's own package for a snippet that imports a common module (Rule 11.20,
- *  `typeshade/algorithms`, `typeshade/random`): the package resolution walks up from the
- *  snippet's directory for `node_modules/typeshade/package.json`, and this answers that path,
- *  and every file under it, from the repository root, as a project that installed the compiler
- *  would. Any other path is unread, so a relative import in a single-file snippet stays
- *  `TS8072`, as before. */
 function readOwnPackage(path: string): string | undefined {
   const inside = /(?:^|\/)node_modules\/typeshade\/(.+)$/.exec(path);
   if (inside === null) return undefined;
@@ -68,7 +29,6 @@ const markdownIn = (dir: string): string[] =>
 
 const DOC_FILES = ['README.md', 'AUTHORING.md', ...markdownIn('docs'), ...markdownIn('examples')];
 
-/** A fenced TypeScript block, located by the doc file and the 1-based line its code starts on. */
 interface Fence {
   readonly file: string;
   readonly line: number;
@@ -78,7 +38,6 @@ interface Fence {
 
 const FENCE_OPEN = /^```(ts|typescript)\s*$/;
 const SKIP_MARKER = /^<!--\s*doc-snippets:\s*skip\s*(.*?)\s*-->$/;
-/** `// math.ts` — the file header the multi-file doc examples use. */
 const FILE_HEADER = /^\/\/\s*([A-Za-z0-9_./-]+\.ts)\s*$/;
 const DIRECTIVE = new RegExp(`^["']${USE_TYPESHADE}["'];?$`);
 
@@ -89,7 +48,6 @@ function fences(file: string): Fence[] {
     if (!FENCE_OPEN.test(lines[i]!.trim())) continue;
     let end = i + 1;
     while (end < lines.length && lines[end]!.trim() !== '```') end++;
-    // The marker sits on the closest preceding non-blank line.
     let before = i - 1;
     while (before >= 0 && lines[before]!.trim() === '') before--;
     const marker = before >= 0 ? SKIP_MARKER.exec(lines[before]!.trim()) : null;
@@ -104,7 +62,6 @@ function fences(file: string): Fence[] {
   return out;
 }
 
-/** Split `// name.ts` sections into a record, or undefined when the block is not multi-file. */
 function splitFiles(code: string): { files: Record<string, string>; entry: string } | undefined {
   const lines = code.split('\n');
   const files: Record<string, string> = {};
@@ -122,7 +79,6 @@ function splitFiles(code: string): { files: Record<string, string>; entry: strin
       continue;
     }
     if (!current) {
-      // Code before the first header: not the multi-file shape.
       if (line.trim() !== '') return undefined;
       continue;
     }
@@ -170,8 +126,6 @@ function errorsOf(diagnostics: readonly TsCompilerDiagnostic[]): string[] {
 }
 
 describe('documentation snippets compile', () => {
-  // A broken extractor (a fence syntax change, a moved docs/ directory) would make every
-  // assertion below vacuous while staying green. This is the arm that notices.
   it('finds compilation units in the docs', () => {
     const compiled = UNITS.filter((u) => u.kind === 'single' || u.kind === 'multi');
     expect(compiled.length).toBeGreaterThanOrEqual(6);
@@ -182,7 +136,6 @@ describe('documentation snippets compile', () => {
     const malformed = UNITS.filter((u) => u.kind === 'malformed').map(
       (u) => `${u.fence.file}:${u.fence.line}`,
     );
-    // Fix the block, or mark it `<!-- doc-snippets: skip — reason -->` above the fence.
     expect(malformed).toEqual([]);
   });
 
@@ -203,9 +156,6 @@ describe('documentation snippets compile', () => {
       });
       expect(errorsOf(r.diagnostics)).toEqual([]);
     });
-    // What the editor and `tshc check` show for it too: a snippet is what an author, and a
-    // coding agent, copies, and an error the editor raises on a program the compiler takes is a
-    // second surface (Rule 12.7).
     it(`${u.fence.file}:${u.fence.line} draws no error in the editor`, () => {
       const report = checkDocuments(
         [

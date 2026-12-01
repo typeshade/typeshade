@@ -1,9 +1,3 @@
-// Division by a constant zero (#68). Tint refuses `1.0 / 0.0` as a value f32 cannot
-// represent; ANGLE warns at constant folding and picks a value. The refusal lived in one place,
-// the module const collector, and its proof stopped at negation, at vector arithmetic and at
-// the collector's door. The divisor is now folded wherever a division is lowered,
-// componentwise, through the consts it names; a parameter that shadows one is its own value.
-//
 // Verifies: Rule 7.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -66,9 +60,6 @@ const Z: vec3 = vec3(1., 0., 1.);
   });
 
   it('a vector const with no zero component divides as it always did', () => {
-    // The collector writes `cpuValue: 0` beside a vector const's `valueExpr` as a placeholder.
-    // Read as a value in the function's scope, it made every division by a vector const a
-    // division by zero; the initializer is what the folder reads now.
     const r = compile(`"use typeshade";
 const Z: vec3 = vec3(1., 2., 4.);
 @fragment export function fs(): vec4 { return vec4(vec3(1., 2., 3.) / Z, 1.); }

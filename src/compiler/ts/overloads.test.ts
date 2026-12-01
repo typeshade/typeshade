@@ -1,11 +1,3 @@
-// Function overload signatures (roadmap 0.3 item T6, design #92, §14). TypeScript writes a
-// function's overloads as body-less declarations above the one that has a body. Measured on
-// `main` before this: each signature was `TS8020 Function "lum" needs a body (no ambient
-// declarations)`, so a file that used the shape did not compile at all. What is pinned here:
-// the signatures are skipped and the implementation is lowered once, inside a namespace too,
-// the class shapes that already worked keep working, and the two body-less declarations that
-// are not overloads keep their error.
-//
 // Verifies: Rule 8.8 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -91,8 +83,6 @@ class C {
     expect(r.diagnostics).toEqual([]);
     const wgsl = emitModuleAt(r.module, 'O1');
     expect(wgsl.match(/fn C_at\(/g)).toHaveLength(1);
-    // Since change 0105 `a` and `b` are WGSL `var`s, so the static and the constructor are
-    // emitted only as the `_into` copies that build into them.
     expect(wgsl.match(/fn C_mk_into\(/g)).toHaveLength(1);
     expect(wgsl.match(/fn C_new_into\(/g)).toHaveLength(1);
     for (const name of ['C_at', 'C_mk_into', 'C_new_into']) {
