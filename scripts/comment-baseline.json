@@ -469,7 +469,6 @@
   "src/core/ir/auto-name.test.ts": 12,
   "src/core/ir/builder-ambient.test.ts": 9,
   "src/core/ir/builder-error-context.test.ts": 8,
-  "src/core/ir/builder.ts": 283,
   "src/core/ir/call-fn.ts": 13,
   "src/core/ir/collect-refs.ts": 24,
   "src/core/ir/compound-assign.test.ts": 16,
