@@ -57,7 +57,7 @@ import { reachFrom } from './stage-bindings.js';
 import { texturePairs } from './texture-pairs.js';
 import { splitF64 } from '../fp64/df64-lib.js';
 import { assign, bin, call, cmp, index, lit, member, ref } from './gl-compute/ir-shorthand.js';
-import { logAccessFunctions } from './gl-compute/log-access.js';
+import { KEY_ROOTS, logAccessFunctions } from './gl-compute/log-access.js';
 
 /** The width of every texture the executor makes: memory, state and output wrap into rows. */
 export const GL_COMPUTE_WIDTH = 2048;
@@ -618,6 +618,10 @@ export function buildGlCompute(
   const sampled = sampledTextures(m, entry);
   const { module: rooted, storage } = storageTexturesAsRoots(m, entry);
   const plan: WordPlan = lowerMemoryWords(splitPhases(autoVars(rooted), entry));
+  if (plan.roots.length > KEY_ROOTS)
+    throw new GlComputeError(
+      `it reaches ${String(plan.roots.length)} memory roots, and more than ${String(KEY_ROOTS)} are not supported yet on the WebGL2 tier (Rule 11.8)`,
+    );
   const pm = plan.module;
   const structs = new Map<string, StructDecl>([
     ...CAS_RESULT_STRUCTS.map((c) => [c.name, c] as const),
@@ -1001,6 +1005,7 @@ export function buildGlCompute(
         { keys: ref(LA, logT), values: ref(LV, logT), count: ref(LN, u32T) },
         ref(WG, u32T),
         (r, word) => fetch(memTex[r]!, word),
+        lens,
       ),
       main,
     ],

@@ -2846,6 +2846,15 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **On WebGL2, a `@compute` entry keeps each workgroup's atomics apart and never leaves a buffer**
+  (bug fix, #1794, PR #1800). With two or more workgroups, every atomic operation on a
+  `var<workgroup>` reached the copy of workgroup 0. A store with an out-of-range index could land in
+  another buffer, or make the dispatch fail. Such a store is now dropped, and such a load reads 0. An
+  atomic operation out of range reads 0 and writes nothing; `atomicCompareExchangeWeak` answers
+  `exchanged: false`. An entry that reaches more than 16 storage buffers, storage textures and
+  workgroup variables together is not supported yet on this tier (Rule 11.8): the write log numbers
+  16, and a 17th was built and shared the number of the first.
+
 - **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
   A function reached by a back edge, and every helper when one body is raw, got a forward prototype
   without `inout`, so the prototype and the definition disagreed, which GLSL ES 3.00 refuses. The
