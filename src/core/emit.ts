@@ -8,6 +8,7 @@
 
 import { withoutKernels } from './ir/kernels.js';
 import { UnsupportedFeatureError, type Backend } from './backend.js';
+import { emitConstruct } from './emit-construct.js';
 import type { Expr, Stmt, ModuleDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { stageOf } from './ir/index.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
@@ -264,14 +265,8 @@ function emitLeaf(
     }
     case 'member':
       return `${base(e.base)}.${e.field}`;
-    case 'construct': {
-      // An integer vector of one float vector is a conversion, as `i32(x)` is (Rule 11.12).
-      if (e.args.length === 1 && e.type.kind === 'vec' && be.floatToInt !== undefined) {
-        const settled = be.floatToInt(e.type, e.args[0]!.type, r(e.args[0]!));
-        if (settled !== undefined) return settled;
-      }
-      return `${be.typeName(e.type)}(${e.args.map(r).join(', ')})`;
-    }
+    case 'construct':
+      return emitConstruct(e, be, r);
     // select(false, true, cond) — the writer owns the spelling (WGSL select() vs
     // GLSL ternary). Args passed in WGSL's (false, true, cond) order.
     case 'select':

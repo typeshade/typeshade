@@ -21,6 +21,7 @@ import {
   BUILTINS,
   GPU_STUBS,
   zeroOf,
+  arrayLiteral,
   f32ToU32Sat,
   f32ToI32Sat,
   numKindOf,
@@ -303,8 +304,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       return (base as Record<string, CpuValue>)[e.field];
     }
     case 'construct': {
-      // Array literal: keep each element intact (array<vec2,N> → [[x,y],…]).
-      if (e.type.kind === 'array') return e.args.map((a) => evalExpr(a, env, ctx)) as CpuValue;
+      if (e.type.kind === 'array') return arrayLiteral(e, (a) => evalExpr(a, env, ctx), ctx);
       // Struct constructor: `MyStruct(a, b, …)` → a field-keyed object in decl order (the
       // same shape the field-by-field `assign(out.f, …)` build produces).
       if (e.type.kind === 'struct') {

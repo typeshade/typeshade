@@ -108,7 +108,7 @@ import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { fnWrites } from './passes/effects.js';
 import { dispatchCompute, dispatchEach, needsLockstep } from './debug/dispatch.js';
 import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-runtime.js';
-import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
+import { arrayJs, unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 
 /** Sentinel: a per-fn body used an IR construct the codegen can't emit
  *  bit-identically. Caught by compileModuleJs → that fn falls back to the
@@ -1373,7 +1373,7 @@ function emitConstruct(e: Extract<Expr, { op: 'construct' }>, S: FnCtx): Js {
     vals.every((v, i) => !isAggregateType(e.args[i]!.type) || v.fresh === true);
   if (e.type.kind === 'array') {
     const vals = e.args.map((a) => emit(a, S));
-    return { js: `[${vals.map((v) => v.js).join(', ')}]`, fresh: freshAll(vals) };
+    return { js: arrayJs(e.type, vals, S.mod.structs), fresh: freshAll(vals) };
   }
   if (e.type.kind === 'struct') {
     const decl = S.mod.structs.get(e.type.name);
