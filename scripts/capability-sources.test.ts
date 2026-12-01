@@ -4,7 +4,7 @@
 // proposal 0059). A reader that reads too little, names one key twice, or points a location at a
 // line that does not declare its key would let the table pass on less than its sources hold. This
 // file holds the readers to the pinned sources. It sits beside the other tests of scripts, as
-// `src/downstream-impact.test.ts` does.
+// `scripts/downstream-impact.test.ts` does.
 //
 // Two kinds of test read the sources.
 //   - The floor tests run the readers, which assert the floors. The pin test holds `FLOORS` to its
@@ -39,7 +39,7 @@ import {
   readWgsl,
   webGpuMembers,
   type SourceMember,
-} from '../scripts/capability-sources.js';
+} from './capability-sources.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WEBGPU_FILE = 'node_modules/@webgpu/types/dist/index.d.ts';

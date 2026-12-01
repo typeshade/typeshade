@@ -916,7 +916,7 @@ Change 0137 delivered the sentences on a parameter qualifier (pull request #1139
 - `npx tsc -p tsconfig.json --noEmit` and `npx tsc -p tsconfig.tests.json --noEmit`: pass.
 - `bun run lint` and `bun run format:check`: pass.
 - `bun run build`, then `npx vitest run` (the whole unit suite): 13606 passed, 9 failed in 2
-  files, `src/affected-tests.test.ts` (5) and `src/doc-test-selection.test.ts` (4). Both fail in
+  files, `scripts/affected-tests.test.ts` (5) and `scripts/doc-test-selection.test.ts` (4). Both fail in
   this container on `main` as well (environmental).
 - `src/compiler/ts/stage-call.test.ts`: 35 passed. Each test reads `compile()` and the language
   service on the same source, with the code, the text and the text the range covers.
@@ -987,8 +987,8 @@ TypeScript 5.6.3, vitest 5.0.5; on `ecee6390`):
 - `npx tsc -p tsconfig.json --noEmit` and `npx tsc -p tsconfig.tests.json --noEmit`: pass.
 - `bun run lint` and `bun run format:check`: pass.
 - `bun run build`, then `npx vitest run` (the whole unit suite), before the first push: 13628
-  passed, 9 failed in 2 files, `src/affected-tests.test.ts` (5) and
-  `src/doc-test-selection.test.ts` (4), the environmental failures recorded above.
+  passed, 9 failed in 2 files, `scripts/affected-tests.test.ts` (5) and
+  `scripts/doc-test-selection.test.ts` (4), the environmental failures recorded above.
 - `src/compiler/ts/stage3.test.ts` and `src/compiler/ts/kernel-workgroup.test.ts`: each new test
   reads `compile()` and the language service on the same source, with the code, the text and the
   text the range covers, and writes the named remedy back. 5 of the new tests fail with the

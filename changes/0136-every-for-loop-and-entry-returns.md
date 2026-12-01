@@ -586,7 +586,7 @@ Testing headless shell, SwiftShader), commits as listed on pull request #1142:
 - `bun run bake:goldens`: no golden changed.
 - `bun run build`, `bun run gate:boundary`, `bun run lint`, `bun run format:check`: passed.
 - `bun run test`, 2026-11-09, on the second commit's tree: 568 files, 13,496 tests passed, 4
-  skipped, 9 failed, all in `src/affected-tests.test.ts` and `src/doc-test-selection.test.ts`,
+  skipped, 9 failed, all in `scripts/affected-tests.test.ts` and `scripts/doc-test-selection.test.ts`,
   the known environmental failures of this container.
 - `bun scripts/changes.ts --base origin/main`: the change touches Rule 7.5, Rule 8.19, Rule 8.22;
   surface §3, §14, §16, §17 and §65, inside what this proposal declares.

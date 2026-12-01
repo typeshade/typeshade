@@ -1,6 +1,6 @@
 import ts from 'typescript';
 
-export const LAYER_POLICY_PATH = 'src/layer-policy.test.ts';
+export const LAYER_POLICY_PATH = 'scripts/code-shape/layer-policy.test.ts';
 
 function unwrap(expression: ts.Expression): ts.Expression {
   let current = expression;

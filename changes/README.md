@@ -151,7 +151,7 @@ document-control table precedes those sections. It identifies:
 - Git as the revision-history authority and review/merge records as the decision evidence.
   A document does not invent the hash of the commit that will contain it.
 
-`src/changes.test.ts` fails a proposal numbered after 0130 that declares `names:` and whose
+`scripts/changes.test.ts` fails a proposal numbered after 0130 that declares `names:` and whose
 `Why the compiler cannot do it` section is missing, empty or still the template's prompt
 (`compilerFirstProblems` in `scripts/changes.ts`). Proposals up to 0130 predate the section and
 are not rewritten. For a rule, a code or a surface form, this text requires the section and the
@@ -243,7 +243,7 @@ downstream:                # the work each downstream repository will owe
   what: One line naming the pages
 ```
 
-`src/changes.test.ts` checks every proposal's shape: the fields, a unique id matching the file
+`scripts/changes.test.ts` checks every proposal's shape: the fields, a unique id matching the file
 name, a known status, known downstream repositories, and rule and section numbers that exist
 once the proposal is implemented.
 
