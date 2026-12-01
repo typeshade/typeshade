@@ -79,7 +79,7 @@ async function bundle(): Promise<string> {
   try {
     const face = hostFace(SOURCE, {
       fileName: '/scene.shade.ts',
-      runtime: join(root, 'src/core/host-runtime.ts'),
+      runtime: join(root, 'src/runtime/host/runtime.ts'),
     });
     const ls = createTypeshadeLanguageService();
     ls.openDocument('/scene.shade.ts', SOURCE);

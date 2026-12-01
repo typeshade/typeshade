@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileModule } from '../../core/oracle.js';
-import { bothTake } from '../../core/testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 
 const SOURCE = `"use typeshade";
 interface VsOut {

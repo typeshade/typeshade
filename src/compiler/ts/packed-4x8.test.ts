@@ -21,7 +21,7 @@ import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { reflect } from '../../core/reflect.js';
 import { BUILTINS } from '../../core/cpu-runtime.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { keepHelpers } from '../../core/testing/keep-helpers.js';
 
 function editorAgrees(source: string): ReturnType<typeof compileTsSource> {

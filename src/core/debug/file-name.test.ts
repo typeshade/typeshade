@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { normalizeFileName, sameFileName } from './file-name.js';
-import { startDebugSession } from './session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { compile } from '../../compiler/ts/compile.js';
 
 /** Every spelling a host could plausibly hand either side, and the awkward ones besides. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
-import { bothRefuse } from '../../core/testing/both-halves.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 
 describe('constant loop bounds', () => {
   it('accepts i < 16', () => {

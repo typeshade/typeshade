@@ -30,7 +30,7 @@ import type { CpuValue } from '../../core/cpu-runtime.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { exampleSource } from '../../../examples/_example-file.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 // `array()` of `typeshade/runtime`, which makes a `Buffer` (change 0138, Amendment A10, Q-I).
 const RUNTIME_API = resolve(__dirname, '../../runtime.ts');
 const dirs: string[] = [];
@@ -488,7 +488,7 @@ describe('a Buffer of scalars and the tiers (Rule 11.8; change 0138, Amendment A
     const m = await load(TERRAIN);
     const rt = (await import(
       pathToFileURL(RUNTIME).href
-    )) as typeof import('../../core/host-runtime.js');
+    )) as typeof import('../../runtime/host/runtime.js');
     const render = m.render as (...a: unknown[]) => Promise<void>;
     try {
       rt.configure({ prefer: ['webgpu'] });
@@ -1474,8 +1474,8 @@ export function scale(xs: array<f64>, k: f64) {
           funcs: plan.module.funcs.filter((x) => (kept as readonly string[]).includes(x.name)),
         }),
       );
-      // And the face's own WGSL, which holds them all, is that and the cut helpers.
-      expect(face.gpu!.wgsl).toContain('fn neverCalled(');
+      // And the face's own WGSL cuts them too (#1093).
+      expect(face.gpu!.wgsl).not.toContain('fn neverCalled(');
       expect(emitModule(restored)).not.toContain('fn neverCalled(');
     }
   });

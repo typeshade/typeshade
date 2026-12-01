@@ -43,7 +43,6 @@ import {
   packLayout,
   type Pack,
   type PackBinding,
-  type PackConsole,
   type PackDataTexture,
   type PackEntry,
   type PackGlCompute,
@@ -51,7 +50,7 @@ import {
   type PackGlVertex,
   type PackIo,
 } from './manifest-types.js';
-import { consoleBuffer } from './passes/console-buffer.js';
+import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
 import { buildGlCompute } from './passes/gl-compute.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
@@ -80,8 +79,9 @@ export {
 
 /** Everything `packModule()` adds on request. */
 export interface PackOptions {
-  /** Add the recorded variant, `console`: the WGSL that records the `console.*` calls. */
-  readonly console?: boolean;
+  /** Retain reachable console calls as an optional variant. `true` enables it by default;
+   *  `false` leaves it off; `'never'` omits it. */
+  readonly console?: boolean | 'never';
   /** Add the program as portable IR, `ir`, which the load-time emitter (`typeshade/emit`) emits
    *  again without the front end. About three times the WGSL gzipped, so on request only. */
   readonly ir?: boolean;
@@ -499,7 +499,7 @@ function packBindings(m: ModuleDecl, bindGroups: readonly BindGroup[]): PackBind
       const base = {
         name,
         emitted,
-        ...(emittedGlsl !== undefined ? { emittedGlsl } : {}),
+        emittedGlsl,
         space,
         group: g,
         binding,
@@ -651,7 +651,7 @@ const emittedWgsl = (
  * program again under them. A plugin is a function, which a manifest cannot record, so `ir` with
  * `plugins` is a `TypeError`.
  */
-// Internal callers may reuse the successful default WGSL emit of this exact module. An
+// Implements: Rule 11.10
 // explicit emit configuration always runs its own pipeline, including validation/plugins.
 export function buildManifest(
   m: ModuleDecl,
@@ -790,16 +790,16 @@ export function buildManifest(
       );
   }
 
-  let recorded: PackConsole | undefined;
-  if (options.console === true) {
-    const r2 = consoleBuffer(m);
+  let recorded: Partial<Pack> = {};
+  const r2 = options.console !== 'never' && hasConsoleCall(m) ? consoleBuffer(m) : undefined;
+  if (r2?.log !== undefined) {
     inheritSpellings(r2.module, m);
-    if (r2.log !== undefined)
-      recorded = {
-        wgsl: emitWgsl(r2.module, plan),
-        log: r2.log,
-        bindings: packBindings(r2.module, reflect(r2.module, { fp64Flavor }).bindGroups),
-      };
+    const console = {
+      wgsl: emitWgsl(r2.module, plan),
+      log: r2.log,
+      bindings: packBindings(r2.module, reflect(r2.module, { fp64Flavor }).bindGroups),
+    };
+    recorded = options.console === true ? { console } : { variants: { console } };
   }
 
   return {
@@ -823,12 +823,12 @@ export function buildManifest(
     overrides: r.overrides.map((o) => ({
       name: o.name,
       emitted: o.emitted,
-      ...(o.emittedGlsl !== undefined ? { emittedGlsl: o.emittedGlsl } : {}),
+      emittedGlsl: o.emittedGlsl,
       type: o.type,
       default: o.default,
     })),
     features: [...hostFeaturesFor(wgslBackend, r.requiredFeatures)],
-    ...(recorded !== undefined ? { console: recorded } : {}),
+    ...recorded,
     ...(Object.keys(draws).length > 0 ||
     Object.keys(vertices).length > 0 ||
     Object.keys(computes).length > 0
@@ -845,9 +845,7 @@ export function buildManifest(
   };
 }
 
-/** A `@compute` entry's pass program for the WebGL2 tier (change 0054), or why it has none, in
- *  the call layer's words (`host-face.ts`, `glTier`). The program runtime runs it and never
- *  builds one (Rule 11.11). */
+// Implements: Rule 11.11
 function glComputeOf(m: ModuleDecl, f: FuncDecl): PackGlCompute | { none: string } {
   try {
     return buildGlCompute(m, f.name);
@@ -858,16 +856,11 @@ function glComputeOf(m: ModuleDecl, f: FuncDecl): PackGlCompute | { none: string
 
 /** A manifest binding as the WebGL2 draw reads it. */
 function toDrawBinding(b: PackBinding): DrawBinding {
-  // A host without a `glsl` looks the uniform up by its authored name (`glsl ?? name`), so `glsl`
-  // is present whenever the GLSL name differs from that name, even when it equals the WGSL one
-  // (Proposal 0070, C8, deviation 4).
-  const glsl = b.emittedGlsl ?? b.emitted;
   const at = {
     name: b.name,
     group: b.group,
     binding: b.binding,
     s: b.type,
-    ...(glsl !== b.name ? { glsl } : {}),
   };
   if (b.injected) return { ...at, space: 'texture', guard: true } as DrawBinding;
   if (b.resource.resourceKind === 'texture') return { ...at, space: 'texture' };

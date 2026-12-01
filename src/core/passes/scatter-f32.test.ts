@@ -11,12 +11,12 @@ import { describe, expect, it } from 'vitest';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
 import { compileModuleJs } from '../cpu-codegen.js';
-import { startDebugSession } from '../debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import type { CpuValue } from '../cpu-runtime.js';
 import { proveKernels } from './parallel-loop.js';
 import { determinismReport } from './determinism.js';
 import { KERNEL_TREE } from '../kernel-tree.js';
-import { bothHalves } from '../testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 
 const f = Math.fround;
 

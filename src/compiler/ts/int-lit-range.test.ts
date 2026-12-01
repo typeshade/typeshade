@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
-import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 
 const USE = '"use typeshade";\n';
 

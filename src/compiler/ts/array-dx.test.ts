@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 
 describe('array DX', () => {
   it('constructs array<f32, 2>(a, b)', () => {

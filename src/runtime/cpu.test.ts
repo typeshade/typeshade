@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { Pack } from '../core/manifest-types.js';
-import { cpuProgramOf } from '../core/testing/cpu-program.js';
+import { cpuProgramOf } from '../testing/cpu-program.js';
 import { CPU_PROGRAM } from '../rhi/cpu-program.js';
 import type { RhiBuffer } from '../rhi/rhi.js';
 import { cpuRuntime } from './cpu.js';

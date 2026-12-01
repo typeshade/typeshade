@@ -474,8 +474,7 @@ const TREE_PARAMS = [
   'workgroup_id',
 ] as const;
 
-/** The WGSL a call dispatches: the subgroup variant where the owner selects it and the face has
- *  one (change 0119, Rule 11.23), under the owner's flavor of the emulated double (change 0073). */
+// Implements: Rule 11.23
 function textOf(v: Variant, integer: boolean, subgroup: boolean): string {
   if (subgroup && v.wgslSubgroup !== undefined)
     return integer && v.wgslSubgroupInteger !== undefined ? v.wgslSubgroupInteger : v.wgslSubgroup;
@@ -637,15 +636,15 @@ function finishOf(k: KernelFace, flavor: Fp64Flavor, held = false, subgroup = fa
   return entry;
 }
 
-/** The slot of the uniform's `_at<j>` that says loop `j` ran no iteration: the finish entry then
- *  combines the operator's identity, as the tail does (change 0094). */
+// Why: NO_FOLD is the value the finish entry of the lowered WGSL tests for "no iteration"; the
+// lowering and this file must agree.
 const NO_FOLD = 0xffffffff;
 
 /** The storage buffers a device allows a stage when it reports none: WebGPU's default. */
 const STORAGE_BUFFERS = 8;
 
-/** The words of the trip buffer each loop whose range the device holds has (change 0094): the
- *  lowering's `TRIP_WORDS`. */
+// Why: typeshade/runtime imports no compiler, so TRIP_WORDS repeats the value of
+// core/passes/kernel-lower.
 const TRIP_WORDS = 8;
 
 /** The layout of a held length's array: `u32`s, 4 bytes each (change 0094). */
@@ -724,7 +723,7 @@ export function callKernel(
   } catch (err) {
     return Promise.reject(err);
   }
-  // What the call writes keeps its error: each written array, and a held length's word.
+  // Why: a call nobody awaits keeps its error on what it writes; no unit test holds a Resident here.
   const written = k.params.flatMap((p, i) => {
     if (p.k !== 'array') return [];
     const held = heldArgument(args[i]);
@@ -1357,7 +1356,7 @@ export function checkCall(
           : checkArray(k, p, hosts[i], states[i]),
   );
   // Each loop's range, and each array against the indices it writes, before anything runs: the
-  // loops write no scalar the ranges read (Rule 8.22), so every range that reads no element is
+  // Implements: Rule 8.22
   // known up front. A range that reads one is the device's (change 0094).
   const ranges = k.gpu !== undefined ? rangesOf(cpu, k, values) : undefined;
   return {
@@ -1671,14 +1670,13 @@ export async function runChecked(
         if (r.n > 0) drawn++;
         onWebgl2(gl, loop, arrays, uniforms, r.start, face.step, r.n);
       });
-      // The stores after the loops run on the CPU tier over the host copies the draws wrote
-      // (change 0094, Rule 11.8).
+      // Why: WebGL2 has no store entry, so the CPU tier runs the stores over the draws' host copies;
+      // only a real WebGL2 context reaches this.
       if (k.gpu!.finish !== undefined) finishOnHost(cpu, k, live, values);
       if (run !== undefined) recordDispatches(run.counts, run.group, drawn);
-      // The submission flushes the context, and a read() of what the call wrote waits on a fence
-      // (change 0138, Amendment A5, default 6).
-      // Only a recorded call: a plan of a scope keeps its own submission (Rule 11.13), and a call
-      // with plain data read its values back inside the call (S3 of the review of #1238).
+      // Why: a recorded call's read() waits on a WebGL2 fence of the flushed context; a plan keeps its
+      // own submission (Rule 11.13) and a plain call reads back inside the call. Only a real WebGL2
+      // context holds a fence, so no unit test does.
       if (run === undefined && c.recorded === true) {
         usedGl(gl);
         k.params.forEach((p, i) => {
@@ -1906,8 +1904,7 @@ export function orderWord(key: 'u32' | 'i32' | 'f32', k: number): number {
 }
 
 /** What a loop that reads a Map or Set searches (change 0080): the count, then each key's order
- *  word, sorted, and a Map's values in the same order. An empty Map's values hold one value
- *  nobody reads, since a binding is not empty. */
+ *  word, sorted, and a Map's values in the same order. */
 function lookupTable(
   k: KernelFace,
   p: KernelParam & { k: 'collection' },
@@ -1931,7 +1928,7 @@ function lookupTable(
   keys[0] = rows.length;
   rows.forEach((r, i) => (keys[i + 1] = r.word));
   if (values === undefined) return { keys: keys.buffer };
-  // Each value packed at its stride; an empty Map's binding holds one value nobody reads.
+  // Why: a binding cannot be empty, so an empty Map still binds one value.
   const bytes = new ArrayBuffer(Math.max(1, rows.length) * values.st);
   const dv = new DataView(bytes);
   rows.forEach((r, i) =>
@@ -2095,7 +2092,7 @@ function glRange(
   const n = tripsOf(loop, start, bound);
   const out = k.gl!.loops[j]!.out;
   const length = (live[k.params.findIndex((p) => p.name === out)] as ArrayLike<unknown>).length;
-  // The iterations `t` from `lo` to `hi` are the ones whose `start + t * step` is in the array.
+  // Why: WebGL2 draws only the iterations `t` in `lo..hi` whose `start + t * step` lies in the array; only a WebGL2 context runs this.
   const step = loop.step;
   const lo =
     step > 0
@@ -2300,8 +2297,8 @@ async function onDevice(
     // (change 0094): slot 0 then holds the length after the loop, which the result reads.
     const word = variant.words.some((w) => w.loops.includes(j));
     if (n === 0 && !word) {
-      // No iteration: the variable is combined with the identity, which leaves it, and a loop
-      // that pushes pushed nothing.
+      // Why: with no iteration a variable folds to its identity and a push loop pushed nothing; the
+      // device path of this needs a real WebGPU device, which no unit test has.
       const identities = vars.map((v) => identityValue(v.op, v.scalar, v.n));
       if (loop.push !== undefined) identities.push(0 as CpuValue);
       folds.push(async () => identities);
@@ -2478,7 +2475,7 @@ export async function reduceOnGpu(
     slots += next.slots;
     count = Math.ceil(count / KERNEL_TREE);
   }
-  // A new buffer holds zeros, as the partials of a loop always started.
+  // Why: a new GPUBuffer is zero-filled by the WebGPU spec; the partials of a loop rely on it.
   const layouts = r.vars.map((v) => v.binding.layout as Layout & { readonly k: 'a' });
   const partials = layouts.map((l) => zeroedBuffer(d, slots * l.st));
   const free = (): void => partials.forEach((b) => b.destroy());

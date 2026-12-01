@@ -5,11 +5,11 @@ level: 64
 links:
 - RULE-0308: _TfNe6TlCZMeZ7gPKt8lmIA0qtsrfbJqTK1dBYTiVIQ=
 - RULE-0601: VgpaCDSPQqzOBVdGSzqoaIRuhs_LVkEUPiA57O7iocI=
-- RULE-0820: fB823WxYzqqwE5-UOoLJ8XF7IGK7aeNgqlykJrr9Fk4=
-- RULE-0821: q9QO6y_ElzghbA-MolGXurd1lm7KjB7RIwgxyEkkv9c=
-- RULE-0824: i42574syYYjw_7AAph4Dk-BK4-vaavKwl3Mnz6vgxnw=
-- RULE-1107: _2FwXDABvUBRRIUbKZq27pmQM0g06SaaH_oaLfgkHZs=
-- RULE-1108: 9m7l3IV5enwF5eJpg4nDoJahvEEOKWS2_qTs6gMD2Ng=
+- RULE-0820: 7PZqORAzPAxP2zs_CxlZ6Bi1ukeHSWE2mtkdwepg-3o=
+- RULE-0821: K4Yfz5AYleCckdplInF8XIzI7eYfGJdYVo26dbEaO08=
+- RULE-0824: g8bCALI7McJW6OiUmK5brGc1WcsUUBL3tuP9D2mZy_s=
+- RULE-1107: 4pUm0WwGIPv66vw-Aa4xSnZEsM5SZ4WOoUvA7OciTko=
+- RULE-1108: t4Ble5pDEWYLKjqda-Dza4uox4DBVEdBd8FRd73rNUY=
 normative: true
 ref: ''
 reviewed: h-NKvrZy54dvamazReN1qJ9vo_DaWlmItb6VVQYtTeY=

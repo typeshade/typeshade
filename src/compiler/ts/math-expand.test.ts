@@ -8,7 +8,7 @@ import { MATH_EXPAND_ALIAS, resolveMathExpand, isCanonicalMathFn } from './math-
 import type { Expr } from '../../core/ir/nodes.js';
 import { f32T } from '../../core/ir/types.js';
 import { stripSpans } from '../../core/testing/strip-spans.js';
-import { bothHalves, bothRefuse } from '../../core/testing/both-halves.js';
+import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
 
 describe('missing Math + shader free math', () => {
   it('classifies expansions and free names', () => {

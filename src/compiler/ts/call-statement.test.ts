@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { emitStmt, withDeclaredFns } from '../../core/emit.js';
@@ -15,7 +15,7 @@ import { glslEs300Backend } from '../../core/backends/glsl.js';
 import { unrollLoops } from '../../core/passes/opt/unroll.js';
 import { inlineLinearAll } from '../../core/passes/inline-linear.js';
 import { isSemanticallyEqual, semanticDiff } from '../../core/semantic-diff.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { countOps } from '../../core/measure.js';
 import { f32T, u32T } from '../../core/ir/types.js';
 import type { Expr, Stmt } from '../../core/ir/nodes.js';

@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { runCli, type CliHost } from '../src/cli/run.js';
-import { bothTake } from '../src/core/testing/both-halves.js';
+import { bothTake } from '../src/testing/both-halves.js';
 import { pathExamples } from './index.js';
 import { PATH_ORDER } from './path/_order.js';
 import { REGISTRY, renderPathRegistry } from './path/_registry.js';

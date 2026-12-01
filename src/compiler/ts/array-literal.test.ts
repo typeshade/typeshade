@@ -8,7 +8,7 @@ import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
 import { stripSpans } from '../../core/testing/strip-spans.js';
 import type { Stmt } from '../../core/ir/nodes.js';
-import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 
 function src(body: string, ret = 'f32', params = ''): string {
   return `"use typeshade";\nexport function f(${params}): ${ret} {\n${body}\n}`;

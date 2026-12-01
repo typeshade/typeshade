@@ -7,4 +7,4 @@
 // a `@compute` entry on WebGPU, WebGL2 or the CPU tier (Rule 8.24, Rule 11.8), and no
 // compiler, so an application that imports a shader module ships the op library alone.
 
-export * from './core/host-runtime.js';
+export * from './runtime/host/runtime.js';

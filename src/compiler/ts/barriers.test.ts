@@ -15,7 +15,7 @@ import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { optimizeAt } from '../../core/passes/opt/optimize.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { reflect } from '../../core/reflect.js';

@@ -2,13 +2,13 @@
 
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bothHalves } from '../../core/testing/both-halves.js';
+import { bothHalves } from '../../testing/both-halves.js';
 import { madeOf } from '../../core/kernel-made-face.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { hostFace } from './host-face.js';
-import { warningsOf } from './growing-load.js';
+import { warningsOf } from '../../testing/growing-load.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 
 describe('what Route 1 and Route 2 cannot size runs on the CPU tier (change 0114, A12 form 2, Route 3)', () => {
   const H = `"use typeshade";\n`;

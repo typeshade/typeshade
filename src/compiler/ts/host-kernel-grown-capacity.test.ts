@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
-import { bothTake } from '../../core/testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
 import type { GeneratedCpu } from '../../core/host-entry.js';
 import type { KernelFace } from '../../core/host-kernel.js';
@@ -17,7 +17,7 @@ import {
   MOST_PUSHED,
 } from '../../core/host-kernel-made/capacity.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });

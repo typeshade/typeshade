@@ -472,8 +472,8 @@ describe('the program runtime (Rule 11.11)', () => {
     const fake = fakeDevice();
     const rt = await createRuntime({ device: fake.device });
     const m = manifest(SCALE);
-    expect(() => rt.load({ ...m, schema: 3 } as unknown as typeof m)).toThrow(
-      /This manifest is schema 3 \(written by typeshade .*\); this runtime \(typeshade .*\) reads schema 2\./,
+    expect(() => rt.load({ ...m, schema: 4 } as unknown as typeof m)).toThrow(
+      /This manifest is schema 4 \(written by typeshade .*\); this runtime \(typeshade .*\) reads schema 3\./,
     );
     expect(() => rt.load({ ...m, features: ['shader-f16'] })).toThrow(
       'The program needs the "shader-f16" feature, which this device lacks',
@@ -1835,7 +1835,7 @@ describe('a depth target of a stencil format (WebGPU, Rule 11.11)', () => {
 describe('the load-time emitter as the runtime plug-in (change 0025 step 6, Rule 11.11)', () => {
   it('records a program the build did not record, when the runtime has the emitter and the manifest its IR', async () => {
     const r = compile(SCALE);
-    const built = packModule(r.module!, { ir: true });
+    const built = packModule(r.module!, { ir: true, console: 'never' });
     expect(built.console).toBeUndefined();
     const plain = await createRuntime({ device: fakeDevice().device });
     expect(() => plain.load(built, { console: true })).toThrow(
@@ -1847,7 +1847,7 @@ describe('the load-time emitter as the runtime plug-in (change 0025 step 6, Rule
     expect(program.manifest.console?.wgsl).toContain('_console');
     // Without the option, the program is loaded as the build wrote it.
     expect(rt.load(built).recording).toBe(false);
-    expect(() => rt.load(packModule(r.module!), { console: true })).toThrow(
+    expect(() => rt.load(packModule(r.module!, { console: 'never' }), { console: true })).toThrow(
       'load({ console: true }): this manifest carries no recorded variant and no IR to emit one from; build it with packModule(m, { ir: true }) or typeshade({ ir: true }).',
     );
   });
@@ -1913,7 +1913,7 @@ describe('a program packed under emit options (change 0028 item 4, Rule 11.11)',
 
   it('emits the recorded variant a load-time emitter adds under the options the manifest records', async () => {
     const emit = { level: 'O0', fp64Flavor: 'integer' } as const;
-    const built = packModule(module(), { ir: true, emit });
+    const built = packModule(module(), { ir: true, console: 'never', emit });
     expect(built.console).toBeUndefined();
     const fake = fakeDevice();
     const rt = await createRuntime({ device: fake.device, emit: repack });
@@ -2497,7 +2497,7 @@ declare const img: texture_storage_2d<"r32float", "write">;
     expect(root !== undefined && !('none' in root) && root.storageTextures).toEqual([
       { name: 'img', format: 'r32float', access: 'write', texel: 'float', size: '_phx_size0' },
     ]);
-    // One it writes that WebGL2 cannot render to: the call layer's words (`host-face.ts`, `glTier`).
+    // One it writes in a format the tier does not support yet: the call layer's words (`host-face.ts`, `glTier`).
     const snorm = manifest(`"use typeshade";
 declare const img: texture_storage_2d<"rgba8snorm", "write">;
 @compute([1]) export function main(gid: builtin<"global_invocation_id">) {
@@ -2505,7 +2505,7 @@ declare const img: texture_storage_2d<"rgba8snorm", "write">;
 }
 `);
     expect(snorm.gl?.computes?.['main']).toEqual({
-      none: 'it reaches the texture_storage_2d<rgba8snorm, write> "img", whose format WebGL2 cannot render to',
+      none: 'it reaches the texture_storage_2d<rgba8snorm, write> "img", a format that is not supported yet on the WebGL2 tier (Rule 10.5)',
     });
     // A module with no compute entry carries none.
     expect(manifest(DRAW).gl?.computes).toBeUndefined();

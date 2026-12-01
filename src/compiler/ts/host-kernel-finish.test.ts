@@ -23,7 +23,7 @@ import { lowerKernel } from '../../core/passes/kernel-lower.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { copy, runKernelPlan } from '../../core/testing/kernel-plan.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });

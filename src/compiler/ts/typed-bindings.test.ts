@@ -18,7 +18,7 @@ import ts from 'typescript';
 import { hostFace } from './host-face.js';
 import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
 
-const VIEW_RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const VIEW_RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const RUNTIME = resolve(__dirname, '../../runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {

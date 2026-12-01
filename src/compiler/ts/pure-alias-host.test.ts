@@ -39,7 +39,7 @@ const files: Record<string, string> = {
 };
 for (const [file, text] of Object.entries(files)) writeFileSync(file, text);
 const readDocument = (file: string) => files[file];
-const runtime = resolve(__dirname, '../../core/host-runtime.ts');
+const runtime = resolve(__dirname, '../../runtime/host/runtime.ts');
 const origins = (code: string) =>
   [...code.matchAll(/"fuse":\{"origin":("(?:\\.|[^"\\])*")/g)].map(
     (m) => JSON.parse(m[1]!) as string,

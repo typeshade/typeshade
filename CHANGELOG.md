@@ -337,6 +337,96 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **The WebGL2 compute executor's pass loop runs over a `RunState`, and the runtime bundle budget
+  rises** (internal cleanup, `Change: none`). The twelve mutable locals that the pass callbacks of
+  `runGlCompute` closed over are now fields of `RunState` (`src/core/gl-compute/run-state.ts`),
+  passed to `memory-io.ts`, `record-read.ts`, `invocations.ts`, `draw-pass.ts`,
+  `scatter-pass.ts` and `atomic-resolve.ts`. `src/core/gl-compute.ts` goes from 395 to 131
+  lines. No author-facing name or behaviour changes; GL call order is unchanged. Two numbers of
+  `scripts/bundle-budget.json` (gzip bytes) rise to the measured numbers: `typeshade/runtime`
+  `bytes` 179467 to 179638 (+171) and `split.total` 181351 to 181541 (+190). The owner approved on
+  2026-11-30 ("승인") a rise of at most +206 and +221 over the budget of `main`.
+
+- **A struct array packs without a path string per element, and two bundle budgets rise**
+  (`Change: none`, a performance change of the call layer). `pack` of `src/core/host-entry.ts`
+  builds no `path[i]` or `path.field` string on the path that passes; a refused element is packed
+  once more with its real path, so every refusal keeps its text. A struct array of 1,000,000
+  elements packs in 138.8 ms (was 343). Two numbers of `scripts/bundle-budget.json` (gzip bytes)
+  move to the measured number of `bun scripts/bundle-boundary.ts` on `origin/main` `ddaa52ac`
+  merged with the branch: `typeshade/runtime` `bytes` 179431 to 179467 and `typeshade/fuse`
+  `bytes` 123244 to 123270. No number reaches `scripts/bundle-ceiling.json`. The owner approved
+  the merge of this work, with its budget rise, on 2026-11-30: "여기서 진행된건 모두 머지 승인합니다".
+- The owner approved on 2026-11-30 a rise of the `typeshade/runtime` budget for the internal
+  cleanup that folds single-importer files into their importer (#1718). Measured on the merge with
+  #1727: `typeshade/runtime` `bytes` 179413 to 179431 and its split total 181289 to 181351
+  (`scripts/bundle-budget.json`, gzip bytes, measured on CI).
+
+- **The WebGL2 compute executor splits into parts, and the runtime bundle budget rises**
+  (internal cleanup, `Change: none`). `runGlCompute` moves four parts into
+  `src/core/gl-compute/`: `resources.ts`, `inputs.ts`, `record-store.ts` and `uniform-buffers.ts`.
+  `src/core/gl-compute.ts` goes from 500 to 395 lines. No author-facing name or behaviour
+  changes. The wrapper of four new modules moves two numbers of `scripts/bundle-budget.json`
+  (gzip bytes): `typeshade/runtime` `bytes` 179215 to 179413 and `split.total` 181081 to 181289.
+  Each new number is the measured number of `bun scripts/bundle-boundary.ts`; the other bundles
+  and `split.initial` do not change, and no number reaches `scripts/bundle-ceiling.json`. The owner
+  approved the rise on 2026-11-30: "승인".
+
+- **The manifest and `reflect()` carry `emittedGlsl` on every binding and override** (change 0151,
+  stage 1, Rules 3.4 and 11.10). `emittedGlsl` equals `emitted` where the two targets spell the
+  name alike, and its type is `string`. A WebGL2 host reads `emittedGlsl` and picks nothing:
+  `glslNameOf` and its file are gone. `PACK_SCHEMA` is 3: a runtime refuses a schema-2 manifest, so
+  a host regenerates a stored manifest. Cost to a host: a manifest grows by 0.24% plain and 0.26%
+  gzip over the 121 packable examples (measured by the proposal). A host that reads
+  `emittedGlsl ?? emitted` keeps working on a schema-3 manifest. Baked again:
+  `src/random/face.ts`, `src/algorithms/face.ts` and `src/__api__/surface.md`. Measured bundle
+  budgets move (`scripts/bundle-budget.json`, gzip bytes), measured on this branch merged with
+  `origin/main` at `ce81d83`: `typeshade/runtime` split initial 52237 to 52245. The split total
+  (181073), the single bundle (179133) and `typeshade/emit` stay under their budgets. The records of the draw, handle and kernel loop that read `glsl ?? name`
+  follow in stage 2.
+
+- **The records of the generated host module carry `glsl` only where WebGL2 looks a name up** (change
+  0151, stage 2, amendment A2, Rules 3.4 and 11.10). A binding of a fragment entry always carries
+  `glsl`, written by `fragmentFace`. A binding of a compute entry carries none. `reads[]` and
+  `uniforms[]` of a kernel loop always carry `glsl`. No reader picks `glsl ?? name`:
+  `packBindingOf` takes the GLSL name as an argument, `drawManifestOf` passes `b.glsl` and
+  `callManifestOf` passes `b.name`. No author-facing name, rule, diagnostic code or example changes.
+  `packBindingOf`, `slotOf`, `SUPPLIED`, `WORDS`, `DATA_FORMAT` and `elemOf` move to
+  `src/core/host-pack-binding.ts`. The baked host faces `src/algorithms/face.ts` and
+  `src/random/face.ts` are baked again. Five bundle budgets take the measured size
+  (`scripts/bundle-budget.json`, gzip bytes, `bun scripts/bundle-boundary.ts` on 2026-11-30, on the
+  head merged with `origin/main` at `1605f2a0`). `typeshade/algorithms`: single file 71246 to
+  71317, split initial and split total 70266 to 70341. `typeshade/random`: split initial and split
+  total 51885 to 51889. Each number is under its ceiling in `scripts/bundle-ceiling.json`. The
+  other bundles stay under their budgets.
+
+- **An explicit `select` evaluates its three arguments left to right** (change 0150, Rule 7.9).
+  `select(f, t, c)` is a call: `f`, `t` and `c` are all evaluated, in that order, on every target,
+  whichever value `c` picks. A call that writes in `f` or `t` takes effect in that order; before,
+  a scalar `c` ran only the chosen arm and a vector `c` evaluated `c` first. Cost to authors: a
+  program that relied on one arm running gives a different result and runs both calls. Write
+  `c ? t : f` to run one arm. A `select` with no call that writes in an argument emits the same
+  text as before.
+
+- **Bundle budgets follow the file splits of the structure refactoring.** No behaviour changes.
+  A split adds modules, and the single-file build of a bundle carries a lazy-init wrapper for a
+  module below a dynamic import. Measured budgets (`scripts/bundle-budget.json`, gzip bytes)
+  since `c4a12d3f`: `typeshade/runtime` single file 178698 to 178879, split initial 52043 to
+  52095, split total 180803 to 180857. #1590 and #1578 each passed the check alone, `main`
+  measured more with both, and #1599 sets the three numbers to the measured size.
+  #1565 (a feature) set the single-file number to 179038, and #1606 sets it to 179087 for the
+  moves of #1605. For the moves of #1607: `typeshade/runtime` single file 179087 to 179118 and
+  split total 181044 to 181081; `typeshade/emit` 124657 to 124662 for all three numbers;
+  `typeshade/fuse` single file 123212 to 123237 and split total 123962 to 123969. For the moves
+  of #1658: `typeshade/runtime` single file 179118 to 179148. For the moves of #1694 (which replaced #1689 and #1674):
+  `typeshade/runtime` single file 179148 to 179215; `typeshade/fuse` single file 123237 to 123244,
+  split initial 17763 to 17766 and split total 123969 to 123982.
+  Budget pull requests: #1580, #1599, #1594, #1606. Pull requests of the moves: #1578, #1593, #1605,
+  #1607, #1658, #1694.
+- **The `typescript` peer range starts at the lowest version CI checks** (#922). It reads
+  `>=5.6.3 <7`, where it read `>=5.0.0 <7`. TypeScript 5.0.4 crashed with `Maximum call stack size
+exceeded` while checking `src/core/sot.ts` and `src/core/ir/builder.ts`, and no CI leg ran below
+  5.6.3. Nothing is released yet (`docs/owner-decisions.md` OD-6).
+
 - **The optimizer cleans up more of the emit** (#1360, #1366, #1378, #1381, #1387, #1397, #1407,
   #1413). The emit need not mirror the source (OD-9), and each pass keeps every result the same.
   - `splitLocalArrays` (`src/core/passes/opt/sroa.ts`, #1360) splits a local fixed-size array that
@@ -1192,6 +1282,16 @@ c(x: u32)` compiled to `fn c(x: u32)`, which Tint refuses, with no diagnostic. I
   Generated install, typecheck and build scripts synchronize views in order, with shared shader diagnostics before checks and builds.
   Explicit `--allow-empty` lets those hooks run before the first shader. Existing check/sync defaults and manual setup remain supported.
   Dynamic Vite configurations retain the manual path. No runtime initialization side effect, dependency, binding layout or release is added.
+
+- **Console recording is available without emitter setup.** (Proposal 0085.) Normal manifests
+  retain `variants.console` for reachable, recordable entry calls, disabled by default.
+  `rt.load(manifest, { console: true })` selects it without IR or an emitter import.
+  Legacy enabled builds keep `console`; explicit pack/Vite `console: 'never'` strips both.
+  Actual WebGPU execution checks both this runtime and the pre-change schema-2 reader.
+  Measured gzip bytes, with the split of `src/rhi/webgl2.ts` (#1578) in `main`: runtime
+  single 178,698 → 178,813; split initial 52,043 → 52,095, aggregate 180,803 → 180,857.
+  Emit single, initial and aggregate 124,649 → 124,657. Only the exceeded budgets moved to
+  these measurements; all floors and the other closures remain unchanged.
 
 - **Kernel fusion facts are generated by default.** (Proposal 0085, compiler-facts stage;
   Rules 8.22, 8.23 and 11.13; surface §64, §65 and §71.) `typeshade()` and `hostFace()` include
@@ -2690,6 +2790,31 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **The host view declares a private name as itself, and an instance holds the field under the
+  key `"#n"` (change 0109, Amendment 2; Rule 8.21, surface §26 and §64; #971).** A class that
+  pairs a private field with an accessor or a method of its name, `#n: u32` beside `get n(): u32`,
+  is the ordinary pairing of §26, and `compile()` and the language service took it. The host view
+  declared the field `private n: u32;` beside `get n(): u32;`, which `tsc` read as TS2300, so a host
+  file that imported the module did not type-check. The generated class assigned the field as the
+  own property `n` of the instance, and `new Counter()` threw a `TypeError` against the getter on
+  the prototype; a setter there would have been called instead. The view now declares the field as
+  itself, `#n: u32;`, with its comment, and a host cannot name it. An instance holds the field as
+  its own property under the string key `"#n"`, so `c.n` reaches the accessor. Every conversion of
+  a host value reads and writes that key: the parameter and the result of a helper, a constant, an
+  element of a kernel function's array, a binding of an entry (the uniform of a WebGL2 pass
+  program among them) and an element of a `Resident`. A plain object of the fields has no such
+  key, and the call refuses it with a `TypeError` that names the key and says to build the value
+  with `new`. A field written with the keyword (`private n`) is declared as before, and the
+  emitted WGSL and GLSL do not change. TypeScript reads `#n` in a view for a `target` of ES2015 or
+  later. The manifest is built from the IR alone (Rule 11.10) and still names the field `n`, so
+  the program runtime packs a binding by that name; the record of change 0109 lists what that
+  means for an instance as a binding value of the program runtime. The budgets of
+  `scripts/bundle-budget.json` take the sizes measured with Bun 1.4.4 on this change merged with
+  `ad2c3954` (gzip bytes, budget on `main` to new budget, under each ceiling of
+  `scripts/bundle-ceiling.json`): `typeshade/runtime` 178879 to 179038, split initial 52095 to
+  52237, split total 180857 to 181044; `typeshade/fuse` 123067 to 123212, split initial 17604 to
+  17763, split total 123652 to 123962; `typeshade/algorithms` 71164 to 71246, split initial and
+  total 70143 to 70266; `typeshade/random` 52741 to 52771, split initial and total 51835 to 51885.
 - **An entry binds only what its emitted program reads** (#1337, a regression from #839). Since
   #839 the default emit specializes a call at module scope, so `shade(uv, false)` loses the
   branch that reads a texture. The manifest still listed that texture for the entry, from the

@@ -1,7 +1,7 @@
 // Verifies: Rule 6.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { emitModule } from '../../core/backends/wgsl.js';
 import { lowerKernel } from '../../core/passes/kernel-lower.js';

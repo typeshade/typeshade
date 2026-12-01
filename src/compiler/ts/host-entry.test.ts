@@ -26,7 +26,7 @@ import { array } from '../../runtime.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
 import { exampleSource } from '../../../examples/_example-file.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
@@ -525,7 +525,7 @@ declare const xs: storage<array<f32>, "read_write">;
 
 describe('a resident binding, the order of calls and the tiers (Rule 11.8)', () => {
   const runtime = async () =>
-    (await import(pathToFileURL(RUNTIME).href)) as typeof import('../../core/host-runtime.js');
+    (await import(pathToFileURL(RUNTIME).href)) as typeof import('../../runtime/host/runtime.js');
   const xs = Float32Array.from({ length: 16 }, (_, i) => i * 0.25);
   // The entry, and a kernel function of the same module that writes what it writes.
   const SHARED = `${SCALE}
@@ -808,7 +808,7 @@ declare const ys: storage<array<f32>, "read_write">;
     const build = face(LOGS);
     expect(dev.view).toBe(build.view);
     expect(build.code).not.toContain('__ts_console');
-    expect(build.code).not.toContain('_Console');
+    expect(build.code).not.toMatch(/__ts_wgsl = ".*_Console/);
   });
 
   it('prints the calls on the CPU tier, in invocation order, each line saying where it ran (change 0025)', async () => {

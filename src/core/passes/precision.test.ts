@@ -7,7 +7,7 @@ import { compileModuleJs } from '../cpu-codegen.js';
 import { froundF32 } from './precision.js';
 import { compile } from '../../compiler/ts/compile.js';
 import { CPU_ONLY_IDS } from '../cpu-only-ids.js';
-import { startDebugSession } from '../debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 // X-GIS #2426 — the f32 oracle mode. The default oracle is f64 BY DESIGN (it is the algebra

@@ -6,14 +6,14 @@ import { pathToFileURL } from 'node:url';
 import { hostFace } from '../compiler/ts/host-face.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { Pack } from '../core/manifest-types.js';
-import { bothHalves } from '../core/testing/both-halves.js';
-import { cpuProgramOf } from '../core/testing/cpu-program.js';
+import { bothHalves } from '../testing/both-halves.js';
+import { cpuProgramOf } from '../testing/cpu-program.js';
 import { CPU_PROGRAM } from '../rhi/cpu-program.js';
 import type { RhiBuffer } from '../rhi/rhi.js';
 import { cpuRuntime } from './cpu.js';
 import type { RuntimeImpl } from './runtime.js';
 
-const RUNTIME = resolve(__dirname, '../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const LEVELS = ['O0', 'O1', 'O2'] as const;
 
 const COMPUTE = `"use typeshade";

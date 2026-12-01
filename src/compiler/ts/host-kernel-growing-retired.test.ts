@@ -1,8 +1,8 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothHalves } from '../../core/testing/both-halves.js';
-import { load } from './growing-load.js';
+import { bothHalves } from '../../testing/both-halves.js';
+import { load } from '../../testing/growing-load.js';
 import { HEADER } from './growing-programs/index.js';
 
 const grows = (body: string): string =>

@@ -157,7 +157,9 @@ export function atHead(diff: Diff, file: string): string {
       return '';
     }
   }
-  return existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), 'utf8') : '';
+  return existsSync(join(ROOT, file))
+    ? readFileSync(join(ROOT, file), 'utf8').replace(/\r\n/g, '\n')
+    : '';
 }
 
 // ─── the parts of a change ─────────────────────────────────────────────────────────────────
@@ -172,6 +174,56 @@ export function declaredNames(lines: readonly string[]): Set<string> {
     const m = DECLARATION.exec(line);
     if (m) out.add(m[1]!);
   }
+  return out;
+}
+
+/** The text with comments dropped and the inside of a string or template emptied, lines kept. */
+function withoutCommentsAndStrings(text: string): string {
+  return text.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\[\s\S])*`/g,
+    (m) => (m.startsWith('/') ? m.replace(/[^\n]/g, ' ') : m[0]! + m[0]!),
+  );
+}
+
+const MEMBER =
+  /^\s*(?:(?:public|private|protected|static|readonly|abstract|override|declare|async|accessor)\s+)*(?:(?:get|set)\s+)?\*?\s*([A-Za-z_$][\w$]*)\s*[?!]?\s*(?:[(<:=;]|$)/;
+
+/**
+ * The names a class, an interface or an object type declares as a member (a method, a property, a
+ * getter or a setter), in one TypeScript source. A method body, an object literal and a block are
+ * not read: a call such as `draw(a)` in a body declares nothing.
+ */
+export function memberNames(text: string): Set<string> {
+  const out = new Set<string>();
+  const stack: { type: boolean; parens: number }[] = [];
+  let top = { type: false, parens: 0 };
+  let seg = '';
+  const flush = (): void => {
+    const m = top.type ? MEMBER.exec(seg) : null;
+    if (m) out.add(m[1]!);
+    seg = '';
+  };
+  for (const ch of withoutCommentsAndStrings(text)) {
+    if (ch === '(' || ch === '[') top.parens++;
+    else if (ch === ')' || ch === ']') top.parens = Math.max(0, top.parens - 1);
+    if (ch === '{') {
+      const type =
+        top.parens === 0 &&
+        (/\b(?:class|interface)\b/.test(seg) ||
+          /\btype\s+[A-Za-z_$][\w$]*[^;]*=\s*$/.test(seg) ||
+          (top.type && /[:&|]\s*$/.test(seg)));
+      flush();
+      stack.push(top);
+      top = { type, parens: 0 };
+    } else if (ch === '}') {
+      flush();
+      top = stack.pop() ?? { type: false, parens: 0 };
+      seg = '';
+    } else if (ch === ';' || (top.type && top.parens === 0 && (ch === ',' || ch === '\n'))) {
+      flush();
+    } else seg += ch;
+  }
+  flush();
   return out;
 }
 
@@ -362,7 +414,13 @@ export function isWaived(m: Mention): boolean {
   return marked(below);
 }
 
-export function impactOf(diff: Diff): Impact[] {
+export function impactOf(
+  diff: Diff,
+  read: {
+    sourceAtHead?: (file: string) => string;
+    ambientLibrary?: () => string;
+  } = {},
+): Impact[] {
   const impacts: Impact[] = [];
   const untouched = (m: Mention): boolean => !diff.touched.get(m.file)?.has(m.line);
 
@@ -380,10 +438,12 @@ export function impactOf(diff: Diff): Impact[] {
       removed.set(name, `export \`${name}\` removed from the public surface`);
   }
   if (removed.size) {
-    const headSources = sourceFiles()
+    const headFiles = sourceFiles()
       .filter((f) => !f.endsWith('.test.ts'))
-      .map((f) => atHead(diff, f))
-      .join('\n');
+      .map((f) => (read.sourceAtHead ?? ((file) => atHead(diff, file)))(f));
+    const headSources = headFiles.join('\n');
+    const members = new Set<string>();
+    for (const text of headFiles) for (const name of memberNames(text)) members.add(name);
     for (const [name, subject] of removed) {
       // Still declared somewhere, or re-exported under the name: moved, not gone. (The bake is
       // not consulted here: a stale `surface.md` must not hide a removal it has not caught up with.)
@@ -391,10 +451,18 @@ export function impactOf(diff: Diff): Impact[] {
         `(?:(?:export|declare)[^\\n]*?\\b(?:function\\*?|const|let|var|class|interface|type|enum|namespace)\\s+${escape(name)}\\b)|(?:export\\s*\\{[^}]*\\b${escape(name)}\\b)`,
       );
       if (kept.test(headSources)) continue;
+      // A class, an interface or an object type that still declares the name as a member: the
+      // sentences name that member, not the removed export (`draw()` of the runtime).
+      if (members.has(name)) continue;
       // A builtin the ambient library now generates from `core.def` (0017,
       // `builtin-signatures.ts`) has no `declare function` line in any source file, and is
       // declared all the same: the library the editor reads is the one to ask.
-      if (new RegExp(`^declare function ${escape(name)}\\b`, 'm').test(shadeDts())) continue;
+      if (
+        new RegExp(`^declare function ${escape(name)}\\b`, 'm').test(
+          (read.ambientLibrary ?? shadeDts)(),
+        )
+      )
+        continue;
       if (name.length < 3) continue;
       const mentions = nameMentions(name).filter(
         (m) => untouched(m) && !isRecord(m.file) && !isWaived(m),
@@ -645,8 +713,30 @@ export async function checkCommit(
   return 2;
 }
 
+// The checks read the tree that holds this script (ROOT). A commit in another work tree is judged by
+// that tree's own copy, run with that tree as its cwd. Null means: judge ROOT here.
+async function judgeOtherTree(command: string, input: HookInput): Promise<number | null> {
+  if (process.env.TYPESHADE_DOCS_ROOT || process.env.TYPESHADE_HOOK_REEXEC) return null;
+  const { commitDirectory, topLevelOf, sameDirectory } = await import('./hook-target.js');
+  const top = topLevelOf(commitDirectory(command, input.cwd ?? process.cwd()));
+  if (top === null) return 0;
+  if (sameDirectory(top, ROOT)) return null;
+  const entry = join(top, 'scripts', 'doc-impact.ts');
+  if (!existsSync(entry)) return 0;
+  const run = spawnSync(process.execPath, [entry, '--hook'], {
+    cwd: top,
+    input: JSON.stringify(input),
+    encoding: 'utf8',
+    env: { ...process.env, TYPESHADE_HOOK_REEXEC: '1' },
+  });
+  process.stderr.write(run.stderr ?? '');
+  return run.error ? 2 : (run.status ?? 2);
+}
+
+type HookInput = { cwd?: string; tool_input?: { command?: string } };
+
 async function hook(): Promise<number> {
-  let input: { tool_input?: { command?: string } };
+  let input: HookInput;
   try {
     input = JSON.parse(readFileSync(0, 'utf8')) as typeof input;
   } catch {
@@ -659,6 +749,8 @@ async function hook(): Promise<number> {
     return 2;
   }
   if (!/(^|[;&|\s])git\s+(?:-C\s+\S+\s+)?commit\b/.test(command)) return 0;
+  const redirected = await judgeOtherTree(command, input);
+  if (redirected !== null) return redirected;
   let message = command;
   const file = /(?:-F|--file)[=\s]+(\S+)/.exec(command)?.[1];
   if (file && existsSync(file)) message += readFileSync(file, 'utf8');

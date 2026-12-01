@@ -877,7 +877,7 @@ interface Flow {
    *  condition is ACCEPTED above both a `fwidth` and a `textureSample`: the invocation is
    *  demoted to a helper rather than ended, so it goes on contributing the neighbour a
    *  derivative differences against — which is why `discard` beside `fwidth` is the ordinary
-   *  antialiased-cutout idiom and `examples/cutout.shade.ts` compiles on Tint. A `break` or
+   *  antialiased-cutout idiom and `examples/gallery/cutout/cutout.shade.ts` compiles on Tint. A `break` or
    *  `continue` is not here either: it leaves a loop or a case, not the function, and
    *  {@link Flow.broke} carries it. */
   diverged: Known | undefined;
@@ -1271,11 +1271,9 @@ function walkFunction(
             // here too and the binding is simply never read: `classify`'s varref arm answers
             // those by ADDRESS SPACE before it looks at the environment, which is what makes
             // the write side irrelevant to them.
-            const prior = s.target.op === 'varref' ? undefined : cur.env.get(root);
-            cur = {
-              ...cur,
-              env: bind(cur, root, prior === undefined ? whole : joinKnown(prior, whole)),
-            };
+            const old =
+              s.s === 'assign' && s.target.op === 'varref' ? undefined : cur.env.get(root);
+            cur = { ...cur, env: bind(cur, root, old ? joinKnown(old, whole) : whole) };
           }
           break;
         }

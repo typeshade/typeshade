@@ -19,7 +19,7 @@
 // `examples/mixin-surface.shade.ts`.
 
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake } from '../../core/testing/both-halves.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { keepHelpers } from '../../core/testing/keep-helpers.js';
 
 describe('a mixin is a function that returns a class, run when the file is compiled', () => {

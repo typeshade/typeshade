@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { compileTsSource } from '../../compiler/ts/source-file.js';
 import { f32, f32T, fn, Var, type ModuleDecl } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
-import { startDebugSession, type DebugPause } from './session.js';
+import { startDebugSession, type DebugPause } from '../../debug/session.js';
 import { compileModule } from '../oracle.js';
 import { formatCpuValue } from './value.js';
 

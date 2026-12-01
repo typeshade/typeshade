@@ -10,7 +10,7 @@ import { typeKey } from '../../core/ir/types.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { withEditor } from '../../core/testing/both-halves.js';
+import { withEditor } from '../../testing/both-halves.js';
 
 const returning = (body: string, params: string, ret: string): string => `
     "use typeshade";

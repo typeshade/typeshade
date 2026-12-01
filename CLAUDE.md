@@ -56,6 +56,8 @@ same principles to proposals and answers.
 - A reply in Korean applies these principles in Korean: short sentences, one topic in each, one
   action in each step, the same term for the same thing. ASD-STE100's dictionary is English and
   governs only English text.
+- Write a request for the owner's decision as a numbered list. Give each item its action, its
+  reason, its risk and whether it can be undone. Put the recommendation first.
 
 **Configuration management.**
 
@@ -200,7 +202,7 @@ the compiler and `number` to the editor, and no test failed.
   source: `compile()`'s diagnostics (code and text, Rule 12.5) or its emit, and the language
   service's `getDiagnostics`, plus `getHover` where the type is the point.
   `src/language-service/ambient-parity.test.ts` is the shape for a program the two must agree on.
-- Write that assertion with `bothTake` or `bothRefuse` of `src/core/testing/both-halves.ts`.
+- Write that assertion with `bothTake` or `bothRefuse` of `src/testing/both-halves.ts`.
   `src/both-halves-policy.test.ts` fails a new test file that names a `TS8xxx` code and never
   reads the language service.
 - A front-end refusal that stands in for a Tint error (Rule 12.6) is measured against Tint once,
@@ -208,6 +210,27 @@ the compiler and `number` to the editor, and no test failed.
   (Rule 13.3).
 - When a bug reached `main` past the tests, its fix says in the pull request which half the tests
   read, and adds the test for the half they missed next to the fix.
+
+## A test leaves the worker as it found it
+
+Most test files run in workers that keep their modules from one file to the next (`isolate: false`
+in `vitest.config.ts`). A test that depends on the order of the files passes in one run and fails
+in the next. On 2026-11-25 such a test was red on `main` for 100 minutes, and five pull requests
+failed on it.
+
+- A test file that calls `vi.mock` or `vi.doMock` is listed in `MOCKS` of `vitest.config.ts`, so
+  that it runs isolated. `src/vitest-isolation-policy.test.ts` fails a file that is not listed.
+- A test that changes the state of the call layer with `configure()` restores it in an
+  `afterEach` or a `finally`. `configure({})` restores the tier preference and the flavor of the
+  emulated double, and `configure({ runtime: null })` restores the runtime.
+  `src/core/testing/call-layer-defaults.ts` runs after every test file and fails the file that
+  leaves that state changed.
+- When a `unit shard` job fails a test that the diff does not touch, do not re-run the job first.
+  The split of the files is fixed for one tree, so a re-run gives the same order. Run the failing
+  file after another file in one worker, and read the order from the output:
+  `bunx vitest run --project shared --no-file-parallelism --reporter=verbose --sequence.shuffle.files --sequence.seed <n> <file A> <file B>`.
+- The fix of such a test is a pull request of its own. It merges before the pull requests that
+  wait on it.
 
 ## Comments
 
@@ -239,11 +262,33 @@ The owner's rule, given on 2026-11-17: "한 파일당 주석 포흠 400줄이 �
   `scripts/file-size-baseline.json` that grew. Never raise a number there.
 - To add code to a file of the baseline, first move one responsibility out of it, into a file
   of its own in a directory named for the module. Then run `bun run bake:file-size-baseline`.
+- 200 lines is a goal, not a limit, and no check enforces it. The owner said on 2026-11-24:
+  "강제가 아닙니다. 200줄 안에 들어갈 수 있는 구조가 가능하고, 그 방향이 적절한 방향이고 앞으로의
+  구조 및 안티 패턴이 없어지는 경우 처리하는걸 목표로하는게 좋아보입니다." Aim for a file of 200
+  lines or fewer when such a structure is possible, the direction is right, and the split removes
+  an anti-pattern. Do not split a responsibility only to reach the number.
+- A file holds one responsibility. One class has one file, with the types and helpers that only
+  it uses. A type that several files use goes into a types file of the module. A group of small
+  classes or types that form one concept (error classes, the members of a union) may share a file.
+  The owner raised this on 2026-11-24: "파일 안에 여러 타입 정의부터 클래스가 여러개 정의된다거나
+  하는 문제도 있을것 같아서요".
+
+## Where a test file lives
+
+The owner's rule, given on 2026-11-30: ".ts 파일과 .test.ts, .spec.ts 같은 파일은 같은 .ts 위치로".
+A test file of a `.ts` file lives in the same directory as that `.ts` file: a source file and its
+`.test.ts` or `.spec.ts` file stand side by side.
+
+- A test that exercises one source file lives beside that file, under the name `<file>.test.ts`.
+- A test that drives several files, such as a feature test, may stay in the directory of its
+  feature.
+- When a source file moves, its test moves with it, in the same commit.
 
 ## Before pushing
 
-Run the gates `AGENTS.md#tests` lists that the change can reach. CI runs the same ones, and a
-red check costs a round trip. The installed Git hooks run the documentation checks above;
+Run the gates `AGENTS.md#tests` lists that the change can reach, before you mark the pull request
+ready for review. A draft runs no CI gate, so no CI result stands in for them. CI runs the same
+gates on a ready pull request, and a red check costs a round trip. The installed Git hooks run the documentation checks above;
 the build, the lint, the format check and the tests are yours to run.
 
 ## Merging
@@ -254,7 +299,14 @@ and the required checks (`typecheck + unit`, `traceability (Doorstop)`, `compile
 through the owner's account can too, so the rule is written here:
 
 - Merge only when every required check is green on the pull request's current head. A red
-  check is fixed, never bypassed.
+  check is fixed, never bypassed. On a ready pull request `typecheck + unit` and
+  `traceability (Doorstop)` always run: if either shows `skipped`, the checks are those of the
+  draft, and they are not green.
+- The checks of a pull request ran on the `main` of that time. Of 40 merges that were measured on
+  2026-11-25, none had the tree that its pull request had tested. When `main` has moved since
+  the run, the merging agent merges `origin/main` and the head in a scratch worktree. There it
+  runs the policy tests, the type check and the tests of the changed files before the merge
+  (`.claude/skills/merge-ready/SKILL.md`).
 - Bypass only the review requirement, and only when the owner has said in the conversation to
   merge that pull request, or the pull request is one the owner has approved in advance (below).
   The owner cannot approve their own pull request, so their go-ahead is the review.
@@ -266,6 +318,74 @@ through the owner's account can too, so the rule is written here:
     proposal declares (`scripts/changes.ts` passes), and that adds or renames no author-facing
     name and does not change how an author writes an example (below);
   - a bug fix that needs no proposal.
+  - a pull request whose commits declare `Move: pure` or `Move: comments` and that
+    `scripts/move-purity.ts` accepts (`docs/structure-refactoring-plan.md`, section 8). Before
+    the merge, the merging agent runs the checker of `main` on the range of the pull request and
+    reads "pure". A pull request runs its own copy of the checker, so the run on `main` is the
+    one that counts. The owner approved this on 2026-11-24: "승인".
+  - an internal cleanup: a pull request that changes the shape of code in `src/`, changes nothing
+    that an author or a host can read, and is not a pure move. An example is a contract type that
+    moves down to `src/core/` to remove a `KNOWN` edge of `src/layer-policy.test.ts`. The owner
+    approved this on 2026-11-25: "추천대로". All of these conditions hold:
+    - Tests hold the behaviour that the cleanup touches. A test that is missing comes first, in
+      a commit of its own, and it passes before the cleanup and after it.
+    - It changes no rule, surface section, diagnostic code or example. Each public export keeps
+      its name, its type and its import path.
+    - It raises no number of `scripts/bundle-budget.json`, `scripts/file-size-baseline.json` or
+      `scripts/comment-baseline.json`, and it adds no `KNOWN` edge.
+    - Its commits say `Change: none, <reason>`. Its body names each design problem that it
+      removes, and each one that it found and left.
+    - The session that orchestrates the structure refactoring reads the diff and merges it. It
+      reports the merge to the owner.
+  - a pull request that raises a budget of `scripts/bundle-budget.json` because a `Move: pure`
+    range adds modules to a bundle. The owner approved this on 2026-11-24 with the word "추천".
+    A number here is `bytes`, `split.initial` or `split.total` of one bundle in that file. All
+    of these conditions hold:
+    - The session that orchestrates the structure refactoring measures the rise and merges it
+      (`docs/structure-slice-playbook.md`, The bundle budget).
+    - It changes only `scripts/bundle-budget.json` and the record of the rise in `CHANGELOG.md`.
+    - It covers one pull request of moves, which is open as a draft and has no conflict with
+      `origin/main`. Its body names that pull request, the commit of its head and the commit of
+      `origin/main` that was measured.
+    - Its body gives three numbers for each number that it changes: the number in the file on
+      `origin/main`, the number at the commit of the 1% limit below, and the measured number.
+    - `bun scripts/bundle-boundary.ts` passes on that commit of `origin/main`. If it fails
+      there, the rise has another cause.
+    - It changes a number only where that commit of `origin/main`, merged with the head of the
+      moves, is over the budget. A floor never changes.
+    - Each new number is the number that the check measures on that merge.
+    - Each new number is at most 0.2% above the number in the file on `origin/main`.
+    - Each new number is at most 1% above the number in the file at
+      `c4a12d3fa2d4847809eeba52a1278dbedee2346c`. A number that is absent there is not covered.
+      `src/bundle-ceiling-policy.test.ts` holds this limit: it reads `scripts/bundle-ceiling.json`,
+      which records each ceiling. Never raise a number of `scripts/bundle-ceiling.json`.
+    - The split adds no module that the rules of File size do not ask for. The body lists the
+      new modules, and says which shape of the split would avoid the rise or why none exists.
+    - Before the merge, the merging agent runs the checker of `main` on the range of the moves
+      and reads "pure".
+    - Before the merge, the merging agent measures again on the current `origin/main`. If a
+      number differs, the pull request takes the new number first.
+    - The pull request of the moves merges after it, when its own checks are green. If the
+      moves do not merge, the session that merged the rise opens a pull request that sets the
+      numbers back. That pull request is approved in advance too.
+
+    Past a limit, the owner decides.
+
+  - a rise of a budget of `scripts/bundle-budget.json` inside a pull request that implements a
+    proposal already `accepted` on `main`. The pull request sets each number that it exceeds to the
+    measured number, and its `CHANGELOG.md` entry gives the numbers. The rise needs no approval of
+    its own: the pull request merges as this section says for it. The owner approved this on
+    2026-11-25: "추천안대로".
+  - a pull request that sets numbers of `scripts/bundle-budget.json` to the measured size of
+    `main`, when `bun scripts/bundle-boundary.ts` fails on `origin/main` because merged pull
+    requests that each passed alone measure more together. It changes only that file and the record
+    of the rise in `CHANGELOG.md`. Its body names the measured commit of `origin/main`, the pull
+    requests that met, and each number before and after. The owner approved this on 2026-11-25:
+    "추천안대로".
+
+  No rise of these three kinds takes a number above its ceiling in `scripts/bundle-ceiling.json`:
+  `src/bundle-ceiling-policy.test.ts` fails first. A rise above a ceiling, and a rise from any other
+  cause, waits for the owner.
 
   Everything else waits for the owner to say "merge" in the conversation: a new proposal, and a
   change to a design rule, a public export, a surface section, a diagnostic code or the set of
@@ -312,10 +432,35 @@ work, and keep yourself to orchestration).
   baseline update.
 - The orchestrator checks each report's key facts itself before it commits or merges.
 
+## Sessions and the usage budget
+
+The account has a weekly usage limit. The sessions of the structure refactoring reached it on
+2026-11-25, and every session stopped for almost five days. The record of each archived session
+gives its cost. A slice session that ran for hours, with a context of 300,000 to 700,000 tokens,
+cost 47 to 93 US dollars. A session that did one task cost 0.4 to 13. The orchestrating session
+set the rules below on 2026-11-30. The owner approved the archive of sessions and the size of
+workflows on that day: "네 추천대로".
+
+- Start a new session for each batch of work. Its prompt holds what the batch needs. End the
+  session when its pull request has merged. Do not give a second batch to a session whose context
+  is already large.
+- Run at most three child sessions at the same time.
+- A workflow has two or three agents. Use a larger panel only for a decision that is hard to undo.
+- Commit and push before a turn ends, when the turn changed a file. A turn that stops on the
+  usage limit runs no hook, so work that is only in the container can be lost.
+- Before a session is archived, read its record: `unpushed_work` must be false. If it is true,
+  ask the session to push first, or record what is lost (`.claude/skills/safe-archive/SKILL.md`).
+  The owner approved the archive of a session that has finished, and of a session whose context
+  has grown large, on 2026-11-30.
+- A report that proposes several sessions or a large workflow states the expected cost.
+
 ## Waiting on a pull request
 
-- Mark a draft pull request ready for review as soon as its required checks are green, not at
-  merge time.
+- Keep a pull request a draft while you work. A draft runs no CI gate (the `draft` scope of
+  `.github/workflows/ci.yml`). The owner asked for this on 2026-11-24: "CI랑 관계없이 로컬에서 먼저
+  처리한 다음, 머지 직전이 아니라면 CI는 넘기는 방법은 안될까요".
+- Mark the pull request ready for review when the work is complete and the local checks pass. CI
+  then runs once on the head. After that, wait for the run that the ready event started.
 - Waiting on CI is not work: end the turn, and let the pull request's events wake the session.
   Never sleep inside a turn for a check.
 - A pull request that is green, has no conflict and waits only on the owner needs no check-in.

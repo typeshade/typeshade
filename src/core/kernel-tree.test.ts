@@ -13,7 +13,7 @@ import { compile } from '../compiler/ts/compile.js';
 import { compileModule } from './oracle.js';
 import { compileModuleJs, generateModuleJs } from './cpu-codegen.js';
 import { KERNEL_TREE, kernelTree, treeIdentity } from './kernel-tree.js';
-import { startDebugSession } from './debug/session.js';
+import { startDebugSession } from '../debug/session.js';
 import { treeLoops } from './passes/parallel-loop.js';
 import { createTypeshadeLanguageService } from '../language-service/service.js';
 

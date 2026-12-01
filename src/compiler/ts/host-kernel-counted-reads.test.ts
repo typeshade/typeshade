@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { hostFace } from './host-face.js';
-import { bothRefuse, bothTake } from '../../core/testing/both-halves.js';
-import { warningsOf } from './growing-load.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { warningsOf } from '../../testing/growing-load.js';
 import { madeOf } from '../../core/kernel-made-face.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });

@@ -1,8 +1,8 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bothHalves } from '../../core/testing/both-halves.js';
-import { load, type Loaded } from './growing-load.js';
+import { bothHalves } from '../../testing/both-halves.js';
+import { load, type Loaded } from '../../testing/growing-load.js';
 
 const HEADER = `"use typeshade";\n`;
 

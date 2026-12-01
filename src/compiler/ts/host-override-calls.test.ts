@@ -12,7 +12,7 @@ import { array } from '../../runtime.js';
 import { createDevice } from '../../runtime/device.js';
 import '../../fuse.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 afterEach(() => configure({}));
