@@ -1,12 +1,3 @@
-// The editor and the compiler read a function with no written result type alike (Rule 12.7).
-//
-// The language service writes the result type the front end inferred into the text it analyses
-// (`: u32` after the parameter list), and marks it as not the author's, so the analysis infers
-// it again as `compile()` does on the author's text (change 0134). A generic function's
-// instance read that mark from `node.type` alone, so the written-in `: u32` counted as written
-// and the instance returned void: the editor said `returns void` where `compile()` accepted the
-// program (#1277). Each row reads both halves on the same source.
-
 import { describe, expect, it } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
 import { compile } from '../compiler/ts/compile.js';
@@ -57,11 +48,6 @@ describe('a generic function with no written result type (#1277)', () => {
   });
 });
 
-// An untyped function's result read by a local whose uses ask two types (#1280). The local
-// inference read the callee's `type` node, so the result type the projection wrote (`: i32`)
-// counted as written: the editor fixed the local to `i32` and said only `/=` mismatched, where
-// `compile()` says the local cannot be inferred. The rows are the two programs the differential
-// test of #1272 found (seed 3 and seed 555), a minimal form, and two neighbours.
 describe('an untyped function result read by a local of conflicting uses (#1280)', () => {
   const both = (source: string) => {
     const compiler = compile(source)

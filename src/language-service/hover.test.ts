@@ -39,7 +39,6 @@ describe('getHover', () => {
   });
 
   it('documents every matrix type name, not only mat4', () => {
-    // Regression: TYPE_DOCS had only `mat4` and `mat4x4`, so hovering `mat3x2` said nothing.
     const service = createTypeshadeLanguageService();
     const source = '"use typeshade";\nexport function f(m: mat3x2): f32 {\n  return m[0].x\n}\n';
     service.openDocument('m.ts', source);
@@ -120,10 +119,6 @@ describe('getHover: resource bindings (from the cached front-end analysis, §8)'
 });
 
 describe("getHover: the compiler's type for a symbol declared in this document", () => {
-  // The types below are the ones the FRONT END gave each declaration. TypeScript, over the
-  // ambient lib, says `number` for `x`, `0.5` for `half` and `vec3` for `v`, because the GPU
-  // scalar types brand `number` optionally and a bare numeric literal is assignable to all of
-  // them (`ambient.ts`); none of those three is what the compiler lowered.
   const source = [
     '"use typeshade";',
     'class Vertex {',
@@ -166,8 +161,6 @@ describe("getHover: the compiler's type for a symbol declared in this document",
   });
 
   it('shows a const bound to a fractional literal in the language words, not the literal type', () => {
-    // A constant of no fixed type: its declaration in TypeShade's words, and a read at the type
-    // the compiler gave it there (change 0134 item 4, decision Q3).
     expect(hoverAt(source.indexOf('const half') + 6)).toContain(
       'const half = 0.5 (f32 or f64 where it is read)',
     );
@@ -216,11 +209,6 @@ describe("getHover: the compiler's type for a symbol declared in this document",
   });
 });
 
-// #56 — `nodeAtPosition`'s span test is half-open, so one offset past a name was the
-// whitespace or the punctuation after it, and the hover fell through to TypeScript's quick
-// info: `let k: number` where the compiler lowered an `f32`. The end of a name is where an
-// editor leaves the caret after typing it. Measured before the fix, on the source above: `k`
-// answered `let k: f32` on the name and `let k: number` one offset later.
 describe("getHover: the touching rule at a name's end position (#56)", () => {
   const source = [
     '"use typeshade";',
@@ -247,30 +235,22 @@ describe("getHover: the touching rule at a name's end position (#56)", () => {
     ['a struct field', 'p.pos'.length, 'p.pos', '(property) Vertex.pos: vec3<f32>'],
   ])('answers for %s at name.end', (_label, length, prefix, expected) => {
     const end = source.indexOf(prefix) + length;
-    // The offset really is one past the name: the character there is not part of it.
     expect(/[A-Za-z0-9_]/.test(source[end]!)).toBe(false);
     expect(hoverAt(end)).toContain(expected);
   });
 
   it('still answers for the name the position is INSIDE, never the one after it', () => {
-    // `k` ends where the space before `p` begins, and `p` starts one offset later: a caret on
-    // `p` is `p`'s, not `k`'s, which is what the rule has to leave alone.
     const p = source.indexOf('p.pos');
     expect(hoverAt(p)).toContain('(parameter) p: Vertex');
   });
 
   it('leaves a position that touches no name alone', () => {
-    // The offset after `{` is neither inside a name nor at the end of one.
     const brace = source.indexOf('vec4 {') + 'vec4 {'.length;
     expect(hoverAt(brace)).toBeUndefined();
   });
 });
 
 describe('getHover: an ambient name this document declares nothing of', () => {
-  // The pre-filter in `getHover` skips the definition query for an identifier whose text is in
-  // neither `analysis.symbols` nor `analysis.bindings`, on the ground that neither answer could
-  // have used it. This is the case that takes that path, and it must still read exactly as it
-  // did when TypeScript was asked: an ambient builtin is TypeScript's to describe.
   const source = [
     '"use typeshade";',
     'export function f(a: f32, b: f32): f32 {',
@@ -289,9 +269,6 @@ describe('getHover: an ambient name this document declares nothing of', () => {
 });
 
 describe('getHover: a function with no return annotation', () => {
-  // The body says the return type (Rule 8.19), as TypeScript infers it: the hover shows the type
-  // the front end lowered, which is TypeScript's, and nothing warns. It said `void`, beside a
-  // TS8021 "defaulting to void" warning, before the rule.
   const source = [
     '"use typeshade";',
     'export function helperNoRet(a: f32) {',
@@ -312,10 +289,6 @@ describe('getHover: a function with no return annotation', () => {
 });
 
 describe('getHover: a resource binding, and where its access mode shows', () => {
-  // The declaration keyword of a binding is always `const` (design rule 6.1), so the hover says
-  // `const` for both of these and the ACCESS MODE is what tells them apart. It goes on the
-  // resource line, beside the address space it is part of, the way WGSL writes
-  // `var<storage, read_write>`.
   const source = [
     '"use typeshade";',
     'declare const ro: storage<array<f32>>',
@@ -356,10 +329,6 @@ describe('getHover: a resource binding, and where its access mode shows', () => 
 });
 
 describe("getHover: a runtime-sized array's length is the compiler's u32", () => {
-  // The compiler reads `.length` on a runtime-sized storage array as `arrayLength(&src)`, a
-  // `u32` (#46); the ambient `array<T, N>` gave `length` the type `N`, which a runtime-sized
-  // array fills with its default `number`, so the editor said `number` for the same read. The
-  // tests of #46 read the compiler half only. These read both, on one source (Rule 12.7).
   const program = (body: string): string =>
     [
       '"use typeshade";',
@@ -419,9 +388,6 @@ describe("getHover: a runtime-sized array's length is the compiler's u32", () =>
 });
 
 describe('getHover: a module variable says let, the keyword it is declared with', () => {
-  // #188 made every binding hover as `const`, since a binding is always declared `const`. A module
-  // variable is recorded as a binding too, and is declared `let` (Rule 6.5), so `let hits: u32`
-  // hovered as `const hits: u32` from then on. No test hovered one.
   const source = [
     '"use typeshade";',
     'declare const out: storage<array<u32>, "read_write">;',
@@ -457,10 +423,6 @@ describe('getHover: a module variable says let, the keyword it is declared with'
   });
 });
 
-// Surface §20: a runtime-sized storage array's `.length` is `arrayLength(&src)`, a `u32`, in the
-// compiler. The ambient member was `length: N` with `N` defaulting to `number`, so the editor
-// hovered `(property) length: number` over the value the compiler then refused in `n * 0.5`
-// (Rule 12.7). A sized array keeps its literal, which is the compile-time length.
 describe("getHover: an array's length is the type the compiler reads", () => {
   const source = [
     '"use typeshade";',
@@ -527,21 +489,13 @@ describe('getHover: a symbol declared in another document', () => {
       '/main.ts',
       service.positionAt('/main.ts', main.indexOf('* K') + 2),
     );
-    // `K` is declared in `/lib.ts`. The program of `/main.ts` links that file, and the hover
-    // reads the symbol the front end declared there (`importedSymbolAt`). TypeScript's quick
-    // info said `(alias) const K: 1`, a literal type where the compiler has an `f32`.
     expect(hover?.contents).toBe('```ts\nconst K: f32\n```');
-    // At its declaration, a constant of no fixed type reads in the language's words (change
-    // 0134 item 4, decision Q3); the read above is the type the compiler gave that read.
     const lib = service.getHover('/lib.ts', { line: 1, character: 13 });
     expect(lib?.contents).toBe('```ts\nconst K = 1. (f32 or f64 where it is read)\n```');
   });
 });
 
 describe('spellShaderType', () => {
-  // One row per `ShaderType` kind, so a new kind (or a changed spelling) shows up here as a
-  // diff. The f64 family is the reason this function exists at all: `wgslType` throws SD0040
-  // on it, because no backend may write a pre-lowering type, and a hover still has to name it.
   const rows: readonly (readonly [ShaderType, string])[] = [
     [f32T, 'f32'],
     [i32T, 'i32'],
@@ -613,7 +567,6 @@ describe('builtin JSDoc in hover', () => {
       '/test.ts',
       service.positionAt('/test.ts', source.indexOf('vec3')),
     );
-    // Either the JSDoc is shown, or the type definition - both are acceptable
     expect(
       hover?.contents?.includes('Builds a `vec3`') ||
         hover?.contents?.includes('A three-component vector'),
@@ -633,11 +586,6 @@ describe('builtin JSDoc in hover', () => {
 });
 
 describe('pow: what the hover says of a negative x holds in both halves', () => {
-  // The hover said that a negative base "produces NaN", a GPU value no target promises. WGSL
-  // puts every negative base outside the domain of `pow` (WGSL §17.5.46), and GLSL ES 3.00 leaves
-  // the result undefined for x < 0, and for x = 0 with y <= 0 (GLSL ES 3.00 §8.2). The one value
-  // the sentence can state is the CPU oracle's, so this test reads the oracle and the hover on
-  // one source.
   const source = `"use typeshade";
 export function p(x: f32, y: f32): f32 {
   return x ** y;
@@ -650,8 +598,6 @@ export function mp(x: f32, y: f32): f32 {
 
   it('the compiler half: the oracle gives the values the hover names', () => {
     expect(compiled.diagnostics).toEqual([]);
-    // The hover names these two results, so the oracle is held to them. `eval` is the oracle
-    // `compile()` hands a user; `compileModuleJs` is the generated-JavaScript one.
     expect(MATH_MEMBER_DOCS.pow).toContain(
       "JavaScript's special values (`Math.pow(-2., 3.)` is -8 and `Math.pow(-2., 0.5)` is NaN)",
     );
@@ -671,14 +617,10 @@ export function mp(x: f32, y: f32): f32 {
     const hoverAt = (needle: string, plus = 0) =>
       service.getHover('/pow.ts', service.positionAt('/pow.ts', source.indexOf(needle) + plus))
         ?.contents;
-    // The free `pow(x, y)` was removed (change 0112): `x ** y` has no hover of its own, and the
-    // member `Math.pow` carries the sentence.
     for (const [needle, plus] of [['Math.pow', 5]] as const) {
       const contents = hoverAt(needle, plus);
       expect(contents, needle).toContain(MATH_MEMBER_DOCS.pow);
       expect(contents, needle).toContain('GPU result is undefined');
-      // The pairs outside WGSL's domain that Tint and WebGL2 were measured to part on
-      // (Amendment A4 of change 0042).
       expect(contents, needle).toContain('when `x` is 1 and `y` is infinite');
       expect(contents, needle).toContain('when `x` is infinite and `y` is 0');
       expect(contents, needle).not.toContain('produces NaN');
@@ -687,11 +629,6 @@ export function mp(x: f32, y: f32): f32 {
 });
 
 describe('cbrt: a negative x has a negative root, in both halves (#614)', () => {
-  // `cbrt` reached both targets as `pow(x, 1/3)`, which is outside the domain of `pow` for every
-  // negative `x`: NaN on the oracle, 2 for -8 on SwiftShader, where ECMAScript gives -2 (Rule
-  // 2.4). It is now `sign(x) * pow(abs(x), 1/3)` on every backend, and the hover drops the
-  // sentence that said a negative `x` was undefined. src/compiler/ts/cbrt.test.ts holds the
-  // expansion's values and its emit.
   const source = `"use typeshade";
 export function mc(x: f32): f32 {
   return Math.cbrt(x);
@@ -727,14 +664,6 @@ export function mc(x: f32): f32 {
 });
 
 describe('domain edges: what the hover says outside a domain holds in both halves', () => {
-  // Seven sentences promised a GPU result outside a function's domain: NaN from asin, acos,
-  // acosh, atanh and normalize, and "the other argument" from min and max. WGSL leaves those
-  // inputs outside the domain (asin, acos and atanh [-1, 1], acosh [1, +inf], normalize every
-  // vector but zero: WGSL §17.5), which gives an indeterminate value, and lets an implementation
-  // assume that NaNs and infinities are absent, naming min and max (§15.7.2). GLSL ES 3.00 leaves
-  // the inverse functions undefined outside their domains (§8.1) and requires no NaN (§4.5.1).
-  // The one value a sentence can state is the CPU oracle's, so this test reads the oracle and
-  // the hover on one source.
   const source = `"use typeshade";
 export function fasin(x: f32): f32 {
   return asin(x);
@@ -807,9 +736,6 @@ export function fmax(a: f32, b: f32): f32 {
 });
 
 describe('getHover: class members (#86 step 3)', () => {
-  // The TypeScript checker knows a class's members, so the service adds nothing for them; this
-  // pins what an editor shows, so a change in the ambient lib or the hover path that broke it
-  // would say so here rather than in a screenshot.
   const source = `"use typeshade";
 class Ray {
   origin: vec3;
