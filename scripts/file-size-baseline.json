@@ -121,7 +121,7 @@
   "src/core/intrinsic-coverage.test.ts": 497,
   "src/core/intrinsics.test.ts": 474,
   "src/core/intrinsics.ts": 1295,
-  "src/core/ir/builder.ts": 2121,
+  "src/core/ir/builder.ts": 1842,
   "src/core/ir/match-expr.test.ts": 524,
   "src/core/ir/node.ts": 2788,
   "src/core/ir/nodes.ts": 636,
