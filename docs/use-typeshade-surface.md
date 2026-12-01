@@ -6719,7 +6719,7 @@ store it exists to make.
 A read is untouched, which is what the view must not cost: a struct copied out of a read array,
 `length(p.offset)`, `.length` on a read array, a method called on a class-typed read binding and
 `array<f32, 3>` still not being an `array<f32, 2>` are all measured in
-`src/language-service/ambient.test.ts`, which pins both directions. `uniform<T, "read">` is
+`src/language-service/ambient-storage-access.test.ts`, which pins both directions. `uniform<T, "read">` is
 TS2314 as it always was, because `uniform<T>` still takes one type argument; what changed there
 is the compiler's own sentence beside it (§1).
 
