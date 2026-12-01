@@ -55,6 +55,7 @@ export function expandMath(id: ExpandId, args: readonly Expr[]): Expr | string {
     case 'expm1':
       return bin('-', call('exp', f32T, [x]), lit(1));
     case 'cbrt':
+      // Why: WGSL leaves pow undefined for x < 0 (§17.5.46) and so does GLSL ES 3.00 (§8.2); sign(x) * pow(abs(x), 1/3) keeps pow in its domain.
       return bin(
         '*',
         call('sign', f32T, [x]),

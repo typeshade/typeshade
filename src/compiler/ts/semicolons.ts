@@ -1,3 +1,4 @@
+// Why: Prettier cannot parse a decorated top-level function, so *.shade.ts is prettierignored and this pass covers shader source.
 import ts from 'typescript';
 
 export type SemicolonResult =
