@@ -58,7 +58,6 @@
   "src/compiler/ts/class-syntax.test.ts": 117,
   "src/compiler/ts/class-upcasts.ts": 11,
   "src/compiler/ts/closures.test.ts": 25,
-  "src/compiler/ts/codes.ts": 227,
   "src/compiler/ts/compile.contract.test.ts": 31,
   "src/compiler/ts/compile.integration.test.ts": 2,
   "src/compiler/ts/compile.test.ts": 1,
