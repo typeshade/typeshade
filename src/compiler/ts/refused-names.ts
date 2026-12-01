@@ -26,7 +26,7 @@
 // async function, a signature that names a refused type) so is `y`.
 
 import ts from 'typescript';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { refusalWithin } from './semantic.js';
 
 /** A half-open `[start, end)` UTF-16 range in the file. */

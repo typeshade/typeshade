@@ -37,7 +37,7 @@ import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-div
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { programFileOf, writtenRange, writtenText } from './context.js';

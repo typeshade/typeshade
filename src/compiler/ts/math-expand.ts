@@ -6,6 +6,7 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, vec2fT, vec3fT } from '../../core/ir/types.js';
 
 import { authorTypeText } from './context.js';
+import type { ExpandId } from './math-expand-id.js';
 
 const lit = (value: number): Expr => ({ op: 'lit', type: f32T, value });
 const call = (fn: string, type: ShaderType, args: readonly Expr[]): Expr => ({
@@ -21,8 +22,6 @@ const bin = (bop: '+' | '-' | '*' | '/', a: Expr, b: Expr): Expr => ({
   a,
   b,
 });
-
-export type ExpandId = 'log10' | 'log1p' | 'expm1' | 'cbrt' | 'hypot';
 
 /** How many arguments each expansion takes, as the fewest and the most: what `expandMath` checks
  *  at the call, and what the editor's declaration of the same `Math` member is written from

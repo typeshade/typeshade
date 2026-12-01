@@ -3,7 +3,7 @@
 import type ts from 'typescript';
 import type { FuncDecl, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import type { TsCode } from '../codes.js';
 import { typeKey } from '../../../core/ir/types.js';

@@ -6,7 +6,7 @@ import ts from 'typescript';
 import type { Expr, ModuleVarDecl, OverrideDecl, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import {
   LoweringScope,
   authorTypeText,
@@ -39,7 +39,7 @@ import {
   isFoldableConstExpr,
   staticConstName,
   writtenModuleName,
-} from './module-const.js';
+} from './module-names.js';
 import { eachNamespaceStatement } from './namespaces.js';
 import {
   emittedMemberName,
@@ -51,6 +51,7 @@ import {
 } from './class-names.js';
 import type { ScopedConst } from './lower/function-signature.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
+import type { VarSite } from './module-vars/var-site.js';
 
 const WRAPPERS: Readonly<Record<string, ModuleVarDecl['space']>> = {
   workgroup: 'workgroup',
@@ -316,8 +317,6 @@ export function collectModuleVars(
   }
   return out;
 }
-
-export type VarSite = ts.VariableDeclaration | ts.PropertyDeclaration;
 
 function lowerWrapped(
   decl: ts.VariableDeclaration,

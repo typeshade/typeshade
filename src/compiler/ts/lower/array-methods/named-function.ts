@@ -1,13 +1,14 @@
 import ts from 'typescript';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { namesInScope, unknownNameRemedy } from '../../unknown-names.js';
 import { captureArguments, namesLocalFunction } from '../local-functions.js';
 import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
-import { misfit, type FunctionShape } from '../function-types.js';
+import { misfit } from '../function-types.js';
 import { push } from '../array-methods.js';
+import type { FunctionShape } from '../function-shape.js';
 
 export function namedFunction(
   x: ts.Identifier,

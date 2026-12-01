@@ -5,7 +5,7 @@ import { boolT, u32T } from '../../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../../core/ir/visit.js';
 import { plainCount } from '../../../../core/passes/countable.js';
 import { rangeOf, type ForStmt } from '../../../../core/passes/kernel-lower-ir.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import type { GrownLoop, GrownTerm, MadeLowering, UnreadLoop } from './registry.js';

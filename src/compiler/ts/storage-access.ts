@@ -6,8 +6,9 @@ import { reachFrom } from '../../core/passes/stage-bindings.js';
 import { atomicWithin } from './lower/atomics.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import type { CompileTsSourceResult, TsCompilerDiagnostic } from './source-file.js';
+import type { CompileTsSourceResult } from './source-file.js';
 import { settleUseInference } from './use-inference.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 
 type StorageAccess = 'read' | 'read_write';
 

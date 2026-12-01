@@ -9,7 +9,7 @@
 
 import ts from 'typescript';
 import { STAGE_CALLEES, looseStageCallOf } from './stage-call.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { ATTRIBUTE_NAMES, checkDeclarationDecorators } from './builtin-check.js';
 import { strictModeBinding } from './semantic/strict-mode.js';
 import { TS_CODES, type TsCode } from './codes.js';

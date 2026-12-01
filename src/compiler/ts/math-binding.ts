@@ -15,7 +15,7 @@
 // and of a name (expression.ts, expression-call.ts) both ask it.
 
 import ts from 'typescript';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { declarationOf } from './lower/closures.js';
