@@ -8,7 +8,6 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import { fillArray, unrollMinMax, unrollZip } from '../array-ops.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
-import { lowerExpression } from './expression.js';
 import { TS_CODES } from '../codes.js';
 import { captureArguments, namesLocalFunction } from './local-functions.js';
 import { nameListSpread } from '../semantic.js';
@@ -71,7 +70,7 @@ export function lowerArrayCtor(
     // `mapped.elem` is the position each element sits in, so an object-literal element knows
     // which struct it builds: `array<A, 2>({ … }, { … })` is two DECLARED positions, spelled
     // in the constructor's own type argument rather than on a variable (#8 A11).
-    const lowered = lowerExpression(arg, sourceFile, scope, diagnostics, mapped.elem);
+    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, mapped.elem);
     if (!lowered) return undefined;
     // Each argument takes the element type by the rule the list form uses, so the two
     // spellings stay one program: `array<i32, 3>(1, 2, 3)` emitted `(1.0, 2.0, 3.0)` before
@@ -128,7 +127,7 @@ function inferredArray(
   }
   const args: Expr[] = [];
   for (const arg of elements) {
-    const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     args.push(lowered);
   }
@@ -266,7 +265,7 @@ export function lowerArrayLiteral(
       );
       return undefined;
     }
-    const lowered = lowerExpression(element, sourceFile, scope, diagnostics, target.elem);
+    const lowered = scope.lower.expression(element, sourceFile, scope, diagnostics, target.elem);
     if (!lowered) return undefined;
     const typed = typeArrayElement(
       element,
@@ -312,7 +311,7 @@ function spreadElements(
 ): string | undefined {
   const operand = spread.expression;
   // Only its type is read; what the operand itself may be refused for is not this mistake.
-  const type = peekingReads(() => lowerExpression(operand, sourceFile, scope, []))?.type;
+  const type = peekingReads(() => scope.lower.expression(operand, sourceFile, scope, []))?.type;
   const written = operand.getText(sourceFile);
   const shown =
     ts.isIdentifier(operand) ||
@@ -381,7 +380,7 @@ export function lowerFill(
   // The value takes the element type by the rule `array<T, N>(…)` gives each element (#498):
   // `fill<u32, 4>(0)` emitted four `0.0` into an `array<u32, 4>`, which Tint refuses.
   const arg = node.arguments[0]!;
-  const lowered = lowerExpression(arg, sourceFile, scope, diagnostics, mapped.elem);
+  const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, mapped.elem);
   if (!lowered) return undefined;
   const v = typeArrayElement(arg, lowered, mapped.elem, mapped.size, 0, sourceFile, diagnostics);
   if (!v) return undefined;
@@ -448,7 +447,7 @@ export function lowerArrayFold(
         continue;
       }
     }
-    const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     args.push(lowered);
   }

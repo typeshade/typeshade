@@ -1664,7 +1664,7 @@ function assembleGlslParts(
       protos
         .map(
           (f) =>
-            `${glslType(f.ret)} ${f.name}(${f.params.map((p) => `${glslType(p.type)} ${p.name}`).join(', ')});`,
+            `${glslType(f.ret)} ${f.name}(${f.params.map((p) => glslEs300Backend.paramDecl!(p)).join(', ')});`,
         )
         .join('\n'),
     );
