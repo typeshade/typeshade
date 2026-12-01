@@ -46,7 +46,6 @@ import { foldIndexConst } from '../index-bound.js';
 import ts from 'typescript';
 import { isNewObject } from '../new-object.js';
 import { copyOfObject, secondNameOf } from './second-name.js';
-import { heldRefusal } from './pending-shares.js';
 import type { BinOp, Expr, Stmt } from '../../../core/ir/nodes.js';
 import { f32T, isF64, isVec, isVec64, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { resolveMathConst } from '../math-alias.js';
@@ -56,11 +55,7 @@ import {
   LoweringScope,
   refusedDeclarationsOf,
   authorTypeText,
-  dropsRecoveredUse,
   irNameOf,
-  readOnlyPhrase,
-  writableRemedy,
-  writeRules,
   type Binding,
   writtenText,
 } from '../context.js';
@@ -77,11 +72,8 @@ import {
   checkFieldAccess,
   destructuredGetter,
   finishAccessorWrite,
-  getterInChain,
   lowerAccessorTarget,
-  lowerStaticFieldTarget,
   refuseReadonlyWrite,
-  refuseWriteThroughGetter,
   visibleField,
   type AccessorTarget,
 } from './class-access.js';
@@ -134,7 +126,7 @@ import {
   reportIntLitRange,
   shiftAmountMessage,
 } from '../lit-coerce.js';
-import { lowerExpression, unknownIdentifierSentence } from './expression.js';
+import { lowerExpression } from './expression.js';
 import { lowerCall } from './expression-call.js';
 import {
   lowerArrayLiteral,
@@ -150,20 +142,13 @@ import { localNumericInference } from '../local-numeric-inference.js';
 import { foldNumericLit } from '../lit-coerce.js';
 import { constShiftAmountOutOfRange, foldConstComponents, foldConstValue } from '../loop-bound.js';
 import { TS_CODES } from '../codes.js';
-import { unknownNameAlreadyReported } from '../refused-names.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { publicFieldNames } from './expression-prop.js';
-import { recordOf } from '../key-types.js';
-import {
-  checkRootWritable,
-  checkRootNamed,
-  checkRootMutable,
-  refuseVec64LaneWrite,
-  refuseParamWrite,
-} from './statement/writable.js';
 import { pushDiag } from './push-diag.js';
 import { unwrapParens } from './statement/roots.js';
-import { isComposite, constCopyWrite } from './statement/composite.js';
+import { truncate } from './statement/truncate.js';
+import { lowerLValue } from './statement/lvalue.js';
+import { isComposite } from './statement/composite.js';
 
 /** The value an assignment to `left` writes, when its uses have not decided its type yet: a
  *  name, or a field or a static field (`this.n`, `S.n`) whose lowered `target` reads one. */
@@ -1792,16 +1777,6 @@ export function lowerExpressionAsStatement(
   return undefined;
 }
 
-/** The component letter `field` names twice, or undefined: `xx` → `x`, `yxy` → `y`. */
-function repeatedComponent(field: string): string | undefined {
-  const seen = new Set<string>();
-  for (const c of field) {
-    if (seen.has(c)) return c;
-    seen.add(c);
-  }
-  return undefined;
-}
-
 /** An index made of names and constants only: no call, no element and no field read. A
  *  component write cannot change it, since a component write changes a vector and such an index
  *  reads only scalars by name, so it is not read into a `let`, and a kernel loop's proof keeps
@@ -2461,165 +2436,6 @@ function lowerAssignOpTo(
   return { s: 'assignOp', target, bop, expr: value };
 }
 
-export function lowerLValue(
-  expression: ts.Expression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  /** The write lands inside the place, as a method that changes its object does, and not on
-   *  it: a static a base declares is then the base's (Rule 8.13). */
-  into = false,
-  /** A swizzle of two to four distinct components is a place (change 0106). Only `=` and
-   *  `op=` pass it, and {@link splitSwizzleWrite} lowers what they build; an `@inout` argument,
-   *  `++` and the other places stay one component. */
-  multiSwizzle = false,
-): Expr | undefined {
-  // `(v) = a` and `(v).x = a` name the same targets `v = a` and `v.x = a` do, so the
-  // parentheses come off once, here, rather than in each branch below (where only the member
-  // walk looked through them, and the fallback message then denied its own input).
-  const node = ts.isParenthesizedExpression(expression) ? unwrapParens(expression) : expression;
-  // A call a chain already ran is the object it handed back, and that object is the place the
-  // chain was started on: a variable, or the temporary a `new` at its root was put in.
-  const alias = scope.chainAlias(node);
-  if (alias !== undefined) return alias();
-  if (ts.isPropertyAccessExpression(node)) {
-    // `C.count = 1`, and `this.count += 1` in a static member: a static field the file writes
-    // is a module variable, and it is the place (Rule 8.13).
-    const statik = lowerStaticFieldTarget(node, sourceFile, scope, diagnostics, into);
-    if (statik === 'refused') return undefined;
-    if (statik !== undefined) return statik;
-    return lowerMemberLValue(node, sourceFile, scope, diagnostics, multiSwizzle);
-  }
-  // `this` as a whole is a place inside a constructor or a method that changes its object,
-  // where it is the local being built (§26); in a read-only method it is the parameter.
-  if (node.kind === ts.SyntaxKind.ThisKeyword) {
-    if (!checkRootWritable(node, sourceFile, scope, diagnostics)) return undefined;
-    const b = scope.resolve('this')!;
-    return withSpan({ op: 'varref', type: b.type, name: irNameOf(b) } as Expr, sourceFile, node);
-  }
-  if (ts.isElementAccessExpression(node)) {
-    // The root of the chain decides writability, exactly as it does for a member target:
-    // `cam.xs[i] = 1.` on a uniform and `p.xs[i] = 1.` on a parameter used to reach the
-    // backend, because the binding was resolved only when the base was a bare identifier.
-    //
-    // THE ROOT'S ACCESS MODE IS CHECKED LAST, for the reason {@link lowerMemberLValue} checks
-    // it last: the read-only refusal names the declaration that WOULD permit the write, and an
-    // element that is not a place on ANY mode has no such declaration. Measured: `md[0] = …`
-    // on `storage<mat3<f64>>` read `Cannot assign to "md" … Write "declare const md:
-    // storage<mat3x3<f64>, "read_write">" to write to it.`, and with that declaration the
-    // program is still refused, `TS8003 Cannot index mat3x3<f64>` — an f64 matrix is not
-    // indexable on either mode. The root's IDENTITY is still checked first, so an unknown
-    // name, a parameter and a `this` outside a method keep their sentences.
-    if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
-    const baseExpr = lowerExpression(node.expression, sourceFile, scope, diagnostics);
-    if (
-      baseExpr !== undefined &&
-      refuseVec64LaneWrite(baseExpr.type, 'an indexed lane', node, sourceFile, diagnostics)
-    ) {
-      return undefined;
-    }
-    const idx = lowerExpression(node, sourceFile, scope, diagnostics);
-    // A lowered element access that is not an `index` node has no place to write to. It used
-    // to return here silently, which dropped the whole statement — no diagnostic, valid
-    // shader text, wrong answer. Anything that reaches this point and is not covered above
-    // says so.
-    if (!idx) return undefined;
-    if (idx.op !== 'index') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Cannot assign to "${truncate(node.getText(sourceFile))}" — it is not a place.`,
-        TS_CODES.ASSIGN_TARGET,
-      );
-      return undefined;
-    }
-    const getter = getterInChain(idx);
-    if (getter !== undefined) {
-      refuseWriteThroughGetter(node, getter, sourceFile, diagnostics);
-      return undefined;
-    }
-    if (!checkRootMutable(node, sourceFile, scope, diagnostics)) return undefined;
-    // The lvalue carries its own span (docs/debugging.md §5 decision 3): a debugger stopped on
-    // this statement can highlight what is about to change, not just the line it is on.
-    return withSpan(idx, sourceFile, node);
-  }
-  if (!ts.isIdentifier(node)) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      'Assignment target must be a name, or a field, component or element of one.',
-      TS_CODES.ASSIGN_TARGET,
-    );
-    return undefined;
-  }
-  const binding = scope.resolve(node.text);
-  // A declaration refused where it is written said why there (Rule 12.4).
-  if (!binding && scope.declarationRefused(node.text)) return undefined;
-  if (!binding) {
-    // A refused declaration already said why the name is unbound (Rule 12.4, #171).
-    if (unknownNameAlreadyReported(node, node.text, sourceFile, diagnostics)) return undefined;
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      // `gl_Position = …` is how a GLSL vertex shader ends; here it is a field of the entry's
-      // return, which is what the remedy says (#218). A misspelled name names the one in scope
-      // it is spelled like (Rule 12.1).
-      unknownIdentifierSentence(node, `Cannot assign to unknown name "${node.text}".`),
-      // UNKNOWN_NAME, not ASSIGN_TARGET: the name does not resolve, which is what every
-      // other unresolved-identifier site in the lowerer reports (expression.ts, the property
-      // and call lowerers). ASSIGN_TARGET is about the SHAPE of the target — "must be an
-      // identifier" — and this target is a perfectly good identifier that names nothing.
-      // `lowerUpdate` raises the same message, and now the same code, for `nope++`.
-      TS_CODES.UNKNOWN_NAME,
-    );
-    return undefined;
-  }
-  // A local function's parameter for a variable it captures keeps the variable's rules, and a
-  // write that stands makes it a reference to the variable (Rule 8.17).
-  const rules = writeRules(binding);
-  if (!rules.mutable && into && rules.toVar !== undefined) rules.toVar();
-  if (!rules.mutable) {
-    if (
-      into &&
-      rules.kind === 'local' &&
-      isComposite(rules.type) &&
-      heldRefusal(diagnostics, node.text, rules.type)
-    )
-      return undefined;
-    const ro = readOnlyPhrase(rules.kind);
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      into && rules.kind === 'local' && isComposite(rules.type)
-        ? constCopyWrite(node.text, rules.type)
-        : `Cannot assign to "${node.text}" — it is ${ro}.${writableRemedy(rules, sourceFile)}`,
-      TS_CODES.CONST_ASSIGN,
-    );
-    return undefined;
-  }
-  if (rules.kind === 'param') {
-    refuseParamWrite(node, node.text, sourceFile, diagnostics);
-    return undefined;
-  }
-  // A write to a binding whose declared type was refused says nothing more, as a read of it
-  // does (`lowerIdentifier`, Rule 12.4): its type is the mapper's placeholder, not one written.
-  if (dropsRecoveredUse(sourceFile, binding)) return undefined;
-  binding.capture?.byRef();
-  return withSpan(
-    {
-      op: binding.kind === 'param' ? 'param' : 'varref',
-      type: binding.type,
-      name: irNameOf(binding),
-    } as Expr,
-    sourceFile,
-    node,
-  );
-}
-
 /** Lowers `v.x`, `o.pos`, `ps[i].a` and `o.pos.x` as an assignment target. The IR `assign`
  *  target already takes a `member` — the EDSL spells the same write `o.pos.assign(v)`, and
  *  WGSL, GLSL ES 3.00 and the CPU oracle all assign a struct field or a single vector
@@ -2668,87 +2484,6 @@ function entryResultStruct(
     TS_CODES.UNKNOWN_NAME,
   );
   return null;
-}
-
-function lowerMemberLValue(
-  node: ts.PropertyAccessExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  multiSwizzle = false,
-): Expr | undefined {
-  // THE ROOT'S ACCESS MODE IS CHECKED LAST, after the target is known to be a place at all,
-  // because the read-only refusal now names the declaration that WOULD permit the write
-  // (design rule 6.2) and that declaration does not permit a write to something no access mode
-  // makes assignable. Measured: `src.length = 2` on a read binding read `Cannot assign to
-  // "src" … Write "declare const src: storage<array<f32>, "read_write">" to write to it.`, and
-  // with that declaration the program is still refused, `TS8018 Cannot assign to "src.length"`.
-  // "Last" is the bottom of this function, not the middle of it: the lane and swizzle refusals
-  // below are the same kind of thing as the one above.
-  // The root's IDENTITY is still checked first, so an unknown name, a parameter and a `this`
-  // outside a method keep the sentences they had, in the order they had them.
-  if (!checkRootNamed(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
-  const target = lowerExpression(node, sourceFile, scope, diagnostics);
-  if (!target) return undefined;
-  // A write through what a getter returns lands on a copy (Rule 8.11): `o.pos.x = 1.` with
-  // `pos` an accessor, and `o.pos` itself as the receiver of a method that writes.
-  const getter = getterInChain(target);
-  if (getter !== undefined) {
-    refuseWriteThroughGetter(node, getter, sourceFile, diagnostics);
-    return undefined;
-  }
-  // `r.g = v` writes a Record's element by its key's id (change 0081).
-  if (target.op === 'index' && recordOf(target.base.type) !== undefined) {
-    if (!checkRootMutable(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
-    return target;
-  }
-  if (target.op !== 'member') {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `Cannot assign to "${truncate(node.getText(sourceFile))}" — it is not a field, component or element.`,
-      TS_CODES.ASSIGN_TARGET,
-    );
-    return undefined;
-  }
-  const base = target.base.type;
-  // A lane of an emulated-double vector is a read, never a place.
-  if (refuseVec64LaneWrite(base, `the lane ".${target.field}"`, node, sourceFile, diagnostics))
-    return undefined;
-  // A swizzle that names one component twice is no place on any target (change 0106).
-  const repeated = isVec(base) ? repeatedComponent(target.field) : undefined;
-  if (repeated !== undefined) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `Cannot assign to the swizzle ".${target.field}" — it names ".${repeated}" twice, so two ` +
-        `writes would land on one component. Name each component once.`,
-      TS_CODES.ASSIGN_TARGET,
-    );
-    return undefined;
-  }
-  if (isVec(base) && target.field.length > 1 && !multiSwizzle) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `Cannot write through the swizzle ".${target.field}" here — only "=" and "op=" write ` +
-        `several components. Write each component (e.g. v.x), or the whole ${authorTypeText(base)}.`,
-      TS_CODES.ASSIGN_TARGET,
-    );
-    return undefined;
-  }
-  // LAST, once every "this is no place" refusal above has had its turn: all three of them —
-  // `.length`, an emulated-double lane and a swizzle that repeats a component — hold on either
-  // access mode, so a read-only sentence naming the writable declaration would name a line the
-  // next compile refuses. Measured: `dv[0].x = f64(1.)` and `v.xy = vec2(1., 2.)` on a read
-  // binding each drew `TS8005 … Write "declare const … "read_write">"`, and with that
-  // declaration each was `TS8018`. Since change 0106 `v.xy = …` is a place, so on a read binding
-  // it is `TS8005`; `v.xx = …` stays `TS8018` on both modes.
-  if (!checkRootMutable(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
-  return target;
 }
 
 function lowerIf(
@@ -2812,9 +2547,4 @@ function lowerBranch(
 function isNumericScalar(t: ShaderType): boolean {
   const k = typeKey(t);
   return k === 'f32' || k === 'i32' || k === 'u32';
-}
-
-function truncate(s: string, n = 60): string {
-  const t = s.replace(/\s+/g, ' ').trim();
-  return t.length <= n ? t : t.slice(0, n) + '…';
 }

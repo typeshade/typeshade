@@ -16,7 +16,6 @@ import { lowerScalarCast } from '../numeric.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { spanOf } from '../span.js';
-import { lowerExpression } from './expression.js';
 import { captureArguments } from './local-functions.js';
 import { declarationOf } from './closures.js';
 import { type FunctionShape } from './function-types.js';
@@ -217,7 +216,7 @@ export function lowerArrayMethod(
       acc = named?.params[captured]?.type;
     }
     if (init !== undefined) {
-      const lowered = lowerExpression(init, sourceFile, scope, diagnostics, acc);
+      const lowered = scope.lower.expression(init, sourceFile, scope, diagnostics, acc);
       if (lowered === undefined) return undefined;
       initExpr = acc === undefined ? lowered : retargetDeclaredIntLit(lowered, init, acc);
       if (acc === undefined) acc = initExpr.type;
@@ -709,7 +708,7 @@ function lowerValueMethod(
     );
   }
   const arg = args[0]!;
-  const lowered = lowerExpression(arg, sourceFile, scope, diagnostics, elem);
+  const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, elem);
   if (lowered === undefined) return undefined;
   const value = retargetDeclaredIntLit(lowered, arg, elem);
   if (typeKey(value.type) !== typeKey(elem)) {

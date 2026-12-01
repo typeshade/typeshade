@@ -3,7 +3,6 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { foldConstNumber } from '../../loop-bound.js';
-import { lowerExpression } from '../expression.js';
 import { push } from '../array-methods/push.js';
 import { shortText } from './form.js';
 
@@ -19,7 +18,7 @@ export function constantLength(
   { sourceFile, scope, diagnostics }: Lowering,
 ): number | undefined {
   const written = shortText(form);
-  const lowered = lowerExpression(length, sourceFile, scope, diagnostics);
+  const lowered = scope.lower.expression(length, sourceFile, scope, diagnostics);
   if (lowered === undefined) return undefined;
   const n = lowered.type.kind === 'scalar' ? foldConstNumber(lowered, scope) : undefined;
   if (n === undefined) {

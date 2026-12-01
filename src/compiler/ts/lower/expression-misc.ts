@@ -27,7 +27,6 @@ import {
   readingsOf,
 } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
-import { lowerExpression } from './expression.js';
 import { convertedQuotientArg } from './integer-quotient.js';
 import { captureArguments } from './local-functions.js';
 import { lowerReferenceArgument } from './references.js';
@@ -77,7 +76,7 @@ export function lowerScalarCastCall(
     );
     return undefined;
   }
-  let lowered = lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  let lowered = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
   if (!lowered) return undefined;
   if (name === 'f32') {
     const arg = node.arguments[0]!;
@@ -142,7 +141,7 @@ export function lowerExpandCall(
   if (!id) return undefined;
   const args: Expr[] = [];
   for (const arg of node.arguments) {
-    const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     args.push(lowered);
   }
@@ -187,7 +186,7 @@ export function lowerRandomCall(
     );
     return undefined;
   }
-  const seed = lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const seed = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
   if (!seed) return undefined;
   const hashed = lowerRandomHash(seed);
   if (!hashed) {
@@ -267,7 +266,7 @@ export function lowerUserCall(
         args.push(place);
         continue;
       }
-      const lowered = lowerExpression(
+      const lowered = scope.lower.expression(
         arg,
         sourceFile,
         scope,
@@ -424,7 +423,7 @@ export function lowerGenericCall(
     const one = deferred
       ? undefined
       : (lowerOptionalInitializer(arg, sourceFile, scope) ??
-        lowerExpression(arg, sourceFile, scope, diagnostics));
+        scope.lower.expression(arg, sourceFile, scope, diagnostics));
     if (!deferred && !one) return undefined;
     lowered.push(one);
     written.push(arg);
@@ -438,7 +437,7 @@ export function lowerGenericCall(
   for (const [i, value] of lowered.entries()) {
     const one =
       value ??
-      lowerExpression(
+      scope.lower.expression(
         written[i]!,
         sourceFile,
         scope,
