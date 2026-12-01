@@ -4,9 +4,10 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import { f32T } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { decidedType, inferenceConflict, keyOf, useInferenceActive } from '../../use-inference.js';
-import { lowerArrayLiteral, pushDiag } from '../expression-array.js';
+import { lowerArrayLiteral } from '../expression-array.js';
 import { recordListValue } from './list-values.js';
 import type { ListDeclaration, ListLowering } from './untyped-list.js';
+import { pushDiag } from '../push-diag.js';
 
 export function lowerListByUses(
   list: ts.ArrayLiteralExpression,

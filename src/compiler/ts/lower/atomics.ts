@@ -26,7 +26,7 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { lowerExpression } from './expression.js';
-import { rootedIn } from './expression-prop.js';
+import { rootedIn } from './expression-prop/rooted.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 
 function pushDiag(
