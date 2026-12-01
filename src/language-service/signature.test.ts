@@ -32,9 +32,6 @@ describe('getSignatureHelp', () => {
     expect(help!.activeParameter).toBe(1);
   });
 
-  // A `Math` member is declared from the count of arguments the compiler checks (#186), so its
-  // signature help names the parameters the compiler takes: `hypot`'s third is optional, and
-  // `atan` has the second form WGSL's `atan2` gives it (Rule 9.2).
   const helpAt = (call: string): ReturnType<typeof service.getSignatureHelp> => {
     const source = `"use typeshade";\nexport function f(x: f32, y: f32): f32 {\n  return ${call}\n}\n`;
     service.openDocument('math.ts', source);

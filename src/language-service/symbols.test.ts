@@ -46,7 +46,6 @@ describe('getDocumentSymbols: all three struct spellings appear in the outline (
     const byName = new Map(service.getDocumentSymbols('a.ts').map((sym) => [sym.name, sym]));
     expect(byName.get('Camera')?.kind).toBe('struct');
     expect(byName.get('Camera')?.children?.map((c) => c.name)).toEqual(['pos']);
-    // …and one reached through a parameter annotation, not only through a binding.
     expect(byName.get('Pt')?.kind).toBe('struct');
   });
 

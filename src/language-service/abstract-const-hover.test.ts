@@ -1,34 +1,20 @@
-// The editor's hover on a constant of no fixed type (change 0134 item 4; Rules 5.1 and 12.7).
-//
-// `const K = 3` has no one type: each read takes the type the written number `3` would take in
-// its place (Rule 5.1). The hover names the declaration in the language's own words (decision
-// Q3), `const K = 3 (i32, u32, f32 or f64 where it is read)`, and each read at the type the
-// compiler gave that read: `const K: u32` in `vi * K`.
-//
-// Each case reads BOTH halves on one source (`CLAUDE.md`, "A test reads both halves"): `compile()`
-// (its diagnostics with code and text, and the emitted WGSL that shows the type each read took)
-// and the language service (`getDiagnostics`, and `getHover`, since the type is the point).
-//
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './service.js';
 
-/** The files of one project, by the name each is opened and imported under. */
 type Files = Readonly<Record<string, string>>;
 
 const A = '/p/a.shade.ts';
 const LIB = '/p/lib.shade.ts';
 
-/** A service with every file of `files` open. */
 const opened = (files: Files): TypeshadeLanguageService => {
   const service = createTypeshadeLanguageService();
   for (const [name, text] of Object.entries(files)) service.openDocument(name, text);
   return service;
 };
 
-/** The first line of the hover in `name`, at the first `needle` after `from`, `skip` in. */
 const hoverLine = (
   service: TypeshadeLanguageService,
   files: Files,
@@ -41,19 +27,15 @@ const hoverLine = (
   const at = text.indexOf(needle, text.indexOf(from));
   expect(at, `"${needle}" is in ${name}`).toBeGreaterThanOrEqual(0);
   const contents = service.getHover(name, service.positionAt(name, at + skip))?.contents ?? '';
-  // The first section is a fenced block whose one line is the declaration line.
   return contents.split('\n')[1] ?? '';
 };
 
-/** The compiler half of `entry`, linked with what it imports. */
 const compiled = (files: Files, entry: string) =>
   compile(files[entry]!, { fileName: entry, readDocument: (name) => files[name] });
 
-/** The editor's diagnostics of `name`, as `code: message`. */
 const editor = (service: TypeshadeLanguageService, name: string): string[] =>
   service.getDiagnostics(name).map((d) => `${String(d.code)}: ${String(d.message)}`);
 
-/** Both halves accept every file of `files`; returns the open service. */
 const accepted = (files: Files): TypeshadeLanguageService => {
   const service = opened(files);
   for (const name of Object.keys(files)) {
@@ -90,7 +72,6 @@ export function t(vi: u32, x: f32, xs: array<f32, 8>, d: f64): f32 {
   it('names the declaration in the language words (decision Q3)', () => {
     expect(at('K = 8')).toBe(`const K = 8 (${INT})`);
     expect(at('C = 0.25')).toBe(`const C = 0.25 (${FLOAT})`);
-    // The declaration the backends write is the f32 one an f32 read names (Amendment A1).
     expect(wgsl).toContain('const K: f32 = 8.0;');
   });
 
@@ -106,7 +87,6 @@ export function t(vi: u32, x: f32, xs: array<f32, 8>, d: f64): f32 {
   });
 
   it('names the read in the quotient a typed position holds, and in a conversion', () => {
-    // The quotient's own read is not another read (Amendment A4): `let j: u32 = H / 2` is `4u`.
     expect(wgsl).toContain('var j: u32 = 4u;');
     expect(at('H / 2')).toBe('const H: u32');
     expect(at('u32(K)', 4)).toBe('const K: u32');
@@ -139,7 +119,6 @@ export function t(vi: u32, x: f32): f32 {
 
   it('reads a constant derived from another as one, and the source in it as no one type', () => {
     expect(at('M = K')).toBe(`const M = K * 2 (${INT})`);
-    // `K` in `M`'s initializer is part of `M`'s value, which has no one type.
     expect(at('K * 2')).toBe(`const K = 3 (${INT})`);
     expect(wgsl).toContain('(vi * 6u)');
     expect(at('vi * M', 5)).toBe('const M: u32');
@@ -161,7 +140,6 @@ function g<T extends f32 | u32>(v: T): f32 { return f32(v * K); }
 export function t(vi: u32, x: f32): f32 { return g(vi) + g(x); }`,
     };
     const service = accepted(files);
-    // One instance reads `2u`, the other the f32 name: no one type is the read's.
     const wgsl = compiled(files, A).wgsl!;
     expect(wgsl).toContain('(v * 2u)');
     expect(wgsl).toContain('(v * K)');
@@ -186,14 +164,11 @@ export function t(vi: u32, x: f32): f32 {
   it('reads each read in the importing file at the type that program gave it', () => {
     expect(compiled(files, A).wgsl).toContain('(vi * 7u)');
     expect(hoverLine(service, files, A, 'vi * K', 5)).toBe('const K: u32');
-    // The name this document writes for it (the owner's decision of 2026-11-10).
     expect(hoverLine(service, files, A, '* KK', 2)).toBe('const KK: f32');
-    // An import binding is an alias of the constant, marked as TypeScript marks one.
     expect(hoverLine(service, files, A, '{ K', 2)).toBe(`(alias) const K = 7 (${INT})`);
   });
 
   it('names the declaration in its own file, where only its importers make it an integer', () => {
-    // The declaring file is analysed as `compile()` of it compiles it: nothing there decides.
     expect(hoverLine(service, files, LIB, 'K = 7')).toBe(`const K = 7 (${INT})`);
     expect(hoverLine(service, files, LIB, 'x * K', 4)).toBe('const K: f32');
   });
@@ -263,8 +238,6 @@ export function t(vi: u32, ii: i32): f32 {
 });
 
 describe('a generic instance a lookahead lowers first (review of #1260)', () => {
-  // The bound of a counted `for` is read ahead of its counter's type, and that read is where the
-  // program first calls `g` with a `u32`, so the `u32` instance is made and kept there.
   const generic = (body: string): Files => ({
     [A]: `"use typeshade";
 const K = 3;
@@ -329,7 +302,6 @@ export function t(n: i32, m: u32): f32 {
     };
     const service = accepted(files);
     const wgsl = compiled(files, A).wgsl!;
-    // The fold converts the written number, 3 and 2: no one type is the read's.
     expect(wgsl).toContain('i += 3)');
     expect(hoverLine(service, files, A, 'C * 2', 0)).toBe(`const C = 1.5 (${FLOAT})`);
     expect(wgsl).toContain('j += 2u)');
@@ -363,8 +335,6 @@ export function t(vi: u32): f32 {
       refusal,
     ]);
     expect(editor(service, A)).toEqual([refusal]);
-    // The refused label is not read at the selector's `u32`: it stays the `f32` read it was
-    // lowered as, the constant's emitted declaration.
     expect(hoverLine(service, files, A, '-K', 1)).toBe('const K: f32');
   });
 

@@ -1,4 +1,5 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 2.1, Rule 7.10
 
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';

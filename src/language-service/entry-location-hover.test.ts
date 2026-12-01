@@ -1,9 +1,3 @@
-// The hover on a user-defined input or output shows the location it stands at, written
-// (`location<n, T>`) or given by the compiler (change 0135, amendment A1), so the author sees
-// the number a host reads. Each program is read by both halves (Rule 12.7): `compile()` for the
-// diagnostics, the emitted `@location(n)` and `reflect()`, the language service for the hover.
-// Every hover's number is held to `reflect()`'s for the same source.
-//
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -15,7 +9,6 @@ const compiled = (source: string) => compile(source, { fileName: 'file:///a.shad
 const codesOf = (source: string): string[] =>
   compiled(source).diagnostics.map((d) => String(d.code));
 
-/** The hover at the first `needle` of `source`, `skip` characters into it. */
 const hover = (source: string, needle: string, skip = 0): string => {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', source);
@@ -28,13 +21,9 @@ const hover = (source: string, needle: string, skip = 0): string => {
   });
   return h?.contents ?? '';
 };
-/** A hover that is the signature alone: no line about a location. */
 const bare = (signature: string): string => `\`\`\`ts\n${signature}\n\`\`\``;
-/** A hover that is the signature and the line under it. */
 const withLine = (signature: string, line: string): string => `${bare(signature)}\n\n${line}`;
 
-/** `reflect()`'s location of the input or output `name` of the entry `entry`, which is
- *  `undefined` for a built-in value and for a value the front end gave no location. */
 const reflected = (
   source: string,
   entry: string,
@@ -48,8 +37,6 @@ const reflected = (
   return field!.location;
 };
 
-// The example of the proposal, `examples/gallery/hello-vsout/hello-vsout.shade.ts`, with a helper that reads the
-// struct the two entries share.
 const PROGRAM = (o: {
   uv: string;
   color: string;
@@ -96,18 +83,14 @@ describe('the hover shows the location of a user-defined input or output (change
       'value between stages at @location(0)',
     );
     expect(hover(GIVEN, 'uv:')).toBe(expected);
-    // `uv` of `v.uv`, in the fragment entry.
     expect(hover(GIVEN, 'v.uv', 2)).toBe(expected);
-    // The field the vertex entry's result writes.
     expect(hover(GIVEN, 'uv: vec2(x')).toBe(expected);
   });
 
   it('a helper that reads the struct shows the field as the entries have it', () => {
-    // `uv` of `w.uv`, in `shade`, which is no entry.
     expect(hover(GIVEN, 'w.uv', 2)).toBe(
       withLine('(property) VsOut.uv: vec2<f32>', 'value between stages at @location(0)'),
     );
-    // The helper's own parameter is a struct, which stands at no location.
     expect(hover(GIVEN, 'w:')).toBe(bare('(parameter) w: VsOut'));
   });
 
@@ -124,7 +107,6 @@ describe('the hover shows the location of a user-defined input or output (change
     expect(reflected(GIVEN, 'vs', 'inputs', 'i')).toBeUndefined();
     expect(hover(GIVEN, 'pos:')).toBe(bare('(property) VsOut.pos: vec4<f32>'));
     expect(hover(GIVEN, 'i:')).toBe(bare('(parameter) i: u32'));
-    // An entry that returns a struct, or the position, returns no bare render target.
     expect(hover(GIVEN, 'vs(')).toBe(bare('function vs(i: u32): VsOut'));
     expect(hover(GIVEN, 'fs(')).toBe(bare('function fs(v: VsOut): Color'));
   });
@@ -242,14 +224,12 @@ export function vs(v: VsIn, w: f32): vec4 {
     expect(hover(source, 'uv:')).toBe(
       withLine('(property) VsIn.uv: vec2<f32>', 'vertex attribute at @location(0)'),
     );
-    // The declaration of the bare parameter, and a use of it.
     expect(hover(source, 'w:')).toBe(
       withLine('(parameter) w: f32', 'vertex attribute at @location(2)'),
     );
     expect(hover(source, 'w +')).toBe(
       withLine('(parameter) w: f32', 'vertex attribute at @location(2)'),
     );
-    // A bare vertex result is the position, a built-in value.
     expect(hover(source, 'vs(')).toBe(bare('function vs(v: VsIn, w: f32): vec4<f32>'));
   });
 
@@ -300,12 +280,10 @@ export function fs(): vec4 {
 }
 `;
     expect(codesOf(source)).toEqual([]);
-    // No entry's input or output is a field of `Pair`, so `reflect()` reports none of them.
     for (const e of reflect(compiled(source).module).entries)
       expect([...e.io.inputs, ...e.io.outputs].map((f) => f.name)).toEqual(['_ret']);
     expect(hover(source, 'a:')).toBe(bare('(property) Pair.a: vec2<f32>'));
     expect(hover(source, 'p.a', 2)).toBe(bare('(property) Pair.a: vec2<f32>'));
-    // The written location is in the emitted struct, and the hover names it as what it is.
     expect(compiled(source).wgsl).toContain('  @location(3) b: vec2<f32>,');
     expect(hover(source, 'b:')).toBe(
       withLine('(property) Pair.b: vec2<f32>', 'user-defined input or output at @location(3)'),
@@ -313,7 +291,6 @@ export function fs(): vec4 {
     expect(hover(source, 'p.b', 2)).toBe(
       withLine('(property) Pair.b: vec2<f32>', 'user-defined input or output at @location(3)'),
     );
-    // A helper's parameter is no input of an entry.
     expect(hover(source, 'k:')).toBe(bare('(parameter) k: f32'));
   });
 
@@ -345,7 +322,6 @@ export function fs(v: FsIn, q: f32): vec4 {
     expect(hover(source, 'n:')).toBe(bare('(property) FsIn.n: vec3<f32>'));
     expect(hover(source, 'v.n', 2)).toBe(bare('(property) FsIn.n: vec3<f32>'));
     expect(hover(source, 'q:')).toBe(bare('(parameter) q: f32'));
-    // The field beside it, which a vertex result names, has its location.
     expect(reflected(source, 'fs', 'inputs', 'uv')).toBe(0);
     expect(hover(source, 'uv: vec2;\n}\n@')).toBe(
       withLine('(property) FsIn.uv: vec2<f32>', 'value between stages at @location(0)'),
@@ -373,7 +349,6 @@ export function v2(s: S): vec4 {
     expect(reflected(source, 'v2', 'inputs', 'a')).toBeUndefined();
     expect(hover(source, 'a:')).toBe(bare('(property) S.a: vec2<f32>'));
     expect(hover(source, 's.a', 2)).toBe(bare('(property) S.a: vec2<f32>'));
-    // The bare parameter beside it is numbered.
     expect(reflected(source, 'v1', 'inputs', 'p')).toBe(0);
     expect(hover(source, 'p:')).toBe(
       withLine('(parameter) p: f32', 'vertex attribute at @location(0)'),
@@ -394,8 +369,6 @@ export function vs(i: builtin<"vertex_index">): vec4 {
   return vec4(f32(i), 0., 0., 1.);
 }
 `;
-    // The compiler numbers `p` as a render target, and the interstage check then refuses the
-    // input by that number. The hover names the number the diagnostic and `reflect()` name.
     expect(compiled(source).diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
       'TS8010 V.p reads @location(0), which "vs" does not produce.',
     ]);
@@ -407,7 +380,6 @@ export function vs(i: builtin<"vertex_index">): vec4 {
       ),
     );
 
-    // A struct that is a vertex entry's input and a fragment entry's input, with one number.
     const shared = `"use typeshade";
 interface V {
   p: vec4;
