@@ -1,8 +1,3 @@
-// The CPU backend of the render hardware interface (change 0120, milestone M3): the conformance
-// suite's CPU leg, which needs no browser, and what the suite does not hold: its compute
-// dispatches against the call layer's CPU tier (Rule 11.7), its refusals with their text, and a
-// draw into a canvas.
-
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,8 +10,6 @@ import type { CpuProgram } from './cpu-program.js';
 import { CONFORMANCE, differences, runConformance } from './rhi-conformance.js';
 import { STAGE, type RhiDevice } from './rhi.js';
 
-/** The CPU device, whose `createShaderModule` takes a case's `"use typeshade"` source and builds
- *  its CPU program: the conformance suite imports no compiler. */
 function compilingDevice(): RhiDevice {
   const device = cpuDevice();
   const built = new Map<string, CpuProgram>();
@@ -42,8 +35,6 @@ describe('the conformance suite on the CPU backend', () => {
     expect(results.filter((r) => r.skipped !== undefined).map((r) => r.name)).toEqual(
       CONFORMANCE.filter((c) => c.refusedOnCpu !== undefined).map((c) => c.name),
     );
-    // The refusals: a texture binding (O6 (a)), a depth test, blending, a stencil test and a
-    // topology other than a triangle list (item 4).
     expect(CONFORMANCE.filter((c) => c.refusedOnCpu !== undefined).map((c) => c.name)).toEqual([
       'a texture sampled nearest, its row 0 at the top',
       'a depth test: depth 0 to 1, less, written; the nearest of three triangles stays',
@@ -69,7 +60,6 @@ describe('the conformance suite on the CPU backend', () => {
     });
     const results = await runConformance(bumped);
     const drawn = results.filter((r) => r.skipped === undefined && r.name.length > 0);
-    // Every case that reads a texture back differs; the buffer and scope cases read none.
     const differing = drawn.filter((r) => differences(r).length > 0).map((r) => r.name);
     expect(differing.length).toBeGreaterThanOrEqual(12);
     expect(differing).toContain(
@@ -78,7 +68,6 @@ describe('the conformance suite on the CPU backend', () => {
   });
 
   it('refuses a case it says it refuses only for that reason', async () => {
-    // A case refused with another text is a failure, not a skip.
     const results = await runConformance(
       new Proxy(compilingDevice(), {
         get(target, key) {
@@ -95,15 +84,11 @@ describe('the conformance suite on the CPU backend', () => {
   });
 });
 
-// ─── compute against the call layer's CPU tier ────────────────────────────────────────────────
-
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-/** A compute entry that reaches every builtin, workgroup memory, a uniform, a struct array and
- *  an atomic: what a dispatch must run as the call layer's CPU tier runs it. */
 const SCAN = `"use typeshade";
 class Params {
   scale: f32;
@@ -133,7 +118,6 @@ let tile: workgroup<array<f32, 4>>;
 }
 `;
 
-/** The call layer's module for `source`, through the generated host module (Rule 11.7). */
 async function hostModule(source: string, name: string): Promise<Record<string, unknown>> {
   const face = hostFace(source, {
     fileName: `/app/${name}.shade.ts`,
@@ -153,8 +137,6 @@ describe('a dispatch on the CPU backend', () => {
     const height = 4;
     const n = width * height;
     const src = Float32Array.from({ length: n }, (_, i) => Math.fround((i * 7) % 11) / 3 - 1);
-    // The call layer: the module's entry called with host values. With no WebGPU and no WebGL2
-    // in this environment, it runs on the CPU tier.
     const m = await hostModule(SCAN, 'scan');
     const cellsHost = Array.from({ length: n }, () => ({ sum: 0, at: [0, 0, 0, 0] }));
     const countHost = new Uint32Array(1);
@@ -163,7 +145,6 @@ describe('a dispatch on the CPU backend', () => {
       [width / 4, height / 2, 1],
     );
 
-    // The CPU backend: the same entry, its buffers as bytes.
     const device = cpuDevice();
     const program = cpuProgramOf(SCAN);
     const layout = device.createBindGroupLayout([
@@ -185,7 +166,6 @@ describe('a dispatch on the CPU backend', () => {
     device.writeBuffer(params, 0, p);
     const srcBuffer = device.createBuffer({ size: 4 * n, usage: ['storage', 'copy-dst'] });
     device.writeBuffer(srcBuffer, 0, src);
-    // A `Cell` is 32 bytes under std430: `sum` at 0, `at` at 16.
     const cells = device.createBuffer({ size: 32 * n, usage: ['storage', 'copy-src'] });
     const count = device.createBuffer({ size: 4, usage: ['storage', 'copy-src'] });
     const pipeline = await device.createComputePipeline({
@@ -219,20 +199,16 @@ describe('a dispatch on the CPU backend', () => {
     }));
     expect(got).toEqual(cellsHost);
     expect(new Uint32Array(await device.readBuffer(readCount))[0]).toBe(countHost[0]);
-    // The instrument: the dispatch wrote something, and something the workgroups share.
     expect(countHost[0]).toBe(n);
     expect(got.some((c) => c.sum !== 0)).toBe(true);
   });
 });
-
-// ─── refusals ────────────────────────────────────────────────────────────────────────────────
 
 const FULL = `@vertex export function vs(i: builtin<"vertex_index">): builtin<"position"> {
   const p = vec2(f32((i << u32(1)) & u32(2)), f32(i & u32(2)));
   return vec4(p * 2. - vec2(1., 1.), 0., 1.);
 }`;
 
-/** A render pipeline description of `module`'s `vs` and `fs` into one `rgba8unorm` target. */
 const pipelineDesc = (device: RhiDevice, program: CpuProgram, extra: object = {}) => ({
   label: 'the render pipeline of "vs" and "fs"',
   layouts: [device.createBindGroupLayout([])],
@@ -292,7 +268,6 @@ ${FULL}
       await expect(
         device.createRenderPipeline(pipelineDesc(device, plain, extra) as never),
       ).rejects.toThrow(`The CPU tier does not support ${why}${inPipeline}`);
-    // The same description with none of them is made.
     await expect(
       device.createRenderPipeline(pipelineDesc(device, plain) as never),
     ).resolves.toBeDefined();
@@ -338,8 +313,6 @@ ${FULL}
     );
   });
 });
-
-// ─── a canvas ────────────────────────────────────────────────────────────────────────────────
 
 describe('a pass into a canvas', () => {
   it("shows the frame on the canvas's 2d context with putImageData when the submit ends", async () => {
