@@ -9,7 +9,7 @@ import {
   twoReadingsOf,
 } from '../abstract-const.js';
 import { pastInt32 } from '../abstract-const/reading.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, f32T, i32T, u32T } from '../../../core/ir/types.js';

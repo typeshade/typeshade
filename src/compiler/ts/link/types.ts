@@ -1,5 +1,5 @@
 import type ts from 'typescript';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 export interface ImportHooks {
   readonly readDocument?: (fileName: string) => string | undefined;

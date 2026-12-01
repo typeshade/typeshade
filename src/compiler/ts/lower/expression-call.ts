@@ -29,7 +29,7 @@ import {
   vec4uT,
   voidT,
 } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import {
   MATH_FN_ALIAS,

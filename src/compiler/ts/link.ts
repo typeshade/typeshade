@@ -5,7 +5,7 @@ import { GLSL_ES300_RESERVED, WGSL_RESERVED } from '../../core/reserved-words.js
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic, syntaxDiagnostics } from './diagnostic.js';
 import { findUseTypeshadeDirective, isUseTypeshadeDirective } from './directive.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import {
   normalizeSourcePath,
   isRelativeSpecifier,

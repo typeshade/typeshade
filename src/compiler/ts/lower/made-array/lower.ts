@@ -3,7 +3,7 @@ import ts from 'typescript';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import { typeEq, type ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import { isIntegerLiteralTree, retargetDeclaredIntLit } from '../../lit-coerce.js';

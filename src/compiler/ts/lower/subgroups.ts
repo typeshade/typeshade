@@ -28,7 +28,7 @@ import { builtinResultType, supportedRows } from '../../../core/builtins/resolve
 import { scalarDomain, valueRowTypes } from '../../../core/builtins/row-types.js';
 import { COREDEF } from '../../../core/builtins/coredef.js';
 import { SUBGROUP_LANE_READS } from '../../../core/intrinsics.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';

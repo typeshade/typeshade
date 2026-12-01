@@ -5,7 +5,7 @@ import { bare } from '../../object-reference.js';
 import { declarationOf } from '../closures.js';
 import { shortText } from '../array-constructor/form.js';
 import type { LoweringScope } from '../../context.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 

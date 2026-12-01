@@ -16,7 +16,7 @@
 // is where the argument goes, or a class this file declares, or nothing.
 
 import ts from 'typescript';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { hasNoWrittenType } from './abstract-const.js';

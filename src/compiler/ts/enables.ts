@@ -28,7 +28,7 @@ import { wgslBackend } from '../../core/backends/wgsl.js';
 import type { Capability, DeclarableCapability } from '../../core/ir/nodes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { unknownNameSentence } from './unknown-names.js';
 
 /** The prefix a `"enable ..."` string directive carries. */

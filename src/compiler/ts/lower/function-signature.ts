@@ -26,7 +26,7 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { authorTypeText } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { optionalDeclaredType, refuseOptionalAt, logicalTypeKey as typeKey } from '../optional.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { stageCallOfDeclaration } from '../stage-call.js';
 import { hasRefusedIoAttribute } from '../structs.js';

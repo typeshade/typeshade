@@ -85,7 +85,7 @@ import {
 } from '../recursion.js';
 import { variableRefused } from '../refused-names.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf, withSpan } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';

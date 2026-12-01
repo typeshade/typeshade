@@ -1,6 +1,6 @@
 import type ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { LoweringScope } from '../context.js';
 import { refuseListSpread } from '../lower/expression-array.js';
 import { lowerUntypedList } from '../lower/expression-array/untyped-list.js';
