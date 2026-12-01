@@ -7,7 +7,7 @@ export const DEPTH_STENCIL_STATE_ROWS: readonly Row[] = [
     name: '`GPUDepthStencilState.format`',
     covers: ['GPUDepthStencilState.format'],
     evidence:
-      'src/runtime/program.ts#RenderState.depth|planOf~"d.format"; src/rhi/webgl2.ts#drawStateOf~"ds.write"',
+      'src/runtime/program.ts#RenderState.depth|planOf~"d.format"; src/rhi/webgl2.ts#drawStateOf~"desc.depthStencil"',
     webgpu: andGap(
       typed('scripts/compile-gate.ts', 'RenderState.depth: format, compare, write'),
       6,

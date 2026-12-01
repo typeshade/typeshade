@@ -151,7 +151,7 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     name: '`GPUMultisampleState.mask`',
     covers: ['GPUMultisampleState.mask'],
     evidence:
-      'src/runtime/program.ts#RenderState.multisample~"mask" (RenderState.multisample.mask); src/rhi/webgpu.ts#depthStencilOf|multisampleOf (multisampleOf); src/runtime/gl-draw.ts#GlRenderPipelineImpl~"sampleMask" (the draw a sample mask drops)',
+      'src/runtime/program.ts#RenderState.multisample~"mask" (RenderState.multisample.mask); src/rhi/webgpu.ts#multisampleOf (multisampleOf); src/runtime/gl-draw.ts#GlRenderPipelineImpl~"sampleMask" (the draw a sample mask drops)',
     webgpu: andGap(
       typed(
         'journeys/pipeline-state',

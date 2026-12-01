@@ -84,7 +84,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.powerPreference`',
     covers: ['GPURequestAdapterOptions.powerPreference'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"requestAdapter()"; src/runtime/runtime.ts#isWebGl2; node_modules/typescript/lib/lib.dom.d.ts:2125',
+      'src/runtime/runtime.ts#createRuntime~"requestAdapter()"; node_modules/typescript/lib/lib.dom.d.ts:2125',
     webgpu: andGap(
       raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
       8,
@@ -119,7 +119,7 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
     name: '`GPURequestAdapterOptions.xrCompatible`',
     covers: ['GPURequestAdapterOptions.xrCompatible'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"requestAdapter()"; node_modules/typescript/lib/lib.dom.d.ts:2119-2129; src/runtime/runtime.ts#isWebGl2',
+      'src/runtime/runtime.ts#createRuntime~"requestAdapter()"; node_modules/typescript/lib/lib.dom.d.ts:2119-2129',
     webgpu: andGap(
       raw('createRuntime({ device })', 'the host requests its own adapter and passes the device'),
       8,

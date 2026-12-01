@@ -23,7 +23,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUStencilFaceState.failOp`',
     covers: ['GPUStencilFaceState.failOp'],
     evidence:
-      'src/runtime/program.ts#StencilFaceState.failOp (StencilFaceState); src/runtime/program.ts#stencilOf~"o.failOp" (planOf); src/rhi/webgl2.ts#stencilOpOf',
+      'src/runtime/program.ts#StencilFaceState.failOp (StencilFaceState); src/runtime/program.ts#stencilOf~"o.failOp" (planOf); src/rhi/webgl2.ts#drawStateOf~"f.failOp"',
     webgpu: typed(
       'src/runtime/render-state-parity.test.ts',
       'RenderState.depth.stencil.failOp; the pass of each draw in the journey',
@@ -39,7 +39,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUStencilFaceState.depthFailOp`',
     covers: ['GPUStencilFaceState.depthFailOp'],
     evidence:
-      'src/runtime/program.ts#StencilFaceState.depthFailOp (StencilFaceState); src/runtime/program.ts#stencilOf~"o.depthFailOp" (planOf); src/rhi/webgl2.ts#stencilOpOf',
+      'src/runtime/program.ts#StencilFaceState.depthFailOp (StencilFaceState); src/runtime/program.ts#stencilOf~"o.depthFailOp" (planOf); src/rhi/webgl2.ts#drawStateOf~"f.depthFailOp"',
     webgpu: typed(
       'src/runtime/render-state-parity.test.ts',
       'RenderState.depth.stencil.depthFailOp; the pass of each draw in the journey',
@@ -55,7 +55,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     name: '`GPUStencilFaceState.passOp`',
     covers: ['GPUStencilFaceState.passOp'],
     evidence:
-      'src/runtime/program.ts#StencilFaceState.passOp (StencilFaceState); src/runtime/program.ts#stencilOf~"o.passOp" (planOf); src/rhi/webgl2.ts#stencilOpOf',
+      'src/runtime/program.ts#StencilFaceState.passOp (StencilFaceState); src/runtime/program.ts#stencilOf~"o.passOp" (planOf); src/rhi/webgl2.ts#drawStateOf~"f.passOp"',
     webgpu: typed(
       'src/runtime/render-state-parity.test.ts',
       'RenderState.depth.stencil.passOp; the pass of each draw in the journey',

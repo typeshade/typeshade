@@ -26,8 +26,7 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderPassDescriptor.occlusionQuerySet`',
     covers: ['GPURenderPassDescriptor.occlusionQuerySet'],
-    evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment',
+    evidence: 'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#RenderPipeline.draw',
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',
@@ -44,8 +43,7 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderPassDescriptor.timestampWrites`',
     covers: ['GPURenderPassDescriptor.timestampWrites'],
-    evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment',
+    evidence: 'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#RenderPipeline.draw',
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',
@@ -102,8 +100,7 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderPassTimestampWrites.querySet`',
     covers: ['GPURenderPassTimestampWrites.querySet'],
-    evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment',
+    evidence: 'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#RenderPipeline.draw',
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',
@@ -124,8 +121,7 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderPassTimestampWrites.beginningOfPassWriteIndex`',
     covers: ['GPURenderPassTimestampWrites.beginningOfPassWriteIndex'],
-    evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment',
+    evidence: 'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#RenderPipeline.draw',
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',
@@ -146,8 +142,7 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPURenderPassTimestampWrites.endOfPassWriteIndex`',
     covers: ['GPURenderPassTimestampWrites.endOfPassWriteIndex'],
-    evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment',
+    evidence: 'src/runtime/runtime.ts#FrameImpl.pass; src/runtime/program.ts#RenderPipeline.draw',
     webgpu: andGap(
       raw(
         'RenderPipeline.draw(pass, …)',

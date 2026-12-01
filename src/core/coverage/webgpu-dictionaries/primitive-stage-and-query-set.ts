@@ -24,7 +24,7 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUPrimitiveState.stripIndexFormat`',
     covers: ['GPUPrimitiveState.stripIndexFormat'],
-    evidence: 'src/runtime/program.ts#ProgramImpl~"primitive: plan.primitive"',
+    evidence: 'src/runtime/program.ts#planOf~"topology: (p.topology"',
     webgpu: gap(
       14,
       'a strip drawn with indices needs it; not set (inference: WebGPU validation would refuse; not measured)',
@@ -73,7 +73,7 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUPrimitiveState.unclippedDepth`',
     covers: ['GPUPrimitiveState.unclippedDepth'],
-    evidence: 'src/runtime/program.ts#RenderState.primitive; src/rhi/webgl2.ts#setState',
+    evidence: 'src/runtime/program.ts#RenderState.primitive',
     webgpu: gap(1, 'feature depth-clip-control; WebGL2 EXT_depth_clamp', 632),
     webgl2: andGap(
       raw(
@@ -136,7 +136,7 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     name: '`GPUQuerySetDescriptor.type`',
     covers: ['GPUQuerySetDescriptor.type'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"requiredFeatures"; src/runtime/runtime.ts#SubmitResult|Runtime.info',
+      'src/runtime/runtime.ts#createRuntime~"options.programs"; src/runtime/runtime.ts#Runtime.device',
     webgpu: andGap(
       raw(
         'Runtime.device',
@@ -158,7 +158,7 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     name: '`GPUQuerySetDescriptor.count`',
     covers: ['GPUQuerySetDescriptor.count'],
     evidence:
-      'src/runtime/runtime.ts#createRuntime~"requiredFeatures"; src/runtime/runtime.ts#Runtime.device',
+      'src/runtime/runtime.ts#createRuntime~"options.programs"; src/runtime/runtime.ts#Runtime.device',
     webgpu: andGap(
       raw(
         'Runtime.device',
