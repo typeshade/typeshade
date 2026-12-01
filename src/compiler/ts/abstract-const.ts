@@ -1,35 +1,3 @@
-// A constant of no fixed type (Rules 5.1 and 5.2, change 0134 item 2).
-//
-// `const K = 3` with no annotation, at module scope, in a function or as a static field no code
-// writes, is WGSL's abstract constant: each READ of `K` takes the type the written number `3`
-// would take in the same place. So `vi * K` is `vi * 3u` and `x * K` is `x * K` (an `f32`) in
-// one function, a cast converts the written number (`u32(K)` is `3u`, at the exact value past
-// 2^24), and a read beside an `f64` carries the full double. A float-written constant
-// (`const C = 0.1`) is one among `f32` and `f64`.
-//
-// The declaration keeps its emitted form, `const K: f32 = 3.0;`, and a read that takes `f32`
-// keeps the name (Amendment A1 of change 0134). Only a read of another type writes the value,
-// so the WGSL and the GLSL text never carry an untyped constant whose arithmetic WGSL would do
-// its own way: an expression of such constants and written numbers has its ECMAScript value
-// (decision Q1).
-//
-// HOW A READ IS KNOWN. The lowering of a name gives a `constref` or a `varref`, typed `f32`,
-// as before. This module remembers that expression object and the node it came from. The
-// literal retargets of `lit-coerce.ts` and `numeric.ts` ask it whether an expression is such a
-// read, or arithmetic over such reads and written numbers, and get the `f32` literal a written
-// number would have lowered to there. They then decide as they decide for a written number.
-//
-// THE DIVISION RULE (decisions Q10 and Q11, Amendment A1, the owner's decisions of 2026-11-10).
-// A `/` whose operands have no declared type reaches a constant of no fixed type directly, or
-// through arithmetic, a bitwise operator, a builtin, a conditional or a constant derived from
-// it. Where ANOTHER read makes that constant an integer (an argument, a typed declaration, a
-// bound, an index, a conversion to `i32` or `u32`, in this file or in one that imports it),
-// the `/` is refused: the author would read `k / 2` as an integer division at one place and as
-// 3.5 at another. The quotient's own read is not another read (`let j: u32 = K / 2` is `4u`,
-// as the written `8 / 2` is), and `x / N` with a declared `x` is no such division. The
-// module's lowering records both facts here, and `reportAbstractDivisions` reports after
-// every read is known, with the one edit that compiles where the quotient stands.
-//
 // Implements: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
@@ -122,31 +90,20 @@ import { programFileOf, writtenRange, writtenText } from './written-context.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
 
-/** A `/` whose operands have no declared type, and the constants it reaches. */
 interface Division {
-  /** The `/`, or the `/=` of a variable that carries a constant. */
   readonly node: ts.BinaryExpression;
   readonly reads: readonly AbstractConst[];
-  /** The integer type a position asked of the quotient (`xs[k / 2]`, `r + k / 2`), if one did. */
   asked?: 'i32' | 'u32';
-  /** Whether that position takes either integer type: an index. */
   anyInteger?: boolean;
 }
 
 const readByExpr = new WeakMap<Expr, AbstractConst>();
-/** The marks one compile of a source file puts on its nodes. A source file can be compiled
- *  again (the language service's projected annotations, a second analysis), and a mark of the
- *  first compile must not decide the second, so each compile starts its own table. */
 interface NodeMarks {
   readonly read: Map<ts.Node, AbstractConst>;
   readonly carried: Map<ts.Node, Carried>;
-  /** Each lowering of a read, with the type the read took there (`readTypeAt`). */
   readonly lowerings: Map<ts.Node, ReadLowering[]>;
-  /** Each constant of no fixed type this compile declared, by its declared name. */
   readonly decls: Map<ts.Node, AbstractConst>;
 }
-/** One lowering of a read of a constant of no fixed type: the type it took, or `null` for a read
- *  inside the initializer of another such constant, which takes no type of its own there. */
 interface ReadLowering {
   type: ShaderType | null;
 }
@@ -166,16 +123,10 @@ const readByNode = {
   has: (node: ts.Node): boolean => marksOf(node).read.has(node),
   set: (node: ts.Node, info: AbstractConst): void => void marksOf(node).read.set(node, info),
 };
-/** A module constant's record, for the scope of each function, which is built from the IR
- *  declarations and not from the collector's scope. */
 const byDeclName = new WeakMap<ts.SourceFile, Map<string, AbstractConst>>();
 const divisionsOf = new WeakMap<ts.SourceFile, Map<ts.Node, Division>>();
 const divisionByNode = new WeakMap<ts.Node, Division>();
 
-/** What an initializer or an operand is when it is written numbers, reads of constants of no
- *  fixed type, and `+ - * / %` and a unary minus over those: its ECMAScript value, whether all
- *  of it is integer-written, and the constants it reads. `undefined` for anything else. A read
- *  is known only after its name was lowered, so call this after lowering `node`. */
 export function abstractTreeOf(
   node: ts.Expression,
 ):
@@ -201,7 +152,6 @@ export function abstractTreeOf(
     const a = abstractTreeOf(inner.left);
     const b = abstractTreeOf(inner.right);
     if (a === undefined || b === undefined) return undefined;
-    // A divisor of zero is refused where the `/` is lowered (`divisorIsZero`), before this reads it.
     const k = inner.operatorToken.kind;
     const value =
       k === ts.SyntaxKind.PlusToken
@@ -222,16 +172,12 @@ export function abstractTreeOf(
   return undefined;
 }
 
-/** The record of a new constant of no fixed type, when `initializer` is one's (see
- *  {@link abstractTreeOf}); `undefined` when it is not. */
 export function abstractConstFor(
   name: string,
   nameNode: ts.Node,
   initializer: ts.Expression,
   keyword: 'const' | 'static' = 'const',
 ): AbstractConst | undefined {
-  // A value outside the range of f32 is refused where its literals are lowered, so the value is
-  // finite here.
   const tree = abstractTreeOf(initializer);
   if (tree === undefined) return undefined;
   const info: AbstractConst = {
@@ -244,9 +190,6 @@ export function abstractConstFor(
     sources: tree.reads,
     integerReads: [],
   };
-  // The editor's hover names the declaration in the language's words, and a read inside the
-  // initializer takes no type of its own: it is part of this constant's value (change 0134
-  // item 4, decision Q3).
   marksOf(nameNode).decls.set(nameNode, info);
   for (const leaf of readLeaves(initializer)) settleRead(leaf, null);
   return info;
@@ -254,11 +197,6 @@ export function abstractConstFor(
 
 const projectedAnnotations = new WeakMap<ts.SourceFile, ReadonlySet<number>>();
 
-/** Tells the front end which annotations of `sourceFile` the language service wrote into the
- *  text TypeScript reads (`language-service/projection.ts`), by the offset each starts at. The
- *  service writes `: f32` after an unannotated scalar field, so that TypeScript types it. That
- *  annotation is not the author's: a static field of written numbers is still a constant of no
- *  fixed type, in the editor as in `compile()` (Rule 12.7). */
 export function markProjectedAnnotations(
   sourceFile: ts.SourceFile,
   starts: readonly number[],
@@ -272,16 +210,11 @@ export function markProjectedAnnotations(
       starts.map((at, i) => ({ at, length: lengths[i] ?? 0 })),
     );
 }
-/** For a `readDocument` the language service passes the front end, the offsets of the
- *  annotations its projection wrote into the text that reader gives for a file (`: u32` after an
- *  untyped getter): no written type, in the program that links the file (the third review of
- *  #1304, B1). Kept beside the reader, so no public option carries it. */
 const projectedReaders = new WeakMap<
   (fileName: string) => string | undefined,
   (fileName: string) => readonly number[] | undefined
 >();
 
-/** Records `offsets` as the projected annotations of each file `readDocument` reads. */
 export function markProjectedReader(
   readDocument: (fileName: string) => string | undefined,
   offsets: (fileName: string) => readonly number[] | undefined,
@@ -289,28 +222,23 @@ export function markProjectedReader(
   projectedReaders.set(readDocument, offsets);
 }
 
-/** The projected annotations {@link markProjectedReader} recorded for `readDocument`. */
 export function projectedReaderOf(
   readDocument: (fileName: string) => string | undefined,
 ): ((fileName: string) => readonly number[] | undefined) | undefined {
   return projectedReaders.get(readDocument);
 }
 
-/** The offsets {@link markProjectedAnnotations} recorded for `sourceFile`, if any. */
 export function projectedAnnotationStarts(
   sourceFile: ts.SourceFile,
 ): ReadonlySet<number> | undefined {
   return projectedAnnotations.get(sourceFile);
 }
 
-/** Each insertion of the projection, `[at, at + length)` in the projected text: what a named
- *  edit is checked without, so the check compiles the author's text as `compile()` does. */
 const projectedSpans = new WeakMap<
   ts.SourceFile,
   readonly { readonly at: number; readonly length: number }[]
 >();
 
-/** Whether the declaration named by `name` has no annotation the author wrote. */
 export function hasNoWrittenType(
   decl: { readonly type?: ts.TypeNode; readonly name: ts.Node },
   sourceFile: ts.SourceFile,
@@ -321,8 +249,6 @@ export function hasNoWrittenType(
   );
 }
 
-/** Whether the function `fn` has no result type the author wrote: none at all, or the one the
- *  language service wrote into the text it analyses (`: f32` after the parameter list). */
 export function hasNoWrittenResult(
   fn: ts.SignatureDeclaration,
   sourceFile: ts.SourceFile,
@@ -330,12 +256,10 @@ export function hasNoWrittenResult(
   if (fn.type === undefined) return true;
   const starts = projectedAnnotations.get(sourceFile);
   if (starts === undefined) return false;
-  // The inserted text is `: T`; its colon stands where the insertion starts.
   const colon = sourceFile.text.lastIndexOf(':', fn.type.getStart(sourceFile));
   return starts.has(colon);
 }
 
-/** Keeps a module constant's record under its IR name, for the function scopes. */
 export function recordModuleAbstractConst(
   sourceFile: ts.SourceFile,
   irName: string,
@@ -346,7 +270,6 @@ export function recordModuleAbstractConst(
   table.set(irName, info);
 }
 
-/** Forgets the module constants of an earlier lowering of `sourceFile`. */
 export function resetAbstractConsts(sourceFile: ts.SourceFile): void {
   byDeclName.delete(sourceFile);
   divisionsOf.delete(sourceFile);
@@ -365,19 +288,12 @@ export function moduleAbstractConst(
   return sourceFile === undefined ? undefined : byDeclName.get(sourceFile)?.get(irName);
 }
 
-/** The type each read of a constant takes while a loop counter's start is lowered again at the
- *  type it has on `main` (`withReadTypes`). Empty otherwise. */
 const readTypes = new Map<AbstractConst, ShaderType>();
 
-/** The type a read of `info` takes while `withReadTypes` runs, if it names one. */
 export function readTypeFor(info: AbstractConst | undefined): ShaderType | undefined {
   return info === undefined ? undefined : readTypes.get(info);
 }
 
-/** Runs `lower` with each read of a constant in `types` taking that type, as a function-local
- *  constant's read did on `main` (changes 0036 and 0037). A loop counter whose start carries
- *  such a constant keeps the type it has on `main` (Amendment A3 of change 0134, and the
- *  owner's decision of 2026-11-10, "`main`과 같이 u32 유지"). */
 export function withReadTypes<T>(types: ReadonlyMap<AbstractConst, ShaderType>, lower: () => T): T {
   for (const [info, type] of types) readTypes.set(info, type);
   try {
@@ -387,7 +303,6 @@ export function withReadTypes<T>(types: ReadonlyMap<AbstractConst, ShaderType>, 
   }
 }
 
-/** Remembers that `expr`, lowered from `node`, reads `info`. Returns `expr`. */
 export function markAbstractRead<E extends Expr>(
   expr: E,
   node: ts.Node,
@@ -401,22 +316,8 @@ export function markAbstractRead<E extends Expr>(
   return expr;
 }
 
-// ─── the type each read took, for the editor's hover (change 0134 item 4) ────────────────────
-//
-// A read lowers as the constant's emitted `f32` declaration, and a retarget then gives it the
-// type the written number takes in its place: an integer (`noteIntegerRead`), or an `f64`
-// (`noteF64Read`). Each lowering of a read is kept with its type, and the hover shows a read's
-// type where every lowering of it agrees: a generic function's body, lowered once per instance,
-// or a counter's start lowered again (`withReadTypes`), can give one read two types, and the
-// hover then names the declaration in the language's words.
-
-/** Set while a lowering only looks ahead (`peekingReads`). */
 let peeking = 0;
 
-/** Runs `lower`, a lowering that only looks ahead at a type and whose result the program does
- *  not keep (a loop's bound read before its counter is typed, a receiver read before its
- *  member), with no lowering of a read recorded for the hover: the lowering the program keeps
- *  records it. */
 export function peekingReads<T>(lower: () => T): T {
   peeking++;
   try {
@@ -426,8 +327,6 @@ export function peekingReads<T>(lower: () => T): T {
   }
 }
 
-/** Runs `lower`, a lowering the program keeps even where a lookahead reached it (a function's
- *  body, a generic instance cached at its first call), with its reads recorded. */
 export function unpeekedReads<T>(lower: () => T): T {
   const outer = peeking;
   peeking = 0;
@@ -438,11 +337,6 @@ export function unpeekedReads<T>(lower: () => T): T {
   }
 }
 
-/** Records that the reads in `node` were folded to a value of `type` where they stand (a loop's
- *  step folded to its counter's type, a `switch` label to its selector's), as the written number
- *  would be. Only the hover reads it: the fold is no integer read for the division rule. A
- *  float-written constant folded to an integer is read as the written number (`j += C` with
- *  `const C = 2.0`), which no one type names, as in `noteCastRead`. */
 export function noteFoldedRead(node: ts.Expression, type: ShaderType): void {
   const tree = abstractTreeOf(node);
   if (tree === undefined) return;
@@ -451,7 +345,6 @@ export function noteFoldedRead(node: ts.Expression, type: ShaderType): void {
   for (const leaf of readLeaves(node)) settleRead(leaf, read);
 }
 
-/** Starts one lowering of the read `node`, at the type `type` it lowered to. */
 function lowerRead(node: ts.Node, type: ShaderType): void {
   if (peeking > 0) return;
   const { lowerings } = marksOf(node);
@@ -460,15 +353,12 @@ function lowerRead(node: ts.Node, type: ShaderType): void {
   else seen.push({ type });
 }
 
-/** Gives the latest lowering of the read `node` the type `type`. */
 function settleRead(node: ts.Node, type: ShaderType | null): void {
   if (peeking > 0) return;
   const latest = marksOf(node).lowerings.get(node)?.at(-1);
   if (latest !== undefined) latest.type = type;
 }
 
-/** Records that a loop counter's start read `info` at `type`, as on `main` (`withReadTypes`):
- *  one lowering of the read `node` that took `type`. */
 export function noteForcedRead(
   node: ts.Node,
   info: AbstractConst | undefined,
@@ -477,8 +367,6 @@ export function noteForcedRead(
   if (info !== undefined) lowerRead(node, type);
 }
 
-/** The reads of constants of no fixed type that `node` holds as written numbers: the node itself,
- *  or the operands of `+ - * / %` and a unary minus over such reads (`abstractTreeOf`). */
 function readLeaves(node: ts.Expression): ts.Node[] {
   const inner = skipParenNodes(node);
   if (readByNode.has(inner)) return [inner];
@@ -489,17 +377,10 @@ function readLeaves(node: ts.Expression): ts.Node[] {
   return [];
 }
 
-/** Records that `node`, a read or arithmetic over reads, was lifted to an `f64` literal
- *  carrying the full double (Rule 5.2): each read in it took `f64` there. */
 export function noteF64Read(node: ts.Expression, type: ShaderType): void {
   for (const leaf of readLeaves(node)) settleRead(leaf, type);
 }
 
-/** Records the type the reads in `node`, the argument of the conversion `name` of a constant of
- *  no fixed type, took: `f64(K)` reads the double, and `i32(K)` and `u32(K)` read an
- *  integer-written constant as that integer. A float-written constant converted to an integer
- *  is read as the written number (`u32(C)` with `const C = 7.5` converts 7.5), which no one
- *  type names. */
 export function noteCastRead(node: ts.Expression, name: string): void {
   const tree = abstractTreeOf(node);
   if (tree === undefined) return;
@@ -514,9 +395,6 @@ export function noteCastRead(node: ts.Expression, name: string): void {
   for (const leaf of readLeaves(node)) settleRead(leaf, type);
 }
 
-/** What one compile of `sourceFile` knows of its constants of no fixed type, in its offsets:
- *  each declaration and each read. Call it after the lowering, before the next one resets the
- *  marks (`resetAbstractConsts`). */
 export function abstractConstFacts(sourceFile: ts.SourceFile): {
   readonly decls: AbstractConstDecl[];
   readonly reads: AbstractConstRead[];
@@ -553,12 +431,8 @@ const carriedByNode = {
   has: (node: ts.Node): boolean => marksOf(node).carried.has(node),
   set: (node: ts.Node, carried: Carried): void => void marksOf(node).carried.set(node, carried),
 };
-/** The origin each function of the module returns, by its IR name, when it writes no result
- *  type: a call of it carries that origin (A3: "the result of a function, a method, a getter or
- *  a closure that returns such a value"). */
 const carriedByFunction = new WeakMap<ts.SourceFile, Map<string, Carried>>();
 
-/** Remembers that `node` reads what `carried` describes. Returns `expr`. */
 export function markCarriedRead<E extends Expr>(
   expr: E,
   node: ts.Node,
@@ -568,9 +442,6 @@ export function markCarriedRead<E extends Expr>(
   return expr;
 }
 
-/** What a new variable carries: the origin of its initializer, with the variable's own text for
- *  a remedy; `undefined` when the initializer passes a declared type. An initializer of written
- *  numbers alone carries an origin that reaches no constant. */
 export function carriedBy(
   keyword: 'let' | 'const',
   name: string,
@@ -579,10 +450,6 @@ export function carriedBy(
   isBuiltin: (name: string) => boolean,
 ): Carried | undefined {
   const origin = originOf(initializer, isBuiltin);
-  // A variable of written numbers alone reaches no constant, and it declares no type either:
-  // beside a value that does reach one, it adds nothing (`let w = 3;` then `(k + w) / 2`). One
-  // that its declared uses make an integer (`let n = 2; h(n);`, changes 0036 and 0037) is a
-  // typed value.
   if (origin === undefined) return undefined;
   if (origin.reaches.length === 0 && !(initType.kind === 'scalar' && initType.scalar === 'f32')) {
     return undefined;
@@ -598,8 +465,6 @@ export function carriedBy(
   };
 }
 
-/** Records that the function named `irName` in the IR returns `value`, when the function writes
- *  no result type. A call of the function then carries the origin of every such `return`. */
 export function noteCarriedReturn(
   sourceFile: ts.SourceFile,
   irName: string,
@@ -617,28 +482,20 @@ export function noteCarriedReturn(
   });
 }
 
-/** What a call of the IR function `irName` carries, if it returns a carried value. */
 export function carriedByCall(sourceFile: ts.SourceFile, irName: string): Carried | undefined {
   return carriedByFunction.get(sourceFile)?.get(irName);
 }
 
-/** Whether `node` reads a constant of no fixed type whose written numbers are all
- *  integer-written: the read stands where an integer-written literal could. */
 export function isIntegerWrittenRead(node: ts.Expression): boolean {
   const info = readByNode.get(skipParenNodes(node));
   return info?.integerWritten === true && !readTypes.has(info);
 }
 
-/** Whether `node` reads a constant of no fixed type. A read that `withReadTypes` types is a
- *  typed value, as on `main`. */
 export function isAbstractRead(node: ts.Expression): boolean {
   const info = readByNode.get(skipParenNodes(node));
   return info !== undefined && !readTypes.has(info);
 }
 
-/** The `f32` literal a written number lowers to, for `expr` when it is a read of a constant of
- *  no fixed type or `+ - * / %` and a unary minus over such reads and literals: its ECMAScript
- *  value. `undefined` when `expr` holds no such read, or anything but those and literals. */
 export function abstractLiteralOf(expr: Expr): Expr | undefined {
   let found = false;
   const walk = (e: Expr): number | undefined => {
@@ -673,7 +530,6 @@ export function abstractLiteralOf(expr: Expr): Expr | undefined {
   return found && value !== undefined ? { op: 'lit', type: f32T, value } : undefined;
 }
 
-/** `info` and every constant its initializer reaches. */
 function withSources(info: AbstractConst, into = new Set<AbstractConst>()): Set<AbstractConst> {
   if (into.has(info)) return into;
   into.add(info);
@@ -681,9 +537,6 @@ function withSources(info: AbstractConst, into = new Set<AbstractConst>()): Set<
   return into;
 }
 
-/** Records that `node`, an integer-written read or arithmetic over such reads, was typed
- *  `type`: each constant it reads, and each constant those are derived from, is read as an
- *  integer. A float-written constant is never one (`u32(C)` with `const C = 7.5` converts). */
 export function noteIntegerRead(node: ts.Expression, type: 'i32' | 'u32'): void {
   const tree = abstractTreeOf(node);
   if (tree === undefined || !tree.integerWritten) return;
@@ -693,7 +546,6 @@ export function noteIntegerRead(node: ts.Expression, type: 'i32' | 'u32'): void 
   for (const leaf of readLeaves(node)) settleRead(leaf, type === 'u32' ? u32T : i32T);
 }
 
-/** Whether `node` is `inner`, or holds it. */
 function holds(node: ts.Node, inner: ts.Node): boolean {
   for (let at: ts.Node | undefined = inner; at !== undefined; at = at.parent) {
     if (at === node) return true;
@@ -701,8 +553,6 @@ function holds(node: ts.Node, inner: ts.Node): boolean {
   return false;
 }
 
-/** Records that an integer position of type `type` read the expression `node`: a `/` inside
- *  it was asked for an integer quotient. */
 export function noteIntegerContext(
   node: ts.Expression,
   type: 'i32' | 'u32',
@@ -721,13 +571,6 @@ export function noteIntegerContext(
 
 const CASTS: ReadonlySet<string> = new Set(['f32', 'f64', 'i32', 'u32', 'bool']);
 
-/** The origin of `node` (Amendment A3, "보수적 추적 규칙"): the constants of no fixed type it
- *  comes from, through every expression and binding with no declared type between. A written
- *  number has an empty origin. A read of such a constant, a variable, a loop counter or a call
- *  that carries one, an operator, a builtin (`Math.*` and `select` included), `as`, `!`, a
- *  conditional, a member or an element of such a value: the origin of their parts. `undefined`
- *  where the value passes a declared type: an annotation, a declared parameter, field or result,
- *  a conversion, or any read of a value that carries no origin. */
 export function originOf(
   node: ts.Expression,
   isBuiltin: (name: string) => boolean,
@@ -773,15 +616,11 @@ export function originOf(
   }
   if (ts.isConditionalExpression(inner)) return all([inner.whenTrue, inner.whenFalse]);
   if (ts.isPropertyAccessExpression(inner)) {
-    // `Math.PI` is a written constant of its own; a swizzle or a member of a value with an
-    // origin keeps it.
     return ts.isIdentifier(inner.expression) && inner.expression.text === 'Math'
       ? undefined
       : originOf(inner.expression, isBuiltin);
   }
   if (ts.isElementAccessExpression(inner)) return originOf(inner.expression, isBuiltin);
-  // A typed constructor (`vec3u(k, 1, 2)`, `vec2<u32>(k, 1)`) declares its type, as a cast
-  // does, and ends the origin (Amendment A4 of change 0134, PR #1224, "선언된 타입으로 보기").
   if (ts.isCallExpression(inner) && isTypedConstructor(inner)) return undefined;
   if (ts.isCallExpression(inner) && inner.arguments.length > 0) {
     const callee = inner.expression;
@@ -790,7 +629,6 @@ export function originOf(
       (ts.isPropertyAccessExpression(callee) &&
         ts.isIdentifier(callee.expression) &&
         callee.expression.text === 'Math');
-    // `select(f, t, c)` takes its value from its first two arguments; the condition is a `bool`.
     if (builtin) {
       const select = ts.isIdentifier(callee) && callee.text === 'select';
       return all(select ? inner.arguments.slice(0, 2) : [...inner.arguments]);
@@ -799,14 +637,10 @@ export function originOf(
   return undefined;
 }
 
-/** Whether `node` reaches a constant of no fixed type with no declared type between. */
 export function hasOrigin(node: ts.Expression, isBuiltin: (name: string) => boolean): boolean {
   return (originOf(node, isBuiltin)?.reaches.length ?? 0) > 0;
 }
 
-/** Records a `/` whose operands have no declared type and reach a constant of no fixed type.
- *  Call it after both operands were lowered. `isBuiltin` says whether a called name is a
- *  builtin, whose result has the type of its arguments, and not a declared function. */
 export function noteAbstractDivision(
   node: ts.BinaryExpression,
   sourceFile: ts.SourceFile,
@@ -817,8 +651,6 @@ export function noteAbstractDivision(
   const left = originOf(node.left, isBuiltin);
   const right = originOf(node.right, isBuiltin);
   if (left === undefined || right === undefined) return;
-  // A float-written literal or a float-written constant in either operand makes a float
-  // division, which is accepted (Amendment A3, "실수 나눗셈으로 허용").
   if (left.float || right.float) return;
   const reads = [...left.reaches, ...right.reaches];
   let table = divisionsOf.get(sourceFile);
@@ -828,8 +660,6 @@ export function noteAbstractDivision(
   divisionByNode.set(node, division);
 }
 
-/** The parts of `node` that carry an origin as a whole: a read of a constant of no fixed type,
- *  and a variable, a counter or a call that carries one. */
 function originLeaves(node: ts.Node): ts.Node[] {
   const out: ts.Node[] = [];
   const visit = (n: ts.Node): void => {
@@ -840,15 +670,10 @@ function originLeaves(node: ts.Node): ts.Node[] {
   return out;
 }
 
-/** `node` as written, with each part that carries an origin converted to `type`: `f32(k) / 2`,
- *  `xs[i32(k) / 2]`. A float conversion of a value under a bitwise or shift operator converts
- *  the outermost such operation instead, which has an integer's value: `f32(k | 1) / 2`. */
 function withOriginsConverted(
   node: ts.Node,
   type: string,
   sourceFile: ts.SourceFile,
-  /** The text of the source compiled, not as the author's files write it: the change a check
-   *  makes to a linked source (Rule 3.9), whose names the linker may have renamed. */
   raw = false,
 ): string {
   const range = (a: number, b: number) =>
@@ -865,13 +690,10 @@ function withOriginsConverted(
   return (out + range(at, node.getEnd())).replace(/\s+/g, ' ');
 }
 
-/** The parts of `node` that {@link withOriginsConverted} wraps in `type`, in source order. */
 function originUnits(node: ts.Node, type: string): ts.Node[] {
   const wrapped = new Set<ts.Node>();
   const float = type === 'f32' || type === 'f64';
   for (const leaf of originLeaves(node)) {
-    // An index and a shift amount stay integers: `vec2(k, 5)[k] / 2` converts the element, not
-    // the index (the fourth review of #1184, finding 3).
     if (float && inIntegerSlot(leaf, node)) continue;
     let at: ts.Node = leaf;
     if (type === 'f32' || type === 'f64') {
@@ -884,7 +706,6 @@ function originUnits(node: ts.Node, type: string): ts.Node[] {
         if (up === node) break;
       }
     }
-    // `(k | 1)` converted is `f32(k | 1)`, not `(f32(k | 1))`.
     const paren = at.parent;
     wrapped.add(
       paren !== undefined &&
@@ -895,7 +716,6 @@ function originUnits(node: ts.Node, type: string): ts.Node[] {
         : at,
     );
   }
-  // An outer wrap holds an inner one: keep the outer.
   const outer = [...wrapped].filter(
     (n) => ![...wrapped].some((other) => other !== n && holds(other, n)),
   );
@@ -904,10 +724,6 @@ function originUnits(node: ts.Node, type: string): ts.Node[] {
 
 const ANOTHER_READ = 'where another line reads it, and no operand of';
 
-/** Whether `d` is the refusal of {@link reportAbstractDivisions}. It depends on the whole
- *  program: the `/` may stand in one file and the integer read in another, which imports it.
- *  The language service asks, so that the file of the `/` shows what `compile()` of the
- *  importing file reports (Rule 12.7). */
 export function isAbstractDivisionRefusal(d: {
   readonly code?: string | undefined;
   readonly message: string;
@@ -915,21 +731,6 @@ export function isAbstractDivisionRefusal(d: {
   return d.code === TS_CODES.TYPE_MISMATCH && d.message.includes(NO_DIVISION);
 }
 
-/** The sentence of a refused `/` or `/=` (decisions Q6, Q10 and Q11; Amendments A2 and A3):
- *  what is wrong, and the one edit that compiles where the quotient stands. The subject is the
- *  constant as the `/` reads it (`L.K`, `KK`), or by its name when the `/` reaches it through
- *  another value.
- *
- *  - Where an integer position reads the quotient (`xs[k / 2]`, `r + k / 2`, `let j: u32 = …`),
- *    the edit is the constant declared with the type that position asks, when every other read
- *    agrees with it and the constant is declared in this file; otherwise the `/` with each value
- *    converted to that type (`xs[i32(k) / 2]`).
- *  - Anywhere else, the `/` with each value converted to `f32`, a bitwise operation converted as
- *    a whole (`f32(k | 1) / 2`).
- *  - A `/=` names the variable declared with the type it has: an integer keeps the integer
- *    division, an `f32` the float one.
- *
- * Supplies constant-analysis facts to candidate construction. */
 function divisionEdits(
   info: AbstractConst,
   read: { readonly type: 'i32' | 'u32' },
@@ -949,8 +750,6 @@ function divisionEdits(
   );
 }
 
-/** The operation inside `division` that reads `read` as an integer (a bitwise operator, a
- *  shift, a `~`), when the read stands inside the `/`; `undefined` otherwise. */
 function readerWithin(read: ts.Node, division: ts.Node): ts.Node | undefined {
   if (!holds(division, read) || read === division) return undefined;
   for (let at = read.parent; at !== undefined && at !== division; at = at.parent) {
@@ -959,19 +758,14 @@ function readerWithin(read: ts.Node, division: ts.Node): ts.Node | undefined {
   return undefined;
 }
 
-/** The refusal's sentence, naming `edit`, or no edit (`null`): what to write around which
- *  operands, or which variable to declare with a type. */
 function divisionSentence(
   info: AbstractConst,
   read: { readonly type: 'i32' | 'u32'; readonly node?: ts.Node },
   node: ts.BinaryExpression,
   edit: DivisionEdit | null,
   sourceFile: ts.SourceFile,
-  /** The types the quotient's positions take, which a remedy that names no edit lists. */
   allowed?: readonly string[],
 ): string {
-  // Where the read that makes the constant an integer stands inside the `/` (`(K | 1) / 2`,
-  // `(K << 1) / 4`), the sentence names the expression that reads it, not another line.
   const reader = read.node === undefined ? undefined : readerWithin(read.node, node);
   const where =
     reader === undefined
@@ -1007,7 +801,6 @@ function divisionSentence(
   return `${what} "${written}" has a declared type, so the "${operator}" ${NO_DIVISION}. ${remedy}`;
 }
 
-/** The edit that converts each part of `node` that carries an origin to `type`. */
 function convertedEdit(
   node: ts.BinaryExpression,
   type: string,
@@ -1024,7 +817,6 @@ function convertedEdit(
   };
 }
 
-/** The refusal of `division` with its preferred edit, unchecked. */
 export function abstractDivisionMessage(
   info: AbstractConst,
   read: { readonly type: 'i32' | 'u32' },
@@ -1044,11 +836,8 @@ export {
   noteWrittenDivisionRead,
 } from './abstract-const/written-divisions.js';
 
-/** The reads of each binding that holds a refused quotient (`q` in `let q = (1 | 2) / 2`), by
- *  file: a mismatch that a read's `f32` raises where it flows is that refusal said again. */
 const quotientReadsOf = new WeakMap<ts.SourceFile, ts.Node[]>();
 
-/** Records `node`, a read of a binding that holds a refused quotient. */
 export function noteQuotientRead(node: ts.Node): void {
   const sourceFile = node.getSourceFile();
   let reads = quotientReadsOf.get(sourceFile);
@@ -1056,46 +845,28 @@ export function noteQuotientRead(node: ts.Node): void {
   reads.push(node);
 }
 
-/** A refusal whose named edit the checked-edit path confirms: a quotient of a tree of written
- *  integers (D-b, `lit-coerce.ts` THE RULE). */
 export interface CheckedRefusal {
-  /** The tree the edit replaces. */
   readonly node: ts.Node;
-  /** The integer type of a peer that states no type, which the edit takes; else `undefined`. */
   readonly peer: () => string | undefined;
-  /** The edit that makes the tree divide in `type`. */
   readonly edit: (type: 'f32' | 'i32' | 'u32') => string;
-  /** The refusal as it stands, if it stands. */
   readonly current: () => TsCompilerDiagnostic | undefined;
-  /** Names `edit` in the refusal, or no edit (`null`), listing the types `allowed` (the types
-   *  the quotient's positions take) in the remedy that names none. */
   readonly restate: (edit: string | null, allowed?: readonly string[]) => void;
 }
 
 const checkedRefusalsOf = new WeakMap<ts.SourceFile, CheckedRefusal[]>();
 
-/** Records `refusal`, whose edit {@link reportAbstractDivisions} confirms. */
 export function noteCheckedRefusal(sourceFile: ts.SourceFile, refusal: CheckedRefusal): void {
   let list = checkedRefusalsOf.get(sourceFile);
   if (list === undefined) checkedRefusalsOf.set(sourceFile, (list = []));
   list.push(refusal);
 }
 
-/** The `/` and `/=` refused for a divisor proven zero: that refusal is their one mistake, so no
- *  refusal of the division (Amendment A2, D-b) is said beside it (Rule 12.4). */
 const zeroDivisions = new WeakSet<ts.Node>();
 
-/** Records that the division at `node` was refused for a divisor proven zero. */
 export function noteZeroDivision(node: ts.Node): void {
   zeroDivisions.add(node);
 }
 
-/** Reports each `/` recorded by {@link noteAbstractDivision} that reaches a constant another
- *  read made an integer, once for the outermost such `/`. The quotient's own read
- *  (`let j: u32 = K / 2`) is not another read: the written `8 / 2` is `4u` there, and so is
- *  the constant's. It also reports each refused `/` of a binding that holds a tree of written
- *  integers, and checks the edits of every refused `/` of the module together
- *  ({@link checkModuleEdits}). Call it after the whole module was lowered. */
 export function reportAbstractDivisions(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -1105,8 +876,6 @@ export function reportAbstractDivisions(
   for (const division of divisionsOf.get(sourceFile)?.values() ?? []) {
     if (zeroDivisions.has(division.node)) continue;
     let found: { info: AbstractConst; read: IntegerRead } | undefined;
-    // The sentence names the value a read outside the `/` makes an integer, where one does: in
-    // `k / n` with `n` an integer by its uses, `k` is an integer only beside `n`.
     let inside: { info: AbstractConst; read: IntegerRead } | undefined;
     for (const reached of division.reads) {
       for (const info of withSources(reached)) {
@@ -1119,22 +888,18 @@ export function reportAbstractDivisions(
     found ??= inside;
     if (found !== undefined) refused.push({ division, ...found });
   }
-  // `(k / 2) / 3` is one mistake, said on the outer `/` (Rule 12.4).
   const outer = refused.filter(
     ({ division }) =>
       !refused.some(
         (other) => other.division !== division && holds(other.division.node, division.node),
       ),
   );
-  // Each refusal names its edit unchecked first; `checkModuleEdits` then names the module's
-  // edits only where they compile together, or none (the owner's decision of 2026-11-12).
   const batch: { node: ts.Node; peer?: Scalar; build: (cx: FlowContext) => BatchItem }[] = [];
   const replace = (from: TsCompilerDiagnostic, to: TsCompilerDiagnostic): TsCompilerDiagnostic => {
     const i = diagnostics.indexOf(from);
     if (i >= 0) diagnostics[i] = to;
     return to;
   };
-  /** Takes out each mismatch around `node` that is its refusal said again (Rule 12.4). */
   const dropRepeats = (node: ts.Node): void => {
     const [start, end] = [node.getStart(sourceFile), node.getEnd()];
     for (let i = diagnostics.length - 1; i >= 0; i--) {
@@ -1164,10 +929,6 @@ export function reportAbstractDivisions(
         divisionSentence(info, read, node, edit, sourceFile, allowed),
         TS_CODES.TYPE_MISMATCH,
       );
-      // The read that makes the constant an integer is the use that makes this `/` a refusal:
-      // in a program of several files the refusal stands on it when the file that holds the
-      // `/` does not refuse it on its own (`program-refusals.ts`, #1186), with the `/` as its
-      // site.
       noteUse(d, read.node, sourceFile);
       return d;
     };
@@ -1179,8 +940,6 @@ export function reportAbstractDivisions(
       node,
       build: (cx) => {
         if (node.operatorToken.kind === ts.SyntaxKind.SlashEqualsToken) {
-          // `y /= 2` names the variable declared with its type. Where the variable flows to two
-          // types (`let j: i32 = y; let z: f32 = y`), no declaration serves both: no edit.
           const variable = carriedByNode.get(skipParenNodes(node.left))?.variable;
           const change =
             variable === undefined
@@ -1199,11 +958,8 @@ export function reportAbstractDivisions(
             generic: () => say(null, use?.allowed),
           };
         }
-        // A position that asked an integer of the quotient decides it as the edits say;
-        // otherwise the use of the quotient does.
         if (division.asked !== undefined) {
           const second = edits.find((e, i) => i > 0 && e.change !== undefined) ?? edits[0]!;
-          // The remedy that names no edit lists the types the positions take.
           const { allowed } = typesFromUse(node, undefined, cx);
           return {
             diagnostic: () => current,
@@ -1231,9 +987,6 @@ export function reportAbstractDivisions(
       },
     });
   }
-  // A `/` over a binding that holds a tree of written integers (D-b): refused where no position
-  // that states an integer type, and no comparison, reads the quotient, once for the outermost
-  // such `/` (Rule 12.4).
   const written = (writtenDivisionsOf.get(sourceFile) ?? []).filter(
     (w) =>
       !w.read && !zeroDivisions.has(w.node) && !outer.some((o) => holds(o.division.node, w.node)),
@@ -1241,8 +994,6 @@ export function reportAbstractDivisions(
   for (const w of written) {
     if (written.some((o) => o !== w && holds(o.node, w.node))) continue;
     const { node } = w;
-    // A mismatch the quotient raised where it stands (`return ((1 | 2) * 3) / 2` in an `f32`
-    // function) is this mistake said again, and the edit closes it (Rule 12.4).
     dropRepeats(node);
     const text = writtenText(node).replace(/\s+/g, ' ');
     const operator = node.operatorToken.getText(sourceFile);
@@ -1290,9 +1041,6 @@ export function reportAbstractDivisions(
       ...(peer !== undefined ? { peer } : {}),
       build: (cx) => {
         if (assign) {
-          // `a /= 2` names the variable declared with the integer type its uses ask (`return a`
-          // in a `u32` function: `let a: u32 = 1 | 2`). An `f32` use leaves no such declaration
-          // (the integer of a tree is no `f32`), so it names none.
           const declared = /: (i32|u32) =/.exec(w.edit)?.[1] as Scalar | undefined;
           const name = node.left.getText(sourceFile);
           const decl = declarationOf(name, node.left);
@@ -1346,9 +1094,6 @@ export function reportAbstractDivisions(
       },
     });
   }
-  // A mismatch or an argument refusal that a read of a refused quotient raised where its `f32`
-  // flows (`let q = (1 | 2) / 2; return q * 2;` in an `i32` function) is the refusal of the `/`
-  // said again (Rule 12.4).
   const reads = quotientReadsOf.get(sourceFile) ?? [];
   if (reads.length > 0 && diagnostics.some((d) => d.message.includes(NO_DIVISION))) {
     for (let i = diagnostics.length - 1; i >= 0; i--) {
@@ -1365,12 +1110,9 @@ export function reportAbstractDivisions(
       }
     }
   }
-  // The trees of written integers (D-b): each tree's refusal, as it stands.
   for (const r of checkedRefusalsOf.get(sourceFile) ?? []) {
     const d = r.current();
     if (d === undefined || !diagnostics.includes(d)) continue;
-    // A tree that a refused `/` over a constant also covers (`(K | 0) / 2`) is that one
-    // mistake, said by the constant's sentence (Rule 12.4).
     if (outer.some((o) => holds(o.division.node, r.node) || holds(r.node, o.division.node))) {
       diagnostics.splice(diagnostics.indexOf(d), 1);
       continue;
@@ -1399,9 +1141,6 @@ export function reportAbstractDivisions(
       },
     });
   }
-  // The values with two readings (D2): the edit takes `u32` beside a `u32` and where the
-  // operation's value flows to one, `i32` (TypeScript's value) where it flows to an `i32` or an
-  // `f32`; a target of an assignment names its declaration with the type.
   for (const r of readingsRefusalsOf.get(sourceFile) ?? []) {
     if (!diagnostics.includes(r.diagnostic)) continue;
     batch.push({
@@ -1417,9 +1156,6 @@ export function reportAbstractDivisions(
           if (use.first === 'i32' || use.first === 'f32') [first, second] = ['i32', 'u32'];
         }
         const text = skipParenNodes(r.node).getText(sourceFile);
-        // A constant of no fixed type is its TypeScript value wherever it is read, so a
-        // conversion around it never reads the bits: its declaration with the type is the edit,
-        // as an assignment's target's is. One declared in another file names no edit here (F4).
         const constant = untypedConstant(r.node);
         const declared = r.target || constant !== undefined;
         const elsewhere =
@@ -1461,9 +1197,6 @@ export function reportAbstractDivisions(
       },
     });
   }
-  // A tree of written integers in a position that takes an `f32` is an integer beside a float
-  // (decision 1 of #1272). The refusal names the tree, and its edit, `f32(…)` around it, is
-  // verified with the module's others (E3 of 2026-11-13).
   for (let i = 0; i < diagnostics.length; i++) {
     const d = diagnostics[i]!;
     if (d.category !== 'error' || d.start === undefined || !FLOAT_MISMATCH.test(d.message))
@@ -1504,10 +1237,6 @@ export function reportAbstractDivisions(
       }),
     });
   }
-  // The `>>` over a written `u32` and the value forms (`Write the u32 with the same bits, …`) name
-  // edits too, and each is verified with the module's others, as every named edit is ("name only
-  // verified edits"; F6 of the fourteenth review of #1272). One that does not verify is not
-  // named: the sentence says what is true and stops.
   for (const d of diagnostics) {
     const named = SHIFT_EDIT.exec(d.message) ?? VALUE_EDIT.exec(d.message);
     if (d.category !== 'error' || named === null || d.start === undefined) continue;
@@ -1536,8 +1265,6 @@ export function reportAbstractDivisions(
       }),
     });
   }
-  // The edits the refusals name must compile where the quotients stand, all at once (as the
-  // edits of change 0134 must, Rule 5.1): `checkModuleEdits`, at most two compiles a module.
   if (check !== undefined && !compilingCheckedEdit() && batch.length > 0) {
     const cx: FlowContext = {
       sourceFile,
@@ -1545,8 +1272,6 @@ export function reportAbstractDivisions(
       tainted: new Map(),
       reached: [],
     };
-    // A refusal of another file of the program is checked in its own file, which owns it
-    // (#1186): its edits are never named from the importer (F5 of the fourteenth review).
     const own = batch.filter((b) => programFileOf(b.node) === 0);
     const items = own.map((b) => b.build(cx));
     checkModuleEdits(
@@ -1562,17 +1287,13 @@ export function reportAbstractDivisions(
 
 type Scalar = 'f32' | 'i32' | 'u32';
 
-/** The edit a refused `>>` over a written `u32` names, and the edits of the value forms. */
 const SHIFT_EDIT = / Write "(?<edit>u32\([^"]*\) >> [^"]*)" for the u32 shift\.$/;
 const VALUE_EDIT =
   / Write the (?:u32|i32) with the same bits, (?<edit>0x[0-9a-f]+|-?\d+)(?:, or declare a u32)?\.$/;
 
-/** The sentences of a type error between an integer and an `f32`. */
 const FLOAT_MISMATCH =
   /(?:cannot \S+ (?:i32|u32) and f32|cannot \S+ f32 and (?:i32|u32)|cannot let\/const \S+ f32 and (?:i32|u32)|return type mismatch: declared f32, got (?:i32|u32)|Vector constructor element type mismatch: expected f32|takes an f32[^;]*; got (?:i32|u32)|the first is (?:i32|u32), this one f32|the first is f32, this one (?:i32|u32)|Argument \d+ of "[^"]+" type mismatch|(?:Ternary|select) arm type mismatch: (?:(?:i32|u32) vs f32|f32 vs (?:i32|u32)))/;
 
-/** Whether `e` is a tree of written integers, or a read of a constant or a binding with no
- *  written type that holds one and that nothing assigns again. */
 function isTreeOperand(e: ts.Expression): boolean {
   const n = skipParenNodes(e);
   if (writtenBitTree(n) || kindlessSource(n)) return true;
@@ -1588,8 +1309,6 @@ function isTreeOperand(e: ts.Expression): boolean {
   );
 }
 
-/** Whether `e`'s root is a bit operator over values {@link constNumber} evaluates
- *  (`A | B` with `const A = 1`). */
 function constantBitRoot(e: ts.Expression): boolean {
   const n = skipParenNodes(e);
   if (ts.isPrefixUnaryExpression(n)) {
@@ -1600,7 +1319,6 @@ function constantBitRoot(e: ts.Expression): boolean {
   return BITWISE.has(k) && constNumber(n) !== undefined;
 }
 
-/** The type the author wrote on `decl`, not one the editor's projection wrote. */
 function writtenTypeText(
   decl: { readonly type?: ts.TypeNode; readonly name: ts.Node },
   sourceFile: ts.SourceFile,
@@ -1608,7 +1326,6 @@ function writtenTypeText(
   return hasNoWrittenType(decl, sourceFile) ? undefined : decl.type!.getText(sourceFile);
 }
 
-/** The result type the author wrote on `fn`, not one the editor's projection wrote. */
 function writtenResultText(
   fn: ts.SignatureDeclaration,
   sourceFile: ts.SourceFile,
@@ -1616,15 +1333,12 @@ function writtenResultText(
   return hasNoWrittenResult(fn, sourceFile) ? undefined : fn.type!.getText(sourceFile);
 }
 
-/** The scalar of a lowered type: a scalar's, or a vector's component's. */
 function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   if (t === undefined) return undefined;
   const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
   return s === 'f32' || s === 'i32' || s === 'u32' ? s : undefined;
 }
 
-/** The declaration in scope at `at` that binds `name`: a parameter or a variable declared
- *  before it in an enclosing block. */
 function declarationOf(
   name: string,
   at: ts.Node,
@@ -1648,7 +1362,6 @@ function declarationOf(
   return undefined;
 }
 
-/** The function declared in `sourceFile` under `name`. */
 function functionNamed(
   sourceFile: ts.SourceFile,
   name: string,
@@ -1659,7 +1372,6 @@ function functionNamed(
   return undefined;
 }
 
-/** The scalar every field or property named `name` in `sourceFile` declares, if they agree. */
 function propertyScalar(sourceFile: ts.SourceFile, name: string): Scalar | undefined {
   let found: Scalar | undefined;
   for (const id of identifiersNamed(sourceFile, name)) {
@@ -1687,19 +1399,13 @@ const SHIFTS = new Set([
   ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
 ]);
 
-/** What a walk of the places quotients flow to shares: the refused quotients, whose own lowered
- *  type is the refusal's and says nothing of a peer, and what the walk has followed. */
 interface FlowContext {
   readonly sourceFile: ts.SourceFile;
-  /** The refused `/` of every refusal of the module. */
   readonly refused: ReadonlySet<ts.Node>;
-  /** Whether each declaration holds a refused quotient, directly or through another name. */
   readonly tainted: Map<ts.Node, boolean>;
-  /** Each place a quotient reaches, so an error there is the edits'. */
   readonly reached: ts.Node[];
 }
 
-/** Whether `e` holds a refused quotient, or reads a name that does. */
 function holdsRefused(e: ts.Node, cx: FlowContext): boolean {
   let found = false;
   const visit = (k: ts.Node): void => {
@@ -1732,9 +1438,6 @@ function holdsRefused(e: ts.Node, cx: FlowContext): boolean {
   return found;
 }
 
-/** The scalar type of `e`, a peer of a quotient or the target it is stored in: the type the
- *  lowering gave it, or what is written (a declared name, a conversion, a vector constructor, a
- *  field's declared type, a float literal). `undefined` where `e` holds a refused quotient. */
 function peerScalar(e: ts.Expression, cx: FlowContext, depth = 0): Scalar | undefined {
   if (depth > 64) return undefined;
   if (ts.isParenthesizedExpression(e)) return peerScalar(e.expression, cx, depth + 1);
@@ -1780,18 +1483,8 @@ function peerScalar(e: ts.Expression, cx: FlowContext, depth = 0): Scalar | unde
   return undefined;
 }
 
-/** What the positions a quotient flows to ask: scalar types, an integer of either type
- *  (`int`), or a place the walk cannot follow (`opaque`). */
 type Asked = Scalar | 'int' | 'opaque';
 
-/**
- * The scalar types of the positions the value of `e` flows to, read from the structure of its
- * use (Rule 5.1's places): a declared `let`, a parameter, a result, a vector constructor, a
- * typed peer of an operator or of a builtin, the target of an assignment, an index. A `let` with
- * no type passes on what its reads ask; a bit operator asks an integer and passes on what its
- * result's place asks; a function with no result type passes on what its callers ask. Each
- * place is followed once, so the walk is linear in the module.
- */
 function flowScalars(
   e: ts.Expression,
   cx: FlowContext,
@@ -1813,8 +1506,6 @@ function flowScalars(
     if (declared !== undefined) return add(scalarOfTypeText(declared));
     if (!ts.isIdentifier(p.name) || seen.has(p)) return;
     seen.add(p);
-    // An exported constant keeps the `f32` its importers read (Amendment A5), as an exported
-    // function's result does: no edit changes it (F5 of the fourteenth review of #1272).
     if (exportedConstant(p)) return add('f32');
     const name = p.name.text;
     for (const k of identifiersNamed(cx.sourceFile, name)) {
@@ -1835,20 +1526,13 @@ function flowScalars(
     if (!ts.isFunctionLike(f)) return add('opaque');
     const result = writtenResultText(f, cx.sourceFile);
     if (result !== undefined) return add(scalarOfTypeText(result));
-    // A generic function's result is read differently by the editor (its own issue): no edit
-    // is proven there.
     if (f.typeParameters !== undefined && f.typeParameters.length > 0) return add('opaque');
-    // An exported function keeps the `f32` result the host reads (Amendment A5 of change 0134,
-    // "export는 f32 유지"): the quotient is decided there, and no edit changes that result.
     if (exportedFunction(f, cx.sourceFile)) return add('f32');
-    // A function with no result type: its value flows where its callers put it.
     if (!ts.isFunctionDeclaration(f) || f.name === undefined) return add('opaque');
     if (seen.has(f)) return;
     seen.add(f);
     for (const id of identifiersNamed(cx.sourceFile, f.name.text)) {
       if (!ts.isCallExpression(id.parent) || id.parent.expression !== id) continue;
-      // A call from another file of a linked program reaches the function through its export,
-      // whose result is the `f32` the host reads (Amendment A5).
       if (programFileOf(id) !== programFileOf(f)) add('f32');
       else on(id.parent);
     }
@@ -1865,11 +1549,9 @@ function flowScalars(
     if (f !== undefined) {
       const param = f.parameters[index];
       const declared = param === undefined ? undefined : writtenTypeText(param, cx.sourceFile);
-      // A parameter of a type no scalar names (a generic `T`) cannot be followed.
       return add((declared !== undefined ? scalarOfTypeText(declared) : undefined) ?? 'opaque');
     }
     if (callee === 'select' && index === 2) return;
-    // A builtin: its typed arguments (of `select`, the other arm), and where its result flows.
     const peers = callee === 'select' ? p.arguments.slice(0, 2) : p.arguments;
     for (const a of peers) if (a !== n) add(peerScalar(a, cx));
     return on(p);
@@ -1886,8 +1568,6 @@ function flowScalars(
     const other = p.left === n ? p.right : p.left;
     const peer = peerScalar(other, cx);
     if (BITWISE.has(op)) {
-      // A shift amount is an integer of either type; any other operand of a bit operator is an
-      // integer of its peer's type, and the result flows on.
       if (SHIFTS.has(op) && p.right === n) return add('int');
       add(peer ?? 'int');
       return on(p);
@@ -1897,8 +1577,6 @@ function flowScalars(
     return;
   }
   if (ts.isElementAccessExpression(p) && p.argumentExpression === n) return add('int');
-  // A field of an object literal takes the type every field of that name declares (`{ id: q }`
-  // for `interface Q { id: u32 }`).
   if (ts.isPropertyAssignment(p) && p.initializer === n && ts.isIdentifier(p.name)) {
     return add(propertyScalar(cx.sourceFile, p.name.text) ?? 'opaque');
   }
@@ -1907,16 +1585,11 @@ function flowScalars(
     return on(p);
   }
   if (ts.isConditionalExpression(p) && p.condition !== n) {
-    // The other arm is a peer, as `select`'s is.
     add(peerScalar(p.whenTrue === n ? p.whenFalse : p.whenTrue, cx));
     return on(p);
   }
 }
 
-/** Whether the file exports `f`: with `export` on it, or by name in an `export { … }` list,
- *  under its own name or another (`export { g as h }`), before or after it is declared. */
-/** Whether `d` is a module constant a host or another file imports: one declared `export`, or
- *  one of another file of a linked program (only an export is reached from there). */
 export function exportedConstant(d: ts.VariableDeclaration): boolean {
   const statement = d.parent.parent;
   if (!ts.isVariableStatement(statement) || !ts.isSourceFile(statement.parent)) return false;
@@ -1927,11 +1600,8 @@ export function exportedConstant(d: ts.VariableDeclaration): boolean {
   );
 }
 
-/** The exported constants of a linked program, by name, for an edited copy of its source that
- *  is compiled on its own (the check of a module's edits): the copy has no file boundaries. */
 const exportedInProgram = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
 
-/** The names of `sourceFile`'s module constants that {@link exportedConstant} counts. */
 export function exportedConstantNames(sourceFile: ts.SourceFile): ReadonlySet<string> {
   const out = new Set<string>();
   for (const st of sourceFile.statements) {
@@ -1943,7 +1613,6 @@ export function exportedConstantNames(sourceFile: ts.SourceFile): ReadonlySet<st
   return out;
 }
 
-/** Marks `names` as exported constants of `edited`, an edited copy of a linked program. */
 export function markExportedConstants(edited: ts.SourceFile, names: ReadonlySet<string>): void {
   if (names.size > 0) exportedInProgram.set(edited, names);
 }
@@ -1963,8 +1632,6 @@ function exportedFunction(f: ts.SignatureDeclaration, sourceFile: ts.SourceFile)
   return false;
 }
 
-/** The one type a quotient's edit takes from what its positions ask, and the type of the second
- *  set; `conflict` where no type serves every position. */
 function typesFromUse(
   node: ts.Node,
   peer: Scalar | undefined,
@@ -1978,13 +1645,10 @@ function typesFromUse(
   flowScalars(node as ts.Expression, cx, asked, new Set());
   const types = [...asked].filter((t): t is Scalar => t !== 'int' && t !== 'opaque');
   const integer = asked.has('int');
-  // A place the walk cannot follow, two types, or an integer beside an `f32`: no edit is proven.
   const conflict = asked.has('opaque') || types.length > 1 || (types[0] === 'f32' && integer);
   const first: Scalar = types[0] ?? (integer ? 'i32' : 'f32');
-  // The other set: `u32` where an integer of either type is asked, `i32` where nothing decides.
   const second: Scalar =
     types.length > 0 ? first : integer ? 'u32' : asked.size === 0 ? 'i32' : first;
-  // The types the positions themselves take, for a remedy that names no edit.
   const allowed: Scalar[] =
     asked.has('opaque') || asked.size === 0
       ? [...ALL_SCALARS]
@@ -1994,30 +1658,16 @@ function typesFromUse(
 
 const ALL_SCALARS: readonly Scalar[] = ['i32', 'u32', 'f32'];
 
-/** The sentence of a refusal whose wraps would not choose the division (the owner's decision
- *  of 2026-11-13, "그 경우 감싸기 안 제시"): what is true, and no wrap. */
 export const NO_WRAP_REMEDY = "Declare the type of the division's operands to choose it.";
 
 const constNumber = (node: ts.Expression): number | undefined =>
   constantValue(node, (id) => untypedConstant(id)?.initializer);
 
-/** Whether `node` holds a tree of written integers, or a value that is an integer only by a bit
- *  operator ({@link kindlessSource}). */
 function containsTree(node: ts.Node): boolean {
   if (ts.isExpression(node) && (writtenBitTree(node) || kindlessSource(node))) return true;
   return ts.forEachChild(node, (c) => (containsTree(c) ? true : undefined)) === true;
 }
 
-/**
- * Whether a wrap the generic remedy of the `/` at `node` would offer cannot choose the division,
- * by a form the structure shows (the owner's decision of 2026-11-13, "그 경우 감싸기 안 제시"):
- * a `u32(…)` wrap whose quotient a unary minus reads; an `f32(…)` wrap whose quotient a bit
- * operator reads; an integer wrap of a divisor whose integer quotient is 0; and, for the sentence
- * of a constant (`constant`), a tree elsewhere in the division, which wrapping the constant leaves
- * undecided. A `?:` with one typed arm is no such form: wrapping the other operand chooses the
- * division (E2 of 2026-11-13). The check compiles nothing: the
- * module's two edited compiles stay its bound.
- */
 export function wrapsCannotChoose(
   at: ts.Expression,
   allowed: readonly string[],
@@ -2025,7 +1675,6 @@ export function wrapsCannotChoose(
 ): boolean {
   const offers = (t: string) => allowed.some((a) => a === t || (t === 'f32' && a === 'f32(i32'));
   if (allowed.length === 0) return true;
-  // The refusal may stand on a minus around the `/` (`-((~(1|2)) / 7)`).
   let node: ts.Expression = at;
   let negated = false;
   while (
@@ -2083,9 +1732,6 @@ export function wrapsCannotChoose(
     const b = constNumber(node.right);
     if (a !== undefined && b !== undefined && b !== 0 && Math.trunc(a / b) === 0) return true;
   }
-  // A constant's sentence that names only one operand of a mixed divisor: the divisor holds the
-  // constant and a tree, so wrapping the constant leaves the tree (`(-(5|0)) / (c ? (-7|0) : k)`).
-  // A constant that is a whole operand (`L / ((-7|0) + 1)`) is typed by its wrap, which chooses.
   if (!constant) return false;
   const divisor = skipParenNodes(node.right);
   const readsConstant = (x: ts.Node): boolean =>
@@ -2094,9 +1740,6 @@ export function wrapsCannotChoose(
   return !ts.isIdentifier(divisor) && containsTree(divisor) && readsConstant(divisor);
 }
 
-/** The remedy of a refusal that names no edit: what to write around which operands, or, where
- *  the structure shows that a wrap would not choose the division ({@link wrapsCannotChoose}),
- *  what is true and no wrap. */
 export function genericDivisionRemedy(
   subjects: readonly string[],
   allowed: readonly string[] = ALL_SCALARS,
@@ -2111,14 +1754,11 @@ export function genericDivisionRemedy(
   return `Write ${list} around ${wrapList(subjects)} to choose the division.`;
 }
 
-/** The change that declares the variable `name`, read at `at`, with `type`; `undefined` where
- *  its declaration is not a `let` or `const` of this file. */
 function declarationChange(name: string, at: ts.Node, type: string): SourceChange | undefined {
   let d: ts.VariableDeclaration | ts.PropertyDeclaration | undefined;
   const local = declarationOf(name, at);
   if (local !== undefined && ts.isVariableDeclaration(local)) d = local;
   else if (local === undefined) {
-    // A field of a class (`this.n /= 2`, `S.n /= 2`): the one field of that name in the file.
     const fields = identifiersNamed(at.getSourceFile(), name)
       .map((id) => id.parent)
       .filter(
@@ -2133,10 +1773,6 @@ function declarationChange(name: string, at: ts.Node, type: string): SourceChang
   return { start: d.name.getEnd(), end: d.type?.getEnd() ?? d.name.getEnd(), text: `: ${type}` };
 }
 
-/** The two values of `node` where a tree's `u32` bits and TypeScript value reach it and differ
- *  (D2): carried untyped through a `let`, a `const`, a function's result, `?:`, `select` and
- *  arithmetic over written numbers, and ended by an annotation, a conversion or a typed operand.
- *  `single` states numbers only where `node` has one value. `undefined` where the two agree. */
 export function twoReadingsOf(node: ts.Expression, single = false): TwoReadings | undefined {
   const xs = readingsFrom(node);
   const proven = xs.find((x) => provenDiffering(x) && x.signed !== true && !x.reassigned);
@@ -2146,9 +1782,6 @@ export function twoReadingsOf(node: ts.Expression, single = false): TwoReadings 
   return unproven ? { u32: NaN, ts: NaN, unproven: true } : undefined;
 }
 
-/** The two values of a tree. `unproven` where the compiler could not follow every value that
- *  reaches it: a bound of the walk, or a variable whose stored value it cannot read, which
- *  states no type (E1). Such a value is refused with the sentence that states no numbers. */
 export interface TwoReadings {
   readonly u32: number;
   readonly ts: number;
@@ -2166,9 +1799,6 @@ export function besideI32Readings(arg: ts.Expression, callee: string): TwoReadin
 
 const READS = { readingsFrom, constNumber, declarationOf, writtenTypeText, reassignedAnywhere };
 
-/** The two readings a plain assignment `a = rhs` gives its target: those of `rhs`, or of a
- *  part that `+ - * & | ^ <<`, a minus, a `~`, `?:` or `select` carry (`a = a + T`). The
- *  fourteenth review of #1272, F2: the two readings were lost through a reassignment. */
 export function assignedReadings(
   node: ts.Expression,
   depth = 0,
@@ -2212,8 +1842,6 @@ export function assignedReadings(
   return undefined;
 }
 
-/** The declaration of the constant `node` reads, where it is a `const` with no written type
- *  (`const K = 3000000000 | 0`, in a module, a function or another file). */
 const constantOf = (id: ts.Identifier): readonly [ts.Expression, boolean] | undefined => {
   const d = declarationOf(id.text, id);
   if (d === undefined || !ts.isVariableDeclaration(d) || !(d.parent.flags & ts.NodeFlags.Const))
@@ -2234,8 +1862,6 @@ function untypedConstant(node: ts.Expression): ts.VariableDeclaration | undefine
     : undefined;
 }
 
-/** Whether the variable `id` names was declared with no written type (its uses decide it, or
- *  its initializer does): such a variable takes the two readings of what is stored in it. */
 export function declaredWithoutType(id: ts.Identifier): boolean {
   const d = declarationOf(id.text, id);
   return (
@@ -2245,7 +1871,6 @@ export function declaredWithoutType(id: ts.Identifier): boolean {
   );
 }
 
-/** Whether `node` states a type of its own: a typed name or a conversion. */
 function typedNode(node: ts.Expression): boolean {
   const n = skipParenNodes(node);
   if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
@@ -2258,12 +1883,7 @@ function typedNode(node: ts.Expression): boolean {
   return false;
 }
 
-/** The declaration of the variable or parameter `name` read at `at`, in the scopes around it,
- *  wherever in its scope it stands: a function written above a module `let` reads and stores
- *  that `let` (the second review of #1304, A3). */
 function walkDeclarationOf(name: string, at: ts.Node): WalkDeclaration | undefined {
-  /** The declaration of `name` in a binding name: the name itself, or an element of a
-   *  destructuring pattern (`let [a] = …`, `{ a }`), which is a binding element. */
   const inName = (
     d: ts.VariableDeclaration | ts.ParameterDeclaration,
   ): WalkDeclaration | undefined => {
@@ -2316,16 +1936,11 @@ function walkDeclarationOf(name: string, at: ts.Node): WalkDeclaration | undefin
   return undefined;
 }
 
-/** What {@link walkDeclarationOf} finds: a parameter, a variable, or an element of a
- *  destructuring pattern. */
 type WalkDeclaration = ts.ParameterDeclaration | ts.VariableDeclaration | ts.BindingElement;
 
-/** The names a property access can reach user code through in `sourceFile`: a getter or a
- *  setter. A name of no field, method or swizzle of this file may be one of another file. */
 interface FileNames {
   readonly accessors: Set<string>;
   readonly members: Set<string>;
-  /** The fields and properties of this file declared with a written type. */
   readonly typed: Set<string>;
 }
 const fileNamesOf = new WeakMap<ts.SourceFile, FileNames>();
@@ -2355,8 +1970,6 @@ function fileNames(sourceFile: ts.SourceFile): FileNames {
   return names;
 }
 
-/** A member a property access or an element of an object pattern can name: a field, a property
- *  of an interface, a getter, a setter, a method, or a constructor's parameter property. */
 type MemberDecl =
   | ts.PropertyDeclaration
   | ts.PropertySignature
@@ -2366,15 +1979,10 @@ type MemberDecl =
   | ts.MethodSignature
   | ts.ParameterDeclaration;
 
-/** What the object of a property access is: a class or an interface of this file (`static`
- *  where the object is the class itself), or `'value'`, a written type that is no class or
- *  interface of the file (`vec2u`, `array<…>`), whose components state their type. */
 type MemberOwner =
   | { readonly cls: ts.ClassLikeDeclaration | ts.InterfaceDeclaration; readonly static: boolean }
   | 'value';
 
-/** Each class of a file and the classes that extend it, found once per file. A class whose
- *  base the source does not state (a parameter of a mixin, a call) is under no class. */
 interface FileClasses {
   readonly subclasses: Map<ts.Node, ts.ClassLikeDeclaration[]>;
 }
@@ -2401,13 +2009,6 @@ function fileClasses(sourceFile: ts.SourceFile): FileClasses {
   return found;
 }
 
-/** What a name binds in the scopes around `at`: the declaration of the innermost scope that
- *  declares it, as a type (`'type'`: a class, an interface, a type parameter, a type alias, an
- *  enum or a namespace) or as a value (`'value'`: a class, a parameter, a variable, a function,
- *  an enum or a namespace). `null` where one scope declares it twice (a class and an interface
- *  merged); `undefined` where no scope of the file declares it. Read by scope, so that a type
- *  parameter or a parameter that shadows a class of the file is not that class (issue 1319,
- *  the review of #1322, A1 and A2). */
 function nameAt(name: string, at: ts.Node, space: 'type' | 'value'): ts.Node | null | undefined {
   const binds = (d: ts.Node): boolean =>
     space === 'type'
@@ -2463,7 +2064,6 @@ function nameAt(name: string, at: ts.Node, space: 'type' | 'value'): ts.Node | n
         }
         if (ts.isImportDeclaration(st)) found.push(st);
       }
-      // An import binds a name the file does not declare: no class this walk can read.
       const own = found.filter((d) => !ts.isImportDeclaration(d));
       if (own.length > 1) return null;
       if (own.length === 1) return own[0];
@@ -2473,7 +2073,6 @@ function nameAt(name: string, at: ts.Node, space: 'type' | 'value'): ts.Node | n
   return undefined;
 }
 
-/** The class a value name at `at` binds (`new C()`, `C.K`, `extends C`), where it binds one. */
 function classAt(name: string, at: ts.Node): ts.ClassLikeDeclaration | undefined {
   const d = nameAt(name, at, 'value');
   return d !== null && d !== undefined && (ts.isClassDeclaration(d) || ts.isClassExpression(d))
@@ -2481,20 +2080,14 @@ function classAt(name: string, at: ts.Node): ts.ClassLikeDeclaration | undefined
     : undefined;
 }
 
-/** The class `c` extends, where it extends a class the scope around it declares by its name. */
 function baseClassOf(c: ts.ClassLikeDeclaration): ts.ClassLikeDeclaration | undefined {
   const e = c.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0];
   if (e === undefined || !ts.isIdentifier(e.expression)) return undefined;
   return classAt(e.expression.text, e.expression);
 }
 
-/** The scalars, vectors, matrices and arrays a written type can name: their components and
- *  `length` state their type. */
 const VALUE_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
-/** The owner a written type names, in the scopes around it: a class or an interface, the
- *  constraint of a type parameter or the type of an alias, or a value type the file does not
- *  declare. */
 function ownerOfType(
   type: ts.TypeNode | undefined,
   sourceFile: ts.SourceFile,
@@ -2515,14 +2108,11 @@ function ownerOfType(
   if (ts.isClassDeclaration(d) || ts.isClassExpression(d) || ts.isInterfaceDeclaration(d)) {
     return { cls: d, static: false };
   }
-  // A type parameter names no class: the compiler does not hold a value to its constraint by
-  // name, so the walk reads its members by name (the owner's decision of 2026-11-17).
   if (ts.isTypeParameterDeclaration(d)) return undefined;
   if (ts.isTypeAliasDeclaration(d)) return ownerOfType(d.type, sourceFile, depth + 1);
   return undefined;
 }
 
-/** Whether `m` is a `static` member. */
 function isStaticMember(m: ts.Node): boolean {
   return (
     ts.canHaveModifiers(m) &&
@@ -2530,8 +2120,6 @@ function isStaticMember(m: ts.Node): boolean {
   );
 }
 
-/** The member named `name` of `owner`: its own, or its base class's. `undefined` where none is
- *  found, or where a subclass declares a member of that name too, which a read may reach. */
 function memberIn(
   owner: Exclude<MemberOwner, 'value'>,
   name: string,
@@ -2544,8 +2132,6 @@ function memberIn(
       if (ts.isConstructorDeclaration(m)) {
         if (owner.static) continue;
         for (const p of m.parameters) {
-          // A parameter property with no written type takes what each call passes, which the
-          // walk does not follow: it is read by its name.
           if (
             ts.isIdentifier(p.name) &&
             p.name.text === name &&
@@ -2572,7 +2158,6 @@ function memberIn(
     }
     return out;
   };
-  // A subclass that declares the name may be what the object holds.
   const overridden = (c: ts.Node, depth: number): boolean =>
     depth < 32 &&
     (classes.subclasses.get(c) ?? []).some(
@@ -2583,7 +2168,6 @@ function memberIn(
     const found = declares(c);
     if (found.length > 0) {
       if (overridden(c, 0)) return undefined;
-      // A getter is what a read reaches where a setter of the name stands beside it.
       return found.find((m) => !ts.isSetAccessorDeclaration(m)) ?? found[0];
     }
     if (ts.isInterfaceDeclaration(c)) return undefined;
@@ -2592,9 +2176,6 @@ function memberIn(
   return undefined;
 }
 
-/** The owner of what `e` gives, where the source states it (the issue 1319 fix: a field is
- *  tracked by its declaration). Read from the syntax, so that `compile()` and the editor, which
- *  lower one linked source the same way, find the same declaration. */
 function ownerOfExpr(
   e: ts.Expression,
   sourceFile: ts.SourceFile,
@@ -2649,15 +2230,12 @@ function ownerAt(
       return m === undefined ? undefined : ownerOfMember(m, sourceFile, depth);
     }
     if (writtenTypeText(d, sourceFile) !== undefined) return ownerOfType(d.type, sourceFile);
-    // A variable with no written type has the type of its initializer, which every store keeps.
     return ts.isVariableDeclaration(d) && d.initializer !== undefined
       ? ownerOfExpr(d.initializer, sourceFile, depth)
       : undefined;
   }
   if (ts.isPropertyAccessExpression(n)) {
     const m = memberOfAccess(n, sourceFile);
-    // A component or a swizzle of a value type is a value type too (`p.yx.x`, the third review
-    // of #1322, B).
     if (m === 'value') return 'value';
     return m === undefined ? undefined : ownerOfMember(m, sourceFile, depth);
   }
@@ -2681,7 +2259,6 @@ function ownerAt(
   return undefined;
 }
 
-/** The owner of a function's result: its written result, or the one owner of all its returns. */
 function ownerOfResult(
   f: ts.SignatureDeclaration,
   sourceFile: ts.SourceFile,
@@ -2711,8 +2288,6 @@ function ownerOfResult(
   return owner;
 }
 
-/** The owner of what the member `m` holds or gives: its written type or result, or a field's
- *  initializer. */
 function ownerOfMember(
   m: MemberDecl,
   sourceFile: ts.SourceFile,
@@ -2728,9 +2303,6 @@ function ownerOfMember(
     : undefined;
 }
 
-/** The member the property access `n` names (issue 1319), `'value'` for a component of a value
- *  type (`p.x` of a `vec2u`), or `undefined` where the source does not say: the walk then reads
- *  the member by its name, and refuses what that name may reach. */
 function memberOfAccess(
   n: ts.PropertyAccessExpression,
   sourceFile: ts.SourceFile,
@@ -2748,8 +2320,6 @@ function memberOfAccess(
   return m;
 }
 
-/** The member an element of an object pattern reads (`let { s: { v } } = p` reads `P.s`, then
- *  `S.v`), where every level of the pattern is an object pattern whose owner the source states. */
 function memberOfBinding(be: ts.BindingElement, sourceFile: ts.SourceFile): MemberDecl | undefined {
   const memo = readingMemo(sourceFile).members;
   if (memo.has(be)) {
@@ -2789,8 +2359,6 @@ function memberOfBinding(be: ts.BindingElement, sourceFile: ts.SourceFile): Memb
   return m;
 }
 
-/** Whether the member `m` states the type of what a read of it gives: a field or a property
- *  with a written type, or a getter or a method with a written result. */
 function memberTyped(m: MemberDecl, sourceFile: ts.SourceFile): boolean {
   return ts.isGetAccessorDeclaration(m) || ts.isMethodDeclaration(m) || ts.isMethodSignature(m)
     ? writtenResultText(m, sourceFile) !== undefined
@@ -2799,10 +2367,6 @@ function memberTyped(m: MemberDecl, sourceFile: ts.SourceFile): boolean {
       : fieldTypeWritten(m, sourceFile);
 }
 
-/** Whether the field, property or parameter property `m` states its type: an annotation the
- *  author wrote, or an initializer that is a written conversion or a value type's constructor
- *  (`v = u32(0)`, `p = vec2u(0, 0)`; the owner's decision of 2026-11-17, "변환식도 적은 타입").
- *  A field of a plain number (`v = 0`) states none. */
 function fieldTypeWritten(
   m: { readonly type?: ts.TypeNode; readonly name: ts.Node; readonly initializer?: ts.Expression },
   sourceFile: ts.SourceFile,
@@ -2818,9 +2382,6 @@ function fieldTypeWritten(
   );
 }
 
-/** Whether a call through the member `m` gives a value of a written type: a method with a
- *  written result, or a field whose written type or arrow writes the result of the function it
- *  holds. A generic result is no written type. */
 function callResultWritten(m: MemberDecl, sourceFile: ts.SourceFile): boolean {
   if (ts.isMethodDeclaration(m) || ts.isMethodSignature(m)) return writesResult(m);
   if (ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m)) return false;
@@ -2836,14 +2397,10 @@ function callResultWritten(m: MemberDecl, sourceFile: ts.SourceFile): boolean {
   );
 }
 
-/** Whether `m` is a field: a property, a property signature or a parameter property. */
 function isFieldMember(m: MemberDecl): boolean {
   return ts.isPropertyDeclaration(m) || ts.isPropertySignature(m) || ts.isParameter(m);
 }
 
-/** Whether nothing in `node` can store a value between two reads: no call, no assignment, no
- *  `++` or `--`, and no property access that may run a getter (the second review of #1304,
- *  A1). Only there are two reads of one variable one value. */
 function readsOnly(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   const storesNothing = readingMemo(sourceFile).pure;
   const known = storesNothing.get(node);
@@ -2872,8 +2429,6 @@ function readsOnly(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   return result;
 }
 
-/** What is stored in a variable: its initializer, a plain assignment, a compound assignment
- *  of an operator that carries two readings, or another store the walk cannot read. */
 type Store =
   | { readonly kind: 'value'; readonly expr: ts.Expression; readonly at: ts.Node }
   | {
@@ -2885,22 +2440,14 @@ type Store =
     }
   | { readonly kind: 'opaque'; readonly expr?: ts.Expression; readonly at: ts.Node };
 
-/** The per-file facts of the walk. Kept per source file: an incremental parse may reuse a node
- *  in a new file whose other declarations changed, so a node's values hold only for the file
- *  they were read in. */
 interface ReadingMemo {
   readonly nodes: Map<ts.Node, Reading[]>;
   readonly variables: Map<ts.Node, Reading[]>;
   readonly stores: Map<ts.Node, Store[]>;
   readonly declarations: Map<ts.Node, WalkDeclaration | null>;
   readonly tainted: Map<ts.Node, boolean>;
-  /** Whether a node stores nothing between two reads ({@link readsOnly}). */
   readonly pure: Map<ts.Node, boolean>;
-  /** The owner of an object expression ({@link ownerOfExpr}); `null` where the source does not
-   *  state it. */
   readonly owners: Map<ts.Node, MemberOwner | null>;
-  /** The member a property access or an element of an object pattern names
-   *  ({@link memberOfAccess}, {@link memberOfBinding}); `null` where it names no one member. */
   readonly members: Map<ts.Node, MemberDecl | 'value' | null>;
   readonly sites: Map<ts.Node, Map<string, Set<ts.Node>>>;
   taint?: FileTaint;
@@ -2932,7 +2479,6 @@ const flowSources = (sf: ts.SourceFile): flow.FlowSources =>
     readingMemo(sf).sites,
   );
 
-/** {@link walkDeclarationOf} of the identifier `id`, found once. */
 function declarationAt(id: ts.Identifier, sourceFile: ts.SourceFile): WalkDeclaration | undefined {
   const memo = readingMemo(sourceFile).declarations;
   const known = memo.get(id);
@@ -2942,7 +2488,6 @@ function declarationAt(id: ts.Identifier, sourceFile: ts.SourceFile): WalkDeclar
   return d;
 }
 
-/** Every store of the variable `d` declares, found once per declaration, in the whole file. */
 function pulledType(v: ts.Node, sourceFile: ts.SourceFile): 'u32' | 'i32' | false {
   const taint = fileTaint(sourceFile);
   return !taint.pulled.has(v) ? false : taint.pulledU32.has(v) ? 'u32' : 'i32';
@@ -2996,35 +2541,18 @@ function storesOf(d: ts.VariableDeclaration, sourceFile: ts.SourceFile): Store[]
   return stores;
 }
 
-/** What a tree can reach in a file: the variables with no written type, the functions with no
- *  written result, and the members with no written type or result (by their declarations, issue
- *  1319), whose stored or returned values hold a written number only a `u32` holds or read one of
- *  these. Found once per file, as one fixpoint over them all. A node no tree can reach needs no
- *  walk (the second review of #1304, the cost of plain integer code). */
 interface FileTaint {
   readonly vars: Set<ts.Node>;
-  /** The names of the functions a call by name reaches. */
   readonly names: Set<string>;
-  /** The member declarations: a field with no written type, and a getter or a method with no
-   *  written result. */
   readonly members: Set<ts.Node>;
-  /** The names of the members a tree reaches, for a property access whose member the source
-   *  does not state ({@link memberOfAccess}): it is read by its name. */
   readonly memberNames: Set<string>;
-  /** The names of the fields with no written type that a tree reaches, and of the stores into
-   *  a member the source does not state: a read by name of such a name is unproven. */
   readonly fieldNames: Set<string>;
-  /** The names of the fields with no written type: a read by name may reach one. */
   readonly untypedFieldNames: Set<string>;
-  /** The tainted variables found together: each variable's group of variables that read one
-   *  another, through stores, calls and getters (a strongly connected component). */
   readonly groups: Map<ts.Node, readonly ts.VariableDeclaration[]>;
   readonly pulled: Map<ts.Node, ts.Expression[]>;
   readonly pulledU32: Set<ts.Node>;
 }
 
-/** Whether a tree reaches the property access whose name is `name`: by its member where the
- *  source states it, else by its name. A component of a value type is reached by no tree. */
 function accessTainted(
   p: ts.PropertyAccessExpression,
   taint: FileTaint,
@@ -3052,8 +2580,6 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     pulledU32: new Set(),
   };
   const peers: (readonly [ts.Identifier, ts.Expression])[] = [];
-  /** The field a store into `access` reaches: its declaration, its name where the source does
-   *  not state it, or `undefined` for a field that states its type. */
   const storeTarget = (access: ts.PropertyAccessExpression): ts.Node | string | undefined => {
     const m = memberOfAccess(access, sourceFile);
     if (m === undefined || ts.isSetAccessorDeclaration(m as ts.Node)) return access.name.text;
@@ -3062,9 +2588,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   const vars: {
     d: ts.VariableDeclaration | ts.BindingElement;
     exprs: ts.Expression[];
-    /** The member an element of an object pattern reads, where the source states it. */
     member?: MemberDecl;
-    /** Else the properties it reads by name, outermost last. */
     names?: readonly string[];
   }[] = [];
   const named: { name: string; exprs: ts.Expression[] }[] = [];
@@ -3074,9 +2598,7 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     if (entry === undefined) members.set(d, (entry = { name, field, exprs: [] }));
     return entry.exprs;
   };
-  /** Stores into a member the source does not state, by its name. */
   const loose = new Map<string, ts.Expression[]>();
-  /** The fields with no written type, by name: a store by name may reach each. */
   const untypedFields = new Map<string, ts.Node[]>();
   const readByBitOperator = new Set<ts.Node>();
   const visit = (n: ts.Node): void => {
@@ -3117,9 +2639,6 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       memberEntry(n, n.name.text, false).push(...returnsOf(n.body));
     }
     if (ts.isBindingElement(n) && ts.isIdentifier(n.name)) {
-      // An element of a destructuring pattern: what its pattern destructures, a default, and
-      // what is assigned to it. A parameter's pattern is reached from its calls, which the walk
-      // does not follow: it is reached where any written number only a u32 holds is.
       let root: ts.Node = n;
       while (
         ts.isBindingElement(root) ||
@@ -3144,10 +2663,6 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
         const up = skipParenUp(id);
         if (ts.isBinaryExpression(up.parent) && up.parent.left === up) exprs.push(up.parent.right);
       }
-      // An element of an object pattern reads a member, as `p.v` does: the member its
-      // declaration names where the source states it (issue 1319), else a getter or a field of
-      // its name that a tree reaches, at any depth of nested patterns (the fourth review of
-      // #1304). A computed property name may be any property.
       const member = memberOfBinding(n, sourceFile);
       if (member !== undefined && !ts.isSetAccessorDeclaration(member)) {
         vars.push({ d: n, exprs, member });
@@ -3183,9 +2698,6 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
       n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
       n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
     ) {
-      // A store into a field: into the field its declaration names (issue 1319). A field with a
-      // written type, or a component of a value type, states its type. A store into a member
-      // the source does not state may reach every field of that name.
       const target = storeTarget(n.left);
       if (typeof target === 'string') {
         const list = loose.get(target);
@@ -3195,9 +2707,6 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
         memberEntry(target, n.left.name.text, true).push(n.right);
       }
     }
-    // A property of an object literal is a store by name: the walk does not find the struct
-    // the literal builds (`return { v: (0xF0000000|0), w: 0 }` from a function of result
-    // `S2`), so a tree there reaches every field of that name (the second review of #1322).
     if (
       (ts.isPropertyAssignment(n) || ts.isShorthandPropertyAssignment(n)) &&
       ts.isObjectLiteralExpression(n.parent) &&
@@ -3283,8 +2792,6 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
     (e, from) => from.has(declarationAt(e, sourceFile)!) || taint.names.has(e.text),
   );
   for (const d of taint.pulled.keys()) if (big.has(d)) taint.pulledU32.add(d);
-  // The groups: Tarjan's components over the tainted variables, functions and members, by what
-  // each reads.
   const keyOfName = (name: string): string => `name:${name}`;
   const keyOfLoose = (name: string): string => `loose:${name}`;
   const keyOfMemberName = (name: string): string => `member:${name}`;
@@ -3383,7 +2890,6 @@ function fileTaint(sourceFile: ts.SourceFile): FileTaint {
   return taint;
 }
 
-/** The written numbers of `sourceFile` that only a `u32` holds. */
 function bigLiteralsOf(sourceFile: ts.SourceFile): ts.Expression[] {
   const out: ts.Expression[] = [];
   const visit = (n: ts.Node): void => {
@@ -3394,7 +2900,6 @@ function bigLiteralsOf(sourceFile: ts.SourceFile): ts.Expression[] {
   return out;
 }
 
-/** Whether a tree can reach `node` ({@link fileTaint}). */
 const untypedTreeSource = (n: ts.Node): boolean =>
   isTreeSource(n, (e) => typedNode(e) || ts.isElementAccessExpression(e));
 
@@ -3420,33 +2925,21 @@ function taintedNode(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   return result;
 }
 
-/** One walk of {@link readingsOfNode}: its stack, its work, the variables whose values are
- *  being found with the values found so far, and what the node being read depends on beyond
- *  itself (a variable being found, or a cut of the walk), which keeps it out of the memo. */
 interface ReadingWalk {
   readonly stack: Set<ts.Node>;
   steps: number;
   readonly pending: Map<ts.Node, Reading[]>;
   deps: Set<ts.Node | 'cut' | 'steps'>;
-  /** Whether a read found a variable being found with no value yet (its first round). */
   bootstrap: boolean;
 }
 
-/** Thrown where a walk reaches {@link READING_DEPTH}: the node is read first on a walk of its
- *  own, which keeps its values, and the walk that reached it starts again. */
 class TooDeep {
   constructor(readonly node: ts.Expression) {}
 }
-/** The most walks one read starts. Past it the value is unproven. */
 const READING_RESTARTS = 256;
 
-/** The values of `node`, read on walks that stay within {@link READING_DEPTH}: a long chain of
- *  bindings is read from its far end first. A walk that cannot finish, by its restarts or by
- *  the engine's stack, leaves the value unproven, which a position that needs it refuses (the
- *  owner's decision of 2026-11-16, "증명 못 하면 거부"). */
 export function readingsFrom(node: ts.Expression): Reading[] {
   const sourceFile = node.getSourceFile();
-  // No tree reaches it: nothing to refuse, and no walk.
   if (!taintedNode(skipParenNodes(node), sourceFile)) return [];
   const targets: ts.Expression[] = [node];
   for (let restart = 0; restart < READING_RESTARTS; restart++) {
@@ -3470,9 +2963,6 @@ function freshWalk(): ReadingWalk {
 
 const numberReading = (x: number): Reading => ({ u32: x, ts: x, tree: false, picks: [] });
 
-/** The values of `e` ({@link Reading}): those a tree with two readings gives it, the written
- *  numbers it is, and what the walk cannot read. Each node is read once and kept where its
- *  values depend on nothing else (issue 1299). */
 function readingsOfNode(e: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {
   const n = skipParenNodes(e);
   const memo = readingMemo(sourceFile).nodes;
@@ -3502,8 +2992,6 @@ function readingsOfNode(e: ts.Expression, sourceFile: ts.SourceFile, w: ReadingW
   return r;
 }
 
-/** The values of a variable no tree reaches: each written number stored in it, and
- *  {@link UNKNOWN} for any other store. It needs no rounds: no pair of it has two readings. */
 function plainVariableReadings(d: ts.VariableDeclaration, sourceFile: ts.SourceFile): Reading[] {
   const out: Reading[] = [];
   for (const s of storesOf(d, sourceFile)) {
@@ -3513,12 +3001,6 @@ function plainVariableReadings(d: ts.VariableDeclaration, sourceFile: ts.SourceF
   return boundedReadings(out.map((x) => ({ ...x, picks: [[d, readingValue(x)] as const] })));
 }
 
-/** The values of the variable `d` declares: every value stored in it, wherever it is stored (E1
- *  of 2026-11-13). A store that reads the variable (`a = a - K`, `a -= K`) reads its earlier
- *  values: the values are found in rounds until no round adds one, and past
- *  {@link READING_ROUNDS} a mark that refuses is kept. A store the walk cannot read is
- *  {@link UNKNOWN}: a variable with no written type states no type (the owner's decision of
- *  2026-11-16, "거부: 적은 타입만 인정"). */
 function variableReadings(
   d: ts.VariableDeclaration,
   sourceFile: ts.SourceFile,
@@ -3538,9 +3020,6 @@ function variableReadings(
     if (pending.length === 0) w.bootstrap = true;
     return pending;
   }
-  // The variables that read one another are found together, in rounds, until no round adds a
-  // value to any of them; then each is kept, and no round finds them again. The group is found
-  // on a walk of its own, with work of its own, so what is kept does not depend on what read it.
   const group = (fileTaint(sourceFile).groups.get(d) ?? [d]).filter((v) => !memo.has(v));
   if (!group.includes(d)) group.push(d);
   const own: ReadingWalk = {
@@ -3584,8 +3063,6 @@ function variableReadings(
   return values.get(d)!;
 }
 
-/** The values one store puts in the variable `d`, each picked as a value of `d`: the reads
- *  inside it are of earlier values, so their own picks end here. */
 function storedReadings(
   d: ts.VariableDeclaration,
   s: Store,
@@ -3606,24 +3083,17 @@ function storedReadings(
       : (binaryReadingsOf(s.id.parent, s.op, s.id, s.expr, sourceFile, w) ?? []);
   const first = w.bootstrap;
   w.bootstrap = before;
-  // A store that reads the variable in its first round, before it has a value, adds none yet.
   if (xs.length === 0) return first ? [] : [picked(UNKNOWN, '?')];
   return xs.map((x) => picked(x, readingValue(x)));
 }
 
-/** The builtins whose result is a function of their arguments' values, read both ways. */
 const VALUE_BUILTINS = new Set(['abs', 'min', 'max', 'clamp', 'sign']);
-/** The builtins whose call states its type: a conversion or a constructor. */
 const TYPED_BUILTIN = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
 
-/** The values of `n` itself ({@link readingsOfNode} keeps them). A node the walk does not know
- *  is unproven where a tree can reach it (the owner's decision of 2026-11-16). */
 function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk): Reading[] {
   const of = (e: ts.Expression): Reading[] => readingsOfNode(e, sourceFile, w);
   const unproven = (): Reading[] => (taintedNode(n, sourceFile) ? [UNPROVEN] : []);
-  /** The values of a call's result: read in another place, so no pick of them holds here. */
   const unpicked = (xs: readonly Reading[]): Reading[] => xs.map((x) => ({ ...x, picks: [] }));
-  /** The values of the arms of a choice: an arm the walk cannot read is {@link UNKNOWN}. */
   const arms = (xs: readonly ts.Expression[]): Reading[] => {
     const all = xs.map(of);
     const read = all.flatMap((a) => (a.length === 0 ? [UNKNOWN] : a));
@@ -3631,7 +3101,6 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
   };
   if (ts.isNumericLiteral(n)) return [numberReading(Number(n.text))];
   if (ts.isElementAccessExpression(n) && !taintedNode(n.expression, sourceFile)) return [];
-  // A type assertion, a non-null assertion and `satisfies` carry the origin (Amendment A3).
   if (
     ts.isAsExpression(n) ||
     ts.isNonNullExpression(n) ||
@@ -3646,8 +3115,6 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     if (k === ts.SyntaxKind.QuestionQuestionToken) return arms([n.left, n.right]);
     const r = binaryReadingsOf(n, k, n.left, n.right, sourceFile, w);
     if (r !== undefined) return r;
-    // A comparison and `&&`, `||` give a `bool`. A `/`, `%` or `>>>` over a tree is refused
-    // where it stands (D2, D-b); its result is a value of no two readings the walk follows.
     if (
       k === ts.SyntaxKind.SlashToken ||
       k === ts.SyntaxKind.PercentToken ||
@@ -3684,16 +3151,10 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
   if (ts.isIdentifier(n)) {
     const d = declarationAt(n, sourceFile);
     if (d === undefined) return unproven();
-    // An element of a destructuring pattern states no type and the walk reads no value of it:
-    // unproven where a tree reaches it, else unknown (the third review of #1304, D).
     if (ts.isBindingElement(d)) {
-      // An element that reads a member with a written type or result states its type (issue
-      // 1319).
       const m = memberOfBinding(d, sourceFile);
       if (m !== undefined && memberTyped(m, sourceFile)) return [];
       if (fileTaint(sourceFile).vars.has(d)) return [UNPROVEN];
-      // An element that reads a field with no written type is unproven, as `s.v` is (the
-      // owner's decision of 2026-11-17, "단순 규칙: 타입 없는 필드는 항상 증명 못 함").
       return m !== undefined && isFieldMember(m) ? [UNPROVEN] : [UNKNOWN];
     }
     if (!ts.isVariableDeclaration(d) || !ts.isIdentifier(d.name)) return [];
@@ -3701,7 +3162,6 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     return flow.reachingReadings(variableReadings(d, sourceFile, w), d, n, flowSources(sourceFile));
   }
   if (ts.isConditionalExpression(n)) {
-    // An arm beside a typed `i32` takes TypeScript's value.
     if (typedNode(n.whenTrue) || typedNode(n.whenFalse)) {
       const other = typedNode(n.whenTrue) ? n.whenFalse : n.whenTrue;
       const typed = typedNode(n.whenTrue) ? n.whenTrue : n.whenFalse;
@@ -3724,8 +3184,6 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
         const together = (x: Reading, y: Reading) => flow.coexist(x, y, n, flowSources(sourceFile));
         return builtinReadingsOf(callee, args, () => taintedNode(n, sourceFile), pure, w, together);
       }
-      // Another builtin carries its arguments' origin (Amendment A3): over a tree its result
-      // is unproven, and over a typed value it is typed.
       const args = n.arguments.map(of);
       if (args.some((a) => a.some((x) => x.tree && !exactSigned(x)))) return [UNPROVEN];
       if (args.some((a) => a.some(exactSigned))) {
@@ -3734,20 +3192,14 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       return args.some((a) => a.length > 0) ? [UNKNOWN] : [];
     }
     if (f.body === undefined) return unproven();
-    // A generic result carries the readings of what is passed to it (E1 of 2026-11-13: through
-    // `let b = a`, another generic, `?:`, `min`, `select`).
     const result = writtenResultText(f, sourceFile);
     if (result !== undefined && (f.typeParameters ?? []).some((t) => t.name.text === result)) {
       return unpicked(arms([...n.arguments]));
     }
     if (result !== undefined) return [];
-    // Every return of a function with no written result (mixed returns), an arrow's body.
     if (!ts.isBlock(f.body)) return unpicked(arms([f.body]));
     return unpicked(arms(returnsOf(f.body)));
   }
-  // A method's result (`C.g()`) and a getter's or a field's (`new G().v`): those of the member
-  // the access names, found by its declaration (issue 1319). Where the source does not state
-  // the member, those of every member of that name in the file (E1 of 2026-11-13).
   const member =
     ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)
       ? { access: n.expression, getter: false }
@@ -3758,24 +3210,17 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
     const name = member.access.name.text;
     const object = skipParenNodes(member.access.expression);
     const m = memberOfAccess(member.access, sourceFile);
-    // A component of a value type (`p.x` of a `vec2u`, `vec2u(a, 1).x`) states its type.
     if (m === 'value') return [];
     if (m !== undefined && !ts.isSetAccessorDeclaration(m)) {
       const callable = ts.isMethodDeclaration(m) || ts.isMethodSignature(m);
       if (member.getter === callable) return unproven();
       if (memberTyped(m, sourceFile)) {
-        // A generic method's result carries what is passed to it.
         if (callable && (m.typeParameters ?? []).length > 0) return unproven();
         return [];
       }
       if (ts.isGetAccessorDeclaration(m) || ts.isMethodDeclaration(m)) {
         return m.body === undefined ? unproven() : unpicked(arms(returnsOf(m.body)));
       }
-      // A field with no written type is always unproven (E1; the owner's decision of
-      // 2026-11-17, "단순 규칙: 타입 없는 필드는 항상 증명 못 함"): values reach it from places
-      // the walk does not list (an entry's parameter, a uniform, storage, an object literal),
-      // whatever the type of the variable that holds the struct. A position no tree reaches is
-      // not walked, so a read of it alone is not refused.
       return [UNPROVEN];
     }
     const returns: ts.Expression[] = [];
@@ -3788,18 +3233,12 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
       if (writtenResultText(d, sourceFile) !== undefined) typedResult = true;
       else if (d.body !== undefined) returns.push(...returnsOf(d.body));
     }
-    // A field of that name with no written type, or a store by name that a tree reaches, may be
-    // what the access reads: unproven, before any getter's written result is read (the owner's
-    // decision of 2026-11-17, "단순 규칙: 타입 없는 필드는 항상 증명 못 함").
     const taint = fileTaint(sourceFile);
     if (member.getter && (taint.untypedFieldNames.has(name) || taint.fieldNames.has(name))) {
       return [UNPROVEN];
     }
     if (returns.length > 0) return unpicked(arms(returns));
-    // Every method or getter of that name in the file has a written result: it states its type.
     if (typedResult) return [];
-    // A field declared with a written type, a component of a typed value, or of a
-    // constructor's (`vec2u(a, 1).x`), states its type.
     if (
       (member.getter && fileNames(sourceFile).typed.has(name)) ||
       typedNode(object) ||
@@ -3813,8 +3252,6 @@ function readingsAt(n: ts.Expression, sourceFile: ts.SourceFile, w: ReadingWalk)
   return unproven();
 }
 
-/** The values of `left op right`, the binary expression `node` or a compound assignment's;
- *  `undefined` for an operator the walk does not read. */
 function binaryReadingsOf(
   node: ts.Node,
   k: ts.SyntaxKind,
@@ -3841,25 +3278,16 @@ function binaryReadingsOf(
           : k === ts.SyntaxKind.LessThanLessThanToken
             ? (ua << (ub & 31)) >>> 0
             : ua >>> (ub & 31);
-  // The root of a tree over a written `u32`: its bits and ToInt32 of them.
   if (bit && lv !== undefined && rv !== undefined && (isBigNumber(lv) || isBigNumber(rv))) {
     const u = rootOf(lv >>> 0, rv >>> 0);
     return [{ u32: u, ts: u | 0, tree: true, picks: [] }];
   }
-  // A tree of written numbers is one fold, which computes as TypeScript does (THE RULE): only
-  // its root over a written `u32` (above) reads the bits.
   if (constantTree(left) && constantTree(right)) {
     const [x, y] = [constNumber(left), constNumber(right)];
     return bit && x !== undefined && y !== undefined
       ? [signedReading(typeScriptBitOp(k, x, y))]
       : [];
   }
-  // Arithmetic over a value with two readings and a written number, a constant tree
-  // (`(1 << 3) | LB`) or a variable that holds written numbers (`let b = 3`, issue 1299): the
-  // bits compute in u32, TypeScript in doubles. Over written numbers alone it folds as
-  // TypeScript does, so that a variable of numbers is followed (`b = b + 1`). A bit operator
-  // over a variable's number only a `u32` holds is a root too, for every number stored in it
-  // (`let M = 0xF0000000; M = 1; M ^ 0xF0000000`, the second review of #1304, A2).
   const as = lv !== undefined ? [numberReading(lv)] : readingsOfNode(left, sourceFile, w);
   const bs = rv !== undefined ? [numberReading(rv)] : readingsOfNode(right, sourceFile, w);
   w.steps += as.length * bs.length;
@@ -3887,11 +3315,6 @@ function binaryReadingsOf(
         return unsigned ? x >>> (y & 31) : x >> (y & 31);
     }
   };
-  // A value the walk could not prove beside a typed peer (`f32(s.v + vi)`, with `s.v` an
-  // untyped field) is unproven, not dropped: no position accepts what the compiler cannot prove
-  // (the owner's decisions of 2026-11-16, "증명 못 하면 거부", and of 2026-11-17, "단순 규칙:
-  // 타입 없는 필드는 항상 증명 못 함"). A proven tree beside a typed peer keeps its reading, as
-  // the owner deferred (`f32(a + vi)`).
   const typedPart = (e: ts.Expression) =>
     typedNode(e) || ts.isElementAccessExpression(e) || ts.isPropertyAccessExpression(e);
   const shiftByTypedAmount =
@@ -3938,7 +3361,6 @@ function binaryReadingsOf(
       if (!flow.coexist(a, b, node, flowSources(sourceFile))) continue;
       let picks = mergedPicks(a.picks, b.picks);
       if (picks === undefined) {
-        // Two values of one variable: one read where nothing stores between the reads.
         if (pure) continue;
         picks = [];
       }
@@ -3970,25 +3392,18 @@ function binaryReadingsOf(
   return boundedReadings(out);
 }
 
-/** One refusal of an operation whose result differs between a tree's two readings (D2): its
- *  operand, the operation, and the diagnostic as it stands. Its edit is chosen and verified with
- *  the module's other edits ({@link checkModuleEdits}). */
 interface ReadingsRefusal {
   readonly node: ts.Expression;
   readonly operation: ts.Node;
   readonly operator: string;
   readonly readings: TwoReadings;
-  /** The typed peer's type, where the operation has one. */
   readonly peer?: 'i32' | 'u32';
-  /** Whether the operand is the target of an assignment, which no conversion can wrap. */
   readonly target: boolean;
   diagnostic: TsCompilerDiagnostic;
 }
 
 const readingsRefusalsOf = new WeakMap<ts.SourceFile, ReadingsRefusal[]>();
 
-/** The declaration of the variable `name` read at `at`, as written, with `type` after its name:
- *  `let a: u32 = 3000000000 | 0`. */
 function declaredWith(name: string, at: ts.Node, type: string): string | undefined {
   const d = declarationOf(name, at);
   if (d === undefined || !ts.isVariableDeclaration(d) || d.initializer === undefined)
@@ -4013,9 +3428,6 @@ function readingsRemedy(r: ReadingsRefusal, type: 'u32' | 'i32' | null): string 
     : `Write "${type}(${text})" for the ${type} value.`;
 }
 
-/** Refuses the operation `operation` over `node`, whose two readings give different results
- *  (the owner's decision of 2026-11-12, D2). The sentence names `u32(…)` until the module's
- *  check chooses and verifies the edit. */
 export function refuseTwoReadings(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -4034,21 +3446,14 @@ export function refuseTwoReadings(
   list.push(r);
 }
 
-/** Whether `node` reads a value that is an integer only by its bit operator, by a way the
- *  lowering's own marks do not follow: a module `let` of such a tree, or a call of a function
- *  with no written result that returns one (the module's own calls read its integer copy,
- *  Amendment A5). A `/` over it does not say which division it is (D-b). */
 export function kindlessSource(node: ts.Expression, depth = 0): boolean {
   const n = skipParenNodes(node);
   const sourceFile = n.getSourceFile();
   if (depth > 16) return false;
-  // Arithmetic and bit operators over such values and written numbers (`(-(5 | 0)) | M`), and
-  // builtins over those (`gg() ^ sign(-7 | 0)`).
   const part = (e: ts.Expression) =>
     writtenNumber(e) !== undefined || writtenBitTree(e) || inferredInteger(e, depth + 1);
   if (ts.isBinaryExpression(n)) {
     const k = n.operatorToken.kind;
-    // A shift's type is its left operand's, whatever its amount is (`gg() << vi`).
     if (isShift(k)) {
       return kindlessSource(n.left, depth + 1);
     }
@@ -4083,8 +3488,6 @@ export function kindlessSource(node: ts.Expression, depth = 0): boolean {
       writtenBitTree(d.initializer)
     );
   }
-  // `?:`, `select` and an integer builtin carry their arms' or arguments' origin, as they do
-  // over a tree (`abs(gg())`, `vi > 3 ? gg() : 1`).
   const carried = carriedParts(n);
   if (carried !== undefined) {
     return carried.every((e) => part(e)) && carried.some((e) => kindlessSource(e, depth + 1));
@@ -4092,15 +3495,9 @@ export function kindlessSource(node: ts.Expression, depth = 0): boolean {
   if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
     const f = functionNamed(sourceFile, n.expression.text);
     if (f?.body === undefined) return false;
-    // A generic function's result is its argument (`id<T>(a: T): T`): the origin is the
-    // argument's (the fourteenth review of #1272, F3).
     const generic = genericArgument(f, n, sourceFile);
     if (generic !== undefined) return generic !== null && inferredInteger(generic, depth + 1);
     if (writtenResultText(f, sourceFile) !== undefined) return false;
-    // A function with no written result that returns an integer by its bit operator, through
-    // its own bindings and builtins too (`return abs(6 ^ 3)`, `let x = 6 ^ 3; return x`): the
-    // module's own calls read its integer copy (Amendment A5), so its result carries the
-    // origin, as `let a = abs(6 ^ 3)` does (the fourteenth review of #1272, F1).
     const returns: ts.ReturnStatement[] = [];
     const walk = (x: ts.Node): void => {
       if (ts.isReturnStatement(x)) returns.push(x);
@@ -4115,8 +3512,6 @@ export function kindlessSource(node: ts.Expression, depth = 0): boolean {
   return false;
 }
 
-/** Whether the variable `d` declares is assigned anywhere after its declaration: `=`, a compound
- *  assignment, `++` or `--`, in any function of the file (a module `let` set elsewhere). */
 export function reassignedAnywhere(d: ts.VariableDeclaration): boolean {
   if (!ts.isIdentifier(d.name)) return false;
   const name = d.name.text;
@@ -4136,8 +3531,6 @@ export function reassignedAnywhere(d: ts.VariableDeclaration): boolean {
   });
 }
 
-/** The function a call of `name` at `at` reaches: one declared in a block around `at` or at the
- *  top of the file, or a `const` bound to an arrow or a function expression. */
 function calleeAt(
   name: string,
   at: ts.Node,
@@ -4161,24 +3554,11 @@ function calleeAt(
   return undefined;
 }
 
-/** Whether `f` writes its result type, and it names no type parameter (a generic result is no
- *  declared type: its origin is the argument's). */
 function writesResult(f: ts.SignatureDeclaration): boolean {
   const result = writtenResultText(f, f.getSourceFile());
   return result !== undefined && !(f.typeParameters ?? []).some((t) => t.name.text === result);
 }
 
-/**
- * Whether the type of the integer `node` is one the author wrote (the owner's decision of
- * 2026-11-13, E1, "증명 못 하면 추론으로 봄"): a conversion `i32()`, `u32()` or `f32()`, a typed
- * parameter, a variable with a written type, a field or an element (whose types are written), a
- * call of a function with a written result type, or an operator or builtin over one of those.
- * Anything else is an integer by inference, unless proven: the result of a call of a function
- * with no written result (any form: mixed returns, an arrow, a local function, a method, a
- * getter), a generic result, a module `let` with no written type, and a read of a variable with
- * no written type that is assigned anywhere. A variable with no written type that nothing assigns
- * is its initializer's.
- */
 export function provenTyped(node: ts.Expression, depth = 0): boolean {
   const n = skipParenNodes(node);
   if (depth > 32) return false;
@@ -4193,15 +3573,9 @@ export function provenTyped(node: ts.Expression, depth = 0): boolean {
       if (carried !== undefined) return carried.some((e) => provenTyped(e, depth + 1));
       const f = calleeAt(callee.text, n);
       if (f !== undefined) return writesResult(f);
-      // A builtin's integer is its arguments' origin (`countOneBits(gg())`, E1); one with no
-      // argument, or a name no declaration of this file binds, keeps its own type.
       return n.arguments.length === 0 || n.arguments.some((e) => provenTyped(e, depth + 1));
     }
     if (ts.isPropertyAccessExpression(callee)) {
-      // A call through a member: the member its declaration names writes its result type (E1;
-      // issue 1319, the review of #1322, A4). A field that holds a function states it where
-      // its written type or its arrow writes the result (`m = (x: i32): i32 => x`). Where the
-      // source does not state the member, every member of that name in the file must.
       const sourceFile = n.getSourceFile();
       const m = memberOfAccess(callee, sourceFile);
       if (m === 'value') return true;
@@ -4223,10 +3597,6 @@ export function provenTyped(node: ts.Expression, depth = 0): boolean {
     return true;
   }
   if (ts.isPropertyAccessExpression(n)) {
-    // The member its declaration names states its type: a field with a written type, or a
-    // getter with a written result (a getter with none is a call of it, E1). A field with no
-    // written type states none (the owner's decision of 2026-11-17, "단순 규칙: 타입 없는
-    // 필드는 항상 증명 못 함"; the third review of #1322, A).
     const sourceFile = n.getSourceFile();
     const m = memberOfAccess(n, sourceFile);
     if (m === 'value') return true;
@@ -4235,7 +3605,6 @@ export function provenTyped(node: ts.Expression, depth = 0): boolean {
   }
   if (ts.isElementAccessExpression(n)) return true;
   if (ts.isIdentifier(n)) {
-    // An element of an object pattern reads a member, as a property access does.
     const element = walkDeclarationOf(n.text, n);
     if (element !== undefined && ts.isBindingElement(element)) {
       const sourceFile = n.getSourceFile();
@@ -4271,9 +3640,6 @@ export function provenTyped(node: ts.Expression, depth = 0): boolean {
   return true;
 }
 
-/** Whether a read by the name `name` of a member the source does not state gives a value of a
- *  written type: no field of that name has no written type, and every getter of that name writes
- *  its result. */
 function memberNameTyped(name: string, sourceFile: ts.SourceFile): boolean {
   if (fileTaint(sourceFile).untypedFieldNames.has(name)) return false;
   return identifiersNamed(sourceFile, name)
@@ -4282,8 +3648,6 @@ function memberNameTyped(name: string, sourceFile: ts.SourceFile): boolean {
     .every(writesResult);
 }
 
-/** The arms of a `?:` or a `select`, or the arguments of an integer builtin, that carry their
- *  origin to the result; `undefined` for any other node. */
 function carriedParts(n: ts.Expression): readonly ts.Expression[] | undefined {
   if (ts.isConditionalExpression(n)) return [n.whenTrue, n.whenFalse];
   if (!ts.isCallExpression(n) || !ts.isIdentifier(n.expression)) return undefined;
@@ -4295,9 +3659,6 @@ function carriedParts(n: ts.Expression): readonly ts.Expression[] | undefined {
   return undefined;
 }
 
-/** The argument a call of the generic `f` returns, where `f`'s result is a type parameter and
- *  each of its returns is the parameter of that type; `null` where the result is a type
- *  parameter returned some other way; `undefined` where `f` is no such function. */
 function genericArgument(
   f: ts.FunctionDeclaration,
   call: ts.CallExpression,
@@ -4330,9 +3691,6 @@ function genericArgument(
   return call.arguments[at] ?? null;
 }
 
-/** Whether `node` is an integer only by a bit operator: a bit tree of written integers, a value
- *  {@link kindlessSource} follows, a binding of the function with no written type that holds
- *  one, or a builtin, `?:` or `select` over those and written numbers. */
 function inferredInteger(node: ts.Expression, depth: number): boolean {
   const n = skipParenNodes(node);
   if (depth > 16) return false;
@@ -4371,8 +3729,6 @@ function inferredInteger(node: ts.Expression, depth: number): boolean {
   return false;
 }
 
-/** The declaration of the variable `name` read at `at` with `type` written after its name, as
- *  the edit of a refused `/=` names it; `undefined` where it is no `let` or `const` here. */
 export function declarationWithType(name: string, at: ts.Node, type: string): string | undefined {
   return declaredWith(name, at, type);
 }
