@@ -14,10 +14,7 @@ const inoutHelper = (name: string, body: Stmt[]) => ({
   name,
   params: [{ name: 'p', type: f32T, mode: 'inout' as const }],
   ret: voidT,
-  body: [
-    { s: 'assign', target: param('p'), expr: param('p') } as Stmt,
-    ...body,
-  ],
+  body: [{ s: 'assign', target: param('p'), expr: param('p') } as Stmt, ...body],
 });
 const wrap = (funcs: ModuleDecl['funcs']): ModuleDecl => ({
   consts: [],
