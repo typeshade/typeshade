@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { LoweringScope } from '../context.js';
 import { hasNoWrittenType } from '../abstract-const.js';
-import { isIntegerLiteralTree } from '../lit-coerce.js';
+import { isIntegerLiteralTree, isIntegerWritten } from '../lit-coerce.js';
 import { untypedListOf } from './expression-array/untyped-list.js';
 
 export function writtenIntegerTree(node: ts.Expression, scope: LoweringScope): boolean {
@@ -34,4 +34,13 @@ export function writtenTypeOf(
     untypedListOf(decl.initializer, true) !== undefined &&
     hasNoWrittenType(decl, sourceFile);
   return projectedList ? undefined : decl.type;
+}
+
+export function writesFloatLiteral(node: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(node)) return writesFloatLiteral(node.expression);
+  if (ts.isPrefixUnaryExpression(node)) return writesFloatLiteral(node.operand);
+  if (ts.isBinaryExpression(node)) {
+    return writesFloatLiteral(node.left) || writesFloatLiteral(node.right);
+  }
+  return ts.isNumericLiteral(node) && !isIntegerWritten(node);
 }

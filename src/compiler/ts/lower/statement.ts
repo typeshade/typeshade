@@ -40,7 +40,7 @@ import {
   twoReadingsOf,
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { writtenIntegerTree, writtenTypeOf } from './written-type.js';
+import { writesFloatLiteral, writtenIntegerTree, writtenTypeOf } from './written-type.js';
 import { listValueOf } from './expression-array/list-values.js';
 import { foldIndexConst } from '../index-bound.js';
 import ts from 'typescript';
@@ -2362,7 +2362,7 @@ function lowerAssignOpTo(
     isNumericScalar(target.type) &&
     // `a /= f32(2)`: a written conversion keeps its type (decision Q11 of change 0134).
     !statesType(right) &&
-    (Number.isInteger(value.value) || !isIntScalar(target.type))
+    (!isIntScalar(target.type) || (Number.isInteger(value.value) && !writesFloatLiteral(right)))
   ) {
     value = { op: 'lit', type: target.type, value: value.value };
   } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {
