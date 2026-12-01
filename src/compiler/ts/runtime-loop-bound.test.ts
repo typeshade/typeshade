@@ -1,3 +1,4 @@
+// Verifies: Rule 7.5 (docs/language-design.md; traced in reqs/).
 // A loop over data (Rule 7.5, #203).
 //
 // The loop rule used to refuse every loop a program over data needs (a count from a uniform, an

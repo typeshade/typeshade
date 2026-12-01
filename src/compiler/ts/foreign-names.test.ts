@@ -1,3 +1,4 @@
+// Verifies: Rule 12.1 (docs/language-design.md; traced in reqs/).
 // GLSL and HLSL names (#218): the compiler refuses them, and the refusal names TypeShade's
 // spelling as its remedy (Rule 12.1) instead of "declare it in this file". The table the
 // sentences come from is held to the ambient library: every target is a name TypeShade has,

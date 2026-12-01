@@ -1,3 +1,4 @@
+// Implements: Rule 6.1 (docs/language-design.md; traced in reqs/).
 // ═══ Which exported binding is a host resource (change 0138, R10; Rule 6.1) ═══
 //
 // One predicate for two readers. `resourceFaces` in `host-face.ts` makes the host view and the

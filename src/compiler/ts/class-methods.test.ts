@@ -5,7 +5,7 @@
 // without a constructor starts from, a constructor with a bare return and a method call, the
 // symbols the editor gets, and every refusal with its fix.
 //
-// Verifies: Rule 8.10 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 8.10, Rule 2.1, Rule 6.10, Rule 8.13, Rule 8.16 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';

@@ -1,3 +1,4 @@
+// Verifies: Rule 7.9 (docs/language-design.md; traced in reqs/).
 // A call that writes, inside a larger expression, runs in source order on every target
 // (Rule 7.9). `sequence.ts` binds each such call to a `let` of its own ahead of the statement,
 // binds an operand that reads what the call changes ahead of the call, and turns an arm that

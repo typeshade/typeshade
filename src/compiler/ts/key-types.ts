@@ -1,3 +1,4 @@
+// Implements: Rule 4.1 (docs/language-design.md; traced in reqs/).
 /**
  * Key types (change 0081, Rule 4.1): a union of string literal types, `"r" | "g" | "b"`, is a closed set
  * of names, and a value of it is a `u32` id on every target. The ids follow the members sorted by

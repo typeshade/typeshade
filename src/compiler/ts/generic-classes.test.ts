@@ -1,3 +1,4 @@
+// Verifies: Rule 12.4 (docs/language-design.md; traced in reqs/).
 // A generic CLASS by monomorphisation (roadmap 0.3 item T9, #92), the half of that item the
 // generic functions in `generics.test.ts` are the other of.
 //

@@ -1,3 +1,4 @@
+// Verifies: Rule 8.8 (docs/language-design.md; traced in reqs/).
 // ═══ Programs this front end once accepted and Tint refused — now the rules that closed them ═══
 //
 // EVERY ROW IN THIS FILE IS CLOSED. Each began as a program that compiled with ZERO diagnostics

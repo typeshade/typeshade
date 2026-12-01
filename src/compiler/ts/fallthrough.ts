@@ -1,3 +1,4 @@
+// Implements: Rule 7.3 (docs/language-design.md; traced in reqs/).
 // === Whether a switch clause runs on into the clause below it (Rule 7.3, #202) ===
 //
 // TypeScript runs a clause whose end is reachable straight into the clause below it. WGSL's
