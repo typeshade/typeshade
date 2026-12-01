@@ -299,7 +299,7 @@ interface Existing {
 function existing(path: string): Existing {
   const none: Existing = { reviewed: null, links: new Map() };
   if (!existsSync(join(ROOT, path))) return none;
-  const m = /^---\n([\s\S]*?)\n---\n/.exec(read(path));
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(read(path));
   if (!m) return none;
   const front = parseFront(m[1]!) as {
     reviewed?: string | null;
@@ -330,7 +330,7 @@ export function parseFront(yaml: string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   let list: unknown[] | null = null;
   let item: Record<string, unknown> | null = null;
-  for (const line of yaml.split('\n')) {
+  for (const line of yaml.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const top = /^([\w-]+):(?:\s(.*))?$/.exec(line);
     if (top) {
@@ -452,7 +452,7 @@ export function render(): Map<string, string> {
 
 /** The items as fields, for a comparison Doorstop's own reformatting cannot disturb. */
 export function semantic(text: string): unknown {
-  const m = /^---\n([\s\S]*?)\n---\n\n?([\s\S]*)$/.exec(text);
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n(?:\r?\n)?([\s\S]*)$/.exec(text);
   if (!m) return text;
   const front = parseFront(m[1]!) as Record<string, unknown>;
   delete front.reviewed;
