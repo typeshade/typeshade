@@ -2,8 +2,7 @@
 // binding by name, the resources, frames or the host's own encoders, and the console. It
 // imports nothing of the compiler: it reads a manifest (Rule 11.10).
 
-import { decodeConsole, type ConsoleLog, type ConsoleSink } from '../core/console.js';
-import { printConsole, printDropped } from '../core/console-print.js';
+import type { ConsoleLog, ConsoleSink } from '../core/console.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
 import { glContext, makeGlContext } from '../core/gl-context.js';
 import { configuredRuntime, gpuDevice } from '../core/host-entry.js';
@@ -12,15 +11,15 @@ import type {
   RhiBindEntry,
   RhiBindGroup,
   RhiBindGroupLayout,
-  RhiBuffer,
   RhiCommandEncoder,
   RhiDevice,
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
+import { consoleReadback } from './runtime/console-readback.js';
 import { FramePass, passHost } from './runtime/frame-pass.js';
-import { BufferPool } from './program/buffer-pool.js';
+import { BufferPool, type BufferLease, type Recording } from './program/buffer-pool.js';
 import {
   checkManifest,
   depthStencilAttachmentOf,
@@ -243,8 +242,8 @@ export interface Runtime<D extends object = object> {
   texture(options: TextureOptions | object): Texture;
   sampler(options?: SamplerOptions | object): Sampler;
   frame(): Frame;
-  /** Submit the host's own encoders, after copying back the console buffers of the dispatches
-   *  and draws recorded since the last submit; resolves once the lines are delivered, to what
+  /** Submit the host's own encoders, after copying back the console buffers of what was recorded
+   *  into them, and into passes the host began, since the last submit; resolves once the lines are delivered, to what
    *  those buffers held, as `Frame.submit()` does: the queue is given the encoders before the
    *  promise is returned.
    *  Escape hatch (Rule 11.17): the host's own `GPUCommandEncoder`s, which this submits; a WebGL2
@@ -260,20 +259,12 @@ const CONSOLE_BYTES = 1 << 20;
 export const NO_CPU_PROGRAM =
   "load(): the CPU tier runs a module's CPU program, which this manifest does not carry; a manifest read from JSON or made by packModule() has none. Load the default export of the module's host import (change 0120, O2 (a)).";
 
-interface PendingConsole {
-  readonly buffer: RhiBuffer;
-  readonly log: ConsoleLog;
-  readonly entry: string;
-  readonly size: number;
-}
-
 export class RuntimeImpl implements Runtime {
   readonly info: DeviceInfo;
   readonly limits: Readonly<Record<string, number>>;
   readonly pool: BufferPool;
   readonly #sink: ConsoleSink | undefined;
   readonly #consoleBytes: number;
-  #pending: PendingConsole[] = [];
   readonly #groups = new Map<RhiBindGroupLayout, Map<string, RhiBindGroup>>();
   #guard: RhiTextureView | undefined;
   readonly #owned: boolean;
@@ -390,43 +381,24 @@ export class RuntimeImpl implements Runtime {
     return this.#guard;
   }
 
-  /** A zeroed console buffer for one dispatch or draw of `entry`, read back at the next submit. */
-  consoleBuffer(log: ConsoleLog, entry: string): RhiBuffer {
+  recording(lease: BufferLease, recorder?: { log: ConsoleLog; entry: string }): Recording {
+    if (recorder === undefined) return { lease };
     const size = this.#consoleBytes;
-    const buffer = this.pool.take(size, ['storage', 'copy-src', 'copy-dst']);
+    const buffer = lease.take(size, ['storage', 'copy-src', 'copy-dst']);
     // The cursor and the dropped count start at 0; what lies past the cursor is never read.
     this.rhi.writeBuffer(buffer, 0, new Uint32Array(2));
-    this.#pending.push({ buffer, log, entry, size });
-    return buffer;
+    lease.recordConsole(buffer, { log: recorder.log, entry: recorder.entry, size });
+    return { lease, console: buffer };
   }
 
   /** Record the copies of the console buffers pending into `encoder`, and return what reads
    *  them back once it is submitted: it delivers each buffer's lines, and resolves to the count of
    *  each. */
-  takeConsole(encoder: RhiCommandEncoder): (() => Promise<SubmitResult['console']>) | undefined {
-    const pending = this.#pending;
-    this.#pending = [];
-    if (pending.length === 0) return undefined;
-    const copies = pending.map((p) => {
-      const staging = this.pool.take(p.size, ['map-read', 'copy-dst']);
-      encoder.copyBufferToBuffer(p.buffer, 0, staging, 0, p.size);
-      return { ...p, staging };
-    });
-    return async () => {
-      const rows: { entry: string; lines: number; dropped: number }[] = [];
-      for (const c of copies) {
-        const words = new Uint32Array(await this.rhi.readBuffer(c.staging));
-        const { events, dropped } = decodeConsole(words, c.log);
-        // A sink takes the lines and the count, so the runtime prints neither.
-        if (this.#sink !== undefined) for (const e of events) this.#sink(e);
-        else {
-          for (const e of events) printConsole(e, 'GPU');
-          printDropped(c.entry, dropped);
-        }
-        rows.push({ entry: c.entry, lines: events.length, dropped });
-      }
-      return rows;
-    };
+  takeConsole(
+    encoder: RhiCommandEncoder,
+    lease: BufferLease,
+  ): (() => Promise<SubmitResult['console']>) | undefined {
+    return consoleReadback(this.rhi, encoder, lease, this.#sink);
   }
 
   async submit(...encoders: readonly object[]): Promise<SubmitResult> {
@@ -439,12 +411,14 @@ export class RuntimeImpl implements Runtime {
         throw new TypeError('submit() takes the GPUCommandEncoders to submit.');
       return encoder;
     });
-    const read = this.takeConsole(given[given.length - 1]!);
+    const lease = this.pool.submissionOf(encoders as readonly object[]);
+    const read = this.takeConsole(given[given.length - 1]!, lease);
     // The queue is given the commands before anything is awaited: a texture read started after
     // this call reads what it submitted (surface section 69).
     const done = this.rhi.submit(given);
-    this.pool.release(done);
-    const rows = read === undefined ? [] : await read();
+    const reading = read === undefined ? Promise.resolve([]) : read();
+    lease.release(Promise.allSettled([done, reading]));
+    const rows = await reading;
     await done;
     return { console: rows };
   }
@@ -458,14 +432,19 @@ export class RuntimeImpl implements Runtime {
 
 class FrameImpl implements Frame {
   readonly #enc: RhiCommandEncoder;
+  readonly #lease: BufferLease;
+  #exposedAt: number | undefined;
   #submitted = false;
 
   constructor(private readonly rt: RuntimeImpl) {
     rt.rhi.pushValidationScope();
     this.#enc = rt.rhi.createCommandEncoder();
+    this.#lease = rt.pool.lease();
+    rt.pool.bind(this.#lease, this, this.#enc, rt.rhi.toNative(this.#enc));
   }
 
   get encoder(): object {
+    this.#exposedAt ??= this.rt.pool.mark;
     return this.rt.rhi.toNative(this.#enc);
   }
 
@@ -503,6 +482,7 @@ class FrameImpl implements Frame {
       depthReadOnly: d?.depth.readOnly ?? false,
       stencilReadOnly: d?.stencil?.readOnly ?? false,
     });
+    this.rt.pool.bind(this.#lease, pass, pass.raw);
     try {
       record(pass);
     } finally {
@@ -514,12 +494,21 @@ class FrameImpl implements Frame {
     if (this.#submitted)
       throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
     this.#submitted = true;
-    const read = this.rt.takeConsole(this.#enc);
+    if (this.#exposedAt !== undefined)
+      this.#lease.adopt(this.rt.pool.unattributed, this.#exposedAt);
+    const read = this.rt.takeConsole(this.#enc, this.#lease);
     // The queue is given the commands before anything is awaited: a texture read started after
     // this call reads the frame (surface section 69).
     const done = this.rt.rhi.submit([this.#enc]);
     const error = this.rt.rhi.popValidationScope();
-    this.rt.pool.release(done);
+    const reading = this.#validated(error, done).then(() => read?.() ?? []);
+    this.#lease.release(Promise.allSettled([done, reading]));
+    const rows = await reading;
+    await done;
+    return { console: rows };
+  }
+
+  async #validated(error: Promise<string | null>, done: Promise<void>): Promise<void> {
     const e = await error;
     if (e !== null) {
       // On the CPU backend the error is what the frame's code threw: the frame rejects with it,
@@ -527,9 +516,6 @@ class FrameImpl implements Frame {
       if (this.rt.rhi.backend === 'cpu') await done;
       throw new Error(`The frame did not validate: ${e}`);
     }
-    const rows = read === undefined ? [] : await read();
-    await done;
-    return { console: rows };
   }
 }
 

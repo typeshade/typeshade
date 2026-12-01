@@ -149,6 +149,7 @@ async function onGpuProgram(
   let error: Promise<string | null>;
   rhi.pushValidationScope();
   const encoder = rhi.createCommandEncoder();
+  const lease = rt.pool.lease();
   try {
     for (const b of e.bindings) {
       if (isGuard(b)) continue;
@@ -167,7 +168,7 @@ async function onGpuProgram(
         continue;
       }
       const bytes = packed(b, checked.values[b.name]);
-      const buffer = rt.pool.take(
+      const buffer = lease.take(
         bytes.byteLength,
         b.space === 'uniform' ? ['uniform', 'copy-dst'] : ['storage', 'copy-src', 'copy-dst'],
       );
@@ -192,20 +193,20 @@ async function onGpuProgram(
       pass,
       values,
       'buffer' in wg ? { buffer: wg.buffer as unknown as RhiBuffer, offset: wg.offset } : wg,
+      lease,
     );
     pass.end();
     staged = written.map((w) => {
-      const staging = rt.pool.take(w.size, ['map-read', 'copy-dst']);
+      const staging = lease.take(w.size, ['map-read', 'copy-dst']);
       encoder.copyBufferToBuffer(w.buffer, 0, staging, 0, w.size);
       return { b: w.b, staging, size: w.size };
     });
-    printed = rt.takeConsole(encoder);
+    printed = rt.takeConsole(encoder, lease);
     done = rhi.submit([encoder]);
     error = rhi.popValidationScope();
   } catch (err) {
-    rt.takeConsole(encoder);
     void rhi.popValidationScope().catch(() => undefined);
-    rt.pool.release(Promise.resolve());
+    lease.release(Promise.resolve());
     for (const o of owned) o.destroy();
     throw err;
   }
@@ -218,7 +219,7 @@ async function onGpuProgram(
     }
     await printed?.();
   })();
-  rt.pool.release(Promise.allSettled([done, read]));
+  lease.release(Promise.allSettled([done, read]));
   try {
     await read;
   } finally {
@@ -289,9 +290,10 @@ async function onCpuProgram(
   );
   const held: { b: EntryBinding; buffer: RhiBuffer; slot: { value: unknown } }[] = [];
   const bound: Record<string, unknown> = {};
+  const lease = rt.pool.lease();
   for (const b of e.bindings) {
     if (!isBuffer(b)) continue;
-    const buffer = rt.pool.take(16, [b.space, 'copy-dst']);
+    const buffer = lease.take(16, [b.space, 'copy-dst']);
     const slot = { value: toCpu(b.layout, values[b.name], boxed(b)) as unknown };
     holdValue(buffer, slot);
     held.push({ b, buffer, slot });
@@ -301,7 +303,7 @@ async function onCpuProgram(
   try {
     const encoder = rt.rhi.createCommandEncoder();
     const pass = encoder.beginComputePass();
-    pipeline.record(pass, bound, wg);
+    pipeline.record(pass, bound, wg, lease);
     pass.end();
     done = rt.rhi.submit([encoder]);
   } catch (err) {
@@ -312,7 +314,7 @@ async function onCpuProgram(
     unhold();
     throw err;
   });
-  rt.pool.release(settled);
+  lease.release(settled);
   await settled;
   for (const { b, slot } of held)
     if (b.writes) fromCpu(b.layout, slot.value as CpuValue, values[b.name], boxed(b));

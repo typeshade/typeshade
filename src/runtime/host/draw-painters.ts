@@ -8,7 +8,7 @@ import {
 } from '../../core/host-entry.js';
 import type { Tier } from '../../core/tiers.js';
 import type { RhiTexture } from '../../rhi/rhi.js';
-import type { PassTargets, RenderPass } from '../runtime.js';
+import type { PassTargets, RenderPass, RuntimeImpl } from '../runtime.js';
 import type { ProgramImpl, RenderPipeline } from '../program.js';
 import { slotOf } from '../../core/host-pack-binding.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
@@ -71,6 +71,21 @@ async function pipelineOf(
     fragment: e.name,
     targets: [d.tier === 'cpu' ? { format, writeMask: 0x7 } : format],
   });
+}
+
+function submitPass(
+  rt: RuntimeImpl,
+  targets: PassTargets,
+  record: (pass: RenderPass) => void,
+): Promise<unknown> {
+  const frame = rt.frame();
+  try {
+    frame.pass(targets, record);
+  } catch (error) {
+    rt.pool.leaseFor(frame).release(Promise.resolve());
+    throw error;
+  }
+  return frame.submit();
 }
 
 function programPainter(
@@ -137,11 +152,7 @@ function programPainter(
       const record = (pass: RenderPass): void => pass.draw(pipeline, values, { count: 3 });
       let done: Promise<unknown>;
       if (d.tier === 'webgl2') done = d.rt.runPass(targets, record);
-      else {
-        const frame = d.rt.frame();
-        frame.pass(targets, record);
-        done = frame.submit();
-      }
+      else done = submitPass(d.rt as RuntimeImpl, targets, record);
       if (d.tier === 'cpu') return done.then(() => undefined);
       done.catch(() => undefined);
       return undefined;

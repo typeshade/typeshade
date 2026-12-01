@@ -114,6 +114,55 @@ describe('each owner hands back what it took, and no more', () => {
     expect(fake.writtenBy(() => after.dispatch(pipeline, bindings(), 1))).toEqual(ofHost);
   });
 
+  it('keeps the buffers of one host encoder when rt.submit() is given another', async () => {
+    const { fake, rt, pipeline, bindings } = await computing(false);
+    const first = fake.device.createCommandEncoder();
+    const second = fake.device.createCommandEncoder();
+    const ofFirst = fake.writtenBy(() => pipeline.dispatch(first, bindings(), 1));
+    pipeline.dispatch(second, bindings(), 1);
+    await rt.submit(second);
+    const frame = rt.frame();
+    expect(
+      shared(
+        fake.writtenBy(() => frame.dispatch(pipeline, bindings(), 1)),
+        ofFirst,
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(['a frame that gave its encoder out', 'rt.submit()'] as const)(
+    'hands back what a pass the host began took, at the submit of %s',
+    async (submitter) => {
+      const { fake, rt, pipeline, bindings } = await computing(false);
+      const frame = rt.frame();
+      const encoder = (
+        submitter === 'rt.submit()' ? fake.device.createCommandEncoder() : frame.encoder
+      ) as ReturnType<typeof fake.device.createCommandEncoder>;
+      const ofPass = fake.writtenBy(() =>
+        pipeline.dispatch(encoder.beginComputePass(), bindings(), 1),
+      );
+      await (submitter === 'rt.submit()' ? rt.submit(encoder) : frame.submit());
+      const next = rt.frame();
+      expect(fake.writtenBy(() => next.dispatch(pipeline, bindings(), 1))).toEqual(ofPass);
+    },
+  );
+
+  it('leaves what a pass the host began took to its owner when a frame kept its encoder', async () => {
+    const { fake, rt, pipeline, bindings } = await computing(false);
+    const encoder = fake.device.createCommandEncoder();
+    const ofPass = fake.writtenBy(() =>
+      pipeline.dispatch(encoder.beginComputePass(), bindings(), 1),
+    );
+    await rt.frame().submit();
+    const next = rt.frame();
+    expect(
+      shared(
+        fake.writtenBy(() => next.dispatch(pipeline, bindings(), 1)),
+        ofPass,
+      ),
+    ).toEqual([]);
+  });
+
   it('reads back the console of an open frame at its own submit', async () => {
     const { fake, rt, pipeline, bindings } = await computing(true);
     const a = rt.frame();
@@ -158,10 +207,11 @@ describe('the free buffers of the pool', () => {
 describe('a submit the device rejects', () => {
   it('gives its buffers back to the pool', async () => {
     const pool = new BufferPool(cpuDevice());
-    const taken = pool.take(16, ['storage']);
+    const lease = pool.lease();
+    const taken = lease.take(16, ['storage']);
     const rejected = Promise.reject(new Error('the code threw'));
-    pool.release(rejected);
+    lease.release(rejected);
     await expect(rejected).rejects.toThrow('the code threw');
-    expect(pool.take(16, ['storage'])).toBe(taken);
+    expect(pool.lease().take(16, ['storage'])).toBe(taken);
   });
 });

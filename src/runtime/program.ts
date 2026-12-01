@@ -52,6 +52,7 @@ import type {
 import { needOfEntry, PIPELINE_LIMITS, selectBindings } from './limits.js';
 import { SamplerImpl, TextureImpl } from './resources.js';
 import { cpuProgramOf } from './cpu-program.js';
+import type { BufferLease, Recording } from './program/buffer-pool.js';
 import type { DepthAttachment, PassTargets, RuntimeImpl } from './runtime.js';
 
 /** A draw or dispatch binds values by the names the source declares. Each is a `Texture`, a
@@ -1759,7 +1760,7 @@ export class ProgramImpl implements Program {
     shape: PipelineShape,
     entry: PackEntry,
     values: Bindings,
-    consoleBuffer: RhiBuffer | undefined,
+    to: Recording,
   ): RhiBindGroup[] {
     if (typeof values !== 'object' || values === null)
       throw new TypeError(
@@ -1778,20 +1779,15 @@ export class ProgramImpl implements Program {
           }.`,
         );
     // A binding the check refuses leaves every element it fixed open (Amendment A12, D2).
-    return tentatively(() => this.#groups(shape, entry, values, consoleBuffer));
+    return tentatively(() => this.#groups(shape, entry, values, to));
   }
 
-  #groups(
-    shape: PipelineShape,
-    entry: PackEntry,
-    values: Bindings,
-    consoleBuffer: RhiBuffer | undefined,
-  ): RhiBindGroup[] {
+  #groups(shape: PipelineShape, entry: PackEntry, values: Bindings, to: Recording): RhiBindGroup[] {
     return shape.groups.map((g) => {
       const resources: { binding: number; resource: RhiBindResource }[] = [];
       const key: (number | string)[] = [];
       for (const s of g.slots) {
-        const r = this.#resource(s, entry, values, consoleBuffer);
+        const r = this.#resource(s, entry, values, to);
         resources.push({ binding: s.binding.binding, resource: r });
         const id = idOf(
           'buffer' in r ? r.buffer : 'view' in r ? r.view : 'sampler' in r ? r.sampler : r.native,
@@ -1804,14 +1800,9 @@ export class ProgramImpl implements Program {
     });
   }
 
-  #resource(
-    s: Slot,
-    entry: PackEntry,
-    values: Bindings,
-    consoleBuffer: RhiBuffer | undefined,
-  ): RhiBindResource {
+  #resource(s: Slot, entry: PackEntry, values: Bindings, to: Recording): RhiBindResource {
     const b = s.binding;
-    if (b.name === '_console') return { buffer: consoleBuffer! };
+    if (b.name === '_console') return { buffer: to.console! };
     if (b.name === '_fp64') return { view: this.rt.guardView() };
     const v = values[b.name];
     const where = `"${entry.name}"${at(entry)}, binding "${b.name}" (${b.type})`;
@@ -1861,7 +1852,7 @@ export class ProgramImpl implements Program {
         throw new TypeError(
           `${where} has no host value${b.noLayout !== undefined ? `: ${b.noLayout}` : ''}; pass a GPUBuffer.`,
         );
-      return this.#packed(s.layout, v, b, where);
+      return this.#packed(s.layout, v, b, where, to.lease);
     }
     if (v instanceof TextureImpl) return { view: v.view() };
     if (v instanceof SamplerImpl) return { sampler: v.handle };
@@ -1883,6 +1874,7 @@ export class ProgramImpl implements Program {
     v: unknown,
     b: PackBinding,
     where: string,
+    lease: BufferLease,
   ): { readonly buffer: RhiBuffer; readonly size?: number } {
     let bytes: ArrayBuffer;
     try {
@@ -1893,7 +1885,7 @@ export class ProgramImpl implements Program {
       if (err instanceof Misfit) throw new TypeError(`${where}: ${err.path} ${err.problem}.`);
       throw err;
     }
-    const buffer = this.rt.pool.take(bytes.byteLength, [
+    const buffer = lease.take(bytes.byteLength, [
       b.resource.resourceKind === 'uniform-buffer' ? 'uniform' : 'storage',
       'copy-dst',
     ]);
@@ -1969,10 +1961,8 @@ export class ComputePipelineImpl implements ComputePipeline {
     // The checks run before the console buffer is taken, so a refused call leaves no row (R5, R6).
     this.program.checkBindingSizes(this.shape, this.e, bindings);
     checkDispatchSize(rt.limits, this.e, wg);
-    const recorder = this.shape.console;
-    const consoleBuffer =
-      recorder !== undefined ? rt.consoleBuffer(recorder.log, recorder.entry) : undefined;
-    const groups = this.program.bindGroups(this.shape, this.e, bindings, consoleBuffer);
+    const to = rt.recording(rt.pool.leaseFor(target), this.shape.console);
+    const groups = this.program.bindGroups(this.shape, this.e, bindings, to);
     const { pass, end } = computePass(rt.rhi, target);
     pass.setPipeline(this.gpu);
     groups.forEach((g, i) => pass.setBindGroup(i, g));
@@ -1991,12 +1981,10 @@ export class ComputePipelineImpl implements ComputePipeline {
     bindings: Bindings,
     grid:
       readonly [number, number, number] | { readonly buffer: RhiBuffer; readonly offset: number },
+    lease: BufferLease,
   ): void {
-    const rt = this.program.rt;
-    const recorder = this.shape.console;
-    const consoleBuffer =
-      recorder !== undefined ? rt.consoleBuffer(recorder.log, recorder.entry) : undefined;
-    const groups = this.program.bindGroups(this.shape, this.e, bindings, consoleBuffer);
+    const to = this.program.rt.recording(lease, this.shape.console);
+    const groups = this.program.bindGroups(this.shape, this.e, bindings, to);
     pass.setPipeline(this.gpu);
     groups.forEach((g, i) => pass.setBindGroup(i, g));
     if ('buffer' in grid) pass.dispatchWorkgroupsIndirect(grid.buffer, grid.offset);
@@ -2083,10 +2071,8 @@ export class RenderPipelineImpl implements RenderPipeline {
     if (state !== undefined) checkPassFit(entry.name, this.depth, this.writes, state);
     const rt = this.program.rt;
     this.program.checkBindingSizes(this.shape, entry, bindings);
-    const recorder = this.shape.console;
-    const consoleBuffer =
-      recorder !== undefined ? rt.consoleBuffer(recorder.log, recorder.entry) : undefined;
-    const groups = this.program.bindGroups(this.shape, entry, bindings, consoleBuffer);
+    const to = rt.recording(rt.pool.leaseFor(target), this.shape.console);
+    const groups = this.program.bindGroups(this.shape, entry, bindings, to);
     pass.setPipeline(this.gpu);
     groups.forEach((g, i) => pass.setBindGroup(i, g));
     // A declared constant is set for this draw; a draw that declares none gets the pass value
@@ -2113,7 +2099,7 @@ export class RenderPipelineImpl implements RenderPipeline {
         );
       pass.setVertexBuffer(
         0,
-        this.#resident(v, 'vertices', this.vs) ?? this.#upload(v, 'vertex', this.vs),
+        this.#resident(v, 'vertices', this.vs) ?? this.#upload(v, 'vertex', this.vs, to.lease),
       );
     }
     const instances = geometry.instances ?? 1;
@@ -2126,12 +2112,12 @@ export class RenderPipelineImpl implements RenderPipeline {
     if (resident !== undefined) pass.setIndexBuffer(resident, 'uint32');
     else if (ArrayBuffer.isView(idx)) {
       pass.setIndexBuffer(
-        this.#upload(idx, 'index', entry),
+        this.#upload(idx, 'index', entry, to.lease),
         idx instanceof Uint16Array ? 'uint16' : 'uint32',
       );
     } else {
       const host = idx as { readonly buffer: object; readonly format: 'uint16' | 'uint32' };
-      pass.setIndexBuffer(this.#upload(host.buffer, 'index', entry), host.format);
+      pass.setIndexBuffer(this.#upload(host.buffer, 'index', entry, to.lease), host.format);
     }
     pass.drawIndexed(geometry.count, instances);
   }
@@ -2175,7 +2161,12 @@ export class RenderPipelineImpl implements RenderPipeline {
   }
 
   /** A typed array uploaded into a buffer the pool hands out, or the host's own buffer. */
-  #upload(v: ArrayBufferView | object, usage: 'vertex' | 'index', entry: PackEntry): RhiBuffer {
+  #upload(
+    v: ArrayBufferView | object,
+    usage: 'vertex' | 'index',
+    entry: PackEntry,
+    lease: BufferLease,
+  ): RhiBuffer {
     const rt = this.program.rt;
     if (!ArrayBuffer.isView(v)) {
       const host = rt.rhi.fromNative('buffer', v);
@@ -2187,7 +2178,7 @@ export class RenderPipelineImpl implements RenderPipeline {
     }
     // Index data is padded to 4 bytes, which writeBuffer needs.
     const size = Math.ceil(v.byteLength / 4) * 4;
-    const buffer = rt.pool.take(size, [usage, 'copy-dst']);
+    const buffer = lease.take(size, [usage, 'copy-dst']);
     const bytes = new Uint8Array(size);
     bytes.set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
     rt.rhi.writeBuffer(buffer, 0, bytes);

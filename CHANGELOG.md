@@ -2846,6 +2846,14 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **The program runtime's buffer pool hands each owner back what that owner took** (bug fix, part of
+  #1794). A frame, an encoder of the host and each call of the call layer own their pooled buffers and
+  their console buffers. A submit returns its own buffers only, after its reads have settled. Before,
+  a submit also returned another open frame's buffers and read its console buffers too early, and it
+  could hand a console staging buffer out again before the buffer was read. `rt.submit()` reads back
+  the console of what was recorded into the encoders it is given and into passes the host began. A
+  frame that gave its `encoder` out also takes over the passes the host began after that.
+
 - **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
   A function reached by a back edge, and every helper when one body is raw, got a forward prototype
   without `inout`, so the prototype and the definition disagreed, which GLSL ES 3.00 refuses. The
