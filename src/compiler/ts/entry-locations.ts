@@ -7,7 +7,7 @@ import { TS_CODES } from './codes.js';
 import { authorTypeText } from './context.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
 import { refuseF64EntryIo, type F64IoPlace } from './lower/function-signature.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { hasRefusedIoAttribute, type CollectedStruct } from './structs.js';
 import { isAttributed, take, type Param, type Demand } from './entry-locations/numbering.js';
 import { entryNode } from './entry-locations/entry-node.js';

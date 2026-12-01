@@ -16,7 +16,7 @@ import {
 } from './use-inference.js';
 import { isIntegerLiteralTree } from './lit-coerce.js';
 import { hasNoWrittenType } from './abstract-const.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isUntypedBuiltin } from './builtin-type-form.js';
 import {
   aliasTargetsOf,

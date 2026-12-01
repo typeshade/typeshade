@@ -1,4 +1,4 @@
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 export const hostViewPath = (path: string): string => path.replace(/\.ts$/, '.typeshade.ts');
 

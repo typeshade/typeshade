@@ -1,7 +1,7 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
 import type ts from 'typescript';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { grownAccesses } from './bounds.js';
 import { nestTerms, once } from './nest.js';
 import type { GrownTerm, MadeLowering, UnreadLoop } from './registry.js';
