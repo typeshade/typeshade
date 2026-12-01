@@ -7,7 +7,7 @@ export const VECTOR_RELATIONAL_ROWS: readonly Row[] = [
     name: '`lessThan`',
     covers: ['glsl:builtinFunctions:8.7:lessThan'],
     evidence:
-      "docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts:650; src/compiler/ts/lower/operator-kinds.ts#FAMILY~\"'<': 'ordering'\"|operatorKindRefusal~\"t.kind === 'vec') return undefined;\"",
+      "docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts#glslEs300Backend.vectorCompare~\"'lessThan'\"; src/compiler/ts/lower/operator-kinds.ts#FAMILY~\"'<': 'ordering'\"|operatorKindRefusal~\"t.kind === 'vec') return undefined;\"",
     note: 'the `<` operator on vectors (Rule 7.1)',
     webgpu: typed('src/compiler/ts/bool-vectors.test.ts'),
     webgl2: typed('src/compiler/ts/bool-vectors.test.ts'),
@@ -18,7 +18,7 @@ export const VECTOR_RELATIONAL_ROWS: readonly Row[] = [
     name: '`lessThanEqual`',
     covers: ['glsl:builtinFunctions:8.7:lessThanEqual'],
     evidence:
-      'docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts:651; src/compiler/ts/lower/operator-kinds.ts#FAMILY',
+      'docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts#glslEs300Backend.vectorCompare~"lessThanEqual"; src/compiler/ts/lower/operator-kinds.ts#FAMILY',
     note: '`<=`',
     webgpu: gap(
       15,
@@ -33,7 +33,7 @@ export const VECTOR_RELATIONAL_ROWS: readonly Row[] = [
     name: '`greaterThan`',
     covers: ['glsl:builtinFunctions:8.7:greaterThan'],
     evidence:
-      "docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts:652; src/compiler/ts/lower/operator-kinds.ts#FAMILY~\"'>': 'ordering'\"|operatorKindRefusal~\"t.kind === 'vec') return undefined;\"",
+      "docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts#glslEs300Backend.vectorCompare~\"'greaterThan'\"; src/compiler/ts/lower/operator-kinds.ts#FAMILY~\"'>': 'ordering'\"|operatorKindRefusal~\"t.kind === 'vec') return undefined;\"",
     note: '`>`',
     webgpu: typed('examples/shade-examples.test.ts'),
     webgl2: typed('src/compiler/ts/bool-vectors.test.ts'),
@@ -44,7 +44,7 @@ export const VECTOR_RELATIONAL_ROWS: readonly Row[] = [
     name: '`greaterThanEqual`',
     covers: ['glsl:builtinFunctions:8.7:greaterThanEqual'],
     evidence:
-      'docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts:653; src/compiler/ts/lower/operator-kinds.ts#FAMILY',
+      'docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts#glslEs300Backend.vectorCompare~"greaterThanEqual"; src/compiler/ts/lower/operator-kinds.ts#FAMILY',
     note: '`>=`',
     webgpu: gap(
       15,
@@ -59,7 +59,7 @@ export const VECTOR_RELATIONAL_ROWS: readonly Row[] = [
     name: '`equal`',
     covers: ['glsl:builtinFunctions:8.7:equal'],
     evidence:
-      'docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts:654; src/compiler/ts/lower/operator-kinds.ts#FAMILY',
+      'docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts#glslEs300Backend.vectorCompare~"\'equal\'"; src/compiler/ts/lower/operator-kinds.ts#FAMILY',
     note: '`==`',
     webgpu: typed('src/compiler/ts/bool-vectors.test.ts'),
     webgl2: typed('src/compiler/ts/bool-vectors.test.ts'),
@@ -70,7 +70,7 @@ export const VECTOR_RELATIONAL_ROWS: readonly Row[] = [
     name: '`notEqual`',
     covers: ['glsl:builtinFunctions:8.7:notEqual'],
     evidence:
-      'docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts:655; src/compiler/ts/lower/operator-kinds.ts#FAMILY',
+      'docs/language-design.md:504 (Rule 7.1); src/core/backends/glsl.ts#glslEs300Backend.vectorCompare~"notEqual"; src/compiler/ts/lower/operator-kinds.ts#FAMILY',
     note: '`!=`',
     webgpu: typed('src/compiler/ts/operators-statements.test.ts'),
     webgl2: typed('src/compiler/ts/bool-vectors.test.ts'),

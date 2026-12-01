@@ -38,7 +38,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     kind: 'GLSL built-in variable',
     name: '`gl_VertexID`',
     covers: ['glsl:builtinVariables:7.1:gl_VertexID'],
-    evidence: 'src/core/backends/glsl.ts:515',
+    evidence: 'src/core/backends/glsl.ts#BUILTIN_IN.vertex_index',
     note: '@builtin("vertex_index") (WGSL)',
     webgpu: typed('src/core/builtin-type.test.ts'),
     webgl2: typed('src/core/backends/glsl-fn-order.test.ts'),
@@ -48,7 +48,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     kind: 'GLSL built-in variable',
     name: '`gl_InstanceID`',
     covers: ['glsl:builtinVariables:7.1:gl_InstanceID'],
-    evidence: 'src/core/backends/glsl.ts:516',
+    evidence: 'src/core/backends/glsl.ts#BUILTIN_IN.instance_index',
     note: '@builtin("instance_index") (WGSL)',
     webgpu: gap(
       15,
@@ -91,7 +91,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     kind: 'GLSL built-in variable',
     name: '`gl_FragCoord`',
     covers: ['glsl:builtinVariables:7.2:gl_FragCoord'],
-    evidence: 'src/core/backends/glsl.ts:514',
+    evidence: 'src/core/backends/glsl.ts#BUILTIN_IN.position',
     note: '@builtin("position") input (WGSL); row flip, Rule 8.24',
     webgpu: typed('src/compiler/ts/stage3.test.ts'),
     webgl2: typed('src/core/backends/glsl.test.ts'),
@@ -101,7 +101,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     kind: 'GLSL built-in variable',
     name: '`gl_FrontFacing`',
     covers: ['glsl:builtinVariables:7.2:gl_FrontFacing'],
-    evidence: 'src/core/backends/glsl.ts:517',
+    evidence: 'src/core/backends/glsl.ts#BUILTIN_IN.front_facing',
     note: '@builtin("front_facing") input (WGSL)',
     webgpu: gap(
       15,
@@ -120,7 +120,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     name: '`gl_PointCoord`',
     covers: ['glsl:builtinVariables:7.2:gl_PointCoord'],
     evidence:
-      'src/core/backends/glsl.ts:513-518 (BUILTIN_IN has no point_coord); docs/HISTORY.md:122',
+      'src/core/backends/glsl.ts#BUILTIN_IN (BUILTIN_IN has no point_coord); docs/HISTORY.md:122',
     webgpu: na('WebGPU has no point sprite coordinate'),
     webgl2: gap(
       11,

@@ -34,7 +34,7 @@ export const ENABLE_EXTENSIONS_ROWS: readonly Row[] = [
     name: '`f16`',
     covers: ['wgsl:enableExtensions:f16'],
     evidence:
-      'docs/language-design.md:314-318; src/core/backends/capability-reachability.test.ts:9-12',
+      'docs/language-design.md:314-318; src/core/backends/capability-reachability.test.ts#"an allowlisted capability that BECAME reachable must lose its entry"',
     note: 'declarable, no value (Rule 4.7)',
     webgpu: refused('Rule 4.7', 'none: nothing an author writes uses f16 (Rule 4.7)'),
     webgl2: refused('Rule 4.7', 'none: nothing an author writes uses f16 (Rule 4.7)'),
