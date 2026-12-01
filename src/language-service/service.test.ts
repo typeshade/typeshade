@@ -1,3 +1,5 @@
+// Verifies: Rule 6.7, Rule 7.1
+
 import { describe, expect, it } from 'vitest';
 import { withoutDecoratedForm } from '../core/testing/decorated-form.js';
 import {

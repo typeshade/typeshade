@@ -1,3 +1,5 @@
+// Verifies: Rule 12.7
+
 import { describe, expect, it } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
