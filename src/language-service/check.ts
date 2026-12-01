@@ -244,9 +244,9 @@ export function checkDocumentsIn(
   const diagnostics: CheckDiagnostic[] = [];
   const queue = [...docs];
   const queued = new Set(docs.map((d) => d.uri));
-  // A refusal of a `/` in an imported file stands on the read in the importing file that makes
-  // it one (change 0134, #1186). The `/` is its related site, and the mismatch the imported file
-  // raises alone around that `/` is the same mistake: `compile()` reports it once (Rule 12.4).
+  // Why: the mismatch an imported file raises alone around a refused `/` is the same mistake as
+  // the refusal on the read that makes it one (change 0134, #1186), and `compile()` reports it once
+  // (Rule 12.4). No program reaches this removal in a test.
   const elsewhere: TsCompilerDiagnostic[] = [];
   for (let i = 0; i < queue.length; i++) {
     const doc = queue[i]!;
