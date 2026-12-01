@@ -74,13 +74,8 @@ import {
   syntaxDiagnostics,
 } from './diagnostic.js';
 import { collectEnables } from './enables.js';
-import {
-  hasModuleReference,
-  linkProgram,
-  type ImportHooks,
-  type LinkedProgram,
-  type LinkRoot,
-} from './link.js';
+import { hasModuleReference, linkProgram } from './link.js';
+import type { ImportHooks, LinkedProgram, LinkRoot } from './link/types.js';
 import { normalizeSourcePath } from './specifier.js';
 import { uniformityViolations } from '../../core/passes/uniformity.js';
 import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
