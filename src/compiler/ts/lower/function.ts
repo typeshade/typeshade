@@ -90,7 +90,7 @@ import { spanOf, withSpan } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
 import { isInferredStorageAccess } from '../storage-access.js';
-import { type CollectedStruct } from '../structs.js';
+import { type CollectedStruct } from '../struct-model.js';
 import {
   recordDeclaration,
   recordInferredReturn,
@@ -117,8 +117,6 @@ import {
   ctorPrologue,
   registerClassCopy,
   selfRef,
-  type ClassFunction,
-  type Receiver,
 } from './class-methods.js';
 import { closureUse, declarationOf } from './closures.js';
 import { valueExprBinding } from './expression-array/list-values.js';
@@ -131,7 +129,7 @@ import {
   parseSignature,
   settleInferredEntryResult,
 } from './function-signature.js';
-import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
+import { functionParams, functionTypeOf, shapeOf } from './function-types.js';
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
 import {
@@ -168,6 +166,8 @@ import {
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
+import type { ClassFunction, Receiver } from './class-methods/model.js';
+import type { FunctionShape } from './function-types.js';
 export { pushDiag };
 export { FRAGMENT_ONLY_CALLS, FRAGMENT_OR_COMPUTE_CALLS } from '../stage-restrictions.js';
 export {

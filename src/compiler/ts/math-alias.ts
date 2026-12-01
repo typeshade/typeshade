@@ -3,7 +3,7 @@
 // Implements: Rule 2.2 (docs/language-design.md; traced in reqs/).
 
 import { isKnownIntrinsic, SUBGROUP_INTRINSICS } from '../../core/intrinsics.js';
-import type { ExpandId } from './math-expand.js';
+import type { ExpandId } from './math-expand-id.js';
 
 export const MATH_FN_ALIAS: Readonly<Record<string, string>> = {
   abs: 'abs',

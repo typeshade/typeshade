@@ -8,7 +8,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { boolT, f32T, i32T, structT, u32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import type { CollectedStruct, FieldInit } from '../structs.js';
+import type { CollectedStruct, FieldInit } from '../struct-model.js';
 import {
   authorTypeText,
   classOfStruct,
@@ -63,46 +63,10 @@ import {
   visibleField,
 } from './class-access.js';
 import { lowerCopyCall, mutatingReceiver } from './class-methods/mutating.js';
-
-export interface Receiver {
-  readonly type: ShaderType;
-  readonly mode: 'param' | 'ctor' | 'inout';
-  readonly fieldInits: readonly FieldInit[];
-  readonly shown: string;
-  readonly superCtor?: SuperCtor;
-  readonly superMethods?: ReadonlyMap<string, string>;
-  readonly paramProps?: readonly { readonly name: string; readonly type: ShaderType }[];
-  readonly afterSuper?: {
-    readonly paramProps: readonly { readonly name: string; readonly type: ShaderType }[];
-    readonly fieldInits: readonly FieldInit[];
-  };
-  readonly afterBody?: readonly FieldInit[];
-  readonly ownInits?: readonly FieldInit[];
-}
-
-export type MemberFunction = ts.MethodDeclaration | ts.AccessorDeclaration;
+import type { Receiver, MemberFunction, ClassFunction } from './class-methods/model.js';
 
 export const accessorHalf = (node: ts.Node): 'get' | 'set' | undefined =>
   ts.isGetAccessorDeclaration(node) ? 'get' : ts.isSetAccessorDeclaration(node) ? 'set' : undefined;
-
-export interface ClassFunction {
-  readonly stub: FuncDecl;
-  readonly kind: 'method' | 'static' | 'ctor';
-  readonly struct: CollectedStruct;
-  readonly shown: string;
-  readonly node: MemberFunction | ts.ConstructorDeclaration | undefined;
-  readonly receiver: Receiver | undefined;
-  readonly mutates: boolean;
-  readonly member?: string;
-  readonly accessor?: 'get' | 'set';
-  readonly staticOwner?: string;
-  readonly staticSuper?: ReadonlyMap<string, string>;
-  readonly inherited?: true;
-  readonly returnsThis?: true;
-  readonly infers?: true;
-  readonly valueFromGetter?: true;
-  readonly takesFunctions?: ReadonlySet<number>;
-}
 
 export const methodFnName = (struct: string, member: string): string => `${struct}_${member}`;
 export const ctorFnName = (struct: string): string => `${struct}_new`;
