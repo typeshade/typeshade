@@ -121,7 +121,7 @@
   "src/core/intrinsics.test.ts": 474,
   "src/core/intrinsics.ts": 1295,
   "src/core/ir/builder.ts": 1842,
-  "src/core/ir/node.ts": 2788,
+  "src/core/ir/node.ts": 2502,
   "src/core/ir/nodes.ts": 636,
   "src/core/libm/explog.test.ts": 640,
   "src/core/libm/hyper.test.ts": 513,
