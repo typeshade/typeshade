@@ -191,6 +191,20 @@ function defaultValue(
       );
       return undefined;
     }
+    if (k === 'u32' || k === 'i32') {
+      const lo = k === 'i32' ? -2147483648 : 0;
+      const hi = k === 'i32' ? 2147483647 : 4294967295;
+      if (v < lo || v > hi) {
+        diagnostics.push(
+          diag(
+            sourceFile,
+            init,
+            `override "${name}" is ${k}; its default must be inside ${lo} to ${hi}.`,
+          ),
+        );
+        return undefined;
+      }
+    }
     return v;
   }
   diagnostics.push(

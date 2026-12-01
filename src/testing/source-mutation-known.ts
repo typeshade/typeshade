@@ -8,16 +8,7 @@ export interface KnownDivergence {
   readonly editor: string;
 }
 
-export const KNOWN_DIVERGENCES: readonly KnownDivergence[] = [
-  {
-    source: 'gallery/workgroup-override/workgroup-override.shade.ts',
-    seed: 16,
-    kind: 'literal-boundary',
-    compiler:
-      'error TS8015: Backend emit failed: "override<u32> = 1e40" is a u32 literal no target can spell',
-    editor: 'no error; only the TS8026 workgroup-limit warning',
-  },
-];
+export const KNOWN_DIVERGENCES: readonly KnownDivergence[] = [];
 
 export const BACKEND_WARNING_CODE = 'TS8015';
 
