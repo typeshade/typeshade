@@ -125,7 +125,7 @@ export const COMPILATION_AND_COMPUTE_PASS_ROWS: readonly Row[] = [
     name: '`GPUComputePassEncoder.end()`',
     covers: ['GPUComputePassEncoder.end'],
     evidence:
-      'src/runtime/runtime.ts:195-224; src/runtime/gl.ts#GlFrameImpl.submit|GlFrameImpl.runNow',
+      'src/runtime/runtime.ts#Frame.dispatch; src/runtime/gl.ts#GlFrameImpl.submit|GlFrameImpl.runNow',
     webgpu: typed('journeys/mesh-raycast/journey.mjs'),
     webgl2: typed('journeys/mesh-raycast/journey.mjs'),
   },

@@ -6,7 +6,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPULoadOp`',
     covers: ['GPULoadOp'],
-    evidence: 'src/runtime/runtime.ts:105-170',
+    evidence: 'src/runtime/runtime.ts#PassTargets.color|DepthAspect|StencilAspect',
     note: '2 members.',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
@@ -36,7 +36,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUPipelineErrorReason`',
     covers: ['GPUPipelineErrorReason'],
     evidence:
-      'node_modules/@webgpu/types/dist/index.d.ts:346; src/runtime/program.ts:1579-1586; src/runtime/program.ts:1675-1682',
+      'node_modules/@webgpu/types/dist/index.d.ts:346; src/runtime/program.ts#ProgramImpl~"The compute pipeline of"; src/runtime/program.ts#ProgramImpl~"The render pipeline of"',
     note: '2 members.',
     webgpu: gap(
       8,
@@ -52,7 +52,8 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUPowerPreference`',
     covers: ['GPUPowerPreference'],
-    evidence: 'src/runtime/runtime.ts:51-58, 644; node_modules/typescript/lib/lib.dom.d.ts:2125',
+    evidence:
+      'src/runtime/runtime.ts#RuntimeOptions|createRuntime~"requestAdapter"; node_modules/typescript/lib/lib.dom.d.ts:2125',
     note: '2 members. requestAdapter() takes no options; WebGL2 context attribute powerPreference',
     webgpu: andGap(
       raw(
@@ -75,7 +76,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUPrimitiveTopology`',
     covers: ['GPUPrimitiveTopology'],
-    evidence: 'src/runtime/program.ts:301-307; src/rhi/webgl2.ts#GL_TOPOLOGY',
+    evidence: 'src/runtime/program.ts#RenderState.primitive; src/rhi/webgl2.ts#GL_TOPOLOGY',
     note: '5 members. all five; strips with indices need stripIndexFormat (sub-gap)',
     webgpu: andGap(
       typed('scripts/compile-gate.ts'),
@@ -114,7 +115,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUSamplerBindingType`',
     covers: ['GPUSamplerBindingType'],
     evidence:
-      'src/runtime/program.ts:1330-1381; src/rhi/webgl2.ts#GlDevice.createSampler~"TEXTURE_COMPARE_MODE"',
+      'src/runtime/program.ts#layoutEntry~"comparison"; src/rhi/webgl2.ts#GlDevice.createSampler~"TEXTURE_COMPARE_MODE"',
     note: '3 members. filtering and comparison; non-filtering is not spellable (surface §69)',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts'),
@@ -137,7 +138,8 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUStencilOperation`',
     covers: ['GPUStencilOperation'],
-    evidence: 'src/runtime/program.ts:102 (STENCIL_OPERATIONS); src/rhi/webgl2.ts#stencilOpOf',
+    evidence:
+      'src/runtime/program.ts#STENCIL_OPERATIONS (STENCIL_OPERATIONS); src/rhi/webgl2.ts#stencilOpOf',
     note: '8 members. The eight operations are taken on both tiers',
     webgpu: typed(
       'journeys/pipeline-state',
@@ -178,7 +180,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUStoreOp`',
     covers: ['GPUStoreOp'],
     evidence:
-      'src/runtime/runtime.ts:467-498 (FrameImpl.pass); src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts:1071-1181 (passOf); src/runtime/program.ts:960-989 (checkPassFit); src/runtime/runtime.ts#PassTargets.color (PassTargets); src/runtime/runtime.ts:127-129 (DepthAttachment)',
+      'src/runtime/runtime.ts#FrameImpl.pass (FrameImpl.pass); src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.color (PassTargets); src/runtime/runtime.ts#DepthAttachment (DepthAttachment)',
     note: '2 members: store and discard, both taken',
     webgpu: typed(
       'journeys/pass-attachments',
@@ -235,7 +237,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUTextureFormat`',
     covers: ['GPUTextureFormat'],
     evidence:
-      'src/runtime/resources.ts:15-16, 153-163; src/rhi/webgl2.ts#specOf|formatOf; src/runtime/gl-draw.ts#GlTextureImpl.constructor; changes/0050-texture-write.md:96-97, 387',
+      'src/runtime/resources.ts#TextureOptions.format|layoutOf; src/rhi/webgl2.ts#specOf|formatOf; src/runtime/gl-draw.ts#GlTextureImpl.constructor; changes/0050-texture-write.md:96-97, 387',
     note: '101 members. grouped: 8/16/32-bit colour, srgb, packed (rgb10a2, rg11b10, rgb9e5), depth24plus, depth32float typed on WebGPU; stencil8, depth24plus-stencil8, depth32float-stencil8 pass to createTexture on WebGPU but have no stencil state (sub-gap); depth16unorm is a depth attachment that read() cannot copy (sub-gap); BC, ETC2, EAC and ASTC compressed (52 names): no upload path; 0050 does not cover compressed blocks (changes/0050-texture-write.md:387); sampling is a sub-gap; 3-component and LUMINANCE formats exist only on WebGL2 (D); on WebGL2, r16, rg16 and rgba16 in unorm and snorm and rgb9e5ufloat are refused by texture() (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`); the 16-bit norm formats and rgb9e5ufloat as targets are not measured',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts'),
@@ -269,7 +271,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDimension`',
     covers: ['GPUTextureViewDimension'],
     evidence:
-      'src/runtime/program.ts:1330-1381; src/runtime/gl-draw.ts#GlTextureImpl.constructor; src/runtime/gl.ts#GlComputePipelineImpl~"textureDim"|GL_TARGET',
+      'src/runtime/program.ts#layoutEntry~"viewDimension"; src/runtime/gl-draw.ts#GlTextureImpl.constructor; src/runtime/gl.ts#GlComputePipelineImpl~"textureDim"|GL_TARGET',
     note: '6 members. from the binding type; cube-array and 1d refused on WebGL2 (Rule 10.5)',
     webgpu: typed('src/compiler/ts/texture-dims.test.ts'),
     webgl2: typed(

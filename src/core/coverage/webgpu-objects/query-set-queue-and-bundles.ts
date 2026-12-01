@@ -7,7 +7,7 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     name: '`GPUQuerySet.destroy()`',
     covers: ['GPUQuerySet.destroy'],
     evidence:
-      'src/runtime/runtime.ts:192-205; src/runtime/runtime.ts:230-238; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#Runtime.device; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     webgpu: andGap(
       raw('Runtime.device', 'the host destroys a query set it made on the runtime device'),
       4,
@@ -26,7 +26,7 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     name: '`GPUQuerySet.type`',
     covers: ['GPUQuerySet.type'],
     evidence:
-      'src/runtime/runtime.ts:192-205; src/runtime/runtime.ts#SubmitResult|Runtime.info; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#Runtime.device; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     webgpu: andGap(
       raw('Runtime.device', 'the host reads the type of a query set it made on the runtime device'),
       4,
@@ -45,7 +45,7 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     name: '`GPUQuerySet.count`',
     covers: ['GPUQuerySet.count'],
     evidence:
-      'src/runtime/runtime.ts:192-205; src/runtime/runtime.ts:230-238; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#Runtime.device; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     webgpu: andGap(
       raw(
         'Runtime.device',
@@ -67,7 +67,7 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     name: '`GPUQueue.submit()`',
     covers: ['GPUQueue.submit'],
     evidence:
-      'src/runtime/runtime.ts:419-432, 500-510; src/rhi/webgpu.ts:433-436; src/runtime/gl.ts#GlFrameImpl.submit',
+      'src/runtime/runtime.ts#RuntimeImpl.submit|FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.submit; src/runtime/gl.ts#GlFrameImpl.submit',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: typed('journeys/mesh-raycast/journey.mjs'),
   },
@@ -143,7 +143,7 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPURenderBundleEncoder.finish()`',
     covers: ['GPURenderBundleEncoder.finish'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence: 'src/runtime/runtime.ts#Runtime.device',
     webgpu: raw('Runtime.device', 'made on rt.device'),
     webgl2: na('WebGPU render bundles; WebGL2 has no bundle object'),
   },

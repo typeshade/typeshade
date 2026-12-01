@@ -98,7 +98,7 @@ export const RASTERIZER_STATE_ROWS: readonly Row[] = [
     kind: 'WebGL2 capability',
     name: 'Sample coverage: `sampleCoverage`',
     covers: ['webgl:WebGLRenderingContextBase.sampleCoverage'],
-    evidence: 'src/runtime/program.ts:308-310',
+    evidence: 'src/runtime/program.ts#RenderState.multisample',
     note: 'alphaToCoverage and the sample mask have no typed form',
     webgpu: gap(1, 'alphaToCoverageEnabled and the sample mask', 632),
     webgl2: gap(
@@ -113,7 +113,7 @@ export const RASTERIZER_STATE_ROWS: readonly Row[] = [
     name: '`OES_sample_variables`',
     covers: ['webgl:OES_sample_variables'],
     evidence:
-      'src/compiler/ts/builtin-check.ts:333-334 (sample_index and sample_mask: fragment inputs, table B); src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN (BUILTIN_IN: no sample_index or sample_mask)',
+      'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.sample_index|BUILTIN_STAGE_RULES.sample_mask (sample_index and sample_mask: fragment inputs, table B); src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN (BUILTIN_IN: no sample_index or sample_mask)',
     note: 'the extension would lower sample_index and sample_mask',
     webgpu: gap(
       15,

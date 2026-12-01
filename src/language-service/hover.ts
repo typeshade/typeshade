@@ -16,8 +16,8 @@ import { ATTRIBUTE_DOCS, BUILTIN_DOCS, TYPE_DOCS } from './docs.js';
 import { rangeForSpan, touchingNodeAtPosition, wordSpan } from './positions.js';
 import type { TypeshadeHover } from './types.js';
 import { nodeAt } from './hover/node-at.js';
-import type { HoverProgram, HoverPrograms, StructNames } from './hover/types.js';
-import { spellShaderType, typesOf, withDeclaredName } from './hover/spell-type.js';
+import type { HoverProgram, HoverPrograms } from './hover/types.js';
+import { spellShaderType, typesOf } from './hover/spell-type.js';
 import { resourceBindingLine, bindingLine } from './hover/binding-line.js';
 import { linkedFieldAt } from './hover/linked-field.js';
 import { ROLES, fieldLine, type FieldFacts } from './hover/field-line.js';
@@ -40,6 +40,8 @@ import {
   type ImportedSymbol,
 } from './hover/symbol-lookup.js';
 import { isBuiltinStringLiteral, isAttributeName, isTypeName } from './hover/syntax-kinds.js';
+import { placeKey, programIndexOf, structNamesOf, writtenParams } from './hover/program-index.js';
+export { placeKey } from './hover/program-index.js';
 export { spellShaderType } from './hover/spell-type.js';
 export type { HoverProgram, HoverPrograms, StructNames } from './hover/types.js';
 
@@ -200,159 +202,6 @@ function importedSymbolAt(
     };
   }
   return undefined;
-}
-
-const placeKey = (fileName: string, start: number): string => `${fileName}\0${String(start)}`;
-
-function namespacesAround(node: ts.Node): string[] {
-  const out: string[] = [];
-  for (let n: ts.Node | undefined = node.parent; n !== undefined; n = n.parent)
-    if (ts.isModuleDeclaration(n) && ts.isIdentifier(n.name)) out.unshift(n.name.text);
-  return out;
-}
-
-interface StructDecl {
-  readonly place: string;
-  readonly emitted: string;
-  readonly written: string;
-}
-
-interface ProgramIndex {
-  readonly structs: ReadonlyMap<string, StructDecl>;
-  readonly params: ReadonlySet<string>;
-  readonly declared: ReadonlyMap<
-    string,
-    { readonly symbols: DeclaredSymbol[]; readonly sourceFile: ts.SourceFile }
-  >;
-}
-
-function programIndexOf(program: HoverProgram): ProgramIndex {
-  const known = programIndexes.get(program.analysis);
-  if (known !== undefined) return known;
-  const structs = new Map<string, StructDecl>();
-  const params = new Set<string>();
-  const declared = new Map<string, { symbols: DeclaredSymbol[]; sourceFile: ts.SourceFile }>();
-  const declaredName = (sourceFile: ts.SourceFile, start: number): string | undefined => {
-    const id = nodeAt(sourceFile, start);
-    return id === undefined || !ts.isIdentifier(id)
-      ? undefined
-      : [...namespacesAround(id), id.text].join('_');
-  };
-  const add = (
-    symbol: DeclaredSymbol,
-    place: string,
-    emitted: string | undefined,
-    written: string | undefined,
-  ): void => {
-    if (symbol.kind === 'param') params.add(place);
-    if (symbol.kind === 'struct' && emitted !== undefined && written !== undefined)
-      structs.set(symbol.name, { place, emitted, written });
-  };
-  const linked = linkedCompileOf(program.analysis);
-  if (linked !== undefined) {
-    for (const symbol of linked.symbols) {
-      const end = symbol.start + symbol.length;
-      const at = linked.linked.map(symbol.start, end);
-      if (at === undefined) continue;
-      const place = placeKey(at.file.name, at.start);
-      const here = declared.get(place);
-      if (here === undefined)
-        declared.set(place, { symbols: [symbol], sourceFile: at.file.sourceFile });
-      else here.symbols.push(symbol);
-      if (symbol.kind === 'struct')
-        add(
-          symbol,
-          place,
-          declaredName(linked.sourceFile, symbol.start),
-          declaredName(at.file.sourceFile, at.start),
-        );
-      else add(symbol, place, undefined, undefined);
-    }
-  } else {
-    const { sourceFile } = program.analysis;
-    for (const symbol of program.analysis.symbols) {
-      if (symbol.kind !== 'param' && symbol.kind !== 'struct') continue;
-      const written = symbol.kind === 'struct' ? declaredName(sourceFile, symbol.start) : undefined;
-      add(symbol, placeKey(program.uri, symbol.start), written, written);
-    }
-  }
-  const index = { structs, params, declared };
-  programIndexes.set(program.analysis, index);
-  return index;
-}
-const programIndexes = new WeakMap<CompileTsSourceResult, ProgramIndex>();
-
-function importNamesOf(
-  sourceFile: ts.SourceFile,
-  checker: ts.TypeChecker | undefined,
-): ReadonlyMap<string, string | undefined> {
-  if (checker === undefined) return new Map();
-  let ofChecker = importNames.get(checker);
-  if (ofChecker === undefined) {
-    ofChecker = new WeakMap();
-    importNames.set(checker, ofChecker);
-  }
-  const known = ofChecker.get(sourceFile);
-  if (known !== undefined) return known;
-  const out = new Map<string, string | undefined>();
-  ofChecker.set(sourceFile, out);
-  for (const stmt of sourceFile.statements) {
-    if (!ts.isImportDeclaration(stmt)) continue;
-    const bindings = stmt.importClause?.namedBindings;
-    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
-    for (const spec of bindings.elements) {
-      const alias = checker.getSymbolAtLocation(spec.name);
-      if (alias === undefined) continue;
-      for (const decl of checker.getAliasedSymbol(alias).declarations ?? []) {
-        const name = ts.getNameOfDeclaration(decl);
-        if (name === undefined) continue;
-        const place = placeKey(decl.getSourceFile().fileName, name.getStart());
-        out.set(
-          place,
-          out.has(place) && out.get(place) !== spec.name.text ? undefined : spec.name.text,
-        );
-      }
-    }
-  }
-  return out;
-}
-const importNames = new WeakMap<
-  ts.TypeChecker,
-  WeakMap<ts.SourceFile, Map<string, string | undefined>>
->();
-
-function structNamesOf(
-  program: HoverProgram,
-  sourceFile: ts.SourceFile,
-  checker: () => ts.TypeChecker | undefined,
-): StructNames {
-  return (name) => {
-    const decl = programIndexOf(program).structs.get(name);
-    if (decl === undefined) return name;
-    const imported = importNamesOf(sourceFile, checker()).get(decl.place);
-    return withDeclaredName(name, decl.emitted, imported ?? decl.written);
-  };
-}
-
-function writtenParams(
-  sourceFile: ts.SourceFile,
-  start: number,
-  program: HoverProgram,
-  fn: DeclaredSymbol,
-  struct: StructNames,
-): string[] {
-  const types = (fn.params ?? []).map((p) => spellShaderType(p.type, struct));
-  let node: ts.Node | undefined = nodeAt(sourceFile, start);
-  while (node !== undefined && !ts.isFunctionDeclaration(node)) node = node.parent;
-  const { params } = programIndexOf(program);
-  const kept = (node?.parameters ?? []).filter(
-    (p) =>
-      ts.isIdentifier(p.name) &&
-      params.has(placeKey(sourceFile.fileName, p.name.getStart(sourceFile))),
-  );
-  if (kept.length !== types.length)
-    return (fn.params ?? []).map((p, i) => `${p.name}: ${types[i]!}`);
-  return kept.map((p, i) => `${(p.name as ts.Identifier).text}: ${types[i]!}`);
 }
 
 export function getHover(
