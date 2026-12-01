@@ -176,7 +176,6 @@
   "src/language-service/entry-location-hover-imports.test.ts": 772,
   "src/language-service/entry-location-hover.test.ts": 410,
   "src/language-service/hover.test.ts": 793,
-  "src/language-service/hover.ts": 517,
   "src/language-service/imported-symbol-hover.test.ts": 1261,
   "src/language-service/program-refusal-location.test.ts": 1758,
   "src/language-service/projection.test.ts": 478,
