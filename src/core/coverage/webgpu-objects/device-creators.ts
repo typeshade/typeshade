@@ -7,7 +7,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createBuffer()`',
     covers: ['GPUDevice.createBuffer'],
     evidence:
-      'src/runtime/program.ts:1393; src/core/host-entry.ts#storageBuffer|zeroedBuffer; src/runtime/gl-draw.ts#GlDrawing.uploaded; src/runtime/gl-draw.ts#fresh',
+      'src/runtime/program.ts#BufferPool.take; src/core/host-entry.ts#storageBuffer|zeroedBuffer; src/runtime/gl-draw.ts#GlDrawing.uploaded; src/runtime/gl-draw.ts#fresh',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
   },
@@ -17,7 +17,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createTexture()`',
     covers: ['GPUDevice.createTexture'],
     evidence:
-      'src/runtime/resources.ts:220-233; src/runtime/gl.ts#GlRuntimeImpl.texture; src/rhi/webgl2.ts#GlDevice.createTexture',
+      'src/runtime/resources.ts#TextureImpl~"createTexture"; src/runtime/gl.ts#GlRuntimeImpl.texture; src/rhi/webgl2.ts#GlDevice.createTexture',
     webgpu: typed('journeys/engine/engine.mjs', 'rt.texture()'),
     webgl2: typed('scripts/compile-gate.ts', 'rt.texture()'),
   },
@@ -27,7 +27,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createSampler()`',
     covers: ['GPUDevice.createSampler'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgpu.ts:350-352; src/runtime/gl.ts#GlRuntimeImpl.sampler; src/runtime/gl-draw.ts#GlSamplerImpl',
+      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/runtime/gl.ts#GlRuntimeImpl.sampler; src/runtime/gl-draw.ts#GlSamplerImpl',
     webgpu: typed('journeys/engine/engine.mjs', 'rt.sampler()'),
     webgl2: typed('scripts/compile-gate.ts', 'rt.sampler()'),
   },
@@ -49,7 +49,8 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.createBindGroupLayout()`',
     covers: ['GPUDevice.createBindGroupLayout'],
-    evidence: 'src/runtime/program.ts:1545; src/rhi/webgpu.ts:358-360',
+    evidence:
+      'src/runtime/program.ts#ProgramImpl~"createBindGroupLayout"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroupLayout',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: na('WebGPU-only concept: WebGL2 has no bind group layout object'),
   },
@@ -58,7 +59,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.createPipelineLayout()`',
     covers: ['GPUDevice.createPipelineLayout'],
-    evidence: 'src/runtime/program.ts:1550',
+    evidence: 'src/runtime/program.ts#ProgramImpl~"layouts.push(layout)"',
     webgpu: typed('journeys/textures/journey.mjs'),
     webgl2: na('WebGPU-only concept: WebGL2 has no pipeline layout object'),
   },
@@ -67,7 +68,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.createBindGroup()`',
     covers: ['GPUDevice.createBindGroup'],
-    evidence: 'src/runtime/runtime.ts:349-363',
+    evidence: 'src/runtime/runtime.ts#RuntimeImpl.bindGroup',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: na('WebGPU-only concept: WebGL2 has no bind group object'),
   },
@@ -87,7 +88,8 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.createComputePipeline()`',
     covers: ['GPUDevice.createComputePipeline'],
-    evidence: 'src/runtime/program.ts:1578; src/runtime/gl.ts#GlProgramImpl.compute',
+    evidence:
+      'src/runtime/program.ts#ProgramImpl~"createComputePipeline"; src/runtime/gl.ts#GlProgramImpl.compute',
     webgpu: typed('src/runtime/runtime.test.ts', 'the async form is used'),
     webgl2: typed(
       'journeys/mesh-raycast/journey.mjs',
@@ -112,7 +114,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.createComputePipelineAsync()`',
     covers: ['GPUDevice.createComputePipelineAsync'],
-    evidence: 'src/runtime/program.ts:1578',
+    evidence: 'src/rhi/webgpu.ts#WebGpuDevice.createComputePipeline~"createComputePipelineAsync"',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: na(
       'WebGPU-only concept: WebGL2 has no asynchronous pipeline creation; a WebGL2 program is linked when it is made',
@@ -143,7 +145,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.createRenderBundleEncoder()`',
     covers: ['GPUDevice.createRenderBundleEncoder'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence: 'src/runtime/runtime.ts#Runtime.device',
     webgpu: raw('Runtime.device', 'rt.device'),
     webgl2: na('WebGPU render bundles; WebGL2 has no bundle object'),
   },
@@ -153,7 +155,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createQuerySet()`',
     covers: ['GPUDevice.createQuerySet'],
     evidence:
-      'src/runtime/runtime.ts:192-205; src/runtime/runtime.ts#SubmitResult|Runtime.info; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#Runtime.device; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     webgpu: andGap(
       raw(
         'Runtime.device',
