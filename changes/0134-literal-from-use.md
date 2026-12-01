@@ -1676,8 +1676,9 @@ result. Each value was read in
     #1492 records it as not run to cover this class.
 - [status] Issue #1301, decided by A9. Implementing pull request #1493 is open and not merged,
   at the time of this amendment (`main` at `af0a3f8e`).
-- [status] Issue #1308, decided by A9. Implementing pull request #1498 is open and not merged,
-  at the time of this amendment (`main` at `af0a3f8e`).
+- [status] Issue #1308, decided by A9. Implementing pull request #1498 was open and not merged
+  at the time of this amendment (`main` at `af0a3f8e`). Pull request #1734 (`0babb3b6`) merged
+  the implementation, and #1498 is closed.
 - [recorded for a later decision] Issue #1446 stays as A9 records it. The owner has not decided.
 - Open deviations, issue #1467 and issue #1483, stay open as A9 records them.
 - Disposition: made part of the approved text by this amendment, except five items that stay

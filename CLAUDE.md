@@ -468,6 +468,11 @@ workflows on that day: "네 추천대로".
   check-in only while something the agent owns is still in flight (a red check, a pending fix).
 - While one pull request waits, move on to the next piece of work rather than holding the
   session on it.
+- The structure refactoring merges in batches through milestone branches. The owner said on
+  2026-12-01: "러너는 병합 목록을 모아서 한번에 하는걸로" (CI runs once for a collected list of
+  merges) and "깃 브렌치 전략 사용해주시고, 마일스톤으로 잡아줘요" (use a git branch strategy and
+  organise the work as milestones). The procedure is in `docs/structure-slice-playbook.md`,
+  section "Batches, milestone branches and milestones".
 
 ## Everything else
 
