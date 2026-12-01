@@ -278,6 +278,11 @@ describe('X-GIS #1670 — WebGL2 extension profile surface (fail-before)', () =>
     expect(emitGlslModule(fragMod(), 'fragment')).not.toContain('#extension');
   });
 
+  it('module() carries an explicit empty enables list and omits the key when none is given', () => {
+    expect(fragMod([]).enables).toEqual([]);
+    expect('enables' in fragMod()).toBe(false);
+  });
+
   // ── 8. GREEN-PIN — the one directive WGSL already emits ──
   it('WGSL still emits `enable f16;` ahead of the declarations', () => {
     expect(emitModule(fragMod(['f16'])).startsWith('enable f16;\n\n')).toBe(true);
