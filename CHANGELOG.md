@@ -348,6 +348,15 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   -2147483648 to 2147483647 the same way. The source-mutation differential found the difference
   (`src/testing/source-mutation-differential.test.ts`).
 
+- **An `f32` override's default outside the range of `f32` is refused on the declaration** (bug
+  fix, `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint refuses. Before:
+  `const WG: override<f32> = 1e40;` compiled to `override WG: f32 = 1e+40;`, and Tint answered
+  `error: value 1e40 cannot be represented as 'f32'`. The editor reported no error. After: both
+  halves report `TS8014`, `override "WG" is f32; its default must be inside the range of f32.` The
+  bound is the one that a constant `f32` literal already has (3.4028234663852886e38), so `3.4e38`
+  still compiles and `3.5e38` is refused, as Tint does. A program that Tint accepted still
+  compiles.
+
 - **A compound assignment no longer takes a float-written whole literal as an integer** (bug
   fix, `Change: none`; Rule 5.5, owner decision of 2026-12-01). Rule 5.5 lets a float-written
   whole literal take an integer type in a declaration only. `j += 1.` on an `i32` was accepted,

@@ -18,6 +18,7 @@ import { authorTypeText } from './context.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
+import { MAX_F32 } from './loop-bound/const-proofs.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 
@@ -204,6 +205,16 @@ function defaultValue(
         );
         return undefined;
       }
+    }
+    if (k === 'f32' && !(Math.abs(v) <= MAX_F32)) {
+      diagnostics.push(
+        diag(
+          sourceFile,
+          init,
+          `override "${name}" is f32; its default must be inside the range of f32.`,
+        ),
+      );
+      return undefined;
     }
     return v;
   }
