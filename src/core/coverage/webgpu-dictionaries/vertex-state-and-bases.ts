@@ -6,7 +6,7 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUUncapturedErrorEventInit.error`',
     covers: ['GPUUncapturedErrorEventInit.error'],
-    evidence: 'src/runtime/runtime.ts:230-238',
+    evidence: 'src/runtime/runtime.ts#Runtime.device',
     webgpu: andGap(
       raw('Runtime.device', 'the host listens for the event on rt.device'),
       8,
@@ -138,7 +138,8 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUPipelineBase.getBindGroupLayout()`',
     covers: ['GPUPipelineBase.getBindGroupLayout'],
-    evidence: 'src/runtime/program.ts:425-446, 1550',
+    evidence:
+      'src/runtime/program.ts#ComputePipeline|RenderPipeline|ProgramImpl~"createBindGroupLayout"',
     webgpu: gap(
       7,
       'no typed or raw surface returns a pipeline layout; the layouts come from the manifest (src/runtime/program.ts:1550); host-placed groups have no spelling; roadmap B3 names the layout of automatic state binding (docs/roadmap.md:257)',
