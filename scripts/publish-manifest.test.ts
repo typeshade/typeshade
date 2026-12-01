@@ -44,9 +44,9 @@ import {
   isTypesOnly,
   verifyTargets,
   type Manifest,
-} from '../scripts/publish-manifest.js';
-import { SHADE_DTS_PATH } from '../scripts/emit-shade-dts.js';
-import { SHADE_DTS } from './language-service/ambient.js';
+} from './publish-manifest.js';
+import { SHADE_DTS_PATH } from './emit-shade-dts.js';
+import { SHADE_DTS } from '../src/language-service/ambient.js';
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = JSON.parse(readFileSync(join(PKG_DIR, 'package.json'), 'utf8')) as Manifest;

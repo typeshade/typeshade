@@ -144,7 +144,7 @@ jobs:
           title: ${{ github.event.pull_request.title }}
 
   # Keep source checks parallel with unit shards. Builds stay in each unit worker because
-  # tests inspect emitted files as well as source (src/publish-manifest.test.ts).
+  # tests inspect emitted files as well as source (scripts/publish-manifest.test.ts).
   quality:
     name: source and policy checks
     needs: scope

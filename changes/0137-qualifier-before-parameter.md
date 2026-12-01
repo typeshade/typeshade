@@ -682,7 +682,7 @@ proposal's sentences in place.
 - `bun run lint`, `bun run format:check`: pass.
 - `npx vitest run` (the whole unit suite), run twice. On `64d8cd56`: 13476 passed, 12 failed in
   5 files. The second run, with the `remedy-lines.test.ts` expectation fixed: 10 failed in 3
-  files, `src/affected-tests.test.ts` (5) and `src/doc-test-selection.test.ts` (4), which fail
+  files, `scripts/affected-tests.test.ts` (5) and `scripts/doc-test-selection.test.ts` (4), which fail
   in this container on `main` as well (environmental), and `examples/plain-typescript.test.ts` <!-- doc-refs: skip — the implementing change (pull request 2 of change 0140) deleted the file -->
   (1). `src/compiler/ts/remedy-lines.test.ts` (a new quoted remedy site) and
   `examples/plain-typescript.test.ts` (TS1206 on a qualifier under a plain `tsc`, a cost of <!-- doc-refs: skip — the implementing change (pull request 2 of change 0140) deleted the file -->

@@ -253,7 +253,7 @@ to <https://www.npmjs.com/package/typeshade>.
 | `E403 ... granular access token with bypass 2fa enabled is required`          | The token does not bypass 2FA, or the package's publishing access refuses tokens. Nothing was uploaded. Re-create the token with the bypass on (§0).                                                                                                       |
 | The dry run's summary shows the OIDC exchange refused                         | Expected until npm/cli#9969 is fixed; the token published instead. Once it is fixed, the most common causes are a workflow filename registered on npmjs.com that no longer matches, or npm older than 11.5.1. Both are in §0.                              |
 | A gate failed in `verify`                                                     | Nothing was built or uploaded. Fix it on `main`, delete the tag and the release, and cut it again from the fixed commit.                                                                                                                                   |
-| The tarball check failed                                                      | An entry point does not resolve from the packed package. Nothing was uploaded. `src/publish-manifest.test.ts` D3 and D4 cover this case locally, so run `bun run build && bun run test` and they should reproduce it.                                      |
+| The tarball check failed                                                      | An entry point does not resolve from the packed package. Nothing was uploaded. `scripts/publish-manifest.test.ts` D3 and D4 cover this case locally, so run `bun run build && bun run test` and they should reproduce it.                                  |
 
 ## 7. Versions and deprecations
 

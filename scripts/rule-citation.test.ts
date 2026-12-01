@@ -11,9 +11,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ROOT, definedRules } from '../scripts/doc-refs.js';
-import type { Touched } from '../scripts/changes.js';
-import { citedRules, judgeCitation, rulesIn } from '../scripts/rule-citation.js';
+import { ROOT, definedRules } from './doc-refs.js';
+import type { Touched } from './changes.js';
+import { citedRules, judgeCitation, rulesIn } from './rule-citation.js';
 
 const none: Touched = {
   rules: new Set(),

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { FP64, MOCKS, NO_INLINING, NO_INLINING_MOCKS } from '../vitest.config.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const TREES = ['src', 'examples'];
+const TREES = ['src', 'scripts', 'examples'];
 const MOCK_CALLS = new Set(['mock', 'doMock']);
 
 function testFiles(dir: string): string[] {

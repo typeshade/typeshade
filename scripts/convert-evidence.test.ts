@@ -2,15 +2,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import type { Row } from './core/coverage/index.js';
-import { checkEvidence, type Context } from '../scripts/bake-capability-coverage.js';
-import { runCli } from '../scripts/convert-evidence.js';
-import { analyze } from '../scripts/convert-evidence/analysis.js';
-import { parseArguments } from '../scripts/convert-evidence/arguments.js';
-import { findEvidenceLiterals } from '../scripts/convert-evidence/literals.js';
-import { buildReport } from '../scripts/convert-evidence/report.js';
-import type { Verify } from '../scripts/convert-evidence/verify.js';
-import { workingCoverageTexts } from '../scripts/move-purity/line-citations.js';
+import type { Row } from '../src/core/coverage/index.js';
+import { checkEvidence, type Context } from './bake-capability-coverage.js';
+import { runCli } from './convert-evidence.js';
+import { analyze } from './convert-evidence/analysis.js';
+import { parseArguments } from './convert-evidence/arguments.js';
+import { findEvidenceLiterals } from './convert-evidence/literals.js';
+import { buildReport } from './convert-evidence/report.js';
+import type { Verify } from './convert-evidence/verify.js';
+import { workingCoverageTexts } from './move-purity/line-citations.js';
 
 const file = (...parts: string[]): string => parts.join('/');
 

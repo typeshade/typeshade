@@ -3,14 +3,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bannedCommentLines } from '../scripts/comment-policy.js';
-import { runCli as moveCli } from '../scripts/move-purity.js';
-import { deleteRanges } from '../scripts/remove-comments/delete-ranges.js';
-import {
-  INVARIANT_PATTERNS,
-  isReviewCandidate,
-} from '../scripts/remove-comments/invariant-words.js';
-import { runCli } from '../scripts/remove-comments.js';
+import { bannedCommentLines } from './comment-policy.js';
+import { runCli as moveCli } from './move-purity.js';
+import { deleteRanges } from './remove-comments/delete-ranges.js';
+import { INVARIANT_PATTERNS, isReviewCandidate } from './remove-comments/invariant-words.js';
+import { runCli } from './remove-comments.js';
 
 let root = '';
 let output: string[] = [];

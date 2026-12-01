@@ -23,9 +23,9 @@ import {
   SIZE,
   SOURCES,
   type FrameName,
-} from '../scripts/render-case.js';
-import { compile } from './compiler/ts/compile.js';
-import { createTypeshadeLanguageService } from './language-service/index.js';
+} from './render-case.js';
+import { compile } from '../src/compiler/ts/compile.js';
+import { createTypeshadeLanguageService } from '../src/language-service/index.js';
 
 const names = Object.keys(FRAMES) as FrameName[];
 

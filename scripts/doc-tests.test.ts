@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { classify, Reader } from '../scripts/doc-tests.js';
+import { classify, Reader } from './doc-tests.js';
 
 const kinds = new Map(classify().map((t) => [t.file, t.reason?.kind]));
 const fixtures: string[] = [];
@@ -37,7 +37,7 @@ describe('a documents-only pull request runs the tests that can read a document'
   it('lists the tests that read the rules, the surface, the proposals and the changelog', () => {
     for (const file of [
       'src/api-surface.test.ts',
-      'src/changes.test.ts',
+      'scripts/changes.test.ts',
       'src/changelog.test.ts',
       'src/compiler/ts/doc-snippets.test.ts',
       'src/api-doc-coverage.test.ts',
@@ -55,7 +55,7 @@ describe('a documents-only pull request runs the tests that can read a document'
   });
 
   it('reads every test file vitest runs, itself included', () => {
-    expect(kinds.has('src/doc-tests.test.ts')).toBe(true);
+    expect(kinds.has('scripts/doc-tests.test.ts')).toBe(true);
     expect(kinds.size).toBeGreaterThan(300);
   });
 });

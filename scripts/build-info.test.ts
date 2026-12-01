@@ -5,9 +5,9 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { recordBuildInfo, sourceRevision, stampBuildInfo } from '../scripts/build-info.js';
-import { buildInfo } from './core/build-info.js';
-import { VERSION } from './core/version.js';
+import { recordBuildInfo, sourceRevision, stampBuildInfo } from './build-info.js';
+import { buildInfo } from '../src/core/build-info.js';
+import { VERSION } from '../src/core/version.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -41,7 +41,7 @@ function cliFixture(): { dir: string; script: string; built: string; receipt: st
   mkdirSync(join(dir, 'scripts'));
   mkdirSync(join(dir, 'dist', 'src', 'core'), { recursive: true });
   const script = join(dir, 'scripts', 'build-info.ts');
-  writeFileSync(script, readFileSync(new URL('../scripts/build-info.ts', import.meta.url)));
+  writeFileSync(script, readFileSync(new URL('./build-info.ts', import.meta.url)));
   const built = join(dir, 'dist', 'src', 'core', 'build-info.js');
   writeFileSync(built, 'export const buildInfo = { version: "0.1.0", revision: null };\n');
   return { dir, script, built, receipt: join(dir, 'dist', '.typeshade-build.json') };

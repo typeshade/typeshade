@@ -326,7 +326,7 @@ Both selector test files link fixture dependencies to the repository's `node_mod
 Vitest 5's default module-cache directory therefore permits concurrent fixture processes to
 invalidate the same cache.
 
-Give each fixture in `src/doc-test-selection.test.ts` and `src/affected-tests.test.ts`
+Give each fixture in `scripts/doc-test-selection.test.ts` and `scripts/affected-tests.test.ts`
 its own module-cache directory. Cover their custom configurations and inherited projects.
 Keep dependency recording, Vite's result-cache directory, CLI execution and static-graph checks.
 Do not change the production Vitest configuration or test-selection behavior.
@@ -363,7 +363,7 @@ The owner approved this unit on 2026-10-28. It starts from `13fe0b6f` of PR #822
 on branch `codex/remaining-test-costs`.
 
 Profile and reduce avoidable work in `src/core/manifest.test.ts` and
-`src/affected-tests.test.ts`, the two remaining hotspots identified in the document-suite run.
+`scripts/affected-tests.test.ts`, the two remaining hotspots identified in the document-suite run.
 Preserve the complete manifest corpus and emit-option matrix, independent writer checks,
 JSON/repack comparisons, and the selector's CLI, failure and conservative-fallback coverage.
 

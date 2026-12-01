@@ -30,7 +30,7 @@ import {
   toRanges,
   unquotePath,
   widenRanges,
-} from '../scripts/szz.js';
+} from './szz.js';
 
 describe('pure readers', () => {
   it('recognises a Conventional Commits fix subject, and only that', () => {

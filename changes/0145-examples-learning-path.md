@@ -830,7 +830,7 @@ The owner's words are decisions about the direction. They are not an approval of
 - [proposal, agent] This is the project's rule. It is not legal advice. This is no claim that a
   license reading is certain, and an owner who doubts a source may leave it out.
 - [proposal, agent] Which comment rule applies. The comment policy covers `src/` only:
-  `src/comment-policy.test.ts` counts the files `git ls-files -- src` lists
+  `scripts/comment-policy.test.ts` counts the files `git ls-files -- src` lists
   (`scripts/comment-policy.ts`, line 96). A file of `examples/` is not `src/`. The attribution
   comment is allowed there, and `scripts/comment-baseline.json` is not affected. [fact] Read on
   2026-11-23 at `34d65efd`. A reused part that is to live in `src/` follows CLAUDE.md, Comments:

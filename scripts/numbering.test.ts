@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ROOT } from '../scripts/doc-refs.js';
+import { ROOT } from './doc-refs.js';
 import {
   CATCH_ALL,
   CODE_GAPS,
@@ -29,8 +29,8 @@ import {
   numberingProblems,
   sectionsIn,
   surfaceProblems,
-} from '../scripts/numbering.js';
-import { TS_CODES } from './compiler/ts/codes.js';
+} from './numbering.js';
+import { TS_CODES } from '../src/compiler/ts/codes.js';
 
 const codesText = readFileSync(join(ROOT, TS_CODES_FILE), 'utf8');
 const surfaceText = readFileSync(join(ROOT, SURFACE_DOC), 'utf8');

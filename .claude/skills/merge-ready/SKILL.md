@@ -36,8 +36,8 @@ git worktree add --detach ../wt-merge origin/main
 ln -sfn "$PWD/node_modules" ../wt-merge/node_modules
 cd ../wt-merge
 git merge --no-edit <head>
-bunx vitest run src/file-size-policy.test.ts src/comment-policy.test.ts \
-  src/vitest-isolation-policy.test.ts src/layer-policy.test.ts src/bundle-ceiling-policy.test.ts
+bunx vitest run scripts/file-size-policy.test.ts scripts/comment-policy.test.ts \
+  src/vitest-isolation-policy.test.ts scripts/code-shape/layer-policy.test.ts src/bundle-ceiling-policy.test.ts
 bunx tsc --noEmit -p tsconfig.json
 bunx vitest run <the test files that the pull request adds or changes>
 bun scripts/bundle-boundary.ts                        # when a file of src/ changed

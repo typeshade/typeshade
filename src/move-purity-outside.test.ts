@@ -75,11 +75,11 @@ describe('the files outside the declarations (P7)', () => {
     });
   });
 
-  describe('the KNOWN list of src/layer-policy.test.ts', () => {
+  describe('the KNOWN list of scripts/code-shape/layer-policy.test.ts', () => {
     const list = (edges: string[], other: string[] = []): string =>
       `const OTHER: readonly string[] = [${other.map((e) => `'${e}'`).join(', ')}];\n` +
       `const KNOWN: readonly string[] = [\n${edges.map((e) => `  '${e}',\n`).join('')}];\n`;
-    const path = 'src/layer-policy.test.ts';
+    const path = 'scripts/code-shape/layer-policy.test.ts';
 
     it('accepts a removed element and reports it', () => {
       const base = tree({ [path]: list(['a.ts -> b.ts', 'c.ts -> d.ts']) });

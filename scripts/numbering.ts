@@ -24,7 +24,7 @@
 // not visible in one tree either; scripts/changes.ts reports every renumbered code to the proposal
 // check, and review reads the rest.
 //
-// Where it runs: src/numbering.test.ts, in the unit suite (the required `typecheck + unit`).
+// Where it runs: scripts/numbering.test.ts, in the unit suite (the required `typecheck + unit`).
 //
 // Usage:
 //   bun scripts/numbering.ts      the tree's numbers, and what the check finds

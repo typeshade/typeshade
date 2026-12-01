@@ -11,7 +11,7 @@
 // Math aliases, core/sot.ts's builtin array) precisely so the editor's view and the compiler's
 // cannot drift; a hand-maintained second copy on disk would reintroduce exactly that drift one
 // level further out. The only authority stays `src/language-service/ambient.ts`, and
-// `src/publish-manifest.test.ts` D5 fails if what is on disk is not byte-for-byte what the
+// `scripts/publish-manifest.test.ts` D5 fails if what is on disk is not byte-for-byte what the
 // string says.
 //
 // WHAT THE FILE IS FOR, AND WHAT IT IS NOT. It is written for a program compiled with
