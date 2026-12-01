@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { matT, vec2f64T, vec2fT } from '../../core/ir/types.js';
-import { authorTypeName } from './type-map.js';
+import { authorTypeName } from './type-map/scalar-names.js';
 
 const FRAGMENT = (decl: string, body: string): string => `"use typeshade"
 ${decl}

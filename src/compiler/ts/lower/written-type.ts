@@ -2,8 +2,9 @@ import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { hasNoWrittenType } from '../abstract-const.js';
-import { isIntegerLiteralTree, isIntegerWritten } from '../lit-coerce.js';
+import { isIntegerLiteralTree } from '../lit-coerce.js';
 import { untypedListOf } from './expression-array/untyped-list.js';
+import { isIntegerWritten } from '../integer-written.js';
 
 export function writtenIntegerTree(node: ts.Expression, scope: LoweringScope): boolean {
   if (ts.isParenthesizedExpression(node)) return writtenIntegerTree(node.expression, scope);

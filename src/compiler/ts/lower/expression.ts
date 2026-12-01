@@ -2,7 +2,6 @@
 //
 // Implements: Rule 7.4 (docs/language-design.md; traced in reqs/).
 import {
-  carriedOf,
   isUndecidedRead,
   markInferredRead,
   noteDemand,
@@ -125,6 +124,7 @@ import {
   refuseOptionalWhereInnerWanted,
 } from './optional-values.js';
 import { unknownValueSentence } from '../unknown-sentences.js';
+import { carriedOf } from '../inferred-origin.js';
 export { unknownIdentifierSentence } from '../unknown-sentences.js';
 
 const ARITH: Readonly<Record<number, BinOp>> = {

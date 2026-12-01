@@ -9,7 +9,8 @@ import ts from 'typescript';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { markCarriedRead } from '../abstract-const.js';
 import { recordCopyCall } from '../symbols.js';
-import { callerDecidedCall, carriedOf, markInferredRead } from '../use-inference.js';
+import { callerDecidedCall, markInferredRead } from '../use-inference.js';
+import { carriedOf } from '../inferred-origin.js';
 
 /** The IR call of `decl` with `args`, lowered from `node`: of `decl` itself, or of the copy the
  *  call's use asks for when the callers of `decl` decide its result. */

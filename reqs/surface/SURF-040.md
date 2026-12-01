@@ -3,7 +3,7 @@ active: true
 derived: false
 level: 40
 links:
-- RULE-0408: lysBp-C2vqpcPo9zgz5irSZKz5o8jQR-w7wOeUgI45g=
+- RULE-0408: I40DTYZ61kUhZPRH9OW0xpu1gjUnRWGmfm601NgKpvk=
 normative: true
 ref: ''
 reviewed: 9jsmvOTp4HRwchogqnm5ATniLAwSpo0NyU-zD9tGtSM=

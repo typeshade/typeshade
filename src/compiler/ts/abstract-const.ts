@@ -40,7 +40,6 @@ import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
-import { programFileOf, writtenRange, writtenText } from './context.js';
 import type { AbstractConstDecl, AbstractConstRead } from './symbols.js';
 import { loweredTypeOf } from './symbols.js';
 import {
@@ -119,6 +118,7 @@ import type {
   SourceChange,
 } from './remedies/contracts.js';
 import { checkModuleEdits, compilingCheckedEdit } from './remedies/validate.js';
+import { programFileOf, writtenRange, writtenText } from './written-context.js';
 export type { DivisionEditCheck } from './remedies/contracts.js';
 export { checkedEditCompiles, compilingCheckedEdit } from './remedies/validate.js';
 

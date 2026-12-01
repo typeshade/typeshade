@@ -6,7 +6,7 @@ import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
 import { logicalTypeKey as typeKey, optionalInner, optionalAbsence } from './optional.js';
-import { authorTypeName } from './type-map.js';
+import { authorTypeName } from './type-map/scalar-names.js';
 
 /** A struct the module emits under a name the author did not write, and what they wrote: a
  *  class inside a namespace is emitted `N_P` and written `N.P` (#107), an instance of a generic
