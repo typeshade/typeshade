@@ -7,8 +7,9 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';
 import type { LoweringScope } from './context.js';
 import { mapTsTypeToShaderType } from './type-map.js';
-import { classFunctionOf, type ClassFunction } from './lower/class-methods.js';
+import { classFunctionOf } from './lower/class-methods/model.js';
 import { declarationOf } from './lower/closures.js';
+import type { ClassFunction } from './lower/class-methods/model.js';
 
 function strip(node: ts.Expression): ts.Expression {
   return ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node)

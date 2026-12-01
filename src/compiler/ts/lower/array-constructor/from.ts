@@ -6,11 +6,11 @@ import { TS_CODES } from '../../codes.js';
 import { fillArray } from '../../array-ops.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { spanOf } from '../../span.js';
-import { push } from '../array-methods.js';
+import { push } from '../array-methods/push.js';
 import { declarationOf } from '../closures.js';
 import { liftWritten } from '../function-args.js';
 import { captureArguments } from '../local-functions.js';
-import { constantLength, type Lowering } from './lower.js';
+import { constantLength, type Lowering } from './lowering.js';
 import { constructedLength, shortText, unparenthesized } from './form.js';
 
 const lit = (type: ShaderType, value: number): Expr => ({ op: 'lit', type, value });

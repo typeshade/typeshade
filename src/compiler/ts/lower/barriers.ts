@@ -32,7 +32,7 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { withSpan } from '../span.js';
 import { barrierStageMessage } from '../stage-restrictions.js';
-import { rootedIn } from './expression-prop.js';
+import { rootedIn } from './expression-prop/rooted.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],

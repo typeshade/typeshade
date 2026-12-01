@@ -8,7 +8,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { boolT, f32T, i32T, structT, u32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import type { CollectedStruct, FieldInit } from '../structs.js';
+import type { CollectedStruct, FieldInit } from '../struct-model.js';
 import {
   authorTypeText,
   classOfStruct,
@@ -25,14 +25,13 @@ import {
   writtenInstanceArgs,
 } from '../generic-structs.js';
 import { newRefusal, newTargetOf, thisObjectNewMessage } from './new-target.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import {
   methodNames,
   namespaceFunctionNames,
   staticMemberNames,
   unknownNameSentence,
 } from '../unknown-names.js';
-import { makeDiagnostic } from '../diagnostic.js';
 import { spanOf, withSpan } from '../span.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { numericMismatch } from '../numeric.js';
@@ -63,69 +62,25 @@ import {
   visibleField,
 } from './class-access.js';
 import { lowerCopyCall, mutatingReceiver } from './class-methods/mutating.js';
-
-export interface Receiver {
-  readonly type: ShaderType;
-  readonly mode: 'param' | 'ctor' | 'inout';
-  readonly fieldInits: readonly FieldInit[];
-  readonly shown: string;
-  readonly superCtor?: SuperCtor;
-  readonly superMethods?: ReadonlyMap<string, string>;
-  readonly paramProps?: readonly { readonly name: string; readonly type: ShaderType }[];
-  readonly afterSuper?: {
-    readonly paramProps: readonly { readonly name: string; readonly type: ShaderType }[];
-    readonly fieldInits: readonly FieldInit[];
-  };
-  readonly afterBody?: readonly FieldInit[];
-  readonly ownInits?: readonly FieldInit[];
-}
-
-export type MemberFunction = ts.MethodDeclaration | ts.AccessorDeclaration;
+import type { Receiver, MemberFunction, ClassFunction } from './class-methods/model.js';
+import {
+  methodFnName,
+  ctorFnName,
+  superFnName,
+  registry,
+  collided,
+  isCollidedFunction,
+  classFunctionOf,
+  MISSING_HALF,
+  superFieldKey,
+  NO_SUPER,
+  unparen,
+  declaringClassOf,
+} from './class-methods/model.js';
+import { pushDiag } from './class-methods/push-diag.js';
 
 export const accessorHalf = (node: ts.Node): 'get' | 'set' | undefined =>
   ts.isGetAccessorDeclaration(node) ? 'get' : ts.isSetAccessorDeclaration(node) ? 'set' : undefined;
-
-export interface ClassFunction {
-  readonly stub: FuncDecl;
-  readonly kind: 'method' | 'static' | 'ctor';
-  readonly struct: CollectedStruct;
-  readonly shown: string;
-  readonly node: MemberFunction | ts.ConstructorDeclaration | undefined;
-  readonly receiver: Receiver | undefined;
-  readonly mutates: boolean;
-  readonly member?: string;
-  readonly accessor?: 'get' | 'set';
-  readonly staticOwner?: string;
-  readonly staticSuper?: ReadonlyMap<string, string>;
-  readonly inherited?: true;
-  readonly returnsThis?: true;
-  readonly infers?: true;
-  readonly valueFromGetter?: true;
-  readonly takesFunctions?: ReadonlySet<number>;
-}
-
-export const methodFnName = (struct: string, member: string): string => `${struct}_${member}`;
-export const ctorFnName = (struct: string): string => `${struct}_new`;
-export const superFnName = (struct: string, base: string, member: string): string =>
-  `${struct}_super_${base}_${member}`;
-
-const registry = new WeakMap<FuncDecl, ClassFunction>();
-
-const collided = new WeakSet<FuncDecl>();
-
-export const isCollidedFunction = (decl: FuncDecl): boolean => collided.has(decl);
-
-export const classFunctionOf = (decl: FuncDecl): ClassFunction | undefined => registry.get(decl);
-
-export function registerClassCopy(copy: FuncDecl, cf: ClassFunction, writes: boolean): void {
-  const receiver: Receiver | undefined =
-    cf.receiver === undefined || cf.receiver.mode === 'ctor'
-      ? cf.receiver
-      : { ...cf.receiver, mode: writes ? 'inout' : 'param' };
-  const made: ClassFunction = { ...cf, stub: copy, mutates: writes, receiver };
-  delete (made as { takesFunctions?: unknown }).takesFunctions;
-  registry.set(copy, made);
-}
 
 export const selfRef = (type: ShaderType, scope?: LoweringScope): Expr => ({
   op: 'varref',
@@ -188,16 +143,6 @@ function abstractBuilderSentence(
     )}.`;
   }
   return undefined;
-}
-
-export function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode = TS_CODES.CLASS_MEMBER,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
 function namesConstructed(
@@ -265,10 +210,6 @@ function returnsBuiltThis(node: MemberFunction): boolean {
   };
   if (node.body !== undefined) ts.forEachChild(node.body, walk);
   return returns > 0 && others === 0;
-}
-
-export function unparen(e: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
 }
 
 function rootedInThis(e: ts.Expression, parts: ReadonlyMap<string, unknown> = NO_PARTS): boolean {
@@ -486,8 +427,6 @@ export interface SuperRef {
   readonly member: string;
 }
 
-export const MISSING_HALF = '';
-
 export const superKey = (ref: SuperRef): string =>
   ref.kind === 'method' ? ref.member : `${ref.kind} ${ref.member}`;
 
@@ -542,8 +481,6 @@ const ownStaticField = (struct: CollectedStruct, member: string): boolean =>
   struct.classNode?.members.some(
     (m) => ts.isPropertyDeclaration(m) && isStaticMember(m) && writtenMemberName(m.name) === member,
   ) ?? false;
-
-export const superFieldKey = (member: string): string => `field ${member}`;
 
 function superTargetOf(
   target: string,
@@ -1567,9 +1504,6 @@ function lowerSuperMethodCall(
   });
 }
 
-export const NO_SUPER =
-  '"super" names the class above the one whose body it is written in; a top-level function has none.';
-
 function lowerStaticSuperCall(
   node: ts.CallExpression,
   callee: ts.PropertyAccessExpression,
@@ -1793,6 +1727,3 @@ function staticOnValue(name: string, member: string): string {
     ? `${shown} is static, so a value of ${cls.written} does not have it.`
     : `${shown} is static; call it on the class: ${cls.written}.${member}(...).`;
 }
-
-export const declaringClassOf = (cf: ClassFunction): ts.ClassLikeDeclaration | undefined =>
-  cf.node !== undefined && ts.isClassLike(cf.node.parent) ? cf.node.parent : undefined;

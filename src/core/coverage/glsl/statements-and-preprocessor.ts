@@ -114,10 +114,10 @@ export const STATEMENTS_AND_PREPROCESSOR_ROWS: readonly Row[] = [
       'glsl:preprocessor:3.5:#define',
     ],
     evidence:
-      'src/core/backends/glsl.ts:2300 (#version 300 es); src/core/backends/glsl.ts:795-818 (#extension); src/core/backends/glsl.ts:2328-2329 (#define)',
+      'src/core/backends/glsl.ts#assembleGlslParts~"#version 300 es" (#version 300 es); src/core/backends/glsl.ts#glslEs300Backend.modulePreamble~"#extension ${d} : require" (#extension); src/core/backends/glsl.ts#assembleGlslParts~"#define ${o.name}" (#define)',
     webgpu: na('WGSL has no preprocessor'),
     webgl2: na(
-      'the writer emits #version, #extension and #define (src/core/backends/glsl.ts:2300-2329) and no #pragma; the author of a "use typeshade" program writes no directive, and an override or a constant is the portable form',
+      'the writer emits #version, #extension and #define (src/core/backends/glsl.ts#assembleGlslParts~"#version 300 es"|assembleGlslParts~"#define ${o.name}") and no #pragma; the author of a "use typeshade" program writes no directive, and an override or a constant is the portable form',
     ),
   },
   {
@@ -130,7 +130,7 @@ export const STATEMENTS_AND_PREPROCESSOR_ROWS: readonly Row[] = [
       'glsl:preprocessor:3.5:#endif',
     ],
     evidence:
-      'src/core/variant-family.ts#variantFamily~"[...preamble, \'\', ...ladder"; src/core/variant-family.ts#variantFamily~"source: [...ladder" (#endif of the ladder); src/core/variant-family.ts#buildGuarded~"i === 0 ?" (the #if and #elif heads); src/core/backends/glsl.ts:2329 (the #endif after an #ifndef default)',
+      'src/core/variant-family.ts#variantFamily~"[...preamble, \'\', ...ladder"; src/core/variant-family.ts#variantFamily~"source: [...ladder" (#endif of the ladder); src/core/variant-family.ts#buildGuarded~"i === 0 ?" (the #if and #elif heads); src/core/backends/glsl.ts#assembleGlslParts~"#ifndef ${o.name}" (the #endif after an #ifndef default)',
     note: 'also: typed through the host export variantFamily().emitGuarded, which writes this ladder for a host that owns the define (`guardCondition` of `src/core/variant-family.ts`); test src/core/variant-family.test.ts:123-125 reads the ladder',
     webgpu: na('WGSL has no preprocessor'),
     webgl2: na(
@@ -142,10 +142,11 @@ export const STATEMENTS_AND_PREPROCESSOR_ROWS: readonly Row[] = [
     kind: 'GLSL preprocessor',
     name: '`#ifndef`',
     covers: ['glsl:preprocessor:3.5:#ifndef'],
-    evidence: 'src/core/backends/glsl.ts:2328-2329 (#ifndef around an override default)',
+    evidence:
+      'src/core/backends/glsl.ts#assembleGlslParts~"#ifndef ${o.name}" (#ifndef around an override default)',
     webgpu: na('WGSL has no preprocessor'),
     webgl2: na(
-      'the writer emits #ifndef around an override default (src/core/backends/glsl.ts:2329); the author writes no directive, and an override is the portable form',
+      'the writer emits #ifndef around an override default (src/core/backends/glsl.ts#assembleGlslParts~"#ifndef ${o.name}"); the author writes no directive, and an override is the portable form',
     ),
   },
   {
@@ -154,7 +155,7 @@ export const STATEMENTS_AND_PREPROCESSOR_ROWS: readonly Row[] = [
     name: '`#ifdef`, `#else`',
     covers: ['glsl:preprocessor:3.5:#ifdef', 'glsl:preprocessor:3.5:#else'],
     evidence:
-      'src/core/backends/glsl.ts:2300-2329 (the directives the writer emits); src/core/variant-family.ts#buildGuarded~"i === 0 ?" (the ladder uses #if and #elif)',
+      'src/core/backends/glsl.ts#assembleGlslParts~"#version 300 es"|assembleGlslParts~"#define ${o.name}" (the directives the writer emits); src/core/variant-family.ts#buildGuarded~"i === 0 ?" (the ladder uses #if and #elif)',
     webgpu: na('WGSL has no preprocessor'),
     webgl2: na(
       'emitted nowhere in non-test source; the author of a "use typeshade" program writes no directive',
@@ -170,7 +171,8 @@ export const STATEMENTS_AND_PREPROCESSOR_ROWS: readonly Row[] = [
       'glsl:preprocessor:3.5:#error',
       'glsl:preprocessor:3.5:#line',
     ],
-    evidence: 'src/core/backends/glsl.ts:2300-2329 (the directives the writer emits)',
+    evidence:
+      'src/core/backends/glsl.ts#assembleGlslParts~"#version 300 es"|assembleGlslParts~"#define ${o.name}" (the directives the writer emits)',
     webgpu: na('WGSL has no preprocessor'),
     webgl2: na('the writer emits none of these, and TypeScript source has no directive'),
   },
@@ -184,7 +186,7 @@ export const STATEMENTS_AND_PREPROCESSOR_ROWS: readonly Row[] = [
     note: 'also: typed through the host export variantFamily().emitGuarded (`guardCondition` of `src/core/variant-family.ts`); test src/core/variant-family.test.ts reads the operator through selectGuardedArm',
     webgpu: na('WGSL has no preprocessor'),
     webgl2: na(
-      'the author of a "use typeshade" program writes no directive, so the operator has no author spelling; the writer emits no #if expression (src/core/backends/glsl.ts:2300-2329), and the host export variantFamily().emitGuarded writes defined(X)',
+      'the author of a "use typeshade" program writes no directive, so the operator has no author spelling; the writer emits no #if expression (src/core/backends/glsl.ts#assembleGlslParts~"#version 300 es"|assembleGlslParts~"#define ${o.name}"), and the host export variantFamily().emitGuarded writes defined(X)',
     ),
   },
   {
@@ -197,7 +199,8 @@ export const STATEMENTS_AND_PREPROCESSOR_ROWS: readonly Row[] = [
       'glsl:preprocessor:3.5:__VERSION__',
       'glsl:preprocessor:3.5:GL_ES',
     ],
-    evidence: 'src/core/backends/glsl.ts:2300-2329 (the writer names none of them)',
+    evidence:
+      'src/core/backends/glsl.ts#assembleGlslParts~"#version 300 es"|assembleGlslParts~"#define ${o.name}" (the writer names none of them)',
     webgpu: na('WGSL has no preprocessor macro'),
     webgl2: na(
       'predefined macros of the ES preprocessor; TypeScript has no macro and the writer names none of them',

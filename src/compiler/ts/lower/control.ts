@@ -34,9 +34,8 @@ import {
 import { isIntegerLiteralTree, isIntegerWritten, isIntScalar } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { numericMismatch } from '../numeric.js';
-import { makeDiagnostic } from '../diagnostic.js';
 import { withSpan } from '../span.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { reportIntLitRange, retargetDeclaredIntLit } from '../lit-coerce.js';
 import { lowerExpression, unknownIdentifierSentence } from './expression.js';
 import { arrayLengthOf } from './expression-prop.js';
@@ -54,6 +53,7 @@ import { defineLoopElement } from './for-of-element.js';
 import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from './class-access.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
+import { pushDiag } from './push-diag.js';
 
 /**
  * A `for` statement (Rule 7.5), or undefined after an error that says why it was refused.
@@ -1364,14 +1364,4 @@ function lowerBody(
   const one = lowerStatement(node, sourceFile, scope, diagnostics);
   if (!one) return [];
   return Array.isArray(one) ? one : [one];
-}
-
-export function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }

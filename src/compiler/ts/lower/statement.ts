@@ -82,9 +82,6 @@ import {
   lowerStaticFieldTarget,
   refuseReadonlyWrite,
   refuseWriteThroughGetter,
-  inheritedPrivateStaticField,
-  staticFieldRead,
-  staticOwnerOf,
   visibleField,
   type AccessorTarget,
 } from './class-access.js';
@@ -148,12 +145,11 @@ import { lowerUntypedList } from './expression-array/untyped-list.js';
 import { lowerFor, lowerForOf, lowerUpdate, lowerWhile, mainReadTypes } from './control.js';
 import { lowerSwitch } from './control/switch.js';
 import { refusedBySemantics } from '../semantic.js';
-import { makeDiagnostic } from '../diagnostic.js';
 import { withSpan } from '../span.js';
 import { localNumericInference } from '../local-numeric-inference.js';
 import { foldNumericLit } from '../lit-coerce.js';
 import { constShiftAmountOutOfRange, foldConstComponents, foldConstValue } from '../loop-bound.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { publicFieldNames } from './expression-prop.js';
@@ -165,6 +161,9 @@ import {
   refuseVec64LaneWrite,
   refuseParamWrite,
 } from './statement/writable.js';
+import { pushDiag } from './push-diag.js';
+import { unwrapParens } from './statement/roots.js';
+import { isComposite, constCopyWrite } from './statement/composite.js';
 
 /** The value an assignment to `left` writes, when its uses have not decided its type yet: a
  *  name, or a field or a static field (`this.n`, `S.n`) whose lowered `target` reads one. */
@@ -1086,27 +1085,8 @@ function lowerDeclarationKind(
   return withSpan({ s: 'var', name: ir, type: bindingType, init } as Stmt, sourceFile, spanNode);
 }
 
-/** A value a name can be written through: a struct, an array, a vector or a matrix. */
-export const isComposite = (t: ShaderType): boolean =>
-  t.kind === 'struct' || t.kind === 'array' || t.kind === 'vec' || t.kind === 'mat';
-
 function buildsFreshValue(init: ts.Expression, lowered: Expr): boolean {
   return lowered.op === 'construct' || isNewObject(init, init.getSourceFile());
-}
-
-/** Why a write through a `const` that holds a copy is refused (Rule 6.10). */
-export function constCopyWrite(name: string, type: ShaderType): string {
-  if (type.kind !== 'struct' && type.kind !== 'array') {
-    return (
-      `"${name}" is a const, and a write to a component of it changes it. Declare it with let ` +
-      `to write it.`
-    );
-  }
-  return (
-    `"${name}" is a const that may name an object something else holds, and "${name}" is ` +
-    `written. One object under two names is not supported yet here (change 0142, stage 2): a ` +
-    `copy would not show the write. Write through the name that holds the object.`
-  );
 }
 
 /** `super(a, b)` in a derived class's constructor (roadmap 0.3 item T5, #92).
@@ -2640,64 +2620,6 @@ export function lowerLValue(
   );
 }
 
-/** A write through `v.x`, `ps[i].a` or `o.pos` lands on the binding at the root of the
- *  chain, so that is the binding whose writability decides it: the same parameter and const
- *  checks the identifier and element-access targets already make, made on the root instead
- *  of on the chain. Returns the root identifier, or undefined for a chain rooted in
- *  something that is not a name (a call result, a constructor). */
-export function rootLValueName(node: ts.Expression): ts.Identifier | ts.ThisExpression | undefined {
-  if (ts.isIdentifier(node)) return node;
-  if (node.kind === ts.SyntaxKind.ThisKeyword) return node as ts.ThisExpression;
-  if (ts.isParenthesizedExpression(node)) return rootLValueName(node.expression);
-  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-    return rootLValueName(node.expression);
-  }
-  return undefined;
-}
-
-/** The static field at the root of a member or element chain, `C.v` in `C.v.x = 1.` or `this.v`
- *  in a static member, with how a message names it; undefined for a chain rooted in a value. */
-export function staticRootOf(
-  node: ts.Expression,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-  into = false,
-):
-  | { binding: Binding; owner: string; written: string; whole: boolean }
-  | { refused: string }
-  | { said: true }
-  | undefined {
-  const target = unwrapParens(node);
-  let at = target;
-  for (;;) {
-    if (ts.isPropertyAccessExpression(at)) {
-      const owner = staticOwnerOf(at.expression, scope);
-      if (owner !== undefined) {
-        const binding = staticFieldRead(owner, at.name.text, scope, sourceFile)?.binding;
-        // `whole`: the write is to the static itself, not into what it holds.
-        if (binding !== undefined) {
-          return { binding, owner, written: at.name.text, whole: at === target && !into };
-        }
-        // A static field whose initializer was refused said why there, and a write of it adds
-        // nothing (Rule 12.4).
-        if (scope.declarationRefused(`${owner}_${emittedMemberName(at.name.text)}`)) {
-          return { said: true };
-        }
-        // `this.#n += 1.` in a static body a class inherits, `#n` being the declaring class's.
-        const refused = inheritedPrivateStaticField(owner, at.name.text, scope, sourceFile);
-        return refused === undefined ? undefined : { refused };
-      }
-      at = unwrapParens(at.expression);
-      continue;
-    }
-    if (ts.isElementAccessExpression(at)) {
-      at = unwrapParens(at.expression);
-      continue;
-    }
-    return undefined;
-  }
-}
-
 /** Lowers `v.x`, `o.pos`, `ps[i].a` and `o.pos.x` as an assignment target. The IR `assign`
  *  target already takes a `member` — the EDSL spells the same write `o.pos.assign(v)`, and
  *  WGSL, GLSL ES 3.00 and the CPU oracle all assign a struct field or a single vector
@@ -2746,10 +2668,6 @@ function entryResultStruct(
     TS_CODES.UNKNOWN_NAME,
   );
   return null;
-}
-
-export function unwrapParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? unwrapParens(node.expression) : node;
 }
 
 function lowerMemberLValue(
@@ -2894,16 +2812,6 @@ function lowerBranch(
 function isNumericScalar(t: ShaderType): boolean {
   const k = typeKey(t);
   return k === 'f32' || k === 'i32' || k === 'u32';
-}
-
-export function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
 function truncate(s: string, n = 60): string {
