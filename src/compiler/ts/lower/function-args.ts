@@ -14,7 +14,7 @@ import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { voidT } from '../../../core/ir/types.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   THIS_CAPTURE,
   authorTypeText,
@@ -27,10 +27,11 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { closureUse } from './closures.js';
 import { captureArguments, declaresFunction, namesLocalFunction } from './local-functions.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
-import { misfit, type FunctionShape } from './function-types.js';
+import { misfit } from './function-types.js';
 import { isAsyncOrGenerator } from '../semantic.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
+import type { FunctionShape } from './function-shape.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],

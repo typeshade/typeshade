@@ -1,9 +1,9 @@
 import ts from 'typescript';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { decidedType, inferenceConflict, type InferredValue } from '../use-inference.js';
-import type { VarSite } from '../module-vars.js';
+import type { VarSite } from './var-site.js';
 
 export function inferredModuleValue(
   decl: VarSite,

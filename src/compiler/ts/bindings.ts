@@ -3,7 +3,7 @@
 import ts from 'typescript';
 import type { BindingDecl, StructDecl } from '../../core/ir/nodes.js';
 import { structT, type ShaderType } from '../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { mapTsTypeToShaderType, HANDLE_TYPE_NAMES, writesRefusedType } from './type-map.js';
 import { atomicWithin } from './lower/atomics.js';
 import { inferredStorageAccess } from './storage-access.js';

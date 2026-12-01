@@ -1,4 +1,4 @@
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 /** The clause shared by division refusals and their batch validation. */
 export const NO_DIVISION = 'does not say which division it is';

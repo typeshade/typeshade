@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { StructDecl } from '../../../core/ir/nodes.js';
-import type { PrivateField, RestrictedField } from '../structs.js';
+import type { PrivateField, RestrictedField } from '../struct-model.js';
 import {
   PrivateFieldTable,
   WithheldTable,

@@ -16,7 +16,7 @@ import {
 } from './use-inference.js';
 import { isIntegerLiteralTree } from './lit-coerce.js';
 import { hasNoWrittenType } from './abstract-const.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isUntypedBuiltin } from './builtin-type-form.js';
 import {
   aliasTargetsOf,
@@ -39,7 +39,6 @@ import {
   memberDeclarationInChain,
   staticThisClass,
   writtenMemberName,
-  type KeywordAccess,
 } from './class-names.js';
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
 import { declaresEntry, stageCallOf } from './stage-call.js';
@@ -89,6 +88,14 @@ import {
 import { markOmittableField, optionalInner } from './optional.js';
 import { optionalFieldType } from './structs/optional-field.js';
 import { constructedArrayType, isArrayConstructor } from './lower/array-constructor/field-type.js';
+import type {
+  CollectedStruct,
+  StructSpelling,
+  RestrictedField,
+  PrivateField,
+  FieldInit,
+  ClassMembers,
+} from './struct-model.js';
 
 const refusedIoFields = new WeakSet<StructField>();
 
@@ -96,53 +103,8 @@ export function hasRefusedIoAttribute(field: StructField): boolean {
   return refusedIoFields.has(field);
 }
 
-export type StructSpelling = 'class' | 'interface' | 'type';
-
-export type CollectedStruct = {
-  readonly decl: StructDecl;
-  readonly packing: 'wgsl';
-  readonly spelling: StructSpelling;
-  readonly members?: ClassMembers;
-  readonly namespace?: true;
-  readonly bases?: readonly string[];
-  readonly binding?: ReadonlyMap<string, ShaderType>;
-  readonly abstract?: true;
-  readonly classNode?: ts.ClassDeclaration;
-  readonly privateFields?: ReadonlyMap<string, PrivateField>;
-  readonly withheld?: ReadonlySet<string>;
-  readonly withheldFunctions?: ReadonlySet<string>;
-  readonly readonlyFields?: ReadonlyMap<string, ts.ClassLikeDeclaration>;
-  readonly restrictedFields?: ReadonlyMap<string, RestrictedField>;
-  readonly staticHolder?: string;
-};
-
-export interface RestrictedField {
-  readonly access: KeywordAccess;
-  readonly owner: ts.ClassLikeDeclaration;
-}
-
-export interface PrivateField {
-  readonly written: string;
-  readonly owner: ts.ClassLikeDeclaration;
-}
-
 export const emittedStructDecls = (structs: readonly CollectedStruct[]): StructDecl[] =>
   structs.filter((s) => !s.namespace).map((s) => s.decl);
-
-export interface FieldInit {
-  readonly name: string;
-  readonly type: ShaderType;
-  readonly init: ts.Expression;
-}
-
-export interface ClassMembers {
-  readonly node: ts.ClassDeclaration;
-  readonly methods: readonly ts.MethodDeclaration[];
-  readonly accessors: readonly ts.AccessorDeclaration[];
-  readonly ctor: ts.ConstructorDeclaration | undefined;
-  readonly fieldInits: readonly FieldInit[];
-  readonly paramProps: readonly string[];
-}
 
 type Candidate = {
   readonly name: string;
