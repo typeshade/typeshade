@@ -96,6 +96,8 @@ export function shapeOf(
   return { params, omittable, ret, text };
 }
 
+// Why: TypeScript lets a function take fewer parameters than the type passes; a named function
+// here may not, since each call of it passes them all, and an arrow written in the call is given the rest.
 export function misfit(
   params: readonly ShaderType[],
   ret: ShaderType,

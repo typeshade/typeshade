@@ -87,6 +87,9 @@ export function liftWritten(
   return scope.liftArgument(node, shape, hint, sourceFile, diagnostics);
 }
 
+// Why: a variable the argument reads that holds no value because a refusal stands in its declaration
+// lifts nothing and says nothing more, since that refusal is the one diagnostic of the one mistake
+// and "is not declared yet" would point away from it (Rule 12.4, #967).
 export function functionArgument(
   node: ts.CallExpression,
   index: number,

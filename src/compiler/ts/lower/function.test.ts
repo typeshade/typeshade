@@ -103,6 +103,7 @@ describe('Phase 5 - function lowering', () => {
   });
 
   it('reports a return of the wrong type on that return, not on the name (Rule 12.1)', () => {
+    // Why: the first return is right and the second is not, which the function's name cannot say.
     const source =
       'function pick(x: f32, v: vec3): vec3 {\n  if (x > 0.) {\n    return v;\n  }\n  return x;\n}';
     const { node, sourceFile } = parseFn(source);

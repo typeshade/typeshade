@@ -167,6 +167,7 @@ export function closureUse(
       }
       return;
     }
+    // Why: a function inside this one has its own `this` unless it is an arrow, whose `this` is ours.
     const ours =
       ts.isFunctionLike(n) && n !== fn ? thisIsOurs && ts.isArrowFunction(n) : thisIsOurs;
     ts.forEachChild(n, (c) => walk(c, ours));
