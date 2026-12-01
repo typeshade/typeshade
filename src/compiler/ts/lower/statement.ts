@@ -1,5 +1,3 @@
-// === Statement lowering ===
-//
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import {
@@ -149,8 +147,6 @@ import { lowerLValue } from './statement/lvalue.js';
 import { isComposite } from './statement/composite.js';
 import { carriedOf } from '../inferred-origin.js';
 
-/** The value an assignment to `left` writes, when its uses have not decided its type yet: a
- *  name, or a field or a static field (`this.n`, `S.n`) whose lowered `target` reads one. */
 function undecidedTarget(
   left: ts.Expression,
   scope: LoweringScope,
@@ -171,11 +167,6 @@ const ASSIGN_OP: Readonly<Record<number, BinOp>> = {
   [ts.SyntaxKind.PercentEqualsToken]: '%',
 };
 
-/** The bitwise compound assignments (#8 A10). Separate from {@link ASSIGN_OP} because they
- *  carry a rule the arithmetic five do not: the target must be an integer scalar. The
- *  `assignOp` IR node and both CPU backends have always taken them — the oracle's own
- *  comment names `x >>= y` on an i32 target — so this is the spelling catching up, not a
- *  new operation. */
 const BITWISE_ASSIGN_OP: Readonly<Record<number, BinOp>> = {
   [ts.SyntaxKind.AmpersandEqualsToken]: '&',
   [ts.SyntaxKind.BarEqualsToken]: '|',
@@ -200,20 +191,12 @@ export function lowerStatements(
   return out;
 }
 
-/** Lowers one TypeScript statement, then stamps every IR statement it produced with `node`'s
- *  source span unless a finer capture site already stamped one (`withSpan` keeps the first).
- *  Doing it here, at the one place every statement kind passes through, is what makes span
- *  capture total: a new statement kind inherits it by being lowered, not by remembering to
- *  call something. A `ts.Block` lowers to its own inner statements, each of which already
- *  carries its own span, so the blanket stamp is a no-op there. */
 export function lowerStatement(
   node: ts.Statement,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
-  // An expression of this statement may bind a value it reads twice to a temporary ahead of
-  // it (change 0088): the ones hoisted since the mark are this statement's, and go before it.
   const mark = scope.hoistMark();
   const lowered = scope.withHoisting(true, () =>
     lowerStatementNode(node, sourceFile, scope, diagnostics),
@@ -236,8 +219,6 @@ function lowerStatementNode(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
-  // A chain that is the whole of a call statement or of a `return` runs each call but the last
-  // as a statement of its own, ahead of this one, on the object it started from (chains.ts).
   const whole =
     ts.isExpressionStatement(node) &&
     ts.isCallExpression(node.expression) &&
@@ -273,11 +254,6 @@ function lowerStatementKind(
     return lowerSuperCall(node.expression, sourceFile, scope, diagnostics);
   }
   if (ts.isReturnStatement(node)) {
-    // A bare `return;` in a function with an optional result is the absent value, as
-    // TypeScript reads it (Rule 7.10, change 0099): the value `return undefined;` lowers to.
-    // In a function that writes no result type it is deferred as `return undefined;` is below,
-    // when the body's other returns make the result optional; a body whose returns are all bare
-    // returns nothing, and its bare returns stay bare.
     if (!node.expression) {
       const ret = scope.returnType();
       const inner = ret === undefined ? undefined : optionalInner(ret);
@@ -295,8 +271,6 @@ function lowerStatementKind(
       }
       return { s: 'return' };
     }
-    // `return undefined;` in a function that writes no result type, before any `return` with a
-    // value says what `T` is (Rule 8.19, change 0088): emitted now, filled in then.
     if (
       scope.returnType() === undefined &&
       scope.inferredReturn() !== undefined &&
@@ -306,20 +280,10 @@ function lowerStatementKind(
       scope.deferAbsentReturn(deferred, absentLiteral(node.expression)!);
       return deferred;
     }
-    // The declared return type is the context an object literal needs: `return { pos, uv }`
-    // in a function declared VsOut builds a VsOut, even when another struct has the same
-    // fields (#8 A11). An entry that writes none takes the one struct the literal's names match
-    // (Rule 8.19, surface §16, change 0136).
     const contextual =
       scope.returnType() ?? entryResultStruct(node.expression, sourceFile, scope, diagnostics);
     if (contextual === null) return undefined;
     let expr = lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual);
-    // A function that writes no result type and returns a value over a function-local constant
-    // returns the type that value had on `main`, where the constant took an integer type from
-    // its declared uses (changes 0036 and 0037): `function g() { const k = 7; h(k); return k; }`
-    // returns a `u32`, as it did, so `xs[g()]` and `vi + g()` compile. The return is lowered
-    // again with each such constant read at that type, as a counter's start is (Amendment A4
-    // of change 0134, "`main`과 같이 u32 유지").
     if (expr && scope.inferredReturn() !== undefined && contextual === undefined) {
       const builtin = (callee: string): boolean =>
         scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
@@ -335,16 +299,11 @@ function lowerStatementKind(
         );
         if (again !== undefined && scratch.length === 0) expr = again;
       }
-      // The first `return` of a function, a method, a getter, a local or arrow function or a
-      // generic function's instance that writes no result type, returning a written integer or
-      // a value no use has decided: its callers decide the result (Rule 8.19, change 0134 item
-      // 1). Each call then picks the copy its own use asks for.
       const fnNode = scope.ownerNode();
       if (
         expr !== undefined &&
         onMain === undefined &&
         scope.returnType() === undefined &&
-        // A result that may be absent (`T | undefined`, Rule 7.10) keeps its first `return`'s.
         scope.returnsAbsence() === 0 &&
         fnNode !== undefined &&
         !ts.isConstructorDeclaration(fnNode) &&
@@ -355,19 +314,12 @@ function lowerStatementKind(
       }
     }
     if (!expr) {
-      // A refused optional return already has a diagnostic. Preserve its control-flow exit
-      // during recovery so it does not also become a missing-return error. No erroneous
-      // module is emitted, and the placeholder carries only the declared return type.
       const ret = scope.returnType();
       const inner = optionalInner(ret);
       return inner === undefined
         ? undefined
         : { s: 'return', expr: absentOf(ret!, inner, (n) => scope.structByName(n)) };
     }
-    // A function that writes no result type and returns a value that comes from a constant of
-    // no fixed type hands that origin to each call of it (Amendment A3 of change 0134).
-    // The language service writes the inferred `: f32` into the text it analyses; that
-    // annotation is not the author's (`hasNoWrittenResult`).
     const owner = scope.owner();
     const ownerNode = scope.ownerNode();
     if (
@@ -383,15 +335,10 @@ function lowerStatementKind(
           scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined,
       );
     }
-    // `return g()` where `g` returns nothing calls it and returns nothing, as TypeScript does;
-    // neither target has a value for it to hand back.
     if (typeKey(expr.type) === 'void' && expr.op === 'call') {
       return [withSpan({ s: 'call', expr }, sourceFile, node), { s: 'return' }];
     }
-    // `return 0` takes the declared return type when that type is i32 or u32 (#8 A3).
     const ret = scope.returnType();
-    // A function the host calls returns the value it computes: a value with two readings
-    // reaches the host as its bits, where TypeScript gives the other (D2).
     let fn: ts.Node | undefined = node.parent;
     while (fn !== undefined && !ts.isFunctionLike(fn)) fn = fn.parent;
     if (
@@ -414,11 +361,6 @@ function lowerStatementKind(
       }
     }
     if (!ret) {
-      // In a function that writes no return type, the first `return` with a value says it, and
-      // the ones after it are typed against it as against a written one (Rule 8.19). With a
-      // `return undefined;` beside it, the result is `T | undefined`, as TypeScript infers it
-      // (change 0088): this `return` is wrapped as present, and a `return undefined;` lowered
-      // before it is filled in now.
       const into = scope.inferredReturn();
       if (into !== undefined) {
         const mask = scope.returnsAbsence() | (optionalAbsence(expr.type) ?? 0);
@@ -451,11 +393,6 @@ function lowerStatementKind(
   if (ts.isForOfStatement(node)) return lowerForOf(node, sourceFile, scope, diagnostics);
   if (ts.isSwitchStatement(node)) return lowerSwitch(node, sourceFile, scope, diagnostics);
   if (ts.isBreakStatement(node)) {
-    // The message has always said "loop or switch"; only the loop half was checked, so the
-    // `break` every TypeScript author ends a `case` with was rejected by the very sentence
-    // that said it was allowed (#8 A10). lowerSwitch drops a TRAILING break — the IR switch
-    // has no fall-through and each backend writes its own case terminator — so this reaches
-    // the IR only for a break that leaves the switch early, which is a real statement.
     if (!scope.inLoop() && !scope.inSwitch()) {
       pushDiag(
         diagnostics,
@@ -485,19 +422,6 @@ function lowerStatementKind(
     return lowerVariableStatement(node, sourceFile, scope, diagnostics);
   if (ts.isExpressionStatement(node))
     return lowerExpressionStatement(node, sourceFile, scope, diagnostics);
-  // Two shapes that deserve their own sentence rather than the catch-all below (§52). Both
-  // are recorded deferrals, not oversights: the reason is in the message and in the docs.
-  // `while (c)` is accepted and reads its bound from the CONDITION, not from a header
-  // (`lowerWhile` lowers it into the one loop node the IR has, with a synthetic counter), so
-  // "a do…while has no header" would not be the reason. The reason is the loop node itself:
-  // the IR has a single top-tested `for`, and a do…while runs its body once BEFORE the test,
-  // which that shape cannot express. WGSL spells it `loop { body; break if !(c); }`
-  // (wgsl.txt:11554, 11872-11878) and GLSL ES 3.00 has `do…while` outright — so both targets
-  // could carry it; what is missing is an IR node for a bottom-tested loop, and adding one
-  // means a new `Stmt` kind through all three backends and the trip-count analysis. A
-  // recorded deferral, not a target constraint.
-  // A `function` declaration inside a body is a local function (Rule 8.17): lifted out as a
-  // function of the module before the body is lowered, so the statement itself runs nothing.
   if (ts.isFunctionDeclaration(node) && node.body !== undefined) return [];
   if (ts.isDoStatement(node)) {
     pushDiag(
@@ -523,8 +447,6 @@ function lowerStatementKind(
     );
     return undefined;
   }
-  // `for…in`, `try` and `throw` are semantic.ts's refusals (TS8013), each with its reason, and
-  // one mistake reads as one diagnostic (Rule 12.4).
   if (refusedBySemantics(node)) return undefined;
   pushDiag(
     diagnostics,
@@ -556,33 +478,21 @@ function lowerVariableStatement(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
-  // A `var` is semantic.ts's refusal (TS8013), and is lowered as the `let` it would have been,
-  // so the names it declares stay bound and their uses say nothing more (Rule 12.4).
   return lowerDeclarationList(node.declarationList, node, sourceFile, scope, diagnostics);
 }
 
-/** The declarations of one list, `let a = 1, b = 2`, whether a statement holds it or a `for`
- *  header does (Rule 7.5): `statement` is the node whose span a single declarator takes. */
 export function lowerDeclarationList(
   list: ts.VariableDeclarationList,
   statement: ts.Node,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  /** The declarators lowered, all of the list's when not given. */
   declarations: readonly ts.VariableDeclaration[] = list.declarations,
 ): Stmt | Stmt[] | undefined {
   const isConst = (list.flags & ts.NodeFlags.Const) !== 0;
-  // One declarator is the overwhelmingly common case, and there the statement IS the
-  // declaration: stamping the declarator alone gives a span starting after the `const`/`let`
-  // keyword, so a breakpoint on that line points mid-statement. Several declarators genuinely
-  // lower to several IR statements, and there each must span its own, or stepping through
-  // `const a = 1, b = 2` highlights the whole line twice.
   const single = declarations.length === 1;
   const results: Stmt[] = [];
   for (const decl of declarations) {
-    // The node whose span the lowered statement takes, decided here because only this level
-    // knows how many declarators there are.
     const one = lowerVariableDeclaration(
       decl,
       isConst,
@@ -606,14 +516,7 @@ function lowerVariableDeclaration(
   diagnostics: TsCompilerDiagnostic[],
   spanNode: ts.Node = decl,
 ): Stmt | Stmt[] | undefined {
-  // `const { x, y } = uv` is the field reads it stands for (roadmap 0.3 item T7, #92): one
-  // declaration per name, in the order written. Before this it was "Destructuring is not
-  // supported", which is a shape a TypeScript developer reaches for without thinking.
-  // `const f = (x: f32): f32 => ...` declares a FUNCTION of the module, not a local
-  // (roadmap 0.3 item T7, #92): local-functions.ts collected it, or said why it could not, so
-  // the declaration itself emits nothing here either way.
   if (localFunctionOf(decl) !== undefined) return undefined;
-  // A chain that is the whole initializer runs its calls ahead of the declaration (chains.ts).
   if (decl.initializer !== undefined) {
     const prelude = lowerChainPrelude(decl.initializer, sourceFile, scope, diagnostics);
     if (prelude === undefined) return undefined;
@@ -626,9 +529,6 @@ function lowerVariableDeclaration(
   return lowerDeclarationKind(decl, isConst, sourceFile, scope, diagnostics, spanNode);
 }
 
-/** `let s: Shape = new this()` in a static that `Big` inherits: the body is lowered again for
- *  `Big` with `this` as `Big` (Rule 8.13), so what `new this()` builds is a `Big`, and the class
- *  the body names for it, its own, is the class the call names, as its return type is. */
 function builtThisType(
   annotated: ShaderType,
   decl: ts.VariableDeclaration,
@@ -650,8 +550,6 @@ function builtThisType(
     : annotated;
 }
 
-/** Whether a `var` declares a name its function already bound as a parameter or by an earlier
- *  `var`, which JavaScript reads as the one variable, where a `let` of it would be refused. */
 function redeclaresVar(decl: ts.VariableDeclaration, name: string): boolean {
   const fn = ts.findAncestor(decl.parent, ts.isFunctionLike);
   if (fn === undefined) return false;
@@ -683,8 +581,6 @@ function lowerDeclarationKind(
   diagnostics: TsCompilerDiagnostic[],
   spanNode: ts.Node,
 ): Stmt | Stmt[] | undefined {
-  // `const { sqrt } = Math` and `const s = Math.sqrt` bind aliases and lower to nothing; the rest of
-  // the shapes over `Math` are refused here, with the sentence for each (change 0113).
   const overMath = mathDeclarationOf(decl, sourceFile);
   if (overMath !== undefined) {
     return lowerMathDeclaration(overMath, decl, sourceFile, scope, diagnostics, spanNode);
@@ -704,15 +600,11 @@ function lowerDeclarationKind(
   }
   const name = decl.name.text;
   const writtenType = writtenTypeOf(decl, sourceFile);
-  // A `var` is lowered as the `let` it would have been (semantic.ts refused it), and quoted as
-  // the author wrote it; the remedies name `let`.
   const isVar =
     ts.isVariableDeclarationList(decl.parent) &&
     (decl.parent.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
   const written = isConst ? 'const' : isVar ? 'var' : 'let';
   if (scope.hasInCurrent(name)) {
-    // JavaScript lets a `var` declare a name its function has already bound, a parameter or an
-    // earlier `var`, as the same variable; the one mistake is the `var` (Rule 12.4).
     if (isVar && redeclaresVar(decl, name)) return undefined;
     pushDiag(
       diagnostics,
@@ -724,18 +616,11 @@ function lowerDeclarationKind(
     return undefined;
   }
   let annotated: ShaderType | undefined;
-  // A `const` of written numbers is a constant of no fixed type (change 0134 item 2): each read
-  // takes its own type, so the declared uses give the declaration none.
   const writtenConst =
     isConst &&
     writtenType === undefined &&
     decl.initializer !== undefined &&
     abstractTreeOf(decl.initializer) !== undefined;
-  // A `let` of an integer-written literal, or of a constant of no fixed type that is one, takes
-  // its type from its uses (Rule 5.1, change 0134 item 1): from its declared uses (changes 0036
-  // and 0037), or from the decision an earlier pass of this compile settled
-  // (`use-inference.ts`). Undecided, it is the `f32` the compiler chooses, and each read records
-  // what its use asks.
   let inferredValue: InferredValue | undefined;
   if (writtenType === undefined && !writtenConst) {
     const inferred = localNumericInference(decl, sourceFile);
@@ -786,11 +671,6 @@ function lowerDeclarationKind(
     annotated = builtThisType(annotated, decl, scope);
   }
   if (!decl.initializer) {
-    // `let x: f32;` — declare now, assign later (#8 A10). WGSL's `var x: f32;` and GLSL's
-    // `float x;` are the same statement, `Stmt.var.init` has always been optional, and the
-    // EDSL spells it `Var(f32T)`; only this surface insisted on a value. A `const` has
-    // nothing to assign later, and an unannotated `let` has no type to declare, so both
-    // keep a refusal — now one that says which of the two is missing.
     if (isConst) {
       pushDiag(
         diagnostics,
@@ -823,8 +703,6 @@ function lowerDeclarationKind(
       diagnostics,
     );
     if (!bound) return undefined;
-    // A `let` of an optional type with no initializer starts absent (Rule 7.10, change 0088):
-    // the zero of `T` and `false`, written out so GLSL ES 3.00 starts it there too.
     const absentInner = optionalInner(annotated);
     if (absentInner !== undefined && (optionalAbsence(annotated)! & 1) !== 0) {
       return withSpan(
@@ -844,16 +722,8 @@ function lowerDeclarationKind(
       spanNode,
     );
   }
-  // `const xs: array<f32, 3> = [1., 2., 3.]` (#8 A16) is lowered AGAINST the annotation, and a
-  // list with none takes its type from its elements (change 0114, S2). From here it is the ordinary `construct` the `array<f32, 3>(...)` call builds, so the rest
-  // of this function — the type check, the binding, the span — does not know the difference.
-  // Every other initializer takes the annotation as its CONTEXT (#8 A11), which is the weaker
-  // form of the same idea: an object literal reads it to pick its struct, a bare integer
-  // literal to take its type, and everything else ignores it.
   let init: Expr | undefined;
   if (ts.isArrayLiteralExpression(decl.initializer)) {
-    // A spread is the list's one mistake, said before the annotation it would otherwise be
-    // asked for; the name's uses then say nothing more (refused-names.ts, Rule 12.4).
     if (refuseListSpread(decl.initializer, sourceFile, scope, diagnostics)) return undefined;
     const head = `${isConst ? 'const' : 'let'} ${name}`;
     init = annotated
@@ -868,7 +738,6 @@ function lowerDeclarationKind(
           },
         );
   } else {
-    // `const w = v` on an optional `v` makes `w` what the flow says `v` is (Rule 7.10).
     init =
       annotated === undefined
         ? (lowerOptionalInitializer(decl.initializer, sourceFile, scope) ??
@@ -876,10 +745,6 @@ function lowerDeclarationKind(
         : lowerExpression(decl.initializer, sourceFile, scope, diagnostics, annotated);
   }
   if (!init) return undefined;
-  // An array with no size is the binding's alone (Rule 12.6). A `const` that names the binding
-  // (`const a = src`) is the binding, as it is in TypeScript: the name resolves to it and no
-  // declaration is emitted, so `a[i]` and `a.length` read `src` (#46). A `let` would be a copy,
-  // and so would anything but the bare name.
   const secondName = secondNameOf(decl, init, annotated, sourceFile, scope, diagnostics);
   if (secondName !== 'none') {
     return secondName === 'bound' && init.op === 'call'
@@ -911,7 +776,6 @@ function lowerDeclarationKind(
       });
       return undefined;
     }
-    // A list built in place (`array<f32>(1., 2., 3.)`) is a value with a count, and wants one.
     refuseRuntimeArrayLocal(
       annotated ?? init.type,
       name,
@@ -924,7 +788,6 @@ function lowerDeclarationKind(
     );
     return undefined;
   }
-  // A Map or a Set is the kernel function's parameter, read through its name (change 0080).
   if (init.type.kind === 'collection') {
     pushDiag(
       diagnostics,
@@ -935,8 +798,6 @@ function lowerDeclarationKind(
     );
     return undefined;
   }
-  // A call that returns nothing has nothing to bind: `const x = store(1)` emitted
-  // `let x = store(1u);`, which Tint refuses, with no diagnostic.
   if (init.type.kind === 'void') {
     pushDiag(
       diagnostics,
@@ -951,13 +812,6 @@ function lowerDeclarationKind(
     if (init.op === 'lit' && typeof init.value === 'boolean' && typeKey(annotated) === 'bool') {
       init = { op: 'lit', type: annotated, value: init.value };
     } else {
-      // `let j: i32 = -1` takes its declared type like any other position (#8 A3, issue #40).
-      // A negative literal is a PrefixUnaryExpression, not a NumericLiteral, so the
-      // `init.op === 'lit'` special case this replaces never fired for one and the author was
-      // told to cast an integer they had already written. `retargetDeclaredIntLit` keeps that
-      // old special case as its fallback — `let y: i32 = 0.` and `let y: i32 = 1e3` compiled
-      // before this item and still do — while `let j: i32 = 1.5` stays refused, since the
-      // fallback takes an integral value only and the type check below catches the rest.
       init = retargetDeclaredIntLit(init, decl.initializer, annotated);
       init = reportIntLitRange(init, decl.initializer, annotated, sourceFile, diagnostics) ?? init;
     }
@@ -967,7 +821,6 @@ function lowerDeclarationKind(
       diagnostics,
       sourceFile,
       decl,
-      // The uses gave the type, so the sentence says so: the author wrote no integer here.
       writtenType === undefined && inferredValue !== undefined
         ? `"${name}" is ${typeKey(annotated) === 'i32' ? 'an' : 'a'} ${typeKey(annotated)} by its ` +
             `uses, and its value "${inferredValue.written ?? ''}" is not one. Write the type, ` +
@@ -980,16 +833,7 @@ function lowerDeclarationKind(
     return undefined;
   }
   const bindingType = annotated ?? init.type;
-  // Folded through the SCOPE, not just `init.op === 'lit'` (#154). A negated literal is a unop,
-  // an alias is a varref and `Math.floor(-1.5)` is a call, so all three used to leave the
-  // binding with no compile-time value at all while the const-propagation pass substituted one
-  // downstream regardless — which is how `u32(k)` reached a backend as a conversion nothing had
-  // checked. `foldConstValue` is the folder every other compile-time rule already uses (loop
-  // bounds, the zero-divisor proof), so a const binding now knows exactly what they know, with
-  // the same integer wrap the emitted module carries.
   const constValue = foldConstValue(init, scope);
-  // `const a = src` keeps the name it copies, so `a.length` on a storage array is answered the
-  // way `src.length` is (#46). Only a bare name; an element or a field is a different value.
   const aliasOf = init.op === 'varref' ? init.name : undefined;
   const bound = defineLocal(
     name,
@@ -1006,7 +850,6 @@ function lowerDeclarationKind(
     isConst && writtenType === undefined
       ? abstractConstFor(name, decl.name, decl.initializer)
       : undefined,
-    // `let y = k` has no declared type either: a `/` over `y` reaches `k` (Amendment A2).
     writtenType === undefined
       ? carriedBy(
           isConst ? 'const' : 'let',
@@ -1020,22 +863,15 @@ function lowerDeclarationKind(
     inferredValue ?? listValueOf(init),
   );
   if (!bound) return undefined;
-  // `let q = (1 | 2) / 2`: an integer position that reads `q` raises no second mistake.
   const refusedQuotient = isIntegerQuotient(init) || pendingKindlessRefusal(init) === 'quotient';
   if (refusedQuotient) markQuotientBinding(bound);
-  // `let a = 3000000000 | 0` holds two readings, and so does `let b = a` (D2).
-  // An annotation ends the origin (Rule 5.1): `let x: u32 = 3000000000 | 0` is a u32.
   if (pendingKindlessRefusal(init) === undefined && writtenType === undefined) {
     markReadingsBinding(bound, init, (n) => scope.resolveIr(n));
   }
-  // `let a = 1 | 2`: a `/` over `a` does not say which division it is (D-b, issue 1261). A
-  // refused quotient is one mistake already.
   if (
     writtenType === undefined &&
     !refusedQuotient &&
     (kindlessOrigin(init, (n) => scope.resolveIr(n), sourceFile) === 'kindless' ||
-      // A function's result, and a builtin, `?:` or `select` over one, carries the origin of
-      // what it returns (`let a = gg()` beside `function gg() { return 6 ^ 3; }`, F1).
       (kindlessOrigin(init, (n) => scope.resolveIr(n), sourceFile) !== 'written' &&
         kindlessSource(decl.initializer)))
   ) {
@@ -1045,14 +881,9 @@ function lowerDeclarationKind(
         decl.initializer.getText(sourceFile).replace(/\s+/g, ' '),
     );
   }
-  // The statement carries the IR name, `p_1` for a `p` that shadows or follows another `p` in
-  // the function (#38); the symbol table and every diagnostic keep the source name.
   const ir = irNameOf(bound);
   if (isConst) {
     const stmt = withSpan({ s: 'let', name: ir, expr: init } as Stmt, sourceFile, spanNode);
-    // `const v = new V()` binds `v` once and leaves what it holds writable, as TypeScript's
-    // `const` does (Rule 6.10). The declaration stays a `let` until something writes into
-    // `v`, and becomes a `var` then: nothing else holds the value, so the copy is the object.
     if (isComposite(bindingType) && decl.initializer && buildsFreshValue(decl.initializer, init)) {
       (bound as { toVar?: () => void }).toVar = (): void => {
         const st = stmt as { s: string; type?: ShaderType; init?: Expr; expr?: Expr };
@@ -1073,21 +904,6 @@ function buildsFreshValue(init: ts.Expression, lowered: Expr): boolean {
   return lowered.op === 'construct' || isNewObject(init, init.getSourceFile());
 }
 
-/** `super(a, b)` in a derived class's constructor (roadmap 0.3 item T5, #92).
- *
- *  A struct here is flat: a derived one carries the base's fields, under the same names, ahead
- *  of its own. So the base's constructor is called as the function it already is, and what it
- *  returns is copied field by field into the object being built:
- *
- *      let _sup = Base_new(a, b);
- *      self_.x = _sup.x;
- *
- *  The call goes through {@link lowerUserCall}, so its arguments are checked, and its defaults
- *  filled, exactly as `new Base(a, b)` would be. A base whose chain declares no constructor
- *  has nothing to run, and a bare `super()` there lowers to nothing, which is what TypeScript's
- *  implicit constructor does.
- *
- *  Anywhere but a constructor of a class that extends one, `super(...)` is refused. */
 function lowerSuperCall(
   node: ts.CallExpression,
   sourceFile: ts.SourceFile,
@@ -1120,8 +936,6 @@ function lowerSuperCall(
   }
   const decl = scope.resolveCallee(sup.fn);
   if (!decl) {
-    // The base constructor's signature already said why it was not emitted, as for `new B()`.
-    // Its generated function name is not another mistake at this `super()` (Rule 12.4).
     if (scope.declarationRefused(sup.fn)) return undefined;
     pushDiag(
       diagnostics,
@@ -1148,15 +962,10 @@ function lowerSuperCall(
       expr: { op: 'member', type: f.type, base, field: f.name },
     });
   }
-  // Then this class's parameter properties and field initializers, which TypeScript runs when
-  // `super(...)` returns (Rule 8.14).
   out.push(...scope.takeAfterSuper());
   return out;
 }
 
-/** A declaration over `Math` (change 0113): a `const` binds each name as an alias of the member,
- *  which needs no statement; a `let` of a constant member copies the number, as `let p = Math.PI`
- *  does; every other shape is refused where it is written, and its names with it. */
 function lowerMathDeclaration(
   made: MathDeclaration,
   decl: ts.VariableDeclaration,
@@ -1204,17 +1013,6 @@ function lowerMathDeclaration(
   return out;
 }
 
-/** Object bindings (roadmap 0.3 item T7, #92) and fixed-array bindings (change 0086).
- *
- *  A destructuring declaration is the reads it stands for, so it lowers to one declaration per
- *  name, in the order written, each reading a field or index of the value on the right. The value is
- *  lowered ONCE: a bare name is read again for each field, since reading a name twice costs
- *  nothing and names no new local, and anything else is bound to a local of its own first so a
- *  call or an arithmetic expression on the right runs once.
- *
- *  What has no form here is refused with the read to write instead: a default (`{ x = 1 }`),
- *  which needs a value that may be absent; a rest (`{ ...r }`), which needs a type this surface
- *  does not build; and a computed name, which needs a field chosen at run time. */
 function lowerBindingPattern(
   pattern: ts.BindingPattern,
   decl: ts.VariableDeclaration,
@@ -1269,9 +1067,6 @@ function lowerBindingPattern(
   }
   const out: Stmt[] = [];
   let base = value;
-  // A bare name costs nothing to read again; anything else runs once, into a local. The local
-  // is internal, so it takes an IR name and no source name: the program may declare `_d` itself,
-  // and one block may hold two of these.
   if (value.op !== 'varref' && value.op !== 'param' && value.op !== 'constref') {
     const ir = scope.defineTemp('_d', value.type);
     out.push(withSpan({ s: 'let', name: ir, expr: value } as Stmt, sourceFile, spanNode));
@@ -1292,8 +1087,6 @@ function lowerBindingPattern(
     : undefined;
 }
 
-/** One binding pattern's elements, read off `base`. Recurses for a nested pattern, which reads
- *  off the field it names rather than binding a name of its own. */
 function lowerPatternInto(
   pattern: ts.BindingPattern,
   base: Expr,
@@ -1368,7 +1161,6 @@ function lowerPatternInto(
         idx: { op: 'lit', type: u32T, value: index },
       };
     } else {
-      // `{ x: a }` names the field in `propertyName`, the local in `name`.
       const fieldNode = element.propertyName ?? element.name;
       if (!ts.isIdentifier(fieldNode)) {
         pushDiag(
@@ -1385,7 +1177,6 @@ function lowerPatternInto(
     }
     if (!read) return false;
     if (ts.isObjectBindingPattern(element.name) || ts.isArrayBindingPattern(element.name)) {
-      // A nested getter/call is a receiver evaluated once, including an empty nested pattern.
       let receiver = read;
       if (read.op === 'call') {
         const ir = scope.defineTemp('_d', read.type);
@@ -1429,8 +1220,6 @@ function lowerPatternInto(
       )
     )
       return false;
-    // A name a pattern binds carries the origin of what it reads, as a `let` does (Amendment
-    // A3, "every binding"): the element of a written array, or else the whole source.
     const written = unwrapParens(decl.initializer!) as ts.Expression;
     const from =
       array && ts.isArrayLiteralExpression(written) && pattern === decl.name
@@ -1477,8 +1266,6 @@ function lowerPatternInto(
   return true;
 }
 
-/** One field or component read off `base`, or undefined after a diagnostic. The two shapes a
- *  pattern can read from: a struct, by field, and a vector, by component. */
 function readField(
   base: Expr,
   field: string,
@@ -1488,9 +1275,6 @@ function readField(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (base.type.kind === 'struct') {
-    // A pattern names public members only: `#x` is not a property to destructure, and `x` does
-    // not reach it (Rule 8.12). A getter is read by calling it, as TypeScript's pattern does
-    // (Rule 8.11).
     const type = visibleField(base.type.name, field, at, scope);
     if (type && !checkFieldAccess(base.type.name, field, at, sourceFile, scope, diagnostics)) {
       return undefined;
@@ -1506,9 +1290,6 @@ function readField(
         diagnostics,
       );
       if (read !== 'none') return read;
-      // A field its type declared and the struct does not carry was refused where it was
-      // written; a pattern that reads it adds nothing, as a read `o.x` adds nothing
-      // (Rule 12.4, #1185).
       if (scope.isWithheld(base.type.name, emittedMemberName(field))) return undefined;
       pushDiag(
         diagnostics,
@@ -1531,11 +1312,6 @@ function readField(
   return { op: 'member', type: sw.type, base, field: sw.field };
 }
 
-/** Register a local binding, turning the scope's throw into a diagnostic on the declaration.
- *  Shared by the two declaration shapes — with an initializer and without.
- *
- *  @returns the binding as the scope stored it, with the IR name the statement must carry,
- *  or `undefined` after pushing a diagnostic. */
 function defineLocal(
   name: string,
   type: ShaderType,
@@ -1576,12 +1352,7 @@ function defineLocal(
     );
     return undefined;
   }
-  // #51 records the NAME's span with the declared type, for hover; the caller's `withSpan`
-  // records the STATEMENT's, for stepping (#32). Complementary, and both wanted. This sits
-  // here rather than at the one call site it had, so the declaration WITHOUT an initializer
-  // (`let x: f32;`) is recorded too — the editor should know a name the language now accepts.
   scope.recordDeclaration(sourceFile, nameNode, { name, kind: 'local', type, mutable });
-  // What a local function that captures it passes for it (Rule 8.17).
   scope.bindDeclaration(declaringNode(decl, name), bound);
   return bound;
 }
@@ -1595,10 +1366,6 @@ function lowerExpressionStatement(
   return lowerExpressionAsStatement(node.expression, node, sourceFile, scope, diagnostics);
 }
 
-/** The expression body of an arrow function that returns nothing (`() => n += k`, `(x) =>
- *  v.bump(x)`): the expression as a statement, whose value TypeScript drops, and a chain of
- *  `return this` calls run as a statement's is (Rule 8.10). A body that only computes a value
- *  is lowered for what it says and leaves nothing to run. */
 export function lowerVoidArrowBody(
   body: ts.Expression,
   sourceFile: ts.SourceFile,
@@ -1630,7 +1397,6 @@ export function lowerVoidArrowBody(
   return out;
 }
 
-/** `expr` as a statement standing alone, `node` the source a message about it points at. */
 export function lowerExpressionAsStatement(
   expr: ts.Expression,
   node: ts.Node,
@@ -1638,24 +1404,10 @@ export function lowerExpressionAsStatement(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | Stmt[] | undefined {
-  // `discard;` — WGSL's fragment kill, which the IR already carries as its own statement and
-  // both writers spell (`discard;` in WGSL, `discard;` in GLSL ES 3.00). It reads to the TS
-  // parser as an expression statement naming `discard`, so it is caught here, before the
-  // identifier is looked up as a value and reported as unknown.
   if (ts.isIdentifier(expr) && expr.text === 'discard' && !scope.resolve('discard')) {
     return { s: 'discard' };
   }
-  // `store(gid.x);` — a call whose value is dropped, kept for its effect (#47). It lowers
-  // through the same path a call in an expression takes, so the callee, arity and argument
-  // rules are the ones every call gets; only the statement form is new. A value-returning
-  // builtin may stand alone too (`max(a, b);` is legal TypeScript), and the optimizer drops
-  // it as the nothing it computes. What may not stand alone is a value that is not a call at
-  // all: a vector constructor, a `select`, an array fold. Those build and drop, and TypeShade
-  // says so rather than emitting a statement neither target has a use for.
   if (ts.isCallExpression(expr)) {
-    // A barrier is a statement and nothing else (§25): lowered here, where it stands alone,
-    // with its placement rules; in expression position `lowerCall` refuses it. A function the
-    // file declares under the name keeps the call, as with every builtin name.
     if (
       ts.isIdentifier(expr.expression) &&
       isBarrierIntrinsic(expr.expression.text) &&
@@ -1672,15 +1424,10 @@ export function lowerExpressionAsStatement(
       recordLoweredExpression(sourceFile, expr, barrier.type);
       return { s: 'call', expr: barrier };
     }
-    // A method that changes its object, `r.advance(2.)`, is a call that writes through its
-    // receiver, and a value it returns is dropped here (§26); anything else takes the ordinary
-    // call path.
     const mutating = lowerMutatingCall(expr, sourceFile, scope, diagnostics);
     if (mutating !== 'not-a-mutating-call') return mutating;
     const call = lowerCall(expr, sourceFile, scope, diagnostics);
     if (!call) return undefined;
-    // A call in expression position is recorded by `lowerExpression`; one that stands alone is
-    // recorded here, so the table the editor is compared against holds it too.
     recordLoweredExpression(sourceFile, expr, call.type);
     if (call.op !== 'call') {
       pushDiag(
@@ -1698,10 +1445,6 @@ export function lowerExpressionAsStatement(
     return lowerUpdate(expr, sourceFile, scope, diagnostics);
   }
   if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-    // `_ = f()`, WGSL's phony assignment (§52): call it and drop the result, explicitly. It
-    // is what an author reaches for when a `@must_use` builtin's value is not wanted, and it
-    // read as `Cannot assign to unknown name "_"` before. `_` is only phony when nothing
-    // declares it, so a program with its own `_` keeps assigning to that.
     if (ts.isIdentifier(expr.left) && expr.left.text === '_' && scope.resolve('_') === undefined) {
       const dropped = lowerExpression(expr.right, sourceFile, scope, diagnostics);
       if (!dropped) return undefined;
@@ -1716,9 +1459,6 @@ export function lowerExpressionAsStatement(
         );
         return undefined;
       }
-      // The same IR a bare `f();` makes. The BACKEND decides whether the target needs the
-      // `_ = ` spelling — WGSL writes it for a builtin whose result is `@must_use`, GLSL
-      // never — so the author's `_` is a statement of intent, not a token to carry through.
       return { s: 'call', expr: dropped };
     }
     if (ts.isArrayLiteralExpression(unwrapParens(expr.left)))
@@ -1735,7 +1475,6 @@ export function lowerExpressionAsStatement(
     );
   }
   if (ts.isBinaryExpression(expr)) {
-    // `v ??= d` assigns an absent optional (Rule 7.10, change 0088).
     if (expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken) {
       return lowerNullishAssign(expr, sourceFile, scope, diagnostics);
     }
@@ -1752,8 +1491,6 @@ export function lowerExpressionAsStatement(
         scope,
       );
     if (expr.operatorToken.kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken) {
-      // The same refusal `a >>> b` gets in lowerBinary, so the two spellings of an
-      // unsupported operator do not disagree about why they are unsupported.
       pushDiag(
         diagnostics,
         sourceFile,
@@ -1764,7 +1501,6 @@ export function lowerExpressionAsStatement(
       return undefined;
     }
   }
-  // `yield x;`, `await x;` or a template string standing alone: semantic.ts's refusal.
   if (refusedBySemantics(expr)) return undefined;
   pushDiag(
     diagnostics,
@@ -1776,10 +1512,6 @@ export function lowerExpressionAsStatement(
   return undefined;
 }
 
-/** An index made of names and constants only: no call, no element and no field read. A
- *  component write cannot change it, since a component write changes a vector and such an index
- *  reads only scalars by name, so it is not read into a `let`, and a kernel loop's proof keeps
- *  reading the counter it indexes with (Rule 8.22). */
 function readsNoPlace(e: Expr): boolean {
   switch (e.op) {
     case 'lit':
@@ -1798,9 +1530,6 @@ function readsNoPlace(e: Expr): boolean {
   }
 }
 
-/** An index that reads a place or calls, read once into a `let` ahead of the writes, so that the
- *  writes and the snapshot of {@link splitSwizzleWrite} reach the one element the source names
- *  even when the index reads what a component write changes (change 0106, item 3). */
 function bindIndexes(e: Expr, scope: LoweringScope, out: Stmt[]): Expr {
   switch (e.op) {
     case 'member':
@@ -1817,15 +1546,6 @@ function bindIndexes(e: Expr, scope: LoweringScope, out: Stmt[]): Expr {
   }
 }
 
-/**
- * `d.xy = r` and `d.xy op= r` (change 0106): the old components the operation reads are read
- * into one `let` before any is written, and each destination letter is then written from it.
- * `d.xy *= d.yx` with `d = vec2(2, 3)` is `vec2(6, 6)`, not the `vec2(6, 18)` that two writes
- * in order give. A non-constant index of the target is read once, first. The writes are the
- * one-component writes every backend already has, so WGSL needs no `swizzle_assignment`
- * extension and the GLSL writer and the CPU oracle evaluate the same IR (decisions D1, D2).
- * Any other statement passes through.
- */
 function splitSwizzleWrite(
   stmt: Stmt | undefined,
   scope: LoweringScope,
@@ -1947,7 +1667,6 @@ function lowerAssign(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
-  // `o.x = v` where `x` is an accessor is a call of its setter (Rule 8.11).
   const accessor = lowerAccessorTarget(left, false, sourceFile, scope, diagnostics);
   if (accessor === undefined) return undefined;
   const target =
@@ -1957,17 +1676,8 @@ function lowerAssign(
   if (accessor === 'not-an-accessor' && !target) return undefined;
   if (target && refuseReadonlyWrite(target, left, sourceFile, scope, diagnostics)) return undefined;
   const want = target?.type ?? (accessor as AccessorTarget).type;
-  // The target's type is the context for the right-hand side, so `o = { x: 1., y: 2. }` knows
-  // which struct it builds the same way `const o: A = { … }` does (#8 A11). An assignment
-  // target is a DECLARED position: the name was annotated where it was declared, and the
-  // lvalue carries that type here. Without this the literal fell through to the
-  // unique-struct fallback and a second struct of the same shape refused it.
-  // A variable whose type its uses decide (no annotation the author wrote) is no position
-  // that states a type: a quotient stored in it stays refused (D-b, Rule 5.1).
   const inner = ts.isParenthesizedExpression(left) ? left.expression : left;
   const bound = ts.isIdentifier(inner) ? scope.resolve(inner.text) : undefined;
-  // Only a type the author wrote states one (E1 of 2026-11-13): a target with no written type is
-  // no such position, whatever its initializer was.
   const stated =
     bound === undefined ||
     (bound.inferred === undefined &&
@@ -1981,19 +1691,14 @@ function lowerAssign(
     stated || !isIntScalar(want) ? want : undefined,
   );
   if (!value) return undefined;
-  // `x = 2` takes the target's type when it is i32 or u32 (#8 A3); the compound form already
-  // did through lowerAssignOp.
   value = retargetIntLitCtx(value, right, want, stated);
   value = reportIntLitRange(value, right, want, sourceFile, diagnostics) ?? value;
-  // `a = 3000000000 | 0` makes a variable with no written type hold two readings, as the same
-  // initializer does (D2; F2 of the fourteenth review of #1272). An annotation ends the origin.
   if (target?.op === 'varref' && ts.isIdentifier(inner) && declaredWithoutType(inner)) {
     markReadingsWith(
       scope.resolveIr(target.name),
       readingsOf(value, (n) => scope.resolveIr(n)) ?? assignedReadings(right),
     );
   }
-  // `k = vi` gives a value its uses decide the type of what it stores (change 0134 item 1).
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
   if (typeKey(want) !== typeKey(value.type)) {
     pushDiag(
@@ -2008,17 +1713,6 @@ function lowerAssign(
   return target ? { s: 'assign', target, expr: value } : (accessor as AccessorTarget).write(value);
 }
 
-/**
- * Lower `y <<= 1` and its four siblings (`>>=`, `&=`, `|=`, `^=`) — #8 A10.
- *
- * Kept apart from {@link lowerAssignOp} for one reason: the bitwise operators are defined
- * on integers only, and this is a form nothing accepted before, so refusing a float target
- * here rejects no source that compiles today. (`a & b` as an EXPRESSION refuses a float
- * operand too, in `lowerBinary`, except two f32 whole numbers the front end folds: a module
- * constant, an enum member and a `case` label take `1 | 2` as 3, so that stays accepted.)
- *
- * @returns the `assignOp` statement, or `undefined` after pushing a diagnostic.
- */
 function lowerBitwiseAssignOp(
   left: ts.Expression,
   bop: BinOp,
@@ -2035,8 +1729,6 @@ function lowerBitwiseAssignOp(
   );
 }
 
-/** {@link lowerBitwiseAssignOp} once the target is known: a place, or an accessor whose getter
- *  stands in for the read (Rule 8.11). */
 function lowerBitwiseAssignOpTo(
   accessor: AccessorTarget | 'not-an-accessor',
   left: ts.Expression,
@@ -2059,7 +1751,6 @@ function lowerBitwiseAssignOpTo(
   }
   const k = typeKey(target.type);
   if (k !== 'i32' && k !== 'u32') {
-    // `f |= 4` makes a value its uses decide an integer (change 0134 item 1).
     noteIntegerUse(undecidedTarget(left, scope, target));
     pushDiag(
       diagnostics,
@@ -2072,15 +1763,12 @@ function lowerBitwiseAssignOpTo(
   }
   let value = lowerExpression(right, sourceFile, scope, diagnostics);
   if (!value) return undefined;
-  // `s |= 3000000000 | 0`: the variable now holds a value with two readings (D2).
   if (target.op === 'varref' && bop !== '>>') {
     markReadingsWith(
       scope.resolveIr(target.name),
       readingsOf(value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(right),
     );
   }
-  // `a >>= n` over a binding with two readings: its `u32` bits and TypeScript value shift to
-  // different results (the owner's decision of 2026-11-12, D2).
   if (bop === '>>') {
     const readings = readingsOf(target, (n) => scope.resolveIr(n)) ?? twoReadingsOf(left);
     if (readings !== undefined) {
@@ -2094,32 +1782,17 @@ function lowerBitwiseAssignOpTo(
       return undefined;
     }
   }
-  // A bitwise expression over written integers has no kind of its own: it takes the type the
-  // target asks (`u |= K | J`, `u ^= ~0` on a `u32`), as a written number does (issue 1261).
   if (isKindlessBitwise(value)) {
     const kind = bop === '<<' || bop === '>>' ? u32T : target.type;
     value = retargetIntLitCtx(value, right, kind);
-    // A value the target's type does not hold is refused as the written number is.
     if (reportIntLitRange(value, right, kind, sourceFile, diagnostics)) return undefined;
   }
-  // A SHIFT amount is a u32 whatever the target is: WGSL's only scalar overload is
-  // `e1 << e2` with `e2: u32`, so `y <<= k` with an i32 `k` on an i32 target emitted
-  // `y <<= k;`, which Tint refuses (`no matching overload for 'operator <<= (i32, i32)'`),
-  // while the one spelling it accepts — a u32 amount — was refused here by the equality rule.
-  // An integer literal takes u32, an i32 amount goes through the `u32(...)` cast the surface
-  // already has, and GLSL ES 3.00 allows the mixed signedness that produces. `&`, `|` and `^`
-  // keep the equality rule: there both operands must be the one type on both targets.
   const isShift = bop === '<<' || bop === '>>';
   const want = isShift ? u32T : target.type;
-  // Folded first, so a leading minus is part of the number: `y |= -2` reaches here as a unop
-  // over a literal, which the `op === 'lit'` retype below never matched, and the author was
-  // told their i32 target could not take an f32.
-  // A constant of no fixed type is read as its written number (change 0134 item 2).
   const folded = foldNumericLit(
     abstractTreeOf(right)?.integerWritten === true ? (abstractLiteralOf(value) ?? value) : value,
   );
   if (takesIntLiteral(folded, right)) {
-    // `n |= K` reads a constant of no fixed type as the target's integer.
     if (folded !== value) noteIntegerRead(right, typeKey(want) === 'u32' ? 'u32' : 'i32');
     if (folded.value < 0 && (isShift || typeKey(want) === 'u32')) {
       pushDiag(
@@ -2133,9 +1806,6 @@ function lowerBitwiseAssignOpTo(
       );
       return undefined;
     }
-    // A constant of no fixed type that the target's integer cannot hold is refused with §13's
-    // sentence, as a written number in a declared position is; it never reaches the writer as an
-    // out-of-range literal (`n ^= K` with `K = 4294967295` on an `i32`).
     if (folded !== value && !isShift && !fitsTarget(folded.value, want)) {
       pushDiag(
         diagnostics,
@@ -2148,11 +1818,6 @@ function lowerBitwiseAssignOpTo(
     }
     value = { op: 'lit', type: want, value: folded.value };
   }
-  // A constant amount outside 0..31 has no bit to shift into: WGSL makes it a shader-creation
-  // error and GLSL ES 3.00 leaves the result undefined, so it is refused here (#71). The fold
-  // is the one the loop bound uses, so `16 + 16` and a module const are caught with the
-  // literal; a runtime amount is left alone, since WGSL masks it. `shiftAmountMessage` is the
-  // same sentence the binary path raises — one rule, one wording.
   const amount = isShift ? constShiftAmountOutOfRange(value, scope) : undefined;
   if (amount !== undefined) {
     pushDiag(diagnostics, sourceFile, right, shiftAmountMessage(amount), TS_CODES.TYPE_MISMATCH);
@@ -2184,8 +1849,6 @@ function lowerAssignOp(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
-  // `o.x += v` where `x` is an accessor reads through its getter and writes through its setter
-  // (Rule 8.11): the checks below run on the getter's call as they would on a field.
   const accessor = lowerAccessorTarget(left, true, sourceFile, scope, diagnostics);
   if (accessor === undefined) return undefined;
   return finishAccessorWrite(
@@ -2194,8 +1857,6 @@ function lowerAssignOp(
   );
 }
 
-/** {@link lowerAssignOp} once the target is known: a place, or an accessor whose getter stands
- *  in for the read (Rule 8.11). */
 function lowerAssignOpTo(
   accessor: AccessorTarget | 'not-an-accessor',
   left: ts.Expression,
@@ -2218,12 +1879,8 @@ function lowerAssignOpTo(
   }
   let value = lowerExpression(right, sourceFile, scope, diagnostics);
   if (!value) return undefined;
-  // `s += h.k` with an optional nothing narrowed: the test to write (Rule 7.10, change 0093).
   if (!isOptional(target.type) && refuseOptionalUse(value, right, sourceFile, diagnostics))
     return undefined;
-  // The same refusal `a / b` gets in lowerBinary (#68): a divisor proven zero is undefined on
-  // every invocation, and `x /= 0.` is the same program as `x = x / 0.`.
-  // It is the one mistake, checked before any refusal of the `/` (D-b, Amendment A2).
   if ((bop === '/' || bop === '%') && foldConstComponents(value, scope)?.some((v) => v === 0)) {
     retractKindlessRefusal(value);
     if (ts.isBinaryExpression(left.parent)) noteZeroDivision(left.parent);
@@ -2236,16 +1893,12 @@ function lowerAssignOpTo(
     );
     return undefined;
   }
-  // `s += 3000000000 | 0`: the variable now holds a value with two readings, as a `let` of it
-  // would (D2, "also through a binding").
   if (target.op === 'varref' && ['+', '-', '*'].includes(bop)) {
     markReadingsWith(
       scope.resolveIr(target.name),
       readingsOf(value, (n) => scope.resolveIr(n)) ?? twoReadingsOf(right),
     );
   }
-  // `a /= vi`, `a %= vi`, `a >>= vi` over a binding with two readings, or by such a value:
-  // the two give different results (the owner's decision of 2026-11-12, D2).
   if (bop === '/' || bop === '%' || bop === '>>') {
     const resolve = (n: string) => scope.resolveIr(n);
     for (const [e, n] of [
@@ -2255,7 +1908,6 @@ function lowerAssignOpTo(
       const readings = readingsOf(e, resolve) ?? twoReadingsOf(n);
       if (readings === undefined) continue;
       if (e === value && bop === '>>') continue;
-      // Beside an `i32` or an `f32` target the value is TypeScript's, or refused as a type.
       if (e === value && (typeKey(target.type) === 'i32' || typeKey(target.type) === 'f32')) {
         continue;
       }
@@ -2270,15 +1922,8 @@ function lowerAssignOpTo(
       return undefined;
     }
   }
-  // `a /= 2` over `let a = 1 | 2` (D-b, issue 1261): the variable declared with its type names
-  // the integer division.
   if (bop === '/' && ts.isBinaryExpression(left.parent) && target.op === 'varref') {
-    // A variable its uses type (`let s = 1`) divided by a tree's integer is a `/` over values
-    // that are integers only by inference too (Rule 5.1): its declaration with its type is the
-    // edit.
     const inner = ts.isParenthesizedExpression(left) ? left.expression : left;
-    // A target with no written type is assigned here, so it is an integer by inference (E1 of
-    // 2026-11-13): a right side whose type is not proven written does not say the division.
     const untyped =
       ts.isIdentifier(inner) &&
       (scope.resolve(inner.text)?.inferred !== undefined || declaredWithoutType(inner))
@@ -2302,8 +1947,6 @@ function lowerAssignOpTo(
       noteWrittenDivision(left.parent, sourceFile, left.getText(sourceFile), declared, 'integer');
     }
   }
-  // `y /= 2` on a variable that carries a constant of no fixed type is a `/` over it
-  // (Amendment A2 of change 0134): recorded, and refused once the module's reads are known.
   if (bop === '/' && ts.isBinaryExpression(left.parent)) {
     const inner = ts.isParenthesizedExpression(left) ? left.expression : left;
     if (ts.isIdentifier(inner)) {
@@ -2317,39 +1960,25 @@ function lowerAssignOpTo(
     );
   }
   if (isKindlessBitwise(value)) {
-    // `u += 1 | 2`: a bitwise expression over written integers takes an integer target's type
-    // where that type holds its value, and is refused as the written number is where it does
-    // not (issue 1261). Beside a float target it stays the integer it is, refused below.
-    // The value is an operand beside the target (`g *= (5 | 0) / 2` is `g = g * …`), no position
-    // that states a type: a quotient stays refused, as in the written-out form (D-b, B1).
     if (isIntScalar(target.type)) {
       value = retargetIntLitCtx(value, right, target.type, false);
       value = reportIntLitRange(value, right, target.type, sourceFile, diagnostics) ?? value;
     }
   } else if (abstractLiteralOf(value) !== undefined && isNumericScalar(target.type)) {
-    // `n += K` with a constant of no fixed type: the read takes the target's integer type, as
-    // the written number does, and keeps the constant's name beside an `f32` (change 0134).
     value = retargetLit(value, right, target.type);
   } else if (
     value.op === 'lit' &&
     typeof value.value === 'number' &&
     isNumericScalar(target.type) &&
-    // `a /= f32(2)`: a written conversion keeps its type (decision Q11 of change 0134).
     !statesType(right) &&
     (!isIntScalar(target.type) || takesIntLiteral(value, right))
   ) {
     value = { op: 'lit', type: target.type, value: value.value };
   } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {
-    // `v *= 2` types the literal as the element kind, a fraction stays f32 (diagnosed below).
     value = retargetLit(value, right, target.type);
   }
-  // `n += vi` gives a value its uses decide the type of what it adds (change 0134 item 1).
   noteStoredType(undecidedTarget(left, scope, target), value, value.type);
   if (typeKey(target.type) !== typeKey(value.type)) {
-    // `v += s` with a vector target and a scalar of its element kind follows the same
-    // broadcast rule as `v + s`; the result must still be the target's own type.
-    // `x *= t` with an f64 target and an f32 value widens exactly, the same rule `x * t`
-    // follows (#151 F64-02); the result is the f64 target's own type, so it fits.
     const broadcast =
       broadcastResultType(target.type, value.type, bop) ??
       f64WidenResultType(target.type, value.type, bop);
@@ -2364,10 +1993,6 @@ function lowerAssignOpTo(
       return undefined;
     }
     if (isVec64(target.type)) {
-      // The fp64 pass only lowers an assignOp on a vec64 target when the value is a vec64
-      // too (it throws SD0041 for a scalar), while its binop arm widens a scalar operand. So
-      // `w *= s` on a vec64 target is spelled as `w = w * s`, which emits and evaluates as
-      // the binary form does.
       return {
         s: 'assign',
         target,
@@ -2375,17 +2000,9 @@ function lowerAssignOpTo(
       };
     }
   }
-  // `a += b` is `a = a + b`, so WGSL's operator table decides it by kind as the binary form
-  // does: a struct, an array, a bool or a matrix of doubles as the target has no `+=`, and the
-  // equal-key check above let each through to Tint (Rule 7.1, lower/operator-kinds.ts).
   if (refuseOperatorKind(bop, target.type, left, sourceFile, diagnostics, true)) {
     return undefined;
   }
-  // `m *= n` is `m = m * n`, so WGSL's product rule decides it: `matKxR * matCxK -> matCxR`,
-  // the left operand's columns against the right operand's rows. Two matrices of one
-  // non-square shape have one type key, so the mismatch check above never saw the pair and
-  // `c *= b` on two mat2x3 reached Tint as "no matching overload for 'operator *=
-  // (mat2x3<f32>, mat2x3<f32>)'" — the compound spelling of the hole #169 reports in `a * b`.
   if (bop === '*' && target.type.kind === 'mat' && value.type.kind === 'mat') {
     if (target.type.cols !== value.type.rows) {
       pushDiag(
@@ -2401,10 +2018,6 @@ function lowerAssignOpTo(
       return undefined;
     }
   }
-  // The compound spelling of the refusal `m / n` gets in lowerBinary: WGSL gives a matrix
-  // `+`, `-` and `*` and no `/` or `%` (GLSL ES 3.00 agrees), and the equal-key path here
-  // never asked. `c /= b` on two mat3x3 emitted `c /= b`, which Tint answers "no matching
-  // overload for 'operator /= (mat3x3<f32>, mat3x3<f32>)'" (#169, the same family).
   if ((bop === '/' || bop === '%') && target.type.kind === 'mat') {
     pushDiag(
       diagnostics,
@@ -2416,11 +2029,6 @@ function lowerAssignOpTo(
     );
     return undefined;
   }
-  // `x %= y` on an emulated double, for the reason `x % y` is refused: there is no df64
-  // remainder. A MISMATCHED pair (`w %= s` with a vec64 and an f32) is already reported above
-  // by the ordinary numeric mismatch, which names both operand types and says the same thing;
-  // this catches the same-typed pair, which passed every check and reached emit as a
-  // span-less SD0041 (#151).
   if (bop === '%' && (isF64(target.type) || isVec64(target.type))) {
     pushDiag(
       diagnostics,
@@ -2435,21 +2043,6 @@ function lowerAssignOpTo(
   return { s: 'assignOp', target, bop, expr: value };
 }
 
-/** Lowers `v.x`, `o.pos`, `ps[i].a` and `o.pos.x` as an assignment target. The IR `assign`
- *  target already takes a `member` — the EDSL spells the same write `o.pos.assign(v)`, and
- *  WGSL, GLSL ES 3.00 and the CPU oracle all assign a struct field or a single vector
- *  component in place — so the member expression `lowerExpression` already builds for the
- *  read is the target verbatim. Two things are checked that a read does not care about: the
- *  root binding must be writable, and a swizzle target names each component once; it names
- *  one component except under `=` and `op=`, which {@link splitSwizzleWrite} lowers to one
- *  write per component (change 0106). */
-/**
- * The struct an object literal builds when an entry that writes no return type returns it
- * (Rule 8.19, surface §16, change 0136): the one struct whose fields are the literal's names,
- * among the structs the program declares that no binding, module variable or workgroup memory
- * holds. Undefined when the position is another one or the literal is not plain names, and
- * null, having said so, when no struct or several match.
- */
 function entryResultStruct(
   expression: ts.Expression,
   sourceFile: ts.SourceFile,
@@ -2491,7 +2084,6 @@ function lowerIf(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
-  // `if (v)` on an optional names the test to write (Rule 7.10, change 0088).
   const optional = optionalConditionSentence(node.expression, scope, sourceFile);
   if (optional !== undefined) {
     pushDiag(diagnostics, sourceFile, node.expression, optional, TS_CODES.TYPE_MISMATCH);

@@ -99,8 +99,6 @@ import { pushDiag } from './push-diag.js';
 import { vecArg, floatArg, intArg, arity, dimsArgs } from './expression-call/args.js';
 import { lowerMultisampledCall } from './expression-call/multisampled.js';
 
-/** What a `vecN<T>(…)` type argument may name, by the text the author wrote (#150). `f64` is
- *  here because `vec3<f64>` is the long spelling of `vec3f64`, which the surface already has. */
 const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
   f32: 'f32',
   i32: 'i32',
@@ -109,7 +107,6 @@ const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
   bool: 'bool',
 };
 
-/** The short suffix each element kind has, for the message that offers it. */
 const SHORT_SUFFIX: Readonly<Record<string, string>> = {
   f32: 'f',
   i32: 'i',
@@ -118,20 +115,11 @@ const SHORT_SUFFIX: Readonly<Record<string, string>> = {
   bool: 'b',
 };
 
-/** The zero of each element kind, for `vecN()`. The emulated double has none here: an `f64`
- *  zero is a pair the fp64 pass assembles, not a literal this path can write. */
 function ctorZero(elem: VecCtorElem): Expr | undefined {
   const t = elem === 'f32' ? f32T : elem === 'i32' ? i32T : elem === 'u32' ? u32T : undefined;
   if (t) return { op: 'lit', type: t, value: 0 };
   return elem === 'bool' ? { op: 'lit', type: boolT, value: false } : undefined;
 }
-/** What a method called on a vector is, which has none: `v.swizzle("yxz")` was the IR
- *  builder's method reached by its name, which no source gives an author (Rule 2.2), and is
- *  written as a member, `v.yxz`, when the vector has those components; a builtin's name,
- *  `v.normalize()`, is the builtin, called on the vector, when that call takes these arguments,
- *  with a scalar splat to the vector's size where the builtin wants one (`clamp(v, vec3(0.),
- *  vec3(1.))`), and `any` and `all` on a vector of bools the same; anything else is told what a
- *  vector's members are. A remedy is named only when it compiles (Rule 12.1). */
 function vectorMethodMessage(
   node: ts.CallExpression,
   callee: ts.PropertyAccessExpression,
@@ -155,7 +143,6 @@ function vectorMethodMessage(
   if ((method === 'any' || method === 'all') && node.arguments.length === 0) {
     if (recv.type.kind === 'vec' && recv.type.elem === 'bool') return call([]);
   } else if (isCanonicalMathFn(method) && SCALAR_CAST[method] === undefined) {
-    // The builtin's own checks, on the arguments lowered where nothing is reported.
     const scratch: TsCompilerDiagnostic[] = [];
     const args = peekingReads(() =>
       node.arguments.map((a) => scope.lower.expression(a, sourceFile, scope, scratch)),
@@ -178,10 +165,8 @@ function vectorMethodMessage(
   return `${head}: a vector's members are its components, ${v}.x or ${v}.xy.`;
 }
 
-/** The builtins whose result differs between the two readings of a tree (D2). */
 const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
-/** Whether `e` is a `u32` of a declared type, not a written number. */
 function isTypedU32(e: Expr): boolean {
   return typeKey(e.type) === 'u32' && !isKindlessBitwise(e) && e.op !== 'lit';
 }
@@ -193,29 +178,18 @@ export function lowerCall(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const callee = node.expression;
-  // `o?.m()` and `f?.()` test a function value, which a shader has none of (Rule 7.10).
   if (refuseOptionalCall(node, sourceFile, diagnostics)) return undefined;
   let intrinsicId: string | undefined;
   let viaMath = false;
   let ctor: { n: 2 | 3 | 4; elem: VecCtorElem } | undefined;
-  /** The name the constructor was written under, for the messages that offer a short form. */
   let ctorName = '';
 
-  // The `Math` member a call names, as `Math.sqrt(x)` writes it or as a name bound to it does
-  // (`const { sqrt } = Math`, Rule 9.4): the call of the member either way. An expansion, `random`
-  // and a constant answer here; a function member sets `intrinsicId` and lowers below.
   const mathBinding = ts.isIdentifier(callee) ? mathBindingOf(callee) : undefined;
-  // A `Math` member takes scalars, as ECMAScript's does (Rule 9.4, change 0112), where the WGSL
-  // builtin of the same name takes a vector too. The editor's checker refuses a vector argument
-  // (TS2345), so the compiler refuses it with the one sentence that names the fix. A call through
-  // a name a `const` binds to the member (change 0113) is refused in that name's words (Rule 9.5).
-  // `fixId` is the WGSL name that takes the vector, when the member's own name is not it.
   const refuseVectorArgs = (args: readonly Expr[], member: string, fixId = member): boolean => {
     const vector = args.find(
       (a) => a.type.kind === 'vec' || a.type.kind === 'vec64' || a.type.kind === 'mat',
     );
     if (vector === undefined) return false;
-    // `pow` is not a free name (change 0112): `**` takes the vector. `fround` has no vector form.
     const builtin = fixId !== 'pow' && resolveMathFn(fixId) === fixId ? fixId : undefined;
     if (mathBinding !== undefined && ts.isIdentifier(callee)) {
       const written = callee.text;
@@ -276,7 +250,6 @@ export function lowerCall(
     }
     intrinsicId = resolveMathFn(jsName);
     if (!intrinsicId) {
-      // On the member, the name that is wrong, as TypeScript's TS2551 is.
       pushDiag(
         diagnostics,
         sourceFile,
@@ -293,8 +266,6 @@ export function lowerCall(
 
   if (ts.isPropertyAccessExpression(callee)) {
     const obj = callee.expression;
-    // Keep the authoring surface on the JavaScript Console API spelling. The call remains a
-    // normal IR call, so it is not a TypeShade-specific debug DSL.
     if (ts.isIdentifier(obj) && obj.text === 'console') {
       const method = callee.name.text;
       if (!isConsoleMethod(method)) {
@@ -307,8 +278,6 @@ export function lowerCall(
         );
         return undefined;
       }
-      // `console.table` takes the one value it shows (Rule 11.9). The host's second argument,
-      // the columns to show, is a list of strings the shader cannot hold.
       if (method === 'table') {
         const [data, ...rest] = node.arguments;
         if (rest.length > 0) {
@@ -338,9 +307,6 @@ export function lowerCall(
           return undefined;
         }
       }
-      // A string literal is a label (Rule 7.8, surface §66): text the host keeps and the event
-      // carries in its place. Every other argument is a value. A template with a value in it was
-      // already refused with its remedy by the semantic pass, so it adds nothing here (Rule 12.4).
       const args: Expr[] = [];
       const labels: (string | number)[] = [];
       let labelled = false;
@@ -362,8 +328,6 @@ export function lowerCall(
         fn: `console.${method}`,
         args,
         ...(labelled ? { labels } : {}),
-        // The one span constructor every lowering uses: a `SourceSpan` carries line and character
-        // as well as the offset, and a hand-built `{ file, start, length }` is not one.
         span: spanOf(sourceFile, node),
       };
     }
@@ -379,8 +343,6 @@ export function lowerCall(
       const taken = takeMathMember(callee.name.text, callee.name);
       if (taken !== 'intrinsic') return taken.result;
     } else {
-      // A method of a class the file declares, or a static function on the class (#86); a
-      // receiver that is not a struct falls through to the refusals below.
       const seen: { recv?: Expr } = {};
       const viaClass = lowerClassCall(node, callee, sourceFile, scope, diagnostics, seen);
       if (viaClass !== 'not-a-class-call') return viaClass;
@@ -408,11 +370,9 @@ export function lowerCall(
         }
         return seen.recv;
       }
-      // `xs.map(f)` and the other four an array has (Rule 8.18, surface §63).
       if (isArrayMethod(callee.name.text) && seen.recv !== undefined) {
         return lowerArrayMethod(node, callee, seen.recv, sourceFile, scope, diagnostics);
       }
-      // A kernel function's Map or Set (change 0080).
       if (seen.recv !== undefined) {
         const viaCollection = lowerCollectionCall(
           node,
@@ -424,10 +384,6 @@ export function lowerCall(
         );
         if (viaCollection !== 'not-a-collection') return viaCollection;
       }
-      // `out.push(v)` in a kernel function's loop (change 0078): an array parameter with no
-      // size is a kernel function's own (Rule 8.23), and only there, inside a loop, may a call
-      // append to one. It lowers to the builtin `push(out, v)`, whose value is the count after it.
-      // Rule 8.22 accepts it in a candidate loop and refuses what reads the array it appends to.
       if (
         callee.name.text === 'push' &&
         seen.recv?.op === 'param' &&
@@ -453,8 +409,6 @@ export function lowerCall(
         }
         return { op: 'call', type: u32T, fn: 'push', args: [seen.recv, value] };
       }
-      // The sentence about an array's methods is said of an array; any other receiver is looked
-      // up as what it is (Rule 2.1).
       if (JS_ARRAY_METHODS.has(callee.name.text) && seen.recv?.type.kind === 'array') {
         pushDiag(
           diagnostics,
@@ -465,7 +419,6 @@ export function lowerCall(
         );
         return undefined;
       }
-      // A vector's members are its components, and it has no method (Rule 2.2).
       if (seen.recv?.type.kind === 'vec' || seen.recv?.type.kind === 'vec64') {
         pushDiag(
           diagnostics,
@@ -487,15 +440,11 @@ export function lowerCall(
       return undefined;
     }
   } else if (ts.isIdentifier(callee) && mathBinding !== undefined) {
-    // A name a `const` binds to a `Math` member is that member's call (Rule 9.4).
     viaMath = true;
     const taken = takeMathMember(mathBinding.member, callee);
     if (taken !== 'intrinsic') return taken.result;
   } else if (ts.isIdentifier(callee)) {
     const name = callee.text;
-    // A local function, or a parameter that takes a function, is a name the body declares, and
-    // TypeScript's lookup finds it before any global: it wins over a builtin of its name (Rule
-    // 9.5). `step(i)` on a parameter `step` calls the function handed over, not WGSL's `step`.
     const declared = declarationOf(callee);
     const local =
       declared !== undefined &&
@@ -504,12 +453,9 @@ export function lowerCall(
       scope.localFunctions()?.has(name) === true
         ? scope.resolveCallee(name)
         : undefined;
-    // One refused where it is declared said why there.
     if (local === undefined && declared !== undefined && scope.declarationRefused(name)) {
       return undefined;
     }
-    // One that takes a function is copied for the functions this call hands it (Rule 8.18),
-    // and wins over a builtin of its name as any local function does (Rule 9.5).
     if (
       local === undefined &&
       declared !== undefined &&
@@ -523,42 +469,23 @@ export function lowerCall(
     if (local !== undefined) {
       const leading = captureArguments(local, name, node, sourceFile, scope, diagnostics);
       if (leading === undefined) return undefined;
-      // A lifted function keeps its written diagnostic name even when it captures nothing.
       return lowerUserCall(node, local, sourceFile, scope, diagnostics, { leading, shown: name });
     }
     if (name === 'array') return lowerArrayCtor(node, sourceFile, scope, diagnostics);
-    // A function the file declares or imports wins over every builtin function of its name: a
-    // WGSL builtin, the free spelling of a `Math` member, and a TypeShade extension that is a
-    // function (`random`, `sum`, `fill`), as TypeScript's lookup finds the declaration first and a
-    // module-scope declaration hides a predeclared function in WGSL (Rule 9.5, change 0029). A
-    // value constructor keeps its precedence, as a type name does over an alias (Rule 4.2), and
-    // `bool` and `f64` stay the declaration's (`USER_FIRST_BUILTINS`).
     if (!isValueConstructor(name)) {
-      // The file's own function, not a local one of another block: a local function is found
-      // above, by the declaration TypeScript resolves the name to, and a call outside its block
-      // is not its call.
       const decl = scope.resolveFileCallee(name);
       if (decl) {
-        // A local function that captures variables of the function around it takes each ahead of
-        // its own parameters, as this body holds it (Rule 8.17).
         const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
         if (leading === undefined) return undefined;
         return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { leading, shown: name });
       }
-      // A generic function is compiled once per set of argument types the file calls it with
-      // (roadmap 0.3 item T9, #92). The instance does not exist until a call asks for it, so the
-      // arguments are lowered here, the type arguments read off them, and the instance made
-      // before `lowerUserCall` checks the call against it.
       if (scope.isFileGenericFunction(name)) {
         return lowerGenericCall(node, name, name, sourceFile, scope, diagnostics);
       }
     }
-    // A name change 0112 removed is refused with the spelling that replaces it, after every
-    // declaration of the file has had its turn above (Rule 9.5).
     const removed = removedCallSentence(name);
     if (removed !== undefined) {
       pushDiag(diagnostics, sourceFile, callee, removed, TS_CODES.UNKNOWN_FN);
-      // The arguments are still lowered, for their own mistakes, as an unknown function's are.
       for (const arg of node.arguments) {
         if (isFunctionArgument(arg, scope) || ts.isStringLiteralLike(arg)) continue;
         scope.lower.expression(arg, sourceFile, scope, diagnostics);
@@ -566,8 +493,6 @@ export function lowerCall(
       return undefined;
     }
     if (name === 'fill') return lowerFill(node, sourceFile, scope, diagnostics);
-    // `any(m)` and `all(m)` take a bool or a vector of bools (§27), WGSL's own forms. A second
-    // argument is the array fold that change 0112 removed: `xs.some(p)` and `xs.every(p)` say it.
     if (name === 'any' || name === 'all') {
       if (node.arguments.length !== 1) {
         pushDiag(
@@ -590,7 +515,6 @@ export function lowerCall(
       return lowerStructuredClone(node, sourceFile, scope, diagnostics);
     }
     if (isAtomicIntrinsic(name)) return lowerAtomicCall(name, node, sourceFile, scope, diagnostics);
-    // In expression position only: a barrier standing alone is lowered by the statement path.
     if (isBarrierIntrinsic(name)) {
       pushDiag(
         diagnostics,
@@ -601,8 +525,6 @@ export function lowerCall(
       );
       return undefined;
     }
-    // `workgroupUniformLoad` is a VALUE, unlike the barriers above, so it is lowered here
-    // rather than by the statement path — but it carries a barrier's placement rules (#152).
     if (name === 'workgroupUniformLoad') {
       const loaded: Expr[] = [];
       for (const a of node.arguments) {
@@ -613,9 +535,6 @@ export function lowerCall(
       return lowerWorkgroupUniformLoad(loaded, node, sourceFile, scope, diagnostics);
     }
     if (SCALAR_CAST[name]) return lowerScalarCastCall(name, node, sourceFile, scope, diagnostics);
-    // A matrix constructor is its own function, deliberately NOT an arm of the vector one:
-    // the two share only a name shape. A vector composes a flat component list; a matrix
-    // composes COLUMNS, truncates another matrix, and has a zero form.
     const matCtor = MAT_CTOR[name];
     if (matCtor !== undefined) {
       return lowerMatrixCtor(matCtor, node, sourceFile, scope, diagnostics);
@@ -623,8 +542,6 @@ export function lowerCall(
     ctor = VEC_CTOR[name];
     ctorName = name;
     if (!ctor) {
-      // A compiler-internal operation of the libm's source (change 0042). Lowered only inside
-      // `withInternalOps`; in an author's file the name falls through to "nothing declares it".
       const internalOp = internalOpOf(name);
       if (internalOp !== undefined) {
         const lowered: Expr[] = [];
@@ -636,9 +553,6 @@ export function lowerCall(
         return lowerInternalOp(name, internalOp, lowered, node, sourceFile, diagnostics);
       }
       if (name === 'random') return lowerRandomCall(node, sourceFile, scope, diagnostics);
-      // A texture read is a canonical intrinsic name too, but its arity and result type both
-      // depend on the texture argument, so it is routed to lowerTextureCall below rather than
-      // through MATH_FN_ARITY, which records neither (#8 A7).
       if (
         name === 'mod' ||
         TEXTURE_CALLS.has(name) ||
@@ -650,8 +564,6 @@ export function lowerCall(
       else {
         const decl = scope.resolveCallee(name);
         if (decl) {
-          // A local function that captures variables of the function around it takes each
-          // ahead of its own parameters, as this body holds it (Rule 8.17).
           const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
           if (leading === undefined) return undefined;
           return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
@@ -659,10 +571,6 @@ export function lowerCall(
             shown: name,
           });
         }
-        // A generic function is compiled once per set of argument types the file calls it
-        // with (roadmap 0.3 item T9, #92). The instance does not exist until a call asks for
-        // it, so the arguments are lowered here, the type arguments read off them, and the
-        // instance made before `lowerUserCall` checks the call against it.
         if (scope.isGenericFunction(name)) {
           return lowerGenericCall(node, name, name, sourceFile, scope, diagnostics);
         }
@@ -670,18 +578,8 @@ export function lowerCall(
     }
   }
 
-  // A name that resolves to nothing callable is said here, on the name, as TypeScript's TS2304
-  // is. The arguments are still lowered, for their own mistakes: `colr` in `g(colr)` is a second
-  // one, and a build that stopped at `g` would hide it until `g` was fixed. An argument that is
-  // a function or a string is left alone, since whether one may be passed is the unknown
-  // callee's to say, and a refusal of it would be a second report of the first mistake: `fetch`
-  // in `fetch("x")` is a name nothing declares, and the string is there only because the call is
-  // (Rule 12.4).
   if (ts.isIdentifier(callee) && ctor === undefined && intrinsicId === undefined) {
-    // One refused where it is declared said why there (roadmap 0.3 item T10, #92).
     if (scope.declarationRefused(callee.text)) return undefined;
-    // A stage name called where no `const` of the module declares an entry is the stage call
-    // changes 0130 and 0140 refuse, said once, on the name, with nothing of its arguments.
     const stageCall = stageCallRefusalAt(callee, sourceFile);
     if (stageCall !== undefined) {
       pushDiag(diagnostics, sourceFile, callee, stageCall, TS_CODES.ATTRIBUTE_NAME);
@@ -706,35 +604,24 @@ export function lowerCall(
   for (const arg of node.arguments) {
     const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
-    // No builtin and no constructor takes an optional: one nothing narrowed names the test to
-    // write (Rule 7.10, change 0093).
     if (refuseOptionalUse(lowered, arg, sourceFile, diagnostics)) return undefined;
     args.push(lowered);
   }
-  // `min`, `max`, `clamp`, `abs` and `sign` over a tree whose `u32` bits and TypeScript value
-  // differ give different results for the two (the owner's decision of 2026-11-12, D2).
   if (
     ts.isIdentifier(callee) &&
     ctor === undefined &&
     READINGS_SENSITIVE.has(callee.text) &&
     scope.resolveCallee(callee.text) === undefined
   ) {
-    // A typed peer decides: beside an `i32` the tree is TypeScript's value, beside an `f32` it
-    // is refused as an integer beside a float.
-    // A written conversion states its type even where it folds to a literal (`i32(k)` with
-    // `const k = 7`, decision Q11).
     const peers = args.map((a, i) =>
       readingsOf(a, (n) => scope.resolveIr(n)) === undefined &&
       twoReadingsOf(node.arguments[i]!) === undefined &&
       (a.op !== 'lit' || statesType(node.arguments[i]!)) &&
-      // A read of a constant of no fixed type is its written number, no typed peer (Rule 5.1).
       !isAbstractRead(node.arguments[i]!) &&
       !isKindlessBitwise(a)
         ? typeKey(a.type)
         : undefined,
     );
-    // A binding that holds two readings is no tree the peer can retype: beside an `i32` it is
-    // refused, and its edit takes TypeScript's value, `i32(a)` (C1; F9 of the fourteenth review).
     const held = (a: Expr, i: number) =>
       (a.op === 'varref' ? readingsOf(a, (n) => scope.resolveIr(n)) : undefined) ??
       besideI32Readings(node.arguments[i]!, callee.text);
@@ -772,10 +659,6 @@ export function lowerCall(
   }
 
   if (ctor !== undefined) {
-    // `vec3<u32>(1, 2, 3)` is WGSL's own spelling (wgsl.txt:20889), and the type argument was
-    // read by nobody: the call built a `vec3<f32>` and emitted `vec3<f32>(1.0, 2.0, 3.0)` with
-    // zero diagnostics, so a program that asked for an unsigned vector silently got a float one
-    // and a following `f32(v.x)` looked like a cast while casting nothing (#150).
     const written = node.typeArguments?.[0]?.getText(sourceFile);
     if (written !== undefined) {
       const named = TYPE_ARG_ELEM[written];
@@ -790,14 +673,6 @@ export function lowerCall(
         );
         return undefined;
       }
-      // `vec3u<f32>(…)` names its element twice and disagrees with itself. Only the plain
-      // `vecN` spelling, whose own element is the default f32, takes one.
-      //
-      // Tested with the same regex the ambient lib uses, not with `endsWith(n)`:
-      // `'vec4f64'.endsWith('4')` is TRUE — the 4 of `f64` — so that test let `vec4f64<u32>`
-      // through and silently discarded the `f64`, which is the very swap this rule exists to
-      // stop. Its `vec2f64`/`vec3f64` siblings were refused correctly, so only the one name
-      // where the suffix collides leaked.
       if (!/^vec[234]$/.test(ctorName) && named !== ctor.elem) {
         pushDiag(
           diagnostics,
@@ -809,13 +684,6 @@ export function lowerCall(
         );
         return undefined;
       }
-      // The type-argument spelling takes SCALAR components (and none, for the zero value).
-      // Composing from a shorter vector or converting a whole one keeps the short name, and
-      // that is a parity rule, not a taste: the ambient lib types a parameter concretely —
-      // a conditional there defeats the vector-arithmetic filter issue #43 needs — so
-      // `vec3<i32>(v)` cannot be declared without either breaking that filter or lying about
-      // some other call. Refusing it here is what keeps the editor and the compiler saying
-      // the same thing about the same program, and `vec3i(v)` is the same value.
       if (args.some((a) => a.type.kind === 'vec' || a.type.kind === 'vec64')) {
         pushDiag(
           diagnostics,
@@ -830,17 +698,10 @@ export function lowerCall(
       ctor = { n: ctor.n, elem: named };
     }
     const vc: { readonly n: 2 | 3 | 4; readonly elem: VecCtorElem } = ctor;
-    /** The constructor as the author wrote it, for the refusals that name it. */
     const spelled = written === undefined ? ctorName : `${ctorName}<${written}>`;
-    // `vec3()` is the ZERO value (wgsl.txt:20015-20030): every component the element's zero.
-    // It was "Vector constructor component count mismatch.", which is true of nothing the
-    // author wrote — there are no components to count.
     if (node.arguments.length === 0) {
       const zero = ctorZero(vc.elem);
       if (!zero) {
-        // Name the spelling the AUTHOR wrote. `vec4<f64>()` reaches here as much as `vec4f64()`
-        // does, and a refusal that answers about `vec4f64()` is about a call that is not on the
-        // line. The fix stays the short name, which is the one form that takes the f64 zero.
         pushDiag(
           diagnostics,
           sourceFile,
@@ -856,9 +717,6 @@ export function lowerCall(
         args: Array.from({ length: vc.n }, () => zero),
       };
     }
-    // `vec3u(1, 2, 3)` types each bare integer literal as the constructor's element kind
-    // (#8 A3); an f32 constructor changes nothing, since retargetIntLitCtx only acts on an
-    // integer target.
     const elem = ctorElemType(vc.elem);
     if (elem) {
       for (let i = 0; i < args.length; i++) {
@@ -868,21 +726,9 @@ export function lowerCall(
           args[i]!;
       }
     }
-    // `vec4f(x)` is WGSL's splat, and stays one: a constructor of the one scalar, which WGSL and
-    // GLSL ES 3.00 both spell `vec4(x)` and every CPU path fills to the vector's size. Spelled
-    // out as `vec4(x, x, x, x)` it repeated `x` in the IR, and so in the emitted text wherever
-    // no pass bound it to a temporary first, and a call that writes in `x` ran once per
-    // component until `sequence.ts` learned to bind a shared node once (#828).
     if (args.length === 1 && isVectorCtorScalar(args[0]!.type, vc.elem)) {
       return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args: [args[0]!] };
     }
-    // `vec3f64(0.5)`, and `vec3f64(t)` with an f32 `t`. A vector of doubles takes f64
-    // components only, and a constructor is not one of the places §39 retypes a literal, so
-    // the 0.5 is the f32 every bare literal lowers to: the count is right for a splat, and the
-    // type is not. This got the count sentence below, which named neither that nor a remedy
-    // (Rule 12.1). The remedy is f64() of the scalar, which compiles for a literal and for an
-    // f32. The code stays the TS8019 a native constructor gives a lone scalar of another kind
-    // (`vec3f(n)` with a u32 `n`), and every other lone argument keeps the count sentence.
     if (vc.elem === 'f64' && args.length === 1 && isVectorCtorScalar(args[0]!.type, 'f32')) {
       pushDiag(
         diagnostics,
@@ -893,22 +739,9 @@ export function lowerCall(
       );
       return undefined;
     }
-    // vecN<T>(v: vecN<S>) — WGSL's element-converting constructor (`vec3f(v)`, `vec3u(v)`,
-    // `vec2(gid.xy)`), which GLSL ES 3.00 spells the same way (`vec3(uv)`) and which the
-    // EDSL's `vec3(v)` already builds as this very node: one argument, a vector of the same
-    // size, a different element kind, every component converted. It is checked before the
-    // component-count and element rules below, which are about composing a vector out of
-    // parts and would reject it as an element-type mismatch.
     if (args.length === 1 && isConvertibleVector(args[0]!.type, vc)) {
       return { op: 'construct', type: vectorCtorType(vc.n, vc.elem), args };
     }
-    // vecN(v: vecN<f64>) — the per-lane NARROW, the one conversion an emulated-double vector
-    // has. There is nothing to reinterpret componentwise: each lane is a (hi, lo) pair, and
-    // `f32(lane)` is the df64_narrow the fp64 pass emits for it. Written out as the explicit
-    // component list, so all three backends and the CPU oracle see one ordinary vector
-    // constructor and the pass has no new shape to learn (#151 F64-05). The integer and bool
-    // constructors are not offered: the pass has no f64 → i32 body (SD0041) and saturating a
-    // double through f32 first is not a conversion an author should get by accident.
     const from = args[0];
     if (args.length === 1 && from !== undefined && from.type.kind === 'vec64') {
       if (ctor.elem === 'f32' && from.type.n === ctor.n) {
@@ -924,10 +757,6 @@ export function lowerCall(
         };
       }
       if (ctor.elem !== 'f64') {
-        // `written` and not a captured `name`: the constructor's identifier is bound in the
-        // callee branch above, which has already closed here — and `lib.dom` declares a
-        // global `name: string`, so reading it type-checked and threw a ReferenceError at
-        // run time instead, taking the language service down with it.
         const written = node.expression.getText(sourceFile);
         pushDiag(
           diagnostics,
@@ -943,11 +772,6 @@ export function lowerCall(
         return undefined;
       }
     }
-    // fp64 lowering represents vecN<f64> as DF64VecN, while the constructor
-    // contract is component-based. Flatten vec64 arguments here so the fp64 pass
-    // only has to lower scalar f64 constructor components; it can then reassemble
-    // the target DF64VecN from those scalar pairs without treating a whole vec64 as
-    // an f64 operand.
     const ctorArgs = vc.elem === 'f64' ? flattenF64VectorArgs(args) : args;
     if (vectorComponentCount(ctorArgs) !== vc.n) {
       pushDiag(
@@ -961,10 +785,6 @@ export function lowerCall(
     }
     const badArg = ctorArgs.find((arg) => !isVectorCtorArg(arg.type, vc.elem));
     if (badArg) {
-      // `vec3f64(0.5, 0.5, 0.5)`: the splat's mistake, with every component written out. When
-      // each component the constructor refuses is an f32 scalar, f64() of each one is the
-      // spelling that compiles, so the sentence names it. f64() does not fix an integer, a
-      // bool or a vector of f32, so a call with one of those keeps the plain sentence.
       const widens =
         vc.elem === 'f64' &&
         ctorArgs.every(
@@ -996,13 +816,10 @@ export function lowerCall(
   if (intrinsicId !== undefined && BIT_CALLS.has(intrinsicId)) {
     return lowerBitBuiltinCall(intrinsicId, args, node, sourceFile, diagnostics);
   }
-  // The subgroup family (change 0117): its own file, since its rows take a bool, answer a
-  // `vec4<u32>`, take a lane, or take nothing, which the math path's shapes do not cover.
   if (intrinsicId !== undefined && SUBGROUP_INTRINSICS.has(intrinsicId)) {
     return lowerSubgroupCall(intrinsicId, args, node, sourceFile, diagnostics);
   }
   if (!intrinsicId) {
-    // A callee that is not a name (`(f)(x)`, `f()(x)`): a name was answered above.
     pushDiag(
       diagnostics,
       sourceFile,
@@ -1013,8 +830,6 @@ export function lowerCall(
     );
     return undefined;
   }
-  // atan(y, x) is WGSL's and GLSL's two-argument arctangent, which the IR carries under the
-  // neutral id atan2 (`atan2(y, x)` in WGSL, `atan(y, x)` in GLSL). One argument stays atan.
   if (intrinsicId === 'atan' && args.length === 2) intrinsicId = 'atan2';
   else if (intrinsicId === 'atan' && args.length !== 1) {
     pushDiag(
@@ -1026,9 +841,6 @@ export function lowerCall(
     );
     return undefined;
   }
-  // `min(i, 4)` with `i` an i32 types the 4 as i32 (#8 A3). Before this the literal stayed
-  // f32 and the call emitted `min(i, 4.0)`, which is not valid WGSL — the one place this
-  // item changes the emitted text of source the front end already accepted.
   retargetIntrinsicLiterals(args, node, intrinsicId);
   const arity = expectedArity(intrinsicId) ?? (intrinsicId === 'mod' ? 2 : undefined);
   if (arity !== undefined && args.length !== arity) {
@@ -1051,18 +863,12 @@ export function lowerCall(
     );
     return undefined;
   }
-  // The shapes the signature takes (roadmap 0.2 item 9, #57): one diagnostic on the argument
-  // that does not fit, with the fix.
   const display = `${viaMath ? 'Math.' : ''}${intrinsicId === 'atan2' ? 'atan' : intrinsicId}`;
   if (viaMath) {
     const member = ts.isPropertyAccessExpression(callee) ? callee.name.text : mathBinding!.member;
     if (refuseVectorArgs(args, member, intrinsicId)) return undefined;
   }
   if (!checkMathArgs(intrinsicId, display, args, node, sourceFile, diagnostics)) return undefined;
-  // A `clamp` whose constant bounds cross (#373, Rule 12.6). WGSL refuses the pair when both
-  // bounds are constant, and GLSL ES 3.00 leaves the result undefined. `settleConstExprs` writes
-  // a pair only the optimizer makes constant as `min(max(e, low), high)` (#372); a pair the
-  // author wrote is most likely swapped, and is refused here, where the two can be named.
   if (intrinsicId === 'clamp' && args.length === 3) {
     const crossed = crossedClampBounds(args[1]!, args[2]!, scope);
     if (crossed !== undefined) {
@@ -1071,7 +877,6 @@ export function lowerCall(
         string,
         string,
       ];
-      // Two plain numbers say their own values; a name or a vector is given the value it has.
       const pair =
         Number(low) === crossed.low && Number(high) === crossed.high
           ? `the low bound ${low} is above the high bound ${high}`
@@ -1098,15 +903,10 @@ export function lowerCall(
     fn: divergentIntegerId(intrinsicId, loweredArgs[0]?.type, type),
     args: loweredArgs,
   };
-  // A constant call outside the builtin's domain, or past the range of f32 (#613, Rule 12.6).
   if (refuseConstCall(call, display, node, sourceFile, scope, diagnostics)) return undefined;
   return call;
 }
 
-/** WGSL's `min`/`max` overloads require equal operand shapes, while TypeShade's authoring
- * language also admits the componentwise scalar broadcast its EDSL and CPU oracle already use.
- * Materialize the scalar as a one-argument vector constructor at the boundary so both GPU
- * backends receive portable WGSL/GLSL and the source language does not expose a backend quirk. */
 function broadcastComponentwiseScalar(fn: string, args: readonly Expr[]): Expr[] {
   if ((fn !== 'min' && fn !== 'max') || args.length !== 2) return [...args];
   const first = args[0]!;
@@ -1123,24 +923,6 @@ function broadcastComponentwiseScalar(fn: string, args: readonly Expr[]): Expr[]
   ];
 }
 
-/** The scalar type a vector constructor's components must have, or undefined for the
- *  emulated-double constructor, whose components the fp64 pass assembles. */
-/** `mat3(a, b, c)`, `mat4x3(...)`, `mat2()`, `mat3(m4)` — the matrix constructors of
- *  wgsl.txt:20248ff, which GLSL ES 3.00 spells the same way.
- *
- *  Four forms, and the order they are tried in is the order WGSL gives them:
- *
- *    `matCxR()`            the zero matrix
- *    `matCxR(m)`           from another matrix: the overlapping block, the rest from the
- *                          identity — WGSL gives only the exact-shape conversion, so this
- *                          surface offers the TRUNCATION a renderer actually asks for
- *                          (`mat3(m4)`, the normal matrix) and refuses a widening one
- *    `matCxR(c0, …, cC-1)` from C columns, each a `vecR`
- *    `matCxR(e0, …, e*)`   from C*R scalars, column-major
- *
- *  Its own function rather than an arm of the vector constructor: a vector composes one flat
- *  component list and a matrix composes columns, so sharing the code would mean a flattening
- *  rule that is wrong for one of them. */
 function lowerMatrixCtor(
   shape: { cols: 2 | 3 | 4; rows: 2 | 3 | 4 },
   node: ts.CallExpression,
@@ -1160,8 +942,6 @@ function lowerMatrixCtor(
     args.push(lowered);
   }
 
-  // `matCxR()` — the zero matrix (wgsl.txt:20015-20030, "T ()"). Written out as C zero
-  // columns so every backend and the oracle see an ordinary constructor.
   if (args.length === 0) {
     const zero: Expr = { op: 'lit', type: f32T, value: 0 };
     return {
@@ -1175,7 +955,6 @@ function lowerMatrixCtor(
     };
   }
 
-  // `matCxR(m)` — from another matrix.
   if (args.length === 1 && args[0]!.type.kind === 'mat') {
     const from = args[0]!;
     const src = from.type as Extract<ShaderType, { kind: 'mat' }>;
@@ -1202,8 +981,6 @@ function lowerMatrixCtor(
       );
       return undefined;
     }
-    // The upper-left block, column by column: `mat3(m4)` is the rotation a normal matrix
-    // wants out of a model matrix, which is why the truncation is worth having at all.
     return {
       op: 'construct',
       type,
@@ -1221,7 +998,6 @@ function lowerMatrixCtor(
     };
   }
 
-  // `matCxR(c0, …)` — one `vecR` per column.
   if (
     args.length === cols &&
     args.every((a) => a.type.kind === 'vec' && a.type.n === rows && a.type.elem === 'f32')
@@ -1229,8 +1005,6 @@ function lowerMatrixCtor(
     return { op: 'construct', type, args };
   }
 
-  // `matCxR(e0, …)` — C*R scalars, column-major, gathered into columns here so the IR always
-  // carries a matrix as a list of columns whichever way it was written.
   if (args.length === cols * rows) {
     const bad = args.findIndex((a) => typeKey(a.type) !== 'f32');
     if (bad >= 0) {
@@ -1274,32 +1048,14 @@ function ctorElemType(elem: VecCtorElem): ShaderType | undefined {
   return undefined;
 }
 
-/** A number written out, with no type of its own: `4`, `-2`, `0.5`. The peer of a builtin
- *  call's literal arguments is the first argument that is not one of these, since a written
- *  number is exactly what has no type to lend. `u32(1)` is a call, not one of these, even
- *  though it lowers to a literal. */
 function isBareNumericLiteral(node: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(node)) return isBareNumericLiteral(node.expression);
   if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
     return isBareNumericLiteral(node.operand);
   }
-  // A constant of no fixed type has no type to lend either (change 0134 item 2).
-  // Nor has a value that no use has decided yet (change 0134 item 1).
   return ts.isNumericLiteral(node) || isAbstractRead(node) || isUndecidedRead(node);
 }
 
-/** A bare integer literal argument of a builtin call takes the kind of the call's other
- *  arguments (#8 A3): `min(i, 4)` with `i` an i32 makes the 4 an i32, and `clamp(x, 0, 1)`
- *  with `x` an f32 leaves both literals f32, since retargetIntLitCtx only acts on an integer
- *  target. The peer is the element scalar of the first argument that is not itself a written
- *  number, so `min(u32(1), 2)` types the 2 as u32. A call with nothing but written numbers has
- *  no peer and is left alone.
- *
- *  The FIRST argument is never retargeted, whatever the peer says: `mathResultType` is
- *  `args[0].type`, so a literal there types the whole call rather than itself. See the loop.
- *  Mutates `args` in place. */
-/** The argument positions of a builtin that are integers by the builtin's own signature, with
- *  the scalar kind each takes. */
 const FIXED_LITERAL_KINDS: Readonly<Record<string, Readonly<Record<number, ShaderType>>>> = {
   ldexp: { 1: i32T },
   extractBits: { 1: u32T, 2: u32T },
@@ -1312,33 +1068,20 @@ function retargetIntrinsicLiterals(
   intrinsicId: string,
 ): void {
   if (intrinsicId === 'length' || intrinsicId === 'distance' || intrinsicId === 'dot') return;
-  // A builtin whose later arguments are integers whatever the first one is (§10): the exponent
-  // of `ldexp` is an i32, the offset and count of `extractBits` and `insertBits` are u32. A
-  // bare literal there takes that kind, not the first argument's.
   const fixed = FIXED_LITERAL_KINDS[intrinsicId] ?? {};
   for (const [index, kind] of Object.entries(fixed)) {
     const i = Number(index);
     const argNode = node.arguments[i];
     if (argNode && args[i]) args[i] = retargetIntLitCtx(args[i]!, argNode, kind);
   }
-  // A tree of written integers has no type of its own either: it takes the peer's, as a
-  // written number does, and a quotient that is no integer is refused there in the peer's words
-  // (issue 1261, `lit-coerce.ts` THE RULE: a peer states no type).
   const typedIndex = node.arguments.findIndex(
     (a, i) => !isBareNumericLiteral(a) && !(args[i] !== undefined && isKindlessBitwise(args[i]!)),
   );
-  // With no typed argument, a tree is the peer, as any other argument with a type would be.
   const peerIndex =
     typedIndex >= 0 ? typedIndex : node.arguments.findIndex((a) => !isBareNumericLiteral(a));
   const toPeer = (e: Expr, n: ts.Expression, t: ShaderType): Expr =>
     isKindlessBitwise(e) ? retargetIntLit(e, n, t) : retargetIntLitCtx(e, n, t);
   const peer = peerIndex >= 0 ? args[peerIndex]?.type : undefined;
-  // A builtin with NO float form takes an integer, and an integer-written literal is what the
-  // author gave it: `countOneBits(5)` was typed f32 and refused as "takes an i32 or u32, or a
-  // vector of them; got f32", about a program WGSL accepts — 5 is an AbstractInt there and
-  // materialises to i32 (wgsl.txt:3930-3941, measured accepted on Tint). With no peer to take
-  // a kind from, i32 is that materialisation. Only an INTEGER-written literal: `countOneBits(5.)`
-  // has no integer meaning and keeps its refusal.
   if (!peer && !mathTakesElem(intrinsicId, 'f32') && mathTakesElem(intrinsicId, 'i32')) {
     for (let i = 0; i < args.length; i++) {
       if (fixed[i] !== undefined) continue;
@@ -1350,11 +1093,6 @@ function retargetIntrinsicLiterals(
   }
   if (!peer) return;
   const target = literalPeerType(peer);
-  // The first position too, for an integer peer of a builtin that takes integers (roadmap 0.2
-  // item 9, #57): `min(1, i)` with an i32 `i` is an i32 call, as `min(i, 1)` already was. The
-  // result type follows the operand deciding the shape rather than a written number. A float
-  // peer changes nothing, and a builtin with no integer form (`pow(2, i)`) keeps its f32 first
-  // argument so the argument check names `i` as the odd one out.
   if (peerIndex > 0 && target.kind === 'scalar' && mathTakesElem(intrinsicId, target.scalar)) {
     const argNode = node.arguments[0];
     if (argNode && args[0] && fixed[0] === undefined) {
@@ -1363,24 +1101,8 @@ function retargetIntrinsicLiterals(
   }
   for (let i = 1; i < args.length; i++) {
     if (fixed[i] !== undefined) continue;
-    // From 1, never 0: `mathResultType` is `args[0].type`, so retargeting a literal in the
-    // FIRST position does not just retype that argument, it retypes the whole call. A sweep
-    // over the intrinsics found 42 programs changed by that — 24 that compiled before and
-    // errored after (`max(1, i)` became an i32 call and no longer fit an f32 position) and 18
-    // whose emit moved. Retargeting only the later arguments keeps the case this item is
-    // about, `min(i, 4)`, because there the peer is the first argument and the literal is not.
-    //
-    // What it leaves alone is `min(1, i)`, a literal in the type-deciding position, which
-    // still types the call f32 and emits `min(1.0, i)` — invalid WGSL, exactly as on main.
-    // Fixing that means changing how an intrinsic call's result type is decided, which is a
-    // change to every intrinsic rather than to this rule, and is not additive.
     const argNode = node.arguments[i];
     if (!argNode) continue;
-    // `mix`'s interpolant stays a plain f32 beside a SCALAR emulated double: the df64 body
-    // blends by a float, and the pass refuses an f64 `t` outright. Without this the literal
-    // in `mix(a64, b64, 0.25)` would take the f64 peer like any other later argument and then
-    // be refused at the argument check — a written 0.25 with no way to spell it (#151). A
-    // `vec64` peer needs no arm: `literalPeerType` leaves a literal beside one f32 already.
     if (intrinsicId === 'mix' && i === 2 && isF64(target)) {
       args[i] = retargetIntLitCtx(args[i]!, argNode, f32T);
       continue;
@@ -1501,14 +1223,7 @@ function lowerSelectCall(
     );
     return undefined;
   }
-  // A vector of bools picks per component (§27), so the arms are vectors of its size.
   if (perComponent && cond.type.kind === 'vec') {
-    // Arms that are vectors of doubles of the mask's size fit that shape, and the fp64 pass
-    // cannot lower it: it picks a DF64VecN whole, by one bool (an `if` with a temporary,
-    // `select-composite.ts`), and has no per-component pick over the hi/lo planes. The count
-    // refusal below answered this with "needs 3-component arms" to arms that had three. This
-    // sentence names the spellings that lower instead: the narrowed pick, and min and max,
-    // which the pass lowers on a vec64 (§39).
     if (ifTrue.type.kind === 'vec64' && ifTrue.type.n === cond.type.n) {
       const n = cond.type.n;
       pushDiag(
@@ -1538,8 +1253,6 @@ function lowerSelectCall(
   return markOrderedSelect({ op: 'select', type: ifTrue.type, cond, ifTrue, ifFalse });
 }
 
-/** `any(m)` / `all(m)` over a bool or a vector of bools (§27): the builtin of both targets,
- *  reducing the components. The array fold of the same name was removed (change 0112). */
 function lowerBoolReduce(
   name: 'any' | 'all',
   node: ts.CallExpression,
@@ -1549,18 +1262,11 @@ function lowerBoolReduce(
 ): Expr | undefined {
   const operand = node.arguments[0]!;
   const peek = peekingReads(() => scope.lower.expression(operand, sourceFile, scope, []));
-  // The argument's own mistakes are said where it is lowered, once.
   if (!peek) return scope.lower.expression(operand, sourceFile, scope, diagnostics);
-  // `all(e: bool) -> bool` and `any(e: bool) -> bool` are overloads of both builtins, and both
-  // "Return e" (wgsl.txt:21294-21314). The ambient lib always admitted the scalar; the front
-  // end refused it, so the editor and the compiler disagreed about a program WGSL defines.
-  // Lowered to the ARGUMENT, not to a call: a one-component reduction is the value itself, and
-  // GLSL ES 3.00 has no `all(bool)` overload at all, so emitting the call would fail there.
   if (peek.type.kind === 'scalar' && peek.type.scalar === 'bool') {
     return scope.lower.expression(operand, sourceFile, scope, diagnostics);
   }
   if (peek.type.kind !== 'vec' || peek.type.elem !== 'bool') {
-    // An array is the fold change 0112 removed, and its sentence names the method that replaces it.
     pushDiag(
       diagnostics,
       sourceFile,
@@ -1579,8 +1285,6 @@ function lowerBoolReduce(
   return { op: 'call', type: boolT, fn: name, args: [arg] };
 }
 
-/** The neutral id `quantizeToF16` takes at each width: GLSL has no such builtin and spells it
- *  as a half-precision round trip, which runs two components at a time. */
 const QUANTIZE_ID: Readonly<Record<number, string>> = {
   1: 'quantizeToF16',
   2: 'quantizeToF16Vec2',
@@ -1588,10 +1292,6 @@ const QUANTIZE_ID: Readonly<Record<number, string>> = {
   4: 'quantizeToF16Vec4',
 };
 
-/** `bitcast<T>(e)`: the same 32 bits read as another type (wgsl.txt:21147). The target type is
- *  a TYPE ARGUMENT, not an argument, because that is how WGSL spells it and how the two
- *  neutral ids already in the registry are shaped (`bitcastU32`, `bitcastF32`). A vector
- *  target reads each component's bits (change 0044), one id per width as WGSL spells it. */
 const BITCAST_ID: Readonly<
   Record<
     string,
@@ -1620,8 +1320,6 @@ function lowerBitBuiltinCall(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  // The two packed dots take two `u32`s, so they are answered before the one-argument arity
-  // check below rather than by it.
   const dotResult = PACKED_DOTS[id];
   if (dotResult) {
     if (!arityPlain(id, args, 2, node, sourceFile, diagnostics)) return undefined;
@@ -1694,9 +1392,6 @@ function lowerBitBuiltinCall(
     return { op: 'call', type: arg.type, fn: QUANTIZE_ID[n]!, args: [arg] };
   }
   const sig = BIT_BUILTINS[id]!;
-  // `unpack2x16float(65536)` writes the bit pattern as a bare number, which lowers to an f32
-  // on this surface. Retargeted like every other integer literal in an integer position (#8
-  // A3), so the author is not asked to write `u32(65536)` for a constant.
   const fixed = typeKey(sig.arg) === 'u32' ? retargetIntLitCtx(arg, node.arguments[0]!, u32T) : arg;
   if (typeKey(fixed.type) !== typeKey(sig.arg)) {
     pushDiag(
@@ -1704,9 +1399,6 @@ function lowerBitBuiltinCall(
       sourceFile,
       node,
       `${id} takes a ${authorTypeText(sig.arg)}; got ${authorTypeText(fixed.type)}. WGSL gives it one ` +
-        // "and GLSL ES 3.00 the same" is true of the ten pack/unpack rows this message was
-        // written for and FALSE of the packed 4x8 family (#152), which GLSL ES 3.00 has no
-        // form of at all — so the sentence names the target that actually has the overload.
         (PACKED_4X8_IDS.has(id)
           ? `overload, and TypeShade emits no GLSL ES 3.00 form of it yet.`
           : `overload, and GLSL ES 3.00 the same.`),
@@ -1717,8 +1409,6 @@ function lowerBitBuiltinCall(
   return { op: 'call', type: sig.result, fn: id, args: [fixed] };
 }
 
-/** The arity check of the bit builtins, which name themselves rather than the texture they
- *  read, so the texture `arity` helper's message does not fit. */
 function arityPlain(
   id: string,
   args: readonly Expr[],
@@ -1738,17 +1428,6 @@ function arityPlain(
   return false;
 }
 
-/**
- * Lower `textureSample(tex, smp, uv)` and its siblings.
- *
- * The id a call becomes is decided by the texture's own `dim`, not by an argument count:
- * `textureSample` on a `texture_2d_array<f32>` is the neutral id `textureSampleArray`, which
- * WGSL spells `textureSample(t, s, uv, layer)` and GLSL ES 3.00 folds into a `vec3`
- * coordinate. That is exactly what `textureSample(tex, smp, uv, layer)` in the EDSL does, so
- * the two surfaces build the same node.
- *
- * @returns the `call` expression, or `undefined` after pushing a diagnostic.
- */
 function lowerTextureCall(
   id: string,
   args: readonly Expr[],
@@ -1757,20 +1436,13 @@ function lowerTextureCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  // A gather takes its texture SECOND on a colour texture, after the component (roadmap 0.4
-  // item 12), so it is routed before anything below reads args[0] as the texture.
   if (id === 'textureGather' || id === 'textureGatherCompare') {
     return lowerGatherCall(id, args, node, sourceFile, scope, diagnostics);
   }
   const tex = args[0];
-  // A storage texture is read and written by texel coordinate (roadmap 0.4 item 10), so the
-  // three calls that take one go down their own path: its access mode decides which of them
-  // apply, and its FORMAT decides the texel type where a sampled texture's element would.
   if (tex && tex.type.kind === 'storage-texture') {
     return lowerStorageTextureCall(id, tex.type, args, node, sourceFile, diagnostics);
   }
-  // A depth texture is read by COMPARISON (roadmap 0.4 item 11): its own path, since the reads
-  // that apply, the sampler they take and the type they yield all differ from a sampled one.
   if (tex && tex.type.kind === 'depth-texture') {
     return lowerDepthTextureCall(id, tex.type, args, node, sourceFile, diagnostics);
   }
@@ -1796,10 +1468,6 @@ function lowerTextureCall(
     );
     return undefined;
   }
-  // The array forms are their own ids: `Array` for a 2d array, `CubeArray` for a cube array
-  // (roadmap 0.4 item 12), since the two restructure their GLSL arguments differently.
-  // A multisampled texture is read one sample at a time and never sampled (roadmap 0.4 item
-  // 13): its own path, since the third argument of its load is a sample index, not a level.
   if (tex.type.dim === '2d-ms') {
     return lowerMultisampledCall(id, tex.type, args, node, sourceFile, diagnostics);
   }
@@ -1807,8 +1475,6 @@ function lowerTextureCall(
   const isArray = suffix !== '';
   const shown = authorTypeText(tex.type);
   const texel: ShaderType = { kind: 'vec', n: 4, elem: tex.type.elem };
-  // The two sampler kinds are not interchangeable in either direction, and Tint says so ("no
-  // matching call"); this says it first, in the author's own file (roadmap 0.4 item 11).
   if (id === 'textureSampleCompare' || id === 'textureSampleCompareLevel') {
     pushDiag(
       diagnostics,
@@ -1840,9 +1506,6 @@ function lowerTextureCall(
     case 'textureDimensions': {
       const out = dimsArgs(id, args, node, sourceFile, diagnostics);
       if (!out) return undefined;
-      // A 3d texture's size is three wide, and its own id on GLSL (`uvec3` where the 2d wrapper
-      // is `uvec2`); a cube's is the size of one face, two wide on both targets (item 12).
-      // A 1d texture's size is ONE wide, a u32, and its own id for the same reason (item 12).
       if (tex.type.dim === '1d')
         return { op: 'call', type: u32T, fn: 'textureDimensions1d', args: out };
       return tex.type.dim === '3d'
@@ -1883,8 +1546,6 @@ function lowerTextureCall(
     case 'textureSampleLevel':
     case 'textureSampleBias':
     case 'textureSampleGrad': {
-      // Sampling is float-only on both targets: an integer texture has no filtering, so WGSL
-      // gives it no `textureSample` overload at all. textureLoad is the read it does have.
       if (tex.type.elem !== 'f32') {
         pushDiag(
           diagnostics,
@@ -1896,7 +1557,6 @@ function lowerTextureCall(
         );
         return undefined;
       }
-      // WGSL gives a 1d texture textureSample and textureSampleLevel only (roadmap 0.4 item 12).
       if (tex.type.dim === '1d' && (id === 'textureSampleBias' || id === 'textureSampleGrad')) {
         pushDiag(
           diagnostics,
@@ -1908,8 +1568,6 @@ function lowerTextureCall(
         );
         return undefined;
       }
-      // (tex, smp, coord) plus a level or a bias, or two gradients (roadmap 0.4 item 12); the
-      // array form adds its layer after the coordinate on every one of them.
       const base = id === 'textureSample' ? 3 : id === 'textureSampleGrad' ? 5 : 4;
       const want = isArray ? base + 1 : base;
       if (!arity(id, args, want, node, sourceFile, diagnostics)) return undefined;
@@ -1918,9 +1576,6 @@ function lowerTextureCall(
       )
         return undefined;
       const fn = `${id}${suffix}`;
-      // The LAYER is an integer; the mip LEVEL of a sampled read, and a bias on it, are `f32`
-      // (wgsl.txt:25081, 24615). (`textureSampleLevel`'s level argument sits where the layer
-      // does on the non-array form, which is why the index is computed rather than fixed.)
       const out = [...args];
       if (isArray) {
         const layer = intArg(
@@ -1948,7 +1603,6 @@ function lowerTextureCall(
         if (!lod) return undefined;
         out[k] = lod;
       }
-      // The gradients have the coordinate's width, on both targets.
       if (id === 'textureSampleGrad') {
         const first = isArray ? 4 : 3;
         for (const k of [first, first + 1]) {
@@ -1961,8 +1615,6 @@ function lowerTextureCall(
       return { op: 'call', type: texel, fn, args: out };
     }
     case 'textureLoad': {
-      // Neither target has a texel fetch for a cube: WGSL's `textureLoad` and GLSL's
-      // `texelFetch` both stop at 2d, 2d-array and 3d (roadmap 0.4 item 12).
       if (tex.type.dim === 'cube' || tex.type.dim === 'cube-array') {
         pushDiag(
           diagnostics,
@@ -1980,10 +1632,6 @@ function lowerTextureCall(
         !vecArg(id, tex.type, args[1]!, node.arguments[1]!, 'coordinate', sourceFile, diagnostics)
       )
         return undefined;
-      // A 1d texture's coordinate is ONE integer (roadmap 0.4 item 12): a bare `3` lowers to an
-      // f32 on this surface, so it is retargeted like a layer. An f32 EXPRESSION is refused by
-      // `vecArg` above, in the same sentence this arm used to say it in, where Tint would
-      // refuse the generated `textureLoad(t, 3.0, 0u)`.
       if (tex.type.dim === '1d') {
         const c = intArg(
           id,
@@ -1997,9 +1645,6 @@ function lowerTextureCall(
         if (!c) return undefined;
         args = [args[0]!, c, ...args.slice(2)];
       }
-      // Both the layer and the mip level are integers here. A bare number lowers to f32, and
-      // `textureLoad(t, c, 0.0)` is not valid WGSL — the same bug the EDSL fixed in its own
-      // layerArg/levelArg (#1703), fixed the same way and with the same types.
       const out = [...args];
       if (isArray) {
         const layer = intArg(
@@ -2026,9 +1671,6 @@ function lowerTextureCall(
       );
       if (!level) return undefined;
       out[levelIndex] = level;
-      // An UNSIGNED coordinate takes a wrapping id: GLSL's `texelFetch` has no unsigned
-      // overload (measured), so the coordinate is wrapped in the signed constructor of the
-      // texture's own width. The signed ids are the ones every existing program already uses.
       const unsignedCoord = out[1]!.type.kind === 'vec' && out[1]!.type.elem === 'u32';
       const fn = isArray
         ? unsignedCoord
@@ -2051,10 +1693,6 @@ function vectorCtorType(n: 2 | 3 | 4, elem: VecCtorElem): ShaderType {
   return { kind: 'vec', n, elem };
 }
 
-/** True for the one argument shape {@link lowerCall} converts rather than composes: a native
- *  vector of the constructor's own size whose element kind differs. Both sides must be native
- *  (f32 / i32 / u32) — an emulated-double vector is not converted here, since a vec64 is a
- *  pair of f32 lanes the fp64 pass assembles, not a component list to reinterpret. */
 function isConvertibleVector(t: ShaderType, ctor: { n: 2 | 3 | 4; elem: VecCtorElem }): boolean {
   if (ctor.elem === 'f64') return false;
   return t.kind === 'vec' && t.n === ctor.n && t.elem !== ctor.elem;
@@ -2091,8 +1729,6 @@ function vectorComponentCount(args: readonly Expr[]): number {
   }, 0);
 }
 
-/** Whether a call's argument is a function: written in place, or a function named by its name,
- *  which a callee may take (Rule 8.18). */
 function isFunctionArgument(arg: ts.Expression, scope: LoweringScope): boolean {
   if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) return true;
   return (
