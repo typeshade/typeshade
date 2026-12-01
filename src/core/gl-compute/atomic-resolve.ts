@@ -7,7 +7,10 @@ export async function resolveAtomic(s: RunState, inv: Inv, pc: number): Promise<
   const o = inv.index * 3;
   let m = s.resolving.get(rq.root);
   if (m === undefined) s.resolving.set(rq.root, (m = await readMemory(s, rq.root)));
-  const word = s.requests[o]!;
+  const root = s.p.roots[rq.root]!;
+  const [sx, sy, sz] = s.p.workgroupSize;
+  const copy = root.space === 'workgroup' ? Math.floor(inv.index / (sx * sy * sz)) * root.fixed : 0;
+  const word = copy + s.requests[o]!;
   const signed = (b: number): number => (rq.elem === 'i32' ? b | 0 : b >>> 0);
   const old = signed(m[word]!);
   const step = atomicStep(
