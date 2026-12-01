@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, Stmt } from '../../ir/nodes.js';
-import { u32T } from '../../ir/types.js';
+import { u32T, vec4uT } from '../../ir/types.js';
 import type { WordRoot } from '../memory-words.js';
-import { assign, bin, cmp, index, lit, ref } from './ir-shorthand.js';
+import { assign, bin, cmp, index, lit, member, ref } from './ir-shorthand.js';
 
 const KEY_WORD_BITS = 28;
 
@@ -12,6 +12,19 @@ export interface WriteLog {
   readonly values: Expr;
   readonly count: Expr;
 }
+
+export const rootElements =
+  (control: Expr) =>
+  (root: number): Expr =>
+    member(
+      index(
+        member(control, 'lens', { kind: 'array', elem: vec4uT, size: 4 }),
+        lit(root >> 2),
+        vec4uT,
+      ),
+      'xyzw'[root & 3]!,
+      u32T,
+    );
 
 export function logAccessFunctions(
   roots: readonly WordRoot[],

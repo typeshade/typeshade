@@ -57,7 +57,7 @@ import { reachFrom } from './stage-bindings.js';
 import { texturePairs } from './texture-pairs.js';
 import { splitF64 } from '../fp64/df64-lib.js';
 import { assign, bin, call, cmp, index, lit, member, ref } from './gl-compute/ir-shorthand.js';
-import { KEY_ROOTS, logAccessFunctions } from './gl-compute/log-access.js';
+import { KEY_ROOTS, logAccessFunctions, rootElements } from './gl-compute/log-access.js';
 
 /** The width of every texture the executor makes: memory, state and output wrap into rows. */
 export const GL_COMPUTE_WIDTH = 2048;
@@ -675,17 +675,7 @@ export function buildGlCompute(
   // control texel is read.
   const flags = ctl('misc', 3);
   const flag = (bit: number): Expr => cmp('!=', bin('&', flags, lit(bit)), lit(0));
-  // A runtime-sized root's element count, which the first pass takes from the uniform.
-  const lens = (r: number): Expr =>
-    member(
-      index(
-        member(ref(CTL, ctlT), 'lens', { kind: 'array', elem: vec4uT, size: 4 }),
-        lit(r >> 2),
-        vec4uT,
-      ),
-      'xyzw'[r & 3]!,
-      u32T,
-    );
+  const lens = rootElements(ref(CTL, ctlT));
 
   // The memory textures, one per root; the record texture of the invocations this draw runs
   // (one invocation a row); and each invocation's control texel, which the host writes: whether
