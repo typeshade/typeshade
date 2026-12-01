@@ -20,7 +20,8 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     kind: 'WGSL keyword',
     name: '`break`',
     covers: ['wgsl:keywords:break'],
-    evidence: 'docs/language-design.md:565-570; src/compiler/ts/lower/statement.ts:286',
+    evidence:
+      'docs/language-design.md:565-570; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isBreakStatement"',
     webgpu: andGap(
       typed('src/core/ir/loop-count.test.ts'),
       12,
@@ -75,7 +76,7 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     name: '`continue`',
     covers: ['wgsl:keywords:continue'],
     evidence:
-      'docs/use-typeshade-surface.md:1795; src/compiler/ts/lower/statement.ts:238; src/compiler/ts/lower/statement.ts:286',
+      'docs/use-typeshade-surface.md:1795; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isContinueStatement"; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isContinueStatement"',
     webgpu: andGap(
       typed('src/core/ir/builder-ambient.test.ts'),
       12,
@@ -136,7 +137,7 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     name: '`else`',
     covers: ['wgsl:keywords:else'],
     evidence:
-      'src/compiler/ts/lower/statement.ts#lowerStatements; src/compiler/ts/lower/statement.ts:2063-2092',
+      'src/compiler/ts/lower/statement.ts#lowerStatements; src/compiler/ts/lower/statement.ts#lowerIf~"elseStatement"',
     webgpu: typed('src/core/ir/condexpr-arms.test.ts'),
     webgl2: typed('src/core/backends/glsl-legalize.test.ts'),
   },
@@ -182,7 +183,7 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     name: '`if`',
     covers: ['wgsl:keywords:if'],
     evidence:
-      'src/compiler/ts/lower/statement.ts:215; src/compiler/ts/lower/statement.ts:2063-2092',
+      'src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isIfStatement"; src/compiler/ts/lower/statement.ts#lowerIf',
     webgpu: typed('examples/override-constants.test.ts'),
     webgl2: typed('examples/override-constants.test.ts'),
   },
@@ -274,7 +275,8 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     kind: 'WGSL keyword',
     name: '`while`',
     covers: ['wgsl:keywords:while'],
-    evidence: 'docs/language-design.md:565-570; src/compiler/ts/lower/statement.ts:274',
+    evidence:
+      'docs/language-design.md:565-570; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isWhileStatement"',
     webgpu: andGap(
       typed('src/compiler/ts/runtime-loop-bound.test.ts', 'Rule 7.5'),
       12,

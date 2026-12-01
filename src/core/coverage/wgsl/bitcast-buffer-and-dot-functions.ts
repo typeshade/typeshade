@@ -7,7 +7,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`bitcast`',
     covers: ['wgsl:builtinFunctions:bitcast'],
     evidence:
-      'src/core/intrinsics.ts:647; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING; src/compiler/ts/lower/expression-call.ts:1391',
+      'src/core/intrinsics.ts#INTRINSICS.bitcastU32|INTRINSICS.bitcastF32; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING; src/compiler/ts/lower/expression-call.ts#BITCAST_ID',
     note: 'INTRINSICS row with a GLSL spelling; scalar and vector forms (0044, 0045)',
     webgpu: andGap(
       typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -68,7 +68,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`ceil`',
     covers: ['wgsl:builtinFunctions:ceil'],
-    evidence: 'src/core/intrinsics.ts:1132; src/core/builtins/overlay.ts#MATH~"\'ceil\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'ceil\'"; src/core/builtins/overlay.ts#MATH~"\'ceil\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -78,7 +79,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`clamp`',
     covers: ['wgsl:builtinFunctions:clamp'],
-    evidence: 'src/core/intrinsics.ts:1148; src/core/builtins/overlay.ts#MATH~"\'clamp\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'clamp\'"; src/core/builtins/overlay.ts#MATH~"\'clamp\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -88,7 +90,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`cos`',
     covers: ['wgsl:builtinFunctions:cos'],
-    evidence: 'src/core/intrinsics.ts:1115; src/core/builtins/overlay.ts#MATH~"\'cos\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'cos\'"; src/core/builtins/overlay.ts#MATH~"\'cos\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -98,7 +101,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`cosh`',
     covers: ['wgsl:builtinFunctions:cosh'],
-    evidence: 'src/core/intrinsics.ts:1122; src/core/builtins/overlay.ts#MATH~"\'cosh\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'cosh\'"; src/core/builtins/overlay.ts#MATH~"\'cosh\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -108,7 +112,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`countLeadingZeros`',
     covers: ['wgsl:builtinFunctions:countLeadingZeros'],
-    evidence: 'src/core/intrinsics.ts:413; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.countLeadingZeros; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -118,7 +123,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`countOneBits`',
     covers: ['wgsl:builtinFunctions:countOneBits'],
-    evidence: 'src/core/intrinsics.ts:406; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.countOneBits; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -128,7 +134,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`countTrailingZeros`',
     covers: ['wgsl:builtinFunctions:countTrailingZeros'],
-    evidence: 'src/core/intrinsics.ts:417; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.countTrailingZeros; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -138,7 +145,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`cross`',
     covers: ['wgsl:builtinFunctions:cross'],
-    evidence: 'src/core/intrinsics.ts:1155; src/core/builtins/overlay.ts#MATH~"\'cross\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'cross\'"; src/core/builtins/overlay.ts#MATH~"\'cross\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -148,7 +156,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`degrees`',
     covers: ['wgsl:builtinFunctions:degrees'],
-    evidence: 'src/core/intrinsics.ts:1141; src/core/builtins/overlay.ts#MATH~"\'degrees\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'degrees\'"; src/core/builtins/overlay.ts#MATH~"\'degrees\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -168,7 +177,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`distance`',
     covers: ['wgsl:builtinFunctions:distance'],
-    evidence: 'src/core/intrinsics.ts:1154; src/core/builtins/overlay.ts#MATH~"\'distance\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'distance\'"; src/core/builtins/overlay.ts#MATH~"\'distance\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -178,7 +188,8 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`dot`',
     covers: ['wgsl:builtinFunctions:dot'],
-    evidence: 'src/core/intrinsics.ts:1153; src/core/builtins/overlay.ts#MATH~"\'dot\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'dot\'"; src/core/builtins/overlay.ts#MATH~"\'dot\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),

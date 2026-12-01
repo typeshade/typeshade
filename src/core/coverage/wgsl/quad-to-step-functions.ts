@@ -62,7 +62,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`quantizeToF16`',
     covers: ['wgsl:builtinFunctions:quantizeToF16'],
-    evidence: 'src/core/intrinsics.ts:585; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.quantizeToF16; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -72,7 +73,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`radians`',
     covers: ['wgsl:builtinFunctions:radians'],
-    evidence: 'src/core/intrinsics.ts:1140; src/core/builtins/overlay.ts#MATH~"\'radians\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'radians\'"; src/core/builtins/overlay.ts#MATH~"\'radians\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -82,7 +84,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`reflect`',
     covers: ['wgsl:builtinFunctions:reflect'],
-    evidence: 'src/core/intrinsics.ts:1109; src/core/builtins/overlay.ts#MATH~"\'reflect\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'reflect\'"; src/core/builtins/overlay.ts#MATH~"\'reflect\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -92,7 +95,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`refract`',
     covers: ['wgsl:builtinFunctions:refract'],
-    evidence: 'src/core/intrinsics.ts:1110; src/core/builtins/overlay.ts#MATH~"\'refract\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'refract\'"; src/core/builtins/overlay.ts#MATH~"\'refract\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -102,7 +106,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`reverseBits`',
     covers: ['wgsl:builtinFunctions:reverseBits'],
-    evidence: 'src/core/intrinsics.ts:407; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.reverseBits; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -112,7 +117,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`round`',
     covers: ['wgsl:builtinFunctions:round'],
-    evidence: 'src/core/intrinsics.ts:382; src/core/builtins/overlay.ts#MATH~"\'round\'"',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.round; src/core/builtins/overlay.ts#MATH~"\'round\'"',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -122,7 +128,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`saturate`',
     covers: ['wgsl:builtinFunctions:saturate'],
-    evidence: 'src/core/intrinsics.ts:387; src/core/builtins/overlay.ts#MATH~"\'saturate\'"',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.saturate; src/core/builtins/overlay.ts#MATH~"\'saturate\'"',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtins.test.ts'),
     webgl2: typed('src/compiler/ts/builtins.test.ts'),
@@ -132,7 +139,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`select`',
     covers: ['wgsl:builtinFunctions:select'],
-    evidence: 'src/core/intrinsics.ts:288; src/core/builtins/overlay.ts#MATH~"\'select\'"',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.select; src/core/builtins/overlay.ts#MATH~"\'select\'"',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtins.test.ts'),
     webgl2: typed('src/compiler/ts/builtins.test.ts'),
@@ -142,7 +150,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`sign`',
     covers: ['wgsl:builtinFunctions:sign'],
-    evidence: 'src/core/intrinsics.ts:1139; src/core/builtins/overlay.ts#MATH~"\'sign\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'sign\'"; src/core/builtins/overlay.ts#MATH~"\'sign\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -152,7 +161,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`sin`',
     covers: ['wgsl:builtinFunctions:sin'],
-    evidence: 'src/core/intrinsics.ts:1114; src/core/builtins/overlay.ts#MATH~"\'sin\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'sin\'"; src/core/builtins/overlay.ts#MATH~"\'sin\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -162,7 +172,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`sinh`',
     covers: ['wgsl:builtinFunctions:sinh'],
-    evidence: 'src/core/intrinsics.ts:1121; src/core/builtins/overlay.ts#MATH~"\'sinh\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'sinh\'"; src/core/builtins/overlay.ts#MATH~"\'sinh\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -172,7 +183,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`smoothstep`',
     covers: ['wgsl:builtinFunctions:smoothstep'],
-    evidence: 'src/core/intrinsics.ts:1150; src/core/builtins/overlay.ts#MATH~"\'smoothstep\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'smoothstep\'"; src/core/builtins/overlay.ts#MATH~"\'smoothstep\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -182,7 +194,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`sqrt`',
     covers: ['wgsl:builtinFunctions:sqrt'],
-    evidence: 'src/core/intrinsics.ts:1134; src/core/builtins/overlay.ts#MATH~"\'sqrt\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'sqrt\'"; src/core/builtins/overlay.ts#MATH~"\'sqrt\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -192,7 +205,8 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`step`',
     covers: ['wgsl:builtinFunctions:step'],
-    evidence: 'src/core/intrinsics.ts:1151; src/core/builtins/overlay.ts#MATH~"\'step\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'step\'"; src/core/builtins/overlay.ts#MATH~"\'step\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
