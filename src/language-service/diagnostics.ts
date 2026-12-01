@@ -2,9 +2,6 @@ import ts from 'typescript';
 import type { CompileTsSourceResult, TsCompilerDiagnostic } from '../compiler/ts/source-file.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
 import { cycleMembersOf, relatedSitesOf } from '../compiler/ts/diagnostic.js';
-import { STAGE_CALLEES } from '../compiler/ts/stage-call.js';
-import { fileDeclaresType } from '../compiler/ts/type-map.js';
-import { QUALIFIER_DECORATORS } from '../compiler/ts/decorated-form.js';
 import { refusedVars, refusedWhole, STRICT_MODE_NAMES } from '../compiler/ts/semantic.js';
 import { clampSpan, nodeAtPosition, rangeForSpan, spanForDiagnostic } from './positions.js';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from './projection.js';
@@ -38,6 +35,9 @@ import { initializerBehind, isKnockOn } from './diagnostics/failed-calls.js';
 import { sameMistakeSpans } from './diagnostics/same-mistake-spans.js';
 import { SAME_MISTAKE_FIRST } from './diagnostics/same-mistake-first.js';
 import { SAME_MISTAKE_SECOND } from './diagnostics/same-mistake-second.js';
+import { STAGE_CALLEES } from '../compiler/ts/stage-call.js';
+import { fileDeclaresType } from '../compiler/ts/type-map.js';
+import { QUALIFIER_DECORATORS } from '../compiler/ts/decorated-form.js';
 export {
   STRICT_MODE_CODES,
   CALL_CODES,
