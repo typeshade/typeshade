@@ -1,3 +1,5 @@
+// Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
+
 import { expect, describe, it } from 'vitest';
 import type ts from 'typescript';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';

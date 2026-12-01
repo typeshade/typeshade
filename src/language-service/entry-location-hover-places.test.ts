@@ -1,3 +1,5 @@
+// Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
+
 import { describe, it, expect } from 'vitest';
 import { reflect } from '../core/reflect.js';
 import {

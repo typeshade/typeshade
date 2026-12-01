@@ -1,3 +1,5 @@
+// Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
+
 import { describe, it, expect } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
 import { planInsertions } from './projection.js';

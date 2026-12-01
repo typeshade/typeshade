@@ -716,7 +716,7 @@ backends use (`ioAttrOf` and `retIoAttrOf`, `src/core/ir/entry-io.ts`). So the h
 `@location(n)` and `reflect()` name one number (Rule 12.7). A value with no location in the IR
 shows no line: a built-in value, a field of a struct no entry uses that writes none, and a field
 or parameter the front end refused to number (`TS8010`).
-`src/language-service/entry-location-hover.test.ts` holds each case to `reflect()` on the same
+`src/language-service/entry-location-hover.test.ts` and `entry-location-hover-places.test.ts` hold each case to `reflect()` on the same
 source.
 
 A field of a struct that another document declares (`v.uv`, where
@@ -765,8 +765,8 @@ analysis of its program. The number is the one that program has, which `compile(
   document, the one that document's diagnostics, symbols and tokens read, made once for each
   version of the document and of what it imports.
 
-`src/language-service/entry-location-hover-imports.test.ts` holds each case to `reflect()` of
-the linked program, and counts the analyses.
+`src/language-service/entry-location-hover-imports.test.ts`, `entry-location-hover-imports-programs.test.ts` and `entry-location-hover-imports-refusals.test.ts` hold each case to `reflect()` of
+the linked program, and count the analyses.
 
 Syntax errors are their own case, not part of the stage-3 checks above. `compileTsSource`,
 `compileTsSources`, and `compile()` surface TypeScript's own parse errors (an unclosed
@@ -1124,7 +1124,7 @@ those annotations, as `compile()` reads the files, so the editor names the same 
 import open (#1319). Planning costs
 one extra front-end pass per document version, skipped when a syntax scan finds no candidate
 declaration and no `&` or `|`. Measured on the three largest examples: 3 to 36 ms, against 52 to 79 ms for the
-whole `getDiagnostics`. `projection.test.ts` pins diagnostics, hover, completion, references,
+whole `getDiagnostics`. `projection.test.ts` and `projection-returns-and-arrays.test.ts` pin diagnostics, hover, completion, references,
 rename, semantic tokens and the offset maps.
 
 Plain `tsc` with `typeshade/shade` has no service in front of it and still types the local, or
