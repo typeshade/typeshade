@@ -2,6 +2,7 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { shiftAmountOutOfRange } from '../lit-coerce.js';
 import { intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
+import { F32_MAX } from '../../../core/f32-max.js';
 import { foldConstNumber } from './fold-const.js';
 import { isF32Valued, foldConstComponents } from './const-components.js';
 
@@ -98,12 +99,10 @@ function show(v: number): string {
   return String(Number(v.toPrecision(6)));
 }
 
-export const MAX_F32 = 3.4028234663852886e38;
-
 export function constF32OutOfRange(e: Expr, scope: LoweringScope): number | undefined {
   if (!isF32Valued(e.type)) return undefined;
   const exact = foldConstComponents(e, scope, undefined, undefined, undefined, true);
-  const past = (v: number): boolean => Number.isFinite(v) && Math.abs(v) > MAX_F32;
+  const past = (v: number): boolean => Number.isFinite(v) && Math.abs(v) > F32_MAX;
   if (exact === undefined || !exact.some(past)) return undefined;
   const steps = foldConstComponents(e, scope, undefined, undefined, Math.fround, true);
   if (steps === undefined || steps.length !== exact.length) return undefined;

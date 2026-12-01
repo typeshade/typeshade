@@ -337,6 +337,21 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **The largest finite `f32` is defined once, and one bundle budget rises** (internal cleanup,
+  `Change: none`). `3.4028234663852886e38` had five definitions under three names:
+  `MAX_F32` of `src/compiler/ts/lower/expression.ts` and of `src/compiler/ts/loop-bound/const-proofs.ts`,
+  `F32_MAX` of `src/core/overrides.ts` and of `src/core/kernel-tree.ts`, and `F32_MAX_VALUE` of
+  `src/core/passes/kernel-lower/reductions.ts`. All five are now `F32_MAX` of `src/core/f32-max.ts`,
+  and `src/compiler/ts/overrides.ts` imports it from there. No author-facing name or behaviour
+  changes. Measured on `origin/main` at `9810dcc9cfeb870de5f0aa7ce7ffa771607a75d8`, one number of
+  `scripts/bundle-budget.json` (gzip bytes) rises to the measured number: `typeshade/random`
+  `bytes` 52772 to 52782 (+10; ceiling 53268). The owner approved on 2026-12-01 a rise of at most
+  40 bytes in total for this cleanup, so +10 is inside it. No other number changes. Measured
+  before and after, the bundles that shrank: `typeshade/runtime` `bytes` 179680 to 179662 (-18)
+  and `split.initial` 52224 to 52217 (-7); `typeshade/algorithms` `bytes` 71386 to 71376 (-10);
+  `typeshade/fuse` `split.initial` 17770 to 17768 (-2) and `split.total` 123974 to 123966 (-8).
+  `typeshade/emit` is unchanged.
+
 - **A constant negative index of a runtime-sized array is refused** (bug fix, `Change: none`;
   Rules 12.6 and 13.3). The front end checked a constant index only against a compile-time bound,
   so an array with none accepted `-1`, and Tint refused the WGSL with `index -1 out of bounds`.
@@ -414,6 +429,16 @@ sizes multiply to at most 4294967295`); an override size is not counted, as Tint
   bound is the one that a constant `f32` literal already has (3.4028234663852886e38), so `3.4e38`
   still compiles and `3.5e38` is refused, as Tint does. A program that Tint accepted still
   compiles.
+
+- **The length of `array<T, N>` above `2147483647` is refused where the type is read** (bug fix,
+  `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint refuses. Before:
+  `let tile: workgroup<array<u32, 4294967296>>;` compiled to `array<u32, 4294967296>`, and Tint
+  answered `value 4294967296 cannot be represented as 'i32'`; `1e40` gave the same with 'f32'. In
+  `examples/gallery/clip-planes/clip-planes.shade.ts` a `builtin<"clip_distances", array<f32,
+4294967296>>` made `compile()` throw `RangeError: Array length must be a positive integer of safe
+magnitude`. After: both halves report `TS8002`, `array<T, 4294967296> is not a list. A list's
+length is a whole number from 1 to 2147483647; ...`, in every position of an array type. The
+  bound is the `i32` that WGSL gives a length. A program that Tint accepted still compiles.
 
 - **A compound assignment no longer takes a float-written whole literal as an integer** (bug
   fix, `Change: none`; Rule 5.5, owner decision of 2026-12-01). Rule 5.5 lets a float-written
