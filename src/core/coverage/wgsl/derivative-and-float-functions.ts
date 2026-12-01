@@ -6,7 +6,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`dpdx`',
     covers: ['wgsl:builtinFunctions:dpdx'],
-    evidence: 'src/core/intrinsics.ts:390; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.dpdx; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtins.test.ts'),
     webgl2: typed('src/compiler/ts/builtins.test.ts'),
@@ -16,7 +17,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`dpdxCoarse`',
     covers: ['wgsl:builtinFunctions:dpdxCoarse'],
-    evidence: 'src/core/intrinsics.ts:394; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.dpdxCoarse; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -26,7 +28,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`dpdxFine`',
     covers: ['wgsl:builtinFunctions:dpdxFine'],
-    evidence: 'src/core/intrinsics.ts:395; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.dpdxFine; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: gap(
       15,
@@ -44,7 +47,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`dpdy`',
     covers: ['wgsl:builtinFunctions:dpdy'],
-    evidence: 'src/core/intrinsics.ts:391; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.dpdy; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
@@ -54,7 +58,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`dpdyCoarse`',
     covers: ['wgsl:builtinFunctions:dpdyCoarse'],
-    evidence: 'src/core/intrinsics.ts:396; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.dpdyCoarse; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: gap(
       15,
@@ -72,7 +77,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`dpdyFine`',
     covers: ['wgsl:builtinFunctions:dpdyFine'],
-    evidence: 'src/core/intrinsics.ts:397; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.dpdyFine; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -92,7 +98,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`exp2`',
     covers: ['wgsl:builtinFunctions:exp2'],
-    evidence: 'src/core/intrinsics.ts:1130; src/core/builtins/overlay.ts#MATH~"\'exp2\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'exp2\'"; src/core/builtins/overlay.ts#MATH~"\'exp2\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -102,7 +109,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`extractBits`',
     covers: ['wgsl:builtinFunctions:extractBits'],
-    evidence: 'src/core/intrinsics.ts:426; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.extractBits; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -122,7 +130,7 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`f32`',
     covers: ['wgsl:builtinFunctions:f32'],
-    evidence: 'src/core/intrinsics.ts:284',
+    evidence: 'src/core/intrinsics.ts#INTRINSICS.f32',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/block-scope.test.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
@@ -132,7 +140,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`faceForward`',
     covers: ['wgsl:builtinFunctions:faceForward'],
-    evidence: 'src/core/intrinsics.ts:401; src/core/builtins/overlay.ts#MATH~"\'faceForward\'"',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.faceForward; src/core/builtins/overlay.ts#MATH~"\'faceForward\'"',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -142,7 +151,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`firstLeadingBit`',
     covers: ['wgsl:builtinFunctions:firstLeadingBit'],
-    evidence: 'src/core/intrinsics.ts:421; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.firstLeadingBit; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -152,7 +162,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`firstTrailingBit`',
     covers: ['wgsl:builtinFunctions:firstTrailingBit'],
-    evidence: 'src/core/intrinsics.ts:422; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.firstTrailingBit; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -162,7 +173,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`floor`',
     covers: ['wgsl:builtinFunctions:floor'],
-    evidence: 'src/core/intrinsics.ts:1131; src/core/builtins/overlay.ts#MATH~"\'floor\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'floor\'"; src/core/builtins/overlay.ts#MATH~"\'floor\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -172,7 +184,7 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`fma`',
     covers: ['wgsl:builtinFunctions:fma'],
-    evidence: 'src/core/intrinsics.ts:494; src/core/builtins/overlay.ts#MATH~"\'fma\'"',
+    evidence: 'src/core/intrinsics.ts#INTRINSICS.fma; src/core/builtins/overlay.ts#MATH~"\'fma\'"',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtins.test.ts'),
     webgl2: typed('src/compiler/ts/builtins.test.ts'),
@@ -182,7 +194,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`fract`',
     covers: ['wgsl:builtinFunctions:fract'],
-    evidence: 'src/core/intrinsics.ts:1135; src/core/builtins/overlay.ts#MATH~"\'fract\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'fract\'"; src/core/builtins/overlay.ts#MATH~"\'fract\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -206,7 +219,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`fwidth`',
     covers: ['wgsl:builtinFunctions:fwidth'],
-    evidence: 'src/core/intrinsics.ts:1143; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'fwidth\'"; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -216,7 +230,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`fwidthCoarse`',
     covers: ['wgsl:builtinFunctions:fwidthCoarse'],
-    evidence: 'src/core/intrinsics.ts:398; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.fwidthCoarse; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -226,7 +241,8 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`fwidthFine`',
     covers: ['wgsl:builtinFunctions:fwidthFine'],
-    evidence: 'src/core/intrinsics.ts:399; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.fwidthFine; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),

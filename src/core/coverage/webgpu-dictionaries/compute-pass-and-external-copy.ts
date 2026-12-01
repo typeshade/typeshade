@@ -6,7 +6,7 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUComputePassDescriptor.timestampWrites`',
     covers: ['GPUComputePassDescriptor.timestampWrites'],
-    evidence: 'src/runtime/runtime.ts:195-224; src/runtime/program.ts#ComputePipeline',
+    evidence: 'src/runtime/runtime.ts#FrameImpl.dispatch; src/runtime/program.ts#ComputePipeline',
     webgpu: andGap(
       raw(
         'ComputePipeline.dispatch(target, …)',
@@ -27,7 +27,7 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUComputePassTimestampWrites.querySet`',
     covers: ['GPUComputePassTimestampWrites.querySet'],
-    evidence: 'src/runtime/runtime.ts:195-224; src/runtime/program.ts#ComputePipeline',
+    evidence: 'src/runtime/runtime.ts#FrameImpl.dispatch; src/runtime/program.ts#ComputePipeline',
     webgpu: andGap(
       raw(
         'ComputePipeline.dispatch(target, …)',
@@ -48,7 +48,7 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUComputePassTimestampWrites.beginningOfPassWriteIndex`',
     covers: ['GPUComputePassTimestampWrites.beginningOfPassWriteIndex'],
-    evidence: 'src/runtime/runtime.ts:195-224; src/runtime/program.ts#ComputePipeline',
+    evidence: 'src/runtime/runtime.ts#FrameImpl.dispatch; src/runtime/program.ts#ComputePipeline',
     webgpu: andGap(
       raw(
         'ComputePipeline.dispatch(target, …)',
@@ -69,7 +69,7 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUComputePassTimestampWrites.endOfPassWriteIndex`',
     covers: ['GPUComputePassTimestampWrites.endOfPassWriteIndex'],
-    evidence: 'src/runtime/runtime.ts:195-224; src/runtime/program.ts#ComputePipeline',
+    evidence: 'src/runtime/runtime.ts#FrameImpl.dispatch; src/runtime/program.ts#ComputePipeline',
     webgpu: andGap(
       raw(
         'ComputePipeline.dispatch(target, …)',
@@ -91,7 +91,7 @@ export const COMPUTE_PASS_AND_EXTERNAL_COPY_ROWS: readonly Row[] = [
     name: '`GPUComputePipelineDescriptor.compute`',
     covers: ['GPUComputePipelineDescriptor.compute'],
     evidence:
-      'src/runtime/program.ts:395-417, 1571-1578; src/rhi/webgpu.ts:385-396; src/runtime/gl.ts#GlProgramImpl.compute',
+      'src/runtime/program.ts#Program.compute|ProgramImpl~"createComputePipeline"; src/rhi/webgpu.ts#WebGpuDevice.createComputePipeline; src/runtime/gl.ts#GlProgramImpl.compute',
     webgpu: typed('src/runtime/runtime.test.ts', 'program.compute(entry, { constants })'),
     webgl2: typed('src/runtime/runtime.test.ts', 'program.compute(entry, { constants })'),
   },
