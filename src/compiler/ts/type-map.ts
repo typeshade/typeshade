@@ -872,13 +872,13 @@ function mapGeneric(
             ts.isNumericLiteral(nLiteral.operand)
           ? -Number(nLiteral.operand.text)
           : undefined;
-    if (n !== undefined && (!Number.isInteger(n) || n < 1)) {
+    if (n !== undefined && (!Number.isInteger(n) || n < 1 || n > 2147483647)) {
       pushDiag(
         diagnostics,
         sourceFile,
         nNode ?? typeNode,
-        `array<T, ${String(n)}> is not a list. A list's length is a whole number of 1 or ` +
-          `more; a list whose length the shader does not know is array<T> in storage.`,
+        `array<T, ${String(n)}> is not a list. A list's length is a whole number from 1 to ` +
+          `2147483647; a list whose length the shader does not know is array<T> in storage.`,
       );
       return undefined;
     }
