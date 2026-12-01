@@ -21,3 +21,7 @@ export function rootedIn(e: Expr, scope: LoweringScope, spaces: readonly string[
       return false;
   }
 }
+
+export function storageRooted(e: Expr, scope: LoweringScope): boolean {
+  return rootedIn(e, scope, ['storage']);
+}

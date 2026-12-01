@@ -50,13 +50,9 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
 import { staticFieldRefused } from '../refused-names.js';
 import { lowerCollectionSize } from './collections.js';
-import { rootedIn } from './expression-prop/rooted.js';
+import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { carriedOf } from '../inferred-origin.js';
-
-export function storageRooted(e: Expr, scope: LoweringScope): boolean {
-  return rootedIn(e, scope, ['storage']);
-}
 
 export function arrayLengthOf(
   base: Expr,
