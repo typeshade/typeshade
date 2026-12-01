@@ -31,6 +31,7 @@ import {
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { placeOf } from './place-of.js';
 import ts from 'typescript';
+import { F32_MAX } from '../../../core/f32-max.js';
 import type { Expr, BinOp, CmpOp, LogOp } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f32T, boolT, i32T, u32T, isF64, isVec64 } from '../../../core/ir/types.js';
@@ -134,8 +135,6 @@ const ARITH: Readonly<Record<number, BinOp>> = {
   [ts.SyntaxKind.SlashToken]: '/',
   [ts.SyntaxKind.PercentToken]: '%',
 };
-/** The largest finite f32, `(2 - 2^-23) * 2^127`. A literal past it has no f32 to be. */
-const MAX_F32 = 3.4028234663852886e38;
 
 const BITWISE: Readonly<Record<number, BinOp>> = {
   [ts.SyntaxKind.AmpersandToken]: '&',
@@ -309,7 +308,7 @@ function lowerExpressionNode(
     // number to JavaScript, and the integer kinds a literal can be retargeted to bound at
     // ±2^31 and 2^32, far below this. So a value past the f32 range has no target type at
     // all, and `lit-coerce.ts`'s own bound check never sees it.
-    if (Number.isFinite(v) && Math.abs(v) > MAX_F32) {
+    if (Number.isFinite(v) && Math.abs(v) > F32_MAX) {
       pushDiag(
         diagnostics,
         sourceFile,

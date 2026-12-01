@@ -337,6 +337,21 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **The largest finite `f32` is defined once, and one bundle budget rises** (internal cleanup,
+  `Change: none`). `3.4028234663852886e38` had five definitions under three names:
+  `MAX_F32` of `src/compiler/ts/lower/expression.ts` and of `src/compiler/ts/loop-bound/const-proofs.ts`,
+  `F32_MAX` of `src/core/overrides.ts` and of `src/core/kernel-tree.ts`, and `F32_MAX_VALUE` of
+  `src/core/passes/kernel-lower/reductions.ts`. All five are now `F32_MAX` of `src/core/f32-max.ts`,
+  and `src/compiler/ts/overrides.ts` imports it from there. No author-facing name or behaviour
+  changes. Measured on `origin/main` at `9810dcc9cfeb870de5f0aa7ce7ffa771607a75d8`, one number of
+  `scripts/bundle-budget.json` (gzip bytes) rises to the measured number: `typeshade/random`
+  `bytes` 52772 to 52782 (+10; ceiling 53268). The owner approved on 2026-12-01 a rise of at most
+  40 bytes in total for this cleanup, so +10 is inside it. No other number changes. Measured
+  before and after, the bundles that shrank: `typeshade/runtime` `bytes` 179680 to 179662 (-18)
+  and `split.initial` 52224 to 52217 (-7); `typeshade/algorithms` `bytes` 71386 to 71376 (-10);
+  `typeshade/fuse` `split.initial` 17770 to 17768 (-2) and `split.total` 123974 to 123966 (-8).
+  `typeshade/emit` is unchanged.
+
 - **A constant negative index of a runtime-sized array is refused** (bug fix, `Change: none`;
   Rules 12.6 and 13.3). The front end checked a constant index only against a compile-time bound,
   so an array with none accepted `-1`, and Tint refused the WGSL with `index -1 out of bounds`.

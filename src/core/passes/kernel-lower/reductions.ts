@@ -2,6 +2,7 @@ import type { Expr, FuncDecl, ModuleVarDecl, Stmt, StructDecl } from '../../ir/n
 import type { ShaderType } from '../../ir/types.js';
 import { u32T } from '../../ir/types.js';
 import { mapChildren } from '../../ir/visit.js';
+import { F32_MAX } from '../../f32-max.js';
 import { KERNEL_TREE, treeIdentity } from '../../kernel-tree.js';
 import { bin, invocationIndex, nwg, u, vec3u, x, y } from '../../kernel-workgroup.js';
 export {
@@ -325,7 +326,7 @@ export function identityOf(r: LoopReduction): Expr {
     // Why: an infinity is no literal Tint takes, so the `min` and `max` of an emulated double start
     // from the largest finite f32, as an `f32` one does.
     const one = treeIdentity(r.op, 'f64') as number;
-    const value = Number.isFinite(one) ? one : one > 0 ? F32_MAX_VALUE : -F32_MAX_VALUE;
+    const value = Number.isFinite(one) ? one : one > 0 ? F32_MAX : -F32_MAX;
     const e: Expr = { op: 'lit', type: { kind: 'f64' }, value };
     return t.kind === 'vec64'
       ? { op: 'construct', type: t, args: new Array<Expr>(t.n).fill(e) }
@@ -341,5 +342,3 @@ export function identityOf(r: LoopReduction): Expr {
   } else e = { op: 'lit', type: st, value: one };
   return t.kind === 'vec' ? { op: 'construct', type: t, args: new Array<Expr>(t.n).fill(e) } : e;
 }
-
-const F32_MAX_VALUE = 3.4028234663852886e38;
