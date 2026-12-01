@@ -1,11 +1,3 @@
-// The editor and the compiler read a call cycle alike (Rule 12.7, #1298).
-//
-// WGSL has no call stack, so `compile()` refuses a function, a method or a getter that takes
-// part in a call cycle (TS8031). With no written result type, TypeScript also says the result
-// is implicitly `any` (TS7023). The projection writes a result type in only where the value
-// applies an operator, so a cycle of plain calls reached the editor with TS7023 on every member
-// besides the compiler's refusal. Each row reads both halves on the same source.
-
 import { describe, expect, it } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
 import { compile } from '../compiler/ts/compile.js';

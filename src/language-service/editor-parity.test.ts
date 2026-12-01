@@ -1,9 +1,6 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 12.1 (docs/language-design.md; traced in reqs/).
 
-// What the compiler accepts, the editor accepts, and what TypeScript would suggest for a
-// misspelled name, the compiler suggests too (Rule 12.7). Both are measured over generated
-// programs rather than a sample, so a name or a swizzle added later is covered by being one.
 import { describe, expect, it } from 'vitest';
 import { checkDocuments } from './check.js';
 import { createTypeshadeLanguageService, createTypeshadeLanguageServiceWith } from './service.js';
@@ -15,7 +12,6 @@ const errorsIn = (text: string): string[] =>
     .diagnostics.filter((d) => d.severity === 'error')
     .map((d) => `${d.line}:${d.column} ${d.source} ${d.code} ${d.message}`);
 
-/** Every swizzle of a vector of `n` components, one to four picks of one family. */
 function swizzles(n: 2 | 3 | 4): { readonly name: string; readonly length: number }[] {
   const out: { name: string; length: number }[] = [];
   for (const family of ['xyzw', 'rgba']) {
@@ -30,8 +26,6 @@ function swizzles(n: 2 | 3 | 4): { readonly name: string; readonly length: numbe
 }
 
 describe('every swizzle and index the compiler takes draws no error in the editor', () => {
-  // `vecN` of each element, the type a pick of `k` components has, and a local of that type is
-  // assigned each pick: a false positive on the member, or a wrong type for it, fails the line.
   const ELEMENTS: Readonly<Record<string, (k: number) => string>> = {
     f32: (k) => (k === 1 ? 'f32' : `vec${k}`),
     i32: (k) => (k === 1 ? 'i32' : `vec${k}i`),
@@ -61,12 +55,10 @@ describe('every swizzle and index the compiler takes draws no error in the edito
 });
 
 describe('a misspelled name gets every suggestion TypeScript would give, from the compiler', () => {
-  // One service for each view, the document updated in place, as an editor keeps one open.
   const URI = '/p/p.shade.ts';
   const unmerged = createTypeshadeLanguageServiceWith({}, analyzeSourceFile, { merge: false });
   const service = createTypeshadeLanguageService();
   let version = 0;
-  /** TypeScript's own view, unmerged, and the list the editor shows, for one text. */
   const views = (
     text: string,
   ): {
@@ -87,7 +79,6 @@ describe('a misspelled name gets every suggestion TypeScript would give, from th
     };
   };
 
-  /** A program that writes each kind of name, correctly; the sweep breaks one use at a time. */
   const PROGRAM = `"use typeshade";
 class Frame {
   time: f32;
@@ -104,7 +95,6 @@ function shade(albedo: vec3, light: f32): vec3 {
   return vec4(tone, 1.);
 }
 `;
-  /** Each name the program writes, at each place it writes it. */
   const NAMES = [
     'clamp',
     'normalize',
@@ -116,8 +106,6 @@ function shade(albedo: vec3, light: f32): vec3 {
     'Frame',
     'normal',
   ];
-  /** The misspellings a hand or a model makes of `name`: two letters swapped, one dropped, one
-   *  doubled, the case of the first changed. */
   const misspellings = (name: string): string[] => {
     const out = new Set<string>();
     for (let i = 0; i + 1 < name.length; i++) {
@@ -136,12 +124,6 @@ function shade(albedo: vec3, light: f32): vec3 {
   };
   const SUGGESTED = /Did you mean '([^']+)'\?/;
 
-  // Measured against the name the typo was made of, not against TypeScript's guess: where the two
-  // differ, the compiler's is the one that fits the place. `normailze(normal)` is "Did you mean
-  // 'normal'?" to TypeScript, whose first scope with a match is the parameters, and a vec3 is
-  // not a function; the compiler's candidates for a callee are the functions, so it answers
-  // `normalize`. So a suggestion is lost when TypeScript names the original and the editor does
-  // not, or when TypeScript names anything and the editor names nothing.
   it('names the misspelled name wherever TypeScript does, in the one sentence shown', () => {
     const lost: string[] = [];
     let measured = 0;
@@ -175,7 +157,6 @@ function shade(albedo: vec3, light: f32): vec3 {
         }
       }
     }
-    // The sweep measures something: TypeScript suggests a name for most of these typos.
     expect(measured).toBeGreaterThan(100);
     expect(lost).toEqual([]);
   });

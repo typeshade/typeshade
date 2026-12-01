@@ -36,18 +36,13 @@ describe('getCompletions: TypeShade context items', () => {
     const labels = items.map((i) => i.label);
     expect(labels).toContain('position');
     expect(labels).not.toContain('vertex_index');
-    // §50 — the two extension-gated fragment inputs and the subgroup pair, which used to be
-    // offered on compute alone even though WGSL gives both a fragment row.
     expect(labels).toContain('primitive_index');
     expect(labels).toContain('subgroup_invocation_id');
     expect(labels).toContain('subgroup_size');
-    // `clip_distances` is a vertex OUTPUT, so no parameter position offers it.
     expect(labels).not.toContain('clip_distances');
   });
 
   it('documents every builtin it offers', () => {
-    // `BUILTIN_DOCS` is a `Record<string, string>`, so nothing else forces an entry per id: a
-    // builtin added to the vocabulary with no sentence here hovers and completes blank.
     for (const name of WGSL_BUILTIN_NAMES) {
       expect(BUILTIN_DOCS[name], `no BUILTIN_DOCS sentence for '${name}'`).toBeTruthy();
     }
@@ -92,9 +87,6 @@ function completionsAt(service: Service, uri: string, source: string, cursor: st
 const typeshadeSpecific = (items: readonly { kind: string }[]) =>
   items.filter((i) => i.kind === 'attribute' || i.kind === 'builtin' || i.kind === 'snippet');
 
-// Regression: the attribute, builtin-id and vec-snippet triggers were regexes over the raw
-// text before the cursor, so they fired inside comments and string literals alike, and the
-// vec snippets were merged into every completion list, type positions included.
 describe('getCompletions: context is decided by the syntax tree, not the raw text', () => {
   it('offers nothing TypeShade-specific inside a line comment ending in @', () => {
     const service = createTypeshadeLanguageService();
@@ -173,10 +165,6 @@ describe('getCompletions: context is decided by the syntax tree, not the raw tex
     }
   });
 
-  // Regression: with nothing typed after the colon the parser's zero-width missing type node
-  // was only taken as the slot when it was the last child, so `f(a: |)` resolved to the
-  // FunctionDeclaration and `let x: |` at the end of the file to the EndOfFileToken, both of
-  // which counted as expression slots.
   it('does not offer vec snippets in an empty type slot with nothing typed yet', () => {
     const service = createTypeshadeLanguageService();
     const source =
@@ -195,9 +183,6 @@ describe('getCompletions: context is decided by the syntax tree, not the raw tex
     }
   });
 
-  // Regression: the same empty type slot on the line before a decorated member or function
-  // resolved to the decorator's name in the next sibling's leading trivia and returned the
-  // attribute list alone, hiding TypeScript's type completions.
   it("offers TypeScript's own answer, not attributes, in an empty type slot before a decorated sibling", () => {
     const service = createTypeshadeLanguageService();
     const source =
@@ -206,8 +191,6 @@ describe('getCompletions: context is decided by the syntax tree, not the raw tex
       'let x: \n' +
       '@vertex\nexport function f(): V {\n  return { pos: vec4(0., 0., 0., 1.), uv: vec2(0., 0.) }\n}\n';
     service.openDocument('t6.ts', source);
-    // TypeScript's own answer at `pos: ` before a decorated member is its class-member keyword
-    // list; before a decorated function it is the type list. Either way it is TypeScript's.
     for (const cursor of ['pos: ', 'let x: ']) {
       const items = completionsAt(service, 't6.ts', source, cursor);
       expect(items.length, cursor).toBeGreaterThan(0);
@@ -265,11 +248,6 @@ describe('getCompletions: context is decided by the syntax tree, not the raw tex
   });
 });
 
-// Regression: the comment check only looked at the leading trivia of the slot the cursor
-// resolved to, so a comment with no following sibling (after the last statement of a body, on
-// the line of the last return, in an empty argument list or block, before a closing bracket or
-// semicolon) resolved to the enclosing node, whose start is before the cursor, and was
-// classified as code: the editor popped the vec list inside the comment.
 describe('getCompletions: a comment anywhere in the trivia before the cursor', () => {
   const cases: readonly [name: string, source: string, cursor: string][] = [
     [
@@ -337,9 +315,6 @@ describe('getCompletions: the members of Math (#186)', () => {
   const labels = items.map((i) => i.label);
 
   it('offers every member the compiler resolves on Math, and none it does not', () => {
-    // Read from the compiler's own table, so a member joins this list by joining that one. The
-    // editor offered 36 of the 41, and none of `log10`, `log1p`, `expm1`, `cbrt` and `hypot`,
-    // which compile.
     expect(MATH_MEMBER_NAMES.filter((name) => !labels.includes(name))).toEqual([]);
     expect(labels.filter((label) => !MATH_MEMBER_NAMES.includes(label))).toEqual([]);
     for (const name of ['log10', 'log1p', 'expm1', 'cbrt', 'hypot']) expect(labels).toContain(name);

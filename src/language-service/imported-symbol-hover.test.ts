@@ -1,13 +1,3 @@
-// The hover of a symbol that another `"use typeshade"` file declares reads as the hover of a
-// local one: the type the compiler gave the declaration in the program (Rule 12.7). A program is
-// a file and the shader files it imports (Rule 3.9), so the type is the one `compile()` of the
-// hovered document emits.
-//
-// Each case is read by both halves on the same files: `compile()` of the linked program for the
-// diagnostics and the emitted WGSL declaration, and the language service for the hover and the
-// signature help. Each hover in the importing file is also held to the hover at the declaration
-// in the declaring file, so the two are one text.
-//
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -209,9 +199,6 @@ describe('the hover of a symbol another document declares is the compiler’s (R
     }
   });
 
-  // Each row: what is hovered, where, and the whole hover text. The text is the one the file
-  // that declares the symbol itself shows (`one.shade.ts`), and the importing files show it by
-  // name, through a re-export and through a namespace import.
   const rows: readonly (readonly [what: string, use: Use, text: string])[] = [
     [
       'a field of an interface',
@@ -285,12 +272,7 @@ describe('the hover of a symbol another document declares is the compiler’s (R
     expect(atDeclaration('origin: vec3;')).toBe(bare('(property) Ray.origin: vec3<f32>'));
     expect(atDeclaration('shade(n')).toBe(bare('function shade(n: vec3<f32>, steps: i32): f32'));
     expect(atDeclaration('bump(v')).toBe(bare('function bump(v: Cell, w: Cell, k: f32): void'));
-    // A generic function has no instance in the library's own program. Only a field is read
-    // in the program of a document that imports the file, so the declaration keeps
-    // TypeScript's generic text, though each importing program lowers one instance.
     expect(atDeclaration('twice<T')).toBe(bare('function twice<T extends f32 | vec3>(x: T): T'));
-    // A constant of no fixed type reads in the language's words at its declaration (change
-    // 0134 item 4, decision Q3).
     expect(atDeclaration('HALF = ')).toBe(bare('const HALF = 0.5 (f32 or f64 where it is read)'));
     expect(atDeclaration('AXIS = ')).toBe(bare('const AXIS: vec3<f32>'));
     expect(atDeclaration('frame: u32')).toBe(bare('let frame: u32'));
@@ -304,15 +286,10 @@ describe('the hover of a symbol another document declares is the compiler’s (R
   });
 
   it('a member keeps TypeScript’s quick info, as it does in one file', () => {
-    // The hover in one file reads a recorded symbol only under the hovered name, and the
-    // front end records a member under a longer one, so each of these is TypeScript's text
-    // there. Across an import it is the same text.
     const members: readonly (readonly [Use, string])[] = [
       [{ needle: 'r.reach', skip: 2 }, bare('(method) Ray.reach(k: f32): f32')],
       [{ needle: 'r.far', skip: 2 }, bare('(property) Ray.far: f32')],
       [{ needle: 'Ray.unit', skip: 4, ns: ['lib.Ray.unit', 8] }, bare('(method) Ray.unit(): f32')],
-      // A constant of no fixed type reads at the type the compiler gave the read (change 0134
-      // item 4), not TypeScript's literal type.
       [{ needle: 'Tone.GAMMA', skip: 5, ns: ['lib.Tone.GAMMA', 9] }, bare('const Tone.GAMMA: f32')],
       [
         { needle: 'Tone.map', skip: 5, ns: ['lib.Tone.map', 9] },
@@ -328,7 +305,6 @@ describe('the hover of a symbol another document declares is the compiler’s (R
   });
 
   it('a static field keeps TypeScript’s quick info, as it does in one file', () => {
-    // The front end records a static field as a constant under a longer name (`Ray_UP`).
     const declarations = `
 export class Ray {
   t: f32;
@@ -360,7 +336,6 @@ export function fs(): vec4 {
   });
 
   it('signature help of an imported function shows its parameters (change 0142)', () => {
-    // The compiler takes both as pointers, and the test above holds the emit to that.
     const label = ['bump(v: Cell, w: Cell, k: f32): void'];
     expect(signaturesAt(service, FILES, ONE, '  bump(')).toEqual(label);
     expect(signaturesAt(service, FILES, MAIN, '  bump(')).toEqual(label);
@@ -368,7 +343,6 @@ export function fs(): vec4 {
     expect(signaturesAt(service, FILES, NS, '  lib.bump(')).toEqual([
       'bump(v: lib.Cell, w: lib.Cell, k: f32): void',
     ]);
-    // A function that writes no parameter is unchanged.
     expect(signaturesAt(service, FILES, MAIN, '= shade(')).toEqual(
       signaturesAt(service, FILES, ONE, '= shade('),
     );
@@ -377,10 +351,6 @@ export function fs(): vec4 {
 
 describe('the name a hover shows is the one the hovered file writes, never the module’s', () => {
   it('a renamed import, beside declarations of the same names in the importing file', () => {
-    // Both files declare `Light`, `HALF`, `shade` and `frame`. The module emits the library's
-    // under names of its own, which no author wrote. The importing file reads each under an
-    // alias, and the hover shows the alias, as signature help does (the owner's decision of
-    // 2026-11-10).
     const files: Files = {
       [LIB]: `"use typeshade";
 export interface Light {
@@ -426,12 +396,9 @@ export function fs(): vec4 {
     expect(wgsl).toContain('fn lib_shade(n: vec3<f32>, k: f32) -> f32 {');
     const service = opened(files);
     const at = (needle: string, skip = 0) => hoverAt(service, files, MAIN, needle, skip, 'fs()');
-    // The library's, under the names this file gives them.
     expect(at('far.dir', 4)).toBe(bare('(property) L.dir: vec3<f32>'));
     expect(at('far: L')).toBe(bare('let far: L'));
     expect(at(', H)', 2)).toBe(bare('const H: f32'));
-    // A module variable stays `let`: the module's variable is found under its emitted name,
-    // and this file's own `frame` is a constant.
     expect(at('fr)')).toBe(bare('let fr: u32'));
     expect(at('tn +')).toBe(bare('const tn: f32'));
     expect(at('sc.dir')).toBe(lines('const sc: L', 'uniform resource at @group(0) @binding(0)'));
@@ -439,7 +406,6 @@ export function fs(): vec4 {
     expect(signaturesAt(service, files, MAIN, '= s(')).toEqual([
       's(n: vec3<f32>, k: f32): f32'.replace('vec3<f32>', 'vec3'),
     ]);
-    // In the library, under the names the library writes.
     expect(hoverAt(service, files, LIB, 'HALF = ')).toBe(
       bare('const HALF = 0.5 (f32 or f64 where it is read)'),
     );
@@ -449,7 +415,6 @@ export function fs(): vec4 {
     expect(hoverAt(service, files, LIB, 'dir: vec3;')).toBe(
       bare('(property) Light.dir: vec3<f32>'),
     );
-    // The importing file's own, unchanged.
     expect(at('near.dir', 5)).toBe(bare('(property) Light.dir: vec4<f32>'));
     expect(at('near: Light')).toBe(bare('const near: Light'));
     expect(at('HALF.x')).toBe(bare('const HALF: vec2<f32>'));
@@ -458,9 +423,6 @@ export function fs(): vec4 {
   });
 
   it('a name the linker generated shows nowhere in a hover: a type, a parameter, a struct', () => {
-    // The importing file declares its own `Light` and `K`, and imports neither by name. The
-    // module emits the library's as `lib_Light` and `lib_K`, and the library's parameter `K`
-    // as `lib_K`. Each reads as the library writes it.
     const files: Files = {
       [LIB]: `"use typeshade";
 export interface Light {
@@ -509,7 +471,6 @@ export function fs(): vec4 {
     expect(wgsl).toContain('const lib_K: f32 = 0.25;');
     expect(wgsl).toMatch(/fn lum\w*\(l: ptr<function, lib_Light>, scale: f32\) -> f32 \{/);
     expect(wgsl).toContain('  key: lib_Light,');
-    // This file's own parameter `third` is emitted under a generated name too.
     expect(wgsl).toContain('fn inner(main_third: f32) -> f32 {');
     const service = opened(files);
     const at = (needle: string, skip = 0) => hoverAt(service, files, MAIN, needle, skip, 'fs()');
@@ -521,7 +482,6 @@ export function fs(): vec4 {
       [at('made = '), 'const made: Light'],
       [at('sc.key', 3), '(property) Scene.key: Light'],
       [at('sc.all', 3), '(property) Scene.all: array<Light, 2>'],
-      // This file's own, which the module emits under their written names.
       [at('mine: Light'), 'const mine: Light'],
       [at('inner(mine'), 'function inner(third: f32): f32'],
     ] as const;
@@ -530,7 +490,6 @@ export function fs(): vec4 {
       lines('const one: Light', 'uniform resource at @group(0) @binding(0)'),
     );
     for (const [hover] of texts) expect(hover).not.toMatch(/lib_|main_/);
-    // The library shows the same texts for its own declarations.
     expect(hoverAt(service, files, LIB, 'lum(l')).toBe(
       bare('function lum(l: Light, scale: f32): f32'),
     );
@@ -582,12 +541,9 @@ export function fs(): vec4 {
   });
 
   it('a field no program lowers keeps TypeScript’s quick info', () => {
-    // The front end records a field only where a program uses its struct. With the library
-    // open alone, no program does, and TypeScript's text is all there is.
     const alone = createTypeshadeLanguageService();
     alone.openDocument(LIB, FILES[LIB]!);
     expect(hoverAt(alone, FILES, LIB, 'a: vec2;')).toBe(bare('(property) a: vec2'));
-    // With a document that imports it open, the program of that document lowers the struct.
     alone.openDocument(MAIN, FILES[MAIN]!);
     expect(hoverAt(alone, FILES, LIB, 'a: vec2;')).toBe(bare('(property) Pair.a: vec2<f32>'));
   });
@@ -610,9 +566,6 @@ describe('the hover of an imported symbol runs no analysis that the service does
 });
 
 describe('a declaration lowered as more than one instance keeps TypeScript’s quick info', () => {
-  // The front end lowers a generic function and a generic class once for each instance, and
-  // records each at the one declaration. A hover must not show a call the type of another
-  // instance (Rule 12.7).
   const GENERIC = `
 export function twice<T extends f32 | vec3>(x: T): T {
   return x;
@@ -659,7 +612,6 @@ export function fs(): vec4 {
     expect(at(MAIN, 'twice(1.')).toBe(bare('(alias) twice<1>(x: 1): 1\nimport twice'));
     expect(at(ONE, 'twice(vec3')).toBe(bare('function twice<vec3>(x: vec3): vec3'));
     expect(at(ONE, 'twice(1.')).toBe(bare('function twice<1>(x: 1): 1'));
-    // No hover shows a call the other instance.
     expect(at(MAIN, 'twice(1.')).not.toContain('vec3');
     expect(at(ONE, 'twice(1.')).not.toContain('vec3');
   });
@@ -669,15 +621,12 @@ export function fs(): vec4 {
       expect(at(name, 'bf.v', 3), name).toBe(bare('(property) Box<f32>.v: f32'));
       expect(at(name, 'bv.v', 3), name).toBe(bare('(property) Box<vec3>.v: vec3'));
     }
-    // At the declaration, which is no one instance, the text is the generic one.
     expect(hoverAt(service, files, LIB, 'v: T')).toBe(
       bare('(property) Box<T extends f32 | vec3>.v: T extends f32 | vec3'),
     );
   });
 
   it('a generic function’s declaration in the library is not read in an importing program', () => {
-    // The library's own program lowers no instance. Only a field is read in the program of a
-    // document that imports the file.
     expect(hoverAt(service, files, LIB, 'twice<T')).toBe(
       bare('function twice<T extends f32 | vec3>(x: T): T'),
     );
@@ -704,18 +653,14 @@ export function fs(): vec4 {
   };
 
   it('reads the declaring document’s own program, when that document is open', () => {
-    // `K` and `g` are imported and not used yet, so the program of `main.shade.ts` drops them.
     expect(errorsOf(files, MAIN)).toEqual([]);
     const wgsl = compiled(files, MAIN).wgsl!;
     expect(wgsl).toContain('const J: u32 = 3u;');
     expect(wgsl).not.toContain('const K');
     expect(wgsl).not.toContain('fn g(');
-    // The library's own program holds them, as the types its hover shows.
     expect(compiled(files, LIB).wgsl).toContain('const K: f32 = 0.5;');
     const service = opened(files);
     const inImport = (needle: string) => hoverAt(service, files, MAIN, needle, 0, 'import {');
-    // An import names no read: the constant of no fixed type reads in the language's words, as
-    // an alias, the mark TypeScript gives every import binding.
     expect(inImport('K,')).toBe(bare('(alias) const K = 0.5 (f32 or f64 where it is read)'));
     expect(inImport('g }')).toBe(bare('function g(a: f32): f32'));
     expect(inImport('J,')).toBe(bare('const J: u32'));
@@ -730,7 +675,6 @@ export function fs(): vec4 {
     expect(hoverAt(service, files, MAIN, 'K,', 0, 'import {')).toBe(
       bare('(alias) const K: 0.5\nimport K'),
     );
-    // A used import is read in this document's program, open or not.
     expect(hoverAt(service, files, MAIN, 'J,', 0, 'import {')).toBe(bare('const J: u32'));
   });
 });
@@ -754,18 +698,14 @@ export function fs(): vec4 {
     expect(wgsl).toContain('override flag: bool = true;');
     expect(wgsl).toContain('override bias: f32 = 0.5;');
     const service = opened(files);
-    // TypeScript's quick info said `const flag: boolean`.
     expect(hoverAt(service, files, SOLO, 'flag: override')).toBe(bare('const flag: bool'));
     expect(hoverAt(service, files, SOLO, 'flag ?')).toBe(bare('const flag: bool'));
-    // TypeScript's quick info said `(alias) const bias: f32` and `export bias`.
     expect(hoverAt(service, files, SOLO, 'bias }')).toBe(bare('const bias: f32'));
     expect(hoverAt(service, files, SOLO, 'bias :')).toBe(bare('const bias: f32'));
   });
 });
 
 describe('a function’s parameters are joined by their declaration', () => {
-  // The front end keeps no parameter that takes a function, so the symbol's list is shorter
-  // than the declaration's. The object a function writes must stay on the parameter that writes it.
   const DECLS = `
 export class Cell {
   x: f32;
@@ -802,7 +742,6 @@ export function fs(): vec4 {
     for (const name of [ONE, MAIN]) {
       expect(errorsOf(files, name)).toEqual([]);
       const wgsl = compiled(files, name).wgsl!;
-      // The pointers are the parameters the function writes, in both halves.
       expect(wgsl).toMatch(/fn apply\w*\(v: ptr<function, \w*Cell>, k: f32\)/);
       expect(wgsl).toMatch(/fn both\w*\(v: ptr<function, \w*Cell>, w: ptr<function, \w*Cell>\)/);
       expect(hoverAt(service, files, name, 'apply(dbl', 0, 'fs()'), name).toBe(
@@ -812,7 +751,6 @@ export function fs(): vec4 {
         bare('function both(v: Cell, w: Cell): void'),
       );
     }
-    // At the declaration, in the file that calls it.
     expect(hoverAt(service, files, ONE, 'apply(f')).toBe(
       bare('function apply(v: Cell, k: f32): void'),
     );
@@ -857,8 +795,6 @@ export function fs(): vec4 {
     expect(wgsl).toMatch(/fn tint\(p: (ptr<function, )?b_Params>?\) -> f32/);
     const service = opened(files);
     const at = (needle: string, skip = 0) => hoverAt(service, files, MAIN, needle, skip, 'fs()');
-    // The struct of `a.shade.ts` is `P` here. The struct of `b.shade.ts` has no name here, and
-    // reads by its declared one. The alias of the first never reaches the second.
     expect(at('amp(mine')).toBe(bare('function amp(p: P): f32'));
     expect(at('mine.gain', 5)).toBe(bare('(property) P.gain: f32'));
     expect(at('tint(DEF')).toBe(bare('function tint(p: Params): f32'));
@@ -948,7 +884,6 @@ export function fs(): vec4 {
 `,
     };
     expect(errorsOf(files, MAIN)).toEqual([]);
-    // The module does emit the generated names that the author's own names hold as a part.
     const wgsl = compiled(files, MAIN).wgsl!;
     expect(wgsl).toContain('const lib_K: f32 = 0.25;');
     expect(wgsl).toContain('  lib_Light_gain: f32,');
@@ -961,13 +896,10 @@ export function fs(): vec4 {
     expect(at('use_lib_Light_now(')).toBe(
       bare('function use_lib_Light_now(lib_K_x: f32, L_y: L): f32'),
     );
-    // The imported function keeps its name and its parameter's name. Only the struct in the
-    // type position reads by this file's name for it.
     expect(at('mk_Light(')).toBe(bare('function mk_Light(Light: f32): L'));
     expect(at('info: Light_Info')).toBe(bare('const info: Light_Info'));
     expect(at('info.Light)', 5)).toBe(bare('(property) Light_Info.Light: L'));
     expect(at('info.Light_count', 5)).toBe(bare('(property) Light_Info.Light_count: i32'));
-    // The constant this file calls `Light` is a constant, whatever a struct is called.
     expect(at('* Light;', 2)).toBe(bare('const Light: f32'));
   });
 
@@ -1034,7 +966,6 @@ export function fs(): vec4 {
       [LIB]: lib,
       [ONCE]: `"use typeshade";\nimport { Light as L, lum, both, DEF } from "./lib.shade.ts";${body}`,
       [TWICE]: `"use typeshade";\nimport { Light, Light as L, Light as M, lum, both, DEF } from "./lib.shade.ts";${body}`,
-      // \`DEF\` and \`lum\` are imported and not used: the declaring document's program answers.
       [UNUSED]: `"use typeshade";\nimport { Light as L, lum, DEF } from "./lib.shade.ts";
 @fragment
 export function fs(): vec4 {
@@ -1047,21 +978,15 @@ export function fs(): vec4 {
     expect(compiled(files, ONCE).wgsl).toMatch(/fn both\(a: (ptr<function, )?Light>?, b: /);
     const service = opened(files);
     const at = (name: string, needle: string) => hoverAt(service, files, name, needle, 0, 'fs()');
-    // One name: the struct reads \`L\` in the type of an imported function's parameter and of an
-    // imported constant too. The library's own struct \`L\`, which this file does not import,
-    // reads by its declared name, so two structs read \`L\` here, as in TypeScript's quick info.
     expect(at(ONCE, 'lum(DEF')).toBe(bare('function lum(l: L): f32'));
     expect(at(ONCE, 'DEF)')).toBe(bare('const DEF: L'));
     expect(at(ONCE, 'both(')).toBe(bare('function both(a: L, b: L): f32'));
-    // Three names: no one of them is the file's, and the struct reads by its declared name.
     expect(at(TWICE, 'lum(DEF')).toBe(bare('function lum(l: Light): f32'));
     expect(at(TWICE, 'DEF)')).toBe(bare('const DEF: Light'));
     expect(at(TWICE, 'both(')).toBe(bare('function both(a: Light, b: L): f32'));
-    // An import the program does not keep reads the same names.
     const imports = (needle: string) => hoverAt(service, files, UNUSED, needle, 0, 'import {');
     expect(imports('DEF }')).toBe(bare('const DEF: L'));
     expect(imports('lum,')).toBe(bare('function lum(l: L): f32'));
-    // The library names its structs as it declares them: another file's alias is not its own.
     expect(hoverAt(service, files, LIB, 'lum(l')).toBe(bare('function lum(l: Light): f32'));
     expect(hoverAt(service, files, LIB, 'DEF: Light')).toBe(bare('const DEF: Light'));
   });
@@ -1100,8 +1025,6 @@ export function fs(): vec4 {
   });
 
   it('a field of a generic class whose type is no type parameter keeps the compiler’s type', () => {
-    // Two instances hold \`n\`, each as an \`i32\`. No one struct owns the hovered field, so the
-    // owner is TypeScript's, which names the instance, and the type is the compiler's.
     const DECLS = `
 export class Box<T extends f32 | vec3> {
   v: T;
@@ -1131,12 +1054,9 @@ export function fs(): vec4 {
       expect(hoverAt(service, files, name, 'bf.n', 3, 'fs()'), name).toBe(
         bare('(property) Box<f32>.n: vec2<f32>'),
       );
-      // TypeScript names the owner of this use in its own way, and never as the other
-      // instance. The type is the compiler's.
       const second = hoverAt(service, files, name, 'bv.n', 3, 'fs()');
       expect(second, name).toMatch(/^```ts\n\(property\) Box<.*>\.n: vec2<f32>\n```$/);
       expect(second, name).not.toContain('f32>.n');
-      // The field whose type is the parameter differs by instance, and keeps TypeScript's text.
       expect(hoverAt(service, files, name, 'bv.v', 3, 'fs()'), name).toBe(
         bare('(property) Box<vec3>.v: vec3'),
       );
@@ -1147,7 +1067,6 @@ export function fs(): vec4 {
     const MIXIN = 'examples/mixin-surface.shade.ts';
     const files: Files = { [MIXIN]: exampleSource('mixin-surface') };
     expect(errorsOf(files, MIXIN)).toEqual([]);
-    // Each applying class has the field in its own struct.
     expect(compiled(files, MIXIN).wgsl!.match(/^ {2}tint: vec3<f32>,$/gm)).toHaveLength(2);
     const service = opened(files);
     expect(hoverAt(service, files, MIXIN, 'this.tint', 5)).toBe(
@@ -1179,7 +1098,6 @@ export function fs(): vec4 {
     expect(compiled(files, MAIN).wgsl).toContain('struct lib_Box_f32 {');
     const service = opened(files);
     const at = (needle: string, skip = 0) => hoverAt(service, files, MAIN, needle, skip, 'fs()');
-    // The declared identifier is replaced as the whole part before the instance's suffix.
     expect(at('c.v', 2)).toBe(bare('(property) Crate_f32.v: f32'));
     expect(at('open(c')).toBe(bare('function open(b: Crate_f32): f32'));
     expect(at('Box, 1.')).toBe(bare('const Box: f32'));
@@ -1203,7 +1121,6 @@ export function fs(): vec4 {
     expect(wgsl).toContain('fn weight_f32(');
     expect(wgsl).toContain('fn weight_vec3(');
     const service = opened(files);
-    // The two instances return one type and differ in the type of \`x\`.
     expect(hoverAt(service, files, ONE, 'weight(vec3', 0, 'fs()')).toBe(
       bare('function weight<vec3>(x: vec3, k: f32): f32'),
     );
@@ -1252,15 +1169,11 @@ export function fs(): vec4 {
     const service = opened(files);
     const imports = (needle: string) => hoverAt(service, files, UNUSED, needle, 0, 'import {');
     expect(imports('K,')).toBe(bare('(alias) const K = 0.5 (f32 or f64 where it is read)'));
-    // A module variable is \`let\`, as in the declaring file.
     expect(imports('frame,')).toBe(bare('let frame: u32'));
     expect(hoverAt(service, files, LIB, 'frame: u32')).toBe(bare('let frame: u32'));
-    // \`frame\` and \`scene\` are in this program, since \`g\` reads them: the binding has the slot
-    // it has here.
     expect(imports('scene,')).toBe(
       lines('const scene: Light', 'uniform resource at @group(0) @binding(0)'),
     );
-    // A namespace keeps TypeScript's quick info, as its members do.
     expect(imports('Tone,')).toBe(bare('(alias) namespace Tone\nimport Tone'));
   });
 
@@ -1282,11 +1195,9 @@ export function fs(): vec4 {
     expect(hoverAt(service, more, NOBIND, 'scene,', 0, 'import {')).toBe(
       bare('const scene: Light'),
     );
-    // A module variable the program does not keep is `let`, as in the declaring file.
     expect(compiled(more, NOBIND).wgsl).not.toContain('frame');
     expect(hoverAt(service, more, NOBIND, 'frame,', 0, 'import {')).toBe(bare('let frame: u32'));
     expect(hoverAt(service, more, LIB, 'frame: u32')).toBe(bare('let frame: u32'));
-    // In the declaring file the binding has its slot.
     expect(hoverAt(service, more, LIB, 'scene: uniform')).toBe(
       lines('const scene: Light', 'uniform resource at @group(0) @binding(0)'),
     );
@@ -1303,14 +1214,10 @@ export function fs(): vec4 {
     expect(hoverAt(service, files, UNUSED, 'K,', 0, 'import {')).toBe(
       bare('(alias) const K = 0.5 (f32 or f64 where it is read)'),
     );
-    // The hovered document and the declaring document. \`other.shade.ts\` links the declaring
-    // file too, and is not analysed.
     expect(runs).toEqual([UNUSED, LIB]);
   });
 
   it('a field read in the importing programs needs them to agree', () => {
-    // \`Slot\` is generic and unused in its own file. One importing program makes it of \`f32\`
-    // and the other of \`vec3\`, so the declaring file has no one type to show.
     const A = '/p/a.shade.ts';
     const B = '/p/b.shade.ts';
     const slot: Files = {
@@ -1345,11 +1252,9 @@ export function fs(): vec4 {
     expect(hoverAt(service, slot, LIB, 'v: T')).toBe(
       bare('(property) Slot<T extends f32 | vec3>.v: T extends f32 | vec3'),
     );
-    // The field both programs type alike keeps the compiler's type, under TypeScript's owner.
     expect(hoverAt(service, slot, LIB, 'n: vec2')).toBe(
       bare('(property) Slot<T extends f32 | vec3>.n: vec2<f32>'),
     );
-    // With one importing program, its instance is the one type.
     service.closeDocument(B);
     expect(hoverAt(service, slot, LIB, 'v: T')).toBe(bare('(property) Slot_f32.v: f32'));
   });

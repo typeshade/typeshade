@@ -140,9 +140,6 @@ describe('prepareRename / rename', () => {
     expect(service.rename('a.ts', position, 'nope')).toEqual({});
   });
 
-  // Regression: `prepareRename` refused the directive string (ts.getRenameInfo says a plain
-  // string literal cannot be renamed), but `rename` went straight to ts.findRenameLocations,
-  // which treats a string literal as renamable and rewrote `"use typeshade"` itself.
   it('refuses to rename the "use typeshade" directive string, at every offset inside it', () => {
     const service = createTypeshadeLanguageService();
     service.openDocument('a.ts', SOURCE);
@@ -173,11 +170,6 @@ describe('prepareRename / rename', () => {
     }
   });
 
-  // Regression: TypeScript's own decorator-resolution machinery (the code path
-  // getDefinitionAtPosition/getRenameInfo/findRenameLocations all go through) `Debug.fail()`s
-  // when the decorated node is a FunctionDeclaration — exactly the shape `@vertex`/`@fragment`
-  // are attached to in "use typeshade". These three methods must return their empty shape
-  // instead of letting that throw escape, at every offset inside either decorator.
   it('does not throw, and returns an empty result, on every offset inside @vertex', () => {
     const service = createTypeshadeLanguageService();
     service.openDocument('a.ts', SOURCE);
@@ -211,9 +203,6 @@ describe('prepareRename / rename', () => {
     const service = createTypeshadeLanguageService();
     service.openDocument('a.ts', SOURCE);
     const position = service.positionAt('a.ts', SOURCE.indexOf('vertex_index') + 1);
-    // Already covered above as "refuses to rename" (it's a @builtin(...) string), but the point
-    // here is specifically that this offset is NOT caught by the new function-decorator guard —
-    // it is a call-expression decorator on a parameter, a different shape entirely.
     expect(() => service.getDefinition('a.ts', position)).not.toThrow();
   });
 });
