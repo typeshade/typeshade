@@ -19,7 +19,6 @@ describe('ambient lib JSDoc', () => {
     const lines = SHADE_DTS.split('\n');
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
-      // Skip unique-symbol tags and Math object itself
       if (
         line.startsWith('declare const') &&
         (line.includes('Tag: unique symbol') || line === 'declare const Math: MathObject')
@@ -30,7 +29,6 @@ describe('ambient lib JSDoc', () => {
         line.startsWith('declare function') ||
         (line.startsWith('declare const') && !line.includes('Tag'))
       ) {
-        // This line should be preceded by a JSDoc block
         expect(
           i > 0 && lines[i - 1].trim().endsWith('*/'),
           `Line ${i + 1} ("${line}") should be preceded by JSDoc block ending with */`,
@@ -53,10 +51,7 @@ describe('ambient lib JSDoc', () => {
       }
       if (inMathObject) {
         const trimmed = line.trim();
-        // Skip empty lines and the opening brace
         if (trimmed && trimmed !== '{' && !trimmed.startsWith('*') && !trimmed.startsWith('/**')) {
-          // This is a member line (not a JSDoc continuation)
-          // It should be preceded by a JSDoc block ending with */
           let foundJSDocEnd = false;
           for (let j = i - 1; j >= 0; j--) {
             const prevLine = lines[j].trim();
@@ -65,7 +60,6 @@ describe('ambient lib JSDoc', () => {
               break;
             }
             if (!prevLine.startsWith('*') && !prevLine.startsWith('/**')) {
-              // Found a non-JSDoc line without finding the JSDoc end
               break;
             }
           }
@@ -79,9 +73,6 @@ describe('ambient lib JSDoc', () => {
   });
 
   it('MATH_MEMBER_DOCS has a row for every member of MathObject, and for no name it lacks', () => {
-    // What `DOCUMENTED_MATH_MEMBER_NAMES` says of itself in `docs.ts`. The members are read with
-    // the parser, an overloaded one (`atan`) once, so a member added to the declaration without a
-    // sentence, and a sentence for a member the declaration dropped, are each a name here.
     const source = ts.createSourceFile('shade.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
     const members = new Set<string>();
     for (const statement of source.statements) {
@@ -96,8 +87,6 @@ describe('ambient lib JSDoc', () => {
   });
 
   it('FUNCTION_DOCS keys match declare function names in SHADE_DTS', () => {
-    // Extract all declare function names from SHADE_DTS
-    // Matches both `declare function name(` and `declare function name<T>(...)`
     const functionNameRegex = /declare function (\w+)[\(<]/g;
     const declaredNames = new Set<string>();
     let match;
@@ -105,7 +94,6 @@ describe('ambient lib JSDoc', () => {
       declaredNames.add(match[1]);
     }
 
-    // Check that every documented function is declared
     for (const name of DOCUMENTED_FUNCTION_NAMES) {
       expect(
         declaredNames.has(name),
@@ -113,10 +101,6 @@ describe('ambient lib JSDoc', () => {
       ).toBe(true);
     }
 
-    // Check that every declared function is documented (except attribute decorators which are in ATTRIBUTE_DOCS).
-    // Derived from ATTRIBUTE_DOCS rather than listed again: a hand-written copy of its keys is a
-    // second list to keep in step, and §53 adding `@interpolate`, `@invariant` and `@blend_src`
-    // is exactly the update that gets forgotten.
     const attributeDecorators = new Set(Object.keys(ATTRIBUTE_DOCS));
     for (const name of declaredNames) {
       if (!attributeDecorators.has(name)) {
@@ -129,7 +113,6 @@ describe('ambient lib JSDoc', () => {
   });
 
   it('CONSTANT_DOCS covers every language constant', () => {
-    // Check that CONSTANT_DOCS has the expected constants
     const expectedConstants = ['TAU'];
     for (const name of expectedConstants) {
       expect(
@@ -158,25 +141,20 @@ describe('ambient lib JSDoc', () => {
 
     for (const doc of allDocs) {
       if (!doc) continue;
-      // Check ends with period
       expect(doc.endsWith('.'), `Doc should end with period: "${doc}"`).toBe(true);
 
-      // Check no em dash (U+2014) or en dash (U+2013)
       expect(
         !doc.includes('—') && !doc.includes('–'),
         `Doc should not contain em or en dash: "${doc}"`,
       ).toBe(true);
 
-      // Check no */
       expect(!doc.includes('*/'), `Doc should not contain '*/': "${doc}"`).toBe(true);
 
-      // Check no question marks
       expect(
         !hasQuestionMarkOutsideCode(doc),
         `Doc should not contain question mark: "${doc}"`,
       ).toBe(true);
 
-      // Count sentences (roughly by periods)
       const sentenceCount = doc.split('. ').length;
       expect(sentenceCount <= 3, `Doc should have at most 3 sentences: "${doc}"`).toBe(true);
     }
@@ -184,16 +162,11 @@ describe('ambient lib JSDoc', () => {
 });
 
 describe('TYPE_DOCS: every matrix name the compiler takes has a row', () => {
-  // Regression: the table held `mat4` and `mat4x4` only, while the compiler takes every
-  // `matCxR`, WGSL's `matCxRf` aliases and the square `matN` shorthands (surface §40; the TS8002
-  // sentence lists them),
-  // so hover documented two of the twelve and the reference page listed two matrix types.
   const MATRIX_NAMES = SUPPORTED_TYPE_NAMES.filter((n) => /^mat\d/.test(n));
 
   it('the compiler takes all twenty-one, so the check below is not vacuous', () => {
     expect([...MATRIX_NAMES].sort()).toEqual(
       [
-        // WGSL's predeclared `matCxRf` aliases (#183).
         ...[2, 3, 4].flatMap((c) => [2, 3, 4].map((r) => `mat${c}x${r}f`)),
         'mat2',
         'mat2x2',
@@ -230,10 +203,6 @@ describe('TYPE_DOCS: every matrix name the compiler takes has a row', () => {
 });
 
 describe('TYPE_DOCS: every type name the compiler takes has a row', () => {
-  // Regression: `DOCUMENTED_TYPE_NAMES` was `SUPPORTED_TYPE_NAMES` itself, so nothing checked
-  // that a name the compiler takes had a TYPE_DOCS row, and `sampler`, `sampler_comparison` and
-  // every `texture_*` name went without one: hover said nothing on them and semantic tokens
-  // left them without the `gpu` modifier. The list is read from the compiler, not copied.
   it('the compiler list includes the handle types, so the check below is not vacuous', () => {
     expect(SUPPORTED_TYPE_NAMES).toContain('sampler');
     expect(SUPPORTED_TYPE_NAMES).toContain('texture_2d');

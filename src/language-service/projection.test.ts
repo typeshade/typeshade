@@ -1,11 +1,4 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
-// The program the service builds reads each open document with the types TypeScript cannot
-// infer written in, and answers in the document as written (#162, projection.ts).
-//
-// TypeScript types every arithmetic result as `number`, so `const uv = p.xy * frame.scale` gave
-// `uv` the type `number`: `uv.x` was TS2339 in the editor, completion after `uv.` offered
-// nothing, and hover said `number`, on a program the compiler accepts. A comparison of two
-// vectors is a `boolean` to TypeScript the same way, where the compiler has a mask.
 
 import { describe, expect, it } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
@@ -37,8 +30,6 @@ function open(src = SOURCE) {
 describe('a local built by vector arithmetic has its vector type in the editor', () => {
   it('reports only the real error, at the place the author wrote it', () => {
     const d = open().getDiagnostics('a.shade.ts');
-    // No TS2339 on `uv.x`, no TS2345 on `tint(uv)`: the one diagnostic is the real mismatch,
-    // AFTER the insertion on its line, and its span is the text as written.
     expect(d.map((x) => x.code)).toEqual(['TS8003']);
     expect(SOURCE.slice(d[0]!.span.start, d[0]!.span.start + d[0]!.span.length)).toBe(
       'bad: i32 = 1.5',
@@ -113,18 +104,11 @@ export function f(a: vec3, b: vec3, u: vec3u, d: vec3f64, md: mat3<f64>): f32 {
     }
     expect(renamed).toContain('const st = p.xy * frame.scale;');
     expect(renamed).toContain('return vec4(st.x, st.y, t, 1);');
-    // The last character of line 5 is where the author's text ends, not where the projected
-    // text ends, which is `: vec2`.length further on.
     const end = SOURCE.indexOf('\n', SOURCE.indexOf('const uv'));
     expect(service.positionAt('a.shade.ts', end)).toEqual({ line: 5, character: LINES[5]!.length });
   });
 });
 
-// A function that writes no return type returns what its body does (Rule 8.19), and TypeScript
-// types a return that does vector arithmetic `number`: `glow(uv).x` was TS2339, `tint(glow(uv))`
-// TS2345, completion after `glow(uv).` empty, on a program the compiler accepts. An arrow
-// function handed to a call was TS2322 on its body, beside a `Cannot find global type 'Promise'`
-// that TypeScript's elaboration asks for.
 const RETURNS = `"use typeshade";
 function glow(p: vec2) {
   return p * 0.5;
@@ -175,7 +159,6 @@ describe('a function whose return does vector arithmetic has its vector type in 
     const written = planInsertions(RETURNS, 'r.shade.ts').map(
       (i) => `${RETURNS.slice(Math.max(0, i.at - 8), i.at)}|${i.text}`,
     );
-    // The two locals are #217's, and their type is the one TypeScript gives them anyway.
     expect(written).toEqual([
       'p: vec2)|: vec2',
       '(t: f32)|: vec2',
@@ -219,16 +202,11 @@ export function c(p: vec2) {
   return length(p) * 2.;
 }
 `;
-    // `a` writes its type and `b` returns a call TypeScript types right, so neither is touched.
-    // `c` returns scalar arithmetic, which TypeScript types `number` and the front end `f32`: its
-    // return is written in since 0015's class B, as a vector one's always was.
     const at = plain.indexOf('c(p: vec2)') + 'c(p: vec2)'.length;
     expect(planInsertions(plain, 'p.shade.ts')).toEqual([{ at, text: ': f32' }]);
   });
 
   it('writes the return type of a function that returns a mask or a bitwise result', () => {
-    // A return reads the operator table a local does (`ERASING_OPERATORS`): a comparison is a
-    // `boolean` to TypeScript and a mask to the compiler, and `~` a `number` and a `vec3u`.
     const src = `"use typeshade";
 function inside(p: vec3, lo: vec3) {
   return lo <= p;
@@ -269,8 +247,6 @@ ${body}
   });
 
   it('writes the type of every other operation TypeScript types as a number or a boolean', () => {
-    // A comparison is a `boolean` to TypeScript and a mask to the compiler; the bitwise and shift
-    // operators, `**` and the unary ones a `number`, as arithmetic is (`ERASING_OPERATORS`).
     expect(planned('  const lt = a < b;')).toEqual(['t: vec3b']);
     expect(planned('  const ne = a !== b;')).toEqual(['e: vec3b']);
     expect(planned('  const x = vu & vu;')).toEqual(['x: vec3u']);
@@ -307,9 +283,6 @@ export function f(): vec3 {
   });
 
   it('reads & and | on two bools as the bool they are, and on integers leaves them', () => {
-    // WGSL's logical and and or, which TypeScript types as a `number` (and refuses, TS2447):
-    // the operation is asserted `bool`, the one TypeScript cannot infer. Two that end together
-    // write the same text there.
     const src = `"use typeshade";
 export function f(p: bool, q: bool, r: bool, u: u32): bool {
   const k = p & q | r;
@@ -325,8 +298,6 @@ export function f(p: bool, q: bool, r: bool, u: u32): bool {
   });
 
   it('hovers, defines, finds and renames the left operand of a bool & or | from its first character', () => {
-    // The `((` goes in where the operation starts, which is where its left operand starts: the
-    // cursor on that operand's first character reads the operand, not the inserted parenthesis.
     const src = `"use typeshade";
 function both(pa: bool, qa: bool): bool {
   return pa & qa;
@@ -350,7 +321,6 @@ function both(pa: bool, qa: bool): bool {
     expect(service.getHover('a.shade.ts', p)?.contents).toContain('const p: bool');
     expect(service.getReferences('a.shade.ts', p, { includeDeclaration: true })).toHaveLength(3);
     expect(service.prepareRename('a.shade.ts', p)).toMatchObject({ placeholder: 'p' });
-    // The unmapped half is unchanged: an offset AT a closing insertion stays before it.
     const projection = new Projection(src, planInsertions(src, 'a.shade.ts'));
     const start = src.indexOf('pa & qa');
     expect(projection.projected.slice(projection.toProjected(start)).startsWith('pa & qa')).toBe(
@@ -375,8 +345,6 @@ describe('the offset maps', () => {
 
   it('keeps an offset AT an insertion before it, and maps inserted text to its point', () => {
     expect([0, 2, 3, 5, 6, 8].map((o) => p.toProjected(o))).toEqual([0, 2, 6, 8, 13, 15]);
-    // Every projected offset maps back: `ab: X cd: YY ef` to `ab cd ef`, the inserted `: X`
-    // and `: YY` to the point each was inserted at, and the space after each to its own space.
     expect([...Array(p.projected.length + 1).keys()].map((o) => p.toOriginal(o))).toEqual([
       0, 1, 2, 2, 2, 2, 3, 4, 5, 5, 5, 5, 5, 6, 7, 8,
     ]);
@@ -385,9 +353,6 @@ describe('the offset maps', () => {
 });
 
 describe('a scalar field or a scalar return the document leaves unannotated (0015 class B)', () => {
-  // TypeScript infers `number`, or a literal type, from `0.05` and from `this.r * 2.`; the front
-  // end says `f32`. The projection writes the front end's type after the name or the parameter
-  // list, so a hover, a completion and the call it feeds read `f32` as the compiler does.
   const src = `"use typeshade";
 class Ring {
   static readonly MIN_WIDTH = 0.01;
@@ -409,8 +374,6 @@ class Ring {
 `;
 
   it('writes f32 after each unannotated scalar field and scalar return, and nothing else', () => {
-    // `width()` returns a `max(...)` TypeScript already types `f32` (its overload is generated
-    // from core.def), and `r` writes its type: neither is touched.
     const written = planInsertions(src, 'ring.shade.ts').map(
       (i) => `${src.slice(Math.max(0, i.at - 12), i.at)}|${i.text}`,
     );
@@ -448,9 +411,6 @@ class Ring {
 });
 
 describe('an array reduced from a literal (0015 class C)', () => {
-  // `xs.reduce(f, 0.)`: TypeScript takes the running value's type from `0.`, a `number`, before it
-  // reads `f`; the front end makes it an `f32`. The projection writes that type in as the type
-  // argument, and the call is an `f32` in both halves.
   const src = `"use typeshade";
 class Light { pos: vec2; power: f32; }
 @fragment export function fs(uv: location<0, vec2>): vec4 {
@@ -483,8 +443,6 @@ class Light { pos: vec2; power: f32; }
     const s = createTypeshadeLanguageService();
     s.openDocument('r.shade.ts', src);
     expect(s.getDiagnostics('r.shade.ts')).toEqual([]);
-    // A local's hover reads the front end's symbol either way; the method's hover is the
-    // checker's own reading of the call, the half that said `number` before the projection.
     const method = (text: string): string =>
       s.getHover('r.shade.ts', s.positionAt('r.shade.ts', src.indexOf(text) + text.length - 3))
         ?.contents ?? '';
