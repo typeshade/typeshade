@@ -9,8 +9,7 @@ import { fillArray, unrollMinMax, unrollZip } from '../array-ops.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { lowerExpression } from './expression.js';
-import { makeDiagnostic } from '../diagnostic.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { captureArguments, namesLocalFunction } from './local-functions.js';
 import { nameListSpread } from '../semantic.js';
 import type { FunctionShape } from './function-types.js';
@@ -18,6 +17,7 @@ import { liftWritten } from './function-args.js';
 import { typeArrayElement, zeroOfArrayElement } from './expression-array/element.js';
 import { madeDeclarationAt } from './made-array/lower.js';
 import { lowerGrown } from './made-array/grown.js';
+import { pushDiag } from './push-diag.js';
 
 export function lowerArrayCtor(
   node: ts.CallExpression,
@@ -502,14 +502,4 @@ function foldCallbackShape(name: string, arrays: readonly Expr[]): FunctionShape
         };
   }
   return undefined;
-}
-
-export function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }

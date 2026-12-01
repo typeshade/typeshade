@@ -13,7 +13,7 @@ import { TS_CODES } from '../../codes.js';
 import { lowerExpression } from '../expression.js';
 import { lowerStatements } from '../statement.js';
 import { fallsIntoABody } from '../../fallthrough.js';
-import { pushDiag } from '../control.js';
+import { pushDiag } from '../push-diag.js';
 
 export function lowerSwitch(
   node: ts.SwitchStatement,

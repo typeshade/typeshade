@@ -11,8 +11,7 @@ import {
   type CaptureKey,
   type LoweringScope,
 } from '../context.js';
-import { makeDiagnostic } from '../diagnostic.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { lowerScalarCast } from '../numeric.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
@@ -24,6 +23,7 @@ import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
 import { searchElementRefusal, sharedFillRefusal } from './array-methods/value-refusals.js';
+import { push } from './array-methods/push.js';
 
 type Method = 'map' | 'forEach' | 'some' | 'every' | 'reduce' | 'findIndex' | 'findLastIndex';
 
@@ -53,17 +53,6 @@ export const otherArrayMethod = (name: string): string =>
   `reduce, fill, findIndex, findLastIndex, indexOf, lastIndexOf, includes and slice() with no ` +
   `argument, which copies it. An array's length is fixed, so a change of length is a loop: ` +
   `"for (const x of xs) { … }".`;
-
-export function push(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): undefined {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
-  return undefined;
-}
 
 function bare(e: ts.Expression): ts.Expression {
   let x = e;

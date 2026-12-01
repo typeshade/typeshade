@@ -17,14 +17,9 @@ import { unknownIdentifierSentence } from '../expression.js';
 import { TS_CODES } from '../../codes.js';
 import { readonlyWriteThrough } from '../readonly-promise.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
-import {
-  isComposite,
-  constCopyWrite,
-  rootLValueName,
-  staticRootOf,
-  unwrapParens,
-  pushDiag,
-} from '../statement.js';
+import { isComposite, constCopyWrite } from './composite.js';
+import { pushDiag } from '../push-diag.js';
+import { rootLValueName, staticRootOf, unwrapParens } from './roots.js';
 
 export function checkRootWritable(
   node: ts.Expression,

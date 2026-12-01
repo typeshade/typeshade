@@ -9,8 +9,9 @@ import { isIntegerLiteralTree } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
 import { lowerExpression } from '../expression.js';
-import { lowerArrayLiteral, pushDiag } from '../expression-array.js';
+import { lowerArrayLiteral } from '../expression-array.js';
 import { lowerListByUses } from './list-uses.js';
+import { pushDiag } from '../push-diag.js';
 
 export interface ListDeclaration {
   readonly said: string;
