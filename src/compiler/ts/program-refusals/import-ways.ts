@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import type { LinkedFile, LinkedProgram } from '../link.js';
+import type { LinkedFile, LinkedProgram } from '../link/types.js';
 import { attributeDecoratorsOf } from '../attribute-types.js';
 import { stageCallOf } from '../stage-call.js';
 

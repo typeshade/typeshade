@@ -24,7 +24,7 @@ import {
   type LoopRefusal,
   type ShapeRefusal,
 } from '../../core/passes/parallel-loop.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { KERNEL_TREE } from '../../core/kernel-tree.js';
 import { kernelWorkgroups } from '../../core/kernel-workgroup.js';

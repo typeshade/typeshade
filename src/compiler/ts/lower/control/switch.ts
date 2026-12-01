@@ -4,7 +4,7 @@ import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { foldConstNumber } from '../../loop-bound.js';
 import { fitsTarget } from '../../lit-coerce.js';

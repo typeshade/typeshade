@@ -1,5 +1,5 @@
 import type { HostExport } from '../host-face-contracts.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 /** How {@link hostFace} is called. */
 export interface HostFaceOptions {

@@ -1,6 +1,6 @@
 // Implements: Rule 6.2, a write to a binding whose value type is readonly (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { writeRules, type Binding, type LoweringScope } from '../context.js';
 import { aliasTargetsOf } from '../type-map.js';
 import { isReadonlyArrayOperator, isReadonlyArrayReference } from '../type-map/readonly-array.js';

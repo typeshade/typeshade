@@ -30,7 +30,7 @@ import { TS_CODES } from './codes.js';
 import { authorTypeText } from './context.js';
 import { declaredTypeNames } from './decorated-form.js';
 import { makeDiagnostic } from './diagnostic.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 
 /** `ref` as the language writes it: the name, then the options where it has any. */

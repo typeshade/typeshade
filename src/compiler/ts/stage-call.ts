@@ -22,7 +22,7 @@
 import ts from 'typescript';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 
 /** The names a refused stage call is spelled with, and what each made of its function. They
  *  stay the names of the attributes (Rule 2.1). */

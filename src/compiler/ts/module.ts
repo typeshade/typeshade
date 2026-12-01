@@ -19,9 +19,10 @@ import type {
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { hasUseTypeshadeDirective } from './directive.js';
-import { compileTsProgram, type TsCompilerDiagnostic } from './source-file.js';
+import { compileTsProgram } from './source-file.js';
 import { emittedStructDecls } from './structs.js';
 import type { DeclaredSymbol } from './symbols.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 
 export interface TsSourceFileInput {
   readonly fileName: string;
