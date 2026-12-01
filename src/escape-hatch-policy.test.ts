@@ -30,7 +30,8 @@ const KNOWN: Readonly<Record<string, number>> = {
   'random/face.ts': 1,
   // Written by hand.
   'compiler/ts/enables.ts': 1,
-  'core/backends/glsl.ts': 4,
+  'core/backends/glsl/assembly.ts': 1,
+  'core/backends/glsl/lowering.ts': 3,
   'core/ir/node.ts': 3,
   'core/oracle.ts': 1,
   'runtime/device.ts': 1,

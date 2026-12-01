@@ -146,7 +146,7 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
     name: '`centroid`',
     covers: ['glsl:qualifiers:4.3.4:centroid in', 'glsl:qualifiers:4.3.6:centroid out'],
     evidence:
-      'docs/use-typeshade-surface.md:6290 (§53 table); src/core/backends/glsl.ts#glslEs300Backend.modulePreamble|glslInterpolation',
+      'docs/use-typeshade-surface.md:6290 (§53 table); src/core/backends/glsl/backend.ts#glslEs300Backend.modulePreamble; src/core/backends/glsl/entry-builtins.ts#glslInterpolation',
     webgpu: typed('src/compiler/ts/entry-io-attributes.test.ts'),
     webgl2: typed('src/compiler/ts/entry-io-attributes.test.ts'),
   },
@@ -156,7 +156,7 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
     name: '`uniform` block, `layout(std140)`',
     covers: ['glsl:qualifiers:4.3.5:uniform', 'glsl:qualifiers:4.3.8.3:std140'],
     evidence:
-      'docs/language-design.md:457-461 (Rule 6.8); src/core/backends/glsl.ts#emitGlslUbo|emitGlslUbo~"wgslLayout(struct"|emitGlslUbo~"layout(std140) uniform" (emitGlslUbo calls wgslLayout with std140 and returns the layout std140 uniform block); docs/use-typeshade-surface.md:5938 (§51 heading)',
+      'docs/language-design.md:457-461 (Rule 6.8); src/core/backends/glsl/assembly.ts#emitGlslUbo|emitGlslUbo~"wgslLayout(struct"|emitGlslUbo~"layout(std140) uniform" (emitGlslUbo calls wgslLayout with std140 and returns the layout std140 uniform block); docs/use-typeshade-surface.md:5938 (§51 heading)',
     note: 'std140 (Rule 6.8, surface §51)',
     webgpu: typed(
       'src/compiler/ts/uniform-layout.test.ts',
@@ -173,7 +173,7 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
     name: '`layout(location = N)`',
     covers: ['glsl:qualifiers:4.3.8:layout', 'glsl:qualifiers:4.3.8.1:location'],
     evidence:
-      'docs/language-design.md:434-447 (Rule 6.6); src/core/backends/glsl.ts#emitGlslEntry~"stage === \'vertex\' ? `layout(location" (vertex attribute written as layout location N); src/core/backends/glsl.ts#emitGlslEntry~"stage === \'fragment\' ? `layout(location" (fragment draw buffer written as layout location N)',
+      'docs/language-design.md:434-447 (Rule 6.6); src/core/backends/glsl/entry.ts#emitGlslEntry~"stage === \'vertex\' ? `layout(location" (vertex attribute written as layout location N); src/core/backends/glsl/entry.ts#emitGlslEntry~"stage === \'fragment\' ? `layout(location" (fragment draw buffer written as layout location N)',
     webgpu: typed('src/compiler/ts/entry-io-attributes.test.ts'),
     webgl2: typed('src/core/backends/glsl.test.ts'),
   },
@@ -191,11 +191,11 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
     kind: 'GLSL qualifier',
     name: '`row_major` / `column_major`',
     covers: ['glsl:qualifiers:4.3.8.3:row_major', 'glsl:qualifiers:4.3.8.3:column_major'],
-    evidence: 'src/core/backends/glsl.ts#glslType~"t.cols === t.rows ? `mat${t.cols}`"',
+    evidence: 'src/core/backends/glsl/spelling.ts#glslType~"t.cols === t.rows ? `mat${t.cols}`"',
     note: 'the WebGPU reason rests on the WGSL specification (Memory Layout), not on a line of this tree',
     webgpu: na('WGSL matrices are column-major'),
     webgl2: na(
-      'the writer declares no row_major layout; its matrices are column-major (src/core/backends/glsl.ts#glslType~"t.cols === t.rows ? `mat${t.cols}`")',
+      'the writer declares no row_major layout; its matrices are column-major (src/core/backends/glsl/spelling.ts#glslType~"t.cols === t.rows ? `mat${t.cols}`")',
     ),
   },
   {
@@ -204,7 +204,7 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
     name: '`smooth`',
     covers: ['glsl:qualifiers:4.3.9:smooth'],
     evidence:
-      'docs/use-typeshade-surface.md:6290 (§53 table); src/core/backends/glsl.ts#glslInterpolation',
+      'docs/use-typeshade-surface.md:6290 (§53 table); src/core/backends/glsl/entry-builtins.ts#glslInterpolation',
     webgpu: typed('src/compiler/ts/entry-io-attributes.test.ts', 'the default'),
     webgl2: typed('src/compiler/ts/entry-io-attributes.test.ts'),
   },
@@ -214,7 +214,7 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
     name: '`flat`',
     covers: ['glsl:qualifiers:4.3.9:flat'],
     evidence:
-      'docs/use-typeshade-surface.md:6289 (§53 table); src/core/backends/glsl.ts#glslInterpolation',
+      'docs/use-typeshade-surface.md:6289 (§53 table); src/core/backends/glsl/entry-builtins.ts#glslInterpolation',
     note: 'Rule 6.7',
     webgpu: typed('src/compiler/ts/entry-io-attributes.test.ts'),
     webgl2: typed('src/core/backends/glsl.test.ts'),
@@ -240,7 +240,7 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
       'glsl:qualifiers:4.5.4:precision',
     ],
     evidence:
-      'src/core/backends/glsl.ts#GlslEmitOptions.emulateCompute|GlslEmitOptions.overrideValues (floatPrecision); src/core/backends/glsl.ts#assembleGlslParts~"precision ${opts?.floatPrecision" (precision header)',
+      'src/core/backends/glsl/options.ts#GlslEmitOptions.emulateCompute|GlslEmitOptions.overrideValues (floatPrecision); src/core/backends/glsl/assembly.ts#assembleGlslParts~"precision ${opts?.floatPrecision" (precision header)',
     webgpu: na('WGSL has one precision'),
     webgl2: gap(
       12,
@@ -254,7 +254,7 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
     name: '`invariant`',
     covers: ['glsl:qualifiers:4.6.1:invariant'],
     evidence:
-      'docs/use-typeshade-surface.md:6292 (§53 table); src/core/backends/glsl.ts#emitGlslEntry~"lines.push(\'invariant gl_Position;\')"',
+      'docs/use-typeshade-surface.md:6292 (§53 table); src/core/backends/glsl/entry.ts#emitGlslEntry~"lines.push(\'invariant gl_Position;\')"',
     webgpu: typed('src/compiler/ts/entry-io-attributes.test.ts'),
     webgl2: typed('src/compiler/ts/entry-io-attributes.test.ts'),
   },

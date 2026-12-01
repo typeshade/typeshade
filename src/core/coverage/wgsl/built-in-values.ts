@@ -20,7 +20,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`frag_depth`',
     covers: ['wgsl:builtinValues:frag_depth'],
-    evidence: 'src/core/backends/glsl.ts#BUILTIN_IN',
+    evidence: 'src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN',
     webgpu: gap(
       15,
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(frag_depth) in WGSL',
@@ -37,7 +37,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`front_facing`',
     covers: ['wgsl:builtinValues:front_facing'],
-    evidence: 'src/core/backends/glsl.ts#BUILTIN_IN.front_facing',
+    evidence: 'src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN.front_facing',
     webgpu: gap(
       15,
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(front_facing) in WGSL',
@@ -80,7 +80,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`instance_index`',
     covers: ['wgsl:builtinValues:instance_index'],
-    evidence: 'src/core/backends/glsl.ts#BUILTIN_IN.instance_index',
+    evidence: 'src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN.instance_index',
     webgpu: gap(
       15,
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(instance_index) in WGSL',
@@ -141,7 +141,8 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`position`',
     covers: ['wgsl:builtinValues:position'],
-    evidence: 'src/core/backends/glsl.ts#BUILTIN_IN.position; src/core/backends/glsl.ts#BUILTIN_IN',
+    evidence:
+      'src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN.position; src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN',
     note: 'row flip handled by the runtime (Rule 8.24)',
     webgpu: typed('src/compiler/ts/entry-io.test.ts'),
     webgl2: typed('src/core/backends/glsl.test.ts'),
@@ -160,7 +161,8 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`sample_index`',
     covers: ['wgsl:builtinValues:sample_index'],
-    evidence: 'src/compiler/ts/builtin-check.ts:333; src/core/backends/glsl.ts#BUILTIN_IN',
+    evidence:
+      'src/compiler/ts/builtin-check.ts:333; src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN',
     webgpu: gap(
       15,
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(sample_index) in WGSL',
@@ -177,7 +179,8 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`sample_mask`',
     covers: ['wgsl:builtinValues:sample_mask'],
-    evidence: 'src/compiler/ts/builtin-check.ts:334; src/core/backends/glsl.ts#BUILTIN_IN',
+    evidence:
+      'src/compiler/ts/builtin-check.ts:334; src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN',
     webgpu: gap(
       15,
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(sample_mask) in WGSL',
@@ -231,7 +234,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`vertex_index`',
     covers: ['wgsl:builtinValues:vertex_index'],
-    evidence: 'src/core/backends/glsl.ts#BUILTIN_IN.vertex_index',
+    evidence: 'src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN.vertex_index',
     webgpu: typed('src/core/builtin-type.test.ts'),
     webgl2: typed('src/core/backends/glsl-fn-order.test.ts'),
   },
