@@ -43,9 +43,12 @@ describe('isZeroValue', () => {
   it('reads a zero literal and a construct of zeros, and nothing else', () => {
     expect(isZeroValue(zero)).toBe(true);
     expect(isZeroValue({ ...zero, value: 1 })).toBe(false);
-    expect(
-      isZeroValue({ ...zeroArrayOf(arrayOfF32(2), zero), args: [zero, { ...zero, value: 1 }] }),
-    ).toBe(false);
+    const mixed: Expr = {
+      op: 'construct',
+      type: arrayOfF32(2),
+      args: [zero, { ...zero, value: 1 }],
+    };
+    expect(isZeroValue(mixed)).toBe(false);
   });
 });
 
