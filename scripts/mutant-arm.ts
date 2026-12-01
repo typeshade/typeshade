@@ -69,28 +69,26 @@ export interface MutantCorpus {
  *  per accepted mutant, and the arm may add at most about 60 s to the gate. A finding of any kind
  *  has been a `literal-boundary` one, so that kind has the most seeds. */
 export const SEED_COUNTS: Readonly<Record<MutationKind, number>> = {
-  'type-swap': 6,
-  'arg-drop': 4,
-  'arg-duplicate': 3,
-  'operator-swap': 4,
-  'literal-boundary': 14,
-  'stage-drop': 3,
-  'stage-swap': 3,
+  'type-swap': 2,
+  'arg-drop': 2,
+  'arg-duplicate': 1,
+  'operator-swap': 2,
+  'literal-boundary': 6,
+  'stage-drop': 1,
+  'stage-swap': 1,
 };
 
 /** The least accepted mutants of each kind that must reach Tint. A kind that is absent is not
  *  required: `arg-duplicate` mutants are refused by `compile()` today, and `type-swap` mutants
  *  are accepted too rarely to hold a floor. */
 export const KIND_FLOORS: Readonly<Partial<Record<MutationKind, number>>> = {
-  'arg-drop': 1,
-  'operator-swap': 1,
-  'literal-boundary': 1,
-  'stage-drop': 1,
-  'stage-swap': 1,
+  'arg-drop': 70,
+  'operator-swap': 130,
+  'literal-boundary': 190,
 };
 
 /** The least accepted mutants of the whole corpus. */
-export const ACCEPTED_FLOOR = 1;
+export const ACCEPTED_FLOOR = 400;
 
 export const PLANTED_ID = 'mutant:planted#override WG: f32 = 1e+40';
 const PLANTED_WGSL = 'override WG: f32 = 1e+40;\n@compute @workgroup_size(WG)\nfn main() {}\n';
@@ -219,7 +217,6 @@ export function mutantCorpus(): MutantCorpus {
 }
 
 export function mutantJobs(): MutantJob[] {
-  if (process.env['MUTANT_OFF']) return [];
   return [...mutantCorpus().jobs];
 }
 
@@ -242,8 +239,14 @@ function unlisted(job: MutantJob, errors: readonly string[], by: 'tint' | 'webgl
   ];
   if (by === 'tint') lines.push(`        emitted: ${lineTintPoints(job.wgsl, errors[0] ?? '')}`);
   for (const e of errors.slice(0, 2))
-    lines.push(`        ${by === 'tint' ? 'wgsl' : 'glsl'}: ${e.trim().slice(0, 300)}`);
+    lines.push(
+      `        ${by === 'tint' ? 'wgsl' : 'glsl'}: ${e.split('\n')[0]!.trim().slice(0, 300)}`,
+    );
   return lines;
+}
+
+function isMutantOf(entry: KnownRefusal, info: MutantInfo): boolean {
+  return entry.source === info.source && entry.seed === info.seed && entry.kind === info.kind;
 }
 
 /** The failure text of one mutant: empty when it is accepted, or refused and listed. */
@@ -252,11 +255,13 @@ function memberFailures(
   verdict: MutantVerdict,
   known: readonly KnownRefusal[],
 ): string[] {
-  const { source, seed, kind } = job.mutant;
-  if (known.some((k) => k.source === source && k.seed === seed && k.kind === kind)) return [];
+  const listed = (by: KnownRefusal['by']): boolean =>
+    known.some((k) => isMutantOf(k, job.mutant) && k.by === by);
   return [
-    ...(verdict.wgslErrors.length > 0 ? unlisted(job, verdict.wgslErrors, 'tint') : []),
-    ...(verdict.glslErrors !== null && verdict.glslErrors.length > 0
+    ...(verdict.wgslErrors.length > 0 && !listed('tint')
+      ? unlisted(job, verdict.wgslErrors, 'tint')
+      : []),
+    ...(verdict.glslErrors !== null && verdict.glslErrors.length > 0 && !listed('webgl2')
       ? unlisted(job, verdict.glslErrors, 'webgl2')
       : []),
   ];
@@ -275,11 +280,22 @@ export function mutantFailures(
   const verdictOf = (job: MutantJob): MutantVerdict =>
     byId.get(job.id) ?? { id: job.id, wgslErrors: ['no verdict'], glslErrors: null };
 
-  for (const { info, error } of corpus.threw)
+  for (const { info, error } of corpus.threw) {
+    if (
+      known.some(
+        (k) =>
+          isMutantOf(k, info) &&
+          k.by === 'compile' &&
+          error.toLowerCase().includes(k.message.toLowerCase()),
+      )
+    )
+      continue;
     failures.push(
       `FAIL  ${identify(info)}  compile() threw: ${error.slice(0, 300)}`,
+      `        before: ${info.before}`,
       `        after:  ${info.after}`,
     );
+  }
 
   if (planted === undefined) failures.push('FAIL instrument: the corpus has no planted fault');
   else {
@@ -295,26 +311,30 @@ export function mutantFailures(
   for (const job of members) failures.push(...memberFailures(job, verdictOf(job), known));
 
   for (const entry of known) {
-    const job = members.find(
-      (j) =>
-        j.mutant.source === entry.source &&
-        j.mutant.seed === entry.seed &&
-        j.mutant.kind === entry.kind,
-    );
-    const label = `${entry.source} seed ${String(entry.seed)} [${entry.kind}]`;
-    if (job === undefined) {
+    const label = `${entry.source} seed ${String(entry.seed)} [${entry.kind}] by ${entry.by}`;
+    const thrown = corpus.threw.find((t) => isMutantOf(entry, t.info));
+    const job = members.find((j) => isMutantOf(entry, j.mutant));
+    let errors: readonly string[];
+    if (entry.by === 'compile') {
+      if (thrown === undefined) {
+        failures.push(`FAIL  stale entry ${label}: compile() does not throw for it now`);
+        continue;
+      }
+      errors = [thrown.error];
+    } else if (job === undefined) {
       failures.push(
         `FAIL  stale entry ${label}: no such mutant is in the corpus, or compile() refuses it now`,
       );
       continue;
+    } else {
+      const verdict = verdictOf(job);
+      errors = entry.by === 'tint' ? verdict.wgslErrors : (verdict.glslErrors ?? []);
     }
-    const verdict = verdictOf(job);
-    const errors = entry.by === 'tint' ? verdict.wgslErrors : (verdict.glslErrors ?? []);
     if (errors.length === 0)
       failures.push(
         `FAIL  stale entry ${label}: ${entry.by === 'tint' ? 'Tint' : 'WebGL2'} accepts it now; remove the entry`,
       );
-    else if (!errors.some((e) => e.includes(entry.message)))
+    else if (!errors.some((e) => e.toLowerCase().includes(entry.message.toLowerCase())))
       failures.push(
         `FAIL  stale entry ${label}: the message no longer contains "${entry.message}", it says ${errors[0]!.slice(0, 200)}`,
       );
