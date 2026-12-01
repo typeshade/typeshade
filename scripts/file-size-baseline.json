@@ -171,7 +171,7 @@
   "src/language-service/ambient.test.ts": 1336,
   "src/language-service/ambient.ts": 1399,
   "src/language-service/diagnostics.test.ts": 1299,
-  "src/language-service/diagnostics.ts": 994,
+  "src/language-service/diagnostics.ts": 757,
   "src/language-service/docs.ts": 560,
   "src/language-service/entry-location-hover-imports.test.ts": 772,
   "src/language-service/entry-location-hover.test.ts": 410,
