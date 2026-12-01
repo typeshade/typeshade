@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { lowerStatements } from './statement.js';
-import { LoweringScope } from '../context.js';
+import type { LoweringScope } from '../context.js';
+import { createLoweringScope } from './dispatch.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { f32T, i32T, boolT, typeKey, u32T, voidT } from '../../../core/ir/types.js';
 import type { Stmt } from '../../../core/ir/nodes.js';
@@ -34,7 +35,7 @@ function lower(
   scope: LoweringScope;
 } {
   const { statements, sourceFile } = parseStmts(body);
-  const scope = new LoweringScope();
+  const scope = createLoweringScope();
   scopeInit?.(scope);
   const diagnostics: TsCompilerDiagnostic[] = [];
   const stmts = lowerStatements(statements, sourceFile, scope, diagnostics);
