@@ -1,12 +1,3 @@
-// A class whose members are all static, and a static field (roadmap 0.3 item T3, design #92,
-// §26). The utility class is one of the most common shapes in TypeScript. Measured on `main`
-// before this: `class Util { static half(x) { ... } }` was TS8010 "Struct "Util" has no
-// fields", and `static PI = 3.14` was TS8035 "A static field has no shader form; declare "PI"
-// as a module const". What is pinned here: a static-only class is a namespace of functions and
-// carries no struct into the emit, its statics are the same `Cls_fn` functions a data class's
-// already were, a static field is the module constant `Cls_Field` on both targets and both CPU
-// paths, and the shapes that were refused before are refused still.
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -49,7 +40,6 @@ describe('a class whose members are all static is a namespace of functions', () 
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('fn Util_half(x: f32) -> f32 {');
     expect(r.wgsl).toContain('fn Util_quarter(x: f32) -> f32 {');
-    // The point of the item: WGSL has no empty struct, and the class needs none.
     expect(r.wgsl).not.toContain('struct Util');
     expect(r.glsl?.fragment).toContain('float Util_half(float x) {');
     expect(r.glsl?.fragment).not.toContain('struct Util');
@@ -75,7 +65,6 @@ describe('a class whose members are all static is a namespace of functions', () 
   });
 
   it('a fieldless class with an instance member is a value', () => {
-    // Empty authored fields remain valid; the GPU representation supplies its carrier.
     expect(
       errorsOf(
         file(
@@ -132,9 +121,7 @@ class K {
     );
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('const K_PI: f32 = 3.5;');
-    // O2 unrolls a loop bounded by a small integer constant (#869); the bound is read at O1.
     expect(emitModuleAt(r.module, 'O1')).toContain('(i < K_N)');
-    // 3 rounds of 2 * 3.5.
     for (const make of [compileModule, compileModuleJs]) {
       expect(make(r.module).fns['fs']!([0.5, 0.5]), make.name).toEqual([21, 0, 0, 1]);
     }

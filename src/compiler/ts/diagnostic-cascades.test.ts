@@ -1,4 +1,3 @@
-// #794: report the cause once, and offer a remedy that compiles in both halves.
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

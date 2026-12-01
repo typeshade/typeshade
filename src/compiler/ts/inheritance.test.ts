@@ -1,14 +1,3 @@
-// Inheritance (roadmap 0.3 item T5, design #92, §26). `class Derived extends Base`,
-// `interface B extends A`, `abstract class`, `implements`, an override, and `super`. Measured
-// on `main` before this: every `extends` was `TS8010 "Derived" extends another type. A
-// TypeShade struct is exactly the members written here, so the inherited ones would be
-// dropped; write them out.`, and an `abstract` method was `"Shape" has no method "area"`.
-//
-// The shape of the answer: a struct is flat, with the base's fields first, and dispatch is
-// static. A class inherits a method by lowering the base's node again with `this` typed as
-// itself, so an inherited body calls the override, as it does in TypeScript; a base-typed name
-// may hold a derived value only when the read-only base view preserves its dispatch.
-//
 // Verifies: Rule 6.9 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -25,9 +14,6 @@ const errorsOf = (src: string) =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** The compiler's errors for `src`, after asserting that the editor shows the same ones and
- *  nothing beside them: TypeScript's report of each mistake is merged into the compiler's
- *  (Rule 12.4). */
 const bothHalves = (src: string): string[] => {
   const errors = errorsOf(src);
   const service = createTypeshadeLanguageService();
@@ -150,7 +136,6 @@ class Derived extends Base {
         ),
       );
       expect(r.diagnostics).toEqual([]);
-      // The base's constructor builds into a local through a pointer (change 0105).
       expect(r.wgsl).toContain('var _sup: Base;\n  Base_new_into(&_sup, x);');
       expect(r.wgsl).toContain('(*_dst) = Derived(_sup.x, y);');
       agree(r, [10, 2, 0, 1]);
@@ -239,8 +224,6 @@ class C extends B {
         ),
       );
       expect(r.diagnostics).toEqual([]);
-      // The base is named as well as the class, so `super` inside a re-lowered body still counts
-      // from where that body was written and the chain terminates.
       expect(r.wgsl).toContain('fn C_super_B_at(self_: ptr<function, C>, t: f32) -> f32 {');
       expect(r.wgsl).toContain('fn C_super_A_at(self_: ptr<function, C>, t: f32) -> f32 {');
       expect(r.wgsl).toContain('return (C_super_A_at(self_, t) + (*self_).b);');
@@ -282,17 +265,11 @@ function f(): f32 {
 });
 
 describe('an abstract member is checked where it is declared', () => {
-  // TypeScript refuses each of these too (TS1244, TS1245, TS1253, TS1267, TS1318, TS2515,
-  // TS2654), and the editor shows the compiler's sentence in place of its report (`bothHalves`).
   const M = TS_CODES.CLASS_MEMBER;
   const FS = `@fragment export function fs(): vec4 { return vec4(1.) }
 `;
 
   it('one with a body, on the class that declares it, once', () => {
-    // Until proposal 0008 the sentence was `"D.m" is abstract; a shader function has one body.`,
-    // named for the class that inherits the member rather than the one that wrote it, said
-    // nothing of the body, and was followed by `"D" has no method "m"` at the call. With an
-    // override in `D` it was not said at all, and the program compiled (TS1245 in the editor).
     const body = `"B.m" is abstract and has a body; remove "abstract", or remove the body and let each class that extends "B" write it.`;
     const B = `abstract class B { x: f32; abstract m(): f32 { return 1. } }\n`;
     const call = `export function g(d: D): f32 { return d.m() }\n`;
@@ -304,7 +281,6 @@ describe('an abstract member is checked where it is declared', () => {
         `"use typeshade"\n${B}class D extends B { y: f32; m(): f32 { return 2. } }\n${call}${FS}`,
       ),
     ).toEqual([`${M} ${body}`]);
-    // Nothing extends it, and a generic class says it once, whatever it is instantiated with.
     expect(bothHalves(`"use typeshade"\n${B}${FS}`)).toEqual([`${M} ${body}`]);
     expect(
       bothHalves(`"use typeshade"
@@ -313,8 +289,6 @@ class D extends B<f32> { y: f32 }
 class E extends B<vec2> { y: f32 }
 ${FS}`),
     ).toEqual([`${M} ${body}`]);
-    // An accessor is a member too (TS1318), beside a setter that is not abstract (TS2676) or
-    // alone, and a class that is not abstract has one remedy.
     for (const setter of ['', ' set g(v: f32) { this.x = v }']) {
       expect(
         bothHalves(`"use typeshade"
@@ -332,21 +306,17 @@ ${FS}`),
   });
 
   it('and so is a class that leaves one unimplemented, whether or not anything calls it', () => {
-    // TypeScript refuses the class (TS2515). Until proposal 0008 it compiled while nothing
-    // called the member, and a call was `"D" has no method "m"`, at the call.
     const B = `abstract class B { x: f32; abstract m(): f32; abstract get g(): f32; n(): f32 { return this.m() } }\n`;
     const unimplemented = `${M} "D" does not implement "m" and "g", which "B" declares abstract; write each in "D".`;
     expect(bothHalves(`"use typeshade"\n${B}class D extends B { y: f32 }\n${FS}`)).toEqual([
       unimplemented,
     ]);
-    // A call, a read and an inherited body that calls it add nothing.
     expect(
       bothHalves(`"use typeshade"
 ${B}class D extends B { y: f32 }
 export function f(d: D): f32 { return d.m() + d.g + d.n() }
 ${FS}`),
     ).toEqual([unimplemented]);
-    // Through a class between, which declares nothing of it.
     expect(
       bothHalves(`"use typeshade"
 abstract class A { x: f32; abstract m(): f32 }
@@ -354,8 +324,6 @@ abstract class B extends A { y: f32 }
 class D extends B { z: f32 }
 ${FS}`),
     ).toEqual([`${M} "D" does not implement "m", which "A" declares abstract; write "m" in "D".`]);
-    // What TypeScript takes compiles: the member written in the class, in a class between, as
-    // a field that holds a function, and a field over an abstract accessor.
     expect(
       bothHalves(`"use typeshade"
 ${B}class D extends B { y: f32; m(): f32 { return 2. } g: f32 = 1. }
@@ -364,7 +332,6 @@ class E extends C { get g(): f32 { return 4. } }
 export function f(d: D, e: E): f32 { return d.n() + d.g + e.n() + e.g }
 ${FS}`),
     ).toEqual([]);
-    // A class in a function body is refused whole, and the compiler says nothing more of it.
     expect(
       errorsOf(`"use typeshade"
 abstract class B { x: f32; abstract m(): f32 }
@@ -378,10 +345,6 @@ ${FS}`),
   });
 
   it('a field that holds a function has its body too, and a field its initializer', () => {
-    // TypeScript refuses both (TS1267). Until proposal 0008 each compiled, and the abstract field
-    // that holds a function was called like any method. A field that holds a function is a
-    // method (Rule 8.16), and without its function, `abstract m: () => f32`, it would be a field
-    // of function type, which no struct holds, so it is told only the one remedy.
     const B = `abstract class B { x: f32; abstract m = (): f32 => this.x }\n`;
     const call = `export function g(d: D): f32 { return d.m() }\n`;
     const arrow = `${M} "B.m" is abstract and has a body; remove "abstract".`;
@@ -402,7 +365,6 @@ ${FS}`),
     ).toEqual([
       `${M} "B.x" is abstract and has an initializer; remove "abstract", or remove the initializer and let each class that extends "B" write it.`,
     ]);
-    // In a class that is not abstract (TS1253 beside TS1267), the same one sentence.
     expect(
       bothHalves(`"use typeshade"
 class B { x: f32; abstract m = (): f32 => this.x }
@@ -412,10 +374,6 @@ ${FS}`),
   });
 
   it('one with no body in a class that is not abstract, at the member, once', () => {
-    // TypeScript refuses it (TS1244). Until proposal 0008 it compiled while nothing called it,
-    // and a call was `"B" has no method "m"` at the call, as was one through a class extending
-    // it. The class withholds the member, so a call of it, and a class that extends this one
-    // without writing it, add nothing (Rule 12.4); a class that writes it compiles.
     const shown = (m: string): string =>
       `${M} "B.${m}" is abstract, and "B" is not; mark "B" abstract, or remove "abstract" and give "${m}" a body.`;
     expect(
@@ -425,14 +383,11 @@ class D extends B { y: f32 }
 export function f(b: B, d: D): f32 { return b.m() + d.m() + b.g + d.g }
 ${FS}`),
     ).toEqual([shown('m'), shown('g')]);
-    // Two overload signatures are one member.
     expect(
       bothHalves(`"use typeshade"
 class B { x: f32; abstract m(a: f32): f32; abstract m(a: vec2): vec2 }
 ${FS}`),
     ).toEqual([shown('m')]);
-    // A mixin's class expression cannot be abstract at all: said where it is written, once,
-    // however many classes apply it.
     expect(
       bothHalves(`"use typeshade"
 class Disc { r: f32 }
@@ -449,8 +404,6 @@ ${FS}`),
   });
 
   it('one with a body in a mixin, where the mixin writes it, once', () => {
-    // Until proposal 0008 this was said once for each class that applied the mixin, under that
-    // class's name, `"TD.lit" is abstract; ...`, though neither class wrote the member.
     expect(
       bothHalves(`"use typeshade"
 class Disc { r: f32 }
@@ -463,9 +416,6 @@ class TR extends Tinted(Ring) { s: f32 }
 export function g(t: TD, u: TR): f32 { return t.lit() + u.lit() }
 ${FS}`),
     ).toEqual([`${M} "Tinted(…).lit" is abstract and has a body; remove "abstract".`]);
-    // Whether or not a class that applies it writes the member over it, or anything applies
-    // it: TypeScript refuses it where it is written (TS1245, TS1244). Until proposal 0008 each
-    // of these compiled.
     const tinted = (member: string, applied: string): string => `"use typeshade"
 class Disc { r: f32 }
 function Tinted<TBase extends AnyClass>(Base: TBase) {
@@ -484,7 +434,6 @@ export function g(t: TD): f32 { return t.lit() }
     expect(bothHalves(tinted('abstract lit(): f32', over))).toEqual([
       `${M} "Tinted(…).lit" is abstract, and the class a mixin returns cannot be; remove "abstract" and give "lit" a body.`,
     ]);
-    // A generic class says it once whatever it is instantiated with, or when nothing is.
     const generic = `${M} "B.m" is abstract and has a body; remove "abstract", or remove the body and let each class that extends "B" write it.`;
     expect(
       bothHalves(`"use typeshade"
@@ -494,7 +443,6 @@ ${FS}`),
   });
 
   it('reports invalid abstract members without rejecting a fieldless base', () => {
-    // A call of what the base would have given adds nothing to that.
     expect(
       bothHalves(`"use typeshade"
 abstract class Shape { abstract sdf(p: vec2): f32 { return 0. } }
@@ -516,9 +464,6 @@ ${FS}`),
   });
 
   it('a signature beside the body of its name is refused where it is written', () => {
-    // TypeScript refuses an abstract overload signature of a method whose body is not
-    // (TS2512). Until proposal 0008 the compiler took it, and a class that extends the one that
-    // writes it was then told it does not implement the method, which its base does.
     const d = `class D extends C { }
 export function g(d: D): f32 { return d.m() }
 ${FS}`;
@@ -527,7 +472,6 @@ ${FS}`;
 abstract class C { x: f32; abstract m(): f32; m(): f32 { return 1. } }
 ${d}`),
     ).toEqual([`${M} A signature of "C.m" is abstract, and its body is not; remove "abstract".`]);
-    // Below the body a signature is none (TS2391), so it goes.
     expect(
       bothHalves(`"use typeshade"
 abstract class C { x: f32; m(): f32 { return 1. } abstract m(): f32 }
@@ -535,15 +479,12 @@ ${d}`),
     ).toEqual([
       `${M} A signature of "C.m" is abstract, and its body is not; remove the signature.`,
     ]);
-    // In a class that is not abstract (TS1244 beside it) it is the same one mistake, and "C.m"
-    // has the body a sentence about an abstract member would have told it to write.
     expect(
       bothHalves(`"use typeshade"
 class C { x: f32; abstract m(): f32; m(): f32 { return 1. } }
 export function g(c: C): f32 { return c.m() }
 ${FS}`),
     ).toEqual([`${M} A signature of "C.m" is abstract, and its body is not; remove "abstract".`]);
-    // What the sentence offers compiles, with the body D inherits.
     const r = compile(`"use typeshade";
 abstract class C { x: f32; m(): f32; m(): f32 { return this.x + 1.; } }
 class D extends C { }

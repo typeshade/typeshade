@@ -129,12 +129,6 @@ export function f(): f32 { const u = vec2(3., 4.); return param(u.x); }
 });
 
 describe('a read of a static field, an enum member or a namespace constant in a function that has a parameter or a local named like the name the module emits for it (#999)', () => {
-  // The module emits `Voice.OFFSET` as the constant `Voice_OFFSET`, `E.A` as `E_A` and `Ns.K` as
-  // `Ns_K`. A parameter may share that name (Rule 3.2, change 0039), and the author's read of the
-  // field is still the field: the IR tells a `param` from a `constref`. WGSL and GLSL print both
-  // as the bare name, so the writers respell a helper's parameter where it would hide a constant
-  // its function reads, as they do for a builtin its function calls (Proposal 0070, D-C10-1). The
-  // oracle keeps the authored names.
   const CASES: readonly {
     name: string;
     source: string;
@@ -294,8 +288,6 @@ function g(Ns_K: f32): f32 {
     expect(service.getDiagnostics('m.shade.ts')).toEqual([]);
     for (const text of c.wgsl) expect(r.wgsl).toContain(text);
     for (const text of c.glsl) expect(r.glsl!.fragment).toContain(text);
-    // The oracle reads the parameter once and the constant once, and the CPU codegen and the
-    // debugger read the IR as it does.
     const fn = c.source.includes('static at') ? 'Voice_at' : 'g';
     const args = c.args as never[];
     expect(r.eval(fn, args)).toBe(c.value);
@@ -389,12 +381,6 @@ class Voice {
 });
 
 describe('a read of a static field, an enum member or a namespace constant in an entry that has a parameter named like the name the module emits for it (#1009)', () => {
-  // An entry's parameters are the spelling plan's: `sanitizeVariableNames` leaves them, and the
-  // host sees them. So the plan gives the constant a fresh spelling where an entry reads it under
-  // the name of one of its own parameters, and the parameter keeps its name. WGSL would print the
-  // parameter for the constant, and GLSL ES 3.00 declares an entry's inputs at module scope,
-  // beside the constant, which it declares twice. The oracle keeps the authored names, and its
-  // `constref` is no parameter (Rule 3.2).
   const CASES: readonly {
     name: string;
     source: string;
@@ -523,8 +509,6 @@ function g(Voice_OFFSET: f32): f32 {
     expect(service.getDiagnostics('m.shade.ts')).toEqual([]);
     for (const text of c.wgsl) expect(r.wgsl).toContain(text);
     for (const text of c.glsl) expect(r.glsl!.fragment).toContain(text);
-    // The oracle reads the parameter once and the constant once, and the CPU codegen and the
-    // debugger read the IR as it does.
     const args = c.args as never[];
     expect(r.eval('fs', args)).toEqual(c.value);
     expect(compileModuleJs(r.module).fns.fs!(...args)).toEqual(c.value);
@@ -555,7 +539,6 @@ declare const data: storage<array<u32>, "read_write">;
     const service = createTypeshadeLanguageService();
     service.openDocument('m.shade.ts', source);
     expect(service.getDiagnostics('m.shade.ts')).toEqual([]);
-    // One constant, one spelling, whichever entry reads it; every entry keeps its own parameter.
     expect(r.wgsl).toContain('const Voice_OFFSET_: u32 = 1u;');
     expect(r.wgsl).not.toContain('const Voice_OFFSET:');
     expect(r.wgsl).toContain('fn fill(@builtin(global_invocation_id) Voice_OFFSET: vec3<u32>)');
@@ -569,14 +552,6 @@ declare const data: storage<array<u32>, "read_write">;
 });
 
 describe('a call of a function in a function that has a parameter or a local named like the name the module emits for it (#1010)', () => {
-  // The module emits `Voice.shift(3)` as the call `Voice_shift(3u)`, `Ns.f(3)` as `Ns_f(3u)`, the
-  // instance `pick<u32>` as `pick_u32`, a local function `bump` of `g` as `g_bump` and the copy of
-  // `apply` made for `inc` as `apply_inc`. A parameter or a local may have that name (Rule 3.2,
-  // change 0039), and the author's call is still the function: the IR tells a `param` from a call.
-  // WGSL and GLSL print a call by the bare name, so a parameter of that name in the function would
-  // be called instead, and the program would not compile. The writers respell a parameter or a
-  // local that hides a function its function calls, as they do for a builtin (Proposal 0070,
-  // D-C10-1) and for a constant (#999). The oracle keeps the authored names.
   const FS = (arg: string) => `@fragment export function fs(): vec4 {
   return vec4(f32(g(${arg})), 0., 0., 1.);
 }
@@ -806,8 +781,6 @@ ${FS('7')}`,
     expect(service.getDiagnostics('m.shade.ts')).toEqual([]);
     for (const text of c.wgsl) expect(r.wgsl, text).toContain(text);
     for (const text of c.glsl) expect(r.glsl!.fragment, text).toContain(text);
-    // The oracle reads the parameter once and calls the function once, and the CPU codegen and
-    // the debugger read the IR as it does.
     const args = c.args as never[];
     expect(r.eval('g', args)).toBe(c.value);
     expect(compileModuleJs(r.module).fns['g']!(...args)).toBe(c.value);
@@ -839,9 +812,6 @@ function g(Voice_shift: u32): u32 {
   });
 
   it('respells the parameter of an entry that calls a function of that name, in WGSL and in GLSL', () => {
-    // The parameter of an entry is the spelling plan's, not the helper pass's. In GLSL it is a
-    // global `in`, which a function of its name would define twice, whether the entry calls the
-    // function or not.
     const source = `"use typeshade";
 class Voice {
   static shift(k: f32): f32 {
@@ -869,8 +839,6 @@ class Voice {
   });
 
   it('spells the varying of that name alike in the vertex stage and the fragment stage', () => {
-    // GLSL links the two stages by the name of the varying, so the field the vertex entry returns
-    // and the parameter the fragment entry takes must take the one fresh spelling (one table, Q3).
     const source = `"use typeshade";
 class Voice {
   static shift(k: f32): f32 {
@@ -902,8 +870,6 @@ interface VsOut {
   });
 
   it('keeps the name of a parameter of a kernel function, which the entry reads from its uniform', () => {
-    // The program of the issue. `f` is a kernel function, and its scalar parameter is a field of
-    // the uniform of the call, so the call of the function and the field do not meet.
     const source = `"use typeshade";
 class Voice {
   static shift(k: u32): u32 {

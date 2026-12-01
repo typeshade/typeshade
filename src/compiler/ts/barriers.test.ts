@@ -1,12 +1,3 @@
-// Barriers and the lockstep dispatch (roadmap 0.2 item 5, design #82 step 2, §25).
-// `workgroupBarrier()` / `storageBarrier()` are statements every invocation of a workgroup
-// reaches before any runs on. Measured on `main` before this: the names were unknown
-// functions, and the CPU oracle had no way to run a workgroup as a workgroup. What is pinned
-// here: the WGSL each spelling emits, the placement rules, `dispatch` on both CPU modules
-// running a reduction to the right sums with the right number of barrier phases, the
-// divergence error, the direct-call refusal, the debugger stepping one invocation through,
-// the effect table keeping the barrier, and the void-value fix that rode along.
-//
 // Verifies: Rule 8.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -49,15 +40,12 @@ const errorsOf = (src: string) =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** The language service's diagnostics on the same source, as `code message` (Rule 12.7). */
 const editorSays = (src: string): string[] => {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.shade.ts', src);
   return service.getDiagnostics('a.shade.ts').map((d) => `${String(d.code)} ${d.message}`);
 };
 
-/** {@link errorsOf}, after asserting the editor says the same on the same source, so each pin
- *  proposal 0008 §4 adds reads both halves. */
 const errorsInBoth = (src: string): string[] => {
   const said = errorsOf(src);
   expect(editorSays(src)).toEqual(said);
@@ -105,9 +93,7 @@ describe('barriers: dispatch runs a workgroup in lockstep', () => {
       cm.setBinding('src', src);
       cm.setBinding('sums', sums);
       const report = cm.dispatch('reduce', 2);
-      // 1 + ... + 64 and 65 + ... + 128.
       expect(sums, make.name).toEqual([2080, 6176]);
-      // One barrier after the load and one per round of the six-round loop, per workgroup.
       expect(report, make.name).toEqual({ workgroups: 2, invocations: 128, barrierPhases: 14 });
     }
   });
@@ -141,9 +127,6 @@ declare const last: storage<u32, "read_write">;
   });
 
   it('runs a two-dimensional workgroup over a two-dimensional grid, on both CPU modules', () => {
-    // A 2x2 box sum over a 4x4 image, one invocation per pixel: each workgroup of [2, 2]
-    // loads its tile, waits, and reads its neighbours' slots. The ids are WGSL's: gid is
-    // wid * size + lid per axis, and local_invocation_index is lid.x + lid.y * 2.
     const src = `"use typeshade";
 declare const img: storage<array<u32>>;
 declare const out: storage<array<u32>, "read_write">;
@@ -175,7 +158,6 @@ let tile: workgroup<array<u32, 4>>;
       cm.setBinding('ids', ids);
       const report = cm.dispatch('box', [2, 2, 1]);
       expect(report, make.name).toEqual({ workgroups: 4, invocations: 16, barrierPhases: 4 });
-      // The top-left tile holds pixels 0, 1, 4, 5; the bottom-right one 10, 11, 14, 15.
       expect(out, make.name).toEqual([
         10, 10, 18, 18, 10, 10, 18, 18, 42, 42, 50, 50, 42, 42, 50, 50,
       ]);
@@ -191,12 +173,6 @@ let tile: workgroup<array<u32, 4>>;
       '  if (lid.x > 60) {\n    return;\n  }\n  tile[lid.x] = src[gid.x];\n',
     );
     const r = compile(src);
-    // The front end catches this one at the line now (§54): a `return` under a condition the
-    // invocations do not share leaves a subset of them to reach the barrier, and Tint says so
-    // too — measured, `if (id.x > 4u) { return }` above a barrier is `'workgroupBarrier' must
-    // only be called from uniform control flow`. The runtime check below is what still stands
-    // behind a module that reaches it anyway, assembled by the EDSL or composed at run time,
-    // and it is the one that can count the invocations.
     expect(new Set(r.diagnostics.map((d) => d.code))).toEqual(new Set([TS_CODES.UNIFORMITY]));
     const cm = compileModule(r.module);
     cm.setBinding(
@@ -233,9 +209,6 @@ let tile: workgroup<array<u32, 4>>;
   });
 
   it('the debugger, stepping one invocation alone, refuses the barrier with the same words', () => {
-    // Alone, invocation 0 would add the zeros the others never wrote and show a sum no
-    // workgroup produces; the oracle-vs-step sweep over the examples holds the three paths to
-    // one answer.
     const r = compile(REDUCE);
     const s = startDebugSession(
       r.module,
@@ -252,13 +225,6 @@ let tile: workgroup<array<u32, 4>>;
 });
 
 describe('barriers: where one may stand', () => {
-  // The rule is the UNIFORMITY of the branch, not the presence of one (§54). It used to be
-  // "no `if`, no `switch`", which is stricter than both the spec and Tint: measured on
-  // Chromium 141 and 153 alike, `if (k > 0.5)` on a uniform buffer value is ACCEPTED, and
-  // `if (id.x > 4u)` on `local_invocation_id` is `'workgroupBarrier' must only be called from
-  // uniform control flow`. What it means is unchanged — every invocation of the workgroup has
-  // to reach the barrier — and the walk reports one whenever the control flow is not PROVABLY
-  // uniform, so a shape it cannot read keeps the refusal it had.
   const branchedOn = (name: string, cause: string) =>
     `${TS_CODES.UNIFORMITY} ${name}() is reached under ${cause}, and every invocation of the workgroup has to reach it: one that does not is a workgroup that waits forever. Move it out of the branch, or branch on a value the whole workgroup shares (a uniform, a module const, builtin<"workgroup_id">).`;
 
@@ -287,8 +253,6 @@ declare const k: uniform<f32>;
 }
 `;
     expect(errorsOf(uniform)).toEqual([]);
-    // `@builtin("workgroup_id")` is one of the four WGSL declares uniform, so a branch on it
-    // is the same answer for every invocation of the group.
     const byGroup = `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
 @compute([64, 1, 1]) export function g(wg: builtin<"workgroup_id">, id: builtin<"local_invocation_id">): void {
@@ -335,9 +299,6 @@ declare const out: storage<array<f32>, "read_write">;
   });
 
   it('names the return or the loop that made the flow non-uniform, not a branch', () => {
-    // No branch surrounds either barrier, so "move it out of the branch" pointed at nothing
-    // the author could find (Rule 12.1). Each remedy named compiles on Tint: the barrier above
-    // the `if (…) { return; }`, and a loop bound every invocation shares.
     const lid = `${HEAD}@compute([64, 1, 1]) export function k(lid: builtin<"local_invocation_id">): void {
 `;
     expect(errorsInBoth(`${lid}  if (lid.x > 2) { return; }\n  workgroupBarrier();\n}\n`)).toEqual([
@@ -376,7 +337,6 @@ declare const out: storage<array<f32>, "read_write">;
 
 describe('a call that returns nothing is not a value', () => {
   it('cannot initialize a local', () => {
-    // Before this it emitted `let x = store(1u);`, which Tint refuses, with no diagnostic.
     expect(
       errorsOf(`${HEAD}function store(i: u32): void {
   out[i] = 1.
@@ -391,9 +351,6 @@ describe('a call that returns nothing is not a value', () => {
   });
 });
 
-// #152: `textureBarrier` and `workgroupUniformLoad`. Both were unknown names; both carry the
-// two placement rules this file already pins, and each rule below is one Tint states in its
-// own words, measured with a broken shader fed to the same instrument first.
 describe("textureBarrier and workgroupUniformLoad carry a barrier's rules", () => {
   const errorsOf = (src: string): string[] =>
     compileTsSource(src)
@@ -409,8 +366,6 @@ ${body}
 `;
 
   it('emits textureBarrier bare, and names the language feature it belongs to', () => {
-    // Measured: Tint compiles `textureBarrier()` in a compute entry with NO storage texture in
-    // sight, so nothing in the module's shape announces the requirement.
     const r = compile(CS('', '  o[gid.x] = 1\n  textureBarrier()'));
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     expect(r.wgsl).toContain('textureBarrier();');
@@ -420,8 +375,6 @@ ${body}
   });
 
   it('refuses textureBarrier outside a compute entry and inside a branch', () => {
-    // Tint: "built-in cannot be used by vertex pipeline stage" / "'textureBarrier' must only be
-    // called from uniform control flow". Both are said here first, in the author's own file.
     expect(
       errorsOf(`"use typeshade";
 @fragment export function fs(): vec4 {
@@ -433,12 +386,6 @@ ${body}
       'textureBarrier() belongs in a compute entry or a function it calls; a fragment entry ' +
         'has no workgroup whose texture writes it could order.',
     );
-    // Still refused inside a branch, and now by §54's walk rather than by a branch-depth check
-    // in the lowering: `textureBarrier` is one of `BARRIER_INTRINSICS`, and the uniformity
-    // analysis reads that set, so it inherited the same relaxation the other two barriers got
-    // — a branch on a value the invocations do NOT share is what WGSL refuses, not a branch.
-    // `o[0]` is a storage read, which the walk cannot prove uniform, so the refusal stands and
-    // the code moved from `BARRIER_PLACEMENT` to `UNIFORMITY`.
     const branched = errorsOf(CS('', '  if (o[0] === 1) {\n    textureBarrier()\n  }'))[0];
     expect(branched).toContain('textureBarrier() is reached under');
     expect(branched).toContain('every invocation of the workgroup has to reach it');
@@ -464,15 +411,10 @@ ${body}
   });
 
   it('refuses workgroupUniformLoad of storage, of a branch, and of a render stage', () => {
-    // Tint: "no matching call to 'workgroupUniformLoad(ptr<storage, u32, read_write>)'", with
-    // two candidates, both workgroup pointers. The surface says which memory it reads instead.
     expect(errorsOf(CS('', '  o[gid.x] = workgroupUniformLoad(o[1])'))[0]).toBe(
       'workgroupUniformLoad reads WORKGROUP memory; this value is not in it. Declare the ' +
         'variable "let w: workgroup<T>" and read it as workgroupUniformLoad(w).',
     );
-    // Under a branch on a value the invocations do not share, it is the barrier's refusal,
-    // from §54's walk: `o` is a read_write storage buffer, which Tint reads as non-uniform,
-    // and it answers "'workgroupUniformLoad' must only be called from uniform control flow".
     expect(
       errorsInBoth(
         CS('let w: workgroup<u32>', '  if (o[0] === 1) {\n    o[1] = workgroupUniformLoad(w)\n  }'),
@@ -483,11 +425,6 @@ ${body}
         'waits forever. Move it out of the branch, or branch on a value the whole workgroup ' +
         'shares (a uniform, a module const, builtin<"workgroup_id">).',
     ]);
-    // A fragment entry has no workgroup memory at all, and Tint refuses the VARIABLE there
-    // ("var with 'workgroup' address space cannot be used by fragment pipeline stage") rather
-    // than the builtin. So does this surface, by a rule that predates the builtin and fires
-    // while the argument is lowered — which is why `lowerWorkgroupUniformLoad` carries no stage
-    // arm of its own. The message names what the author has to move.
     expect(
       errorsOf(`"use typeshade";
 let w: workgroup<u32>;
@@ -501,14 +438,6 @@ let w: workgroup<u32>;
     );
   });
 
-  // Proposal 0008 §4: the load answers to §54's walk, as a barrier does, and no longer to a
-  // rule of its own that refused every `if` and `switch`. Measured on Chromium 141 with the
-  // instrument reporting first: Tint ACCEPTS the load under `if (k > 0.5)` on a uniform, under
-  // `if (wid.x > 2u)`, in a `switch` on `workgroup_id`, and in a loop with a constant bound; it
-  // refuses it after a `return` taken under `local_invocation_id`, in a helper called under a
-  // branch on it, in a `while` or a `for` it bounds, and below a `break` taken under it, each
-  // as "'workgroupUniformLoad' must only be called from uniform control flow". The old rule
-  // refused the first four and passed the last five.
   const LOAD_HEAD = `"use typeshade";
 declare const o: storage<array<u32>, "read_write">;
 declare const k: uniform<f32>;
@@ -541,13 +470,7 @@ ${body}
     expect(r.wgsl).toContain('workgroupUniformLoad(&w)');
   });
 
-  // Where the walk cannot classify the flow, the load keeps the answer its old rule gave: each
-  // of these compiled before, outside any `if` or `switch`, and Tint accepts each, measured.
-  // `opaque` returns the uniform `k`, which the walk does not see through (#180).
   const OPAQUE = 'function opaque(): f32 {\n  return k;\n}\n';
-  // A helper that writes, on the right of `&&` or `||` or in an arm of `?:`, makes the
-  // sequencing pass write that operand as an `if` (Rule 7.9). No `if` is the author's there, so
-  // the load keeps the answer it had: `var _seq0: bool = (opaque() > 0.5); if (_seq0) { … }`.
   const BUMP = 'function bump(x: u32): bool {\n  o[1] = x;\n  return x > 0;\n}\n';
   it.each([
     [
@@ -647,8 +570,6 @@ ${body}
         'break on',
       ),
     ],
-    // The condition runs at the top of every iteration, so a later one reaches it with the
-    // invocations a jump or the condition itself left behind.
     [
       'in the condition of a loop a continue taken under it cuts short',
       load(
@@ -700,8 +621,6 @@ ${body}
         'make the left side',
       ),
     ],
-    // The sequencing pass's `if` for a helper that writes is named as the operator it stands
-    // for. Main compiled all four, and Tint refuses each.
     [
       'right of an && on it, handed to a helper that writes',
       load(
@@ -726,7 +645,6 @@ ${body}
         'make the condition',
       ),
     ],
-    // WGSL's `select` takes no array or struct, so a `?:` that picks one is an `if` there.
     [
       'in an arm of an array ?: on it',
       load(
@@ -751,7 +669,6 @@ ${body}
         'make the condition',
       ),
     ],
-    // A helper is named as the author called it, `Gate.open`, not by the IR's `Gate_open`.
     [
       'right of an && on a namespace function that reads read_write storage',
       load(
@@ -764,8 +681,6 @@ ${body}
         'make the left side',
       ),
     ],
-    // Inside an `if`, where its old rule refused every one, a condition the walk cannot
-    // classify is still refused, and now says why. Conservative (#180): Tint accepts it.
     [
       'under a branch on a helper',
       load(
@@ -794,8 +709,6 @@ ${body}
   });
 
   it('fails closed on GLSL ES 3.00, which has neither', () => {
-    // Both live in the barrier family's GLSL column, which throws: there is no compute stage
-    // there, so no workgroup memory and no texture barrier.
     const r = compile(
       CS('let w: workgroup<u32>', '  textureBarrier()\n  o[gid.x] = workgroupUniformLoad(w)'),
     );
@@ -804,8 +717,6 @@ ${body}
   });
 });
 
-// Proposal 0008 §4 on the editor's side (Rule 12.7): the language service runs the same walk,
-// so a refusal reads the same in both, and a program that compiles is clean in both.
 describe('a jump and workgroupUniformLoad read the same in the editor', () => {
   const both = (src: string): { compiled: string[]; editor: string[] } => ({
     compiled: errorsOf(src),
@@ -867,10 +778,6 @@ ${body}
     expect(both(kernel(body))).toEqual({ compiled: [want], editor: [want] });
   });
 
-  // The value a jump or a branch is taken under is named as the author wrote it (Rule 12.1):
-  // `Lim.hit(…)` and `done(…)`, not the IR's `Lim_hit` and `main_done`, and the helper a
-  // condition calls rather than "the expression" or "the entry". Main compiled the first two,
-  // and Tint refuses both; it refused the other three, in those words.
   const OPAQUE = 'declare const k: uniform<f32>;\nfunction opaque(): f32 {\n  return k;\n}\n';
   it.each([
     [
@@ -917,8 +824,6 @@ ${body}
         'branch on',
       ),
     ],
-    // A helper that writes, right of `&&`, is the sequencing pass's `if`; the message names the
-    // `&&` the author wrote, where it said "Move it out of the branch".
     [
       'a barrier in a helper that writes, right of an && on a helper',
       '  const b = opaque() > 0.5 && tick();\n  o[0] = select(u32(0), u32(1), b);',

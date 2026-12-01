@@ -1,7 +1,3 @@
-// A builtin field's type is a declaration error, reported once even when several entries
-// use its struct (#321, types#10). Its stage remains a check of each entry use.
-// Tint in Chromium 156 (SwiftShader) accepts position: vec4<f32> and vertex_index: u32,
-// and refuses their vec3<f32> and f32 neighbours. The broken-shader instrument failed first.
 // Verifies: Rule 8.2, Rule 12.4, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -68,10 +64,6 @@ describe('a builtin type error belongs to the field declaration', () => {
     it(`accepts the vec4 neighbour through a ${name} on both shader targets`, () => {
       const source = `"use typeshade";\n${declaration('vec4')}${entries(entryType.replace('T', 'vec4'), 'vec4')}`;
       const { result, compiler } = both(source);
-      // The written `vec4` is WGSL's, so it is the migration form: one warning, no error
-      // (change 0135, decision D1.2; `builtin-type-form.test.ts`).
-      // A generic class writes `T`, which the instance binds: the declaration writes no type
-      // that is WGSL's, so nothing is said of it.
       expect(compiler).toEqual(
         name === 'generic class'
           ? []

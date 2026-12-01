@@ -52,7 +52,7 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
     name: '`linear_indexing`',
     covers: ['wgsl:languageExtensions:linear_indexing'],
     evidence:
-      'docs/use-typeshade-surface.md:5888; src/core/sot.ts:123-126; src/core/spec-conformance/fixtures/glsl-es300-names.json:105-128',
+      'docs/use-typeshade-surface.md:5888; src/core/sot.ts#WgslBuiltinName; src/core/spec-conformance/fixtures/glsl-es300-names.json:105-128',
     webgpu: gap(
       12,
       "refused today with no rule number: surface §50; the value is not in Tint's builtin vocabulary",
@@ -93,7 +93,7 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
     name: '`readonly_and_readwrite_storage_textures`',
     covers: ['wgsl:languageExtensions:readonly_and_readwrite_storage_textures'],
     evidence:
-      'src/core/passes/required-caps.ts#requiredLanguageFeatures; src/core/passes/gl-compute.ts:312; docs/language-design.md:1153',
+      'src/core/passes/required-caps.ts#requiredLanguageFeatures; src/core/passes/gl-compute.ts#storageTexturesAsRoots; docs/language-design.md:1153',
     webgpu: andGap(
       typed('src/compiler/ts/storage-textures.test.ts', 'requires emitted'),
       6,
@@ -115,7 +115,7 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
     kind: 'WGSL language extension',
     name: '`subgroup_id`',
     covers: ['wgsl:languageExtensions:subgroup_id'],
-    evidence: 'src/compiler/ts/builtin-check.ts:359',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.subgroup_id',
     note: 'change 0117: the built-in values `subgroup_id` and `num_subgroups` on a compute entry',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -128,7 +128,7 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
     kind: 'WGSL language extension',
     name: '`subgroup_uniformity`',
     covers: ['wgsl:languageExtensions:subgroup_uniformity'],
-    evidence: 'src/core/passes/uniformity.ts:1171',
+    evidence: 'src/core/passes/uniformity.ts#walkFunction~"SUBGROUP_INTRINSICS.has"',
     note: 'change 0117: the §54 walk refuses a subgroup call under a value the invocations do not share',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(

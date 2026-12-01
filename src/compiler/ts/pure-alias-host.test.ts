@@ -1,5 +1,4 @@
 // Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/).
-// A whole retained target still has the alias's host identity and only its public exports.
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

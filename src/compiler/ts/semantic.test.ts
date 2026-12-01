@@ -5,10 +5,6 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 
 describe('Phase 12 semantic bans', () => {
   it('no longer bans console: the standard console is lowered, not refused', () => {
-    // `console` left the list of refused host names when the JavaScript Console API became part
-    // of the surface (src/core/console.ts): a call is lowered to a `console.<method>` call
-    // statement that the CPU path delivers to the host's console sink. console.test.ts pins what
-    // it lowers to and which methods are refused; this pins only that it compiles.
     const r = compileTsSource(`
       "use typeshade";
       export function f(): void {
@@ -19,8 +15,6 @@ describe('Phase 12 semantic bans', () => {
   });
 
   it('rejects fetch, as a function nothing declares', () => {
-    // There is no list of host names (Rule 2.1): `fetch` is an unknown callee, said once on its
-    // name, and the string handed to it is not lowered to say a second thing (host-names.test.ts).
     const r = compileTsSource(`
       "use typeshade";
       export function f(): f32 {
@@ -57,8 +51,6 @@ describe('Phase 12 semantic bans', () => {
   });
 
   it('rejects for-in, and for-of over what is not an array', () => {
-    // for-of over an array is a counted loop (Rule 7.5, for-of.test.ts); over a vector it is
-    // refused where it is lowered, and for-in has no meaning on a shader value at all.
     const r = compileTsSource(`
       "use typeshade";
       export function f(xs: vec3): f32 {
@@ -116,23 +108,12 @@ describe('Phase 12 semantic bans', () => {
 });
 
 describe('a statement at the top level is named by its keyword', () => {
-  // Until proposal 0008 each of these was `Unsupported top-level "IfStatement". A TypeShade file
-  // is directive + types + functions + imports.`: TypeScript's name for the node (a `debugger`
-  // was "LastStatement"), and a list of what a file holds from before classes, enums,
-  // namespaces and module variables (Rule 12.1).
   const HOLDS =
     'a shader file declares functions, classes, types, enums, namespaces, constants, module variables and resources.';
-  // Every diagnostic, not those of one code: a statement refused whole is one sentence, and
-  // what it is and holds adds nothing (Rule 12.4). A `try`, a `throw` and a `for…in` were also
-  // told they are host forms, `TS8013`, on the same span.
-  // The editor shows the same list: TypeScript refuses a `return`, a `break`, a `continue`, an
-  // `import x = require(...)`, an `export as namespace` and a `with` there too, and its report
-  // is merged into the compiler's sentence.
   const topLevel = (stmt: string): string[] => {
     const src = `"use typeshade";\n${stmt}\n@fragment export function fs(): vec4 { return vec4(1.); }\n`;
     const said = compileTsSource(src).diagnostics.map((d) => `${d.code} ${d.message}`);
     const service = createTypeshadeLanguageService();
-    // The module a CommonJS import below names, so that the editor finds it.
     service.openDocument(
       '/p/lib.ts',
       '"use typeshade";\nexport function f(): f32 { return 1.; }\n',
@@ -154,7 +135,6 @@ describe('a statement at the top level is named by its keyword', () => {
     ['while (false) { }', moves('A "while" loop')],
     ['{ }', moves('A block, "{ … }",')],
     ['return;', moves('A "return" statement')],
-    // A function body refuses these too, each with its own sentence.
     ['do { } while (false);', stays('A "do…while" loop')],
     ['for (const k in {}) { }', stays('A "for…in" loop')],
     ['try { } catch { }', stays('A "try" statement')],
@@ -164,8 +144,6 @@ describe('a statement at the top level is named by its keyword', () => {
     ['outer: for (;;) { break outer; }', stays('A labelled statement, "outer:",')],
     ['debugger;', stays('A "debugger" statement', ' Remove it.')],
     ['function g(): f32 { return 1.; };', stays('An empty statement, ";",', ' Remove it.')],
-    // An import the compiler does not follow (Rule 3.9), refused by the linker before the
-    // statement reaches the checks above.
     [
       'import x = require("./lib");',
       `${TS_CODES.IMPORT} A shader module is imported by an import declaration at the top of the file: import { name } from "./lib".`,
@@ -188,9 +166,6 @@ describe('a statement at the top level is named by its keyword', () => {
     expect(topLevel(stmt)).toEqual([expected]);
   });
 
-  // In a namespace a statement was `A namespace holds functions, constants, classes and
-  // namespaces; this inside "N" has no flattened form. Declare it at the top level of the
-  // file.`, which named nothing, and whose remedy the top level refuses.
   const NS = 'a namespace holds functions, constants, classes and namespaces.';
   const inside = (what: string, ns = 'N', fix = ' Move it into a function.'): string =>
     `${TS_CODES.TOP_LEVEL} ${what} inside "${ns}" runs nowhere; ${NS}${fix}`;
@@ -206,13 +181,10 @@ describe('a statement at the top level is named by its keyword', () => {
       'namespace M { export const k = 1.; }\nnamespace N { import k = M.k; }',
       `${TS_CODES.TOP_LEVEL} "import k = M.k" is an import alias; a shader file names "M.k" where it reads it.`,
     ],
-    // Refused wherever it stands, and in a namespace that sentence is the one.
     [
       'namespace N { try { } catch { } }',
       `${TS_CODES.HOST_STMT} try/catch/throw are JS exceptions. TypeShade has no exception path.`,
     ],
-    // A statement refused whole is one sentence here too: what it holds, and a `var` it
-    // declares, add nothing (Rule 12.4).
     ['namespace N { if (true) { try { } catch { } } }', inside('An "if" statement')],
     [
       'namespace N { var v = 1.; }',

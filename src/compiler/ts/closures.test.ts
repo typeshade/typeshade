@@ -1,13 +1,3 @@
-// A local function reads and writes the variables of the functions around it, as a TypeScript
-// closure does (Rule 8.17, surface §14). Before this, a local function that read a name from the
-// body around it was refused (`"f" reads "k" from the function around it. … Pass "k" as a
-// parameter.`), and a `function` declaration inside a body was "Unsupported statement".
-//
-// What is pinned here: the emitted function for each form (a variable read is a parameter every
-// call passes, a written one a pointer in WGSL and an `inout` in GLSL ES 3.00), one value for
-// each form on the CPU oracle and codegen at both precisions, on the debugger, and on the oracle
-// over the optimized module the targets are written from, and every refusal by code and text.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
@@ -19,7 +9,6 @@ import { autoVars } from '../../core/passes/opt/index.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
 import { exampleSource } from '../../../examples/_example-file.js';
 
-/** `body` with an entry that calls `run(2.)`: the GLSL writer emits only what an entry reaches. */
 const RUN = (body: string): string =>
   `"use typeshade";\n${body}\n@fragment\nexport function fs(): vec4 { return vec4(run(2.), 0., 0., 1.); }\n`;
 
@@ -28,16 +17,12 @@ const errorsOf = (src: string): string[] =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** The one error `src` has (Rule 12.4). */
 const only = (src: string): string => {
   const errors = errorsOf(src);
   expect(errors, src).toHaveLength(1);
   return errors[0]!;
 };
 
-/** `run(2)` on every CPU path, which must agree: the oracle and the codegen at f64 and at f32,
- *  the debugger (f32), and the oracle over the optimized module the WGSL and GLSL are written
- *  from, so an optimizer that moved a read across a call that writes it would show here. */
 function run(src: string, arg = 2): unknown {
   const r = compile(src);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -80,7 +65,6 @@ describe('a variable a local function reads is a parameter every call passes (Ru
   });
 
   it('under its own name, unless a parameter of the function takes the name first', () => {
-    // The parameter `n` shadows the variable `n`, so `k` is the one capture.
     const src = RUN(`export function run(k: f32): f32 {
   let n = 5.;
   const f = (n: f32): f32 => n * k;
@@ -162,7 +146,6 @@ describe('a variable a local function writes is passed by reference (Rules 8.8, 
       'fn run_twice(n: ptr<function, f32>, v: f32) {\n  run_add(n, v);\n  run_add(n, v);\n}',
     );
     expect(r.wgsl).toContain('run_twice(&n, k);');
-    // GLSL ES 3.00 wants a function declared above its first call.
     const glsl = r.glsl!.fragment;
     expect(glsl.indexOf('void run_add(')).toBeLessThan(glsl.indexOf('void run_twice('));
     expect(glsl.indexOf('void run_twice(')).toBeLessThan(glsl.indexOf('float run(float k)'));
@@ -236,7 +219,6 @@ export function run(k: f32): f32 {
 }`),
       ),
     ).toBe(3);
-    // A const that built its object may be written through (Rule 6.10), from a closure too.
     expect(
       run(
         RUN(`class V {
@@ -482,7 +464,6 @@ export function run(k: f32): f32 {
 }`),
       ),
     ).toBe(1);
-    // `some` stops at the first match, as `Array.prototype.some` does: two calls, not three.
     expect(
       run(
         RUN(`export function run(k: f32): f32 {
@@ -645,15 +626,11 @@ describe('examples/gallery/closures/closures.shade.ts', () => {
       stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle.color[i]!, 5));
       return oracle.color.map((c) => Math.round(c * 1000) / 1000);
     };
-    // On each of the three rings `rings` draws through `ring`, whose writes land in `glow`.
     expect(at([0.3, 0])).toEqual([0.95, 0.75, 0.35, 1]);
     expect(at([0.55, 0])).toEqual([0.95, 0.75, 0.35, 1]);
     expect(at([0, 0.8])).toEqual([0.95, 0.75, 0.35, 1]);
-    // Between two rings: the background `tone` gives for no glow.
     expect(at([0.4, 0])).toEqual([0.05, 0.06, 0.1, 1]);
-    // A dab the brush's arrow function painted into `this.paint`.
     expect(at([-0.5, 0.35])).toEqual([0.35, 0.66, 1.05, 1]);
-    // A spot `near` found through the fold.
     expect(at([0, -0.75])).toEqual([1, 1, 1, 1]);
   });
 });
@@ -667,7 +644,6 @@ describe('a local function named after a builtin is the one its name means (Rule
   }
   return log(k) + mix(k, 1.);
 }`);
-    // WGSL's `log(2.)` is 0.693 and its `mix` takes three arguments.
     expect(run(src)).toBe(203);
     const r = compile(src);
     expect(`${r.wgsl}${r.glsl!.fragment}`).not.toMatch(/\b(log|mix)\(/);
@@ -686,8 +662,6 @@ describe('a local function named after a builtin is the one its name means (Rule
   });
 
   it('a function of the module wins over the builtin of its name (Rule 9.5), and a block hides nothing outside it', () => {
-    // `log` of the module is the function its calls reach, and not WGSL's `log`; the local `sign`
-    // is declared in a block the call is outside of, so the call is WGSL's `sign`.
     expect(
       run(
         RUN(`function log(x: f32): f32 {

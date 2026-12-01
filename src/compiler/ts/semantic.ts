@@ -1,12 +1,3 @@
-// Ban host/JS surface inside "use typeshade" files: host control flow and the runtime forms no
-// shader has. A NAME is not judged here by its spelling, except `eval` and `arguments`, which
-// strict mode lets no declaration bind, and `require("./x")`, an import as `import("./x")` is
-// (Rule 3.9). It is resolved where it is used, and one nothing declares is an unknown name of
-// the code that owns its position (Rule 2.1). Three of those are
-// said here, on the syntax, because the lowering reaches a body once per instance or not at
-// all: a `new` that builds no class and a type name nothing declares, before the lowering, and a
-// value or a callee nothing declares, after it ({@link reportUndeclaredValues}).
-
 import ts from 'typescript';
 import { STAGE_CALLEES, looseStageCallOf } from './stage-call.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -55,7 +46,6 @@ function markRefused(sourceFile: ts.SourceFile, node: ts.Node): void {
   REFUSED.set(sourceFile, refused);
 }
 
-/** Whether `node` is written directly as an argument of `console.<method>(...)`. */
 export function isConsoleArgument(node: ts.Node): boolean {
   const call = node.parent;
   return (
@@ -68,7 +58,6 @@ export function isConsoleArgument(node: ts.Node): boolean {
   );
 }
 
-/** The argument list a template becomes: its text as labels and each hole as a value. */
 function consoleRemedy(node: ts.TemplateExpression, sourceFile: ts.SourceFile): string {
   const parts: string[] = [];
   const text = (t: string): void => {
@@ -82,9 +71,6 @@ function consoleRemedy(node: ts.TemplateExpression, sourceFile: ts.SourceFile): 
   return parts.join(', ');
 }
 
-/** A dynamic import, `import("./x")`, or a `require("./x")`: the call, and the node its refusal
- *  goes on: the specifier for `import(...)`, where TypeScript reports an unresolved one, and
- *  `require`, where TypeScript reports a name it cannot find. */
 function dynamicImportOf(
   node: ts.Node,
 ): { call: ts.CallExpression; at: ts.Node; specifier: string } | undefined {
@@ -115,25 +101,18 @@ function visit(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  // A statement a namespace does not hold is refused whole where the namespace is walked
-  // (namespaces.ts): what it is and what it holds add nothing to that sentence (Rule 12.4).
   if (ts.isModuleBlock(node)) {
     for (const stmt of node.statements) {
       if (!refusedInNamespace(stmt)) visit(stmt, sourceFile, diagnostics);
     }
     return;
   }
-  // A declaration that binds `eval` or `arguments`, which strict mode forbids (Rule 2.1). The
-  // declaration still lowers, so nothing is marked refused and a use of the name says nothing.
   const strict = strictModeBinding(node);
   if (strict !== undefined) {
     diagnostics.push(
       makeDiagnostic(sourceFile, strict.name, strict.message, TS_CODES.RESERVED_NAME),
     );
   }
-  // `import("./x")` and `require("./x")`: a shader module is imported statically (Rule 3.9).
-  // On the specifier and on `require`, where TypeScript reports the same mistake (Rule 12.4),
-  // and the call is refused whole, so its string and an unknown `require` say nothing more.
   const imported = dynamicImportOf(node);
   if (imported !== undefined) {
     push(
@@ -146,8 +125,6 @@ function visit(
     );
     markRefused(sourceFile, imported.call);
   }
-  // What a `new` builds, and a type name nothing declares, are resolved here, once for the file:
-  // in a body no call lowers, and once for a body lowered for every instance (Rule 2.1, Rule 12.4).
   if (ts.isNewExpression(node)) {
     const refused = newRefusal(node, sourceFile);
     if (refused !== undefined) push(diagnostics, sourceFile, node, refused.message, refused.code);
@@ -175,14 +152,9 @@ function visit(
       TS_CODES.HOST_STMT,
     );
   }
-  // A statement the top level cannot hold was refused whole by analyzeSemantics, and nothing
-  // under it is lowered, so neither its own form nor what it holds adds to that (Rule 12.4). A
-  // `var` is read as the `let` it would have been, so what it holds is still read.
   if (node.parent === sourceFile && !ts.isVariableStatement(node) && refusedBySemantics(node)) {
     return;
   }
-  // `for…of` over an array is a counted loop (Rule 7.5) and is lowered in control.ts.
-  // `for…in` enumerates an object's keys, which no shader value has.
   if (ts.isForInStatement(node)) {
     push(
       diagnostics,
@@ -208,42 +180,25 @@ function visit(
       sourceFile,
       node,
       ts.isTemplateExpression(node) && isConsoleArgument(node)
-        ? // A label is text the host keeps (Rule 7.8), so a literal one is fine; the holes are
-          // what a shader cannot build, and each is an argument of its own.
-          `A template with a value in it builds text at run time, which a shader has no string ` +
+        ? `A template with a value in it builds text at run time, which a shader has no string ` +
             `for. Pass the text and the value as two arguments: console.log(${consoleRemedy(node, sourceFile)}).`
         : 'Template strings are JS. TypeShade has no string type.',
       TS_CODES.HOST_STMT,
     );
   }
-  // `{ ...p }` in an object literal is the fields of `p`, which the literal lowering spreads
-  // to one read each (roadmap 0.3 item T7, #92); it says itself what it cannot spread. A spread
-  // argument, `f(...args)`, needs an argument count known only at run time. A spread in a list,
-  // `[...a, 3.]`, is refused here as well, so it is refused in a body no call lowers too; the
-  // lowering, which knows what `a` is, names its elements in the sentence (expression-array.ts).
-  // `...q` in a list that is assigned to, `[p, ...q] = a`, is a rest element, which collects
-  // rather than spreads; the assignment's own refusal of that target is its one sentence.
   if (ts.isSpreadElement(node) && ts.isArrayLiteralExpression(node.parent)) {
     if (!isAssignedPattern(node.parent)) refuseListSpread(node, sourceFile, diagnostics);
   } else if (ts.isSpreadElement(node)) {
     push(diagnostics, sourceFile, node, 'Spread is a JS runtime operation.', TS_CODES.HOST_STMT);
   }
-  // An async function or a generator, wherever it is written: a declaration, at the top level
-  // or in a body (Rule 8.17), a function written as a value, or a class's method. Said here,
-  // once, under the code its position has always had, so it is said in a body no call lowers
-  // too; the lowering says nothing more about it.
   const asyncOrGenerator = asyncOrGeneratorRefusal(node);
   if (asyncOrGenerator !== undefined) {
     push(diagnostics, sourceFile, node, asyncOrGenerator.message, asyncOrGenerator.code);
   }
-  // A `var` at the top level is analyzeSemantics' TS8014 below, and one in a namespace takes the
-  // sentence a `let` there takes; this one is a body's. Each is the one sentence in both
-  // compile paths, the multi-file one included, which walks no namespace.
   if (ts.isVariableStatement(node) && isVarStatement(node) && node.parent !== sourceFile) {
     if (ts.isModuleBlock(node.parent)) {
       const prefix = namespacePrefix(node.parent);
       if (prefix !== undefined) refuseNamespaceStatement(node, prefix, sourceFile, diagnostics);
-      // Refused whole, as a `let` there is (namespaces.ts): what it holds adds nothing.
       return;
     } else {
       push(
@@ -261,13 +216,10 @@ function visit(
 
 export { STRICT_MODE_NAMES } from './semantic/strict-mode.js';
 
-/** Whether a variable statement is a `var`. */
 export function isVarStatement(node: ts.VariableStatement): boolean {
   return (node.declarationList.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
 }
 
-/** The flattened name the namespace walk gives the namespace a block belongs to, `N` or `A_B`;
- *  undefined for one it does not walk into, which is refused whole (namespaces.ts). */
 function namespacePrefix(block: ts.ModuleBlock): string | undefined {
   let prefix: string | undefined;
   for (let at: ts.Node = block.parent; !ts.isSourceFile(at); at = at.parent) {
@@ -279,13 +231,6 @@ function namespacePrefix(block: ts.ModuleBlock): string | undefined {
   return prefix;
 }
 
-/** Whether what is under `node` is part of the one mistake refused at it, and is not read again
- *  (Rule 12.4): the operand of a `throw`, an `await` or a `yield`, the spans of a template
- *  string, what a spread spreads, and the whole of an async function or a generator refused
- *  above, so an `await` or a `yield` in it is not said again. `throw new Error("x")` is the
- *  `throw`. So is an object literal's async method or generator, which the literal refuses as
- *  a method (a literal holds fields). A `try` and a `for…in` hold statements of the author's
- *  own, and those are still read. */
 function holdsItsMistake(node: ts.Node): boolean {
   return (
     ts.isThrowStatement(node) ||
@@ -301,8 +246,6 @@ function holdsItsMistake(node: ts.Node): boolean {
   );
 }
 
-/** Whether a list is the target of an assignment, `[p, ...q] = a`, or a part of one, or the
- *  head of a `for…of`: a pattern that takes values apart, where `...q` collects. */
 function isAssignedPattern(node: ts.ArrayLiteralExpression): boolean {
   let at: ts.Node = node;
   while (
@@ -323,8 +266,6 @@ function isAssignedPattern(node: ts.ArrayLiteralExpression): boolean {
   );
 }
 
-/** Whether a function is `async` or a generator, which a shader function cannot be: it runs to
- *  completion in one call, with no event loop to wait on and nothing to suspend it. */
 export function isAsyncOrGenerator(node: ts.SignatureDeclaration): boolean {
   return (
     (node as { asteriskToken?: ts.AsteriskToken }).asteriskToken !== undefined ||
@@ -333,10 +274,6 @@ export function isAsyncOrGenerator(node: ts.SignatureDeclaration): boolean {
   );
 }
 
-/** The refusal of an async function or a generator, under the code its position has: a
- *  declaration is a host form (TS8013), a function written as a value a function shape (TS8020),
- *  and a class's method, or the function a class field holds, a class member (TS8035). An object
- *  literal's method is left to the literal, which has no form for a method at all. */
 function asyncOrGeneratorRefusal(node: ts.Node): { message: string; code: TsCode } | undefined {
   if (!ts.isFunctionLike(node) || !isAsyncOrGenerator(node)) return undefined;
   if (ts.isFunctionDeclaration(node)) {
@@ -350,7 +287,6 @@ function asyncOrGeneratorRefusal(node: ts.Node): { message: string; code: TsCode
   if (member !== undefined) {
     if (!ts.isClassLike(member.parent)) return undefined;
     const written = member.name.getText();
-    // A mixin's class has no name of its own; its method is the applying class's, `TD.m`.
     const owner = member.parent.name?.text ?? mixinAppliedBy(member.parent, node.getSourceFile());
     return {
       message: asyncOrGeneratorMessage(node, owner === undefined ? written : `${owner}.${written}`),
@@ -368,10 +304,6 @@ function asyncOrGeneratorRefusal(node: ts.Node): { message: string; code: TsCode
   return { message: asyncOrGeneratorMessage(node, named), code: TS_CODES.FUNCTION_SHAPE };
 }
 
-/** The one sentence for an async function or a generator, named as written, or "This function"
- *  for one written with no name. The remedy names the return type to write when the one written
- *  is the wrapper an async function or a generator returns (`Promise<f32>`), which a plain
- *  function has no form for. */
 function asyncOrGeneratorMessage(node: ts.SignatureDeclaration, name: string | undefined): string {
   const shown = name === undefined ? 'This function' : `"${name}"`;
   const isGenerator = (node as { asteriskToken?: ts.AsteriskToken }).asteriskToken !== undefined;
@@ -401,7 +333,6 @@ function asyncOrGeneratorMessage(node: ts.SignatureDeclaration, name: string | u
   return `${shown} is ${what}, and a shader function runs to completion in one call: ${reason}. ${remedy}.`;
 }
 
-/** The wrappers an async function or a generator is declared to return. */
 const RETURN_WRAPPERS: ReadonlySet<string> = new Set([
   'Promise',
   'PromiseLike',
@@ -415,10 +346,6 @@ const RETURN_WRAPPERS: ReadonlySet<string> = new Set([
   'AsyncIterableIterator',
 ]);
 
-/** What an async function or a generator declares it hands back, once it is a plain function:
- *  `f32` for `Promise<f32>` or `Generator<f32>`, as written; `null` for a wrapper written with
- *  no type argument, which leaves nothing to write; undefined when no wrapper is written, and
- *  the return type stands as it is. */
 function wrappedReturn(node: ts.SignatureDeclaration): string | null | undefined {
   const type = node.type;
   if (type === undefined || !ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) {
@@ -428,20 +355,12 @@ function wrappedReturn(node: ts.SignatureDeclaration): string | null | undefined
   return type.typeArguments?.[0]?.getText() ?? null;
 }
 
-/** The nodes `visit` and `analyzeSemantics` refused, per file: the lowering reads it where it
- *  has no form for a node, and says nothing more about one of these (Rule 12.4). Keyed by the
- *  file, so an edit, which the language service parses into a new one, starts from nothing. */
 const REFUSED = new WeakMap<ts.SourceFile, Set<ts.Node>>();
 
-/** Whether `analyzeSemantics` refused `node`, having said why. */
 export function refusedBySemantics(node: ts.Node): boolean {
   return REFUSED.get(node.getSourceFile())?.has(node) ?? false;
 }
 
-/** Whether `analyzeSemantics` refused `node` or something written inside it that the lowering
- *  stops at. A body or a default the lowering could not finish for that reason has said why,
- *  though the lowering itself added nothing, so a call of it has nothing more to say (Rule
- *  12.4). A `var` is lowered as the `let` it would have been, so it stops nothing. */
 export function refusalWithin(node: ts.Node): boolean {
   for (const refused of REFUSED.get(node.getSourceFile()) ?? []) {
     if (ts.isVariableStatement(refused)) continue;
@@ -450,10 +369,6 @@ export function refusalWithin(node: ts.Node): boolean {
   return false;
 }
 
-/** The nodes `analyzeSemantics` refused whole in `sourceFile`, having said why: a statement the
- *  top level cannot hold, and each node whose operand or body is part of its one mistake
- *  (`holdsItsMistake`). Nothing under one is read again, so a report of something inside it
- *  repeats that mistake; the editor's merged list drops TypeScript's (Rule 12.4). */
 export function refusedWhole(sourceFile: ts.SourceFile): ts.Node[] {
   return [...(REFUSED.get(sourceFile) ?? [])].filter(
     (node) =>
@@ -461,16 +376,10 @@ export function refusedWhole(sourceFile: ts.SourceFile): ts.Node[] {
   );
 }
 
-/** The `var` statements `analyzeSemantics` refused in `sourceFile`: each is lowered as the
- *  `let` it would have been, so what TypeScript says of a `var` alone (a redeclaration, a read
- *  outside its block) belongs to that one mistake. */
 export function refusedVars(sourceFile: ts.SourceFile): ts.VariableStatement[] {
   return [...(REFUSED.get(sourceFile) ?? [])].filter(ts.isVariableStatement);
 }
 
-/** Carries what `analyzeSemantics` refused in a linked source (Rule 3.9, `link.ts`) to a file it
- *  was linked from: each refused node that `map` places in `to` marks the node of the same kind
- *  at that span there. The editor reads the refusals of the file it shows off that file. */
 export function carryRefusals(
   from: ts.SourceFile,
   to: ts.SourceFile,
@@ -490,11 +399,6 @@ export function carryRefusals(
   }
 }
 
-/** A spread in a list `visit` refused, with the sentence that fits any operand, and where that
- *  diagnostic sits, so the lowering can put the one that names the operand's elements in its
- *  place. `named` is what every lowering of the list agreed the elements are; a generic body is
- *  lowered once per instance, and two instances that disagree leave the sentence that fits
- *  both. */
 interface ListSpread {
   readonly diagnostics: TsCompilerDiagnostic[];
   said: TsCompilerDiagnostic;
@@ -515,8 +419,6 @@ function refuseListSpread(
   LIST_SPREADS.set(sourceFile, spreads);
 }
 
-/** `"...a" spreads a list into a list`, with the elements to write in its place when they are
- *  known (`a[0], a[1]`), and without them when they are not. */
 function listSpreadMessage(spread: ts.SpreadElement, elements: string | undefined): string {
   const written = `"...${spread.expression.getText()}"`;
   return elements === undefined
@@ -526,10 +428,6 @@ function listSpreadMessage(spread: ts.SpreadElement, elements: string | undefine
         `elements, ${elements}.`;
 }
 
-/** The lowering's word on a spread in a list: the elements its operand stands for, as the author
- *  writes them, or undefined when the operand is no list of known length. The sentence `visit`
- *  said is replaced by the one that names them; one `visit` did not say (a lowering run on its
- *  own) is said here, into `diagnostics`. */
 export function nameListSpread(
   spread: ts.SpreadElement,
   elements: string | undefined,
@@ -565,16 +463,11 @@ const ALLOWED_TOP = new Set([
   ts.SyntaxKind.TypeAliasDeclaration,
   ts.SyntaxKind.InterfaceDeclaration,
   ts.SyntaxKind.ClassDeclaration,
-  // A numeric `enum` is a set of named integer constants, which `module-const.ts` collects
-  // as the module constants `Enum_Member` (roadmap 0.3 item T1, #92).
   ts.SyntaxKind.EnumDeclaration,
-  // A `namespace` is a named group of functions and constants, flattened to `Ns_member`
-  // (roadmap 0.3 item T4, #92).
   ts.SyntaxKind.ModuleDeclaration,
   ts.SyntaxKind.ExpressionStatement,
 ]);
 
-/** What a file holds at the top level, for the sentence that refuses anything else there. */
 const TOP_LEVEL_HOLDS =
   'a shader file declares functions, classes, types, enums, namespaces, constants, module ' +
   'variables and resources';
@@ -583,21 +476,13 @@ export function analyzeSemantics(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
-  // A decorator nothing reads (Rule 6.7): on a binding, an override, a constant, a variable, an
-  // enum, an interface, a type alias, a namespace, a local function or class, a static field, a
-  // constructor, an overload signature, an abstract member or a mixin, beside whatever else the
-  // declaration is refused for.
   checkDeclarationDecorators(diagnostics, sourceFile);
   for (const stmt of sourceFile.statements) {
     if (ts.isExpressionStatement(stmt)) {
       const e = stmt.expression;
       if (ts.isStringLiteral(e) && (e.text === 'use typeshade' || e.text === 'use strict'))
         continue;
-      // `"enable subgroups"` is a directive, not stray work (§50). `enables.ts` owns whether
-      // the name is one WGSL has; saying "put work inside a function" here as well would be
-      // two contradictory diagnostics on the one statement.
       if (isEnableDirective(stmt)) continue;
-      // A stage call written as a statement is refused as the stage call it is (Rule 6.7).
       if (looseStageCallOf(stmt) !== undefined) continue;
       push(
         diagnostics,
@@ -611,9 +496,6 @@ export function analyzeSemantics(
     if (ts.isVariableStatement(stmt)) {
       const isConst = (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0;
       const isLet = (stmt.declarationList.flags & ts.NodeFlags.Let) !== 0;
-      // A top-level `let` is a module variable (§24): plain, the per-invocation one; with a
-      // wrapper, the space the wrapper names. `module-vars.ts` collects it and owns its
-      // refusals, and a `declare` is a binding, which is always const.
       if (!isLet && !isConst) {
         push(
           diagnostics,
@@ -631,9 +513,6 @@ export function analyzeSemantics(
       push(diagnostics, sourceFile, stmt, said, TS_CODES.TOP_LEVEL);
     }
   }
-  // A statement the loop above refuses by its kind is refused whole: what it is and what it holds
-  // add nothing to that sentence, so a `try`, a `throw` or a `for…in` there is not told again
-  // that it is a host form (Rule 12.4).
   for (const stmt of sourceFile.statements) {
     if (ALLOWED_TOP.has(stmt.kind) || ts.isVariableStatement(stmt)) {
       visit(stmt, sourceFile, diagnostics);
@@ -641,13 +520,8 @@ export function analyzeSemantics(
   }
 }
 
-/** The values the ambient library declares beyond the builtins a call reaches and the §9.3
- *  constants ({@link builtinValueNames}): the attributes, `discard`, `Symbol`, and the call-form
- *  bindings `uniform<T>()` and `storage<T>()`. TypeScript resolves each, so none is a name
- *  nothing declares; `ambient-parity.test.ts` holds the whole set to the library. */
 export const LIBRARY_VALUES: ReadonlySet<string> = new Set([
   ...ATTRIBUTE_NAMES,
-  // The stage names, which are attribute names (Rule 2.1); `workgroup_size` is one too.
   ...STAGE_CALLEES,
   ...ARRAY_CONSTRUCTORS,
   'discard',
@@ -656,17 +530,11 @@ export const LIBRARY_VALUES: ReadonlySet<string> = new Set([
   'storage',
 ]);
 
-/** Whether the ambient library declares a value of `name`, which is then no name nothing
- *  declares ({@link LIBRARY_VALUES}). */
 export const isLibraryValueName = (name: string): boolean =>
   LIBRARY_VALUES.has(name) || builtinValueNames().includes(name);
 
-/** The names a body reads that are neither a value nor a callee of the program: WGSL's phony
- *  target `_` (§52), and the two TypeScript itself declares in a function, which the lowering
- *  says what it makes of. */
 const NOT_READ: ReadonlySet<string> = new Set(['_', 'undefined', 'arguments']);
 
-/** Whether an identifier is the root of a target written to, `x` in `x.a[i] = 1.` or `x++`. */
 function assignedRoot(id: ts.Identifier): boolean {
   let at: ts.Node = id;
   while (
@@ -690,9 +558,6 @@ function assignedRoot(id: ts.Identifier): boolean {
   );
 }
 
-/** How `id` is used where it stands in a body, or undefined where it is no read of a name: a
- *  declaration's name, a member after a dot, a key, a label, and the operands another refusal
- *  covers whole (`await`, `throw`, `typeof`, a spread, a template, a shorthand). */
 function useOf(id: ts.Identifier): 'value' | 'callee' | 'assigned' | undefined {
   const p = id.parent;
   if (ts.isCallExpression(p) && p.expression === id) return 'callee';
@@ -737,9 +602,6 @@ function useOf(id: ts.Identifier): 'value' | 'callee' | 'assigned' | undefined {
   return undefined;
 }
 
-/** The sentence and the code for `id`, a name nothing declares, read as `use`: what a value, a
- *  callee and an assignment target each say, with the remedy in the one order (Rule 12.1).
- *  Undefined where the declaration the name resolves to said it (Rule 12.4). */
 function undeclaredValueReport(
   id: ts.Identifier,
   use: 'value' | 'callee' | 'assigned',
@@ -750,25 +612,10 @@ function undeclaredValueReport(
       : use === 'assigned'
         ? unknownIdentifierSentence(id, `Cannot assign to unknown name "${id.text}".`)
         : unknownValueSentence(id);
-  // No sentence: the declaration's own refusal is the one diagnostic (Rule 12.4).
   if (message === undefined) return undefined;
   return { message, code: use === 'callee' ? TS_CODES.UNKNOWN_FN : TS_CODES.UNKNOWN_NAME };
 }
 
-/**
- * What the compiler says of `id`, a GLSL or HLSL name nothing declares (`FOREIGN_NAMES`, #218),
- * wherever it stands: the sentence of its place and TypeShade's spelling (Rule 12.1), under the
- * code of its place (`TS8004` for a callee, `TS8022` for a value or a target, `TS8002` for a
- * type). Undefined for any other name, for one a declaration gives, and for a place the
- * sentence does not fit: a decorator, whose own refusal says what the attribute is, and a
- * position that is no read of a name.
- *
- * The lowering reads a name where it lowers the construct that holds it, and a construct the
- * compiler refuses is not always lowered: an `fmod` in a `try`, or in a list with no type
- * annotation, is said by no one but TypeScript, whose guess for it is `mod`, which floors where
- * `fmod` truncates. The editor puts this sentence in place of TypeScript's there, so it shows
- * the one remedy the compiler gives (`mergeDiagnostics`, Rule 12.7).
- */
 export function foreignNameReport(
   id: ts.Identifier,
 ): { readonly message: string; readonly code: TsCode } | undefined {
@@ -777,9 +624,6 @@ export function foreignNameReport(
   }
   const reference = id.parent;
   if (ts.isTypeReferenceNode(reference) && reference.typeName === id) {
-    // Said where the compiler says a type nothing declares, bare or the base of a generic, and
-    // nowhere else: an argument the generic around it takes the sentence of (`vec3<float>`) is
-    // that one diagnostic (Rule 12.4).
     const file = id.getSourceFile();
     return (undeclaredTypeName(reference, file) ?? undeclaredGenericBase(reference, file)) === id
       ? {
@@ -792,16 +636,6 @@ export function foreignNameReport(
   return use === undefined ? undefined : undeclaredValueReport(id, use);
 }
 
-/**
- * Says each name read as a value, called, or assigned to in a body, where nothing declares it:
- * not the file, in any scope (`declaredValueNamesOf`), not the ambient library, and not a type
- * the library declares, which is said to be one. Run once the file is lowered: a body a call
- * lowers said it already, word for word at the same span, or covered it with a refusal of its
- * own, and either way says nothing more here; a body no call lowers (an uncalled generic, a
- * function that takes a function, a method of a class nothing builds) says it here, as the
- * editor's TS2304 does (Rule 2.1, Rule 12.7). A decorator, a type, a heritage clause and a
- * `new`'s target are said where they are read.
- */
 export function reportUndeclaredValues(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -819,7 +653,6 @@ export function reportUndeclaredValues(
     const name = id.text;
     if (declared.has(name) || NOT_READ.has(name) || arrayReadAsConstructor(id)) return;
     if (isLibraryValueName(name) && !LIBRARY_TYPE_NAMES.has(name)) return;
-    // A compiler-internal operation, in the libm's compile alone (change 0042).
     if (internalOpOf(name) !== undefined) return;
     const use = useOf(id);
     if (use === undefined || covered(id)) return;
@@ -841,7 +674,6 @@ export function reportUndeclaredValues(
       if (body !== undefined) walk(body, true);
       return;
     }
-    // An instance field's initializer is a body too: the constructor runs it.
     if (ts.isPropertyDeclaration(node) && node.initializer !== undefined) {
       if (!node.modifiers?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword)) {
         walk(node.initializer, true);

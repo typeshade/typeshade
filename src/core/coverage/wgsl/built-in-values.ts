@@ -7,7 +7,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     name: '`clip_distances`',
     covers: ['wgsl:builtinValues:clip_distances'],
     evidence:
-      'src/compiler/ts/builtin-check.ts:340; docs/use-typeshade-surface.md:5814-5817; docs/use-typeshade-surface.md:5837',
+      'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.clip_distances; docs/use-typeshade-surface.md:5814-5817; docs/use-typeshade-surface.md:5837',
     webgpu: typed('src/compiler/ts/builtin-values.test.ts'),
     webgl2: gap(
       10,
@@ -54,7 +54,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`global_invocation_id`',
     covers: ['wgsl:builtinValues:global_invocation_id'],
-    evidence: 'src/compiler/ts/builtin-check.ts:344',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.global_invocation_id',
     webgpu: typed('src/core/passes/console-buffer.test.ts'),
     webgl2: typed('src/core/backends/glsl-compute.test.ts', 'change 0054'),
   },
@@ -64,7 +64,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     name: '`global_invocation_index`',
     covers: ['wgsl:builtinValues:global_invocation_index'],
     evidence:
-      'docs/use-typeshade-surface.md:5888; src/core/sot.ts:123-126; src/core/spec-conformance/fixtures/glsl-es300-names.json:105-128',
+      'docs/use-typeshade-surface.md:5888; src/core/sot.ts#WgslBuiltinName; src/core/spec-conformance/fixtures/glsl-es300-names.json:105-128',
     note: 'linear_indexing extension',
     webgpu: gap(
       12,
@@ -97,7 +97,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`local_invocation_id`',
     covers: ['wgsl:builtinValues:local_invocation_id'],
-    evidence: 'src/compiler/ts/builtin-check.ts:342',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.local_invocation_id',
     webgpu: typed('examples/shade-examples.test.ts'),
     webgl2: typed('scripts/gpu-differential.ts', 'change 0054'),
   },
@@ -106,7 +106,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`local_invocation_index`',
     covers: ['wgsl:builtinValues:local_invocation_index'],
-    evidence: 'src/compiler/ts/builtin-check.ts:343',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.local_invocation_index',
     webgpu: typed('examples/shade-examples.test.ts'),
     webgl2: typed('scripts/gpu-differential.ts', 'change 0054'),
   },
@@ -115,7 +115,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`num_subgroups`',
     covers: ['wgsl:builtinValues:num_subgroups'],
-    evidence: 'src/compiler/ts/builtin-check.ts:360',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.num_subgroups',
     note: 'change 0117, surface §50: a compute input that derives `enable subgroups;`',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -128,7 +128,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`num_workgroups`',
     covers: ['wgsl:builtinValues:num_workgroups'],
-    evidence: 'src/compiler/ts/builtin-check.ts:346',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.num_workgroups',
     webgpu: typed('scripts/gpu-differential.ts'),
     webgl2: gap(
       15,
@@ -152,7 +152,8 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`primitive_index`',
     covers: ['wgsl:builtinValues:primitive_index'],
-    evidence: 'src/compiler/ts/builtin-check.ts:341; docs/use-typeshade-surface.md:5838',
+    evidence:
+      'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.primitive_index; docs/use-typeshade-surface.md:5838',
     webgpu: typed('src/compiler/ts/builtin-values.test.ts'),
     webgl2: na('GLSL ES 3.00 has no gl_PrimitiveID'),
   },
@@ -162,7 +163,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     name: '`sample_index`',
     covers: ['wgsl:builtinValues:sample_index'],
     evidence:
-      'src/compiler/ts/builtin-check.ts:333; src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN',
+      'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.sample_index; src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN',
     webgpu: gap(
       15,
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(sample_index) in WGSL',
@@ -180,7 +181,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     name: '`sample_mask`',
     covers: ['wgsl:builtinValues:sample_mask'],
     evidence:
-      'src/compiler/ts/builtin-check.ts:334; src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN',
+      'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.sample_mask; src/core/backends/glsl/entry-builtins.ts#BUILTIN_IN',
     webgpu: gap(
       15,
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(sample_mask) in WGSL',
@@ -197,7 +198,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`subgroup_id`',
     covers: ['wgsl:builtinValues:subgroup_id'],
-    evidence: 'src/compiler/ts/builtin-check.ts:359',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.subgroup_id',
     note: 'change 0117, surface §50: a compute input that derives `enable subgroups;`',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -210,7 +211,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`subgroup_invocation_id`',
     covers: ['wgsl:builtinValues:subgroup_invocation_id'],
-    evidence: 'src/compiler/ts/builtin-check.ts:350',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.subgroup_invocation_id',
     webgpu: typed('src/compiler/ts/builtin-values.test.ts'),
     webgl2: typed(
       'src/compiler/ts/subgroups.test.ts',
@@ -222,7 +223,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`subgroup_size`',
     covers: ['wgsl:builtinValues:subgroup_size'],
-    evidence: 'src/compiler/ts/builtin-check.ts:354',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.subgroup_size',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
       'src/compiler/ts/subgroups.test.ts',
@@ -243,7 +244,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     kind: 'WGSL built-in value',
     name: '`workgroup_id`',
     covers: ['wgsl:builtinValues:workgroup_id'],
-    evidence: 'src/compiler/ts/builtin-check.ts:345',
+    evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.workgroup_id',
     webgpu: typed('examples/shade-examples.test.ts'),
     webgl2: typed('scripts/gpu-differential.ts', 'change 0054'),
   },
@@ -253,7 +254,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     name: '`workgroup_index`',
     covers: ['wgsl:builtinValues:workgroup_index'],
     evidence:
-      'docs/use-typeshade-surface.md:5888; src/core/sot.ts:123-126; src/core/spec-conformance/fixtures/glsl-es300-names.json:105-128',
+      'docs/use-typeshade-surface.md:5888; src/core/sot.ts#WgslBuiltinName; src/core/spec-conformance/fixtures/glsl-es300-names.json:105-128',
     note: 'linear_indexing extension',
     webgpu: gap(
       12,

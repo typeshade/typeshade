@@ -1,22 +1,3 @@
-// `Math.cbrt(x)` gives ECMAScript's cube root for a negative `x` (#614). The free `cbrt(x)` was
-// removed (change 0112); `removed-names.test.ts` reads its refusal.
-//
-// The expansion was `pow(x, 1/3)`. WGSL leaves `pow` outside its domain for every `x < 0`
-// (§17.5.46) and GLSL ES 3.00 leaves the result undefined (§8.2): `x = -8` gave NaN on the CPU
-// oracle and 2 on WebGPU and WebGL2 over SwiftShader (measured on 2a120ad, 2026-10-12), where
-// `Math.cbrt(-8)` is -2. Rule 2.4 keeps `cbrt` an ECMAScript name whatever it expands to, and
-// Rule 1.3 makes the oracle's answer the recorded one, the expansion Rule 9.4 gives, which WGSL
-// computes for that expression. The
-// expansion is now `sign(x) * pow(abs(x), 1/3)`: inside the domain of `pow` for every `x`, and 0
-// at 0. One IR expression feeds the oracle, the generated JavaScript, WGSL and GLSL.
-//
-// The expansion reads `x` twice, so an argument that may have an effect (a call of a function
-// of the file, an atomic) is passed to a function the front end builds, and it runs once.
-//
-// Both halves read each source: `compile()` (its emit and the oracle's values) and the
-// language service (no diagnostic). `gate:differential` draws generated programs, not these;
-// this file holds the values the oracle gives, and the compile gate compiles the emitted text.
-//
 // Verifies: Rule 2.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -28,7 +9,6 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 const XS = [-8, -1, 0, 1, 8] as const;
 const EXPANDED = '(sign(x) * pow(abs(x), 0.3333333333333333))';
 
-/** Both halves take `source`: no diagnostic from `compile()` or from the editor. */
 function bothTake(source: string): ReturnType<typeof compile> {
   const c = compile(source);
   expect(c.diagnostics, 'compile()').toEqual([]);
@@ -87,10 +67,8 @@ export function h(x: f32): f32 { return Math.cbrt(bump()) + Math.cbrt(f32(atomic
 
   it('calls bump and atomicAdd once each, through the built function', () => {
     const r = bothTake(source);
-    // A module with a storage binding has no GLSL render program here, so WGSL is the text read.
     expect(count(r.wgsl!, '= bump()')).toBe(1);
     expect(count(r.wgsl!, 'atomicAdd(')).toBe(1);
-    // The built function holds the expansion once; a pure argument is still expanded in place.
     expect(r.wgsl).toContain(`fn cbrt(x: f32) -> f32 {\n  return ${EXPANDED};\n}`);
     expect(r.wgsl).toContain(EXPANDED);
   });

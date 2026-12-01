@@ -1,5 +1,3 @@
-// Phase 4 tests: statement lowering
-
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { lowerStatements } from './statement.js';
@@ -80,9 +78,6 @@ describe('Phase 4 - statement lowering', () => {
     const { stmts, diagnostics } = lower('const x = 0.;');
     expect(diagnostics).toEqual([]);
     expect(stmts).toHaveLength(1);
-    // `stripSpans` throughout this file: every lowered statement now carries its authored
-    // span, which `span.test.ts` asserts on. These tests pin the lowered SHAPE, so they
-    // compare without it and keep the exact-equality they had.
     expect(stripSpans(stmts[0])).toEqual({
       s: 'let',
       name: 'x',
@@ -163,8 +158,6 @@ describe('Phase 4 - statement lowering', () => {
   });
 
   it('lowers a var as the let it would have been, which semantic.ts refuses', () => {
-    // The refusal is semantic.ts's one sentence (TS8013); the lowering keeps the name bound so
-    // that no use of it says more (Rule 12.4). honest-refusals.test.ts pins the compile.
     const { stmts, diagnostics } = lower('var x: f32 = 1.;\nx += 2.;');
     expect(diagnostics).toEqual([]);
     expect(stmts.map((s) => s.s)).toEqual(['var', 'assignOp']);

@@ -1,14 +1,6 @@
 // Verifies: Rule 8.24 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.7 (docs/language-design.md; traced in reqs/).
-//
-// A full-screen `@fragment` entry drawn from host code (change 0016, part 2):
-// `entry(target, bindings)`. Read twice, as every host call is: `tsc` reads the host view (the
-// target, the bindings object), and the program runs the generated module. Node has no WebGPU,
-// no WebGL2 and no canvas, so the draws here run on the CPU tier into a stand-in
-// `OffscreenCanvas` whose only context is `2d`, and each frame is held against the plain
-// JavaScript reference. The WebGPU and WebGL2 tiers are checked in a browser by the import
-// journey (`scripts/user-journey.ts`), frame against frame.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -59,7 +51,6 @@ const reasonOf = (exports: readonly HostExport[], name: string): string => {
 
 const PLASMA = readFileSync(join(ROOT, 'journeys/plasma/plasma.shade.ts'), 'utf8');
 
-/** What plasma's `fs` computes at the pixel (x, y), in plain JavaScript, 0 to 255. */
 function plasmaPixel(x: number, y: number, time: number, scale: number): number[] {
   const u = (x + 0.5) * scale;
   const w = (y + 0.5) * scale;
@@ -69,11 +60,8 @@ function plasmaPixel(x: number, y: number, time: number, scale: number): number[
     v += (Math.sin(u * k + time) * Math.cos(w * k - time)) / k;
   }
   const c = v * 0.5 + 0.5;
-  // The target clamps each channel to [0, 1] before it rounds it to 8 bits.
   return [c, c * c, 1 - c, 1].map((x) => Math.min(1, Math.max(0, x)) * 255);
 }
-
-// ─── a canvas for Node: one `2d` context whose pixels a test reads ──────────────────────────
 
 class FakeImageData {
   readonly data: Uint8ClampedArray;
@@ -113,8 +101,6 @@ afterEach(() => {
   delete g['OffscreenCanvas'];
   delete g['ImageData'];
 });
-
-// ─── which entries a host can draw ───────────────────────────────────────────────────────────
 
 describe('which fragment entries a host can draw (Rule 8.24)', () => {
   const f = face(`"use typeshade";
@@ -191,10 +177,6 @@ function pick(t: texture_2d<f32>, s: sampler, uv: vec2): vec4 { return textureSa
   });
 });
 
-// ─── the host view ───────────────────────────────────────────────────────────────────────────
-
-/** The errors plain `tsc` reports for the host file `app.ts` beside the module and its view,
- *  with the DOM library a browser host has. */
 async function hostErrors(source: string, app: string): Promise<string[]> {
   const dir = tempDir();
   const f = face(source);
@@ -238,8 +220,6 @@ describe('the host view of a draw', () => {
   });
 });
 
-// ─── the draw, on the CPU tier ───────────────────────────────────────────────────────────────
-
 describe('the draw, on the CPU tier where there is no WebGPU or WebGL2', () => {
   it('draws plasma into the canvas, each pixel as the reference computes it', async () => {
     const m = await load(PLASMA);
@@ -253,7 +233,6 @@ describe('the draw, on the CPU tier where there is no WebGPU or WebGL2', () => {
         for (let i = 0; i < 4; i++)
           worst = Math.max(worst, Math.abs(c.pixels![4 * (y * c.width + x) + i]! - want[i]!));
       }
-    // f32 against the f64 reference, rounded to 8 bits.
     expect(worst).toBeLessThanOrEqual(1);
   });
 
@@ -264,12 +243,11 @@ describe('the draw, on the CPU tier where there is no WebGPU or WebGL2', () => {
     const frame = { time: 0, scale: 0.5 };
     const first = fs(c, frame.time === 0 ? { frame } : {});
     const snapshot = { frame: { ...frame } };
-    frame.time = 2; // after the call: the queued frame keeps time 0
+    frame.time = 2;
     await first;
     const seen = [...c.pixels!];
     await fs(c, snapshot);
     expect([...c.pixels!]).toEqual(seen);
-    // The canvas kept the tier its first draw chose: it asked for each context once.
     expect(c.kinds).toEqual(['webgl2', '2d']);
   });
 
@@ -288,9 +266,6 @@ describe('the draw, on the CPU tier where there is no WebGPU or WebGL2', () => {
   });
 
   it('writes a pixel a helper discarded as the clear colour too, however the entry uses the helper (#410)', async () => {
-    // The helper returns nothing for a discarded pixel, and the entry returns it, wraps it in
-    // its output struct, or does arithmetic on it: the CPU tier's code reads no component of
-    // it, as the interpreter's helpers do not, so the pixel is black, not an error.
     const m = await load(`"use typeshade";
 interface Color { color: location<0, vec4>; }
 function shade(p: vec2): vec4 {
@@ -319,7 +294,6 @@ function shade(p: vec2): vec4 {
 });
 
 describe('a draw that reads a Buffer (Rule 11.8)', () => {
-  // A kernel function writes the array; the fragment entry shows one element per pixel.
   const SHOWN = `"use typeshade";
 declare const data: storage<array<f32>>;
 declare const k: uniform<f32>;
@@ -341,7 +315,6 @@ export function fill(xs: array<f32>, v: f32) {
     expect(view).toContain(
       'export declare function show(target: HTMLCanvasElement | OffscreenCanvas, bindings: { readonly data: array<f32>; readonly k: f32 }): Promise<void>;',
     );
-    // A draw writes no binding, so it has no queued signature.
     expect(view).not.toMatch(/function show\([^)]*\): void/);
   });
 
@@ -351,7 +324,6 @@ export function fill(xs: array<f32>, v: f32) {
     const show = m.show as (c: unknown, b: unknown) => Promise<void>;
     const data = array(new Float32Array(4));
     const c = new FakeCanvas(4, 1);
-    // None awaited: the draw runs after the first fill and before the second.
     void fill(data, 0.25);
     const drawn = show(c, { data, k: 1 });
     void fill(data, 0);
@@ -512,7 +484,6 @@ declare const smp: sampler;
     ).rejects.toThrow(
       `binding "smp" (sampler): got filter the string "cubic"; it is 'nearest' or 'linear'.`,
     );
-    // A sampled texture has no CPU tier, and nothing else draws into this canvas.
     await expect(show(c, { tex: new FakeImageData(1, 1) })).rejects.toThrow(
       'show(): nothing can draw it into this canvas: there is no WebGPU; no webgl2 context; not supported yet on the CPU tier (Rule 8.24): it reaches the texture_2d<f32> "tex", which is not supported yet on the CPU tier (Rule 8.24).',
     );

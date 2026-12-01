@@ -221,13 +221,6 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
       diagnostics.push(backendDiagnostic(r.sourceFile, e));
     }
   }
-  // GLSL is a second target of a module whose WGSL exists. Its emitter has a narrower storage
-  // emulation, so it can refuse a module that compiled; for a module with a render entry that
-  // shortfall is a warning that leaves `wgsl` in place, not an error that would unsay the
-  // compile. A compute entry runs on WebGL2 as its pass program (change 0054), not in the
-  // vertex and fragment programs, so those are emitted from what the render entries reach,
-  // and a compute entry warns only when it has no pass program (Rule 10.3). A compute-only
-  // module has no vertex or fragment program to serve, so its refusal gets no diagnostic.
   if (wgsl !== undefined) {
     const hasRenderEntry = module.funcs.some((f) => f.stage === 'vertex' || f.stage === 'fragment');
     try {
@@ -275,7 +268,6 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   };
 }
 
-/** The `TS8071` warning for a console call the WGSL does not record. */
 function notRecordedDiagnostic(
   n: { readonly span?: SourceSpan; readonly method: string; readonly reason: string },
   fileName: string,

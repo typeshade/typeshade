@@ -4,7 +4,6 @@ import { typeKey } from '../../core/ir/types.js';
 import { TS_CODES } from './codes.js';
 import type { DeclaredSymbol } from './symbols.js';
 
-/** Every declaration in one file, one of each kind the front end records. */
 const FIXTURE = [
   '"use typeshade";',
   'class Vertex {',
@@ -20,8 +19,6 @@ const FIXTURE = [
   '  let y = x;',
   '  return y;',
   '}',
-  // A function of the module, not an entry: an entry's bare parameter is a user-defined input
-  // (Rule 6.6, change 0135), and an emulated double is none.
   'export function fs(v: vec3, d: vec3<f64>): vec4 {',
   '  let x = 1.;',
   '  const half = 0.5;',
@@ -39,8 +36,6 @@ function errorsOf(diagnostics: readonly { category: string }[]): readonly unknow
   return diagnostics.filter((d) => d.category === 'error');
 }
 
-/** The single recorded symbol named `name` (of `kind`, when the fixture declares that name
- *  more than once), failing the test when there is not exactly one. */
 function only(
   symbols: readonly DeclaredSymbol[],
   name: string,
@@ -167,11 +162,6 @@ describe('DeclaredSymbol table', () => {
 });
 
 describe('DeclaredSymbol table: a binding, and what mutable means for one', () => {
-  // `mutable` on a BINDING follows the ACCESS MODE, not the keyword. Every binding is declared
-  // `const` (design rule 6.1), so the keyword tells a reader of the table nothing; what it has
-  // to be able to tell apart is a `storage<T>` from a `storage<T, "read_write">`, because that
-  // is what decides whether the buffer may be written. For a LOCAL `mutable` is still the
-  // keyword, which is the case the arms above this one cover.
   const source = [
     '"use typeshade";',
     'declare const ro: storage<array<f32>>',
@@ -223,10 +213,6 @@ describe('DeclaredSymbol table: a for-init declarator', () => {
   });
 
   it('records an unannotated `let i = 0` as the i32 it now is', () => {
-    // This is the update the previous version of this test asked for in as many words: a bare
-    // integer literal lowered to f32, the loop-induction check (i32 or u32 only) rejected
-    // `let i = 0` before it was ever defined, and no symbol was recorded. A3 gives a for-init
-    // literal the i32 an induction variable must have, so it is an ordinary local now.
     const r = compileTsSource(header('let i = 0'));
     expect(errorsOf(r.diagnostics)).toEqual([]);
     const i = only(r.symbols, 'i');
@@ -317,7 +303,6 @@ describe('LoweredExpression table (0015)', () => {
   });
 
   it('leaves out a span lowered to two types, which no one type describes', () => {
-    // `a` in the body of a generic is lowered once per instance: an f32 here and a vec3 there.
     const source = [
       '"use typeshade";',
       'function pick<T>(c: bool, a: T, b: T): T {',

@@ -1,8 +1,3 @@
-// Stage 3 TypeShade checks (design doc §5, §10 step 5): builtin allow-list, builtin-to-stage
-// compatibility, compute workgroup shape, missing return annotation on an entry function, and
-// (optional) mat2/mat3 rejection. Each gets a positive (stays clean) and a negative (fires with
-// the right code) case.
-//
 // Verifies: Rule 6.6, Rule 6.7, Rule 8.1, Rule 8.7, Rule 8.22 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -21,22 +16,16 @@ import { reflect } from '../../core/reflect.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { withoutDecoratedForm } from '../../core/testing/decorated-form.js';
 
-/** This file is about the decorated form's attributes, written as decorators on purpose. The
- *  migration release warns on each (`TS8028`, change 0111, milestone 4): the two helpers leave
- *  those warnings out, which `decorated-form.test.ts` asserts in both halves, and keep every
- *  other diagnostic. */
 function diag(source: string) {
   const r = compileTsSource(source);
   return { ...r, diagnostics: withoutDecoratedForm(r.diagnostics) };
 }
 
-/** `compile()`, with the decorated-form warnings left out as `diag` leaves them. */
 function compileQuiet(source: string) {
   const r = compile(source);
   return { ...r, diagnostics: withoutDecoratedForm(r.diagnostics) };
 }
 
-/** The editor's diagnostics on the same source, as `[source, code, message]`. */
 function editor(source: string): (string | number)[][] {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', source);
@@ -47,18 +36,14 @@ function editor(source: string): (string | number)[][] {
   ]);
 }
 
-/** Why a written `@group` or `@binding` is not applied, whichever form declares the binding. */
 const SLOT =
   "is WGSL's attribute, and is not applied: reflect() reports the group and slot each binding " +
   'gets. Remove it, and read the slot from reflect() on the host.';
 
-/** Why `@std140` is not applied anywhere but on a class, which has its own sentence. */
 const STD140 =
   '"@std140" is not applied: WGSL lays out a struct by its own rules, which reflect() reports. ' +
   'Remove it.';
 
-// Each source is a vertex entry: a parameter of a function that is not one takes no built-in
-// at all (TS8028), and its name is not read.
 describe('builtin name allow-list (BUILTIN_NAME)', () => {
   it('rejects a typo\'d builtin with a "Did you mean" suggestion', () => {
     const r = diag(`
@@ -256,8 +241,6 @@ describe('@compute argument shapes (#118, WORKGROUP_ARG)', () => {
       }
     `;
   it('refuses an object, a bare number, a string and an identifier instead of defaulting to 64', () => {
-    // Every row compiled with zero diagnostics and emitted `@workgroup_size(64)` (#118): the
-    // author asked for one size and dispatched against another.
     for (const written of ['{ workgroup: [8, 8, 1] }', '128', '"big"', 'SIZE']) {
       const r = diag(cs(`@compute(${written})`));
       const d = r.diagnostics.find((d) => d.code === TS_CODES.WORKGROUP_ARG);
@@ -304,8 +287,6 @@ describe('@compute argument shapes (#118, WORKGROUP_ARG)', () => {
 
 describe('entry function missing a return type annotation but returning a value (RETURN_SHAPE)', () => {
   it("returns the inferred type, at its stage's default attribute (Rule 8.19, change 0136)", () => {
-    // This was `TS8021 Entry function "fs" returns a value (inferred type vec4) but has no
-    // return type annotation; add ": vec4" to the signature.`
     const r = diag(`
       "use typeshade";
       @fragment
@@ -349,11 +330,6 @@ describe('entry function missing a return type annotation but returning a value 
   });
 });
 
-// `mat2` and `mat3` used to be refused as MAT_UNSUPPORTED, on the recorded ground that "a 2×2
-// or 3×3 float matrix lays out differently under the WGSL and GLSL std140 rules". Measured
-// (#149), that is half right: a two-ROW matrix diverges and a 3×3 does not, and the divergence
-// belongs to the uniform LAYOUT rather than to the type. Every `matCxR` is spellable now; what
-// MAT_UNSUPPORTED still marks is the shape the fp64 pass cannot carry.
 describe('every matCxR is a type, and the f64 ones are square-only (MAT_UNSUPPORTED)', () => {
   it('accepts mat2<f32> as a parameter type, the generic form that used to be refused', () => {
     const r = diag(`
@@ -429,11 +405,6 @@ describe('every matCxR is a type, and the f64 ones are square-only (MAT_UNSUPPOR
   });
 });
 
-// Regression: a misspelled attribute (`@bogus`, `@vertx`, `@framgent`) used to be silent from
-// both the compiler and the language service — TypeScript never resolves a decorator on an
-// invalid target, so there is no TS2304, and nothing checked the attribute name itself. The
-// practical failure is that the function or field just silently stops being an entry point or
-// an I/O field, with no diagnostic naming the typo.
 describe('attribute name allow-list (ATTRIBUTE_NAME)', () => {
   it('rejects a misspelled stage decorator on a top-level function, with a suggestion', () => {
     const r = diag(`
@@ -500,8 +471,6 @@ describe('attribute name allow-list (ATTRIBUTE_NAME)', () => {
     expect(r.diagnostics.some((d) => /not applied/.test(d.message))).toBe(true);
   });
 
-  // WGSL's own attributes (Rule 2.1) were answered "Unknown attribute", which is false, and
-  // named no spelling. Each now says it is WGSL's and where its intent goes.
   it.each([
     [
       '@workgroup_size on a compute entry',
@@ -547,8 +516,6 @@ export function cs(): void { }`,
       '"@subgroup_size" is WGSL\'s attribute, and is not applied: a compute entry runs at the ' +
         'subgroup size the device chooses. Remove it.',
     ],
-    // `@size` and `@align` mark a struct member in WGSL; anywhere else they are named as the
-    // field's, not with the field's sentence.
     [
       '@size on a parameter',
       `@fragment export function fs(@size(4) @location(0) c: f32): vec4 { return vec4(c) }`,
@@ -584,10 +551,6 @@ function f(): f32 { return 1. }
   });
 
   it("holds the attributes it answers to WGSL's list", () => {
-    // Every WGSL attribute is one the compiler reads or one with a sentence of its own (a struct
-    // member's, `@size` and `@align`, by where it is written), except `@const`, a keyword
-    // TypeScript does not parse as a decorator. A name WGSL adds shows up here first, rather
-    // than as a false "Unknown attribute".
     const fixture = join(
       dirname(fileURLToPath(import.meta.url)),
       '..',
@@ -607,13 +570,6 @@ function f(): f32 { return 1. }
   });
 });
 
-// Rule 6.7: a decorator outside the list is refused. On a declaration that takes none (a
-// variable statement at any depth, an enum, an interface, a type alias, a namespace, a local
-// function) TypeScript parses one and its own checker refuses it (TS1206), which compile() never
-// runs, and on a static field it resolves the name, so the decorator vanished: `@group(2)
-// @binding(5)` was emitted at group 0, binding 0, and `@id(7)` and `@bogus` were dropped without
-// a word. `@std140` vanished everywhere but on a class. The editor shows the compiler's sentence
-// alone.
 describe('a decorator on a declaration (Rule 6.7)', () => {
   it.each([
     [
@@ -681,7 +637,6 @@ declare const s: sampler
 @fragment export function fs(): vec4 { return vec4(K) }`,
       [STD140],
     ],
-    // `structs.ts` says `@std140 on a class is not applied.`; anywhere else it vanished.
     [
       '@std140 on a function',
       `@std140 function f(): f32 { return 1. }
@@ -711,7 +666,6 @@ declare const u: uniform<S>
       ],
     ],
     [
-      // The call form names its own slot, which reflect() reports as it does any other.
       '@group and @binding on a call-form binding',
       `@group(1) @binding(2) const a = uniform<f32>(1, 2)
 @fragment export function fs(): vec4 { return vec4(a) }`,
@@ -862,18 +816,6 @@ const K: f32 = 1.;
   });
 });
 
-// Rule 6.7, the places a declaration's refusal left. A decorator on a constructor, on an
-// overload signature, on an abstract member, on a mixin, on a class expression or a local class,
-// on a parameter of any of those, and one that is not a name (`@N.k`, `@(fragment)`) anywhere,
-// vanished: `compile()` said nothing, and the editor said TS1206, TS1249 or TS2304, or nothing.
-// `@fragment` on an overload signature left the module with no entry. So did an attribute of the
-// list where the place does not apply it: `@location` on a class or a function, `@fragment` on a
-// field or a parameter, `@blend_src` on a parameter, `@diagnostic` anywhere (change 0132),
-// and `@builtin` or `@location` on a parameter of a function that is not an entry, where Tint
-// refuses the WGSL ("'@location' is not valid for non-entry point function parameters"). A
-// method's decorator is TS8035, the arrow-function field's too (Rule 8.16), and the method is
-// lowered all the same, so a call of it says nothing more. The editor shows the compiler's
-// sentence alone.
 describe('a decorator where nothing reads it (Rule 6.7)', () => {
   const UNKNOWN_BOGUS =
     'Unknown attribute "@bogus". Supported attributes: @vertex, @fragment, @compute, ' +
@@ -1088,8 +1030,6 @@ class C extends Mix(A) {}
         ],
       ],
     ],
-    // `@diagnostic` was read on a top-level function and refused on a namespace's until change
-    // 0132 removed the filter: it is one refusal wherever it is written, with no warning release.
     [
       "a diagnostic filter on a namespace's function",
       `namespace N { @diagnostic("off", "derivative_uniformity") export function h(): f32 { return 1. } }
@@ -1153,11 +1093,6 @@ function h(x: f32): f32 { return x * 2.; }
   });
 });
 
-// A struct field with neither `builtin<…>` nor `location<…>`, used as a vertex or a fragment
-// entry's parameter or return type, is a user-defined input or output, and the compiler gives
-// it its location (Rule 6.6, change 0135). Before change 0135 it was `TS8029`, and before that
-// it emitted WGSL that Tint refuses with no diagnostic. `TS8029` is now a compute entry's, which
-// has no user-defined input; `entry-locations.test.ts` reads both halves of each case.
 describe('an entry-IO struct field with no attribute takes its location (Rule 6.6)', () => {
   it('numbers an unattributed field in a @vertex return struct', () => {
     const r = compile(`
@@ -1243,11 +1178,7 @@ describe('an entry-IO struct field with no attribute takes its location (Rule 6.
   });
 });
 
-// Change 0130 (with change 0140): a stage attribute on a function declaration is the entry's
-// form, read with no diagnostic in either half. `export default` on an entry is refused here;
-// `stage-call.test.ts` pins the refusal of the stage call the attribute replaces.
 describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)', () => {
-  /** `compile()`'s diagnostics and the editor's on one source, unfiltered. */
   const both = (source: string) => {
     const service = createTypeshadeLanguageService();
     service.openDocument('a.ts', source);
@@ -1277,8 +1208,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
   });
 
   it('refuses export default on an entry, once, on "default", in both halves (change 0140)', () => {
-    // An entry takes its declaration's name (Rule 8.1). The entry is still read, so nothing
-    // else is said about it (Rule 12.4).
     const refusal = (name: string) =>
       `an entry takes its declaration's name; write "export function ${name}"`;
     const spans = (source: string) => {
@@ -1312,7 +1241,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
         `"use typeshade";\nexport default @vertex function vs(): builtin<"position"> { return vec4(1.); }\n`,
         'vs',
       ],
-      // With no name, which only `default` allows: the placeholder of the rule's text.
       [
         `"use typeshade";\n@fragment export default function (): location<0, vec4> { return vec4(1.); }\n`,
         'k',
@@ -1329,8 +1257,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
       });
       expect(compile(source).wgsl).toBeUndefined();
     }
-    // The valid neighbours: the same entries without `default`, and `export default` on a
-    // function that is no entry, which a host may import by any name.
     const accepted = [
       `"use typeshade";\n${BUF}@compute([8]) export function k(${GID}) { buf[gid.x] = 1.; }\n`,
       `"use typeshade";\nexport default function half(x: f32): f32 { return x * 0.5; }\n@fragment export function fs(): location<0, vec4> { return vec4(half(1.)); }\n`,
@@ -1352,12 +1278,7 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
     });
   });
 
-  // #1159's refusal of a stage call tells the author to delete its option. An author who moved
-  // the option onto the attribute, `@fragment({ diagnostic: [...] })`, got no word: the argument
-  // was dropped in both halves. The attribute never reaches WGSL with its argument, so no Tint
-  // refusal stands behind this one (Rule 12.6 does not apply).
   describe('an argument nothing reads on a stage attribute is refused (Rules 8.1 and 6.7)', () => {
-    /** Both halves on one source, with the text each diagnostic covers. */
     const spans = (source: string) => {
       const service = createTypeshadeLanguageService();
       service.openDocument('a.ts', source);
@@ -1378,7 +1299,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
           ]),
       };
     };
-    /** One `TS8028`, an error, on `covered`, in both halves, and no shader text. */
     const refusedOnce = (source: string, message: string, covered: string) => {
       expect(spans(source), source).toEqual({
         compiler: [['error', 'TS8028', message, covered]],
@@ -1407,7 +1327,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
         [fs, 'fragment', '{}'],
         [fs, 'fragment', '{ diagnostic: ["off", "derivative_uniformity"] }'],
         [fs, 'fragment', '{ numerics: ["finite-math"] }'],
-        // A name nothing declares draws no second diagnostic in either half (Rule 12.4).
         [fs, 'fragment', 'undefinedName'],
         [fs, 'fragment', '[8]'],
       ];
@@ -1415,10 +1334,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
         const attr = `@${name}(${written})`;
         refusedOnce(program(attr), noArgument(name, written), attr);
       }
-      // The sentence names the attribute to write (Rule 12.5). Written over the range the
-      // refusal covers, it compiles with no diagnostic in either half, with the emit of the
-      // attribute alone (`remedy-lines.test.ts` counts this sentence and cannot paste it: it
-      // is no `const` or `let` line).
       for (const [program, name, written] of cases) {
         const source = program(`@${name}(${written})`);
         const [d] = compile(source).diagnostics;
@@ -1429,7 +1344,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
         expect(both(fixed), fixed).toEqual(clean);
         expect(compile(fixed).wgsl, fixed).toContain(`@${name}`);
       }
-      // In a namespace, and in the order `export @fragment function`.
       refusedOnce(
         `"use typeshade";\nnamespace N { @fragment(1) export function fs(): location<0, vec4> { return vec4(1.); } }\n`,
         noArgument('fragment', '1'),
@@ -1440,8 +1354,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
         noArgument('fragment', '1'),
         '@fragment(1)',
       );
-      // The entry is still read: a second entry of the file is not reported as the only one,
-      // and the refused one is not reported as missing.
       refusedOnce(
         `"use typeshade";\n@vertex(1)\nexport function vs(): builtin<"position"> { return vec4(1.); }\n@fragment\nexport function fs(): location<0, vec4> { return vec4(1.); }\n`,
         noArgument('vertex', '1'),
@@ -1449,22 +1361,16 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
       );
     });
 
-    // Change 0130, amendment A1 (the owner's decision of 2026-11-10): a stage has one spelling,
-    // so the empty list is refused as an argument is. `@compute()` is not: its empty list means
-    // the default size (Rule 8.7), and the neighbours below pin it.
     it('refuses the empty argument list on @vertex or @fragment, once, in both halves', () => {
       const cases: [(attr: string) => string, string, string][] = [
         [vs, 'vertex', '@vertex()'],
         [fs, 'fragment', '@fragment()'],
-        // The text names the list as "()", whatever is written between the parentheses.
         [vs, 'vertex', '@vertex( )'],
         [fs, 'fragment', '@fragment(/* none */)'],
       ];
       for (const [program, name, attr] of cases) {
         const source = program(attr);
         refusedOnce(source, noArgument(name, ''), attr);
-        // The line the refusal names, written over the range it covers, is the bare attribute's
-        // program: it compiles with no diagnostic in either half, with the same emit.
         const [d] = compile(source).diagnostics;
         const named = /write "(@[a-z]+)"/.exec(d!.message)?.[1];
         expect(named, d!.message).toBe(`@${name}`);
@@ -1479,7 +1385,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
       expect(noArgument('fragment', '')).toBe(
         '"@fragment" takes no argument: write "@fragment" and delete "()" (Rule 8.1).',
       );
-      // In a namespace, and in the order `export @vertex() function`.
       refusedOnce(
         `"use typeshade";\nnamespace N { @vertex() export function vs(): builtin<"position"> { return vec4(1.); } }\n`,
         noArgument('vertex', ''),
@@ -1490,17 +1395,12 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
         noArgument('fragment', ''),
         '@fragment()',
       );
-      // The entry is still read (Rule 12.4): the other entry of the file is not reported as
-      // the only one, and the refused one is not reported as missing.
       refusedOnce(
         `"use typeshade";\n@vertex()\nexport function vs(): builtin<"position"> { return vec4(1.); }\n@fragment\nexport function fs(): location<0, vec4> { return vec4(1.); }\n`,
         noArgument('vertex', ''),
         '@vertex()',
       );
-      // A type argument before the empty list keeps its one diagnostic (Rule 6.7): the list is
-      // not reported beside it.
       refusedOnce(vs('@vertex<f32>()'), notApplied('@vertex<f32>()'), '@vertex<f32>()');
-      // The emit of the accepted spellings is the same text, attribute for attribute.
       expect(compile(k('@compute()')).wgsl).toBe(compile(k('@compute')).wgsl);
       expect(compile(k('@compute')).wgsl).toContain('@compute @workgroup_size(64)');
     });
@@ -1509,7 +1409,6 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
       for (const [program, attr] of [
         [vs, '@vertex<f32>'],
         [vs, '@vertex<f32>()'],
-        // One attribute is one refusal: the argument is not reported beside the type argument.
         [vs, '@vertex<f32>(1)'],
         [fs, '@fragment<f32>()'],
         [k, '@compute<f32>([8])'],

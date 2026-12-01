@@ -1,12 +1,5 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
-//
-// A kernel function's stores after its loops (change 0094, part 3): the face of the function, the
-// entry of one invocation that runs the stores on WebGPU after the loops, their call on the CPU
-// tier, which is the oracle, the plan on the oracle against the function, a store past an array's
-// end that every tier drops, a function with no loop (decision D7), and what still runs on the
-// CPU tier and why. The source is read by both halves: `compile()` and the language service give
-// it no diagnostic. The recording device of `src/fuse.test.ts` holds the dispatches.
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -85,8 +78,6 @@ const kernelOf = (source: string, name: string): KernelFace => {
   return (e as { face: KernelFace }).face;
 };
 
-/** The function on the f32 oracle and its plan on the same oracle, for `args`: the arrays each
- *  wrote and the result, which must be the same bits. */
 function both(source: string, fn: string, args: CpuValue[]) {
   const r = compile(source, { fileName: 'm.shade.ts' });
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -125,7 +116,6 @@ describe('the face of a kernel function that stores after its loops (change 0094
       writes: ['sums'],
     });
     const wgsl = k.gpu!.wgsl;
-    // Where the entry reads what the loop folded, in the uniform beside the loop's range.
     expect(wgsl).toContain('  _out: u32,\n  _at0: u32,\n}');
     expect(wgsl).toContain(
       [
@@ -143,7 +133,6 @@ describe('the face of a kernel function that stores after its loops (change 0094
         '}',
       ].join('\n'),
     );
-    // A call that stores after its loops is a group of its own in a fuse plan: no facts.
     expect(k.fuse).toBeUndefined();
   });
 
@@ -155,9 +144,7 @@ describe('the face of a kernel function that stores after its loops (change 0094
     expect(k.gpu!.wgsl).toContain(
       'if ((0u < arrayLength(&wg))) {\n    wg[0] = ((count[0] + 63u) / 64u);',
     );
-    // WebGL2 draws loops; with none, the CPU tier runs the stores.
     expect(k.noWebgl2).toBe('it has no loop to draw');
-    // The host view, which the editor reads in a host file, says where it runs.
     expect(face(STORES).view).toContain(
       '/** A kernel function (Rule 8.22). Its stores run on the GPU in one invocation where there is WebGPU, and on the CPU otherwise.',
     );
@@ -167,7 +154,6 @@ describe('the face of a kernel function that stores after its loops (change 0094
     const k = kernelOf(STORES, 'past');
     expect(k.gl).toBeDefined();
     expect(k.gpu!.finish).toMatchObject({ fn: 'past__finish', writes: ['out'] });
-    // An index the guard compares as a u32: a negative one is past every array's end.
     expect(k.gpu!.wgsl).toContain('if ((u32(past_args.k) < arrayLength(&out))) {');
   });
 });
@@ -189,7 +175,6 @@ describe('stores after the loops on the CPU tier (change 0094)', () => {
   it('drops a store past the end on every tier, and the length stays the array’s (decision D2)', async () => {
     const m = await load(STORES);
     const out = new Float32Array(4).fill(-1);
-    // `out[9]` and `out[out.length + 1]` are past the end: dropped, and `out.length` is 4.
     expect(await m.past!(Float32Array.of(1, 2, 3, 4), out, 9)).toBe(4);
     expect([...out]).toEqual([2, 3, 4, 5]);
     expect(await m.past!(Float32Array.of(1, 2, 3, 4), out, -1)).toBe(4);
@@ -215,8 +200,6 @@ describe('the plan of stores after the loops on the oracle (change 0094, Rule 7.
   });
 });
 
-// A store of the length of an array a loop pushes onto runs on the device from stage 2 of change
-// 0094: the entry reads the array's length word (`host-kernel-push.test.ts`, `keepStore`).
 describe('stores after the loops that still run on the CPU tier, and why (change 0094)', () => {
   it.each([
     [
@@ -243,7 +226,6 @@ describe('stores after the loops that still run on the CPU tier, and why (change
     ],
   ])('%s', (_name, body, fn, why) => {
     const source = `"use typeshade";\n${body}\n`;
-    // Both halves accept the source: the CPU tier runs it as written.
     expect(compile(source, { fileName: 'm.shade.ts' }).diagnostics).toEqual([]);
     const service = createTypeshadeLanguageService();
     service.openDocument('m.shade.ts', source);

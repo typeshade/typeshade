@@ -1,12 +1,4 @@
 // Verifies: Rule 7.1, Rule 7.2 (docs/language-design.md; traced in reqs/).
-// ═══ A multi-component swizzle as an assignment target (change 0106) ═══
-//
-// `v.xy = r` and `v.xy op= r` read every old component the operation needs into one `let`, then
-// write each destination component from it (`splitSwizzleWrite`, src/compiler/ts/lower/
-// statement.ts). The writes are one-component writes, so WGSL needs no `swizzle_assignment`
-// extension and GLSL ES 3.00 and the CPU oracle evaluate the same IR (decisions D1, D2). A
-// swizzle that names a component twice stays `TS8018`. Each case reads both halves: compile()
-// and the language service on the same source (Rule 12.7).
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -17,7 +9,6 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 
 const source = (body: string): string => `"use typeshade";\n${body}\n`;
 
-/** The compiler's and the editor's diagnostics of one source, which must be the same list. */
 function bothHalves(body: string): { compiled: string[]; result: ReturnType<typeof compile> } {
   const src = source(body);
   const result = compile(src, { fileName: 'sw.shade.ts' });
@@ -29,7 +20,6 @@ function bothHalves(body: string): { compiled: string[]; result: ReturnType<type
   return { compiled, result };
 }
 
-/** Runs `fn` on both CPU tiers and returns the oracle's answer, after checking they agree. */
 function run(result: ReturnType<typeof compile>, fn: string, ...args: unknown[]): unknown {
   const oracle = compileModule(result.module).fns[fn]!(...(args as never[]));
   const js = compileModuleJs(result.module).fns[fn]!(...(args as never[]));
@@ -37,7 +27,6 @@ function run(result: ReturnType<typeof compile>, fn: string, ...args: unknown[])
   return oracle;
 }
 
-/** The body of `fn` in a WGSL or GLSL text. */
 const fnText = (text: string, head: string): string => {
   const at = text.indexOf(head);
   expect(at, `"${head}" is in the emitted text`).toBeGreaterThanOrEqual(0);
@@ -91,14 +80,10 @@ describe('a multi-component swizzle target (change 0106)', () => {
   return a;
 }`);
     expect(compiled).toEqual([]);
-    // (1,2,3,4) → zx=(10,20): (20,2,10,4) → yw+=(1,2): (20,3,10,6) → xyz-=1: (19,2,9,6)
-    // → wz*=2: (19,2,18,12) → xy/=(2,4): (9.5,0.5,18,12)
     expect(run(result, 'f')).toEqual([9.5, 0.5, 18, 12]);
   });
 
   it('takes the compound form on an integer vector', () => {
-    // A bitwise op= on a vector is refused for the whole vector too (TS8003, "needs an i32 or u32
-    // target"); change 0106 does not widen it.
     const { compiled, result } = bothHalves(`export function f(): vec3u {
   let a = vec3u(12, 10, 7);
   a.zy += u32(1);
@@ -106,7 +91,6 @@ describe('a multi-component swizzle target (change 0106)', () => {
   return a;
 }`);
     expect(compiled).toEqual([]);
-    // zy+=1: (12,11,8) → xz-=(2,3): (10,11,5)
     expect(run(result, 'f')).toEqual([10, 11, 5]);
   });
 
@@ -135,7 +119,6 @@ export function f(): vec4f {
   return vec4f(a[0], f32(n), a[1].x);
 }`);
     expect(compiled).toEqual([]);
-    // next(n) runs once: the index is 0 and n is 1 when the right-hand side reads it.
     expect(run(result, 'f')).toEqual([2, 12, 1, 3]);
     const f = fnText(result.wgsl ?? '', 'fn f(');
     expect(f.match(/\bnext\(/g)?.length, 'next is called once').toBe(1);
@@ -189,8 +172,6 @@ describe('what stays refused (change 0106)', () => {
   });
 
   it('keeps a repeated swizzle TS8018 on a read binding, and a valid one TS8005', () => {
-    // The compiler half only: on a read binding the editor also reports TypeScript's own
-    // read-only error before compile() runs (surface §7, TS2540 / TS2542).
     const result = compile(
       source(`declare const ro: storage<array<vec2f>, "read">;
 @compute([1]) export function main(gid: builtin<"global_invocation_id">) {

@@ -46,7 +46,8 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUError.message`',
     covers: ['GPUError.message'],
-    evidence: 'src/runtime/runtime.ts:500-511; src/rhi/webgpu.ts:442-445',
+    evidence:
+      'src/runtime/runtime.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.popValidationScope',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): the message is read only in the error branch of Frame.submit(), which no test reaches; Frame.submit() rejects with the validation error of the frame',
@@ -106,7 +107,8 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUPipelineError.reason`',
     covers: ['GPUPipelineError.reason'],
-    evidence: 'src/runtime/program.ts:1579-1586; src/runtime/program.ts:1675-1682',
+    evidence:
+      'src/runtime/program.ts#ProgramImpl~"The compute pipeline of"; src/runtime/program.ts#ProgramImpl~"The render pipeline of"',
     webgpu: gap(
       8,
       'the runtime rethrows an Error that holds only the message, so the reason is not passed on (src/runtime/program.ts:1579-1586, 1675-1682)',
@@ -119,7 +121,7 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`GPUPipelineLayout`',
     covers: ['GPUPipelineLayout'],
-    evidence: 'src/runtime/program.ts:1550',
+    evidence: 'src/runtime/program.ts#ProgramImpl~"layouts.push(layout)"',
     webgpu: typed('journeys/textures/journey.mjs', 'from the manifest'),
     webgl2: na('WebGPU-only concept: WebGL2 has no pipeline layout object'),
   },

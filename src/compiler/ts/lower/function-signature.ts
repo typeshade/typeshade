@@ -9,6 +9,11 @@ import type {
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { structT, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { toWorkgroupShape, workgroupSizeAttr } from '../../../core/ir/workgroup.js';
+import {
+  MAX_WRITTEN_WORKGROUP_SIZE,
+  overDefaultWorkgroupLimit,
+  workgroupRangeNote,
+} from './workgroup-limits.js';
 import { kernelWorkgroups } from '../../../core/kernel-workgroup.js';
 import { hasNoWrittenResult } from '../abstract-const.js';
 import { attributeDecoratorsOf } from '../attribute-types.js';
@@ -749,7 +754,9 @@ function kernelWorkgroupOf(
   const element = unwrap(arg.elements[0]!);
   if (ts.isNumericLiteral(element)) {
     const n = Number(element.text);
-    return Number.isInteger(n) && n > 0 ? { anchor: d, size: n } : { anchor: d };
+    return Number.isInteger(n) && n > 0 && n <= MAX_WRITTEN_WORKGROUP_SIZE
+      ? { anchor: d, size: n }
+      : { anchor: d };
   }
   if (ts.isIdentifier(element)) {
     const constant = consts.find((c) => c.name === element.text);
@@ -989,18 +996,20 @@ function parseStage(
         expressions.push(undefined);
       }
       const sizes = shape === undefined ? undefined : values;
+      const rangeNote = sizes && workgroupRangeNote(sizes, expressions, overrideNames);
       if (
         sizes === undefined ||
         sizes.length === 0 ||
         sizes.length > 3 ||
-        sizes.some((n) => !Number.isInteger(n) || n < 1)
+        sizes.some((n) => !Number.isInteger(n) || n < 1) ||
+        rangeNote !== undefined
       ) {
         pushDiag(
           diagnostics,
           sourceFile,
           args[0]!,
           `compute takes an array of one to three whole numbers, "@compute([64, 1, 1])"; ` +
-            `"${written}" is not a workgroup shape.`,
+            `"${written}" is not a workgroup shape${rangeNote ?? ''}.`,
           TS_CODES.WORKGROUP_ARG,
         );
       } else {
@@ -1112,28 +1121,6 @@ function parseStage(
         ? { ...kernelWorkgroup, further: furtherWorkgroups }
         : kernelWorkgroup,
   };
-}
-
-const DEFAULT_WORKGROUP_LIMITS = {
-  maxComputeWorkgroupSizeX: 256,
-  maxComputeWorkgroupSizeY: 256,
-  maxComputeWorkgroupSizeZ: 64,
-  maxComputeInvocationsPerWorkgroup: 256,
-} as const;
-
-function overDefaultWorkgroupLimit(shape: WorkgroupShape): string | undefined {
-  const [x, y, z] = shape;
-  const L = DEFAULT_WORKGROUP_LIMITS;
-  if (x > L.maxComputeWorkgroupSizeX)
-    return `has x = ${x}, over maxComputeWorkgroupSizeX (${L.maxComputeWorkgroupSizeX})`;
-  if (y > L.maxComputeWorkgroupSizeY)
-    return `has y = ${y}, over maxComputeWorkgroupSizeY (${L.maxComputeWorkgroupSizeY})`;
-  if (z > L.maxComputeWorkgroupSizeZ)
-    return `has z = ${z}, over maxComputeWorkgroupSizeZ (${L.maxComputeWorkgroupSizeZ})`;
-  const n = x * y * z;
-  if (n > L.maxComputeInvocationsPerWorkgroup)
-    return `has ${n} invocations, over maxComputeInvocationsPerWorkgroup (${L.maxComputeInvocationsPerWorkgroup})`;
-  return undefined;
 }
 
 export function decoratorsOf(node: ts.Node): readonly ts.Decorator[] {

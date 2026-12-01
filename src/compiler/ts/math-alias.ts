@@ -1,5 +1,3 @@
-// Math.* 1:1 aliases + expansions + GLSL-style free names.
-//
 // Implements: Rule 2.2 (docs/language-design.md; traced in reqs/).
 
 import { isKnownIntrinsic, SUBGROUP_INTRINSICS } from '../../core/intrinsics.js';
@@ -85,18 +83,12 @@ export const MATH_FN_ARITY: Readonly<Record<string, number>> = {
   dot: 2,
   cross: 2,
   mod: 2,
-  // Builtins the IR already spells on every target (src/core/intrinsics.ts) that this
-  // surface had no name for: exp2 and fwidth are portable, saturate, dpdx, dpdy and fma
-  // have a per-target INTRINSICS entry. `select` is NOT here — it is an Expr op, the same
-  // node `c ? a : b` lowers to, not a call, and lowerCall handles it on its own.
   exp2: 1,
   saturate: 1,
   fwidth: 1,
   dpdx: 1,
   dpdy: 1,
   fma: 3,
-  // Roadmap 0.2 item 8, builtin breadth (§10): geometry, matrices, exponents, bits and the
-  // coarse and fine derivatives. `frexp` and `modf` return a struct and follow on their own.
   reflect: 2,
   refract: 3,
   faceForward: 3,
@@ -119,7 +111,6 @@ export const MATH_FN_ARITY: Readonly<Record<string, number>> = {
   fwidthFine: 1,
 };
 
-/** The builtins roadmap 0.2 item 8 added, as one list for the places that enumerate them. */
 export const BREADTH_BUILTINS: readonly string[] = [
   'reflect',
   'refract',
@@ -154,8 +145,6 @@ export const MATH_CONST_ALIAS: Readonly<Record<string, number>> = {
   SQRT2: Math.SQRT2,
 };
 
-/** Every member `Math.` names on this surface: the function aliases, the expansions, the
- *  constants and `random`. What a misspelled `Math.` member is measured against (Rule 12.1). */
 export const MATH_MEMBER_NAMES: readonly string[] = [
   ...Object.keys(MATH_FN_ALIAS),
   ...Object.keys(MATH_EXPAND_ALIAS),
@@ -163,10 +152,6 @@ export const MATH_MEMBER_NAMES: readonly string[] = [
   'random',
 ];
 
-/** The bit-level builtins #150 made authorable: the ten pack/unpack ids the registry could
- *  already spell, plus `quantizeToF16` and `bitcast`. Listed here so a file that declares its
- *  own function under one of these names keeps the call, by the same additivity rule item 8's
- *  builtins follow: before #150 each was an ordinary unknown name. */
 export const BIT_BUILTIN_NAMES: readonly string[] = [
   'quantizeToF16',
   'bitcast',
@@ -180,8 +165,6 @@ export const BIT_BUILTIN_NAMES: readonly string[] = [
   'unpack2x16float',
   'unpack2x16unorm',
   'unpack2x16snorm',
-  // The packed 4x8 integer family (#152), added by the same additivity rule: each was an
-  // ordinary unknown name before, so a file declaring its own `pack4xU8` keeps the call.
   'dot4U8Packed',
   'dot4I8Packed',
   'pack4xU8',
@@ -192,10 +175,6 @@ export const BIT_BUILTIN_NAMES: readonly string[] = [
   'unpack4xI8',
 ];
 
-/** The texture reads this surface spells. Kept as one list so a new texture name joins the set
- *  below by being spelled here: they once joined the surface without joining the set of names a
- *  declaration wins over, and a file declaring its own `textureSample` lost the call to the
- *  builtin (#147, audit DC11 and A4). */
 export const TEXTURE_BUILTIN_NAMES: readonly string[] = [
   'textureSample',
   'textureSampleLevel',
@@ -212,14 +191,6 @@ export const TEXTURE_BUILTIN_NAMES: readonly string[] = [
   'textureNumSamples',
 ];
 
-/** The builtin functions a call can name that no table above lists: roadmap 0.2 item 8's breadth
- *  and bit builtins, the texture reads, the atomics and barriers,
- *  `workgroupUniformLoad`, `exp2`, `saturate`, `fma`, the derivatives and `select`.
- *
- *  A function the file declares wins over every one of them, as it does over each name the tables
- *  above give (Rule 9.5, change 0029), so the list decides nothing about a call. It is what a reader
- *  that has to know a name is a builtin function, and can read no table for it, asks:
- *  `new-target.ts`, which says a `new` of one is a function called without `new`. */
 export const EXTRA_BUILTIN_FUNCTIONS: ReadonlySet<string> = new Set([
   ...BREADTH_BUILTINS,
   ...BIT_BUILTIN_NAMES,
@@ -238,8 +209,6 @@ export const EXTRA_BUILTIN_FUNCTIONS: ReadonlySet<string> = new Set([
   'storageBarrier',
   'textureBarrier',
   'workgroupUniformLoad',
-  // The subgroup family (change 0117): each was an ordinary unknown name before, so a file
-  // declaring its own `subgroupAdd` keeps the call, by the same additivity rule.
   ...SUBGROUP_INTRINSICS,
   'exp2',
   'saturate',
@@ -250,16 +219,6 @@ export const EXTRA_BUILTIN_FUNCTIONS: ReadonlySet<string> = new Set([
   'select',
 ]);
 
-/** The value constructors a function the file declares still wins over: the two scalar casts
- *  roadmap 0.2 item 8 added, `bool` and `f64`.
- *
- *  A declared function wins over every builtin function of its name (Rule 9.5, change 0029), and
- *  over no value constructor. As a type name keeps its precedence over an alias (Rule 4.2), a call
- *  of `f32`, `i32`, `u32`, a vector, a matrix or `array` builds the value whatever the file
- *  declares, which `isValueConstructor` (`lower/constructors.ts`) says. `bool` and `f64` are the
- *  two that are not: before item 8 each was an ordinary unknown name, so `function bool(x: f32)`
- *  followed by `bool(x)` called the author's function, and an addition may not change what a
- *  program means. */
 export const USER_FIRST_BUILTINS: ReadonlySet<string> = new Set(['bool', 'f64']);
 
 export function resolveMathFn(jsName: string): string | undefined {
@@ -290,9 +249,6 @@ export function expectedArity(intrinsicId: string): number | undefined {
   return MATH_FN_ARITY[intrinsicId];
 }
 
-/** The free constants an author may still write: `TAU` alone, which neither ECMAScript nor WGSL
- *  has. `PI`, `E`, `LN2`, `LN10`, `LOG2E` and `LOG10E` were removed for `Math.*` (change 0112;
- *  `removed-names.ts`). */
 export const LANG_CONST: Readonly<Record<string, number>> = {
   TAU: Math.PI * 2,
 };
@@ -301,11 +257,6 @@ export function resolveLangConst(name: string): number | undefined {
   return Object.prototype.hasOwnProperty.call(LANG_CONST, name) ? LANG_CONST[name] : undefined;
 }
 
-/** The intrinsics a module constant may call and a constant expression may fold: the math
- *  builtins, minus the three screen-space derivatives, which have no value outside a
- *  fragment invocation. Both WGSL (`const`) and GLSL ES 3.00 (a constant expression) accept a
- *  builtin call over constant arguments, so a constant that calls one is emitted as the call
- *  and the GPU computes it; the CPU oracle computes the same call through `BUILTINS`. */
 export function isConstEvaluableMathFn(name: string): boolean {
   return (name === 'mod' || isCanonicalMathFn(name)) && !DERIVATIVES.has(name);
 }

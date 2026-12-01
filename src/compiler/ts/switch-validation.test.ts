@@ -1,4 +1,3 @@
-// #321 control#10 and control#11: every selector fits its switch, and default occurs once.
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';

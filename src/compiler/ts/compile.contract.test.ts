@@ -1,8 +1,3 @@
-// compile() fails honestly: no shader text and no runnable oracle for a program that did not
-// compile. Before this, an error left `wgsl` undefined in `compileTsSource` and compile() then
-// packed the PARTIAL module anyway, so a caller got WGSL for a program that had not compiled,
-// or a TypeShadeError thrown out of the emitter.
-//
 // Verifies: Rule 3.1, Rule 10.3, Rule 12.3 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -62,8 +57,6 @@ interface Color {
 }
 `;
 
-// A normal WebGPU program: a render pair plus a compute entry. The WGSL emitter takes it; the
-// GLSL ES 3.00 backend has no compute and throws on the whole module.
 const RENDER_PLUS_COMPUTE =
   CLIP_COLOR +
   `
@@ -72,8 +65,6 @@ const RENDER_PLUS_COMPUTE =
 }
 `;
 
-// A compute entry that writes the storage the fragment entry reads, and an atomic counter only
-// the compute entry reaches: radiance's shape (change 0054).
 const RENDER_READS_COMPUTE_OUTPUT = `
 "use typeshade";
 declare const img: storage<array<f32>, "read_write">;
@@ -101,8 +92,6 @@ interface Color {
 }
 `;
 
-// A compute entry that writes a storage texture, which the WebGL2 pass program does not bind
-// yet.
 const RENDER_PLUS_TEXTURE_COMPUTE =
   CLIP_COLOR +
   `
@@ -112,8 +101,6 @@ declare const t: texture_storage_2d<"rgba8snorm", "write">;
 }
 `;
 
-// A vertex+fragment module whose storage binding the GLSL storage emulation does not lower yet
-// (an array of mat4, Rule 10.5). WGSL emits; only emitGlslStages throws.
 const GLSL_UNSUPPORTED_BINDING = `
 "use typeshade";
 declare const m: storage<array<mat4, 2>>;
@@ -135,8 +122,6 @@ interface Color {
 }
 `;
 
-// `a + b` on f32 and i32 is a TYPE_MISMATCH the front end reports; `f` still lowers to a
-// partial function, which is exactly the module compile() used to pack.
 const TYPE_ERROR = `
 "use typeshade";
 export function f(a: f32, b: i32): f32 {
@@ -144,19 +129,11 @@ export function f(a: f32, b: i32): f32 {
 }
 `;
 
-// The front end accepts `1e400` (TypeScript parses it as a numeric literal, Infinity) and
-// lowers no function, so `compileTsSource` never runs the WGSL emitter; compile() does, and the
-// emitter throws SD0017 (literal cannot be spelled). That is the seam where compile() must turn
-// a backend throw into a diagnostic instead of letting it escape.
 const BACKEND_THROW = `
 "use typeshade";
 export const K: f32 = 1e400;
 `;
 
-// The same unspellable const, read by a function. `compileTsSource` lowers `f` with no
-// front-end error and runs the emitter itself; emitModule throws SD0017 on the const. It used
-// to fall back to emitFuncs(funcs), which emits the functions alone, so compile() handed back
-// `fn f() -> f32 { return (K * 2.0); }` with `K` undeclared and zero diagnostics.
 const BACKEND_THROW_READ = `
 "use typeshade";
 export const K: f32 = 1e400;
@@ -201,8 +178,6 @@ describe('compile() contract', () => {
   });
 
   it('emits the GLSL of a render+compute module, whose compute entry runs as a pass program', () => {
-    // Change 0054: the compute entry runs on WebGL2 as its pass program, so the vertex and
-    // fragment programs are made of what the render entries reach, and nothing is missing.
     const s = compile(RENDER_PLUS_COMPUTE);
     expect(s.diagnostics).toEqual([]);
     expect(s.wgsl).toMatch(/@compute/);
@@ -212,7 +187,6 @@ describe('compile() contract', () => {
   });
 
   it('keeps the wgsl of a render+compute module when only the GLSL backend cannot emit it', () => {
-    // A bare array keeps the existing GLSL refusal; change 0127 covers scalar/vector/matrix values.
     const s = compile(
       RENDER_PLUS_COMPUTE.replace(
         '"use typeshade";',
@@ -222,7 +196,6 @@ describe('compile() contract', () => {
     expect(errorsOf(s)).toEqual([]);
     expect(s.wgsl).toMatch(/@compute/);
     expect(s.glsl).toBeUndefined();
-    // The GLSL shortfall is visible, as a warning: the program compiled, one target is missing.
     expect(s.diagnostics.map((d) => [d.code, d.category])).toEqual([[TS_CODES.BACKEND, 'warning']]);
     expect(s.diagnostics[0]!.message).toMatch(/uniform binding 'k' must be a struct/);
   });
@@ -271,7 +244,6 @@ describe('compile() contract', () => {
     expect(errors[0]!.code).toBe(TS_CODES.TYPE_MISMATCH);
     expect(s.wgsl).toBeUndefined();
     expect(s.glsl).toBeUndefined();
-    // The partial module is still there for inspection.
     expect(s.module.funcs.map((f) => f.name)).toEqual(['f']);
     const first = errors[0]!;
     expect(() => s.eval('f', [1, 2])).toThrow(first.message);
@@ -298,7 +270,6 @@ describe('compile() contract', () => {
     expect(s!.diagnostics.map((d) => [d.code, d.category])).toEqual([[TS_CODES.BACKEND, 'error']]);
     expect(s!.diagnostics[0]!.message).toMatch(/Backend emit failed/);
     expect(s!.diagnostics[0]!.message).toMatch(/SD0017/);
-    // Anchored on the file's first statement, the directive itself, not at a fake position.
     expect(s!.diagnostics[0]!.line).toBe(2);
     expect(s!.wgsl).toBeUndefined();
     expect(s!.glsl).toBeUndefined();
@@ -315,8 +286,6 @@ describe('compile() contract', () => {
   });
 
   it('reports a backend throw the front end already caught as that same diagnostic, once', () => {
-    // A function body with the same literal: compileTsSource runs the emitter itself and
-    // records the BACKEND error, so compile() must not run the emitter a second time.
     const s = compile(`"use typeshade";\nexport function f(): f32 { return 1e400; }`);
     expect(s.diagnostics.map((d) => d.code)).toEqual([TS_CODES.BACKEND]);
     expect(s.wgsl).toBeUndefined();

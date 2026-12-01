@@ -1,11 +1,3 @@
-// `for (const x of xs)` over an array (Rules 7.2, 7.5).
-//
-// It is the loop a TypeScript author writes over data, and it was TS8013 ("for-of / for-in
-// iterate JS objects"). Over an array it is a counted loop with nothing left to check: its
-// trip count is the array's length, which the body cannot change. It lowers to a counted `for`
-// over the indices with the element read at the top of each trip, so both CPU engines, both
-// writers and the debugger see the one loop form the IR has.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -20,7 +12,6 @@ const errorsOf = (src: string): { code?: string; message: string }[] =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => ({ code: d.code, message: d.message }));
 
-/** What the editor shows on the same source: nothing, for a program that compiles. */
 function editorSays(src: string): string[] {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.shade.ts', src);
@@ -80,19 +71,16 @@ export function lit(p: vec3): f32 {
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
     expect(editorSays(src)).toEqual([]);
-    // The loop the front end lowers, before O2 unrolls its three trips.
     expect(emitModuleAt(r.module, 'O1')).toContain('(_i < 3u)');
     for (const make of [compileModule, compileModuleJs]) {
       const cm = make(r.module);
       expect(cm.fns['total']!(), make.name).toBe(6);
-      // A struct holding an array of structs, which `CpuValue` does not spell.
       cm.setBinding('scene', {
         lights: [
           { pos: [0, 0, 0], power: 2 },
           { pos: [3, 4, 0], power: 6 },
         ],
       } as unknown as CpuValue);
-      // 2 / (1 + 0) + 6 / (1 + 5)
       expect(cm.fns['lit']!([0, 0, 0]), make.name).toBe(3);
     }
   });
@@ -127,10 +115,8 @@ export function nested(): f32 {
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    // 10 + 30 (20 skipped, 40 stops), and the array still holds its 1.
     expect(r.eval('f', [])).toBe(41);
     expect(r.eval('nested', [])).toBe(180);
-    // The two counters of the nest are two names, before O2 unrolls the short loops.
     expect(emitModuleAt(r.module, 'O1')).toMatch(/var _i: u32[\s\S]*var _i_1: u32/);
   });
 
@@ -146,8 +132,6 @@ const WEIGHTS: array<f32, 9> = [0.05, 0.09, 0.12, 0.15, 0.18, 0.15, 0.12, 0.09, 
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    // Nine taps, more than the eight trips O2 unrolls, so the GLSL writer's entry path, which
-    // takes no optimization level, still writes the loop.
     expect(r.glsl?.fragment).toContain('float w = WEIGHTS[_i];');
     expect(r.glsl?.fragment).toContain('for (uint _i = 0u; (_i < 9u); _i = (_i + 1u)) {');
   });

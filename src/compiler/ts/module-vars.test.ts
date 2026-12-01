@@ -1,12 +1,3 @@
-// Module variables (roadmap 0.2 item 5, design #82, §24): `let tile: workgroup<array<f32, 64>>`
-// is WGSL's `var<workgroup>`, `let seed: u32 = 7` is WGSL's `var<private>`. Measured on `main`
-// before this: a top-level `let` was TS8014 whatever its type. What is pinned here: the WGSL and
-// GLSL each declaration emits, the three CPU backends agreeing on a kernel that uses both spaces
-// (a private variable starts over at every host-facing call, a workgroup one persists as one
-// implicit workgroup's memory), the effect table counting a write to one, reflection ignoring
-// them, workgroup atomics, every refusal with its fix, and the refusal of the retired
-// `perInvocation<T>` wrapper (#83), which the plain `let` replaced.
-//
 // Verifies: Rule 6.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -100,7 +91,6 @@ let scratch: workgroup<array<array<f32, WG_SIZE>, WG_SIZE>>;
     expect(w).toContain('var<workgroup> counters: array<atomic<u32>, 4>;');
     expect(w.indexOf('const SCALE')).toBeLessThan(w.indexOf('var<workgroup> tile'));
     expect(w.indexOf('var<workgroup> tile')).toBeLessThan(w.indexOf('@group(0) @binding(0)'));
-    // A read and a write are plain names, and a workgroup atomic takes the pointer.
     expect(w).toContain('  tile[lid.x] = (src[gid.x] * SCALE);');
     expect(w).toContain('  seed = (seed + 1u);');
     expect(w).toContain('  _ = atomicAdd(&counters[0], 1u);');
@@ -156,7 +146,6 @@ let tile: workgroup<array<f32, WG_SIZE>>;
       cm.setBinding('src', [1, 2, 3]);
       cm.setBinding('out', out);
       for (let g = 0; g < 3; g++) cm.fns['k']!([g, 0, 0], [g, 0, 0]);
-      // tile[g] = src[g] * 2; seed 7 then two bumps make 9; acc.x = 2 + tile[g].
       expect(out, make.name).toEqual([15, 19, 23]);
     }
   });
@@ -233,10 +222,6 @@ describe('module variables: what is refused, and what the fix is', () => {
     );
   });
 
-  // The fix names the per-invocation line in the author's own spelling of the inner type, not
-  // the compiler's type key: `struct:P` does not parse and `vec2<f32>` is WGSL's name for this
-  // surface's `vec2`. For a type the private space cannot hold there is no line to name, so the
-  // offer is withheld and only the assignment is left.
   it('a workgroup variable with an initializer', () => {
     const noInit = (name: string) =>
       `${TS_CODES.MODULE_VAR} "${name}" is workgroup memory and takes no initializer: it is zero at the start of each workgroup. Assign it inside the entry`;
@@ -252,15 +237,12 @@ describe('module variables: what is refused, and what the fix is', () => {
     expect(only(`"use typeshade"\nlet t: workgroup<vec2> = vec2(1., 2.)${TAIL}`)).toBe(
       `${noInit('t')}, or make it per-invocation: let t: vec2.`,
     );
-    // An atomic, and an array of them, lives in workgroup or storage memory only, so the move
-    // is not offered: the line it would name is one the compiler refuses.
     expect(only(`"use typeshade"\nlet t: workgroup<array<atomic<u32>, 2>> = [1]${TAIL}`)).toBe(
       `${noInit('t')}.`,
     );
     expect(only(`"use typeshade"\nlet t: workgroup<atomic<u32>> = 1${TAIL}`)).toBe(
       `${noInit('t')}.`,
     );
-    // And each offered line compiles, as the per-invocation variable the message says it is.
     for (const decl of [
       'let t: f32 = 1.',
       'let t: array<f32, 64>',
@@ -319,15 +301,6 @@ let t: workgroup<f32>;
   });
 });
 
-// A plain top-level `let` is the per-invocation variable (§24, from review of #82): what a
-// module-level `let` means to a TypeScript reader, a value this run of the program owns, and in a
-// shader the run is the invocation. Two steps: #85 made the plain `let` the variable, and #83's
-// wrapper `perInvocation<T>` was kept for a while as an explicit alternative and then removed,
-// because two spellings of one variable is the confusion. The emit was byte-identical either way,
-// which is why the equality this describe used to assert has nothing left to compare; writing the
-// wrapper is now TS8033 with the plain `let` to write. `workgroup<T>` stays required: workgroup
-// memory has no TypeScript counterpart. Measured on `main` before all of this: `let counter: f32
-// = 0.` at the top of a file was TS8014.
 describe('a plain top-level let is the per-invocation variable', () => {
   it('spells var<private>, and the CPU backends agree', () => {
     const r = compile(KERNEL);
@@ -353,7 +326,6 @@ let c = vec2(1., 2.)
 ${TAIL}`);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('var<private> v: f32 = 1.5;');
-    // A bare integer literal is f32, as `const N = 7` is; `let n: u32 = 7` is the integer.
     expect(r.wgsl).toContain('var<private> n: f32 = 7.0;');
     expect(r.wgsl).toContain('var<private> on: bool = true;');
     expect(r.wgsl).toContain('var<private> c: vec2<f32> = vec2<f32>(1.0, 2.0);');
@@ -382,7 +354,6 @@ let p: P = { a: 1., b: vec2(2., 3.) };
       const out = [0, 0];
       cm.setBinding('out', out);
       cm.fns['k']!([1, 0, 0]);
-      // 1 + 2 + 3, plus a[1], plus zero hits.
       expect(out, make.name).toEqual([0, 8]);
     }
   });
@@ -409,17 +380,12 @@ function next(): u32 {
 `);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('var<private> seed: u32 = 7u;');
-    // A plain global in GLSL ES 3.00, which is per-invocation there; the initializer rides.
     expect(r.glsl?.fragment).toContain('uint seed = 7u;');
-    // seed = 2, then 7, then 22.
     expect(r.eval('fs', [[2, 0]])).toEqual([7, 22, 22, 1]);
     expect(compileModuleJs(r.module).fns['fs']!([2, 0])).toEqual([7, 22, 22, 1]);
   });
 
   it('on GLSL ES 3.00 one with no initializer is written with its zero, and the editor agrees', () => {
-    // WGSL zero-initializes a var<private> and both CPU backends start one at zero, but GLSL ES
-    // 3.00 §4.3 lets a global with no initializer enter main() undefined. Every shape the
-    // variable can hold, and a static field the file writes, which is the same variable (Rule 8.13).
     const src = `"use typeshade";
 class Acc {
   total: f32;
@@ -450,7 +416,6 @@ let m: mat3x2;
 `;
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
-    // WGSL zero-initializes the variable by itself.
     expect(r.wgsl).toContain('var<private> hits: u32;');
     expect(r.wgsl).toContain('var<private> Counter_count: u32;');
     const glsl = r.glsl!.fragment;
@@ -464,10 +429,8 @@ let m: mat3x2;
       'mat3x2 m = mat3x2(0.0);',
     ])
       expect(glsl).toContain(line);
-    // From zero: hits and acc.count are 1, the first bump is 1, and ring[1] is uv.x.
     expect(r.eval('fs', [[0.25, 0]])).toEqual([2.25, 0, 0, 1]);
     expect(compileModuleJs(r.module).fns['fs']!([0.25, 0])).toEqual([2.25, 0, 0, 1]);
-    // The editor half: the same program draws nothing.
     const service = createTypeshadeLanguageService();
     service.openDocument('zero.shade.ts', src);
     expect(service.getDiagnostics('zero.shade.ts').map((d) => `${d.code} ${d.message}`)).toEqual(
@@ -476,8 +439,6 @@ let m: mat3x2;
   });
 
   it('the bare GLSL method spells a zero, and fails closed on a struct it has no fields for', () => {
-    // A struct's zero lists its fields: emitGlslModule has the struct table, the method alone
-    // does not, and a bare `P p;` would be the undefined global this replaces.
     expect(glslEs300Backend.emitModuleVar!({ name: 'n', space: 'private', type: u32T })).toBe(
       'uint n = 0u;',
     );
@@ -491,10 +452,6 @@ let m: mat3x2;
   });
 
   it('an f64 variable is a pair on both targets, as every f64 is, and the editor agrees', () => {
-    // §39: a pass rewrites every f64 before a backend sees one. It rewrote the consts, the
-    // structs, the bindings and the functions but not the module variables, so an f64 one
-    // reached the writers as f64 and compile() failed with TS8015 (SD0040), with or without an
-    // initializer, while the editor reported nothing.
     const src = `"use typeshade";
 let big: f64 = 0.1;
 let sum: f64;
@@ -509,7 +466,6 @@ let a: array<f64, 2>;
 `;
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
-    // The double 0.1 as its pair, and the zero of each shape on GLSL.
     expect(r.wgsl).toContain(
       'var<private> big: vec2<f32> = vec2<f32>(0.10000000149011612, -1.4901161415892261e-9);',
     );
@@ -524,7 +480,6 @@ let a: array<f64, 2>;
     ])
       expect(glsl).toContain(line);
     expect(glsl).toContain('DF64Vec3 w = DF64Vec3(');
-    // At double precision: sum is 0.1 + 0.25, w is (1, 2, 0.1) plus (sum, 0, 1), a[1] is sum.
     expect(r.eval('fs', [[0.25, 0]])).toEqual([0.35, 1.35, 0.35, 1.1]);
     expect(compileModuleJs(r.module).fns['fs']!([0.25, 0])).toEqual([0.35, 1.35, 0.35, 1.1]);
     const service = createTypeshadeLanguageService();
@@ -541,14 +496,9 @@ let a: array<f64, 2>;
     expect(only(`"use typeshade"\nlet t${TAIL}`)).toBe(
       `${TS_CODES.MODULE_VAR} "t" needs a type or an initializer: let t: f32, or let t = 0.`,
     );
-    // The quoted line carries `"read_write"`, and the KEYWORD is why: this path is a top-level
-    // `let`, and `bindings.ts` reads the same keyword the same way (`isConst ? 'read' :
-    // 'read_write'`). Naming the read form left a program that writes through the binding
-    // refused after the paste — see remedy-lines.test.ts, which pastes both bodies back.
     expect(only(`"use typeshade"\nlet x: storage<array<f32>>${TAIL}`)).toBe(
       `${TS_CODES.MODULE_VAR} "x" is a storage binding the host provides, and needs declare: write "declare const x: storage<array<f32>, \"read_write\">".`,
     );
-    // A mode the author already named is quoted back as written, not rewritten.
     expect(only(`"use typeshade"\nlet x: storage<array<f32>, "read">${TAIL}`)).toBe(
       `${TS_CODES.MODULE_VAR} "x" is a storage binding the host provides, and needs declare: write "declare const x: storage<array<f32>, \"read\">".`,
     );
@@ -570,22 +520,14 @@ let a: array<f64, 2>;
     expect(only(`"use typeshade"\nlet [a, b] = [1., 2.]${TAIL}`)).toBe(
       `${TS_CODES.MODULE_VAR} A module variable is one name with one type, let name: T = init; "[a, b]" has no shader form.`,
     );
-    // An override is a const; overrides.ts says so and this collector stays out of its way.
     expect(only(`"use typeshade"\nlet q: override<f32> = 1.${TAIL}`)).toBe(
       `${TS_CODES.TOP_LEVEL} override "q" must be const, not let.`,
     );
-    // A top-level var is still nothing.
     expect(errorsOf(`"use typeshade"\nvar t: f32 = 1.${TAIL}`)[0]).toBe(
       `${TS_CODES.TOP_LEVEL} Top-level var is not allowed. Use \`let\` for a per-invocation variable or \`const\` for a module constant.`,
     );
   });
 
-  // The retired wrapper, which is the whole of #83's spelling of this variable. One sentence, at
-  // the annotation, naming the plain `let` to write; and on a top-level `let`, where every
-  // author who wrote the wrapper is, nothing lowered, so the front end does not invent the
-  // struct `typeOf` falls back to when the name stops being a wrapper. Nested inside another
-  // type (`workgroup<perInvocation<f32>>`) that struct is still collected, exactly as on `main`,
-  // and the module is refused either way.
   it('the retired perInvocation<T> wrapper is refused with the plain let to write', () => {
     const only = (src: string) => {
       const errors = errorsOf(src);
@@ -599,17 +541,12 @@ let a: array<f64, 2>;
     expect(only(`"use typeshade"\nlet acc: perInvocation<vec2>${TAIL}`)).toBe(
       `${removed} Drop the wrapper and write let acc: vec2.`,
     );
-    // With no type argument there is no type to name, and anywhere but a top-level `let` there
-    // is no name either: the same sentence, spelled with `name` and `T`.
     expect(only(`"use typeshade"\nlet hits: perInvocation${TAIL}`)).toBe(
       `${removed} Drop the wrapper and write let hits: T.`,
     );
     expect(
       only(`"use typeshade"\nfunction f(a: perInvocation<f32>): f32 { return a }${TAIL}`),
     ).toBe(`${removed} Drop the wrapper and write let name: T.`);
-    // Nothing is collected from a top-level `let`, with or without an initializer: no variable
-    // of a struct no file declares, which is what the front end lowered while the refusal was
-    // missing.
     for (const decl of ['let hits: perInvocation<u32>', 'let hits: perInvocation<u32> = 7']) {
       expect(compileTsSource(`"use typeshade"\n${decl}${TAIL}`).vars, decl).toEqual([]);
     }

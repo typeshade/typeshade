@@ -1,3 +1,4 @@
+// Verifies: Rule 2.2 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { typeKey } from '../../core/ir/types.js';
@@ -51,9 +52,6 @@ describe('swizzle', () => {
   });
 
   it('refuses v.swizzle("yxz"): a vector has no such method, and the IR builder is no source', () => {
-    // `.swizzle()` is the IR builder's method (src/core/ir/swizzle.test.ts). It is not WGSL, not
-    // ECMAScript and no §9.3 row, so it is no name an author writes (Rule 2.1, Rule 2.2), and the
-    // editor already said so (TS2339). It compiled here because a call was routed by its name.
     const r = editorAgrees(`
       "use typeshade";
       export function f(a: f32): vec3 {
@@ -67,8 +65,6 @@ describe('swizzle', () => {
   });
 
   it('names the builtin a method of a vector is, and the components otherwise', () => {
-    // A vector has no method at all (Rule 2.2); `v.length()` is the builtin `length(v)`, and the
-    // sentence names it rather than a component, which is not what the author meant.
     const said = (call: string) =>
       editorAgrees(`
       "use typeshade";
@@ -86,14 +82,10 @@ describe('swizzle', () => {
     expect(said('v.foo()')).toEqual([
       `TS8022 vec3 has no method "foo": a vector's members are its components, v.x or v.xy.`,
     ]);
-    // What each names compiles in its place.
     for (const remedy of ['length(v)', 'dot(v, w)', 'v.x']) expect(said(remedy)).toEqual([]);
   });
 
   it('names a builtin call only when that call compiles, a scalar splat to the vector', () => {
-    // Each named the call as written, which the compiler then refused: `clamp(v, 0., 1.)` is
-    // TS8036, `sqrt(v)` on a vec3u takes no integer, and `v.xyzw` is out of range on a vec3;
-    // `b.any()` was told about components, although `any(b)` compiles (Rule 12.1).
     const said = (params: string, call: string) =>
       editorAgrees(`
       "use typeshade";
@@ -178,9 +170,6 @@ describe('random(seed)', () => {
     }
   });
 
-  // The compiler's half only: the editor reads this program as TS2554, since the library declares
-  // `Math.random()` with no argument (#181). `ambient-parity.test.ts` pins that disagreement as
-  // the one exclusion of its `Math` sweep, and is the test that turns red the day they agree.
   it('Math.random(x) aliases random(x)', () => {
     const a = compileTsSource(
       `"use typeshade"; export function f(x: f32): f32 { return random(x); }`,

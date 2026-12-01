@@ -1,21 +1,3 @@
-// The honest refusals (roadmap 0.3 item T10, #92): `symbol`, a union, a tuple, a capturing
-// closure and `instanceof`. Each was "TS8099 Unsupported expression" or "TS8002 Unsupported
-// type syntax", followed by two or three more diagnostics about the same one mistake.
-//
-// Applying the standing rule — the constraint has to be the target's, not this compiler's —
-// three of the five turned out not to be refusals at all:
-//
-//   `[f32, f32]`                 a list of a length the type fixes is `array<f32, 2>`, which
-//                                both backends already take in every position, a return
-//                                included (measured: see the tuple describe below)
-//   `0 | 1 | 2`                  every member names one type, so the union names it too
-//   `f32 & { [brand]: 'm' }`     a brand carries no data; the value is the f32
-//
-// What is left is refused with one sentence naming the reason and the fix, and nothing after
-// it: a declaration this file could not lower no longer makes its call sites say "Unknown
-// function" as well, and a parameter or return whose annotation was refused no longer repeats
-// that it "requires a TypeShade type annotation" when it has one.
-//
 // Verifies: Rule 4.5, Rule 4.6, Rule 7.8, Rule 12.1, Rule 12.4, Rule 12.5, Rule 12.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -48,8 +30,6 @@ function pick(m: Mode): f32 {
 `);
     expect(r.diagnostics).toEqual([]);
     expect(emitModuleAt(r.module, 'O1')).toContain('fn pick(m: i32) -> f32 {');
-    // The bare `1` at the call site takes the parameter's type, the retarget every integer
-    // argument already gets.
     expect(emitModuleAt(r.module, 'O1')).toContain('pick(1)');
   });
 
@@ -65,7 +45,6 @@ function f(h: Half, on: true | false): f32 {
 `);
     expect(r.diagnostics).toEqual([]);
     expect(emitModuleAt(r.module, 'O1')).toContain('fn f(h: f32, on: bool) -> f32 {');
-    // O2 removes the literal boolean argument at this call site.
     expect(r.wgsl).toContain('vec4<f32>(0.5,');
   });
 
@@ -140,7 +119,6 @@ function half(m: Meters): f32 {
 `);
     expect(r.diagnostics).toEqual([]);
     expect(emitModuleAt(r.module, 'O1')).toContain('fn half(m: f32) -> f32 {');
-    // The declaration itself reaches nothing: no binding, no module constant, no group.
     expect(r.wgsl).not.toContain('brand');
     expect(r.module?.bindings ?? []).toEqual([]);
   });
@@ -160,9 +138,6 @@ function half(m: Meters): f32 {
   });
 
   it('says what a symbol is, and says it once', () => {
-    // No list of host names says it (Rule 2.1): the library declares `Symbol` for TypeScript's
-    // `for…of`, which is what the callee is told, and the string handed to it is not lowered to
-    // say a second thing about the same line.
     expect(
       compileTsSource(`"use typeshade"
 const key = Symbol('k')
@@ -195,8 +170,6 @@ ${FS}`)[0],
 
 describe('instanceof and in ask what a value is at run time', () => {
   it('instanceof names the reason and the fix, on the whole expression', () => {
-    // Before this the operands were lowered first, so the message was "Unknown identifier B"
-    // about the base class — the one part of the line that is spelled right.
     expect(
       errorsOf(`"use typeshade";
 class B {
@@ -308,12 +281,6 @@ function other(): f32 {
   });
 });
 
-// #171: a refused DECLARATION binds no name, and every later read of the name used to add a
-// `TS8022 Unknown identifier` to the one refusal, naming a symbol the author did declare. The
-// report is dropped only when an error stands inside the declaration the name resolves to, or
-// inside a declaration that one reads, so each row below is one mistake and one sentence, and
-// the last three are the reports that must survive: a name out of scope, a name read before its
-// declaration, a name nobody declared.
 describe('a refused declaration is the one diagnostic for its name (Rule 12.4, #171)', () => {
   const one = (src: string, message: string) => {
     const errs = errorsOf(src);
@@ -357,8 +324,6 @@ export function f(a: vec3, b: vec2): vec3 {
   });
 
   it('a local declared from a refused one', () => {
-    // `u` reads `t`, whose product was refused, so `u` is not lowered either and binds no name;
-    // the one mistake is still the product, and `return u` is not an unknown identifier.
     one(
       `"use typeshade";
 export function f(a: vec3, b: vec2): vec3 {
@@ -409,7 +374,6 @@ export function f(x: f32): vec3 {
   });
 
   it('a name nothing declares is refused once, not also at the local it initializes', () => {
-    // `Date` is no host API the file cannot touch but a name nothing declares (Rule 2.1).
     one(
       `"use typeshade";
 export function f(x: f32): f32 {
@@ -438,8 +402,6 @@ export function f(x: f32): f32 {
   });
 
   it('a name read before its declaration says so, and names no other spelling', () => {
-    // TypeScript's TS2448: the name is declared, so a spelling guess would send the author to
-    // another name; the remedy is the order (Rule 12.1).
     expect(
       errorsOf(`"use typeshade";
 export function f(x: f32): f32 {
@@ -499,15 +461,9 @@ ${FS}`)[0],
   });
 });
 
-// Proposal 0008 §3 (Rule 12.4): where two passes each refused one node, one of them stops. Each
-// shape is pinned whole, code and text, in compile() and in the editor's merged list, so a second
-// diagnostic about the same mistake cannot come back under either: TypeScript's own report of
-// what the compiler refused whole (`Cannot find name 'Error'` in a refused `throw`, TS1308 on an
-// `await`, the `Promise` an async function names) is dropped there (`mergeDiagnostics`).
 describe('one mistake, one diagnostic, in compile() and in the editor', () => {
   const compiled = (src: string): string[] =>
     compile(src).diagnostics.map((d) => `${String(d.code)} ${d.message}`);
-  // The whole merged list, TypeScript's entries included, which read `typescript <code>`.
   const edited = (src: string): string[] => {
     const service = createTypeshadeLanguageService();
     service.openDocument('one.ts', src);
@@ -526,7 +482,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
   const TOP_VAR =
     'TS8014 Top-level var is not allowed. Use `let` for a per-invocation variable or `const` ' +
     'for a module constant.';
-  // A top-level statement is named by its keyword (proposal 0008 §6, semantic.test.ts).
   const TOP = (what: string): string =>
     `TS8014 ${what} at the top level runs nowhere; a shader file declares functions, classes, ` +
     'types, enums, namespaces, constants, module variables and resources.';
@@ -573,7 +528,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       ],
     ],
     [
-      // TypeScript's TS2407 on a right-hand side that is no object is the same mistake.
       'for…in over a scalar and a bool',
       shader('', '  for (const k in a) {\n  }\n  for (const j in a > 0.) {\n  }\n  return a;'),
       [
@@ -597,7 +551,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       shader('', '  if (a < 0.) {\n    throw `bad ${a}`;\n  }\n  return a;'),
       [THROW],
     ],
-    // A statement the top level cannot hold is that one mistake, whatever it holds.
     ['throw at the top level', shader('throw 1.;\n', '  return a;'), [TOP('A "throw" statement')]],
     [
       'try at the top level',
@@ -1010,7 +963,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       ),
       [GENERIC('interface', 'a: T; b: T; …')],
     ],
-    // What a refused `throw` or `await` holds is not read again, by TypeScript either.
     [
       'throw of a host name',
       shader('', '  if (a < 0.) {\n    throw window;\n  }\n  return a;'),
@@ -1042,7 +994,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       shader('', '  const o = { async m(): f32 { return await a; } };\n  return a;'),
       ['TS8099 Object literals must use identifier fields, e.g. { pos: vec4(...) }.'],
     ],
-    // A local declared from a call of a refused function binds nothing and says nothing more.
     [
       'a local declared from a call of an async function',
       shader(
@@ -1084,7 +1035,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       ),
       [ASYNC('TS8035', '"TD.m"')],
     ],
-    // The remedy names the type a plain function returns in place of the wrapper written.
     [
       'an async function declared to return a Promise',
       shader('async function h(x: f32): Promise<f32> {\n  return x;\n}\n', '  return a;'),
@@ -1095,7 +1045,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       shader('function* h(): IterableIterator<f32> {\n  yield 1.;\n}\n', '  return a;'),
       [GENERATOR_TYPED('TS8013', '"h"', 'f32')],
     ],
-    // A spread in a field, and a read of the field.
     [
       'a spread in a static field, and a read of it',
       shader(
@@ -1120,7 +1069,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       ),
       [SPREAD('A', 'A[0], A[1]')],
     ],
-    // A namespace's constant reads no other by its short name, so its elements go unnamed.
     [
       'a spread in a namespace constant, and a read of it',
       shader(
@@ -1130,8 +1078,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       ),
       [SPREAD_ANY('A')],
     ],
-    // A `let` a namespace does not hold is refused whole, and what it holds, the spread here and
-    // TypeScript's TS2322 on the list, adds nothing.
     [
       'a spread in a namespace let',
       shader(
@@ -1160,7 +1106,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       ),
       [IN_NAMESPACE('a type')],
     ],
-    // A `var` is the variable JavaScript makes of it, quoted as written.
     ['a var that declares a parameter again', shader('', '  var a = 1.;\n  return a;'), [VAR]],
     [
       'a var declared twice',
@@ -1172,7 +1117,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
       shader('', '  var b;\n  return a;'),
       [VAR, 'TS8099 "var b" without an initializer needs a type annotation, e.g. let b: f32;'],
     ],
-    // A generic interface in every position that can name it.
     [
       'a generic interface typing a field of a class a literal builds',
       shader(
@@ -1305,9 +1249,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
     }
   });
 
-  // The multi-file path (the documentation gate's) says each once too; it walks no namespace, so
-  // a `var` in one is said where every `var` is, and it reads a signature before it collects a
-  // struct, so a generic interface is recorded first.
   it('in a program of several files', () => {
     const sources = (main: string, lib: string): string[] =>
       compileTsSources([
@@ -1333,12 +1274,9 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
     expect(sources('', `namespace N {\n  export var x = 1.;\n}\n${H}`)).toEqual([
       IN_NAMESPACE('a variable'),
     ]);
-    // A body that stopped at a refusal said its error, so a call of it says nothing more.
     expect(sources('', 'export function h(x: f32) {\n  return `${x}`.length;\n}\n')).toEqual([
       TEMPLATE,
     ]);
-    // A function whose parameter names a generic interface is refused in the file that declares
-    // it, and the file that imports and calls it says nothing more.
     expect(
       compileTsSources([
         {
@@ -1367,8 +1305,6 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
   });
 
   it('the return type an async or generator sentence names compiles', () => {
-    // `async function h(x: f32): Promise<f32>` and `function* h(): IterableIterator<f32>`, with
-    // the remedy followed.
     expect(
       compiled(shader('function h(x: f32): f32 {\n  return x;\n}\n', '  return h(a);')),
     ).toEqual([]);

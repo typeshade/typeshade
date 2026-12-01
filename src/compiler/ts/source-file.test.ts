@@ -1,5 +1,3 @@
-// Phase 1 tests: "use typeshade" detection and compileTsSource entry point.
-
 import { describe, expect, it } from 'vitest';
 import {
   compileTsSource,
@@ -207,8 +205,6 @@ describe('Phase 1 — "use typeshade" directive', () => {
   });
 
   it('reports an emitModule throw as one BACKEND error and no wgsl, never the functions alone', () => {
-    // emitModule throws SD0017 on the const `1e400`; the functions alone would emit as
-    // `fn f() -> f32 { return K; }` with `K` undeclared, which is not this module's WGSL.
     const result = compileTsSource(
       `"use typeshade";\nexport const K: f32 = 1e400;\nexport function f(): f32 { return K; }`,
     );

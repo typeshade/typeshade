@@ -1,18 +1,3 @@
-// Two entries of one stage and GLSL's one `main()` (#213).
-//
-// Two `@vertex` (or `@fragment`) entries are valid WGSL: an entry point is chosen by name at
-// pipeline creation. The GLSL writer spells each entry of a stage as `main()`, and with no entry
-// named it kept them all, so `compile()` returned a vertex program with two `main()`s and no
-// diagnostic. The writer now fails closed when the caller does not say which (Rules 1.2 and
-// 10.3): `compile()` records a `TS8015` warning and keeps `wgsl`, and `emitGlslStages`'s
-// `vertexEntry` / `fragmentEntry` still pick one.
-//
-// Measured on 2026-09-24 through the compile gate's instruments (Chromium's WebGPU and WebGL2 on
-// SwiftShader, each handed a broken shader first) (Rule 13.3): the WGSL of both programs below
-// is accepted by Tint; the old vertex program with two `main()`s is refused by WebGL2 with
-// "'main' : function already has a body"; the programs `vertexEntry: 'vsB'` and
-// `fragmentEntry: 'fs2'` give compile and link.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { emitGlslFragment, emitGlslModule, emitGlslStages } from '../../core/backends/glsl.js';
@@ -60,8 +45,6 @@ describe('two entries of one stage, with none named (#213)', () => {
     it(`${label}: the language service's GLSL output reports it, and its WGSL does not`, () => {
       const service = createTypeshadeLanguageService();
       service.openDocument('a.ts', src);
-      // The editor's own list runs no backend (`check.ts`), as for every TS8015; the program
-      // is valid WGSL and draws nothing there.
       expect(service.getDiagnostics('a.ts')).toEqual([]);
       const glsl = service.getCompiledOutput('a.ts', `glsl-${stage}`)!;
       expect(glsl.text).toBe('');

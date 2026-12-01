@@ -7,7 +7,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.addressModeU`',
     covers: ['GPUSamplerDescriptor.addressModeU'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts:350-352; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeU"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeU"',
     webgpu: andGap(
       typed('scripts/compile-gate.ts', 'filter, address (one word for U, V and W), compare'),
       6,
@@ -27,7 +27,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.addressModeV`',
     covers: ['GPUSamplerDescriptor.addressModeV'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts:350-352; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeV"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeV"',
     webgpu: andGap(
       typed('scripts/user-journey.ts', 'filter, address (one word for U, V and W), compare'),
       6,
@@ -65,7 +65,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.magFilter`',
     covers: ['GPUSamplerDescriptor.magFilter'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts:350-352; src/rhi/webgl2.ts#GlDevice.createSampler~"magFilter"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"magFilter"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:303-308)',
@@ -83,7 +83,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.minFilter`',
     covers: ['GPUSamplerDescriptor.minFilter'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts:350-352; src/rhi/webgl2.ts#GlDevice.createSampler~"minFilter"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"minFilter"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:303-308)',
@@ -171,7 +171,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPUSamplerDescriptor.compare`',
     covers: ['GPUSamplerDescriptor.compare'],
     evidence:
-      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts:350-352; src/rhi/webgl2.ts#GlDevice.createSampler~"TEXTURE_COMPARE_MODE"',
+      'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"TEXTURE_COMPARE_MODE"',
     webgpu: typed(
       'journeys/engine/engine.mjs',
       'filter, address (one word for U, V and W), compare',
@@ -221,7 +221,8 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUShaderModuleDescriptor.code`',
     covers: ['GPUShaderModuleDescriptor.code'],
-    evidence: 'src/runtime/program.ts#ProgramImpl.constructor; src/rhi/webgpu.ts:354-356',
+    evidence:
+      'src/runtime/program.ts#ProgramImpl.constructor; src/rhi/webgpu.ts#WebGpuDevice.createShaderModule',
     webgpu: typed('src/runtime/runtime.test.ts', "the manifest's WGSL (Rule 11.10)"),
     webgl2: na("WebGL2 has no WGSL shader module; each stage is the manifest's GLSL"),
   },
@@ -230,7 +231,8 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUShaderModuleDescriptor.compilationHints`',
     covers: ['GPUShaderModuleDescriptor.compilationHints'],
-    evidence: 'src/runtime/program.ts#ProgramImpl.constructor; src/rhi/webgpu.ts:354-356',
+    evidence:
+      'src/runtime/program.ts#ProgramImpl.constructor; src/rhi/webgpu.ts#WebGpuDevice.createShaderModule',
     webgpu: na('a hint; the runtime sets none, as for GPUShaderModuleCompilationHint'),
     webgl2: na('a hint; WebGL2 has no shader module hint'),
   },

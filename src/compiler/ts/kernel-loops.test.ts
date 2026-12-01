@@ -2,12 +2,6 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.6 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.29 (docs/language-design.md; traced in reqs/).
-//
-// A kernel function (change 0013, part 1): an exported function that takes an array with no
-// size. Its array is the caller's storage, read and written in place, its loops are proved
-// independent or run on the CPU with `TS8070` naming why, and no target emits it. Read twice, as
-// every program an author writes is (CLAUDE.md): each warning in `compile()` and in the language
-// service on the same source, with the same text.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -36,8 +30,6 @@ const edited = (body: string): string[] => {
     .map((d) => `${d.severity} ${String(d.code)} ${d.message}`);
 };
 
-/** Each refusal of the proof as the author reads it: `[name, program, message]`. The lines are
- *  counted from the directive, which is line 1. */
 const REFUSED: readonly (readonly [string, string, string])[] = [
   [
     'R1, a while loop',
@@ -51,8 +43,6 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
     'This loop runs on the CPU because it is an open loop, a while or a for that is not counted, whose trip count is known only when it ends. A counted for loop runs on the GPU.',
   ],
   [
-    // A `for` that is not counted is a candidate loop the proof refuses as it refuses a
-    // `while` (Rule 8.22 R1, change 0136): it was refused before the proof ran.
     'R1, a for that is not counted',
     `export function fill(a: array<f32>) {
   for (let i: u32 = 0; i < a.length && a[i] < 2.; i++) {
@@ -102,9 +92,6 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
 }`,
     'This loop runs on the CPU because line 4 writes "b[idx[i]]", an element two iterations can share. Write at an index made from "i".',
   ],
-  // #983: a counter that stands alone in a sum with a value the loop does not change is a write
-  // at `1*i + c` and runs on the GPU. A counter divided first, or added to a value each
-  // iteration declares, still reaches an element twice.
   [
     'R3, a counter divided before it is added to a value the loop does not change',
     `export function keep(tape: array<f32>, block: array<f32>, at: u32) {
@@ -147,8 +134,6 @@ export function count(a: array<u32>) {
 }`,
     'This loop runs on the CPU because line 9 calls "tally", which writes "calls". Return the value from "tally" and combine it in the loop instead.',
   ],
-  // #908: the sentence names a class's function and a namespace's function as the author wrote
-  // them (`Voice.tally`, `Ns.f`), not as the module emits them (`Voice_tally`, `Ns_f`).
   [
     'R5, a static function that writes a module variable',
     `let calls: u32 = 0;
@@ -251,9 +236,6 @@ export function count(a: array<u32>) {
 }`,
     'This loop runs on the CPU because line 14 calls "Ns_f", which writes "calls". Return the value from "Ns_f" and combine it in the loop instead.',
   ],
-  // #955: an instance of a generic function of a namespace and the copy of one that takes a
-  // function are made where a call asks for them (`Ns_pick_u32`, `Ns_apply_inc`), and the sentence
-  // names them as the author wrote them (`Ns.pick`, `Ns.apply`), as it names the namespace's others.
   [
     'R5, an instance of a generic namespace function that writes a module variable',
     `let calls: u32 = 0;
@@ -307,11 +289,6 @@ export function count(a: array<u32>) {
 }`,
     'This loop runs on the CPU because line 13 calls "A.B.pick", which writes "calls". Return the value from "A.B.pick" and combine it in the loop instead.',
   ],
-  // #972: the same for a generic function of the top level and a function of the top level that
-  // takes a function. The instance `pick_u32` and the copy `apply_inc` are made where a call asks
-  // for them, and the sentence names the function the author wrote, `pick` and `apply`, as it names
-  // `Ns.pick`. The type arguments are left out: the author edits the one function, and may have
-  // written no type argument at all.
   [
     'R5, an instance of a generic function of the top level that writes a module variable',
     `let calls: u32 = 0;
@@ -357,10 +334,6 @@ export function count(a: array<u32>) {
 }`,
     'This loop runs on the CPU because line 12 calls "apply", which writes "calls". Return the value from "apply" and combine it in the loop instead.',
   ],
-  // #987: a local function is a function of the module named after the body that declares it
-  // (`count_bump`), and the copy of one that takes a function is named after the functions handed
-  // to it (`count_apply_inc`). The author wrote neither: the sentence names the function as it is
-  // declared, `bump` and `apply`, as it names the copy of a function of the top level (#972).
   [
     'R5, a local function that writes a module variable',
     `let calls: u32 = 0;
@@ -423,11 +396,6 @@ export function count(a: array<u32>) {
 }`,
     'This loop runs on the CPU because line 12 calls "apply", which writes "calls". Return the value from "apply" and combine it in the loop instead.',
   ],
-  // #1004: a function a namespace declares as a constant is a function of the module under the
-  // namespace's name (`Ns_bump`), as its `function` declaration is. The sentence names it as the
-  // author wrote it (`Ns.bump`, `A.B.bump`), also for a copy of one that takes a function
-  // (`Ns_apply_inc`), as it names the others of the namespace (#908, #955). A function of the top
-  // level declared as a constant is emitted as written (`bump`) and has nothing to respell.
   [
     'R5, a function a namespace declares as an arrow function that writes a module variable',
     `let calls: u32 = 0;
@@ -528,9 +496,6 @@ export function count(a: array<u32>) {
 }`,
     'This loop runs on the CPU because line 12 calls "Ns_bump", which writes "calls". Return the value from "Ns_bump" and combine it in the loop instead.',
   ],
-  // #987: a read carries no span of its own, so the sentence prints it from the IR with the
-  // names the table holds: a namespace's constant (`Ns.K`, emitted `Ns_K`), an enum's member
-  // (`Mode.B`, emitted `Mode_B`) and a call of a local function (`behind`, emitted `f_behind`).
   [
     'R4, a read at a namespace constant',
     `namespace Ns {
@@ -568,10 +533,6 @@ export function f(a: array<f32>) {
 }`,
     'This loop runs on the CPU because line 7 reads "a[behind(i)]", which another iteration writes. Read from an array the loop does not write.',
   ],
-  // #988: a parameter keeps the name its signature gives it and may share it with a value of the
-  // module (Rule 3.2), and a local may share its name with a function the module emits under it.
-  // The sentence names the parameter or the local as the author wrote it, not the static field or
-  // the function the module emits under the same name (`Voice_OFFSET`, `Voice_shift`).
   [
     'R4, an array parameter named like the emitted name of a static field',
     `class Voice {
@@ -616,8 +577,6 @@ export function f(a: array<f32>) {
 }`,
     'This loop runs on the CPU because line 10 writes "Voice_shift", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & | ^.',
   ],
-  // A read carries no span of its own, so the sentence prints it from the IR with the names of the
-  // table: a parameter or a local in the index is worded as written too.
   [
     'R4, a read at a parameter named like the emitted name of a static field',
     `class Voice {
@@ -668,7 +627,6 @@ export function f(a: array<f32>) {
 }`,
     'This loop runs on the CPU because line 4 calls console.log, whose lines would print in another order on the GPU. Log after the loop.',
   ],
-  // Change 0078: an array a loop pushes onto is written by no other form, and is not read.
   [
     'R3, a push and a write in place to one array',
     `export function keep(xs: array<f32>, out: array<f32>) {
@@ -781,8 +739,6 @@ export function total(xs: array<f32>): f32 {
   });
 
   it('runs a loop that reads the length of the array it writes on the GPU, in both halves (#345)', () => {
-    // The length is fixed when the host binds the buffer, so reading it is no element read: the
-    // proof reads it as `access.ts` says, as the Rule 7.5 bound check already did.
     const body = `export function fill(out: array<f32>) {
   for (let i: u32 = 0; i < out.length; i++) {
     out[i] = f32(out.length);
@@ -793,7 +749,6 @@ export function total(xs: array<f32>): f32 {
     const face = hostFace(module(body), { fileName: '/app/m.shade.ts' });
     const kernel = face.exports?.find((e) => e.kind === 'kernel');
     expect(kernel?.kind === 'kernel' ? kernel.face.gpu?.loops.length : undefined).toBe(1);
-    // An element of the array it writes, read at another index, is still refused.
     expect(
       compiled(`export function smear(a: array<f32>) {
   for (let i: u32 = 0; i < a.length; i++) {
@@ -819,8 +774,6 @@ export function total(xs: array<f32>): f32 {
   });
 
   // Verifies: Rule 8.22. After the last loop a kernel function stores into its arrays (change
-  // 0094, part 3): a reduction's result, a count, a store past the array's end, which every tier
-  // drops, and a function with no loop at all (decision D7).
   it('is quiet on stores after the last loop, in both halves (change 0094)', () => {
     const body = `export function sumInto(xs: array<f32>, sums: array<f32>, k: i32): f32 {
   let s = 0.;
@@ -859,7 +812,6 @@ export function plan(count: array<u32>, wg: array<u32>) {
 
 describe('a kernel function that writes a storage texture (change 0077)', () => {
   // Verifies: Rule 8.22. A 2D storage texture parameter makes an exported function a kernel
-  // function, and a store at vec2u(i % W, i / W) is the one texel form R3 accepts.
   const INVERT = `export function invert(
   src: texture_2d<f32>,
   dst: texture_storage_2d<"rgba8unorm", "write">,
@@ -1002,7 +954,6 @@ export function render(k: vec4, size: u32, out: array<f32>) {
     const out = new Float32Array(8);
     cpu.fns.copy4!(out as never, a as never);
     expect(Array.from(out)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    // Editor half: the same source is clean, and the length is a u32 there too.
     const service = createTypeshadeLanguageService();
     const uri = 'm.shade.ts';
     const source = module(body);
@@ -1034,7 +985,6 @@ export function render(k: vec4, size: u32, out: array<f32>) {
     expect(flat.diagnostics).toEqual([]);
     const cpuVec = compileModule(vec.module, { precision: 'f32' });
     const cpuFlat = compileModule(flat.module, { precision: 'f32' });
-    // Signed zeros, subnormals, a large and a small magnitude: the copy moves the bits, not the values.
     const src = new Float32Array([-0, 0, 1e-40, -3.4e38, 1.5, -2.25, 1e-30, 123456.75]);
     const outVec = new Float32Array(8);
     const outFlat = new Float32Array(8);
@@ -1071,8 +1021,6 @@ declare const data: storage<array<f32>, "read_write">;
 
   it('is called through the import, asynchronously (the call: host-kernel.test.ts)', () => {
     const f = hostFace(module(RENDER), { fileName: 'm.shade.ts' });
-    // Plain data waits; a call on a resource is recorded and returns at once (change 0138,
-    // Amendment A10, slice 1).
     expect(f.view).toContain(
       'export declare function render(k: vec4, size: u32, out: Float32Array): Promise<void>;',
     );
@@ -1099,9 +1047,6 @@ describe('a row-major write needs one width for the whole loop (#398)', () => {
 }`;
 
   it('runs a width that changes from row to row on the CPU, in both halves', () => {
-    // Rows of different widths overlap: `y * (h - y) + x` over `x < h - y` writes out[3] from
-    // rows 0 and 1 when h is 4, and the two invocations would race on the GPU. `W2` was made
-    // when `s` was 1 and the bound reads `s` at 2, so each row is two widths long.
     const cases: [string, string, number][] = [
       [grid('h - y|y * (h - y) + x'), 'y * (h - y) + x', 5],
       [grid('W|y * W + x', '', '\n    const W = h - y;'), 'y * W + x', 6],
@@ -1135,10 +1080,6 @@ describe('a row-major write needs one width for the whole loop (#398)', () => {
 });
 
 describe('a write at the counter added to a value the loop does not change runs on the GPU (#983)', () => {
-  // Rule 8.22, R3: a write at `a*i + c`, with `a` and `c` the same in every iteration, lands on
-  // a different element in each. The proof read the coefficient of the counter from a product, so
-  // a counter that stood alone in the sum (`at + n`) had none, and TS8070 told the author to
-  // "write at an index made from n", which the author had written. `n * 1 + at` was accepted.
   const keep = (
     index: string,
   ): string => `export function keep(tape: array<f32>, block: array<f32>, at: u32): void {
@@ -1147,15 +1088,12 @@ describe('a write at the counter added to a value the loop does not change runs 
   }
 }`;
 
-  /** The plan of the GPU loops, as the plugin writes it into the generated module. */
   const gpu = (body: string) => {
     const face = hostFace(module(body), { fileName: '/app/m.shade.ts' });
     const kernel = face.exports?.find((e) => e.kind === 'kernel');
     return kernel?.kind === 'kernel' ? kernel.face.gpu : undefined;
   };
 
-  /** Each index as the author writes it, the same index in plain JavaScript, and the store as
-   *  the WGSL writes it (the uniform `keep_args` holds `at`). */
   const FORMS: readonly (readonly [string, (n: number, at: number) => number, string])[] = [
     ['at + n', (n, at) => at + n, 'tape[(keep_args.at + n)] = block[n];'],
     ['n + at', (n, at) => n + at, 'tape[(n + keep_args.at)] = block[n];'],
@@ -1220,10 +1158,6 @@ describe('a write at the counter added to a value the loop does not change runs 
 });
 
 describe("the first access that is not at the loop counter, in the author's words (change 0058)", () => {
-  // The planner of `typeshade/fuse` says why two calls run as two dispatches from text the
-  // compiler wrote at build time: "blur reads `t[i - 1]`", the form TS8070 names a read in.
-
-  /** `describeRead` over the array named `array`, in the loop `loop` of kernel function `fn`. */
   const worded = (body: string, fn: string, array: string, loop = 0) => {
     const r = compile(module(body), { fileName: 'm.shade.ts' });
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -1241,12 +1175,10 @@ describe("the first access that is not at the loop counter, in the author's word
   }
 }`;
     expect(worded(body, 'blur', 't')).toEqual({ text: 't[i - 1]', line: 4 });
-    // The directive is line 1, so this is the line an editor shows.
     expect(module(body).split('\n')[3]).toContain('t[i - 1]');
   });
 
   it('prints a counter the lowering renamed as the author wrote it', () => {
-    // The second `i` of a function is `i_1` in the IR.
     const body = `export function two(out: array<f32>, t: array<f32>) {
   for (let i: u32 = 0; i < out.length; i++) {
     out[i] = t[i];
@@ -1300,8 +1232,6 @@ describe("the first access that is not at the loop counter, in the author's word
   });
 
   it("prints a call in the index with the author's name for the function, and a builtin with its own (#955)", () => {
-    // The module emits a class's function as `Voice_shift` and a namespace's as `Ns_shift`; the
-    // report says `Voice.shift`, as the sentence of TS8070 does.
     const reading = (declaration: string, call: string): string =>
       `${declaration}\nexport function f(out: array<f32>, t: array<f32>) {\n  for (let i: u32 = 0; i < out.length; i++) {\n    out[i] = t[${call}];\n  }\n}`;
     const shift = (name: string): string => `  ${name}(i: u32): u32 {\n    return i ^ 1;\n  }\n`;
@@ -1326,7 +1256,6 @@ describe("the first access that is not at the loop counter, in the author's word
         't',
       )?.text,
     ).toBe('t[A.B.pick(i ^ 1)]');
-    // A function of the top level and a builtin keep their own names.
     expect(worded(reading(`function${shift('shift')}`, 'shift(i)'), 'f', 't')?.text).toBe(
       't[shift(i)]',
     );
@@ -1334,8 +1263,6 @@ describe("the first access that is not at the loop counter, in the author's word
   });
 
   it("prints a static field in the index with the author's name for it (#972)", () => {
-    // A static field that nothing writes is the module constant `Voice_OFFSET`, and one the file
-    // writes is the module variable `Voice_count`; the report says `Voice.OFFSET` and `Voice.count`.
     const reading = (declaration: string, index: string): string =>
       `${declaration}\nexport function f(out: array<f32>, t: array<f32>) {\n  for (let i: u32 = 0; i < out.length; i++) {\n    out[i] = t[${index}];\n  }\n}`;
     expect(
@@ -1349,7 +1276,6 @@ describe("the first access that is not at the loop counter, in the author's word
         't',
       )?.text,
     ).toBe('t[i + Voice.OFFSET]');
-    // The static field the file writes was named already, and still is.
     expect(
       worded(
         reading(
@@ -1360,8 +1286,6 @@ describe("the first access that is not at the loop counter, in the author's word
         't',
       )?.text,
     ).toBe('t[i + Voice.count]');
-    // A constant of the top level keeps its own name, also one named like a static field that its
-    // class does not declare.
     expect(worded(reading('const K: u32 = 1;', 'i + K'), 'f', 't')?.text).toBe('t[i + K]');
     expect(
       worded(
@@ -1376,10 +1300,6 @@ describe("the first access that is not at the loop counter, in the author's word
   });
 
   it('prints a local function in the index as the author declared it, and its copy by the same name (#987)', () => {
-    // The module emits a local function as `f_bump`, after the function that declares it, and the
-    // copy of one that takes a function as `f_apply_inc`, after the functions handed to it. The
-    // report says `bump` and `apply`. The copy takes the arguments its own parameters name, so the
-    // function handed to it is not one of them.
     const local = `export function f(out: array<f32>, t: array<f32>) {
   function bump(i: u32): u32 {
     return i ^ 1;
@@ -1408,9 +1328,6 @@ export function f(out: array<f32>, t: array<f32>) {
   });
 
   it('prints a function a namespace declares as a constant in the index as the author wrote it, and its copy by the same name (#1004)', () => {
-    // The module emits it as `Ns_shift`, as it emits the namespace's `function` declaration, and
-    // the copy of one that takes a function as `Ns_apply_inc`. The report says `Ns.shift`,
-    // `A.B.shift` and `Ns.apply`. A function of the top level declared as a constant keeps its name.
     const reading = (declaration: string, call: string): string =>
       `${declaration}\nexport function f(out: array<f32>, t: array<f32>) {\n  for (let i: u32 = 0; i < out.length; i++) {\n    out[i] = t[${call}];\n  }\n}`;
     const inc = 'function inc(x: u32): u32 {\n  return x + 1;\n}\n';
@@ -1430,15 +1347,11 @@ export function f(out: array<f32>, t: array<f32>) {
         'A.B.shift(i)',
         't[A.B.shift(i)]',
       ],
-      // The copy takes the arguments its own parameters name, so the function handed to it is
-      // not one of them.
       [
         `${inc}namespace Ns {\n  export const apply = (g: (x: u32) => u32, x: u32): u32 => g(x) ^ 1;\n}`,
         'Ns.apply(inc, i)',
         't[Ns.apply(i)]',
       ],
-      // A function of the top level declared as a constant, and one named like a namespace
-      // member, keep their names.
       ['const shift = (i: u32): u32 => i ^ 1;', 'shift(i)', 't[shift(i)]'],
       [
         'namespace Ns {\n  export const other = (i: u32): u32 => i;\n}\nconst Ns_shift = (i: u32): u32 => i ^ 1;',
@@ -1455,15 +1368,11 @@ export function f(out: array<f32>, t: array<f32>) {
   });
 
   it('prints a namespace constant and an enum member in the index as the author wrote them (#987)', () => {
-    // The module emits a namespace's constant as `Ns_K` and an enum's member as `Mode_B`, the same
-    // joining a class's static field takes (`Voice_OFFSET`); the report says `Ns.K` and `Mode.B`.
     const reading = (declaration: string, index: string): string =>
       `${declaration}\nexport function f(out: array<f32>, t: array<f32>) {\n  for (let i: u32 = 0; i < out.length; i++) {\n    out[i] = t[${index}];\n  }\n}`;
     const cases: [string, string, string][] = [
       ['namespace Ns {\n  export const K: u32 = 1;\n}', 'i + Ns.K', 't[i + Ns.K]'],
       ['enum Mode {\n  A,\n  B,\n}', 'u32(i32(i) + Mode.B)', 't[u32(i32(i) + Mode.B)]'],
-      // A constant of the top level, and a constant of a namespace the function does not read,
-      // keep their names.
       ['const K: u32 = 1;', 'i + K', 't[i + K]'],
       [
         'namespace Ns {\n  export const K: u32 = 1;\n}\nconst Ns_L: u32 = 1;',
@@ -1477,7 +1386,6 @@ export function f(out: array<f32>, t: array<f32>) {
       expect(edited(body), body).toEqual([]);
       expect(worded(body, 'f', 't')?.text, body).toBe(text);
     }
-    // A parameter named like the name the module emits for them is the parameter (#988).
     const parameters: [string, string][] = [
       ['namespace Ns {\n  export const K: u32 = 1;\n}', 'Ns_K'],
       ['enum Mode {\n  A,\n  B,\n}', 'Mode_B'],
@@ -1491,10 +1399,6 @@ export function f(out: array<f32>, t: array<f32>) {
   });
 
   it('prints a parameter or a local as the author wrote it when the module emits a static field or a function under its name (#988)', () => {
-    // The module emits a static field that nothing writes as `Voice_OFFSET`, one the file writes as
-    // `Voice_count` and a class's function as `Voice_shift`. A parameter keeps the name its
-    // signature gives it and may share it with them (Rule 3.2), so the report names the parameter.
-    // A local that shares the name of a function is the same: the function is read by a call.
     const VOICE = `class Voice {
   static OFFSET: u32 = 1;
   static count: u32 = 1;
@@ -1513,13 +1417,11 @@ export function f(out: array<f32>, t: array<f32>) {
         reading('', `\n    const ${name}: u32 = 2;`, `i + ${name}`),
       ];
       for (const body of sources) {
-        // The program is legal in both halves, and the report words the read as written.
         expect(compiled(body), body).toEqual([]);
         expect(edited(body), body).toEqual([]);
         expect(worded(body, 'f', 't')?.text, body).toBe(`t[i + ${name}]`);
       }
     }
-    // The static field and the function themselves keep the names the author gave them.
     const own = `${VOICE}
 export function g(out: array<f32>, t: array<f32>, u: array<f32>, v: array<f32>) {
   for (let i: u32 = 0; i < out.length; i++) {
@@ -1570,8 +1472,6 @@ export function g(out: array<f32>, t: array<f32>, u: array<f32>, v: array<f32>) 
   });
 
   it('prints a read as TS8070 prints the same read of a loop it refuses', () => {
-    // `a[i - 1]` in a loop that writes `a` is refused (R4), and the warning names it; the same
-    // read of an array the loop does not write is accepted, and `describeRead` names it alike.
     const refused = compiled(`export function blend(a: array<f32>) {
   for (let i: u32 = 1; i < a.length; i++) {
     a[i] = a[i] + a[i - 1];
@@ -1593,12 +1493,6 @@ export function g(out: array<f32>, t: array<f32>, u: array<f32>, v: array<f32>) 
 });
 
 describe('a loop that calls a method on an element is proved as the same loop written inline (change 0110, D4)', () => {
-  // A method that changes its object is, at a call, a write to the object it is called on, as an
-  // argument a function writes is, for the independence proof (proposal 0110). Each form below is written
-  // twice: through a member of `Voice`, and inline, the member's body written into the loop. The
-  // class and the helper are the same lines in both, so the loop is on the same line in both.
-  // Both halves read each program (CLAUDE.md): `compile()` and the language service give the
-  // same diagnostics, and the proof gives the same verdict and the same facts.
   const CLASS = `class Voice {
   phase: f32;
   freq: f32;
@@ -1619,20 +1513,14 @@ describe('a loop that calls a method on an element is proved as the same loop wr
 function nudge(v: Voice, d: f32): void {
   v.phase = v.phase + d;
 }`;
-  /** The kernel function `f` with `params` and one loop over `count` from `start` whose body is
-   *  `body`, after the class; the loop's body is line 24. */
   const kernel = (params: string, body: string, count = 'vs.length', start = 0): string =>
     `${CLASS}\nexport function f(${params}) {\n  for (let i: u32 = ${String(start)}; i < ${count}; i++) {\n    ${body}\n  }\n}`;
 
-  /** What the proof says of the loop: the facts the planner reads, or the rule that refuses it. */
   const verdict = (body: string): unknown => {
     const r = compile(module(body), { fileName: 'm.shade.ts' });
     const [proof] = proveKernels(r.module);
     const v = proof!.loops[0]!;
     if (!v.ok) return { refused: v.refusal.rule };
-    // By name: the proof lists what a statement writes in the order it finds it, the target of
-    // `t[i] = vs[i].tick(dt)` before the object of the call, and the planner reads the facts by
-    // parameter.
     const byName = <T extends { name: string }>(xs: readonly T[]): T[] =>
       [...xs].sort((x, y) => x.name.localeCompare(y.name));
     return {
@@ -1687,7 +1575,6 @@ function nudge(v: Voice, d: f32): void {
   });
 
   it('reads a changing method on an element as a write at that element, at the counter', () => {
-    // `vs[i].tick(dt)` writes `vs` at `i` and reads it back, as the inline form does.
     expect(verdict(ACCEPTED[0]![1])).toEqual({
       reads: [],
       stores: [
@@ -1698,10 +1585,6 @@ function nudge(v: Voice, d: f32): void {
     });
   });
 
-  /** Each refusal, through the member and inline: `[name, method, inline, method's words,
-   *  inline's words]`. The proof refuses both on the same line by the same rule; the words name
-   *  what each form writes or reads, the object the method is called on or the field the inline
-   *  form names. */
   const REFUSED_BOTH: readonly (readonly [string, string, string, string, string])[] = [
     [
       'a changing method on an element two iterations share (R3)',
@@ -1760,10 +1643,6 @@ function nudge(v: Voice, d: f32): void {
 });
 
 describe('a static field read in a kernel function that has a parameter or a local named like the field (#999)', () => {
-  // The module emits `Voice.OFFSET` as the constant `Voice_OFFSET`. A parameter keeps the name its
-  // signature gives it and may share it (Rule 3.2, change 0039), and a local may too. The author
-  // wrote `Voice.OFFSET`, a read of the field, and the lookup of it found the parameter instead:
-  // `TS8022 "Voice" has no static field "OFFSET"`.
   const VOICE = `class Voice {
   static OFFSET: u32 = 1;
 }`;
@@ -1782,8 +1661,6 @@ export function f(out: array<f32>, t: array<f32>) {
 }`;
   const T = [10, 20, 30, 40, 50, 60];
 
-  /** The kernel function `f` as the GPU runs it: the WGSL of its plan, and what the plan and the
-   *  function itself, both on the `f32` oracle, leave in the `out` array for `extra`. */
   const run = (body: string, extra: CpuValue[]) => {
     const r = compile(module(body), { fileName: 'm.shade.ts' });
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -1813,7 +1690,6 @@ export function f(out: array<f32>, t: array<f32>) {
   });
 
   it('reads the field, and not the parameter, in the WGSL of the plan and on the oracle', () => {
-    // The parameter is 2 and the field is 1: reading one for the other changes every element.
     const { wgsl, oracle, plan } = run(WITH_PARAMETER, [2]);
     expect(wgsl).toContain('const Voice_OFFSET: u32 = 1u;');
     expect(wgsl).toContain('out[i] = (t[(i + f_args.Voice_OFFSET)] + f32(Voice_OFFSET));');

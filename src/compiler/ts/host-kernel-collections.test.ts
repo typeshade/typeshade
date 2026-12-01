@@ -1,10 +1,5 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
-//
-// A kernel function's Map and Set (change 0080, part 1): the face of the function, its call on
-// the CPU tier, which is the oracle and gives what JavaScript's own Map and Set give, and the
-// refusals, read by the compiler and by the editor on the same source (Rule 12.7). The WebGPU
-// lowering is a later part of the change.
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,7 +11,6 @@ import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { exampleSource } from '../../../examples/_example-file.js';
-// A device's fuse() runs through the planner `typeshade/fuse` loads (change 0071).
 import '../../fuse.js';
 
 const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
@@ -79,14 +73,12 @@ export function cells(ps: array<vec2f>, last: Map<i32, vec2f>) {
 }
 `;
 
-/** The editor's diagnostics on `source`, each as `code message`. */
 function editor(source: string): string[] {
   const s = createTypeshadeLanguageService();
   s.openDocument('a.ts', source);
   return s.getDiagnostics('a.ts').map((d) => `${String(d.code)} ${d.message}`);
 }
 
-/** The compiler's errors on `source`, each as `code message`. */
 function compiler(source: string): string[] {
   const r = compile(source, { fileName: '/app/m.shade.ts' } as never) as {
     diagnostics: readonly { code: string; message: string; category: string }[];
@@ -105,8 +97,6 @@ describe('the face of a kernel function that takes a Map or a Set (change 0080)'
       writes: true,
       s: 'Set<u32>',
     });
-    // WebGPU pushes a record for each add, in the order of the iterations, and the call applies
-    // them to the caller's Set (part 2). WebGL2 runs none.
     expect(labels.noGpu).toBeUndefined();
     expect(labels.gpu!.collections).toMatchObject([
       {
@@ -120,27 +110,22 @@ describe('the face of a kernel function that takes a Map or a Set (change 0080)'
     expect(labels.noWebgl2).toBe(
       'it takes the Map or Set "seen", which is not supported yet on the WebGL2 tier (Rule 11.8, change 0080)',
     );
-    // A Map's record is its key and its value.
     const latest = kernelOf(f, 'latest');
     expect(latest.gpu!.wgsl).toContain(
       '_last_records[_p] = latest_last_Entry(keys[i], values[i]);',
     );
-    // A loop that reads a Map no loop adds to searches the keys the call uploads.
     const lookup = kernelOf(f, 'lookup');
     expect(lookup.noGpu).toBeUndefined();
     expect(lookup.gpu!.lookups).toMatchObject([
       { param: 'm', keys: { name: '_m_keys', s: 'array<u32>' }, values: { name: '_m_values' } },
     ]);
     expect(lookup.gpu!.wgsl).toContain('fn lookup_m_find(k: u32) -> u32 {');
-    // The parameter itself, as the host passes it.
     expect(lookup.params.find((p) => p.name === 'm')).toMatchObject({
       k: 'collection',
       key: 'u32',
       writes: false,
       s: 'Map<u32, f32>',
     });
-    // The host view types each as JavaScript's own, its key and its value spelled with the host
-    // type family (change 0116).
     expect(f.view).toContain('seen: Set<u32>');
     expect(f.view).toContain('last: Map<u32, f32>');
     expect(f.view).toContain('seen: Set<f32>');
@@ -165,7 +150,6 @@ describe('what runs on the CPU tier in this version (change 0080, part 2)', () =
   }
 }`),
     ).toBe('loop 1 adds to the Set "s" inside a nested loop, whose trips the call does not count');
-    // A loop that adds after one that reads would change what the earlier one read.
     expect(
       gap(`export function f(xs: array<u32>, s: Set<u32>, out: array<u32>) {
   for (let i: u32 = 0; i < xs.length; i++) { out[i] = s.has(xs[i]) ? 1 : 0; }
@@ -174,7 +158,6 @@ describe('what runs on the CPU tier in this version (change 0080, part 2)', () =
     ).toBe(
       'loop 2 adds to the Set "s", which loop 1 reads before it, and the call uploads a collection once',
     );
-    // A loop that reads what the loop before it added lowers: the call applies the records first.
     const later = kernelOf(
       face(`"use typeshade";
 export function f(xs: array<u32>, s: Set<u32>, out: array<u32>) {
@@ -187,7 +170,6 @@ export function f(xs: array<u32>, s: Set<u32>, out: array<u32>) {
     expect(later.noGpu).toBeUndefined();
     expect(later.gpu!.collections![0]!.loop).toBe(0);
     expect(later.gpu!.lookups![0]!.loop).toBe(1);
-    // Two adds in one iteration, in two branches, make room for two records an iteration.
     const k = kernelOf(
       face(`"use typeshade";
 export function f(xs: array<u32>, s: Set<u32>) {
@@ -366,7 +348,6 @@ describe('the spelling of a Map and a Set, in both halves (change 0080, Rule 12.
       expect(editor(p)).toContain(message);
     });
 
-  // The editor's own library says these first, where ECMAScript's has them and this change does not.
   const both: readonly (readonly [string, string, string])[] = [
     [
       'a member this change does not take',
@@ -394,10 +375,6 @@ export function f(xs: array<u32>) { }`,
       expect(editor(p)).toContain(message);
     });
 
-  // A local or a module constant that holds a new Map or Set gets two refusals: the annotation
-  // (TS8002, Rule 8.22, which names the remedy) and the value `Map` read as a value (TS8035).
-  // The two halves gave them in two orders, so the first one differed. Both give document order
-  // (Rules 12.5, 12.7). The tests above read one refusal each, and so missed the order.
   const MAP_AT = `TS8002 A Map<K, V> is a kernel function's parameter only: an exported function that takes an array with no size (Rule 8.22). Take it as a parameter of that function.`;
   const SET_AT = `TS8002 A Set<K> is a kernel function's parameter only: an exported function that takes an array with no size (Rule 8.22). Take it as a parameter of that function.`;
   const asValue = (n: string) =>
