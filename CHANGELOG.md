@@ -340,7 +340,7 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 - **A compound assignment no longer takes a float-written whole literal as an integer** (bug
   fix, `Change: none`; Rule 5.5, owner decision of 2026-12-01). Rule 5.5 lets a float-written
   whole literal take an integer type in a declaration only. `j += 1.` on an `i32` was accepted,
-  while `j = 1.` and `j = j + 1.` were refused. The fix covers `+=`, `-=`, `*=`, `/=` and `%=` on a
+  while `j = 1.` and `j = j + 1.` were refused. The fix covers `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` on a
   variable, a field, an array element and a vector component, and the step of a `for` header. An
   author's program that compiled may now be refused with `TS8003`. Before:
   `let j: i32 = 0; j += 1.;` and `for (let i: i32 = 0; i < 4; i += 1.)` compiled. After: both are

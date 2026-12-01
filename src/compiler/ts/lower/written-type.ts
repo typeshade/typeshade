@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { hasNoWrittenType } from '../abstract-const.js';
 import { isIntegerLiteralTree, isIntegerWritten } from '../lit-coerce.js';
@@ -43,4 +44,16 @@ export function writesFloatLiteral(node: ts.Expression): boolean {
     return writesFloatLiteral(node.left) || writesFloatLiteral(node.right);
   }
   return ts.isNumericLiteral(node) && !isIntegerWritten(node);
+}
+
+export function takesIntLiteral(
+  folded: Expr,
+  node: ts.Expression,
+): folded is Expr & { readonly op: 'lit'; readonly value: number } {
+  return (
+    folded.op === 'lit' &&
+    typeof folded.value === 'number' &&
+    Number.isInteger(folded.value) &&
+    !writesFloatLiteral(node)
+  );
 }

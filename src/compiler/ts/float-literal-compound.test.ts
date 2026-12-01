@@ -44,6 +44,27 @@ describe('Rule 5.5: a float-written whole literal takes an integer type in a dec
     );
   });
 
+  it.each([
+    ['|=', 'i32', 'let j: i32 = 1; j |= 1.; return j;'],
+    ['&=', 'i32', 'let j: i32 = 1; j &= 1.; return j;'],
+    ['^=', 'i32', 'let j: i32 = 1; j ^= -1.; return j;'],
+    ['|=', 'u32', 'let j: u32 = 1; j |= 1.; return i32(j);'],
+  ])('refuses %s of a float-written literal on %s', (operator, target, statements) => {
+    bothRefuse(body(statements), 'TS8003', mismatch(operator, target));
+  });
+
+  it.each([
+    ['<<=', 'let j: i32 = 1; j <<= 1.; return j;'],
+    ['>>=', 'let j: i32 = 8; j >>= 1.; return j;'],
+    ['<<=', 'let j: u32 = 1; j <<= 1.; return i32(j);'],
+  ])('refuses %s with a float-written shift amount', (operator, statements) => {
+    bothRefuse(
+      body(statements),
+      'TS8003',
+      `Bitwise "${operator}" needs an i32 or u32 shift amount, got f32.`,
+    );
+  });
+
   it('refuses a float-written step of a for header', () => {
     bothRefuse(
       body('let s: i32 = 0; for (let i: i32 = 0; i < 4; i += 1.) { s += 1; } return s;'),
@@ -67,7 +88,7 @@ describe('Rule 5.5: a float-written whole literal takes an integer type in a dec
   });
 
   it('takes an integer-written step and operand', () => {
-    bothTake(body('let j: i32 = 0; j += 1; j *= 2; return j;'));
+    bothTake(body('let j: i32 = 0; j += 1; j *= 2; j <<= 1; j |= 3; return j;'));
     bothTake(body('let s: i32 = 0; for (let i: i32 = 0; i < 4; i += 1) { s += 1; } return s;'));
     bothTake(body('let j: f32 = 0.; j += 1.; return i32(j);'));
   });
