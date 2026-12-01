@@ -330,7 +330,6 @@
   "src/core/backends/glsl-global-places.ts": 58,
   "src/core/backends/glsl-int-answers.test.ts": 22,
   "src/core/backends/glsl-int.ts": 45,
-  "src/core/backends/glsl-legalize.test.ts": 111,
   "src/core/backends/glsl-legalize.ts": 150,
   "src/core/backends/glsl-sanitize.ts": 32,
   "src/core/backends/glsl-spelling.test.ts": 8,

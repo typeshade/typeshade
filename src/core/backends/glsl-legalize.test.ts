@@ -1,31 +1,6 @@
-// ═══ GLSL ES 3.00 legalize — discarding-call ctor-arg hoist (X-GIS #1840) ═══
-//
 // Why: ANGLE's D3D11 backend miscompiles a GLSL ES 3.00 fragment shader whose struct
 // constructor argument calls a function that executes `discard` (X-GIS #1840). Compile and
 // link status both report success, and the shader fails at the first draw.
-//
-// SINCE X-GIS #1867, the entry's OUTPUT struct is usually not constructed at all: a constructor
-// exit is scattered field-by-field straight to the draw buffers, so `Out _out = Out(_dh0);`
-// is emitted as `color = _dh0;`. That removes X-GIS #1840's hazard by construction for the entry
-// return — there is no struct ctor left to miscompile — but NOT everywhere: a ctor inside a
-// helper, or one nested in an argument (`take_k(BoxK(_dh0))` below), still reaches the
-// driver, which is why this pass and the `ctorSpans` shape gate both stay. The per-case
-// assertions therefore pin the hoisted local reaching its varying, and `ctorSpans` pins the
-// shape wherever a ctor does survive.
-//
-// The assertions are on the EMITTED TEXT because the emitted text is what the driver
-// reads. Two arms guard the two ways this could go wrong: the NEGATIVE suites pin the
-// blast radius (a non-discarding callee, a VECTOR ctor, and a guarded position are all
-// left byte-identical — the X-GIS #1840 repro table has C/E/F passing on D3D11, so hoisting
-// them would be churn for nothing), and the oracle arm pins that the hoist does not
-// change a single value.
-//
-// POSITION fixtures are authored through the real DSL surface (fn / ioStruct / structDecl /
-// If+Discard+Switch+Loop), not hand-built IR: the bug is reachable from ordinary authoring,
-// and a hand-built module could not prove that. The CALL-GRAPH suite is the one exception —
-// it feeds `transitivelyDiscardingFns` hand-built modules (mutual recursion, an unresolvable
-// callee, an UNCALLED discarding fn) precisely because the optimizer's `dce-fns` would delete
-// those shapes before a real emit ever reached the analysis.
 
 import { describe, it, expect } from 'vitest';
 import { emitGlslModule, emitGlslStages, emitModule, compileModule } from 'typeshade';
@@ -53,9 +28,6 @@ import { inline, obfuscate } from 'typeshade/emit-prod';
 import { hoistDiscardingCtorArgs, transitivelyDiscardingFns } from './glsl-legalize.js';
 import { keepHelpers } from '../testing/keep-helpers.js';
 
-// Every balanced `Name(...)` span in `text` for each ctor name — the exact spans ANGLE
-// miscompiles when one of them contains a discarding call. A `toContain` on one hand-picked
-// spelling only rules out the spelling it names; this rules out the SHAPE, anywhere.
 function ctorSpans(text: string, names: readonly string[]): string[] {
   const spans: string[] = [];
   for (const n of names) {
@@ -77,7 +49,6 @@ function ctorSpans(text: string, names: readonly string[]): string[] {
 
 const emitKept = keepHelpers(emitGlslModule);
 
-// The one fixture shape used by several suites: a helper that discards below zero.
 const discardingHelper = (name: string) =>
   fn(name, { v: f32T }, ({ v }) => {
     If(v.lt(0), () => {
@@ -86,8 +57,6 @@ const discardingHelper = (name: string) =>
     return vec4(v, v, v, 1);
   });
 
-// ── case A — the discarding call IS the sole struct-ctor argument (the shipped
-//    fs_line_pattern shape, minimised) ──
 const OutA = ioStruct('OutA', { color: location(0, vec4fT) });
 const helperA = discardingHelper('helper_a');
 const fsA = fn(
@@ -120,7 +89,6 @@ describe('glsl-legalize — direct discarding call as a struct ctor arg (X-GIS #
   });
 });
 
-// ── transitive — the ctor arg calls a WRAPPER whose callee discards ──
 describe('glsl-legalize — transitively discarding callee', () => {
   const OutB = ioStruct('OutB', { color: location(0, vec4fT) });
   const fDisc = discardingHelper('f_disc');
@@ -144,20 +112,14 @@ describe('glsl-legalize — transitively discarding callee', () => {
     expect(g).toContain('color = _dh0;');
   });
 
-  // inline() substitutes single-return wrappers at their call sites. It now runs BEFORE
-  // this pass (the IR-plugin stage precedes legalization), so what this pins is the pass
-  // seeing the REBUILT shape and hoisting the substituted callee — and transitivity still
-  // covers the wrappers inline() declines to inline, and every wrapper in a plugin-free
-  // build.
   it('survives the inline() plugin rebuilding the call site', () => {
     const g = emitGlslModule(modB, 'fragment', { plugins: [inline()] });
     expect(g).toContain('vec4 _dh0 = f_disc(pos.x);');
-    expect(g).not.toContain('g_wrap'); // the wrapper is gone — the hoist is not
+    expect(g).not.toContain('g_wrap');
     expect(ctorSpans(g, ['OutB']).filter((s) => s.includes('f_disc('))).toEqual([]);
   });
 });
 
-// ── deep nesting — the ctor arg CONTAINS the call inside a larger expression ──
 describe('glsl-legalize — discarding call nested inside the ctor argument', () => {
   const OutC = ioStruct('OutC', { color: location(0, vec4fT) });
   const helperC = discardingHelper('helper_c');
@@ -178,7 +140,6 @@ describe('glsl-legalize — discarding call nested inside the ctor argument', ()
   });
 });
 
-// ── nested struct ctor (X-GIS #1840 case D) — only the INNERMOST offending arg hoists ──
 describe('glsl-legalize — nested struct constructors', () => {
   const InnerD = structDecl('InnerD', { c: vec4fT });
   const OutD = ioStruct('OutD', { color: location(0, vec4fT) });
@@ -208,7 +169,6 @@ describe('glsl-legalize — nested struct constructors', () => {
   });
 });
 
-// ── multi-field ctor (X-GIS #1840 case G) — only the offending argument moves ──
 describe('glsl-legalize — multi-field struct ctor', () => {
   const OutG = ioStruct('OutG', { a: location(0, vec4fT), b: location(1, vec4fT) });
   const helperG = discardingHelper('helper_g');
@@ -230,13 +190,10 @@ describe('glsl-legalize — multi-field struct ctor', () => {
   });
 });
 
-// ── over-reach guards — the three shapes X-GIS #1840 measured as PASSING on D3D11 ──
 describe('glsl-legalize — leaves the shapes that do not trip ANGLE alone', () => {
   it('a NON-discarding callee in a struct ctor arg is untouched', () => {
     const OutN = ioStruct('OutN', { color: location(0, vec4fT) });
     const plain = fn('helper_n', { v: f32T }, ({ v }) => vec4(v, v, v, 1));
-    // A discarding fn IS present in the module (so the pass is active, not short-circuited
-    // by the empty-set fast path) — it just does not feed the constructor.
     const kill = fn('helper_nd', { v: f32T }, ({ v }) => {
       If(v.lt(0), () => {
         Discard();
@@ -256,8 +213,8 @@ describe('glsl-legalize — leaves the shapes that do not trip ANGLE alone', () 
     const modN = dslModule({ uses: [OutN], funcs: [plain, kill, fsN] });
     expect([...transitivelyDiscardingFns(modN)].sort()).toEqual(['fs_n', 'helper_nd']);
     const g = emitKept(modN, 'fragment');
-    expect(g).toContain('helper_nd(pos.y)'); // the pass ran over a discarding module …
-    expect(g).toContain('color = helper_n('); // … and left this call exactly as emitted
+    expect(g).toContain('helper_nd(pos.y)');
+    expect(g).toContain('color = helper_n(');
     expect(g).not.toContain('_dh');
   });
 
@@ -279,14 +236,6 @@ describe('glsl-legalize — leaves the shapes that do not trip ANGLE alone', () 
     expect(g).not.toContain('_dh');
   });
 
-  // This was a DOCUMENTED UNDER-FIX while a struct conditional was spelled as a ternary:
-  // hoisting an arm out of one would have made a CONDITIONAL discard unconditional, which is
-  // worse than the bug it fixed, so the guarded ctor was left inline.
-  //
-  // It is no longer a trade. A struct conditional has no ternary on either target (#113) and is
-  // hoisted into a slot and an `if` before this pass runs, so each arm is already a statement
-  // on its own branch — and the ANGLE hoist lands INSIDE that branch. The discard stays
-  // conditional and the ctor gets its local.
   it('a struct ctor inside a conditional ARM is hoisted within its own branch', () => {
     const GuardedS = structDecl('GuardedS', { c: vec4fT });
     const OutS = ioStruct('OutS', { color: location(0, vec4fT) });
@@ -311,12 +260,10 @@ describe('glsl-legalize — leaves the shapes that do not trip ANGLE alone', () 
       'fragment',
     );
     expect(g).toContain('  GuardedS _sel0;\n  if ((v > 0.0)) {\n    vec4 _dh0 = helper_s(v);');
-    // The discarding call is inside the branch its condition guards, which is the whole point.
     expect(g).not.toContain('? GuardedS(');
   });
 });
 
-// ── stage scoping — the hoisted local's TYPE must still reach the emitted declarations ──
 describe('glsl-legalize — a hoisted local of struct type keeps its declaration in scope', () => {
   const InnerT = structDecl('InnerT', { c: vec4fT });
   const OuterT = structDecl('OuterT', { inner: InnerT.type });
@@ -346,7 +293,6 @@ describe('glsl-legalize — a hoisted local of struct type keeps its declaration
   });
 });
 
-// ── WGSL is untouched — the bug is ANGLE/D3D11's, and the WGSL corpus is byte-gated ──
 describe('glsl-legalize — WGSL emit is byte-untouched', () => {
   it('keeps the inline call in the struct ctor and mints no local', () => {
     const w = emitModule(modA);
@@ -355,7 +301,6 @@ describe('glsl-legalize — WGSL emit is byte-untouched', () => {
   });
 });
 
-// ── determinism — one lowering feeds both stages; two emits are the same bytes ──
 describe('glsl-legalize — deterministic across emits and across the stages entry', () => {
   it('emits identical fragment bytes twice, and agrees with emitGlslStages', () => {
     const once = emitGlslModule(modA, 'fragment');
@@ -364,17 +309,6 @@ describe('glsl-legalize — deterministic across emits and across the stages ent
   });
 });
 
-// ═══ X-GIS #1840 owner review — the invariant is now stated over EVERY unconditionally
-//     evaluated position, control-flow HEADERS included, over the FINAL IR ═══
-//
-// "After legalization, no unconditionally-evaluated struct-constructor argument contains a
-// (transitively) discarding call." The suites below pin each position the sentence covers
-// (an expression nested in a call arg / a binop / an index; an `if` arm-0 condition; a
-// `switch` scrutinee; a `for` init) and each position it deliberately does NOT (an
-// `else if` condition, the `for` cond/update, a `select` arm — the last one is the
-// pre-existing guarded-position suite above).
-
-// ── nested EXPRESSION positions — a ctor reached through a call arg / binop / index ──
 describe('glsl-legalize — the ctor is reached through a nested expression position', () => {
   it('hoists inside a ctor passed as a CALL argument', () => {
     const OutK = ioStruct('OutK', { color: location(0, vec4fT) });
@@ -436,14 +370,12 @@ describe('glsl-legalize — the ctor is reached through a nested expression posi
       { stage: 'fragment' },
     );
     const g = emitGlslModule(dslModule({ uses: [OutX], funcs: [helperX, fsX] }), 'fragment');
-    // The float index converts through `_f2i`, which saturates as WGSL does (Rule 11.12).
     expect(g).toContain('vec4 _dh0 = lut[_f2i(helper_x(pos.x))];');
     expect(g).toContain('color = _dh0;');
     expect(ctorSpans(g, ['OutX']).filter((s) => s.includes('helper_x('))).toEqual([]);
   });
 });
 
-// ── `if` arm 0 is UNCONDITIONALLY evaluated; `else if` is not ──
 describe('glsl-legalize — if conditions', () => {
   const GateI = structDecl('GateI', { c: vec4fT });
   const OutI = ioStruct('OutI', { color: location(0, vec4fT) });
@@ -473,8 +405,6 @@ describe('glsl-legalize — if conditions', () => {
     expect(ctorSpans(g, ['GateI']).filter((s) => s.includes('helper_i('))).toEqual([]);
   });
 
-  // DOCUMENTED UNDER-FIX. An `else if` condition runs only when every prior condition was
-  // false; a hoist before the `if` would evaluate it — and its discard — unconditionally.
   it('leaves an ELSE-IF condition inline (guarded position)', () => {
     const fsJ = fn(
       'fs_j',
@@ -497,7 +427,6 @@ describe('glsl-legalize — if conditions', () => {
   });
 });
 
-// ── a `switch` scrutinee is evaluated whenever the switch executes ──
 describe('glsl-legalize — switch scrutinee', () => {
   const GateW = structDecl('GateW', { c: vec4fT });
   const OutW = ioStruct('OutW', { color: location(0, vec4fT) });
@@ -528,7 +457,6 @@ describe('glsl-legalize — switch scrutinee', () => {
   });
 });
 
-// ── a `for` INIT runs exactly once, before the loop; cond/update run per iteration ──
 describe('glsl-legalize — for-loop init', () => {
   const GateF = structDecl('GateF', { c: vec4fT });
   const OutF = ioStruct('OutF', { color: location(0, vec4fT) });
@@ -582,8 +510,6 @@ describe('glsl-legalize — for-loop init', () => {
   });
 });
 
-// ── the transitive analysis is a fixed point over the call graph, and it is CONSERVATIVE
-//    in exactly one direction: a name it cannot resolve to a module fn is non-discarding ──
 // Why: the optimizer's `dce-fns` deletes these shapes (mutual recursion, an unresolvable
 // callee, an uncalled discarding fn) before an emit reaches the analysis, so the modules
 // are built by hand.
@@ -608,8 +534,6 @@ describe('glsl-legalize — transitivelyDiscardingFns over hand-built call graph
       irFn('m_a', [{ s: 'return', expr: noArgCall('m_b') }]),
       irFn('m_b', [{ s: 'discard' }, { s: 'return', expr: noArgCall('m_a') }]),
     );
-    // Terminating at all is half the assertion: the fixed point iterates until no function
-    // is newly admitted, so a cycle cannot spin.
     expect([...transitivelyDiscardingFns(m)].sort()).toEqual(['m_a', 'm_b']);
   });
 
@@ -644,7 +568,6 @@ describe('glsl-legalize — transitivelyDiscardingFns over hand-built call graph
         },
       ],
     });
-    // The pass IS active (the discarding set is non-empty) — it simply finds nothing to move.
     expect(transitivelyDiscardingFns(m).size).toBe(1);
     expect(hoistDiscardingCtorArgs(m).funcs.find((f) => f.name === 'i_mk')!.body).toEqual(
       m.funcs.find((f) => f.name === 'i_mk')!.body,
@@ -682,15 +605,10 @@ describe('glsl-legalize — transitivelyDiscardingFns over hand-built call graph
   });
 });
 
-// ── SHORT-CIRCUIT nodes are HALF unconditional: `&&`/`||` evaluate their LHS always and
-//    their RHS only if the LHS did not decide; a `select` evaluates its COND always and
-//    each arm only if chosen. The unconditional half is legalised, the guarded half is not ──
 describe('glsl-legalize — logical (&&) operands', () => {
   const GateL = structDecl('GateL', { c: vec4fT });
   const helperL = discardingHelper('helper_l');
   const gateL = (v: ReadonlyNode<'f32'>) => GateL.of(GateL.construct({ c: helperL(v) })).c.x.gt(0);
-  // LHS-offending and RHS-offending probes, same signature — the ONLY difference between the
-  // two suites below, so the pair isolates the short-circuit split and nothing else.
   const lhsL = fn('lhs_l', { v: f32T }, boolT, ({ v }) => gateL(v).and(v.gt(0)));
   const rhsL = fn('rhs_l', { v: f32T }, boolT, ({ v }) => v.gt(0).and(gateL(v)));
   const mkMod = (probe: typeof lhsL) =>
@@ -715,9 +633,6 @@ describe('glsl-legalize — logical (&&) operands', () => {
     expect(ctorSpans(g, ['GateL']).filter((s) => s.includes('helper_l('))).toEqual([]);
   });
 
-  // DOCUMENTED UNDER-FIX (the negative twin that keeps the positive above non-vacuous):
-  // the RHS runs only when the LHS did not short-circuit, so hoisting it would make a
-  // conditional discard unconditional.
   it('leaves the RHS of && inline (short-circuit guarded)', () => {
     const g = emitKept(mkMod(rhsL), 'fragment');
     expect(g).toContain('return ((v > 0.0) && (GateL(helper_l(v)).c.x > 0.0));');
@@ -738,8 +653,6 @@ describe('glsl-legalize — select condition', () => {
     retAttr: location(0, vec4fT),
   });
 
-  // The ARM twin — a ctor inside a select arm stays inline — is the guarded-position suite
-  // above ('a struct ctor inside a select ARM is left inline').
   it('hoists out of a select CONDITION (unconditionally evaluated)', () => {
     const g = emitKept(dslModule({ uses: [GateC], funcs: [helperSc, pickSc, fsSc] }), 'fragment');
     expect(g).toContain('vec4 _dh0 = helper_sc(v);');
@@ -750,8 +663,6 @@ describe('glsl-legalize — select condition', () => {
   });
 });
 
-// ── an assignment TARGET is not a value, but the INDEX subexpressions inside it are:
-//    ordinary r-values, evaluated once and unconditionally when the assignment runs ──
 describe('glsl-legalize — assignment target index expressions', () => {
   const GateT = structDecl('GateT', { c: vec4fT });
   const OutT2 = ioStruct('OutT2', { color: location(0, vec4fT) });
@@ -780,15 +691,9 @@ describe('glsl-legalize — assignment target index expressions', () => {
     expect(ctorSpans(g, ['GateT']).filter((s) => s.includes('helper_at('))).toEqual([]);
   });
 
-  // No conditional sibling to pin here — the guard is that a target with NO index is left
-  // exactly as emitted, i.e. the walk never turns a member chain into a temp (that would
-  // stop it being an lvalue at all).
   it('leaves a plain member-chain target byte-untouched', () => {
     const BoxN = structDecl('BoxN', { c: vec4fT });
     const helperN = discardingHelper('helper_mt');
-    // The second assign READS the field back, which is what keeps this a real `var` —
-    // X-GIS #1867's structCtor collapses a write-once aggregate into a constructor, and this
-    // gate needs a member-chain LVALUE to exist for the walk to leave alone.
     const mkN = fn('mk_mt', { v: f32T }, BoxN.type, ({ v }) => {
       const o = BoxN.var('o');
       o.c.assign(helperN(v));
@@ -810,29 +715,18 @@ describe('glsl-legalize — assignment target index expressions', () => {
   });
 });
 
-// ── ORDERING — the pass is the LAST IR step, so the full production plugin stack cannot
-//    reintroduce the shape, and the `_dhN` names it mints are past mangle's reach ──
 describe('glsl-legalize — runs after the whole IR plugin stack', () => {
   it('keeps the hoist through obfuscate(), with `_dh0` unmangled as the ctor argument', () => {
     const renames = new Map<string, string>();
     const g = emitGlslModule(modA, 'fragment', { plugins: obfuscate({ renames }) });
-    // `_dh0` survives verbatim: mangle renames every local it sees, so a `_dh0` in the
-    // OUTPUT can only have been minted after mangle already ran.
     const call = renames.get('helper_a')!;
     expect(call).toBeDefined();
     expect(g).toContain('_dh0');
-    // …it binds the MANGLED discarding call, so the hoist ran on the mangled IR…
     expect(g).toMatch(new RegExp(`_dh0=${call}\\(`));
-    // …and the local is what reaches the draw buffer, so it was not undone.
     expect(g).toContain('color=_dh0');
-    // NOT re-asserted here: "no ctor holds the discarding call". Since X-GIS #1867 this entry's
-    // output struct is not constructed at all (`color=_dh0`, not `OutA _out = OutA(_dh0)`),
-    // so a ctorSpans check on it would pass no matter what the pass did. The shape gate
-    // lives in the suites above, on the fixtures where a ctor genuinely survives.
   });
 });
 
-// ── VALUE preservation — a hoist that moved a value would be worse than the bug ──
 describe('glsl-legalize — CPU oracle differential across the hoist', () => {
   const OutO = ioStruct('OutO', { color: location(0, vec4fT) });
   const helperO = discardingHelper('helper_o');
@@ -849,10 +743,8 @@ describe('glsl-legalize — CPU oracle differential across the hoist', () => {
   it('produces identical values on BOTH sides of the discard threshold', () => {
     const before = compileModule(modO);
     const after = compileModule(hoisted);
-    // above the threshold — a real struct value, field-for-field identical
     expect(after.fns.mk_o(2)).toEqual({ color: [2, 2, 2, 1] });
     expect(after.fns.mk_o(2)).toEqual(before.fns.mk_o(2));
-    // below it — the interpreter's discard signal surfaces as an undefined field on both
     expect((before.fns.mk_o(-1) as Record<string, unknown>).color).toBeUndefined();
     expect(after.fns.mk_o(-1)).toEqual(before.fns.mk_o(-1));
   });
