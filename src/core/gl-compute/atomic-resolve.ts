@@ -17,7 +17,7 @@ export async function resolveAtomic(s: RunState, inv: Inv, pc: number): Promise<
     rq.elem,
     signed(s.requests[o + 2]!),
   );
-  if (rq.fn !== 'atomicLoad') m[word] = step.next >>> 0;
+  m[word] = step.next >>> 0;
   if (rq.result === undefined) return;
   s.pending = true;
   const at = inv.index * 4 + 1;
