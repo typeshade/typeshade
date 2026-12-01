@@ -17,7 +17,7 @@
 import ts from 'typescript';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { writesAnObject } from './object-reference.js';
 import { typeKey } from '../../core/ir/types.js';

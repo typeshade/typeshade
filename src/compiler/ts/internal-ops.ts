@@ -17,7 +17,7 @@ import { logicalTypeKey as typeKey } from './optional.js';
 import { TS_CODES, type TsCode } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { authorTypeText } from './context.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 
 /** One internal operation: the types of its arguments and of its result. */
 export interface InternalOp {
