@@ -1,10 +1,8 @@
 // ═══ GLSL ES 3.00 legalize — discarding-call ctor-arg hoist (X-GIS #1840) ═══
 //
-// ANGLE's D3D11 backend miscompiles a GLSL ES 3.00 fragment shader whose STRUCT
-// constructor argument contains a call to a function that (transitively) executes
-// `discard`. COMPILE_STATUS and LINK_STATUS both report success; the shader dies at the
-// FIRST DRAW. A named local for the same value (`vec4 c = inner(v); return Out(c);` —
-// X-GIS #1840's case B) is sufficient, and that is what glsl-legalize.ts synthesises.
+// Why: ANGLE's D3D11 backend miscompiles a GLSL ES 3.00 fragment shader whose struct
+// constructor argument calls a function that executes `discard` (X-GIS #1840). Compile and
+// link status both report success, and the shader fails at the first draw.
 //
 // SINCE X-GIS #1867, the entry's OUTPUT struct is usually not constructed at all: a constructor
 // exit is scattered field-by-field straight to the draw buffers, so `Out _out = Out(_dh0);`
@@ -47,6 +45,7 @@ import {
   Let,
   Loop,
   Switch,
+  toF32,
   toI32,
   Var,
 } from 'typeshade/core/ir';
@@ -110,6 +109,13 @@ describe('glsl-legalize — direct discarding call as a struct ctor arg (X-GIS #
   it('leaves NO struct ctor spelling the discarding call inline', () => {
     const g = emitGlslModule(modA, 'fragment');
     expect(g).not.toContain('OutA(helper_a(');
+    expect(ctorSpans(g, ['OutA']).filter((s) => s.includes('helper_a('))).toEqual([]);
+  });
+
+  it('hoists a discarding fn that inline() declines to inline', () => {
+    const g = emitGlslModule(modA, 'fragment', { plugins: [inline()] });
+    expect(g).toContain('helper_a');
+    expect(g).toContain('vec4 _dh0 = helper_a(pos.x);');
     expect(ctorSpans(g, ['OutA']).filter((s) => s.includes('helper_a('))).toEqual([]);
   });
 });
@@ -247,7 +253,9 @@ describe('glsl-legalize — leaves the shapes that do not trip ANGLE alone', () 
       },
       { stage: 'fragment' },
     );
-    const g = emitKept(dslModule({ uses: [OutN], funcs: [plain, kill, fsN] }), 'fragment');
+    const modN = dslModule({ uses: [OutN], funcs: [plain, kill, fsN] });
+    expect([...transitivelyDiscardingFns(modN)].sort()).toEqual(['fs_n', 'helper_nd']);
+    const g = emitKept(modN, 'fragment');
     expect(g).toContain('helper_nd(pos.y)'); // the pass ran over a discarding module …
     expect(g).toContain('color = helper_n('); // … and left this call exactly as emitted
     expect(g).not.toContain('_dh');
@@ -549,10 +557,36 @@ describe('glsl-legalize — for-loop init', () => {
     expect(g).toMatch(/vec4 _dh0 = helper_f\(pos\.x\);\n\s*for \(int \w+ = _f2i\(GateF\(_dh0\)/);
     expect(ctorSpans(g, ['GateF']).filter((s) => s.includes('helper_f('))).toEqual([]);
   });
+
+  it('leaves a ctor in the for CONDITION inline, since it runs once per iteration', () => {
+    const fsCond = fn(
+      'fs_cond',
+      { pos: builtin('position', vec4fT) },
+      OutF.type,
+      ({ pos }) => {
+        const acc = Var('acc', vec4(0, 0, 0, 1));
+        Loop(
+          toI32(pos.y),
+          (i) => i.lt(toI32(GateF.of(GateF.construct({ c: helperF(pos.x.add(toF32(i))) })).c.x)),
+          () => {
+            acc.assign(acc.add(vec4(1, 0, 0, 0)));
+          },
+        );
+        return OutF.construct({ color: acc });
+      },
+      { stage: 'fragment' },
+    );
+    const g = emitKept(dslModule({ uses: [OutF, GateF], funcs: [helperF, fsCond] }), 'fragment');
+    expect(g).toMatch(/for \(int \w+ = [^;\n]+; [^\n]*GateF\(helper_f\(/);
+    expect(g).not.toContain('_dh');
+  });
 });
 
 // ── the transitive analysis is a fixed point over the call graph, and it is CONSERVATIVE
 //    in exactly one direction: a name it cannot resolve to a module fn is non-discarding ──
+// Why: the optimizer's `dce-fns` deletes these shapes (mutual recursion, an unresolvable
+// callee, an uncalled discarding fn) before an emit reaches the analysis, so the modules
+// are built by hand.
 describe('glsl-legalize — transitivelyDiscardingFns over hand-built call graphs', () => {
   const noArgCall = (fnName: string): Expr => ({ op: 'call', type: f32T, fn: fnName, args: [] });
   const zero: Expr = { op: 'lit', type: f32T, value: 0 };
