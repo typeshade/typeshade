@@ -68,7 +68,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUBuffer.mapAsync()`',
     covers: ['GPUBuffer.mapAsync'],
     evidence:
-      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/host-entry.ts#download',
+      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/gpu-readback.ts#download',
     webgpu: typed('src/runtime/runtime.test.ts', 'Buffer.read() and Texture.read()'),
     webgl2: typed('scripts/compile-gate.ts', 'Buffer.read() and Texture.read()'),
   },
@@ -78,7 +78,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUBuffer.getMappedRange()`',
     covers: ['GPUBuffer.getMappedRange'],
     evidence:
-      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/host-entry.ts#download',
+      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/gpu-readback.ts#download',
     webgpu: typed('src/runtime/runtime.test.ts', 'Buffer.read() and Texture.read()'),
     webgl2: typed('scripts/compile-gate.ts', 'Buffer.read() and Texture.read()'),
   },
@@ -88,7 +88,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUBuffer.unmap()`',
     covers: ['GPUBuffer.unmap'],
     evidence:
-      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/host-entry.ts#download',
+      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/gpu-readback.ts#download',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test observes the unmap; the typed surface is Buffer.read() and Texture.read()',

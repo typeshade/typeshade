@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { commitDirectory } from '../scripts/hook-target.js';
+import { commitDirectory, messageFileOf } from '../scripts/hook-target.js';
 
 const checker = resolve(import.meta.dirname, '../scripts/doc-impact.ts');
 const dirs: string[] = [];
@@ -100,5 +100,31 @@ describe('the Claude commit hook judges the tree the commit runs in', () => {
   });
   it('ignores a command that is no commit', () => {
     expect(runHook('git status', repository(true)).status).toBe(0);
+  });
+});
+
+describe('the message file of a commit', () => {
+  const cwd = resolve('/repo');
+  it('reads a bare, a double-quoted and a single-quoted path', () => {
+    expect(messageFileOf('git commit -F msg.txt', cwd)).toBe(resolve(cwd, 'msg.txt'));
+    expect(messageFileOf('git commit -F "my msg.txt"', cwd)).toBe(resolve(cwd, 'my msg.txt'));
+    expect(messageFileOf("git commit -a -F 'msg.txt'", cwd)).toBe(resolve(cwd, 'msg.txt'));
+  });
+  it('reads --file= and --file', () => {
+    expect(messageFileOf('git commit --file=msg.txt', cwd)).toBe(resolve(cwd, 'msg.txt'));
+    expect(messageFileOf("git commit --file 'msg.txt'", cwd)).toBe(resolve(cwd, 'msg.txt'));
+  });
+  it('resolves a relative path in the directory the commit runs in', () => {
+    expect(messageFileOf("git -C 'sub dir' commit -F msg.txt", cwd)).toBe(
+      resolve(cwd, 'sub dir', 'msg.txt'),
+    );
+  });
+  it('reads a Git Bash drive path as a Windows path', () => {
+    expect(messageFileOf("git commit -F '/c/tmp/msg.txt'", cwd)).toBe(
+      resolve(cwd, 'c:/tmp/msg.txt'),
+    );
+  });
+  it('finds no file in a commit with -m', () => {
+    expect(messageFileOf("git commit -m 'Fix -Fallout'", cwd)).toBeUndefined();
   });
 });
