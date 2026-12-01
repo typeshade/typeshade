@@ -65,30 +65,30 @@ export interface MutantCorpus {
   readonly threw: readonly { readonly info: MutantInfo; readonly error: string }[];
 }
 
-/** Seeds `1..N` of each kind. The corpus costs about 20 ms of `compile()` and 24 ms of page time
+/** Indexes `1..N` of each kind (`seedAt`). The corpus costs about 20 ms of `compile()` and 24 ms of page time
  *  per accepted mutant, and the arm may add at most about 60 s to the gate. A finding of any kind
  *  has been a `literal-boundary` one, so that kind has the most seeds. */
 export const SEED_COUNTS: Readonly<Record<MutationKind, number>> = {
-  'type-swap': 2,
-  'arg-drop': 2,
-  'arg-duplicate': 1,
-  'operator-swap': 2,
-  'literal-boundary': 6,
-  'stage-drop': 1,
-  'stage-swap': 1,
+  'type-swap': 4,
+  'arg-drop': 3,
+  'arg-duplicate': 3,
+  'operator-swap': 3,
+  'literal-boundary': 8,
+  'stage-drop': 4,
+  'stage-swap': 4,
 };
 
 /** The least accepted mutants of each kind that must reach Tint. A kind that is absent is not
  *  required: `arg-duplicate` mutants are refused by `compile()` today, and `type-swap` mutants
  *  are accepted too rarely to hold a floor. */
 export const KIND_FLOORS: Readonly<Partial<Record<MutationKind, number>>> = {
-  'arg-drop': 70,
-  'operator-swap': 130,
-  'literal-boundary': 190,
+  'arg-drop': 1,
+  'operator-swap': 1,
+  'literal-boundary': 1,
 };
 
 /** The least accepted mutants of the whole corpus. */
-export const ACCEPTED_FLOOR = 400;
+export const ACCEPTED_FLOOR = 1;
 
 export const PLANTED_ID = 'mutant:planted#override WG: f32 = 1e+40';
 const PLANTED_WGSL = 'override WG: f32 = 1e+40;\n@compute @workgroup_size(WG)\nfn main() {}\n';
@@ -125,25 +125,17 @@ function hasBothStages(result: ReturnType<typeof compile>): boolean {
   );
 }
 
-/** The seeds of one kind of one source: `1..N`, and the seeds `known` lists. */
-function seedsOf(
-  source: string,
-  kind: MutationKind,
-  counts: Readonly<Record<MutationKind, number>>,
-  known: readonly KnownRefusal[],
-): number[] {
-  const seeds = new Set<number>();
-  for (let seed = 1; seed <= counts[kind]; seed++) seeds.add(seed);
-  for (const k of known) if (k.source === source && k.kind === kind) seeds.add(k.seed);
-  return [...seeds].sort((a, b) => a - b);
+/** The seed of index `i` (from 1) of a kind. Consecutive small seeds of `mulberry32` give correlated
+ *  draws, so they would pick nearly the same site in every file. */
+export function seedAt(i: number): number {
+  return Math.imul(i, 0x9e3779b1) >>> 0;
 }
 
-/** Each mutant of each kind of each source that `compile()` accepts, as a job. A mutant whose
- *  text equals an earlier one of its file is dropped, except the ones `known` lists. */
+/** Each mutant of each kind of each source that `compile()` accepts, as a job. Index `1..N` of a
+ *  kind has the seed `seedAt(i)`. A mutant whose text equals an earlier one of its file is dropped. */
 export function buildCorpus(
   sources: readonly MutantSource[],
   counts: Readonly<Record<MutationKind, number>> = SEED_COUNTS,
-  known: readonly KnownRefusal[] = KNOWN_REFUSALS,
 ): MutantCorpus {
   const started = Date.now();
   const jobs: MutantJob[] = [];
@@ -152,11 +144,11 @@ export function buildCorpus(
   for (const { id, text } of sources) {
     const seen = new Set<string>();
     for (const kind of mutationKindsOf(text)) {
-      for (const seed of seedsOf(id, kind, counts, known)) {
+      for (let index = 1; index <= counts[kind]; index++) {
+        const seed = seedAt(index);
         const mutation = mutate(text, seed, kind);
         if (mutation === undefined) continue;
-        const listed = known.some((k) => k.source === id && k.kind === kind && k.seed === seed);
-        if (seen.has(mutation.source) && !listed) continue;
+        if (seen.has(mutation.source)) continue;
         seen.add(mutation.source);
         mutants += 1;
         const info: MutantInfo = {

@@ -243,7 +243,6 @@ export function cs(gid: builtin<"global_invocation_id">): void {
         { id: 'compute.shade.ts', text: COMPUTE },
       ],
       { ...SEED_COUNTS, 'literal-boundary': 3 },
-      [],
     );
     const members = corpus.jobs.filter((j) => !j.mutant.planted);
     expect(members.length).toBeGreaterThan(0);
@@ -253,7 +252,7 @@ export function cs(gid: builtin<"global_invocation_id">): void {
 
   it('drops a duplicate mutant text of one file', () => {
     const counts = { ...SEED_COUNTS, 'literal-boundary': 40 };
-    const corpus = buildCorpus([{ id: 'compute.shade.ts', text: COMPUTE }], counts, []);
+    const corpus = buildCorpus([{ id: 'compute.shade.ts', text: COMPUTE }], counts);
     const texts = corpus.jobs.filter(
       (j) => j.mutant.kind === 'literal-boundary' && !j.mutant.planted,
     );
