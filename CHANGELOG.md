@@ -2802,6 +2802,11 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **A constant `for` step written as an `f32` on an integer counter is refused (Rule 12.6, Rule 7.1; follow-up of #1760).
+  `i += f32(1)` on an `i32` counter, and a step that reads a typed `f32` constant, were retyped to the
+  counter's type without a word. Both `compile()` and the editor now report `TS8003`, the sentence of an
+  ordinary `+=` of the same two types. A number and a constant of no fixed type are unchanged.
+
 - **A constant `for` step written with another integer type than its counter is refused (Rule 12.6, Rule 7.1; follow-up of #1755).
   `i += u32(1)` on an `i32` counter, and a step that reads a `u32` constant, were retyped to the
   counter's type without a word. Both `compile()` and the editor now report `TS8003`, the sentence of an

@@ -1210,11 +1210,11 @@ export function lowerUpdate(
         if (
           refuseStepThatDoesNotFit(
             expr,
-            left.text,
-            bop,
+            step,
             binding.type,
             rhs,
             folded,
+            scope,
             sourceFile,
             diagnostics,
           )
