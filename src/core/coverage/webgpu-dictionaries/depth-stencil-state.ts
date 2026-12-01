@@ -6,7 +6,8 @@ export const DEPTH_STENCIL_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUDepthStencilState.format`',
     covers: ['GPUDepthStencilState.format'],
-    evidence: 'src/runtime/program.ts:268-327, 1217; src/rhi/webgl2.ts#drawStateOf~"ds.write"',
+    evidence:
+      'src/runtime/program.ts#RenderState.depth|planOf~"d.format"; src/rhi/webgl2.ts#drawStateOf~"desc.depthStencil"',
     webgpu: andGap(
       typed('scripts/compile-gate.ts', 'RenderState.depth: format, compare, write'),
       6,
@@ -24,7 +25,8 @@ export const DEPTH_STENCIL_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUDepthStencilState.depthWriteEnabled`',
     covers: ['GPUDepthStencilState.depthWriteEnabled'],
-    evidence: 'src/runtime/program.ts:268-327, 1217; src/rhi/webgl2.ts#setState~"depthMask"',
+    evidence:
+      'src/runtime/program.ts#RenderState.depth|planOf~"d.write"; src/rhi/webgl2.ts#setState~"depthMask"',
     webgpu: typed('scripts/compile-gate.ts', 'RenderState.depth: format, compare, write'),
     webgl2: typed('scripts/compile-gate.ts', 'RenderState.depth: format, compare, write'),
   },
@@ -33,7 +35,8 @@ export const DEPTH_STENCIL_STATE_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUDepthStencilState.depthCompare`',
     covers: ['GPUDepthStencilState.depthCompare'],
-    evidence: 'src/runtime/program.ts:268-327, 1217; src/rhi/webgl2.ts#setState~"depthFunc"',
+    evidence:
+      'src/runtime/program.ts#RenderState.depth|planOf~"d.compare"; src/rhi/webgl2.ts#setState~"depthFunc"',
     webgpu: typed('scripts/compile-gate.ts', 'RenderState.depth: format, compare, write'),
     webgl2: typed('scripts/compile-gate.ts', 'RenderState.depth: format, compare, write'),
   },

@@ -1,23 +1,3 @@
-// The mixin pattern (roadmap 0.3 item T8, #92): `class Body extends Aged(Particle) { … }`, a
-// class whose base is decided by running a function.
-//
-// TypeScript runs that function at run time and gets a constructor. There is no run time here,
-// so it runs when the file is compiled and gives a list of members. What makes that work is
-// what T5 settled: a TypeShade struct is flat, and dispatch is static. `Aged(Particle)` has no
-// layout a value can have and no method anything calls through, so it is not a struct of its
-// own; its members are spliced into the class that applied it, behind the base's and ahead of
-// that class's own — the order TypeScript's own mixin produces.
-//
-// Before this, `extends Aged(Particle)` was "a base has to be a declared class or interface
-// here", and the mixin function itself was "TS8099 Unsupported expression" on its class.
-//
-// The mixins below are written the way `tsc` accepts one — `<TBase extends AnyClass>` — because
-// that is the way a developer has to write it. `AnyClass` is the ambient lib's name for the
-// constructor type TypeScript needs to take `class extends Base`; a mixin declaring its own,
-// as the TypeScript handbook does, reads the same to this compiler, which never looks at the
-// constraint. `ambient.test.ts` is what checks the spelling against `tsc`, through
-// `examples/mixin-surface.shade.ts`.
-
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothTake } from '../../testing/both-halves.js';
 import { keepHelpers } from '../../core/testing/keep-helpers.js';
@@ -48,8 +28,6 @@ class Body extends Aged(Particle) {
 `).result;
       expect(r.diagnostics).toEqual([]);
       expect(r.wgsl).toContain('struct Body {\n  pos: vec3<f32>,\n  age: f32,\n  mass: f32,\n}');
-      // The mixin's method is the applying class's, named for it: there is no
-      // `Aged(Particle)` for a function to belong to.
       expect(r.wgsl).toContain('fn Body_faded(self_: ptr<function, Body>) -> f32 {');
       expect(r.wgsl).not.toContain('fn Aged');
     }),
@@ -124,7 +102,6 @@ class Body extends AgedParticle {
 `).result;
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('struct Body {\n  pos: vec3<f32>,\n  age: f32,\n  mass: f32,\n}');
-    // The const holds a class, not a value: it is no module constant.
     expect(r.wgsl).not.toContain('AgedParticle');
   });
 
@@ -189,7 +166,6 @@ class Body extends Aged(Particle) {}
         "typescript 2339: Property 'pos' does not exist on type 'Body'.",
       ]);
       expect(r.diagnostics).toEqual([]);
-      // Each constructor builds into its local through a pointer (change 0105).
       expect(r.wgsl).toContain(
         'fn Body_new_into(_dst: ptr<function, Body>, p: vec3<f32>, a: f32) {',
       );
@@ -245,7 +221,6 @@ class Varyings extends WithUv() {
       'typescript 1206: Decorators are not valid here.',
       'typeshade TS8028: "@location(0)" is the decorated form, which the next release refuses: write "uv: location<0, vec2>", or run "tshc migrate" (change 0111).',
     ]);
-    // The decorated form is read, and warned once (TS8028, change 0111, milestone 4).
     expect(r.diagnostics.map((d) => [d.category, d.code, d.message])).toEqual([
       [
         'warning',

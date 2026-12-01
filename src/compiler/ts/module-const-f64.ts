@@ -1,6 +1,3 @@
-// Scalar f64 module initializers (change 0123). This does not change loop-bound folding or
-// the existing four scalar constant paths. The caller preserves written f32 conversions.
-
 import type { Expr } from '../../core/ir/nodes.js';
 import { BUILTINS, bitBuiltin, TYPED_BIT_BUILTINS } from '../../core/cpu-runtime.js';
 import { foldIntLit, wrapInt } from '../../core/passes/opt/expr-utils.js';
@@ -8,9 +5,6 @@ import type { LoweringScope } from './context.js';
 import { isConstEvaluableMathFn } from './math-alias.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 
-/** Evaluate only scalar constant shapes. f32 operations round at their typed boundaries;
- *  f64 arithmetic uses the oracle's double. A prior declaration supplies its recorded scalar
- *  value, never a re-evaluation of its GPU valueExpr (0123's explicit compatibility boundary). */
 export function foldF64ModuleConst(expr: Expr, scope: LoweringScope): number | undefined {
   const kind = typeKey(expr.type);
   const finish = (n: number): number =>

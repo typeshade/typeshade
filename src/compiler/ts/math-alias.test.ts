@@ -1,5 +1,3 @@
-// Phase 7 Math.* alias lowering
-
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { lowerExpression } from './lower/expression.js';
@@ -48,8 +46,6 @@ describe('Phase 7 - Math aliases', () => {
     const free = lower('sin(a)');
     expect(math.diagnostics).toEqual([]);
     expect(free.diagnostics).toEqual([]);
-    // Same IR, different offsets: `Math.sin(a)` and `sin(a)` are written in different
-    // places, so the call spans differ and the claim is about everything else.
     expect(stripSpans(math.expr)).toEqual(stripSpans(free.expr));
     expect(math.expr!.op).toBe('call');
     if (math.expr!.op === 'call') {
@@ -110,8 +106,6 @@ describe('Phase 7 - Math aliases', () => {
   });
 
   it('lowers Math.atan(a, b) to atan2, as the free atan(a, b) does (Rule 9.2)', () => {
-    // The recorded exception to WGSL's signatures: `atan` of two arguments is `atan2`, which the
-    // editor declares as a second form of the member (#186).
     const two = lower('Math.atan(a, b)');
     expect(two.diagnostics).toEqual([]);
     expect(two.expr!.op).toBe('call');

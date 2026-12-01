@@ -1,14 +1,4 @@
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
-//
-// An array with no size (`array<T>`) has its length only when the host binds it, so WGSL lets it
-// live in a storage binding alone. A parameter, a result and a local that hold one, directly or
-// as a struct's last field, reached Tint with no diagnostic and were refused there
-// (`runtime-sized arrays can only be used in the <storage> address space`; for a result,
-// `function return type must be a constructible type`). Each is now refused at the front end,
-// in the compiler and in the editor on the same source. A `const` that names the binding is
-// the binding, as it is in TypeScript, so nothing is copied and it stays. The rows were measured against Tint in
-// Chromium once, with the neighbours Tint accepts (a field read, `.length`, a loop over the
-// binding, a sized array parameter), which stay clean.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -36,7 +26,6 @@ const edited = (body: string): string[] => {
   return service.getDiagnostics('m.shade.ts').map((d) => `${String(d.code)} ${d.message}`);
 };
 
-/** Each refusal Tint makes, as the front end now says it: `[name, program, code and text]`. */
 const REFUSED: readonly (readonly [string, string, string])[] = [
   [
     'a parameter',
@@ -63,9 +52,6 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
     `@compute([1]) export function cs() { let a: array<f32>; b[0] = 1.; }`,
     `TS8099 "a" would be array<f32>, ${WHY}. ${NOT_YET('A local')}. Give the array a size: array<f32, N>.`,
   ],
-  // Each type is spelled as the author writes it (Rule 12.7, proposal 0008 §5): `vec4`, not
-  // the compiler's key `vec4<f32>`, which the editor says is not generic; a class in a
-  // namespace by its written name, not the struct it is emitted as.
   [
     'a declared local of vectors, in the author spelling',
     `@compute([1]) export function cs() { let a: array<vec4f>; b[0] = 1.; }`,
@@ -78,11 +64,9 @@ const REFUSED: readonly (readonly [string, string, string])[] = [
   ],
 ];
 
-/** What Tint accepts, beside each refusal. */
 const ACCEPTED: readonly (readonly [string, string])[] = [
   ['a field read', `@compute([1]) export function cs() { b[0] = s.xs[0] + f32(s.n); }`],
   ['the length', `@compute([1]) export function cs() { b[0] = f32(b.length); }`],
-  // A `const` that names the binding is the binding, as in TypeScript: nothing is copied.
   [
     'a const that names the binding',
     `@compute([1]) export function cs() { const a = b; a[0] = a[1] + f32(a.length); }`,

@@ -1,23 +1,3 @@
-// A clamp whose constant bounds cross (#373). WGSL makes `clamp(e, low, high)` with `low` above
-// `high` a shader-creation error when both bounds are constant, and GLSL ES 3.00 leaves the
-// result undefined. #372 writes a pair only the optimizer makes constant as
-// `min(max(e, low), high)`, and that let a pair the author wrote compile too: `clamp(x, 5, 2)`
-// came out as `min(max(x, 5u), 2u)`, on both targets and at every level. The front end now
-// refuses it, where the two bounds can be named (Rule 12.6).
-//
-// Measured on Tint (Chromium, SwiftShader), with the WGSL an author would write:
-//
-//   clamp(x, 5u, 2u), clamp(s, -1, -5)      clamp called with 'low' (5) greater than 'high' (2)
-//   clamp(y, 1.0, 0.5), through module consts   the same
-//   clamp(v, vec2(0.0, 2.0), vec2(1.0))     the same, for 'low' (2.0) and 'high' (1.0)
-//   clamp(x, 2u, 5u), clamp(x, 3u, 3u)      accepted
-//   clamp(y, 1.00000001, 1.0)               accepted: the two are one f32
-//   clamp(y, 0.0, -0.0)                     accepted
-//   let lo = 1.0; let hi = 0.5; clamp(y, lo, hi)   accepted: not constant in WGSL
-//
-// A local `const` of TypeShade is a constant: the writer puts its value in its place, so
-// `clamp(y, lo, hi)` over two of them reaches Tint as the literals.
-//
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -107,7 +87,6 @@ describe('a clamp whose constant bounds cross (#373)', () => {
       'y = clamp(y, 0., -0.)',
       'v = clamp(v, vec2(0., 1.), vec2(1.))',
       'y = clamp(y, 1., uv.y)',
-      // Constant only once the optimizer folds `k - k`: #372's `min(max(e, low), high)`.
       'const k = x\n  x = clamp(x, (k - k) + 5, (k - k) + 2)',
     ]) {
       expect(errorsOf(fs(body)), body).toEqual([]);

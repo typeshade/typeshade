@@ -6,7 +6,8 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`storageBarrier`',
     covers: ['wgsl:builtinFunctions:storageBarrier'],
-    evidence: 'src/core/intrinsics.ts:818; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.storageBarrier; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
     note: 'INTRINSICS row with a GLSL spelling; on WebGL2 inside a compute entry through the pass program (Rule 10.5 lifted for #137-#139); also: in a draw it fails closed (Rule 10.3)',
     webgpu: typed('src/compiler/ts/barriers.test.ts'),
     webgl2: gap(
@@ -21,7 +22,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupAdd`',
     covers: ['wgsl:builtinFunctions:subgroupAdd'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupAdd\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -35,7 +36,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupAll`',
     covers: ['wgsl:builtinFunctions:subgroupAll'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupAll\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -49,7 +50,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupAnd`',
     covers: ['wgsl:builtinFunctions:subgroupAnd'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupAnd\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -63,7 +64,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupAny`',
     covers: ['wgsl:builtinFunctions:subgroupAny'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupAny\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -77,7 +78,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupBallot`',
     covers: ['wgsl:builtinFunctions:subgroupBallot'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupBallot\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -91,7 +92,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupBroadcast`',
     covers: ['wgsl:builtinFunctions:subgroupBroadcast'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"SUBGROUP_LANE_READS.has(name) && args.length === 2) {"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupBroadcast\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"SUBGROUP_LANE_READS.has(name) && args.length === 2) {"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -105,7 +106,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupBroadcastFirst`',
     covers: ['wgsl:builtinFunctions:subgroupBroadcastFirst'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupBroadcastFirst\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -119,7 +120,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupElect`',
     covers: ['wgsl:builtinFunctions:subgroupElect'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupElect\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -133,7 +134,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupExclusiveAdd`',
     covers: ['wgsl:builtinFunctions:subgroupExclusiveAdd'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupExclusiveAdd\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -147,7 +148,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupExclusiveMul`',
     covers: ['wgsl:builtinFunctions:subgroupExclusiveMul'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupExclusiveMul\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -161,7 +162,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupInclusiveAdd`',
     covers: ['wgsl:builtinFunctions:subgroupInclusiveAdd'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupInclusiveAdd\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(
@@ -175,7 +176,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
     name: '`subgroupInclusiveMul`',
     covers: ['wgsl:builtinFunctions:subgroupInclusiveMul'],
     evidence:
-      'src/core/intrinsics.ts:266; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
+      'src/core/intrinsics.ts#SUBGROUP_INTRINSICS~"\'subgroupInclusiveMul\'"; src/compiler/ts/lower/subgroups.ts#lowerSubgroupCall~"fn: name"; src/core/passes/required-caps.ts#usesSubgroups',
     note: 'change 0117, surface §77: the call derives `enable subgroups;` and the host feature',
     webgpu: typed('src/compiler/ts/subgroups.test.ts'),
     webgl2: typed(

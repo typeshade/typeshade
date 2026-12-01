@@ -51,7 +51,6 @@ describe('constant loop bounds', () => {
   });
 
   it('rejects while (true) with no way out', () => {
-    // Both breaks leave something else: the inner for, and the switch.
     bothRefuse(
       `
       "use typeshade";

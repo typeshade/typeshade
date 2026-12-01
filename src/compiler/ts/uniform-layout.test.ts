@@ -29,13 +29,10 @@ declare const U_: uniform<U>
 describe('a uniform array is padded to a 16-byte element stride', () => {
   it('pads a scalar array in a uniform to stride 16 and reflect() agrees', () => {
     const c = compiled(SCALAR_ARRAY);
-    // The wrapper struct, and the member that now holds it.
     expect(c.wgsl).toContain('struct _Pad16_f32 {\n  @size(16) v: f32,\n}');
     expect(c.wgsl).toContain('@align(16) xs: array<_Pad16_f32, 4>,');
-    // …and every read through it reaches one field deeper.
     expect(c.wgsl).toContain('U_.xs[1].v');
     expect(c.wgsl).not.toContain('U_.xs[1] ');
-    // 4 elements × 16 + an f32 = 68, rounded to the struct's 16-byte alignment.
     const u = reflect(c.module).uniforms[0]!;
     expect(u.size).toBe(80);
     expect(u.fields.map((f) => [f.name, f.offset, f.size])).toEqual([
@@ -45,10 +42,6 @@ describe('a uniform array is padded to a 16-byte element stride', () => {
   });
 
   it('aligns the member as well as the element, so a scalar may precede the array', () => {
-    // The half a wrapper cannot supply. A struct's alignment comes from its members, and
-    // `@size` does not raise it, so with the stride alone the array lands at offset 4 — which
-    // is exactly the offset `reflect()` does NOT report. With `@align(16)` it sits at 16 on
-    // Chromium 141's own layout note, which is what reflect has always said.
     const c = compiled(`interface U { k: f32; xs: array<f32, 3> }
 declare const U_: uniform<U>
 @fragment export function fs(): vec4 { return vec4(U_.k * U_.xs[2]) }`);
@@ -62,12 +55,6 @@ declare const U_: uniform<U>
   });
 
   it('pads a struct element whose own stride is under 16, and sizes the wrapper after it', () => {
-    // A struct's alignment is the max of its members', not 16 — the 16-byte round-up belongs
-    // to the address space. Reading it as 16 let `array<{a: f32, b: f32}, 3>` through with a
-    // stride of 8. And the wrapper's `@size` must be computed from the element AS EMITTED:
-    // with `Item` holding a padded array of its own, sizing the wrapper from the authored
-    // `Item` gave `@size(16)` over a 48-byte type, which BOTH Chromium builds reject with
-    // `'@size' must be at least as big as the type's size (48)`.
     const flat = compiled(`interface P { a: f32; b: f32 }
 interface U { ps: array<P, 3>; k: f32 }
 declare const U_: uniform<U>
@@ -80,7 +67,6 @@ declare const U_: uniform<U>
       ['k', 48],
     ]);
 
-    // …and a struct that has already grown to a multiple of 16 needs no wrapper at all.
     const nested = compiled(`interface Item { xs: array<f32, 2>; n: f32 }
 interface U { items: array<Item, 2>; k: f32 }
 declare const U_: uniform<U>
@@ -95,13 +81,6 @@ declare const U_: uniform<U>
   });
 
   it('aligns a member whose element needs NO wrapper, which is the other half of the rule', () => {
-    // Two rules, and only one of them is the element's. `array<P, 2>` where `P` is four f32s
-    // has a natural stride of 16 already, so no wrapper is built — but `AlignOf(P)` is 4, and
-    // `RequiredAlignOf(array<E, N>)` in a uniform is `roundUp(16, AlignOf(E))`, which is 16.
-    // Without `@align(16)` on the member the array lands at offset 4, behind the scalar, while
-    // `reflect()` goes on reporting 16: the emit and the reflection describing different
-    // bytes, which is the whole of §51. The early return that skipped a rebuild with no
-    // wrapper in it threw exactly this case away.
     const c = compiled(`interface P { a: f32; b: f32; c: f32; d: f32 }
 interface U { k: f32; ps: array<P, 2> }
 declare const U_: uniform<U>
@@ -117,11 +96,6 @@ declare const U_: uniform<U>
   });
 
   it('aligns and sizes a struct member to 16, as reflect() reports it, where WGSL alone does not', () => {
-    // WGSL's uniform space aligns a member of struct type to `roundUp(16, AlignOf(S))` and
-    // starts the next member `roundUp(16, SizeOf(S))` after it. `In` is one f32, so WGSL's
-    // own layout put it at offset 4 and `w` at 8, while reflect() reports 16 and 32: Tint
-    // (Chromium 141) refuses the unaligned member, and a runtime that packs by reflect()
-    // wrote bytes the shader read elsewhere.
     const c = compiled(`interface In { a: f32 }
 interface U { k: f32; inner: In; w: f32 }
 declare const U_: uniform<U>
@@ -136,8 +110,6 @@ declare const U_: uniform<U>
   });
 
   it('aligns a vec2f64 member, which the f64 emulation makes a struct (DF64Vec2)', () => {
-    // Measured on Chromium 141: `the offset of a struct member of type 'DF64Vec2' in address
-    // space 'uniform' must be a multiple of 16 bytes, but 'shift' is currently at offset 8`.
     const c = compiled(`interface Affine { k: f64; shift: vec2f64 }
 declare const A: uniform<Affine>
 declare const out: storage<array<f64>, "read_write">
@@ -151,8 +123,6 @@ declare const out: storage<array<f64>, "read_write">
   });
 
   it('refuses a struct member a uniform and storage would lay out differently', () => {
-    // As an array that needs a wrapper is: padding it for the uniform would move the bytes a
-    // host packs for the storage binding, which reflect() lays out by std430.
     const c = compile(`"use typeshade";
 interface In { a: f32 }
 interface U { k: f32; inner: In }
@@ -169,11 +139,6 @@ declare const S: storage<U, "read_write">;
   });
 
   it('declares a wrapper AFTER the struct it wraps, not before it', () => {
-    // A `vec2` field makes `Q` 8 bytes with an 8-byte alignment, so `array<Q, 2>` has a
-    // natural stride of 8 and needs a wrapper. That wrapper holds `Q`, and it used to be
-    // emitted at the head of the module — `struct _Pad16_struct_Q { @size(16) v: Q, }` above
-    // `struct Q` — which is the emit naming a type it has not introduced. Tint accepts it and
-    // `reflect()` agrees either way, so this is legibility, not validity.
     const c = compiled(`interface Q { a: vec2 }
 interface U { qs: array<Q, 2>; k: f32 }
 declare const U_: uniform<U>
@@ -181,19 +146,12 @@ declare const U_: uniform<U>
     const wgsl = c.wgsl!;
     expect(wgsl).toContain('@size(16) v: Q,');
     expect(wgsl.indexOf('struct Q {')).toBeLessThan(wgsl.indexOf('struct _Pad16_struct_Q {'));
-    // …and the struct that HOLDS the wrapper still comes after it.
     expect(wgsl.indexOf('struct _Pad16_struct_Q {')).toBeLessThan(wgsl.indexOf('struct U {'));
-    // A wrapper over a scalar depends on nothing and keeps the lead it had, which is what
-    // holds every committed golden that carries one byte-identical.
     const scalar = compiled(SCALAR_ARRAY).wgsl!;
     expect(scalar.indexOf('struct _Pad16_f32 {')).toBeLessThan(scalar.indexOf('struct U {'));
   });
 
   it('is idempotent: a module already padded is returned unchanged, by identity', () => {
-    // The pass reads a field's authored `size`/`align` before falling back to the layout it
-    // computes, so a second run finds nothing left to do. Not a nicety — `lowerForBackend`
-    // runs the chain once per emit and a module is emitted for WGSL and measured in the same
-    // breath, so a pass that padded its own padding would wrap the wrapper.
     const { module } = compiled(SCALAR_ARRAY);
     const once = padUniformArrays(module);
     expect(once).not.toBe(module);
@@ -201,9 +159,6 @@ declare const U_: uniform<U>
   });
 
   it('pads at every optimization level, because it is a lowering and not an optimization', () => {
-    // It lived in the WGSL backend's `optimize`, which only the default path calls, so
-    // `emitModuleAt(m, level)` — a public entry, and the one `measure()` uses — skipped it and
-    // wrote the very stride Chromium 141 refuses. `preOptimize` runs before either tier.
     const { module } = compiled(SCALAR_ARRAY);
     for (const level of ['O0', 'O1', 'O2'] as const) {
       expect(emitModuleAt(module, level), level).toContain('@align(16) xs: array<_Pad16_f32, 4>,');
@@ -211,18 +166,11 @@ declare const U_: uniform<U>
   });
 
   it('pads a vec2 array too, and leaves a vec4 array alone', () => {
-    // vec2 is 8 bytes, so its natural stride is 8 and the uniform rule rounds it to 16. vec4
-    // is already 16, so it needs no wrapper — which is what keeps this from padding
-    // everything in sight.
     const c = compiled(`interface U { ws: array<vec2, 3>; vs: array<vec4, 2> }
 declare const U_: uniform<U>
 @fragment export function fs(): vec4 { return U_.vs[1] * U_.ws[2].x }`);
     expect(c.wgsl).toContain('struct _Pad16_vec2_f32_ {\n  @size(16) v: vec2<f32>,\n}');
     expect(c.wgsl).toContain('@align(16) ws: array<_Pad16_vec2_f32_, 3>,');
-    // A vec4 is already 16-aligned, so its array carries no wrapper AND no `@align`: the
-    // member's required alignment is `roundUp(16, 16)`, which the natural alignment already
-    // meets. Writing one there would be noise, and would drift `array<vec4, N>` from the emit
-    // every other authoring surface produces.
     expect(c.wgsl).toContain('  vs: array<vec4<f32>, 2>,');
     expect(c.wgsl).not.toContain('@align(16) vs:');
     expect(c.wgsl).toContain('U_.ws[2].v.x');
@@ -230,8 +178,6 @@ declare const U_: uniform<U>
   });
 
   it('leaves a storage array unpadded, where WGSL has no such rule', () => {
-    // std430 uses the natural stride, so padding a storage buffer would move every byte the
-    // host packs for no reason. The rule is the uniform address space's alone.
     const c = compiled(`interface S { xs: array<f32, 4> }
 declare const S_: storage<S>
 @fragment export function fs(): vec4 { return vec4(S_.xs[1]) }`);
@@ -249,8 +195,6 @@ declare const U_: uniform<U>
   });
 
   it('leaves the GLSL std140 block as it was', () => {
-    // GLSL ES 3.00 gives `float[4]` a 16-byte stride natively, which is why the program Tint
-    // refuses links on WebGL2. The wrapper is a WGSL-only lowering and must not reach here.
     const c = compiled(SCALAR_ARRAY);
     expect(c.glsl!.fragment).toContain('float[4] xs;');
     expect(c.glsl!.fragment).not.toContain('_Pad16');
@@ -280,9 +224,6 @@ declare const S_: storage<array<S>, "read_write">
       '"S.flag" is a bool; a storage struct holds numeric scalars only ' +
         "(WGSL's host-shareable rule). Use u32.",
     ],
-    // A vector of bools is no more host-shareable than a bool (surface §27), and Tint refuses it
-    // in all three places a binding can hold one: `type 'vec3<bool>' cannot be used in address
-    // space 'uniform' as it is non-host-shareable`. Only the scalar was refused here.
     [
       'a vector of bools in a uniform struct',
       `class U { a: f32; b: vec3b }
@@ -332,7 +273,7 @@ declare const U_: uniform<U>
 declare const U_: uniform<U>
 @fragment export function fs(): vec4 { return vec4(U_.xs[0]) }`,
       TS_CODES.UNKNOWN_TYPE,
-      "array<T, 0> is not a list. A list's length is a whole number of 1 or more; a list " +
+      "array<T, 0> is not a list. A list's length is a whole number from 1 to 2147483647; a list " +
         'whose length the shader does not know is array<T> in storage.',
     ],
   ])('refuses %s in one sentence', (_what, source, code, message) => {
@@ -342,8 +283,6 @@ declare const U_: uniform<U>
   });
 
   it('keeps the shapes the rules allow', () => {
-    // A runtime array LAST in a storage struct, and a bool everywhere a bool is fine: a local,
-    // a parameter and an entry's own return. The rules are about host-shared BYTES.
     const c = compiled(`interface S { k: f32; xs: array<f32> }
 declare const S_: storage<S>
 export function pick(on: bool): f32 { return on ? 1. : 0. }
@@ -352,8 +291,6 @@ export function pick(on: bool): f32 { return on ? 1. : 0. }
   });
 
   it('keeps a vector of bools where it holds no host-shared byte, and its remedy', () => {
-    // Workgroup memory, a module variable and a local are not host-shareable spaces, and the
-    // vec3u the refusal names is what the binding holds instead.
     const c = compiled(`class U { a: f32; b: vec3u }
 declare const U_: uniform<U>
 let seen: vec3b = vec3b(false)
@@ -394,10 +331,6 @@ declare const xs: storage<array<vec2b>>;
 });
 
 describe('a two-row matrix in a uniform is refused (Rule 4.8, surface §40)', () => {
-  // Rule 4.8 says a mat2x2, mat3x2 or mat4x2 in a uniform block "must be refused with the
-  // remedy". It reached the author as a TS8015 WARNING from the GLSL writer's layout, with the
-  // WGSL kept, so a render module shipped a uniform the two targets lay out at different
-  // offsets. It is an error at the binding now, with the remedy the warning carried.
   const REMEDY = (c: number): string =>
     `mat${c}x2 in std140 is not supported — WGSL gives a two-row matrix a column stride of 8 ` +
     `and GLSL std140 rounds every column to 16, so the two targets would disagree on this ` +

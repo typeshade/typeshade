@@ -1,19 +1,3 @@
-// The WGSL-only textures and reads (roadmap 0.4 item 12, second half): texture_1d, texture_cube_array
-// (and its depth twin), textureGather and textureGatherCompare.
-//
-// GLSL ES 3.00 has none of them, measured on a WebGL2 driver: `sampler1D` is a reserved word,
-// `samplerCubeArray` needs an extension the driver refuses, and `textureGather` arrived in ES
-// 3.10. So each is a DERIVED capability with a WGSL row and no GLSL row, the pattern a storage
-// texture set: the gate fails the module closed on GLSL before any emit, and `reflect()` tells
-// the host which of the three the module needs. On Tint every shape below was measured accepted
-// (`scratchpad/item12-probe.mts`), gather in any stage.
-//
-// The design is read straight off the spec (§17.7.2, §17.7.3) and Tint's `core.def`: the
-// component comes FIRST on a colour texture and is absent on a depth one; the layer follows the
-// coordinate on an array; the reference follows the layer on the compare form; a 1d texture is
-// addressed by one number and has no bias or gradient sampling; a cube array samples like a cube
-// with a layer.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -54,8 +38,6 @@ ${body}
 
 describe('the three capabilities, derived from the module', () => {
   it('a 1d texture needs texture1d, a cube array textureCubeArray, a gather textureGather', () => {
-    // Each case declares only what it uses: a capability is derived from every binding the
-    // module declares, referenced or not, as it is for a storage texture.
     const one = compile(
       fragment(
         `  return textureSample(ramp, smp, p.x)`,
@@ -80,7 +62,6 @@ declare const smp: sampler`,
       ),
     );
     expect(reflect(gather.module).requiredFeatures).toEqual(['textureGather']);
-    // The depth cube array rides the same capability as the colour one.
     const depth = compile(
       fragment(
         `  return vec4(textureSampleCompare(shadows, shadowSmp, dir, 1, 0.5))`,
@@ -89,7 +70,6 @@ declare const shadowSmp: sampler_comparison`,
       ),
     );
     expect(reflect(depth.module).requiredFeatures).toEqual(['textureCubeArray']);
-    // All three at once, in the order the capability list keeps.
     const all = compile(
       fragment(`  return textureGather(0, atlas, smp, p.xy) + textureSample(ramp, smp, p.x)`),
     );
@@ -109,7 +89,6 @@ declare const shadowSmp: sampler_comparison`,
   });
 
   it('is not declarable: the capability comes from the shape, never from enables', () => {
-    // `DeclarableCapability` excludes the three at the type level; this pins the runtime row.
     const r = compile(fragment(`  return textureSample(envs, smp, dir, 0)`));
     const caps = reflect(r.module).requiredFeatures;
     expect(caps).toContain('textureCubeArray');
@@ -144,8 +123,6 @@ describe('texture_1d: one number in, a texel out', () => {
     expect(errorsOf(fragment(`  return textureSample(ramp, smp, p.xy)`))).toEqual([
       'textureSample on a texture_1d<f32> takes a single f32 coordinate; got vec2.',
     ]);
-    // A bare `3` is retargeted to an i32 (the test above); an f32 EXPRESSION is refused where
-    // Tint would refuse the generated `textureLoad(t, 3.0, 0u)`.
     expect(errorsOf(fragment(`  return textureLoad(ramp, p.x, 0)`))).toEqual([
       'textureLoad on a texture_1d<f32> takes an integer coordinate, an i32 or a u32; got f32.',
     ]);
@@ -161,12 +138,6 @@ describe('texture_1d: one number in, a texel out', () => {
   });
 
   it('refuses an integer coordinate on a 1d SAMPLE, literal or not', () => {
-    // A sampled read is by normalised f32 coordinate whatever the dim. The literal exemption
-    // that lets `textureLoad(ramp, 3, 0)` spell its integer used to be tested on the FOLDED
-    // value and applied to the sampled reads too, where no retarget follows: `u32(2)` folded
-    // to a lit, skipped the element check, and emitted `textureSample(ramp, smp, 2u)` — "no
-    // matching call" on Tint with no diagnostic here. `i32(2)` survived only by accident, the
-    // writer spelling an i32 lit bare so WGSL read it as abstract-int.
     expect(errorsOf(fragment(`  return textureSample(ramp, smp, u32(2))`))).toEqual([
       'textureSample on a texture_1d<f32> takes an f32 coordinate; got u32.',
     ]);
@@ -176,8 +147,6 @@ describe('texture_1d: one number in, a texel out', () => {
     expect(errorsOf(fragment(`  return textureSampleLevel(ramp, smp, u32(2), 0.)`))).toEqual([
       'textureSampleLevel on a texture_1d<f32> takes an f32 coordinate; got u32.',
     ]);
-    // A BARE number in a sampled slot is an f32 already and stays clean, as does the integer
-    // coordinate of a fetch, which is where the exemption belongs.
     expect(errorsOf(fragment(`  return textureSample(ramp, smp, 2)`))).toEqual([]);
     expect(errorsOf(fragment(`  return textureLoad(ramp, 2, 0)`))).toEqual([]);
     expect(errorsOf(fragment(`  return textureLoad(ramp, u32(2), 0)`))).toEqual([]);
@@ -241,8 +210,6 @@ declare const out: storage<array<vec4>, "read_write">
   out[gid.x] = ${call}
 }
 `;
-    // The plain sample too: its cube-array id was in neither fragment-only table, so a
-    // compute or vertex entry sampling one compiled clean and Tint refused the WGSL.
     expect(errorsOf(compute('textureSample(envs, smp, dir, 0)'))).toEqual([
       '"textureSample" is only valid in a fragment shader; "cs" is a compute entry.',
     ]);
@@ -257,9 +224,6 @@ declare const out: storage<array<vec4>, "read_write">
   });
 
   it('textureSample on a cube array is fragment-only in every stage', () => {
-    // The compute arm above is one half. A VERTEX entry is the other, and used to be answered
-    // by the backend lint instead of the front end for the plain `texture_2d` id
-    // (tests-critique T1b, control T1c): both stages, both dims, one sentence, one span.
     const vertex = (call: string): string => `"use typeshade"
 ${DECLS}
 interface Clip { pos: builtin<"position"> }
@@ -277,28 +241,16 @@ interface Clip { pos: builtin<"position"> }
     expect(errorsOf(vertex('textureSample(pages, smp, vec2(0., 0.), 0)'))).toEqual([
       '"textureSample" is only valid in a fragment shader; "vs" is a vertex entry.',
     ]);
-    // The explicit-LOD twin is what the message points at, and it is legal here.
     expect(errorsOf(vertex('textureSampleLevel(atlas, smp, vec2(0., 0.), 0.)'))).toEqual([]);
   });
 });
 
-// Two hand lists in two layers stay equal only if something compares them (tests-critique
-// P1-27). The front end's `FRAGMENT_ONLY_CALLS` reports at the entry, in the author's file,
-// with the call chain; the core lint's `FRAGMENT_ONLY_IDS` is the EDSL's only gate and reports
-// at emit. Both ways of missing an id have happened: `textureSample` on a `texture_cube_array`
-// was in NEITHER table and reached Tint (T1b, fixed by #143), and `textureSample` itself was in
-// the lint and not the front end until #145. Neither table may drift from the other.
 describe('the two fragment-only tables hold the same ids', () => {
   it('the front end and the lint agree, id for id', () => {
     expect([...FRAGMENT_ONLY_CALLS].sort()).toEqual([...FRAGMENT_ONLY_IDS.keys()].sort());
   });
 
   it('and they hold exactly the reads whose level of detail is implicit', () => {
-    // Derived from the intrinsic catalogue by shape rather than copied: every sampling id
-    // whose LOD is implicit (the plain sample, the bias that shifts it, the depth comparison
-    // that needs it), plus the derivatives themselves. `…Level`, `…Grad` and every gather take
-    // no derivative and are legal in any stage — `fwidth` has no catalogue row of its own
-    // (it expands), so it is named beside the two it expands into.
     const implicit = Object.keys(INTRINSICS)
       .filter(
         (id) =>
@@ -368,7 +320,6 @@ declare const out: storage<array<vec4>, "read_write">
     expect(errorsOf(fragment(`  return textureGather(4, atlas, smp, p.xy)`))[0]).toContain(
       "textureGather's component must be a whole number from 0 to 3 known at compile time",
     );
-    // A LOCAL is not a const-expression: its value is not known until the shader runs.
     expect(
       errorsOf(
         fragment(`  const c = 1
@@ -378,9 +329,6 @@ declare const out: storage<array<vec4>, "read_write">
   });
 
   it('takes a module const as the gather component', () => {
-    // WGSL asks for a const-EXPRESSION, not a literal (wgsl.txt:23916-23925), and
-    // `textureGather(C, t, s, uv)` with a module `const C: i32 = 1` is measured accepted on
-    // Tint. It used to be refused for not being "written in the call".
     const r = compile(`"use typeshade"
 ${DECLS}
 const CHANNEL = 1
@@ -390,7 +338,6 @@ const CHANNEL = 1
 `);
     expect(r.diagnostics.filter((d) => d.category === 'error').map((d) => d.message)).toEqual([]);
     expect(r.wgsl).toContain('textureGather(1, atlas, smp,');
-    // Out of range is still out of range, wherever the value came from.
     expect(
       errorsOf(`"use typeshade"
 ${DECLS}

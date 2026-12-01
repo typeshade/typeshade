@@ -1,12 +1,3 @@
-// A class inside a namespace (#107). Functions and constants inside a `namespace` flatten to
-// `Ns_member` (roadmap 0.3 item T4); a class did not, and was refused with "a class inside "N"
-// has no flattened form. Declare it at the top level of the file." That was the one place left
-// where declaring a class and constructing it did not work, and grouping types in a namespace
-// is ordinary TypeScript.
-//
-// The struct takes the same flattened name, so everything that names a struct follows from it:
-// the methods, the constructor, and `new`, written either way.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -55,7 +46,6 @@ namespace N {
 `);
       expect(r.diagnostics).toEqual([]);
       expect(r.wgsl).toContain('struct N_P {');
-      // Every call builds its N_P in the caller's local (change 0105).
       const wgsl = emitModuleAt(r.module, 'O1');
       expect(wgsl).toContain('fn N_P_new_into(_dst: ptr<function, N_P>, x: f32) {');
       expect(wgsl).not.toContain('fn N_P_new(');
@@ -92,7 +82,6 @@ function take(p: N.P): f32 {
 }
 `);
       expect(r.diagnostics).toEqual([]);
-      // `p` is a `var` built through a pointer, and passed by one (change 0105).
       expect(r.wgsl).toContain('var p: N_P;\n  N_P_new_into(&p, 4.0);');
       expect(r.wgsl).toContain('fn take(p: ptr<function, N_P>) -> f32 {');
       agree(r, [4, 4, 0, 1]);
@@ -139,7 +128,6 @@ declare const cam: uniform<Scene.Camera>;
 `);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('struct Scene_Camera {');
-    // The binding carries the flattened struct, so the reflection the host reads names it too.
     expect(r.module.bindings?.[0]?.name).toBe('cam');
     expect(r.wgsl).toContain('var<uniform> cam: Scene_Camera;');
   });

@@ -1,8 +1,3 @@
-// `discard`, the missing WGSL builtins, and `**` in "use typeshade" (#8 A6). Every name here
-// is one the IR already carries and both backends already spell; the surface had no word for
-// it, so a shader needing one had to drop to the fn() EDSL. `select` and `bool` are the two
-// exceptions and are explained where they are lowered.
-//
 // Verifies: Rule 7.7, Rule 9.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -37,13 +32,6 @@ function expectCall(e: Expr, fn: string, type: string): void {
   expect(typeKey(e.type)).toBe(type);
 }
 
-/** The same IR with every source span stripped.
- *
- *  #32 gives an authored node the span of the text it came from, so two spellings of one
- *  operation — `select(a, b, c)` and `c ? b : a` — build equal IR that is not deeply equal as
- *  objects: their spans differ because the sources differ. These tests are about the SHAPE,
- *  which is what `irEqual` compares and what makes `fn()` an oracle, so the provenance comes
- *  off first. */
 function withoutSpans<T>(node: T): T {
   if (Array.isArray(node)) return node.map(withoutSpans) as T;
   if (node === null || typeof node !== 'object') return node;
@@ -97,7 +85,6 @@ describe('the builtins the surface had no name for', () => {
     expect(c.wgsl).toContain('saturate(y)');
     expect(c.wgsl).toContain('dpdx(x)');
     expect(c.wgsl).toContain('fma(x, y, x)');
-    // GLSL ES 3.00 has no saturate and no fma; the registry inlines both.
     expect(c.glsl?.fragment).toContain('clamp(y, 0.0, 1.0)');
     expect(c.glsl?.fragment).toContain('dFdx(x)');
     expect(c.glsl?.fragment).toContain('((x) * (y) + (x))');
@@ -111,7 +98,6 @@ describe('the builtins the surface had no name for', () => {
       }
     `);
     expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // exp2(3) = 8, saturate(2) = 1, fma(3, 2, 3) = 9
     expect(c.eval('f', [3, 2])).toBe(18);
   });
 });
@@ -328,8 +314,6 @@ describe('the bool and f64 casts', () => {
       }
     `);
     expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // The fp64 pass splits the literal into its (hi, lo) halves; a truncated f32 would
-    // have carried a zero low half.
     expect(c.wgsl).toContain('vec2<f32>(0.10000000149011612, -1.4901161415892261e-9)');
     expect(c.eval('g', [3])).toBeCloseTo(3.1, 15);
   });
@@ -483,9 +467,6 @@ describe('discard', () => {
     ).toBe('"discard" is only valid in a fragment shader; "k" is a compute entry.');
   });
 
-  // The name is still a NAME and never becomes the statement — that is what this pins. It is
-  // also a name WGSL cannot spell verbatim, so its backend spelling is escaped while the
-  // authored variable and its value remain ordinary (change 0032).
   it('escapes a local named discard without turning it into a discard statement', () => {
     const r = compileTsSource(`
       "use typeshade";
@@ -502,17 +483,8 @@ describe('discard', () => {
   });
 });
 
-// ── The four majors, each pinned against its own mutation ──
-//
-// The verification report found that reverting any of these in a scratch copy left the whole
-// suite green: the features were exercised, the RULES were not. Each case below fails if the
-// guard it names is removed.
-
 describe('the fragment-only rule follows calls, not just the entry body', () => {
   it('reports discard in a helper the entry calls, naming the chain', () => {
-    // The check walks the call graph from each entry. Reverting it to "does the entry body
-    // contain a discard" leaves every other discard test green, because they all discard in
-    // the entry itself.
     const r = compileTsSource(`
       "use typeshade";
       export function cut(x: f32): f32 {
@@ -529,10 +501,6 @@ describe('the fragment-only rule follows calls, not just the entry body', () => 
         return { pos: vec4(k, 0., 0., 1.) };
       }
     `);
-    // The exact front-end sentence, with the chain in it. A loose match would pass without
-    // the walk: the core's own `fragment-only-builtin` lint (SD0109) catches this at EMIT and
-    // surfaces as a TS8015 whose text also mentions the op, so what the walk is worth is the
-    // message and its position, not catching it at all.
     expect(r.diagnostics[0]!.code).toBe('TS8099');
     expect(r.diagnostics[0]!.message).toBe(
       '"discard" is only valid in a fragment shader; "cut" is reachable from the vertex entry "vs".',
@@ -560,8 +528,6 @@ describe('the fragment-only rule follows calls, not just the entry body', () => 
   });
 
   it('says nothing about a helper NOTHING calls — the negative that makes it a walk', () => {
-    // If the check scanned every function instead of walking from the entries, this would
-    // report, and the rule would be "no discard anywhere" rather than "not in this stage".
     const r = compileTsSource(`
       "use typeshade";
       export function unused(x: f32): f32 {
@@ -588,8 +554,6 @@ describe('** refuses each operand kind that pow has no form for', () => {
     ['a bool', 'export function f(b: bool): bool {\n  return b ** b;\n}', 'bool'],
   ];
   it('accepts a written number as the exponent, which is an f32 here', () => {
-    // `x ** 2` is `pow(x, 2.0)`: a bare number lowers to an f32, so this is the float case
-    // and not an integer one. Stated because it is the shape a reader reaches for first.
     const r = compileTsSource(
       '"use typeshade";\nexport function f(x: f32): f32 {\n  return x ** 2;\n}',
     );
@@ -598,8 +562,6 @@ describe('** refuses each operand kind that pow has no form for', () => {
   });
 
   it.each(cases)('rejects %s', (_label, src, mentioned) => {
-    // The guard is what keeps `**` from lowering to a pow() call no backend has an overload
-    // for. Removing it leaves the float cases — the only ones tested before — green.
     const message = diagnose(src);
     expect(message).toContain('**');
     expect(message).toContain(mentioned);
@@ -608,9 +570,6 @@ describe('** refuses each operand kind that pow has no form for', () => {
 
 describe('the derivative stubs keep the shape their argument has', () => {
   it('evaluates a component of a vector derivative, and a length over one', () => {
-    // The oracle has no neighbouring invocations, so a derivative is a ZERO of the argument's
-    // shape. A stub returning a scalar 0 makes `dpdx(v).x` throw and `length(fwidth(v))` a
-    // NaN, which no other test in this file would notice.
     const c = compile(`
       "use typeshade";
       interface Color {
@@ -628,12 +587,6 @@ describe('the derivative stubs keep the shape their argument has', () => {
 });
 
 describe('a function the file declares wins over a builtin of its name (Rule 9.5)', () => {
-  // Every one of these was an ordinary unknown name before #8 A6, so `export function
-  // saturate(…)` followed by `saturate(x)` called the author's function, and an addition may not
-  // change what a program means. It still does, on the CPU and on both targets. What is new in
-  // change 0029 is what each target sees: a declaration under a name it predeclares would hide
-  // the builtin in WGSL and be refused by GLSL ES 3.00, so each writer emits it as `name_` and
-  // every call through it with that name.
   const ARITY: Readonly<Record<string, number>> = {
     exp2: 1,
     saturate: 1,
@@ -660,24 +613,15 @@ describe('a function the file declares wins over a builtin of its name (Rule 9.5
       }
     `);
     expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // The emitted shader declares the function under a name WGSL does not predeclare and calls
-    // that, so the builtin of the name is left alone...
     expect(c.wgsl).toContain(`fn ${name}_(`);
     expect(c.wgsl).toContain(`return ${name}_(`);
     expect(c.wgsl).not.toContain(`fn ${name}(`);
-    // …and the oracle evaluates the same function, through the call's declRef.
     expect(c.eval('g', [])).toBe(99);
   });
 
   it.each(['saturate', 'fma', 'dpdx', 'dpdy'])(
     'calls the declared %s on GLSL too, where the backend has a rewrite for that name',
     (name) => {
-      // The one the front end and the CPU backends agreeing could not settle. GLSL ES 3.00 has
-      // no `saturate`, so this backend renders the INTRINSIC of that name as
-      // `clamp(x, 0.0, 1.0)` — and that rewrite keyed on the name, so a module declaring its
-      // own `saturate` emitted the function into the GLSL and then never called it. WGSL said
-      // 99, GLSL said something else, from one module, with no diagnostic. Now the declaration
-      // is `saturate_` on both, a name no rewrite reads.
       const arity = name === 'fma' ? 3 : 1;
       const params = Array.from({ length: arity }, (_, i) => `a${i}: f32`).join(', ');
       const args = Array.from({ length: arity }, () => '2.').join(', ');
@@ -702,9 +646,6 @@ describe('a function the file declares wins over a builtin of its name (Rule 9.5
   );
 
   it('wins over a name that was already a builtin: the declaration on the CPU and in both writers', () => {
-    // `pow` predates #8 A6, and kept its precedence over the author's function until change
-    // 0029, on the CPU and in the folder alone: WGSL called the declaration all along, and GLSL
-    // redeclared a builtin, which ANGLE refuses. Now one program has one meaning.
     const c = compile(`
       "use typeshade";
       export function pow(a: f32, b: f32): f32 {
@@ -721,13 +662,6 @@ describe('a function the file declares wins over a builtin of its name (Rule 9.5
   });
 
   it('wins over a name the writers RESPELL, and each writer calls the declaration by its new name', () => {
-    // The `pow` case above could not catch a name-keyed spelling: neither writer respells
-    // `pow`. `inverseSqrt` and `atan` are the two that do move — GLSL ES 3.00 spells them
-    // `inversesqrt` and `atan(y, x)` — and a call the front end resolved to the declaration must
-    // not be spelled as the builtin: keyed on the declared NAME alone, the GLSL went from the
-    // author's `inverseSqrt(p.x)` to `inversesqrt(p.x)` while the oracle computed the
-    // declaration — one module, three answers. It is the declaration on both writers now, under
-    // a name neither one respells.
     for (const [decl, call, wgsl, glsl] of [
       [
         'inverseSqrt(x: f32): f32 { return 99.; }',
@@ -762,9 +696,6 @@ describe('a function the file declares wins over a builtin of its name (Rule 9.5
   });
 });
 
-// `all(e: bool)` and `any(e: bool)` are overloads of both builtins and both "Return e"
-// (wgsl.txt:21294-21314). The ambient lib always admitted the scalar; the front end refused it,
-// so the editor and the compiler disagreed about a program WGSL defines (#150).
 describe('all(bool) and any(bool) return the bool on both targets', () => {
   const both = (src: string): { wgsl: string; glsl: string } => {
     const r = compile(src);
@@ -778,8 +709,6 @@ ${body}
 `;
 
   it('lowers to the argument itself, so neither target spells a one-component reduction', () => {
-    // NOT a call: a one-component reduction is the value, and GLSL ES 3.00 has no `all(bool)`
-    // overload at all, so emitting the call would fail there.
     const { wgsl, glsl } = both(
       FS(`  const c = uv.x > 0.5
   return vec4(select(0., 1., all(c)), select(0., 1., any(c)), 0., 1.)`),

@@ -1,11 +1,5 @@
-// The names a host imports from a `"use typeshade"` file: its exports, read off the syntax. One
-// definition for the host face (`host-face.ts`), which gives each its face, and for the front end,
-// which keeps the `f32` result the host reads for a function whose calls decide its result
-// (Rule 8.19; Amendment A5 of change 0134, "export는 f32 유지").
-
 import ts from 'typescript';
 
-/** A top-level declaration an export can name. */
 export type HostDeclared =
   | ts.FunctionDeclaration
   | ts.VariableDeclaration
@@ -15,14 +9,9 @@ export type HostDeclared =
   | ts.TypeAliasDeclaration
   | ts.ModuleDeclaration;
 
-/** A name a host imports. */
 export interface HostExport {
-  /** The name a host imports. */
   readonly name: string;
-  /** The declaration it names, when it names one of this file. */
   readonly decl?: HostDeclared;
-  /** Why it has no declaration to read, when it has none: a re-export of another module, or a
-   *  name this file does not declare. */
   readonly missing?: 'reexport' | 'unknown';
 }
 
@@ -46,16 +35,12 @@ export function topLevelDeclarations(sf: ts.SourceFile): Map<string, HostDeclare
       s.name !== undefined &&
       ts.isIdentifier(s.name)
     ) {
-      // An overload signature and its implementation share a name; the body wins.
       if (!(ts.isFunctionDeclaration(s) && s.body === undefined)) out.set(s.name.text, s);
     }
   }
   return out;
 }
 
-/** The names a host imports from `sf`: an `export` modifier and an `export { … }` clause. The
- *  default export of the host import is the module's manifest (Rule 11.10), so the author's own
- *  has no host face. */
 export function hostExportsOf(sf: ts.SourceFile): HostExport[] {
   const local = topLevelDeclarations(sf);
   const out: HostExport[] = [];
@@ -100,8 +85,6 @@ export function hostExportsOf(sf: ts.SourceFile): HostExport[] {
 
 const exportedCache = new WeakMap<ts.SourceFile, ReadonlySet<ts.Node>>();
 
-/** The declarations of `sf` a host imports, by any name (`export function g`, `export { g }`,
- *  `export { g as h }`). */
 export function hostExportedDeclarations(sf: ts.SourceFile): ReadonlySet<ts.Node> {
   let set = exportedCache.get(sf);
   if (set === undefined) {

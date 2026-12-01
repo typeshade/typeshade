@@ -1,12 +1,3 @@
-// An entry that writes no return type returns what its body says (Rule 8.19, change 0136).
-//
-// A bare result takes the attribute its stage gives the type (Rule 8.2), a struct result its
-// fields' attributes, and an object literal the one struct the program declares whose fields
-// are its names, a resource struct excluded (surface §16). Read twice, as every program an
-// author writes is (CLAUDE.md, "A test reads both halves"): `compile()`'s diagnostics and emit,
-// and the language service's diagnostics and hover on the same source, where the hover of an
-// entry shows the result the compiler inferred.
-//
 // Verifies: Rule 8.19 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -88,17 +79,12 @@ ${VS_OUT}
     expect(compile(src).wgsl).toContain('fn vs2(@builtin(vertex_index) vi: u32) -> VsOut {');
     expect(hoverAt(src, 'function vs(', 9)).toContain('): VsOut');
     expect(hoverAt(src, 'function vs2', 9)).toContain('): VsOut');
-    // A field of the literal reads the struct's type, not TypeScript's `any` (the review of
-    // change 0136 found `uv: any`).
     expect(hoverAt(src, 'uv: vec2(x', 0)).toContain('uv: vec2');
-    // And the entry's parameter shows the compiler's type.
     expect(hoverAt(src, 'fs(v', 3)).toContain('v: VsOut');
   });
 
   it('finds a struct the program names nowhere else, and never a resource struct', () => {
     const example = exampleSource('loops-over-data');
-    // The example with both entries' return types left off and `while (true)` written `for
-    // (;;)`: `Color` is named nowhere else, and the emit is the example's.
     const after = example
       .replace(
         'function vs(vi: builtin<"vertex_index">): VsOut {',
@@ -112,7 +98,6 @@ ${VS_OUT}
     expect(compile(after).wgsl).toBe(compile(example).wgsl);
     expect(compile(after).glsl).toEqual(compile(example).glsl);
     expect(hoverAt(after, 'function fs', 9)).toContain('fs(v: VsOut): Color');
-    // `Frame` is a uniform's struct: a literal of its fields is no entry's result.
     const frame = `"use typeshade";
 interface Frame { steps: i32; depth: i32 }
 declare const frame: uniform<Frame>;
@@ -128,9 +113,6 @@ declare const frame: uniform<Frame>;
   });
 
   it('says nothing of the literal a refused arrow entry returns as its expression body (change 0140)', () => {
-    // An entry written as an arrow function through a stage call is refused (Rule 8.1). Its
-    // literal is still read against the struct an entry returns, so the refusal of the call is
-    // the one diagnostic for it in both halves (Rule 12.4).
     const src = `"use typeshade";
 ${VS_OUT}
 interface Color { color: location<0, vec4> }
@@ -143,7 +125,6 @@ export const fs = fragment((v: VsOut) => ({ color: vec4(v.uv, 0., 1.) }));
     ];
     expect(errorsOf(src)).toEqual(refusals);
     expect(editorErrorsOf(src)).toEqual(refusals);
-    // The declarations `tshc migrate` writes return the same literals, with no diagnostic.
     const migrated = migrateSource(src).text;
     expect(errorsOf(migrated)).toEqual([]);
     expect(editorErrorsOf(migrated)).toEqual([]);
@@ -152,7 +133,6 @@ export const fs = fragment((v: VsOut) => ({ color: vec4(v.uv, 0., 1.) }));
   });
 
   it("refuses a literal two structs match, and keeps a helper's literal on the used struct", () => {
-    // The used `P` beside an unused twin `Q` builds a `P` in a helper, as before the change.
     const helper = `"use typeshade";
 interface P { a: f32; b: f32 }
 interface Q { a: f32; b: f32 }
@@ -165,7 +145,6 @@ export function f(x: f32): f32 {
     expect(errorsOf(helper)).toEqual([]);
     expect(editorErrorsOf(helper)).toEqual([]);
     expect(compile(helper).eval('f', [1])).toBe(3);
-    // An entry's literal that matches both is the one TS8022.
     const entry = `"use typeshade";
 interface P { a: location<0, vec4>; b: location<1, vec4> }
 interface Q { a: location<0, vec4>; b: location<1, vec4> }
@@ -182,8 +161,6 @@ function first(p: P): vec4 { return p.a; }
   });
 
   it('refuses what a written return type cannot say either', () => {
-    // A vertex entry that returns nothing has no position: one diagnostic, not the three the
-    // missing return type gave before (issue #1129).
     const nothing = `"use typeshade";
 @vertex export function vs(vi: builtin<"vertex_index">) {
   const x = f32(vi);
@@ -192,7 +169,6 @@ function first(p: P): vec4 { return p.a; }
     expect(errorsOf(nothing)).toEqual([
       'TS8020 "vs" is a vertex entry, so it returns the position: a vec4, which is the position on its own, or a struct with a field typed builtin<"position">. It returns nothing.',
     ]);
-    // A compute entry returns nothing.
     const compute = `"use typeshade";
 @compute([64]) export function k(gid: builtin<"global_invocation_id">) {
   return f32(gid.x);

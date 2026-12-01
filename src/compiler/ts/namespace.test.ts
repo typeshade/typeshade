@@ -1,11 +1,3 @@
-// `namespace` (roadmap 0.3 item T4, design #92, §26). A namespace is a named group of
-// functions and constants, and the module already holds both: the members flatten to
-// `Ns_member`, the joining a class's method and a class's static field already take. Measured
-// on `main` before this: a namespace was TS8014 "Unsupported top-level "ModuleDeclaration"",
-// followed by an unknown identifier at every use. What is pinned here: the flattened names on
-// both targets and both CPU paths, TypeScript's own lookup inside a namespace body, nesting in
-// both spellings, the cycle check reaching a dotted call, and the refusals.
-//
 // Verifies: Rule 8.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -80,8 +72,6 @@ namespace A {
       ),
     );
     expect(r.diagnostics).toEqual([]);
-    // A local wins over the member, the member over nothing, and a top-level function is
-    // reachable from inside.
     agree(r, [3, 2, 0.5, 1]);
   });
 
@@ -121,8 +111,6 @@ namespace A {
 
 describe('a namespace does not hide a cycle', () => {
   it('a call through a dotted name is in the recursion graph', () => {
-    // The check walked identifier calls only, so `A.f()` calling itself was invisible to it
-    // and compiled; Tint refuses the WGSL and the CPU oracle overflows its stack.
     expect(
       errorsOf(
         file(
@@ -148,8 +136,6 @@ describe('a namespace does not hide a cycle', () => {
 
 describe('what a namespace does not hold', () => {
   it('an enum, a type or a variable says where to declare it', () => {
-    // A class inside a namespace was refused here too, until #107 gave it the same flattening
-    // its functions and constants take; `namespace-class.test.ts` pins that.
     expect(
       errorsOf(
         file(`namespace A {\n  export enum E {\n    X,\n  }\n}\n`, `  return vec4(1., 0., 0., 1.)`),

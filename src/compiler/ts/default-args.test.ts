@@ -1,11 +1,3 @@
-// Default parameter values (roadmap 0.3 item T7, design #92, §14). `function tint(c: vec3,
-// k: f32 = 0.5)` is ordinary TypeScript, and `tint(c)` is how it is then called. Measured on
-// `main` before this: every such call was `TS8019 "tint" expects 2 argument(s), got 1`, since
-// the signature parsed the parameter and nothing filled the argument in. What is pinned here:
-// the fill at the call site on all four signature shapes, a default lowered once and read from
-// the module's scope, the order-independence of one default that calls another, the cycle a
-// filled default can close, both CPU paths agreeing, and the shapes that have no value to fill.
-//
 // Verifies: Rule 8.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -27,8 +19,6 @@ ${body}
 }
 `;
 
-/** Both CPU paths on the module's entry, which is what proves the fill is in the IR and not in
- *  one backend's text. */
 const agree = (r: ReturnType<typeof compile>, expected: number[]): void => {
   for (const make of [compileModule, compileModuleJs]) {
     expect(make(r.module).fns['fs']!(), make.name).toEqual(expected);
@@ -49,7 +39,6 @@ describe('a default fills itself in at the call site', () => {
       ),
     );
     expect(r.diagnostics).toEqual([]);
-    // The emitted function keeps every parameter: WGSL has no default arguments.
     expect(r.wgsl).toContain('fn f(a: f32, b: f32, c: f32) -> f32 {');
     expect(r.wgsl).toContain('f(1.0, 2.0, 3.0)');
     expect(r.wgsl).toContain('f(1.0, 10.0, 3.0)');
@@ -86,9 +75,6 @@ class P {
       ),
     );
     expect(r.diagnostics).toEqual([]);
-    // A method's stub carries `self_` first, so its defaults sit one index along. Since change
-    // 0105 the struct locals are WGSL `var`s: the method takes `&r`, and the static and the
-    // constructor build into the local through their `_into` copies, the destination first.
     expect(r.wgsl).toContain('Ray_at(&r, 2.0)');
     expect(r.wgsl).toContain('Ray_at(&r, 10.0)');
     expect(r.wgsl).toContain('Ray_of_into(&r, 1.0, 4.0)');
@@ -121,7 +107,6 @@ function n(a: i32, b: i32 = 3): i32 {
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('g(1.0, (K * 2.0))');
     expect(r.wgsl).toContain('N_f(1.0, N_H)');
-    // `3`, not `3.0`: the default takes the parameter's kind the way a written argument does.
     expect(r.wgsl).toContain('n(1, 3)');
     agree(r, [1.5, 1.5, 4, 1]);
   });
@@ -163,9 +148,6 @@ function f(a: f32 = g()): f32 {
   });
 
   it('closes a call cycle the source never writes, and says so', () => {
-    // `g`'s body is `return f()`, which the fill turns into `f(g())`: `g` calls itself. The
-    // recursion check walks the syntax tree, where that call is not written, so before this it
-    // emitted WGSL Tint refuses and a CPU run that overflows.
     expect(
       errorsOf(`"use typeshade";
 function g(): f32 {
@@ -213,7 +195,6 @@ describe('what a default has no value to fill from', () => {
         ),
       )[0],
     ).toContain('A default cannot read "this"');
-    // A name that is a FIELD and not a read is not a parameter reference.
     expect(
       compile(
         file(
@@ -273,8 +254,6 @@ function f(a: f32, p: P = { a: 7. }): f32 {
   });
 
   it('an optional parameter is filled with the absent value where a call omits it (change 0093)', () => {
-    // Before 0093 `b?: f32` was refused and named the default to write; it is now
-    // `b: f32 | undefined`, filled where the call is as a default is (Rule 7.10).
     expect(
       errorsOf(
         file(

@@ -1,5 +1,4 @@
 // Verifies: Rule 6.3 (docs/language-design.md; traced in reqs/).
-// Change 0123: compile-time double values with explicit f32 precision boundaries.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -92,7 +91,6 @@ describe('f64 module constants', () => {
   it('widens an earlier f32 recorded value and rounds each subsequent f32 operation', () => {
     valueOf('f64(A)', Math.fround(0.1), 'const A: f32 = 0.1;');
     valueOf('f64((A + 1) - A)', 0, 'const A: f32 = 16777216;');
-    // Prior builtin declarations retain their own old double fold and GPU expression.
     valueOf('f64(A)', Math.fround(LIBM.sinF64(0.1)), 'const A: f32 = sin(0.1);');
     valueOf('f64(B)', 1, 'const A: f32 = 16777216; const B: f32 = abs((A + 1) - A);');
     valueOf('A / 2', Math.PI, 'const A: f64 = 2 * Math.PI;');

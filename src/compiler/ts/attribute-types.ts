@@ -1,35 +1,6 @@
 // Implements: Rule 6.6, Rule 6.7, Rule 8.25 (docs/language-design.md; traced in reqs/).
-//
-// The attribute types of change 0111 (decision D2, amendment 1): an entry input's or output's
-// attribute written in its type, which a plain `tsc --strict` accepts, in place of a decorator
-// on a parameter or a field, which it refuses on a function's parameter (TS1206).
-//
-//   i: builtin<'vertex_index'>                  the parameter `@builtin("vertex_index") i: u32`
-//   pos: builtin<'position', { invariant: true }>
-//   cd: builtin<'clip_distances', array<f32, 4>>
-//   id: location<1, u32, { interpolate: 'flat' }>
-//   b: location<0, vec4, { blend_src: 1 }>
-//
-// A built-in value takes its type from WGSL (`WGSL_BUILTIN_TYPES`, change 0135, decision D1.2),
-// so `builtin<N>` writes none and an option is its second argument. `clip_distances` is the one
-// name whose type the author chooses, and it keeps its type argument. A written type that WGSL
-// fixes, `builtin<'vertex_index', u32>`, is the migration form: it is still read, and
-// `builtin-type-form.ts` warns on it (`TS8028`).
-//
-// The type form of a parameter qualifier, `x: inout<f32>` and `y: out<f32>`, is removed (change
-// 0142; the qualifiers were refused as a type form by change 0137) and refused with `TS8028`
-// (`refuseQualifierTypes`). It stands for no decorator, and it still means its value type.
-//
-// Each type stands for the decorators the decorated form writes. The decorators are made of the
-// type's own nodes: the callee is the type's name or the option's name, and each argument is the
-// literal written in the type. So every reader of a decorator reads these, every position is
-// one the author wrote, and the emit is the decorated form's. The type itself means its value
-// type: `builtin<'position', vec4>` is a `vec4` (`type-map.ts`).
 import ts from 'typescript';
 
-/** The attribute types, and the index of the type argument that is the value's type. `inout`
- *  and `out` are the refused type form of a qualifier (change 0137), kept here so that each
- *  means its value type while the refusal stands. */
 export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
   builtin: 1,
   location: 1,
@@ -37,18 +8,20 @@ export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
   out: 0,
 };
 
-/** The longest `array<f32, N>` WGSL's built-in value table lets `clip_distances` be. */
 export const MAX_CLIP_DISTANCES = 8;
 
-/** The options an attribute type's options argument may name, each a decorator of its own. */
+export const MAX_LOCATION = 2147483647;
+
+export function locationRefusal(argument: ts.Expression | undefined): string {
+  const bounded =
+    argument !== undefined && ts.isNumericLiteral(argument) && Number.isInteger(+argument.text);
+  return bounded && +argument.text > MAX_LOCATION
+    ? `@location takes one integer literal from 0 to ${String(MAX_LOCATION)}: @location(0).`
+    : '@location takes one non-negative integer literal: @location(0).';
+}
+
 const OPTIONS = ['interpolate', 'invariant', 'blend_src'] as const;
 
-/** The arguments of an attribute type after its first: the value's type, where one is written,
- *  and the options. A `location<n, T, O>` writes both in place. A `builtin<N>` writes no type,
- *  and an options object is then its second argument, `builtin<'position', { invariant: true }>`
- *  (change 0135, decision D1.3); the migration form `builtin<N, T, O>` writes the type second
- *  and the options third. An options object is an object type literal, which no built-in
- *  value's type is. */
 export function attributeArgumentsOf(ref: ts.TypeReferenceNode): {
   readonly value?: ts.TypeNode;
   readonly options?: ts.TypeNode;
@@ -65,7 +38,6 @@ export function attributeArgumentsOf(ref: ts.TypeReferenceNode): {
   };
 }
 
-/** The name a `builtin<"…">` writes, or undefined when its first argument is no string. */
 export function builtinNameOf(ref: ts.TypeReferenceNode): string | undefined {
   const first = ref.typeArguments?.[0];
   if (first === undefined || !ts.isLiteralTypeNode(first)) return undefined;
@@ -75,9 +47,6 @@ export function builtinNameOf(ref: ts.TypeReferenceNode): string | undefined {
     : undefined;
 }
 
-/** Whether `node` is the builtin id of a `builtin<"…", T>` type, the one string position of an
- *  attribute type with a closed vocabulary: hover and completion read it as they read the
- *  argument of a `builtin("…")` decorator. */
 export function isBuiltinTypeLiteral(node: ts.Node): node is ts.StringLiteral {
   const literalType = node.parent;
   const ref = literalType?.parent;
@@ -93,7 +62,6 @@ export function isBuiltinTypeLiteral(node: ts.Node): node is ts.StringLiteral {
   );
 }
 
-/** Whether `node` is a reference to an attribute type. */
 export function isAttributeType(node: ts.TypeNode | undefined): node is ts.TypeReferenceNode {
   return (
     node !== undefined &&
@@ -103,8 +71,6 @@ export function isAttributeType(node: ts.TypeNode | undefined): node is ts.TypeR
   );
 }
 
-/** The value type an attribute type stands for, or `node` when it is none. Nested attribute
- *  types are unwrapped too: `inout<location<0, f32>>` is never written, but costs nothing. */
 export function valueTypeOf(node: ts.TypeNode): ts.TypeNode {
   let at: ts.TypeNode = node;
   while (isAttributeType(at)) {
@@ -118,29 +84,22 @@ export function valueTypeOf(node: ts.TypeNode): ts.TypeNode {
 const made = new WeakSet<ts.Decorator>();
 const cache = new WeakMap<ts.Node, readonly ts.Decorator[]>();
 
-/** Whether a decorator was made from an attribute type rather than written. */
 export function isTypeDecorator(d: ts.Decorator): boolean {
   return made.has(d);
 }
 
-/** Gives a synthesized node the text range of `range` and the parent `parent`. */
 function place<T extends ts.Node>(node: T, range: ts.TextRange, parent: ts.Node): T {
   ts.setTextRange(node, range);
   (node as { parent: ts.Node }).parent = parent;
   return node;
 }
 
-/** A literal written as a type argument (`'position'`, `0`, `true`), or undefined. */
 function literalOf(node: ts.TypeNode | undefined): ts.Expression | undefined {
   if (node === undefined || !ts.isLiteralTypeNode(node)) return undefined;
   return node.literal as ts.Expression;
 }
 
-/** The decorators the attribute types in `node`'s type stand for, in the order the decorated
- *  form writes them: the attribute, then its options. One array per declaration, so each pass
- *  reads the same nodes. `node` is a parameter, a class field or an interface field. */
 export function typeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
-  // A function's type is its result's, whose attribute the stage gives it (Rule 8.2).
   if (!ts.isParameter(node) && !ts.isPropertyDeclaration(node) && !ts.isPropertySignature(node))
     return [];
   const known = cache.get(node);
@@ -182,7 +141,6 @@ export function typeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
             decorator(member.name, undefined, member);
             continue;
           }
-          // `interpolate: 'flat'`, or a type and a sampling, `interpolate: ['linear', 'centroid']`.
           const values =
             value !== undefined && ts.isTupleTypeNode(value)
               ? value.elements.map((e) => literalOf(e as ts.TypeNode))
@@ -201,7 +159,6 @@ export function typeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
   return out;
 }
 
-/** The decorators `node` carries: those written on it, then those its type stands for. */
 export function attributeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
   const written = ts.canHaveDecorators(node)
     ? (ts.getDecorators(node) ?? [])

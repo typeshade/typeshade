@@ -1,14 +1,3 @@
-// A function whose parameter has a function type takes a function (Rule 8.18, surface §14): it
-// is compiled once for each function its calls hand it, and a call hands one over by its name
-// or as an arrow function written there, which is a local function of the calling body (Rule
-// 8.17). Before this, `f: (x: f32) => f32` was `TS8002 Unsupported type syntax`, and an arrow
-// function written as an argument `TS8099 Unsupported expression`.
-//
-// What is pinned here: the copy each form makes, on WGSL and GLSL ES 3.00; one value for each
-// form on the CPU oracle and codegen at both precisions, on the debugger, and on the oracle over
-// the optimized module; every refusal by code and text; and the editor agreeing, with no
-// diagnostic on the same program.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
@@ -21,7 +10,6 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 import { uninlined } from '../../core/testing/keep-helpers.js';
 import { exampleSource } from '../../../examples/_example-file.js';
 
-/** `body` with an entry that calls `run(2.)`: the GLSL writer emits only what an entry reaches. */
 const RUN = (body: string): string =>
   `"use typeshade";\n${body}\n@fragment\nexport function fs(): vec4 { return vec4(run(2.), 0., 0., 1.); }\n`;
 
@@ -38,15 +26,12 @@ const errorsOf = (src: string): string[] =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** The one error `src` has (Rule 12.4). */
 const only = (src: string): string => {
   const errors = errorsOf(src);
   expect(errors, src).toHaveLength(1);
   return errors[0]!;
 };
 
-/** `run(2)` on every CPU path, which must agree: the oracle and the codegen at f64 and at f32,
- *  the debugger (f32), and the oracle over the optimized module the targets are written from. */
 function run(src: string, arg = 2): unknown {
   const r = compile(src);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -123,7 +108,6 @@ export function run(k: f32): f32 {
 }`);
     expect(run(both)).toBe(27);
     expect(uninlined(() => compile(both)).wgsl).toContain('fn both_sq_sq(x: f32) -> f32 {');
-    // Two sets whose names join to one spelling are two copies, the second renamed.
     const joined = RUN(`function both(f: (x: f32) => f32, g: (x: f32) => f32, x: f32): f32 {
   return g(f(x));
 }
@@ -211,7 +195,6 @@ export function run(k: f32): f32 {
     expect(r.wgsl).toContain('fn repeat3_run_body(s: ptr<function, f32>, k: f32) {');
     expect(r.wgsl).toContain('repeat3_run_body(&s, k);');
     expect(r.glsl!.fragment).toContain('void repeat3_run_body(inout float s, float k) {');
-    // Handed on through a second copy, it is still the caller's variable that is written.
     expect(
       run(
         RUN(`function repeat3(body: () => void): void {
@@ -442,7 +425,6 @@ describe('an array method takes an arrow function written in the call (Rule 8.18
 }`),
       ),
     ).toBe(1);
-    // `some` stops at the first match: two calls write `n`, not three.
     expect(
       run(
         RUN(`export function run(k: f32): f32 {
@@ -508,11 +490,8 @@ export function run(k: f32): f32 {
   });
   return s.fold(add) + s.fold((acc, i) => acc * k + f32(i)) + n;
 }`);
-    // fold(add) = 1 + 0+1+2+3 = 7; fold(acc*2 + i) = (((1*2+0)*2+1)*2+2)*2+3 = 27; n = 12.
     expect(run(src)).toBe(46);
     const r = compile(src);
-    // Since change 0105 `s` is a WGSL `var`, so each copy takes its object by pointer; GLSL
-    // still copies it.
     expect(r.wgsl).toContain(
       'fn Swarm_each_run_f(n: ptr<function, f32>, k: f32, self_: ptr<function, Swarm>) {',
     );
@@ -549,7 +528,6 @@ export function run(k: f32): f32 {
   });
   return s.total + g.n;
 }`);
-    // total = (0+1+2+3)*2 = 12; g.n = 2 + 2 + 100 = 104: `twice` reads what `f` wrote.
     expect(run(src)).toBe(116);
     const r = compile(src);
     expect(r.wgsl).toContain('fn Swarm_each_Swarm_sum_f(k: f32, self_: ptr<function, Swarm>) {');
@@ -589,7 +567,6 @@ export function run(k: f32): f32 {
   });
   return t;
 }`);
-    // both: 2 * (0 + 1 + 10) = 22; Plain's inherited each: (0 + 5) + (2 + 5) = 12.
     expect(run(src)).toBe(34);
     const r = compile(src);
     expect(r.wgsl).toContain(
@@ -616,10 +593,8 @@ export function run(k: f32): f32 {
   const g = new Grid((x) => x * k, 3.);
   return g.w + Grid.twice((x) => x + k, 1.) + g.scaled((x) => x - 1., k);
 }`);
-    // w = 6; twice = 5; scaled = (2 - 1) * 3 = 3.
     expect(run(src)).toBe(14);
     const r = uninlined(() => compile(src));
-    // Since change 0105 the constructor builds into the `var` it initializes.
     expect(r.wgsl).toContain('fn Grid_new_run_f_into(_dst: ptr<function, Grid>, k: f32, x: f32) {');
     expect(r.wgsl).toContain('fn Grid_twice_run_f_1(k: f32, x: f32) -> f32 {');
     expect(r.wgsl).toMatch(
@@ -640,10 +615,8 @@ export function run(k: f32): f32 {
   });
   return twice((x) => x * k, 2.) + total;
 }`);
-    // each: 0 + 2 + 4 + 100 = 106; twice: 8.
     expect(run(src)).toBe(114);
     const r = uninlined(() => compile(src));
-    // `total` is the local function's and the arrow function's both: one reference.
     expect(r.wgsl).toContain('fn run_each_run_f(total: ptr<function, f32>, k: f32) {');
     expect(r.wgsl).toContain('fn run_twice_run_f_1(k: f32, x: f32) -> f32 {');
   });
@@ -784,8 +757,6 @@ export function fs(f: (x: f32) => f32): vec4 {
     ).toBe(
       `${F.FUNCTION_SHAPE} An entry's parameters come from the pipeline, and a function is nothing the pipeline can supply: take the function in a helper the entry calls (Rule 8.18).`,
     );
-    // `this.inner.each(...)` with a function that writes `this`: a reference to `this.inner`
-    // and one to `this`, into one variable (WGSL's alias analysis).
     expect(
       only(
         RUN(`class Inner {
@@ -849,16 +820,13 @@ export function run(k: f32): f32 {
 });
 
 describe('a function handed over that reads a variable whose declaration was refused (Rule 12.4, #967)', () => {
-  /** `body` with an entry that calls `run(2.)`, written with its stage attribute. */
   const STAGED = (body: string): string =>
     `"use typeshade";\n${body}\n@fragment export function fs(): vec4 {\n  return vec4(run(2.), 0., 0., 1.);\n}\n`;
-  /** The shape of #967, now refused for an actual range error: 0123 permits its original value. */
   const DOUBLE = `const TAU_DOUBLE: f64 = f64(1e38) * 4;\n`;
   const REFUSED = `${TS_CODES.TYPE_MISMATCH} Module const "TAU_DOUBLE" is f64, but its value cannot be represented by two finite f32 words. Use a finite value within the emulated double's f32 range.`;
   const NO_SIZE_TO_FILL = `${TS_CODES.UNKNOWN_TYPE} A list needs a fixed size to fill: write the size, e.g. array<f32, 2>.`;
   const NOT_YET = (name: string): string =>
     `${TS_CODES.UNKNOWN_NAME} The function written here reads "${name}", which is not declared yet where it runs: a let or a const is not there before its declaration, and TypeScript throws. Declare "${name}" above this call.`;
-  /** What each half says of `src`: `compile()`'s errors, and every diagnostic of the editor. */
   const halves = (src: string): { compiler: string[]; editor: string[] } => {
     const service = createTypeshadeLanguageService();
     service.openDocument('a.ts', src);
@@ -1036,12 +1004,9 @@ describe('examples/gallery/higher-order/higher-order.shade.ts', () => {
       stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle.color[i]!, 5));
       return oracle.color.map((c) => Math.round(c * 1000) / 1000);
     };
-    // The disc `cover` was handed by its name, lit by the glow the arrow wrote into `glow`.
     expect(at([0, 0])).toEqual([0.959, 0.706, 0.318, 1]);
-    // A petal: `around4` handed the local `petal`, inside the arrow `cover` was handed.
     expect(at([0.5, 0])).toEqual([0.32, 0.714, 0.991, 1]);
     expect(at([0, 0.5])).toEqual([0.32, 0.714, 0.991, 1]);
-    // A ring the fold's arrow found, and the background between.
     expect(at([0.62, 0.62])).toEqual([1, 1, 1, 1]);
     expect(at([0.3, 0.1])).toEqual([0.107, 0.098, 0.214, 1]);
   });
@@ -1061,7 +1026,6 @@ export function run(k: f32): f32 {
   });
   return s;
 }`);
-    // WGSL's `step(edge, x)` takes two arguments, and was what `step(i)` reached.
     expect(run(src)).toBe(240);
     expect(compile(src).wgsl).toContain('fn sixteen_run_step(s: ptr<function, f32>, k: f32) {');
   });

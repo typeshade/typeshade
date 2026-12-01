@@ -1,17 +1,3 @@
-// A type in a message is written as the author writes it (proposal 0008 §5).
-//
-// The messages printed the IR's key, `typeKey`: `struct:B` for a class the author called `B`,
-// `vec3<f32>` for a `vec3`, `vec3<u32>` for a `vec3u`, `mat3x3<f32>` for a `mat3x3`, and
-// `array<f32,4>` with no space. `vec3<f32>` is a spelling the editor refuses (TS2315, "Type
-// 'vec3' is not generic"), so the compiler named a type the editor says does not exist. Every
-// message now spells a type through `authorTypeText`, whose names come from the table
-// `type-map.ts` parses a declaration with, and the describes below paste each of those
-// spellings back into the editor.
-//
-// A class is named as it is written, not as it is emitted: `N.P` for the struct `N_P` a class
-// inside a namespace becomes, `Slot<f32>` for the struct `Slot_f32` a generic class becomes.
-// Both emitted names are TS2304 "Cannot find name" in the editor.
-//
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -36,7 +22,6 @@ import {
 
 const classes = '"use typeshade";\nclass A { x: f32 = 0.; }\nclass B { x: f32 = 0.; }\n';
 
-/** Every diagnostic of `body` after the two classes, as `code message`. */
 function said(body: string): string[] {
   return compile(`${classes}${body}\n`).diagnostics.map((d) => `${d.code} ${d.message}`);
 }
@@ -67,8 +52,6 @@ describe('a message names a class by the name the author gave it', () => {
   });
 
   it('an argument of another class', () => {
-    // TypeScript takes one class for another with the same fields, so the editor is silent and
-    // the sentence says why: it said "Argument 1 of "g" type mismatch." and nothing more.
     expect(
       said('function g(b: B): f32 { return b.x; }\nexport function k(a: A): f32 { return g(a); }'),
     ).toEqual([
@@ -78,9 +61,6 @@ describe('a message names a class by the name the author gave it', () => {
   });
 
   it('an assignment, and a struct at a @location', () => {
-    // An assignment reads in the order it is written, the value and then the place: "cannot
-    // assign to A A and B" named the place twice, and its vector remedy added to the place
-    // (`a + vec3(…)`) where the fix casts the value. The editor shows the one sentence.
     const assigns: [string, string][] = [
       [
         'export function k(): f32 { let c = new A(); c = new B(); return c.x; }',
@@ -106,11 +86,9 @@ describe('a message names a class by the name the author gave it', () => {
         body,
       ).toEqual([sentence]);
     }
-    // No splat puts a vector in a scalar place.
     expect(said('export function k(b: vec2): f32 { let a = 0.; a = b; return a; }')).toEqual([
       'TS8003 Type mismatch: cannot assign vec2 to f32. Types must match.',
     ]);
-    // Each remedy compiles when pasted.
     for (const body of [
       'export function k(b: vec3u): f32 { let a = vec3(0.); a = vec3(f32(b.x), f32(b.y), f32(b.z)); return a.x; }',
       'export function k(b: u32): i32 { let a = i32(0); a = i32(b); return a; }',
@@ -135,7 +113,6 @@ describe('a message names a class by the name the author gave it', () => {
     expect(
       said('export function k(): f32 { const xs: array<A, 2> = [new A(), new B()]; return 1.; }'),
     ).toEqual(['TS8003 array<A, 2> element 1 must be A, got B. There is no implicit conversion.']);
-    // A number against a number still has the cast.
     expect(
       said('export function k(n: i32): f32 { const xs: array<f32, 2> = [1., n]; return 1.; }'),
     ).toEqual([
@@ -156,7 +133,6 @@ describe('a message names a vector, a matrix and an array as the author writes t
   });
 
   it('a value returned from a function that says it returns nothing', () => {
-    // #249's sentence, merged after the rest took this printer, spelled `vec3<f32>`.
     expect(said('function f(a: f32): void { return vec3(a, 1., 2.); }')).toEqual([
       'TS8003 Function "f" returns void but returns a value of type vec3: write ": vec3" as its ' +
         'return type, or return nothing.',
@@ -202,9 +178,6 @@ describe('a message names a vector, a matrix and an array as the author writes t
 });
 
 describe('every spelling a message uses is a type the editor reads', () => {
-  // The spellings the IR key got wrong, one of each kind. Each is pasted into a parameter list,
-  // and TypeScript over the ambient library has to find nothing to say about any of them: a
-  // message that names a type the editor refuses is the mismatch this file is about.
   const types: readonly ShaderType[] = [
     structT('A'),
     vec3fT,
@@ -413,8 +386,6 @@ describe('the messages round one left on the key', () => {
   });
 
   it('a read of a binding whose type was refused says nothing about the placeholder', () => {
-    // `storage<array<vec2h>>` recovers as a struct called `array`, which printed as `array`
-    // would call an indexable array unindexable. The refusal is the one mistake (Rule 12.4).
     for (const read of ['vh[0]', 'vh.length']) {
       const messages = said(
         [
@@ -440,8 +411,6 @@ describe('a class named while the structs are collected, and a sentence about a 
   const saidOf = (body: string): string[] =>
     compile(`${ns}${body}\n`).diagnostics.map((d) => `${d.code} ${d.message}`);
 
-  // The written names were bound once the structs had been collected, and these sentences are
-  // said while they are: they read `N_P`, `Slot_f32` and `N_In`.
   it('a field a derived class retypes, with a class in a namespace or a generic one', () => {
     expect(
       saidOf(
@@ -479,7 +448,6 @@ describe('a class named while the structs are collected, and a sentence about a 
       'TS8003 "VO.c" is at a location and is "Slot<f32>"; a value passed between stages is a ' +
         'numeric scalar or a numeric vector. Send its components as separate locations.',
     ]);
-    // Said once at the field, in the spelling the author wrote (#321, types#10).
     expect(
       saidOf(
         [
@@ -517,9 +485,6 @@ describe('a class named while the structs are collected, and a sentence about a 
     expect(saidOf('export function k(p: N.P): f32 { return p.x(); }')).toEqual([
       'TS8035 "x" is a field of N.P, not a method.',
     ]);
-    // A static of a class in a namespace is called nowhere today (`N.P.m()` is TS8022 Unknown
-    // identifier "N", a gap of its own), so the sentence names no call; the one it named,
-    // `N_P.m(...)` and then `N.P.m(...)`, did not compile.
     expect(
       compile(
         [
@@ -598,12 +563,9 @@ describe('a class named while the structs are collected, and a sentence about a 
   });
 
   it('the declaration sentences of a class in a namespace, and of a generic one', () => {
-    // Each named the struct the class emits, `N_P` or `Slot_f32`, which the editor cannot find.
     const one = (decl: string, use: string): string[] => {
       const source = `"use typeshade";\n${decl}\nexport function k(${use}): f32 { return 1.; }\n`;
       const compiled = compile(source).diagnostics.map((d) => `${d.code} ${d.message}`);
-      // The editor's list says the same (Rule 12.7); TypeScript's own word on the same
-      // declaration, TS2300 or TS2392, is not this file's to judge.
       const service = createTypeshadeLanguageService();
       service.openDocument('t.ts', source);
       expect(
@@ -616,8 +578,6 @@ describe('a class named while the structs are collected, and a sentence about a 
     };
     const slot = (members: string): string =>
       `class Slot<T> { v: T; ${members} constructor(v: T) { this.v = v; } }`;
-    // A second constructor is said once where the class is written, whatever instantiates it
-    // (memberShapeSentences), so it names the class as its declaration writes it.
     expect(one(slot('constructor() {}'), 's: Slot<f32>')).toEqual([
       'TS8035 "Slot" declares two constructors; a shader function has one body.',
     ]);
@@ -629,12 +589,9 @@ describe('a class named while the structs are collected, and a sentence about a 
     ]);
     const n = (members: string): string =>
       `namespace N { export class P { x: f32 = 0.; ${members} } }`;
-    // Said where the class is written, and named as written there, `N.P`.
     expect(one(n('constructor() {} constructor(a: f32) {}'), 'p: N.P')).toEqual([
       'TS8035 "N.P" declares two constructors; a shader function has one body.',
     ]);
-    // `y?: f32` is `y: f32 | undefined` (Rule 7.10, change 0093); a binding of the class is
-    // refused at the binding, naming the class as written and the field.
     expect(one(`${n('y?: f32;')}\ndeclare const b: uniform<N.P>;`, 'p: N.P')).toEqual([
       'TS8002 "N.P" holds "y: f32 | undefined", a value and a flag saying whether it is there, ' +
         "which a local, a parameter, a function's result, a struct field or an array element " +
@@ -658,11 +615,7 @@ describe('a class named while the structs are collected, and a sentence about a 
         'are three spellings of one struct, not declarations that merge — TypeScript would merge ' +
         'two interfaces, and the merged layout would disagree with this one at every use site.',
     ]);
-    // An instance of a generic class is a base as it is written, `B<f32>`.
     expect(one('class B<T> { }\nclass C extends B<f32> { y: f32 = 0.; }', 'c: C')).toEqual([]);
-    // The base is named as it is written, and the class that extends it as it is. A base
-    // nothing declares is an unknown type (host-names.test.ts); one the file declares and does
-    // not collect as a struct, an enum here, is the collector's sentence.
     expect(
       one(
         'enum Missing { A = 1 }\nnamespace N { export class Q extends Missing { y: f32 = 0.; } }',
@@ -694,9 +647,6 @@ describe('a class named while the structs are collected, and a sentence about a 
   });
 
   it('a struct two files declare, named as the author wrote it', () => {
-    // Two files of one program that each declare a struct of one name declare two structs, and
-    // the module emits the second under a generated name (Rule 3.2, change 0022). A sentence about
-    // the second names it as its own file writes it, not as the module emits it (`b_N_P`).
     const twice = (decl: string, param: string, returned: string): string[] =>
       compileTsSources(
         ['a.ts', 'b.ts'].map((fileName, i) => ({
@@ -714,8 +664,6 @@ describe('a class named while the structs are collected, and a sentence about a 
   });
 
   it('a write to a binding whose type was refused says nothing more', () => {
-    // The placeholder `mat2x3` printed as the f32 matrix it is not: "cannot assign to mat2x3
-    // mat2x3 and mat2x3". The refusal at the declaration is the one mistake (Rule 12.4).
     const source = [
       'declare const mnd: storage<mat2x3<f64>, "read_write">;',
       'declare const vh: storage<array<vec2h>, "read_write">;',
@@ -729,14 +677,11 @@ describe('a class named while the structs are collected, and a sentence about a 
       '}',
     ].join('\n');
     const expected = [
-      // Document order, the editor's (Rule 12.7): `mnd` is declared above `vh`.
       'TS8027 mat2x3<f64> has no emulated-double form: the fp64 pass carries a square matrix of ' +
         'doubles only (mat2, mat3, mat4). Declare it mat2x3 and narrow, or use a square shape.',
       'TS8002 Unknown type "vec2h". Did you mean "vec2"?',
     ];
     expect(said(source)).toEqual(expected);
-    // The editor half: the same two rows in the same order. TypeScript's own TS2315 on
-    // `mat2x3<f64>` and TS2588 on the writes are not this file's to judge.
     const service = createTypeshadeLanguageService();
     service.openDocument('t.ts', `${classes}${source}\n`);
     expect(
@@ -748,8 +693,6 @@ describe('a class named while the structs are collected, and a sentence about a 
   });
 
   it('a function whose return reads such a binding does not return void to its caller', () => {
-    // Its return type is the body's to say, and the body never said it: the caller was told
-    // "cannot assign to f32 f32 and void" for a function that returns an f32 (Rule 12.4).
     const bindings = [
       'declare const vh: storage<array<vec2h>>;',
       'declare const mnd: storage<mat2x3<f64>>;',
@@ -767,8 +710,6 @@ describe('a class named while the structs are collected, and a sentence about a 
     ] as const) {
       const lines = [bindings, body, `@compute([1, 1, 1]) export function cs(): void { ${call} }`];
       expect(said(lines.join('\n'))).toEqual([vec2h, mat2x3]);
-      // The editor's list is the compiler's (Rule 12.7). TypeScript's own TS2315 on
-      // `mat2x3<f64>` is not this file's to judge.
       const service = createTypeshadeLanguageService();
       service.openDocument('t.ts', `${classes}${lines.join('\n')}\n`);
       expect(
@@ -781,8 +722,6 @@ describe('a class named while the structs are collected, and a sentence about a 
   });
 
   it('a static of a generic class, called on a value, names the class with no type arguments', () => {
-    // `Slot.m` is the class's, not the instance's, and was "Slot<f32>" has no method "m". The
-    // call it names compiles; `Slot<f32>.m()` would be TS1477.
     const slot =
       'class Slot<T> { v: T; constructor(v: T) { this.v = v; } static m(): f32 { return 1.; } }';
     const source = (body: string): string =>
@@ -797,8 +736,6 @@ describe('a class named while the structs are collected, and a sentence about a 
   });
 
   it('a module const whose annotation no call converts to names the annotation, which compiles', () => {
-    // "Cast it, e.g. A(...)" named a call a class does not have, and `mat3x3<f64>(...)` and
-    // `vec3u(u32(...))` are no module const either.
     expect(
       said(
         [
@@ -820,7 +757,6 @@ describe('a class named while the structs are collected, and a sentence about a 
         'annotation to f32.',
     ]);
     expect(said('const K: f32 = sin(1.);\nexport function k(): f32 { return K; }')).toEqual([]);
-    // A scalar keeps its cast, which is a module const.
     expect(said('const U: u32 = sin(1.);\nexport function k(): u32 { return U; }')).toEqual([
       'TS8003 Module const "U" is u32, but its initializer is f32. Cast it, e.g. u32(...), or ' +
         'change the annotation.',
@@ -831,8 +767,6 @@ describe('a class named while the structs are collected, and a sentence about a 
   });
 
   it('an integer vector keeps the cast only where the splat is a module const', () => {
-    // `vec3u(u32(floor(2.)))` is refused as not constant, so the conversion names the
-    // annotation; a call that is already the element, `countOneBits(5)`, splats.
     const run = (line: string): string[] =>
       said(`${line}\nexport function k(): f32 { return 1.; }`);
     expect(run('const K: vec3u = u32(floor(2.));')).toEqual([
@@ -850,7 +784,6 @@ describe('a class named while the structs are collected, and a sentence about a 
         'or change the annotation.',
     ]);
     expect(run('const K: vec3i = vec3i(countOneBits(5));')).toEqual([]);
-    // An f32 vector splats a conversion too, which lowers to the call it converts.
     expect(run('const K: vec3 = f32(floor(2.));')).toEqual([
       'TS8003 Module const "K" is vec3, but its initializer is f32. Cast it, e.g. vec3(...), or ' +
         'change the annotation.',

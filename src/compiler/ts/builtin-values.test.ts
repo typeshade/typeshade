@@ -1,23 +1,3 @@
-// The extension-gated built-in values and the `"enable ..."` directive (§50, #146).
-//
-// WGSL puts some built-in values behind an `enable` extension: `@builtin(clip_distances)` is
-// a shader-creation error without `enable clip_distances;`, measured on Tint as `use of
-// '@builtin(clip_distances)' requires enabling extension 'clip_distances'`. So the directive
-// is DERIVED from the use here, not declared — writing the id is the whole declaration — and
-// what is pinned below is that derivation, the stage and type rules each id carries, the
-// author spelling for an extension no use in the file derives, and the `requires` axis.
-//
-// `examples/gallery/clip-planes/clip-planes.shade.ts` carries the clip_distances emit through the compile gate on
-// real Tint; `primitive_index` has no example, because the gate's adapter does not have that
-// feature, so its emit is pinned below.
-//
-// Two rows of #146 are deliberately NOT here, with the measurement that closed them:
-// `@builtin(global_invocation_index)` and `@builtin(workgroup_index)` are in the WGSL text
-// and in NEITHER the Tint the compile gate runs (`expected builtin value name`, whose own
-// "possible values" list omits both), and `@builtin(frag_depth, less)` is refused by the same
-// Tint at the comma (`expected ')' for builtin attribute`). Admitting either would move the
-// failure further from the author, not closer.
-//
 // Verifies: Rule 6.6, Rule 10.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -77,15 +57,10 @@ describe('an extension-gated built-in value derives its enable, its host feature
     (_name, source, cap, directive, hostFeature) => {
       const c = compiled(source);
       expect(c.wgsl).toContain(directive);
-      // Ahead of the declarations, which is the slot WGSL fixes for a directive.
       expect(c.wgsl!.indexOf(directive)).toBeLessThan(c.wgsl!.indexOf('fn '));
       const r = reflect(c.module);
       expect(r.requiredFeatures).toContain(cap);
       expect(hostFeaturesFor(wgslBackend, r.requiredFeatures)).toContain(hostFeature);
-      // GLSL ES 3.00 has no row for any of the three, so the module fails CLOSED there
-      // rather than emitting a varying the driver would silently reinterpret.
-      // GLSL ES 3.00 has no row for the first two and fails closed naming the cap; since change
-      // 0117 a subgroup is one invocation there (Rule 11.21), so the subgroup value reads as 0.
       if (cap === 'subgroups') expect(emitGlslModule(c.module, 'fragment')).toContain('0u');
       else expect(() => emitGlslModule(c.module, 'fragment')).toThrow(new RegExp(cap));
     },
@@ -132,15 +107,11 @@ describe('an extension-gated built-in value derives its enable, its host feature
   });
 
   it('accepts the subgroup pair on a fragment entry, not compute alone', () => {
-    // WGSL's built-in value table gives both ids a fragment row; the front end had compute
-    // only, which refused a legal program.
     expect(compiled(FS_SUBGROUP).wgsl).toContain('@builtin(subgroup_invocation_id)');
   });
 });
 
 describe('surface §50 names only the extension no use can derive', () => {
-  // §50 called subgroups one of "the two extensions no use can derive", while its own table
-  // (and the compiler) derive `enable subgroups;` from `@builtin("subgroup_invocation_id")`.
   const SURFACE = fileURLToPath(new URL('../../../docs/use-typeshade-surface.md', import.meta.url));
   const text = readFileSync(SURFACE, 'utf8');
   const s50 = text.slice(text.indexOf('\n## 50.'), text.indexOf('\n## 51.'));
@@ -179,16 +150,11 @@ describe('the "enable ..." file directive', () => {
       `"use typeshade"\n"enable subgrops"\n@fragment export function fs(): vec4 { return vec4(0.) }`,
     );
     const d = r.diagnostics.find((x) => x.code === TS_CODES.ENABLE_NAME);
-    // The extension it is spelled like (Rule 12.1); a name like none of them lists them all.
     expect(d?.message).toBe('Unknown WGSL extension "subgrops". Did you mean "subgroups"?');
     expect(r.enables).toEqual([]);
   });
 
   it('emits no directive for a file that needs none', () => {
-    // Pinned whole, not probed for an absent prefix: the preamble reads `requiredCaps(m)`
-    // now rather than `m.enables`, and a derived resource cap acquiring a directive row
-    // would put a line here that no author asked for. The only way to see that is to hold
-    // the entire text.
     const plain = compiled(`@fragment export function fs(): vec4 { return vec4(0.) }`);
     expect(plain.wgsl).toBe(
       '@fragment\nfn fs() -> @location(0) vec4<f32> {\n' + '  return vec4<f32>(0.0);\n}\n',
@@ -198,12 +164,6 @@ describe('the "enable ..." file directive', () => {
 
 describe('a multi-file program keeps the directives it derives', () => {
   it('emits the enable header for a program whose only notable feature is the builtin', () => {
-    // The multi-file path took a bare `emitFuncs` fallback when it had no const, struct,
-    // binding, override or declared enable to carry — and `emitFuncs` writes no preamble and
-    // runs neither `assertCaps` nor `assertBuiltins`. A two-file program using
-    // `@builtin(primitive_index)` therefore emitted with zero diagnostics and no `enable`
-    // line, which Tint refuses (`use of '@builtin(primitive_index)' requires enabling
-    // extension 'primitive_index'`). What a module REQUIRES, not what it declares, decides.
     const r = compileTsSources([
       {
         fileName: 'a.ts',
@@ -231,7 +191,6 @@ export function tint(x: f32): vec4 { return vec4(x, 0., 0., 1.) }`,
       },
     ]);
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // One module, so one set: two files naming `subgroups` is one enable, not a duplicate.
     expect([...r.enables].sort()).toEqual(['f16', 'subgroups']);
     expect(r.wgsl).toContain('enable f16;');
     expect(r.wgsl).toContain('enable subgroups;');
@@ -240,9 +199,6 @@ export function tint(x: f32): vec4 { return vec4(x, 0., 0., 1.) }`,
 
 describe('the clip_distances type rule holds on every authoring surface', () => {
   it('refuses a struct that only declares the builtin and is never entry IO', () => {
-    // The capability is derived from `m.structs` whatever the struct is used for, so a
-    // declaration alone emitted `enable clip_distances;` over an `array<f32, 9>`. The front
-    // end checked the two sites an entry reaches; this one it did not.
     const d = diagnose(
       `class Unused { p: builtin<"position">; cd: builtin<"clip_distances", f32> }
 @fragment export function fs(): vec4 { return vec4(0.) }`,
@@ -252,9 +208,6 @@ describe('the clip_distances type rule holds on every authoring surface', () => 
   });
 
   it('refuses the EDSL retAttr-authored return the front end never produces', () => {
-    // `fn(..., { retAttr: builtin('clip_distances', arrayT(f32T, 9)) })` keeps the id as
-    // `retBuiltin`, which `requiredCaps` reads — so the directive was derived from a return
-    // type nothing validated. The rule lives in the shared lint pass for exactly that reason.
     const vs = fn('vs', {}, arrayT(f32T, 9), () => 0 as never, {
       stage: 'vertex',
       retAttr: builtin('clip_distances', arrayT(f32T, 9)) as never,

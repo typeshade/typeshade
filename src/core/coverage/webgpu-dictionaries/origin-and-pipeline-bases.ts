@@ -77,7 +77,7 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
     name: '`GPUPipelineDescriptorBase.layout`',
     covers: ['GPUPipelineDescriptorBase.layout'],
     evidence:
-      'src/runtime/program.ts:1549, 1572, 1647; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup',
+      'src/runtime/program.ts#ProgramImpl~"layouts: shape.layouts"; src/rhi/webgpu.ts#WebGpuDevice~"createPipelineLayout"',
     webgpu: typed('scripts/compile-gate.ts', 'explicit layout from the manifest'),
     webgl2: na('WebGL2 has no pipeline layout; its bindings are set by name'),
   },
@@ -87,7 +87,7 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
     name: '`GPUPipelineErrorInit.reason`',
     covers: ['GPUPipelineErrorInit.reason'],
     evidence:
-      'node_modules/@webgpu/types/dist/index.d.ts:1090; src/runtime/program.ts:1571, 1579-1586, 1646, 1675-1682',
+      'node_modules/@webgpu/types/dist/index.d.ts:1090; src/runtime/program.ts#ProgramImpl~"could not be created: ${messageOf(err)}"',
     webgpu: gap(
       8,
       'the runtime creates its pipelines with createComputePipelineAsync and createRenderPipelineAsync (src/runtime/program.ts:1578, 1649) and rejects with a new Error that carries the text of the pipeline error (src/runtime/program.ts:1579-1586, 1675-1682); no typed surface reads the reason',
@@ -101,7 +101,7 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
     name: '`GPUPipelineLayoutDescriptor.bindGroupLayouts`',
     covers: ['GPUPipelineLayoutDescriptor.bindGroupLayouts'],
     evidence:
-      'src/runtime/program.ts:1549, 1572, 1647; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup',
+      'src/runtime/program.ts#ProgramImpl~"layouts.push(layout)"; src/rhi/webgpu.ts#WebGpuDevice~"createPipelineLayout"',
     webgpu: andGap(
       typed('journeys/overrides/journey.mjs', 'one group per manifest group'),
       7,
@@ -116,7 +116,7 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
     name: '`GPUPipelineLayoutDescriptor.immediateSize`',
     covers: ['GPUPipelineLayoutDescriptor.immediateSize'],
     evidence:
-      'src/runtime/program.ts:1549, 1572, 1647; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup',
+      'src/runtime/program.ts#ProgramImpl~"return { groups, layouts"; src/rhi/webgpu.ts#WebGpuDevice~"createPipelineLayout"',
     webgpu: gap(
       7,
       'the layout names no immediate data (src/runtime/program.ts:1550); immediates have no spelling',

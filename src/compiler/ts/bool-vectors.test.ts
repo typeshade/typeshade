@@ -1,10 +1,3 @@
-// Boolean vectors (roadmap 0.2 item 7, §27): a comparison of two vectors is componentwise and
-// yields `vecN<bool>`, which `any`, `all`, a per-component `select` and `!` take, and which
-// `vec2b`/`vec3b`/`vec4b` name and construct. Measured on `main` before this: `a < b` on two
-// vectors compiled with no diagnostic, typed as a scalar bool, emitted `bool m = (a < b);` on
-// GLSL (invalid) and read as one scalar on the oracle (wrong). What is pinned here: both
-// spellings, the three CPU paths agreeing with the componentwise answer, and every refusal.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -24,7 +17,6 @@ const errorsOf = (src: string) =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** The three CPU paths on one fragment, asserted equal to `expected`. */
 function agree(src: string, uv: [number, number], expected: number[]): void {
   const r = compile(src);
   expect(r.diagnostics).toEqual([]);
@@ -88,7 +80,6 @@ describe('bool vectors: what each form lowers to', () => {
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('let m = vec3<bool>(true, false, (uv.x > 0.5));');
     expect(r.wgsl).toContain('let i = select(vec3<i32>(1, 2, 3), vec3<i32>(7, 8, 9), m);');
-    // GLSL ES 3.00 has `mix` with a bvec for floats only; an integer pick is componentwise.
     expect(r.glsl?.fragment).toContain('bvec3 m = bvec3(true, false, (uv.x > 0.5));');
     expect(r.glsl?.fragment).toContain(
       'ivec3 i = ivec3(((m).x ? (ivec3(7, 8, 9)).x : (ivec3(1, 2, 3)).x)',
@@ -105,7 +96,6 @@ describe('bool vectors: what each form lowers to', () => {
 
 describe('bool vectors: the three CPU paths agree with the componentwise answer', () => {
   it('select picks per component, any and all reduce, ! flips', () => {
-    // uv (0.25, 0.75): a = (0.25, 0.75, 0.5), b = (0.5, 0.5, 0.5), a < b = (true, false, false).
     agree(
       FS('  const m = a < b\n  return vec4(select(a, b, m), 1.)'),
       [0.25, 0.75],
@@ -148,7 +138,6 @@ describe('bool vectors: the three CPU paths agree with the componentwise answer'
   });
 
   it('equality on f32 vectors rounds to f32 first, as the scalar form does', () => {
-    // 0.1 + 0.2 is not 0.3 in f64 but rounds to the same f32.
     agree(
       FS(
         '  const x = vec2(0.1, 0.) + vec2(0.2, 0.)\n  return vec4(f32(all(x === vec2(0.3, 0.))), 0., 0., 1.)',
@@ -179,15 +168,10 @@ describe('bool vectors: what is refused, and what the fix is', () => {
   });
 
   it('any and all take a vector of bools or a plain bool, and name xs.some(p) for an array', () => {
-    // A scalar `bool` is an overload of both in WGSL (wgsl.txt:21294-21314), and both "Return
-    // e" — so it is no longer refused (#150). It lowers to the ARGUMENT, not to a call: a
-    // one-component reduction is the value itself, and GLSL ES 3.00 has no `all(bool)` form to
-    // emit. What stays refused is a vector that is not a vector of BOOLS.
     expect(errorsOf(FS('  return vec4(f32(any(uv.x < 0.5)), 0., 0., 1.)'))).toEqual([]);
     expect(only(FS('  return vec4(f32(all(a)), 0., 0., 1.)'))).toBe(
       `${TS_CODES.TYPE_MISMATCH} all(v) takes a bool or a vector of bools, which a comparison of two vectors gives (§27); got vec3.`,
     );
-    // The array fold was removed (change 0112): the sentence names the method that replaces it.
     expect(
       only(FS('  const xs: array<f32, 2> = [1., 2.]\n  return vec4(f32(any(xs)), 0., 0., 1.)')),
     ).toContain('For an array, any(xs, p) was removed: write xs.some(p).');

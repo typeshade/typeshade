@@ -1,9 +1,4 @@
 // Verifies: Rule 10.3, Rule 11.10, Rule 12.3, Rule 12.7.
-// #448, Chromium 156.0.8078.4 / Google SwiftShader: nearest/linear reads of the
-// same 2x1 texture gave WebGPU [0,64,0,255], but a linked GL pipeline gave
-// [64,64,0,255]. The load-only fragment also erased a vertex's linear sampler
-// ([64,0,0,255] became [0,0,0,255]). The compile gate draws independent references,
-// swaps sampler states to prove its pixel check, and checks the new refusals.
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -39,7 +34,6 @@ function checked(source: string) {
   expect(c.wgsl).toBeDefined();
   const ls = createTypeshadeLanguageService();
   ls.openDocument(URI, source);
-  // Per-keystroke diagnostics deliberately do not run a backend. The check API does.
   expect(ls.getDiagnostics(URI)).toEqual([]);
   const pane = ls.getCompiledOutput(URI, 'glsl-fragment');
   ls.closeDocument(URI);
@@ -179,7 +173,6 @@ function helper(uv: vec2): vec4 { const local = other; return textureSampleLevel
 `;
     const { module, diagnostics } = compile(source);
     expect(diagnostics).toEqual([]);
-    // Unlike source lowering, public IR need not globally uniquify function-local names.
     const shadowed = {
       ...module,
       funcs: module.funcs.map((f) =>

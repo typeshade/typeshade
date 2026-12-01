@@ -195,7 +195,7 @@ export function proposalStatuses(root: string): Map<string, string> {
   for (const name of readdirSync(join(root, 'changes'))) {
     const id = /^(\d{4})-.+\.md$/.exec(name)?.[1];
     if (!id) continue;
-    const front = /^---\n([\s\S]*?)\n---/.exec(read(root, `changes/${name}`))?.[1] ?? '';
+    const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(read(root, `changes/${name}`))?.[1] ?? '';
     const status = /^status:\s*['"]?([a-z-]+)/m.exec(front)?.[1];
     if (!status) throw new Error(`changes/${name} has no status in its front matter`);
     out.set(id, status);

@@ -1,4 +1,3 @@
-// #321 names#19: an abstract intermediate class forwards its inherited constructor.
 // Verifies: Rule 8.14, Rule 8.29, Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';

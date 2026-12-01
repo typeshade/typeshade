@@ -1,44 +1,3 @@
-// A differential test of the written-integer rules of issue 1261 (change 0134, D-b, Amendment
-// A6; the owner's decision of 2026-11-12, D1: "build a differential test first, then fix").
-//
-// A fixed-seed generator writes `"use typeshade"` programs over bit trees (negative ones among
-// them), untyped constants (module, function-local, imported, and defined through others), a
-// module `let`, `let` chains (annotated or not) with reassignment and compound assignment
-// (quotients and trees on the right), loops, struct fields, arrays, vectors, extra functions
-// (typed, untyped and exported), builtins, `?:` and `select` arms holding trees, written
-// conversions alone and inside arithmetic, typed peers and the operators
-// `/ % < <= > >= == != >> >>> + - * & | ^ << ~` and unary minus, with an `f32`, `i32` or `u32`
-// result. The fourteenth review added: plain reassignments (also inside `for` and `if`), a
-// reassigned module `let`, a generic function, a function with a `u32` parameter, functions that
-// return trees (through a binding and a builtin) and the uses derived from them, an imported
-// function, compound assignment to a swizzle, module constants with a bare `| & ^` root, and
-// libraries whose own refusals name edits in the imported file. Issue 1299 added an operator over
-// two `let` bindings, one of them read twice, a `let` of a written number, and a store that reads
-// its own variable (`a = a - K`, `a -= K`, also inside `if` and a loop). Issue 1319 added that
-// value read from a struct field, typed and untyped, beside a field and a getter of the same
-// name in other classes. Three properties hold:
-//
-//   1. Where `compile()` accepts a program with no diagnostic, the CPU oracle's value is the value
-//      the same source has as TypeScript, with `i32()` ToInt32 of the truncation, `u32()`
-//      ToUint32 of it, `f32()` `Math.fround`, and a value whose type is declared (a parameter, a
-//      conversion, an annotation) computing in that type (an integer `/` truncates, an integer
-//      result wraps). A written number and a value of no declared type keep TypeScript's value
-//      (OD-7, Rule 5.1); once such a value is no integer, the author's TypeScript keeps the
-//      double. Integer results compare exactly; an `f32` compares after `Math.fround` on both
-//      sides, exactly where it is an integer of at most 2^24.
-//      A value of no declared type stored in a declared integer (a declaration, an assignment, a
-//      parameter, a result) is truncated where it is no integer (Amendment A4), and is its bits
-//      where only the other integer type holds it (C3: `let x: u32 = 3000000000 | 0`).
-//   2. In each file of the program, the editor's diagnostics (`checkDocuments`) are exactly the
-//      diagnostics `compile()` gives that file: the same codes and the same text (Rule 12.7).
-//   3. Every edit the refusals name (a division's, a value with two readings', a `>>`'s, a value
-//      form, a declaration with its type), made together at its diagnostic's place in whichever
-//      file it stands, adds no error in either half: each file's errors after the edits are its
-//      other errors before them, by line and text (Amendment A6, "name only verified edits").
-//      Where the program's one error names no edit, each wrap or declaration its generic remedy
-//      offers removes that error and adds none on its line; an error it adds on another line is
-//      a use that asks the other type, which D4 of 2026-11-12 leaves to the generic text.
-
 import { writeFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -65,7 +24,6 @@ import { FILE, INPUTS, LIBS, LIB_FILE } from './issue-1261-differential/libs.js'
 import { FIXED } from './issue-1261-differential/fixed.js';
 import { editedRanges } from './issue-1261-differential/ranges.js';
 
-/** One generated expression: its source text and its reference value. */
 interface Expr {
   readonly text: string;
   readonly value: () => V;
@@ -83,14 +41,10 @@ class Program {
     name: string;
     call: (args: Expr[]) => Expr;
     arity: number;
-    /** The types its arguments are drawn with. */
     args?: readonly T[];
-    /** Whether it returns a tree of written integers (a call of it is one, `treeish`). */
     tree?: boolean;
   }[] = [];
-  /** Which of {@link LIBS} the program imports from. */
   lib = 0;
-  /** Whether the program sets the module `let MS` in `setm()`, which `t` calls first. */
   setm = false;
   constructor(readonly r: () => number) {}
   pick<X>(xs: readonly X[]): X {
@@ -100,7 +54,6 @@ class Program {
     return this.r() < p;
   }
 
-  /** A bit tree of written integers, a negative one among them. */
   tree(): Expr {
     return this.pick([
       () => bitsLit(0xf0000000, '(0xF0000000|0)'),
@@ -116,7 +69,6 @@ class Program {
     ])();
   }
 
-  /** A quotient of written integers that is no integer: D-b's case. */
   quotient(): Expr {
     return this.pick([
       () => lit(2.5, '((5|0)/2)'),
@@ -125,7 +77,6 @@ class Program {
     ])();
   }
 
-  /** A tree, or a call of a function that returns one (F1 of the fourteenth review). */
   treeish(): Expr {
     const fs = this.fns.filter((f) => f.tree === true);
     if (fs.length > 0 && this.chance(0.5)) return this.pick(fs).call([]);
@@ -165,7 +116,6 @@ class Program {
     ])();
   }
 
-  /** The kind of a name as written: `k` for one of no declared type. */
   readonly kinds = new Map<string, T>();
   declared(n: string): T | undefined {
     return this.kinds.get(n);
@@ -237,7 +187,6 @@ class Program {
     };
   }
 
-  /** A component of a vector built from two values: each is converted to the element type. */
   vector(t: 'u32' | 'i32'): Expr {
     const [a, b] = [this.expr(t, 1), this.expr('k', 1)];
     const which = this.pick(['x', 'y', 'yx.x']);
@@ -255,7 +204,6 @@ class Program {
     };
   }
 
-  /** A component of an `f32` vector built from two values (a tree among them is refused, E3). */
   vectorF(): Expr {
     const [a, b] = [this.expr(this.pick<T>(['f32', 'k']), 1), this.expr('k', 1)];
     const which = this.pick(['x', 'y'] as const);
@@ -271,7 +219,6 @@ class Program {
     };
   }
 
-  /** An expression of type `t` (or of no declared type, `k`), `depth` levels deep. */
   expr(t: T, depth: number): Expr {
     if (depth <= 0 || this.chance(0.22)) return this.leaf(t);
     const peer = (): T => (t === 'k' || this.chance(0.4) ? 'k' : t);
@@ -327,7 +274,6 @@ class Program {
       );
     }
     if (kind < 0.96 && t !== 'k' && t !== 'bool') {
-      // A written conversion inside arithmetic: `i32(2) + 1`.
       return this.bin(this.pick(['+', '-']), this.conv(t, lit(2)), lit(1));
     }
     return this.leaf(t);
@@ -342,7 +288,6 @@ class Program {
     );
   }
 
-  /** Declares the untyped constants, the module `let`, and the extra functions. */
   prelude(): void {
     if (this.chance(0.4)) {
       const e = this.tree();
@@ -354,7 +299,6 @@ class Program {
         this.bind('K2', 'k', () => d.value());
       }
     }
-    // A module constant whose root is a bare `|`, `&` or `^` over written integers (F7).
     if (this.chance(0.2)) {
       const [a, op, b] = this.pick([
         [1, '|', 2],
@@ -371,7 +315,6 @@ class Program {
       this.bind('M', 'k', () => e.value());
     }
     if (this.chance(0.3)) {
-      // One library in four refuses an export of its own (an edit lands in the imported file).
       this.lib = this.chance(0.6) ? 0 : 1 + Math.floor(this.r() * (LIBS.length - 1));
       const extra = this.lib === 1 ? ', LQ' : this.lib === 2 ? ', lh' : '';
       this.pre.unshift(`import { L, LB, LK, lg${extra} } from "./lib.shade";`);
@@ -394,7 +337,6 @@ class Program {
       }
     }
     if (this.chance(0.2)) {
-      // A generic body beyond `return a` (the fifteenth review).
       this.pre.push(
         `function id<T>(a: T): T {\n  ${this.pick([
           'return a;',
@@ -409,8 +351,6 @@ class Program {
         call: (args) => ({ text: `id(${args[0]!.text})`, value: () => args[0]!.value() }),
       });
     }
-    // Functions with no written result in other forms: mixed returns, an arrow, a static method
-    // and a getter (E1 of 2026-11-13: none of their results is proven).
     if (this.chance(0.2)) {
       const e = this.tree();
       this.pre.push(
@@ -420,7 +360,6 @@ class Program {
         name: 'gm',
         arity: 0,
         tree: true,
-        // vi is 7 at the inputs: the first return.
         call: () => ({ text: 'gm(vi > 3)', value: e.value }),
       });
     }
@@ -454,7 +393,6 @@ class Program {
         call: () => ({ text: 'new G().v', value: e.value }),
       });
     }
-    // A module `let` set in another function (E1).
     if (this.chance(0.15)) {
       const e = this.pick([() => this.tree(), () => bitsLit(3000000000, '(3000000000|0)')])();
       this.pre.push(`let MS = 4;\nfunction setm() {\n  MS = ${e.text};\n}`);
@@ -508,7 +446,6 @@ class Program {
           value: () => {
             const a = args[0]!.value();
             if (a.t !== 'k' && a.t !== 'i32') throw new Skip('argument type');
-            // A parameter states its type: a quotient passed to it is truncated (A4).
             return { t: 'i32', v: (store('i32', a) + 1) | 0 };
           },
         }),
@@ -524,8 +461,6 @@ class Program {
         tree: true,
         call: () => ({
           text: 'gg()',
-          // The module's own calls of an exported function read its integer copy (Amendment
-          // A5); the host reads the `f32`.
           value: () => e.value(),
         }),
       });
@@ -538,18 +473,14 @@ class Program {
     this.steps.push(() => this.env.set(n, value()));
   }
 
-  /** An assignment to a target of type `t` (`k`: no declared type): its new value. */
   assign(t: T, before: V, op: string | undefined, rhs: V): V {
     const next = op === undefined ? rhs : binary(op, before, rhs);
     if (t === 'k') return next;
     if (next.t !== 'k' && next.t !== t) throw new Skip('assignment type');
-    // A declared integer target truncates a quotient where it is written to it whole (A4);
-    // a compound assignment keeps the author's double (B1).
     if (op !== undefined && !Number.isInteger(next.v) && t !== 'f32') return { t: 'k', v: next.v };
     return { t, v: t === 'f32' ? Math.fround(next.v) : store(t as 'i32' | 'u32', next) };
   }
 
-  /** The program as source, and its reference value (`undefined`: no comparison is made). */
   build(): { source: string; value: number | undefined; lib: number } {
     for (const [k, v] of Object.entries(INPUTS)) {
       this.env.set(k, { t: k === 'ii' ? 'i32' : k === 'vi' ? 'u32' : 'f32', v });
@@ -567,7 +498,6 @@ class Program {
     }
     const result = this.pick<T>(['f32', 'i32', 'u32']);
     if (this.setm) this.lines.push('setm();');
-    // A reassigned module `let` (F2 of the fourteenth review).
     if (this.names.includes('M') && this.chance(0.4)) {
       const rhs = this.pick([
         () => this.tree(),
@@ -583,7 +513,6 @@ class Program {
     const form = this.r();
     let ret: Expr;
     if (form < 0.45) {
-      // A `let` chain, annotated or not, with a reassignment or a compound assignment.
       const annotated = this.chance(0.25) ? this.pick<T>(['i32', 'u32', 'f32']) : undefined;
       const ty = annotated ?? this.pick<T>(['k', 'k', 'k', 'k', 'i32', 'u32', 'f32']);
       const init = this.chance(0.4)
@@ -603,7 +532,6 @@ class Program {
         this.lines.push('let b = a;');
         this.bind('b', 'k', () => this.env.get('a')!);
       }
-      // A plain reassignment, alone or inside `for` or `if` (F2 of the fourteenth review).
       if (this.chance(0.35)) {
         const rhs = this.pick([
           () => this.treeish(),
@@ -653,7 +581,6 @@ class Program {
         ? this.bin(this.pick(['/', '+', '*', '%', '-']), this.name('a'), use)
         : use;
     } else if (form < 0.55) {
-      // A loop that accumulates.
       const e = this.expr(this.pick<T>(['k', result]), 2);
       const op = this.pick(['+', '*', '-', '/']);
       this.lines.push(`let s = ${this.pick(['0', '1', 'vi', 'ii'])};`);
@@ -667,7 +594,6 @@ class Program {
       });
       ret = this.name('s');
     } else if (form < 0.65) {
-      // A struct field, written whole or by a compound assignment.
       this.pre.push(`class P {\n  x: ${result === 'f32' ? 'f32' : result} = 0;\n}`);
       const e = this.chance(0.3) ? this.quotient() : this.expr(this.pick<T>(['k', result]), 2);
       const op = this.chance(0.5) ? undefined : this.pick(['+', '*', '/']);
@@ -678,7 +604,6 @@ class Program {
       );
       ret = { text: 'p.x', value: () => this.env.get('p.x')! };
     } else if (form < 0.73) {
-      // An array element.
       const el: T = result === 'u32' ? 'u32' : 'i32';
       const e = this.chance(0.3) ? this.quotient() : this.expr(this.pick<T>(['k', el]), 2);
       const op = this.chance(0.5) ? undefined : this.pick(['+', '*']);
@@ -687,7 +612,6 @@ class Program {
       this.steps.push(() => this.env.set('xs1', this.assign(el, { t: el, v: 2 }, op, e.value())));
       ret = { text: 'xs[1]', value: () => this.env.get('xs1')! };
     } else if (form < 0.79) {
-      // A compound assignment to a component of a vector.
       const el: T = result === 'u32' ? 'u32' : 'i32';
       const lane = this.pick(['x', 'y'] as const);
       const e = this.chance(0.3) ? this.quotient() : this.expr(this.pick<T>(['k', el]), 2);
@@ -699,9 +623,6 @@ class Program {
       );
       ret = { text: `v.${lane}`, value: () => this.env.get('vl')! };
     } else if (form < 0.87) {
-      // Issue 1299: an operator over two `let` bindings with no written type, one of them read
-      // twice (`a + a`, `a - a + a`), or a `let` of a written number (`let c = 3`), and a use
-      // whose result differs between a tree's two readings (D2).
       const init = (): Expr =>
         this.pick([
           () => this.tree(),
@@ -712,10 +633,6 @@ class Program {
           () => this.expr('k', 1),
         ])();
       const ea = init();
-      // Issue 1319: `a` read from a struct field, one with no written type (`S2.v`) or one
-      // with a written `i32` (`Q.v`), beside a field and a getter of that name in other
-      // classes, through a variable or a parameter with a written struct type or none, a
-      // property access, an object pattern or a function's result.
       const via = this.chance(0.35) ? this.pick(['untyped', 'typed'] as const) : undefined;
       if (via === undefined) {
         this.lines.push(`let a = ${ea.text};`);
@@ -763,7 +680,6 @@ class Program {
             this.env.set('c', binary('+', this.env.get('c')!, step.value()));
         });
       }
-      // A store that reads its own variable (#1304): `a = a - K`, `a -= K`, once, in `if` or a loop.
       if (this.chance(0.3)) {
         const op = this.pick(['+', '-', '|', '^']);
         const n = lit(this.pick([0x10000000, 0x40000000, 3]));
@@ -841,8 +757,6 @@ class Program {
       const v = ret.value();
       if (v.t === 'bool') throw new Skip('bool result');
       if (!wrapped && v.t !== 'k' && v.t !== result) throw new Skip('result type');
-      // A result states its type (C3: a value of no declared type is stored as its bits there);
-      // a written conversion converts.
       expected =
         result === 'f32'
           ? Math.fround(v.v)
@@ -857,7 +771,6 @@ class Program {
   }
 }
 
-/** One error of one file of the program, from either half. */
 interface Line {
   readonly file: string;
   readonly code: string;
@@ -870,7 +783,6 @@ interface Line {
 const fileOf = (name: string | undefined): string =>
   name !== undefined && name.includes('lib.shade') ? LIB_FILE : FILE;
 
-/** A program: the file the compile starts from and the library it may import. */
 interface Program2 {
   readonly main: string;
   readonly lib: string;
@@ -881,8 +793,6 @@ const readerOf =
   (uri: string): string | undefined =>
     uri.includes('lib.shade') ? p.lib : undefined;
 
-/** `compile()`'s errors, each in the file it stands in: the entry's from the program, the
- *  library's from the library compiled as its own program (as its document reports them). */
 function compiled(p: Program2): Line[] {
   const read = readerOf(p);
   const of = (text: string, fileName: string, keep: (d: string) => boolean): Line[] =>
@@ -903,8 +813,6 @@ function compiled(p: Program2): Line[] {
   ];
 }
 
-/** The editor's errors in each file of the program (`checkDocuments`, the CLI's and the
- *  editor's check), TypeShade's own: TypeScript's (`4 != 7` has no overlap) are the editor's. */
 let current: Program2 = { main: '', lib: '' };
 const sharedService = createTypeshadeLanguageService({
   readDocument: (uri) => (uri.includes('lib.shade') ? current.lib : undefined),
@@ -935,8 +843,6 @@ interface Change {
   readonly text: string;
 }
 
-/** The insertion that declares `name` with `type`, at its declaration in scope at `at`: the
- *  last `let` or `const` of that name before `at`, else the first after (a module's). */
 function declarationAt(
   text: string,
   name: string,
@@ -955,11 +861,6 @@ function declarationAt(
   return { start, end, text: `: ${type} ` };
 }
 
-/** The edit a diagnostic names, as a change of its file: at its span, or at the declaration a
- *  declaration edit names. `undefined`: it names no edit. Every form a refusal names is read:
- *  `Write "…" for the float division / integer division / u32 value / i32 value / u32 shift.`,
- *  the value forms `Write the u32 with the same bits, 0x….` and `Write the i32 with the same
- *  bits, -N, or declare a u32.`. */
 function editOf(text: string, d: Line): Change | undefined | 'unreadable' {
   const value =
     / Write the (?:u32|i32) with the same bits, (0x[0-9a-f]+|-?\d+)(?:, or declare a u32)?\.$/.exec(
@@ -982,8 +883,6 @@ function editOf(text: string, d: Line): Change | undefined | 'unreadable' {
   return { file: d.file, start: d.start, end: d.start + d.length, text: edit };
 }
 
-/** The edits a refusal that names none offers: each wrap of its generic remedy around each
- *  operand it names, or each declaration with a type. `undefined`: no generic remedy. */
 function genericEdits(text: string, d: Line): Change[][] | undefined {
   const wrap =
     /Write ((?:[\w(]+\(…\)+(?:, | or )?)+) around ((?:each of )?"[^"]*"(?:(?:, | and )"[^"]*")*) to choose (?:the division|its value)\.$/.exec(
@@ -993,9 +892,6 @@ function genericEdits(text: string, d: Line): Change[][] | undefined {
     const forms = wrap[1]!.split(/, | or /).map((f) => f.replace(/…/, '%'));
     const subjects = [...wrap[2]!.matchAll(/"([^"]*)"/g)].map((x) => x[1]!);
     const span = text.slice(d.start, d.start + d.length);
-    // Every occurrence of an operand in the span is wrapped, as an author wraps the operand
-    // wherever the division reads it (`u32(a) / a`); one the span does not hold (the span is the
-    // operand it names first) stands on the same line.
     const word = (c: string | undefined) => c !== undefined && /\w/.test(c);
     const occurrences = (subject: string): number[] => {
       const at: number[] = [];
@@ -1037,7 +933,6 @@ function genericEdits(text: string, d: Line): Change[][] | undefined {
   return undefined;
 }
 
-/** The two operands of the division a refusal stands on (through parentheses and a minus). */
 function divisionOperands(
   text: string,
   d: Line,
@@ -1065,7 +960,6 @@ function divisionOperands(
   }));
 }
 
-/** The program with `changes` made in the files they name; `undefined` where two overlap. */
 function applied(p: Program2, changes: readonly Change[]): Program2 | undefined {
   const one = (text: string, file: string): string | undefined => {
     const own = changes.filter((c) => c.file === file).sort((a, b) => b.start - a.start);
@@ -1103,15 +997,11 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
         p.main.includes('./lib.shade') ? `${p.main}--- lib.shade.ts\n${p.lib}` : p.main;
       for (let i = 0; i < leading.length + CORPUS_SIZE; i++) {
         const built = i < leading.length ? leading[i]! : new Program(r).build();
-        // `DIFF_ONLY=n` checks the one program `n` (the others are still drawn, so it is the same).
         if (process.env.DIFF_ONLY !== undefined && String(i) !== process.env.DIFF_ONLY) continue;
         const program: Program2 = { main: built.source, lib: LIBS[built.lib]! };
         const ours = compiled(program);
-        // A program TypeScript cannot parse is no program of the corpus: `a < ((b > c) ? d : e)`
-        // reads as type arguments (seed 77 #663).
         if (ours.some((d) => d.code === 'TS8030')) continue;
         const theirs = editor(program);
-        // 2. Each file's diagnostics agree.
         const keysOf = (ds: readonly Line[]) => ds.map(key).sort();
         if (JSON.stringify(keysOf(ours)) !== JSON.stringify(keysOf(theirs))) {
           failures.push(
@@ -1148,7 +1038,6 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
           continue;
         }
         const textOf = (file: string): string => (file === LIB_FILE ? program.lib : program.main);
-        // 3. Every named edit, made together at its place, adds no error in either half.
         const changes: Change[] = [];
         const named = new Set<number>();
         let unreadable = false;
@@ -1156,7 +1045,6 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
           const c = editOf(textOf(d.file), d);
           if (c === 'unreadable') unreadable = true;
           else if (c !== undefined) {
-            // Two refusals that name one edit at one place are one change (seed 77 #766).
             if (
               !changes.some(
                 (x) =>
@@ -1209,12 +1097,6 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
             }
           }
         }
-        // Each refusal that names no edit: every wrap or declaration its generic remedy offers
-        // removes it, chooses the division, and raises no refusal of its own; the module's other
-        // errors are the baseline. A type mismatch it leaves is a use that asks the other type,
-        // which D4 of 2026-11-12 leaves to the generic text. The sentence that offers no wrap
-        // (the owner's decision of 2026-11-13) stands only where a wrap of its operand would not
-        // choose the division.
         const mismatch = (d: Line): boolean =>
           /type mismatch|takes arguments of one type|^Cannot infer|this position takes an f32/i.test(
             d.message,
@@ -1224,14 +1106,10 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
           if (named.has(j)) continue;
           const only = ours[j]!;
           const others = ours.filter((_, k) => k !== j);
-          // A D2 remedy that names no edit stands as it is where refusals conflict (D4).
           if (ours.length > 1 && only.message.endsWith('to choose its value.')) continue;
           let offered = genericEdits(textOf(only.file), only);
           const noWrap = only.message.endsWith(NO_WRAP);
           if (noWrap) {
-            // The sentence says that declaring the type of the division's operands chooses it:
-            // a conversion of one type around both operands does (E2 of 2026-11-13: what it says
-            // is true).
             const parts = divisionOperands(textOf(only.file), only);
             if (parts === undefined) continue;
             offered = ['f32', 'i32', 'u32'].map((t) =>
@@ -1256,15 +1134,11 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
               }
               continue;
             }
-            // A refusal that stands wholly outside the wraps names code the author wrote: a second
-            // mistake the first one hid, not one the wrap made.
             const ranges = editedRanges([FILE, LIB_FILE], set);
             const outside = (d: Line): boolean =>
               ranges.every(
                 (x) => x.file !== d.file || d.start + d.length <= x.start || d.start >= x.end,
               );
-            // A division that still does not say which it is, around a wrap, is a wrap that did
-            // not choose it.
             const undecided = (d: Line): boolean =>
               /does not say which (?:division it is|value it means)/.test(d.message) &&
               ranges.some(
@@ -1303,7 +1177,6 @@ describe('the written-integer rules hold over a generated corpus (issue 1261, D1
         `generic remedies ${String(generics)}, failures ${String(failures.length)}`;
       if (process.env.DIFF_SUMMARY) writeFileSync(process.env.DIFF_SUMMARY, `${summary}\n`);
       if (process.env.DIFF_VERBOSE) console.log(summary);
-      // The corpus reaches the accepting path often enough to mean something.
       expect(accepted).toBeGreaterThan(CORPUS_SIZE / 10);
       expect(compared).toBeGreaterThan(CORPUS_SIZE / 20);
       expect(failures).toEqual([]);

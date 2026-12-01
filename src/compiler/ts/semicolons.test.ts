@@ -1,12 +1,3 @@
-// ═══ Shader source writes its `;`, and writing it changes nothing ═══
-//
-// Three claims. `insertSemicolons` puts a `;` exactly where a statement ended by ASI and
-// nowhere else. Every shader source in this repository (scripts/semicolons.ts says which) is
-// already written that way, so a `;` left out of an example, a doc block or an inline test
-// source fails `bun run test` with the command that fixes it. And the compiler still reads the
-// source without them: each example, with its `;` taken back out, emits the same WGSL. The
-// corpus writes every `;`, so without that last check nothing would compile an ASI source.
-//
 // format:semicolons skip — the inputs below are the ASI sources the pass is tested on.
 
 import { describe, expect, it } from 'vitest';
@@ -98,7 +89,6 @@ declare function sample(uv: vec2): vec4;
   });
 
   it('never splits a statement ASI did not end', () => {
-    // The second line continues the first (a call, then an index): one statement, one `;`.
     expect(fix('const a = f\n(1)\nconst b = xs\n[0]\n')).toBe(
       'const a = f\n(1);\nconst b = xs\n[0];\n',
     );
@@ -128,7 +118,6 @@ describe('the shader source in this repository', () => {
   });
 });
 
-/** Take back out every `;` that ends a line, where leaving it to ASI means the same thing. */
 function stripSemicolons(src: string): string {
   const sf = ts.createSourceFile('x.ts', src, ts.ScriptTarget.Latest, true);
   const drop: number[] = [];

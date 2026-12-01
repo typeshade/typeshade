@@ -1,7 +1,3 @@
-// Vector against scalar broadcast in "use typeshade" arithmetic (#8 A1): `v * s`, `s * v`,
-// `v += s` and friends take a scalar of the vector's element kind, as WGSL, GLSL ES 3.00 and
-// the fn() EDSL do. The literal on the scalar side takes the vector's element kind.
-
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
@@ -113,8 +109,6 @@ describe('vector against scalar broadcast', () => {
   });
 
   it('types the literal as u32 against a constructed vec3<u32>', () => {
-    // A bare `vec3u(1, 2, 3)` is item A3 (an integer literal taking the constructor's element
-    // kind) and still diagnoses on its own; the cast spelling exercises the same broadcast.
     const e = lowerReturn('vec3u(u32(1), u32(2), u32(3)) * 2', '', 'vec3u');
     expect(e.op).toBe('binop');
     if (e.op !== 'binop') return;
@@ -128,8 +122,6 @@ describe('vector against scalar broadcast', () => {
     expect(m).toMatch(/vec3u and f32/);
     expect(m).toMatch(/own element type/);
     expect(m).toMatch(/u32\(x\)/);
-    // vec3(v) does not compile (there is no element-converting constructor, #8 A8), so the
-    // message must not suggest it.
     expect(m).not.toMatch(/vec3\(/);
   });
 
@@ -155,8 +147,6 @@ describe('vector against scalar broadcast', () => {
       }
     `);
     expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // An f32 literal widened as (f32(0.1), 0.0) would print a zero low half; the f64 literal
-    // keeps the ~-1.49e-9 remainder the df64 emulation exists for.
     expect(c.wgsl).toContain('0.10000000149011612');
     expect(c.wgsl).toContain('-1.4901161415892261e-9');
   });
@@ -232,8 +222,6 @@ describe('compound assignment with a vector target', () => {
     expect(r.diagnostics.length).toBe(1);
     const m = r.diagnostics[0]!.message;
     expect(m).toMatch(/Type mismatch: cannot \+= f32 and vec3\./);
-    // The op is one of + - * / %, so the message must not claim it is the operator that is
-    // wrong; it is the vector result that the scalar target cannot hold.
     expect(m).toMatch(/result would be vec3,/);
     expect(m).not.toMatch(/only through/);
   });
@@ -245,7 +233,6 @@ describe('compound assignment with a vector target', () => {
         let w = v; w = s; return w;
       }
     `);
-    // The value and then the place, as the assignment is written (Rule 12.1).
     expect(r.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
       `${TS_CODES.TYPE_MISMATCH} Type mismatch: cannot assign f32 to vec3. A vector combines ` +
         'with a scalar of its element type only through + - * / %; splat the scalar with ' +
@@ -262,9 +249,6 @@ describe('compound assignment with a vector target', () => {
 });
 
 describe('compound assignment with a vec64 target', () => {
-  // The fp64 pass lowers an assignOp on a vec64 target only when the value is a vec64 too
-  // and throws SD0041 for a scalar, so the frontend spells `w *= s` as `w = w * s`, which
-  // takes the binop arm that widens the scalar.
   function lower(body: string, params: string): readonly Stmt[] {
     const r = compileTsSource(`
       "use typeshade";
@@ -325,7 +309,6 @@ describe('mismatch diagnostics for vectors', () => {
     expect(m).toMatch(/cannot \* vec3 and u32/);
     expect(m).toMatch(/A vector takes a scalar of its own element type/);
     expect(m).toMatch(/f32\(x\)/);
-    // vec3u(v) is rejected by the vector constructor (#8 A8), so it must not be suggested.
     expect(m).not.toMatch(/vec3u\(/);
     expect(m).not.toMatch(/f32\(\)\/i32\(\)\/u32\(\)/);
   });

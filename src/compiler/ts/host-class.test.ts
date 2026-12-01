@@ -1,15 +1,6 @@
 // Verifies: Rule 8.20 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
-//
-// An exported class of a shader module is a value of its host face (change 0109). The view
-// declares it as a class, and the generated module exports a JavaScript class of its name, whose
-// constructor, methods, accessors and static functions run on the CPU tier. Each part is read by
-// both of its readers: `tsc` reads the view in a host program resolved the way the documented
-// `tsconfig` resolves it, and the program imports the generated module and runs it. The shader
-// source itself is read by both halves, `compile()` and the language service. A `Resident` made
-// from instances reads back as instances (Amendment 1, decision D5): its copy keeps the class of
-// each object, through a kernel call that writes it.
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,14 +22,12 @@ afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-/** The face of `source` as `name.shade.ts`, which must compile. */
 function face(source: string, name = 'm') {
   const f = hostFace(source, { fileName: `/app/${name}.shade.ts`, runtime: RUNTIME });
   expect(f.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
   return f as Required<typeof f>;
 }
 
-/** Write the generated module to disk and import it, as the bundler would. */
 async function load(source: string): Promise<Record<string, unknown>> {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-class-'));
   dirs.push(dir);
@@ -47,14 +36,10 @@ async function load(source: string): Promise<Record<string, unknown>> {
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, unknown>;
 }
 
-/** The TypeScript codes `tsc` gives each line of `lines`, a host program over the view of
- *  `source`, resolved through `moduleSuffixes` under a strict host `tsconfig`; any diagnostic in
- *  another file than the program, the view among them, is returned under that file's name. */
 async function hostCodes(source: string, head: string, lines: readonly string[]) {
   const f = face(source, 'filters');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-class-view-'));
   dirs.push(dir);
-  // The source beside its view, so the check proves the view wins over it.
   writeFileSync(join(dir, 'filters.shade.ts'), source);
   writeFileSync(join(dir, 'filters.shade.typeshade.ts'), f.view);
   const app = join(dir, 'app.ts');
@@ -92,9 +77,6 @@ const kindOf = (exports: readonly HostExport[], name: string): string | undefine
 
 const f = Math.fround;
 
-/** The proposal's listing (surface §64): a filter as a class, and a kernel function over a bank
- *  of them; with an accessor, a static function, a field that holds a function, a method that
- *  only reads its object and one that returns it. */
 const FILTERS = `"use typeshade";
 
 /** A one-pole lowpass with its state. */
@@ -146,7 +128,6 @@ export function pair(k: f32): array<OnePole, 2> {
 }
 `;
 
-/** What `tick` computes in f32, as the GPU rounds each operation. */
 const tick = (s: { z: number; k: number }, x: number): number =>
   (s.z = f(s.z + f(s.k * f(x - s.z))));
 
@@ -168,7 +149,6 @@ describe('the class in the view (Rule 8.20)', () => {
         '  constructor(k: f32);',
         '  z: f32;',
         '  k: f32;',
-        // The comment of a method stands on its line (change 0108, item 4).
         '  /** One sample through the filter. */',
         '  tick(x: f32): f32;',
         '  peek(x: f32): f32;',
@@ -180,21 +160,15 @@ describe('the class in the view (Rule 8.20)', () => {
         '}',
       ].join('\n'),
     );
-    // A struct goes by the class's name as a result and as a parameter (change 0116, decision D7),
-    // each in the host type family's names; the call still takes a plain object of the fields
-    // (Rule 8.21), which the host program below type-checks as a refusal.
     expect(v).toContain('export declare function pair(k: f32): array<OnePole, 2>;');
     expect(v).toContain('export declare function level(p: OnePole): f32;');
     expect(v).toContain(
       'export declare function run(out: Float32Array, xs: Float32Array, filters: readonly OnePole[], block: u32): Promise<void>;',
     );
-    // A call on a resource takes a Buffer of the class (change 0138, R2), and a scalar Buffer
-    // for an array of scalars and a scalar (Amendment A10, Q-I and Q-C).
     expect(v).toContain(
       "export declare function run(out: Buffer<f32>, xs: Float32Array | Buffer<f32>, filters: Omit<Buffer<OnePole>, 'dispose' | keyof Disposable>, block: u32 | Buffer<u32>): void;",
     );
     expect(v).toContain('import type { f32, u32, array } from');
-    // `exports` reports the class as the struct it is: `hostFace` keeps the shape of its result.
     expect(kindOf(face(FILTERS).exports, 'OnePole')).toBe('struct');
   });
 
@@ -217,7 +191,6 @@ describe('new, on the CPU tier (Rule 8.21)', () => {
     expect(Object.keys(p)).toEqual(['z', 'k']);
     expect({ ...p }).toEqual({ z: 0, k: f(0.1) });
     expect(JSON.stringify(p)).toBe(JSON.stringify({ z: 0, k: f(0.1) }));
-    // The constructor is the oracle's own function at f32 (Rule 11.7).
     const oracle = compileModule(compile(FILTERS).module, { precision: 'f32' });
     expect({ ...p }).toEqual(oracle.fns.OnePole_new!(f(0.1) as never));
   });
@@ -231,7 +204,6 @@ export class Bare { a: f32; b: vec3; c: i32; d: bool; e: mat2x2; }
     const Bare = m.Bare as new () => object;
     expect({ ...new Init() }).toEqual({ a: 1.5, b: [2, 3], c: 0, flag: false });
     expect({ ...new Bare() }).toEqual({ a: 0, b: [0, 0, 0], c: 0, d: false, e: [0, 0, 0, 0] });
-    // Two instances share no field.
     const [x, y] = [new Bare(), new Bare()] as { b: number[] }[];
     x!.b[0] = 9;
     expect(y!.b).toEqual([0, 0, 0]);
@@ -269,7 +241,6 @@ describe('members, on the CPU tier (Rule 8.21)', () => {
     expect(p.z).toBe(want.z);
     expect(p.tick(0.25)).toBe(tick(want, 0.25));
     expect({ ...p }).toEqual(want);
-    // A wrong field is refused as the method's object, by name.
     (p as { k: unknown }).k = 'bad';
     expect(() => p.tick(1)).toThrow(
       new TypeError('OnePole.tick(): parameter "this" (OnePole): at .k, got the string "bad".'),
@@ -279,7 +250,7 @@ describe('members, on the CPU tier (Rule 8.21)', () => {
   it('a method that only reads its object leaves the instance as it was', async () => {
     const m = await load(FILTERS);
     const p = new (m.OnePole as new (k: number) => Filter)(0.5);
-    p.k = 0.1; // not an f32: the call rounds its copy, and writes nothing back
+    p.k = 0.1;
     expect(p.peek(1)).toBe(f(0 + f(f(0.1) * f(1 - 0))));
     expect(p.k).toBe(0.1);
   });
@@ -328,7 +299,6 @@ describe('members, on the CPU tier (Rule 8.21)', () => {
   });
 });
 
-/** A class with members a host cannot call (decision D3), a constructor among them. */
 const PROBE = `"use typeshade";
 class Frame {
   light: vec4;
@@ -393,7 +363,6 @@ describe('a member a host cannot call (Rule 8.20, D3)', () => {
         '}',
       ].join('\n'),
     );
-    // A constructor a host cannot call: `new` is a type error, and the class is still a value.
     expect(v).toContain(
       [
         'export declare class Lit {',
@@ -420,7 +389,6 @@ describe('a member a host cannot call (Rule 8.20, D3)', () => {
     );
     const Lit = m.Lit as new () => object;
     expect(() => new Lit()).toThrow(`new Lit cannot be called from host code: ${binding}`);
-    // A result is an instance all the same, built without the constructor (D1).
     const l = (m.lit as (k: number) => object)(2);
     expect(l).toBeInstanceOf(Lit);
     expect({ ...l }).toEqual({ k: 2 });
@@ -459,7 +427,6 @@ export function first(x: f32): f32 { const r = new Reading(); r.w = x; return r.
     expect(g.view).toContain(
       `/** A type with no host value (Rule 8.21): ${why}. */\nexport interface Reading { a: f32; w: never }`,
     );
-    // A type and no value: the module binds nothing under its name.
     expect(g.code).not.toMatch(/ as Reading\b/);
     const m = await load(source);
     expect(m.Reading).toBeUndefined();
@@ -467,7 +434,6 @@ export function first(x: f32): f32 { const r = new Reading(); r.w = x; return r.
   });
 });
 
-/** An entry that reaches a bank of filters, and a uniform one. */
 const BANK = `"use typeshade";
 export class OnePole {
   z: f32 = 0.;
@@ -521,13 +487,11 @@ describe("an instance is the struct's host value (Rule 8.21)", () => {
       Array.from({ length: block }, (_, n) => tick(s, xs[i * block + n]!)),
     );
     expect([...out]).toEqual(want);
-    // The same objects, instances still, each holding what its lane left.
     filters.forEach((p, i) => {
       expect(p).toBe(kept[i]);
       expect(p).toBeInstanceOf(OnePole);
       expect({ ...p }).toEqual(states[i]);
     });
-    // A plain object of the fields is taken as before.
     const plain = [{ z: 0, k: 0.1 }];
     const out2 = new Float32Array(block);
     await run(out2, xs.subarray(0, block), plain, block);
@@ -542,7 +506,6 @@ describe("an instance is the struct's host value (Rule 8.21)", () => {
     const bank = [new OnePole(0.5), new OnePole(0.25)];
     const kept = [...bank];
     const outs = new Float32Array(2);
-    // Each element ticks once, its sample the uniform's `k`.
     await tickAll({ cfg: new OnePole(1), bank, outs }, 1);
     expect([...outs]).toEqual([0.5, 0.25]);
     expect(bank.map((p) => ({ ...p }))).toEqual([
@@ -551,7 +514,6 @@ describe("an instance is the struct's host value (Rule 8.21)", () => {
     ]);
     bank.forEach((p, i) => expect(p).toBe(kept[i]));
     expect(bank[0]).toBeInstanceOf(OnePole);
-    // A plain object, as before.
     const plain = [{ z: 0, k: 0.5 }];
     await tickAll({ cfg: { z: 0, k: 1 }, bank: plain, outs }, 1);
     expect(outs[0]).toBe(0.5);
@@ -589,23 +551,19 @@ export function hidden(n: f32): Hidden {
     expect(new Cell().n).toBe(8);
     const c = (m.cell as (n: number) => { n: number; twice(): number })(1);
     expect(c).toBeInstanceOf(Cell);
-    expect(c.n).toBe(1); // the constructor would have made it 8
+    expect(c.n).toBe(1);
     expect(c.twice()).toBe(2);
     const g = (m.grid as (n: number) => { a: unknown; b: unknown[] })(1);
     expect(g).toBeInstanceOf(Grid);
     expect(g.a).toBeInstanceOf(Cell);
     for (const x of g.b) expect(x).toBeInstanceOf(Cell);
     expect(JSON.parse(JSON.stringify(g))).toEqual({ a: { n: 1 }, b: [{ n: 2 }, { n: 3 }] });
-    // A struct no class of the module exports stays a plain object.
     expect(Object.getPrototypeOf((m.hidden as (n: number) => object)(1))).toBe(Object.prototype);
-    // So does an instance's own field of an exported class.
     expect(new Grid()).toEqual({ a: { n: 0 }, b: [{ n: 0 }, { n: 0 }] });
     expect((new Grid() as { a: unknown }).a).toBeInstanceOf(Cell);
   });
 });
 
-/** A chain of classes: a base, a class that overrides a method its base's body calls, an
- *  abstract class and a class that implements it. */
 const SHAPES = `"use typeshade";
 export class Base {
   x: f32 = 1.;
@@ -654,7 +612,6 @@ describe('extends and instanceof (D2)', () => {
     expect(v).toContain(
       'export declare class Ball extends Shape {\n  constructor();\n  sdf(p: f32): f32;\n}',
     );
-    // An abstract class has no instance: its struct in a result is an object of its fields.
     expect(v).toContain('export declare function asShape(w: f32): { w: f32 };');
   });
 
@@ -668,7 +625,6 @@ describe('extends and instanceof (D2)', () => {
     expect(c).toBeInstanceOf(Base);
     expect(Object.getPrototypeOf(Circle)).toBe(Base);
     expect({ ...c }).toEqual({ x: 1, r: 2 });
-    // `perim` is Base's body, and it calls Circle's `area` on a Circle.
     expect(c.perim()).toBe(4);
     expect(new Base().perim()).toBe(2);
     expect(Circle.unit()).toBe(1);
@@ -707,9 +663,6 @@ describe('a host program type-checked against the view (Rule 8.20)', () => {
       'await run(out, xs, bank, 2);',
       'await run(out, xs, [new OnePole(0.1)], 2);',
       'const z: number = pair(1)[0]!.tick(1) + level(p) + level(new OnePole(1));',
-      // A plain object of the fields where the class goes is refused at the host line (change
-      // 0116, decisions D7 and D10); the call takes one at run time (Rule 8.21), as the cases of
-      // the kernel function and the helper above check.
       'level({ z: 0, k: 1 });',
       'await run(out, xs, [{ z: 0, k: 0.1 }], 2);',
       'const b: Base = new Circle();',
@@ -725,7 +678,6 @@ describe('a host program type-checked against the view (Rule 8.20)', () => {
       'p.z = [1];',
       'console.log(y, same, u, z, t, ok);',
     ]);
-    // The view itself type-checks.
     expect(elsewhere).toEqual([]);
     expect(byLine).toEqual([
       'const y: number = p.tick(1) + p.peek(2) + p.gain + p.onHit(3);: ',
@@ -754,8 +706,6 @@ describe('a host program type-checked against the view (Rule 8.20)', () => {
   });
 });
 
-/** A bank of voices (Amendment 1): a class a kernel function runs over, an array of its instances
- *  in a `Buffer`, and a struct whose field holds an instance of another class. */
 const VOICES = `"use typeshade";
 
 /** One oscillator's phase, which moves by its step each frame. */
@@ -804,16 +754,13 @@ export function grow(slots: array<Slot>) {
 }
 `;
 
-/** A voice as the host sees it. */
 type Osc = { phase: number; step: number; tick(): number };
 
-/** What `Voice.tick` computes in f32. The steps of these tests are exact, so nothing rounds. */
 const tickVoice = (v: { phase: number; step: number }): number => {
   const x = f(v.phase + v.step);
   return (v.phase = f(x - Math.floor(x)));
 };
 
-/** The generated module of `VOICES`. */
 async function voices() {
   const m = await load(VOICES);
   return {
@@ -823,8 +770,6 @@ async function voices() {
   };
 }
 
-/** Run a host program over the generated module of `source`, as a bundler runs it: its import of
- *  `./filters.shade.ts` reaches the generated module. Resolves to the program's exports. */
 async function runHost(source: string, program: string): Promise<Record<string, unknown>> {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-class-run-'));
   dirs.push(dir);
@@ -845,7 +790,6 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
     const bank = array(Voice, given);
     const frames = 3;
     const out = new Float32Array(steps.length * frames);
-    // A call on a Buffer that writes a plain array waits and fills it (Amendment A11, Q7).
     await render(out, bank, frames);
     const want = steps.map((step) => ({ phase: 0, step }));
     expect([...out]).toEqual(
@@ -858,9 +802,7 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
       expect({ ...v }).toEqual(want[i]);
       expect(v).not.toBe(given[i]);
     });
-    // The caller's instances hold what they held: the Buffer holds its own copy.
     expect(given.map((v) => ({ ...v }))).toEqual(steps.map((step) => ({ phase: 0, step })));
-    // A method runs on what read() returned, on the CPU tier, and changes that copy alone.
     const next = { ...want[1]! };
     expect(back[1]!.tick()).toBe(tickVoice(next));
     expect({ ...back[1]! }).toEqual(next);
@@ -920,7 +862,6 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
     expect(() => array(slots as never)).toThrow(
       /array\(\): takes an array of numbers, a Float32Array/,
     );
-    // A call with plain data writes the caller's objects in place.
     await grow(slots);
     slots.forEach((s, i) => expect(s.cell.n).toBe(8 + weights[i]!));
     const plain = [{ phase: 0, step: 0.25 }];
@@ -942,11 +883,9 @@ describe('a Buffer of a class reads back as instances (Rule 11.8, Amendment 1, D
       'export const kept: boolean = voices.every((v) => v instanceof Voice);',
       'export const ticked: number[] = voices.map((v) => v.tick());',
     ];
-    // `tsc` reads the program against the view: no diagnostic, in the program or in the view.
     const { elsewhere, byLine } = await hostCodes(VOICES, head, lines);
     expect(elsewhere).toEqual([]);
     expect(byLine).toEqual(lines.map((l) => `${l}: `));
-    // The same program runs over the generated module, and gets the values `tsc` typed.
     const app = await runHost(VOICES, `${head}${lines.join('\n')}\n`);
     expect(app.kept).toBe(true);
     expect(app.ticked).toEqual([0.75, 0.5, 0.375]);

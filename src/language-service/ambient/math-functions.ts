@@ -1,0 +1,120 @@
+import { F64_VEC_TWIN_KIND } from '../../core/fp64/twins.js';
+import { MATH_FN_ARITY, LANG_CONST } from '../../compiler/ts/math-alias.js';
+import { isRemovedCall } from '../../compiler/ts/removed-names.js';
+import { FUNCTION_DOCS, CONSTANT_DOCS } from '../docs.js';
+import { renderJSDoc } from './type-docs.js';
+import { GENERATED } from './generated-builtins.js';
+import { MAT_ARITIES } from './matrix-types.js';
+import { F32_VEC_TYPE_NAMES, VEC64_TYPE_NAMES, VEC_ARITIES, vecTypeName } from './vector-types.js';
+import type { VecElem } from './vector-types.js';
+
+const FREE_MATH_NAMES = Object.keys(MATH_FN_ARITY).filter(
+  (name) => name !== 'f32' && !isRemovedCall(name),
+);
+
+function vec64Reduction(name: string, arity: 1 | 2): string {
+  const params = Array.from({ length: arity }, (_, i) => `a${i}: T`).join(', ');
+  return (
+    `declare function ${name}<T extends Numeric | Vec64Any>(${params}): ` +
+    `T extends Vec64Any ? f64 : number`
+  );
+}
+
+function componentwiseBroadcastSignature(name: string): string {
+  const vectors = [
+    ...F32_VEC_TYPE_NAMES,
+    ...['i32', 'u32'].flatMap((elem) => VEC_ARITIES.map((n) => vecTypeName(elem as VecElem, n))),
+  ];
+  return vectors.map((v) => `declare function ${name}(a: ${v}, b: number): ${v}`).join('\n');
+}
+
+function mixSignature(): string {
+  const vectorWithScalar = (v: string): string =>
+    `declare function mix(a: ${v}, b: ${v}, t: number): ${v}`;
+  return [
+    ...F32_VEC_TYPE_NAMES.map(vectorWithScalar),
+    ...VEC64_TYPE_NAMES.map(vectorWithScalar),
+    ...(GENERATED.has('mix') ? [] : [scalarMathOverload('mix', 3)]),
+    'declare function mix<T extends Numeric>(a: T, b: T, t: T): T',
+  ].join('\n');
+}
+
+function scalarMathOverload(name: string, arity: number): string {
+  const params = Array.from({ length: arity }, (_, i) => `a${i}: number`).join(', ');
+  return `declare function ${name}(${params}): number`;
+}
+
+const SPECIAL_MATH_SIGNATURES: Readonly<Record<string, string>> = {
+  dot: vec64Reduction('dot', 2),
+  distance: vec64Reduction('distance', 2),
+  length: vec64Reduction('length', 1),
+  normalize: 'declare function normalize<T extends Numeric | Vec64Any>(a: T): T',
+  cross: 'declare function cross(a: vec3, b: vec3): vec3',
+  mix: mixSignature(),
+  min: componentwiseBroadcastSignature('min'),
+  max: componentwiseBroadcastSignature('max'),
+  transpose: [
+    ...MAT_ARITIES.flatMap((cols) =>
+      MAT_ARITIES.map(
+        (rows) => `declare function transpose(m: mat${cols}x${rows}): mat${rows}x${cols}`,
+      ),
+    ),
+    ...MAT_ARITIES.map(
+      (n) => `declare function transpose(m: mat${n}x${n}<f64>): mat${n}x${n}<f64>`,
+    ),
+  ].join('\n'),
+  determinant: MAT_ARITIES.map((n) => `declare function determinant(m: mat${n}x${n}): number`).join(
+    '\n',
+  ),
+  refract: 'declare function refract<T extends Numeric>(i: T, n: T, eta: number): T',
+  ldexp: 'declare function ldexp<T extends Numeric>(x: T, e: Numeric): T',
+  extractBits:
+    'declare function extractBits<T extends Numeric>(e: T, offset: number, count: number): T',
+  insertBits:
+    'declare function insertBits<T extends Numeric>(e: T, newbits: T, offset: number, count: number): T',
+};
+
+function freeMathSignature(name: string): string {
+  const special = SPECIAL_MATH_SIGNATURES[name];
+  if (special) return special;
+  const arity = MATH_FN_ARITY[name]!;
+  const params = Array.from({ length: arity }, (_, i) => `a${i}: T`).join(', ');
+  const constraint = F64_VEC_TWIN_KIND[name] === undefined ? 'Numeric' : 'Numeric | Vec64Any';
+  const scalar = GENERATED.has(name) ? '' : `${scalarMathOverload(name, arity)}\n`;
+  return `${scalar}declare function ${name}<T extends ${constraint}>(${params}): T`;
+}
+
+const LANG_CONST_NAMES = Object.keys(LANG_CONST);
+
+const freeMath = FREE_MATH_NAMES.map((name) => {
+  const sig = freeMathSignature(name);
+  return sig
+    .split('\n')
+    .map((line) => {
+      const match = line.match(/^declare function (\w+)/);
+      if (!match) return line;
+      const doc = FUNCTION_DOCS[match[1]];
+      if (!doc) return line;
+      return `${renderJSDoc(doc)}\n${line}`;
+    })
+    .join('\n');
+}).join('\n');
+
+const randomDeclaration = FUNCTION_DOCS.random
+  ? `${renderJSDoc(FUNCTION_DOCS.random)}\ndeclare function random(seed: f32 | vec2 | vec3): f32`
+  : 'declare function random(seed: f32 | vec2 | vec3): f32';
+
+const langConsts = LANG_CONST_NAMES.map((name) => {
+  const line = `declare const ${name}: number`;
+  const doc = CONSTANT_DOCS[name];
+  if (!doc) return line;
+  return `${renderJSDoc(doc)}\n${line}`;
+}).join('\n');
+
+export const MATH_FUNCTIONS_DTS = `${freeMath}
+
+${randomDeclaration}
+
+${langConsts}
+
+`;

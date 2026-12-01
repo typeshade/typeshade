@@ -6,7 +6,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUTextureBindingLayout.sampleType`',
     covers: ['GPUTextureBindingLayout.sampleType'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"const sampleType ="',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'sampleType, viewDimension, multisampled from the manifest',
@@ -20,7 +20,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUTextureBindingLayout.viewDimension`',
     covers: ['GPUTextureBindingLayout.viewDimension'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"viewDimension: r.textureDim"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'sampleType, viewDimension, multisampled from the manifest',
@@ -34,7 +34,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUTextureBindingLayout.multisampled`',
     covers: ['GPUTextureBindingLayout.multisampled'],
-    evidence: 'src/runtime/program.ts:1328-1381',
+    evidence: 'src/runtime/program.ts#layoutEntry~"multisampled: r.textureDim"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'sampleType, viewDimension, multisampled from the manifest',
@@ -47,7 +47,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureDescriptor.size`',
     covers: ['GPUTextureDescriptor.size'],
     evidence:
-      'src/runtime/resources.ts:17-32, 218-231; src/rhi/webgpu.ts:286-298; src/runtime/gl-draw.ts#GlTextureImpl.constructor; src/rhi/webgl2.ts#GlDevice.createTexture~"texStorage2D"',
+      'src/runtime/resources.ts#TextureOptions.size|TextureImpl~"size: [width, height, o.size[2] ?? 1]"; src/rhi/webgpu.ts#WebGpuDevice.createTexture~"size: desc.size"; src/runtime/gl-draw.ts#GlTextureImpl.constructor; src/rhi/webgl2.ts#GlDevice.createTexture~"texStorage2D"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'size, format, dimension (2d, 3d), sampleCount and storage usage',
@@ -76,7 +76,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureDescriptor.sampleCount`',
     covers: ['GPUTextureDescriptor.sampleCount'],
     evidence:
-      'src/runtime/resources.ts:17-32, 220-233; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
+      'src/runtime/resources.ts#TextureOptions.sampleCount|TextureImpl~"sampleCount: samples"; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): the only rt.texture call with a sampleCount is the WebGL2 refusal (src/runtime/runtime.test.ts:1884); roadmap 13 names the multisampled load (docs/roadmap.md:226); size, format, dimension (2d, 3d), sampleCount and storage usage',
@@ -112,7 +112,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureDescriptor.format`',
     covers: ['GPUTextureDescriptor.format'],
     evidence:
-      'src/runtime/resources.ts:17-32, 220-233; src/runtime/gl-draw.ts#GlTextureImpl.constructor; src/rhi/webgl2.ts#GlDevice.createTexture~"formatOf"; src/rhi/webgl2.ts#formatOf|textureKindOf',
+      'src/runtime/resources.ts#TextureOptions.format|TextureImpl~"format: o.format"; src/runtime/gl-draw.ts#GlTextureImpl.constructor; src/rhi/webgl2.ts#GlDevice.createTexture~"formatOf"; src/rhi/webgl2.ts#formatOf|textureKindOf',
     webgpu: andGap(
       typed(
         'src/runtime/runtime.test.ts',
@@ -137,7 +137,8 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUTextureDescriptor.usage`',
     covers: ['GPUTextureDescriptor.usage'],
-    evidence: 'src/runtime/resources.ts:220-233; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
+    evidence:
+      'src/runtime/resources.ts#TextureImpl~"const usage: RhiTextureUsage[]"; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
     webgpu: typed(
       'journeys/hdr-target/journey.mjs',
       'the usages the runtime sets: render attachment, texture binding, copy when one sample, storage when storage is true (src/runtime/resources.ts:221-223)',
@@ -151,7 +152,8 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUTextureDescriptor.viewFormats`',
     covers: ['GPUTextureDescriptor.viewFormats'],
-    evidence: 'src/runtime/resources.ts:218-231; src/runtime/program.ts:1839-1840',
+    evidence:
+      'src/runtime/resources.ts#TextureOptions|TextureImpl~"this.device.createTexture({"; src/runtime/program.ts#ProgramImpl~"return { native: v }"',
     webgpu: andGap(
       raw(
         'GPUTextureView',
@@ -168,7 +170,8 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUTextureDescriptor.textureBindingViewDimension`',
     covers: ['GPUTextureDescriptor.textureBindingViewDimension'],
-    evidence: 'src/runtime/resources.ts:218-231; src/runtime/program.ts:1839-1840',
+    evidence:
+      'src/runtime/resources.ts#TextureOptions|TextureImpl~"this.device.createTexture({"; src/runtime/program.ts#ProgramImpl~"return { native: v }"',
     webgpu: andGap(
       raw(
         'GPUTextureView',

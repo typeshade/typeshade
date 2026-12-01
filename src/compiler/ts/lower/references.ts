@@ -1,5 +1,4 @@
-// Rule 7.10, Rule 8.25 (docs/language-design.md; the keyword that reqs/ reads in this file).
-
+// Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
 import { isNewObject } from '../new-object.js';
@@ -29,8 +28,6 @@ import { TS_CODES } from '../codes.js';
 import { referenceOf } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
 
-/** The function of the file a call written `callee(...)` or `N.callee(...)` names, read off the
- *  source before any body is lowered, or `undefined` for anything else. */
 export function fileFunctionCalled(
   call: ts.CallExpression,
   sourceFile: ts.SourceFile,
@@ -70,7 +67,6 @@ export function writesThroughArgument(
   return p !== undefined && referenceOf(p, sourceFile) !== undefined;
 }
 
-/** `e` without the parentheses around it. */
 function bare(e: ts.Expression): ts.Expression {
   let x = e;
   while (ts.isParenthesizedExpression(x)) x = x.expression;
@@ -93,7 +89,6 @@ export function lowerReferenceArgument(
     `"${shown}" writes its parameter "${param.name}", the caller's object ` +
     `(${param.name}: ${authorTypeText(param.type)})`;
   const place = bare(arg);
-  // one a local function captures, which the local function then takes by reference (Rule 8.17).
   if (ts.isIdentifier(place)) {
     const held = scope.resolve(place.text);
     if (held !== undefined && writeRules(held).reference === true) {
@@ -105,8 +100,6 @@ export function lowerReferenceArgument(
       };
     }
   }
-  // The root of the chain decides, as it does for a method's object: `o.a` and `xs[i]` are
-  // places when `o` and `xs` are.
   const root = rootIdentifier(place);
   const alias = root === undefined ? undefined : scope.chainAlias(root);
   if (alias !== undefined && !checkPlaceWritable(alias(), place, sourceFile, scope, diagnostics))
@@ -121,8 +114,6 @@ export function lowerReferenceArgument(
           `which this function cannot hand on as a place. Copy it into a let.`,
       );
     }
-    // `const v = new V(); f(v)`: a `const` that holds a value nothing else does is written
-    // through as TypeScript's is, and becomes a `var` (Rule 6.10).
     if (b !== undefined && !b.mutable && b.toVar !== undefined) b.toVar();
     if (b !== undefined && !b.mutable) {
       const shared = b.kind === 'local' && b.type.kind === 'struct';
@@ -192,7 +183,6 @@ export function lowerReferenceArgument(
   return lowered;
 }
 
-/** The name at the root of a place as written: `o` for `o.a[i]`, `x` for `x`. */
 function rootIdentifier(place: ts.Expression): ts.Identifier | undefined {
   let at = bare(place);
   while (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) {
@@ -201,10 +191,6 @@ function rootIdentifier(place: ts.Expression): ts.Identifier | undefined {
   return ts.isIdentifier(at) ? at : undefined;
 }
 
-/** The vector `place` reaches into, when it is a component of one: `v.x`, `v.xy`, `v[i]`, and
- *  `m[i].x` through a matrix's column. WGSL takes no address of a vector's component. A matrix's
- *  column itself, `m[i]`, is a place, as WGSL has it, and the CPU paths store it back through
- *  their column helpers. */
 function partIn(place: Expr): ShaderType | undefined {
   for (let at = place; ;) {
     if (at.op !== 'member' && at.op !== 'index') return undefined;
@@ -214,7 +200,6 @@ function partIn(place: Expr): ShaderType | undefined {
   }
 }
 
-/** The name an l-value is reached through: `ps[i].pos` is reached through `ps`. */
 function rootOf(e: Expr): string | undefined {
   for (let at = e; ;) {
     if (at.op === 'varref' || at.op === 'param') return at.name;
@@ -261,7 +246,6 @@ export function checkReferenceAliases(
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   if (!funcs.some((f) => f.params.some((p) => p.mode === 'inout'))) return;
-  // The tables the optimizer reads, on the module as far as the front end has it.
   const module = { funcs, bindings, vars, structs: [], consts: [] } as unknown as ModuleDecl;
   const reads = fnReads(module);
   const writes = fnWrites(module);

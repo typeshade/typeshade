@@ -1,10 +1,4 @@
 // Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/).
-//
-// The one rule a specifier resolves by, for `compile()` and the language service alike
-// (surface §68, proposal 0024): a relative path, or a package found in `node_modules` from the
-// importing file's directory up and read through its `package.json`. Each case is a file tree the
-// rule reads through a `readDocument` over it, and the reads it made are asserted where the
-// order Node searches in is the point.
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,10 +9,8 @@ import {
   resolveSpecifierFile,
 } from './specifier.js';
 
-/** A file tree: path to text. A `package.json` is written as its object. */
 type Tree = Readonly<Record<string, string | object>>;
 
-/** `readDocument` over `tree`, recording each name it is asked for. */
 const reader = (tree: Tree) => {
   const reads: string[] = [];
   const read = (fileName: string): string | undefined => {
@@ -108,7 +100,6 @@ describe('a package with "exports"', () => {
     expect(file({ typeshade: './src/index.shade.ts', default: './dist/index.js' })).toBe(
       `${SHADE_NOISE}src/index.shade.ts`,
     );
-    // Node would take `default` here, the first key written; the rule takes `typeshade`.
     expect(file({ default: './dist/index.js', typeshade: './src/index.shade.ts' })).toBe(
       `${SHADE_NOISE}src/index.shade.ts`,
     );
@@ -118,14 +109,12 @@ describe('a package with "exports"', () => {
     expect(file({ require: './dist/index.cjs', default: './dist/index.js' })).toBe(
       `${SHADE_NOISE}dist/index.js`,
     );
-    // A condition whose own conditions match nothing falls through to the next one.
     expect(
       file({ typeshade: { worker: './src/worker.shade.ts' }, default: './src/index.shade.ts' }),
     ).toBe(`${SHADE_NOISE}src/index.shade.ts`);
     expect(file({ import: { typeshade: './src/index.shade.ts', default: './x.js' } })).toBe(
       `${SHADE_NOISE}src/index.shade.ts`,
     );
-    // No condition the rule reads.
     expect(file({ require: './dist/index.cjs', node: './dist/index.js' })).toBeUndefined();
   });
 
@@ -170,7 +159,6 @@ describe('a package with "exports"', () => {
       kind: 'file',
       file: `${SHADE_NOISE}src/old.shade.ts`,
     });
-    // `./*.js` and `./*` both match and share a base: the longer key wins, as in Node.
     expect(file('shade-noise/extra.js')).toEqual({
       kind: 'file',
       file: `${SHADE_NOISE}dist/extra.js`,
@@ -205,7 +193,6 @@ describe('a package with "exports"', () => {
     notExported('shade-noise/up', './up');
     notExported('shade-noise/bare', './bare');
     notExported('shade-noise/nested', './nested');
-    // `./x*` matches `./x/y` with `/y`, whose empty first segment would step out of `src/`.
     notExported('shade-noise/x/y', './x/y');
   });
 
@@ -312,7 +299,6 @@ describe('finding a package', () => {
       },
       '/p/node_modules/shade-noise/package.json': { exports: './hoisted.shade.ts' },
     };
-    // Its own dependency, installed inside it.
     expect(
       resolveSpecifierFile(
         '/p/node_modules/shade-warp/src/warp.shade.ts',
@@ -320,7 +306,6 @@ describe('finding a package', () => {
         reader(tree).read,
       ),
     ).toBe('/p/node_modules/shade-warp/node_modules/shade-noise/nested.shade.ts');
-    // A hoisted one, found above the package's own node_modules.
     const { read, reads } = reader(tree);
     expect(
       resolveSpecifierFile('/p/node_modules/shade-grain/src/grain.shade.ts', 'shade-noise', read),
@@ -330,7 +315,6 @@ describe('finding a package', () => {
       '/p/node_modules/shade-grain/node_modules/shade-noise/package.json',
       '/p/node_modules/shade-noise/package.json',
     ]);
-    // A relative import inside a package stays in it.
     expect(
       resolveSpecifierFile('/p/node_modules/shade-warp/src/warp.shade.ts', './hash.shade.ts', read),
     ).toBe('/p/node_modules/shade-warp/src/hash.shade.ts');
@@ -406,7 +390,6 @@ describe('the package a file belongs to', () => {
       name: '@shade/grain',
       path: 'grain.shade.ts',
     });
-    // The name its package.json gives, under an alias.
     expect(packageOf('/p/node_modules/aliased/x.shade.ts', read)).toMatchObject({
       name: 'shade-noise',
       version: '2.0.0',
@@ -426,7 +409,6 @@ describe('the package a file belongs to', () => {
     expect(packageKey(packageOf('/p/node_modules/aliased/src/noise.shade.ts', read)!)).toBe(
       'shade-noise@2.0.0/src/noise.shade.ts',
     );
-    // With no version to trust, a file is its own.
     expect(
       packageKey(packageOf('/q/node_modules/shade-noise/src/noise.shade.ts', read)!),
     ).toBeUndefined();

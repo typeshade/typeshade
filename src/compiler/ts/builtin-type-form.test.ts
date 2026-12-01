@@ -1,9 +1,3 @@
-// A built-in value takes its type from WGSL (change 0135, decision D1.2): `builtin<N>` writes
-// no type, an option is its second argument, `clip_distances` keeps its type argument, and a
-// written type that WGSL fixes is the migration form, warned once (`TS8028`). Each program is
-// read by both halves (Rule 12.7): `compile()` for the diagnostics and the emit, the language
-// service for its merged diagnostics and the hover.
-//
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -17,13 +11,10 @@ interface Said {
   readonly category: string;
   readonly code: string;
   readonly message: string;
-  /** The text the diagnostic underlines. */
   readonly at: string;
 }
 
 const compiled = (source: string) => compile(source, { fileName: 'file:///a.shade.ts' });
-// A module that writes `clip_distances` has no GLSL ES 3.00 form, which `compile()` says in a
-// backend warning of its own (`TS8015`); it is no part of what this file asserts.
 const compilerSays = (source: string): Said[] =>
   compiled(source)
     .diagnostics.filter((d) => d.code !== 'TS8015')
@@ -55,7 +46,6 @@ const hover = (source: string, needle: string): string => {
   });
   return h?.contents ?? '';
 };
-/** Both halves say exactly `expected`, in order. */
 const bothSay = (source: string, expected: readonly Said[]): void => {
   expect(compilerSays(source)).toEqual(expected);
   expect(editorSays(source)).toEqual(expected);
@@ -110,8 +100,6 @@ describe('builtin<N> is the value WGSL defines for N, of the type WGSL gives it 
     expect(JSON.stringify(short.glsl)).toBe(JSON.stringify(long.glsl));
   });
 
-  // Every name with one type in WGSL, in the stage and direction WGSL gives it. The three
-  // extension-gated names derive their capability from the use, so each compiles alone.
   for (const name of WGSL_BUILTIN_NAMES.filter((n) => n !== 'clip_distances')) {
     const rule = BUILTIN_STAGE_RULES[name]![0]!;
     const type = authorTypeText(WGSL_BUILTIN_TYPES[name as keyof typeof WGSL_BUILTIN_TYPES]);
@@ -181,9 +169,6 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
   });
 
   it('builtin<"clip_distances"> is refused with the one TS8003, in both halves', () => {
-    // The ambient type reads it as `never`, and TypeScript's TS2322 on each write of the field
-    // is dropped (Rule 12.4): the body sets `cd` in a literal, writes `out.cd[0]` and reads
-    // `out.cd[1]`.
     bothSay(CLIP('builtin<"clip_distances">'), [
       {
         category: 'error',
@@ -195,10 +180,6 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
     ]);
   });
 
-  // A name declared from a read of the refused field binds nothing, and each use of it says
-  // nothing more (Rule 12.4, #1185). The refusal was raised after the bodies were lowered, so
-  // the use found no error standing in the declaration it resolves to and read "Unknown
-  // identifier".
   describe('a name declared from a read of the refused field says nothing more (#1185)', () => {
     const DECLARED = (type: string, body: string): string => `"use typeshade";
 interface VsOut {
@@ -305,7 +286,6 @@ export function vs(i: builtin<"vertex_index">): VsOut {
     });
 
     it('a name nothing declares beside the refused field is still unknown', () => {
-      // The instrument: the quiet is for a name the refused field explains, and no other.
       const source = DECLARED('builtin<"clip_distances">', '  out.pos.z = far;');
       expect(compilerSays(source).map((d) => `${d.code} ${d.message}`)).toEqual([
         ONE_TS8003[0]!.code + ' ' + ONE_TS8003[0]!.message,

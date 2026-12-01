@@ -1,31 +1,11 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
-// ═══ An array's methods on a kernel function's array (change 0079) ═══
-//
-// `xs.forEach(f)`, `xs.reduce(f, init)`, `xs.some(p)` and `xs.every(p)` on a kernel function's
-// array parameter lower, as on any array, to a call of a function made for the method
-// (`array-methods.ts`). That function reads the kernel function's own parameter, so it is no
-// function of the module: this file writes its body into the kernel function's body, where its
-// loop stands at the statement the call was in. A loop at the top level is a candidate loop, which
-// the proof (Rule 8.22) runs on the GPU when it accepts it, and one inside a loop is a loop inside
-// each iteration.
-//
-// The function handed to the method is written in too, so the proof reads its body as the body of
-// the loop: `(a, x) => a + x` becomes `acc = acc + xs[i]`, R3's reduction form. A value the call
-// hands it is a `let`, or the variable itself where the function writes through it (`inout`) or
-// where it is a name the function does not assign. The function's own names are renamed so they
-// meet none of the kernel function's.
 
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
 import { KERNEL_LOOPS } from './array-methods.js';
 
-/** The functions a method on a kernel function's array handed its elements to, written into a
- *  kernel function's body. */
 const WRITTEN_IN = new WeakSet<FuncDecl>();
 
-/** `funcs` without the functions that exist only to be written into a kernel function's body: a
- *  method's loop, and a function it hands the elements to that takes a kernel function's array,
- *  which no target can emit. Any other function handed over stays, as it is today. */
 export function withoutKernelLoops(funcs: readonly FuncDecl[]): FuncDecl[] {
   return funcs.filter(
     (f) =>
@@ -37,15 +17,11 @@ export function withoutKernelLoops(funcs: readonly FuncDecl[]): FuncDecl[] {
   );
 }
 
-/** Why a call could not be written into the kernel function's body, for the caller to word. */
 export interface KernelInlineGap {
   readonly fn: string;
   readonly why: 'return' | 'header';
 }
 
-/** `body` with every call of a function made for a method on a kernel function's array written
- *  into it, and each function such a call hands its elements to. `params` are the kernel
- *  function's parameters; `gaps` collects each call that could not be written in. */
 export function inlineKernelMethods(
   body: readonly Stmt[],
   params: readonly string[],
@@ -74,11 +50,9 @@ export function inlineKernelMethods(
 interface Ctx {
   readonly fresh: (base: string) => string;
   readonly gaps: KernelInlineGap[];
-  /** Each name this file makes, as the author wrote it, for `TS8070` (Rule 8.22). */
   readonly names: Map<string, string>;
 }
 
-/** The calls to write in: a method's loop, and inside one, the function it calls. */
 const inlined = (e: Expr, callbacks: ReadonlySet<FuncDecl>): FuncDecl | undefined =>
   e.op === 'call' &&
   e.declRef !== undefined &&
@@ -94,7 +68,6 @@ function block(sts: readonly Stmt[], callbacks: ReadonlySet<FuncDecl>, c: Ctx): 
 
 function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   const nested = (sts: readonly Stmt[]): Stmt[] => block(sts, callbacks, c);
-  // The bodies inside it first.
   let s: Stmt = st;
   if (s.s === 'if') {
     s = {
@@ -103,7 +76,6 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
       ...(s.elseBody !== undefined ? { elseBody: nested(s.elseBody) } : {}),
     };
   } else if (s.s === 'for') {
-    // A call in the header runs on every iteration, where no statement can stand before it.
     const header =
       [s.init, s.update].some((h) => callsIn(h, callbacks)) || hasCall(s.cond, callbacks);
     if (header) {
@@ -120,7 +92,6 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
   }
   if (s.s === 'for') return [s];
 
-  // `let x = xs.reduce(…)`: the method's own running value becomes `x`.
   if ((s.s === 'let' || s.s === 'var') && (s.s === 'let' ? s.expr : s.init) !== undefined) {
     const value = s.s === 'let' ? s.expr : s.init!;
     const fn = inlined(value, callbacks);
@@ -141,8 +112,6 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
     }
   }
 
-  // Every other place: each call's statements go before the statement, and its value stands
-  // where the call stood.
   const before: Stmt[] = [];
   const rewrite = (e: Expr): Expr => {
     const x = mapChildren(e, rewrite);
@@ -155,12 +124,10 @@ function statement(st: Stmt, callbacks: ReadonlySet<FuncDecl>, c: Ctx): Stmt[] {
     return w.result;
   };
   const shallow = mapStmtExpr(s, rewrite, (b) => b);
-  // A call that was a statement of its own leaves its statements alone.
   if (shallow.s === 'call' && shallow.expr === VOID) return before;
   return [...before, shallow];
 }
 
-/** What a written-in void call leaves where it stood, which only a call statement holds. */
 const VOID: Expr = { op: 'lit', type: { kind: 'void' }, value: 0 } as unknown as Expr;
 
 function callsIn(s: Stmt, callbacks: ReadonlySet<FuncDecl>): boolean {
@@ -197,7 +164,6 @@ function firstCall(
   return fn;
 }
 
-/** The statements a call of `fn` is, written in, and the value it gives. */
 function written(
   call: Expr & { op: 'call' },
   fn: FuncDecl,
@@ -212,7 +178,6 @@ function written(
     c.gaps.push({ fn: fn.name, why: 'return' });
     return undefined;
   }
-  // The values the call hands over.
   const assigned = assignedNames(fn.body);
   const subst = new Map<string, Expr>();
   const before: Stmt[] = [];
@@ -223,7 +188,6 @@ function written(
       arg.op === 'varref' || arg.op === 'param' || arg.op === 'lit' || arg.op === 'constref';
     if (p.mode === 'inout' || (name && !assigned.has(p.name))) {
       subst.set(p.name, arg);
-      // A method's running value reads as the name the function handed over gives it.
       if (arg.op === 'varref' && arg.name.startsWith('_') && !c.names.has(arg.name))
         c.names.set(arg.name, p.name);
       return;
@@ -237,13 +201,11 @@ function written(
     );
     subst.set(p.name, { op: 'varref', type: p.type, name: local });
   });
-  // The function's own names, renamed.
   const locals = new Map<string, string>();
   const declared = new Map<string, Stmt>();
   const collect = (sts: readonly Stmt[]): void => {
     for (const s of sts) {
       if (s.s === 'let' || s.s === 'var') {
-        // A method's own names start with `_`, which `TS8070` reads as no name the author wrote.
         const made = KERNEL_LOOPS.has(fn);
         const to = fresh(made ? `_${s.name}` : s.name);
         if (!made) c.names.set(to, s.name);
@@ -269,7 +231,6 @@ function written(
     if (x.op === 'varref' && locals.has(x.name)) return { ...x, name: locals.get(x.name)! };
     return x;
   };
-  // A method's statements carry the span of the call, so `TS8070` names its line.
   const at = KERNEL_LOOPS.has(fn) ? call.span : undefined;
   const stmt = (s: Stmt): Stmt => {
     const t0 = mapStmtExpr(s, expr, stmt);
@@ -281,8 +242,6 @@ function written(
     return t;
   };
   const body = lead.map(stmt);
-  // A call this function's own body makes of the function the method was handed is written in
-  // too, so the proof reads it as the body of the loop.
   const handed = new Set(callbacks);
   if (KERNEL_LOOPS.has(fn))
     for (const c of calledIn(fn.body)) {
@@ -303,7 +262,6 @@ function written(
   return { before, result, declared: declaredOut };
 }
 
-/** The functions a body calls by a declaration. */
 function calledIn(body: readonly Stmt[]): FuncDecl[] {
   const out: FuncDecl[] = [];
   const visit = (x: Expr): Expr => {
@@ -325,7 +283,6 @@ function returns(s: Stmt): boolean {
   return false;
 }
 
-/** The parameters a body assigns. */
 function assignedNames(body: readonly Stmt[]): Set<string> {
   const out = new Set<string>();
   const root = (e: Expr): Expr => (e.op === 'index' || e.op === 'member' ? root(e.base) : e);
@@ -340,7 +297,6 @@ function assignedNames(body: readonly Stmt[]): Set<string> {
   return out;
 }
 
-/** `s` with the variable `from` named `to`: its declaration and every read and write of it. */
 function rename(s: Stmt, from: string, to: string): Stmt {
   const expr = (e: Expr): Expr => {
     const x = mapChildren(e, expr);

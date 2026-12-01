@@ -17,8 +17,6 @@ export function evalEntry(
   return fn(...(args as never[]));
 }
 
-/** The sink, with each event marked by the invocation the entry was called as
- *  ({@link consoleInvocation}). */
 function withInvocation(
   m: ModuleDecl,
   name: string,

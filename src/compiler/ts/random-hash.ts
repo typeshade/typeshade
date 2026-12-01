@@ -1,6 +1,3 @@
-// Deterministic hash-random. GPU has no Math.random.
-// random(seed) → fract(sin(h) * 43758.5453) using existing IR.
-
 import { logicalTypeKey as typeKey } from './optional.js';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';

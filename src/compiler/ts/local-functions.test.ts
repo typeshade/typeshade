@@ -1,12 +1,3 @@
-// A local function, and the triple-slash directives that already worked (roadmap 0.3 item T7,
-// design #92, §14). `const f = (x: f32): f32 => x * 2.` is how a TypeScript developer writes a
-// helper they need once. Measured on `main` before this: `TS8099 Unsupported expression
-// "(x: f32): f32 => x * 2."` and then `TS8004 Unknown function "f(uv.x)"`.
-//
-// Neither target has a function value, so a local function is a function of the module named
-// after the body that declares it. It reads and writes the variables of the body around it as a
-// TypeScript closure does (Rule 8.17), which closures.test.ts pins form by form.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';

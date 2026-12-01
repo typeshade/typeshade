@@ -31,6 +31,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CODE_GAPS } from '../src/compiler/ts/code-gaps.js';
 import { ROOT } from './doc-refs.js';
 
 export const SURFACE_DOC = 'docs/use-typeshade-surface.md';
@@ -46,39 +47,7 @@ export interface Gap {
   readonly why: string;
 }
 
-/** The recorded gaps in the `TS80xx` codes. A new gap is added here in the change that leaves it. */
-export const CODE_GAPS: readonly Gap[] = [
-  { from: 8011, to: 8012, why: 'retired codes; the head comment of codes.ts' },
-  {
-    from: 8039,
-    to: 8040,
-    why: 'unspent block of #162; the head comment of codes.ts (TS8039 to TS8067)',
-  },
-  { from: 8042, to: 8049, why: 'unspent block of #162; the head comment of codes.ts' },
-  {
-    from: 8053,
-    to: 8053,
-    why: 'retired by change 0134 (INT_LITERAL_DEPRECATION); recorded in codes.ts above RESERVED_BINDING_NAME',
-  },
-  { from: 8054, to: 8067, why: 'unspent block of #162; the head comment of codes.ts' },
-  {
-    from: 8076,
-    to: 8076,
-    why:
-      'reserved by draft proposal 0052 (not on main); recorded in codes.ts above KERNEL_WORKGROUP_REDUCES, ' +
-      'changes/0067-kernel-workgroup-size.md (decision D7) and changes/0107-numerical-contract.md',
-  },
-  {
-    from: 8078,
-    to: 8078,
-    why: 'retired by change 0131 (numerics); recorded in codes.ts above UNSUPPORTED',
-  },
-  {
-    from: 8080,
-    to: 8080,
-    why: 'retired by change 0142 (VALUE_ARRAY_WRITE_LOST); recorded in codes.ts above UNSUPPORTED',
-  },
-];
+export { CODE_GAPS };
 
 /** The recorded gaps in the surface document's `§` numbers. */
 export const SURFACE_GAPS: readonly Gap[] = [

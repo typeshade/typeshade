@@ -1,4 +1,3 @@
-// #321 classes#24: pin the remaining active class-member sentences in both readers.
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';

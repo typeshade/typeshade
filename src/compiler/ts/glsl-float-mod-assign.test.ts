@@ -1,10 +1,3 @@
-// A float `%=` on GLSL ES 3.00 (#20). GLSL's `%` takes integers only, and the binop writer has
-// always routed a float `%` through the backend's `floatMod` spelling, `(a - b * trunc(a / b))`,
-// which is what WGSL's `%` computes on floats. The two compound-assignment sites, the statement
-// and the `for` header, bypassed it and wrote `x %= 0.7;`, which the driver rejects while the
-// WGSL beside it is fine. Measured on `main` before this: the GLSL fragment below carried
-// `x %= 0.7;`.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { emitStmt } from '../../core/emit.js';
@@ -52,8 +45,6 @@ describe('a float %= on GLSL ES 3.00 (#20)', () => {
 `);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('i %= 3;');
-    // GLSL leaves a remainder of a negative operand undefined, and `i` may be negative, so the
-    // compound assignment takes the helper its operator takes (Rule 11.12).
     expect(r.glsl?.fragment).toContain('i = _irem(i, 3);');
   });
 

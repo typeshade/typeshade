@@ -29,7 +29,6 @@ const KNOWN: Readonly<Record<string, number>> = {
   'core/libm/trig.generated.ts': 1,
   'random/face.ts': 1,
   // Written by hand.
-  'compiler/ts/enables.ts': 1,
   'core/backends/glsl/assembly.ts': 1,
   'core/backends/glsl/lowering.ts': 3,
   'core/ir/node.ts': 3,

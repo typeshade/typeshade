@@ -1,17 +1,4 @@
-// A `const` binds `Math` members to short names (change 0113): `const { sqrt, PI } = Math`,
-// `const { sqrt: s } = Math` and `const s = Math.sqrt`, at module scope and in a function.
-//
-// A bound name is an alias (Rule 9.4): a call is the member's call, a constant member is its
-// inlined `f32` literal, and nothing new is emitted on WGSL, GLSL or the CPU oracle. A bound name
-// is a declaration of the file, so it hides a builtin of its name in its scope (Rule 9.5), and a
-// vector handed to a bound `sqrt` is refused with the sentence that names the fix.
-//
-// Every row reads both halves of the same source (Rule 12.7): `compile()`, its diagnostics (code
-// and text) or its emit and the oracle's values, and the language service's `getDiagnostics`,
-// with `getHover` where the type is the point.
-//
 // Verifies: Rule 6.3, Rule 9.4, Rule 9.5 (docs/language-design.md; traced in reqs/).
-// Change 0113.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -19,21 +6,18 @@ import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
-/** The editor's diagnostics of `source`, as `source code: text`. */
 function editorOf(source: string): readonly string[] {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', source);
   return service.getDiagnostics('a.ts').map((d) => `${d.source} ${String(d.code)}: ${d.message}`);
 }
 
-/** The compiler's error diagnostics of `source`, as `source code: text`, in the editor's shape. */
 function compilerOf(source: string): readonly string[] {
   return compile(source)
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `typeshade ${d.code}: ${d.message}`);
 }
 
-/** Both halves take `source`: no diagnostic from `compile()` or from the editor. */
 function bothTake(source: string): ReturnType<typeof compile> {
   const c = compile(source);
   expect(c.diagnostics, 'compile()').toEqual([]);
@@ -41,7 +25,6 @@ function bothTake(source: string): ReturnType<typeof compile> {
   return c;
 }
 
-/** Both halves refuse `source` with the one sentence, under the one code (Rule 12.5). */
 function bothRefuse(source: string, code: string, text: string): void {
   const want = `typeshade ${code}: ${text}`;
   expect(compilerOf(source), 'compile()').toEqual([want]);
@@ -128,7 +111,6 @@ export function f(x: f32): f32 { return cbrt(x) + hypot(x, 3.); }
   });
 
   it('keeps a scope: a block, a parameter and a local of the name are their own', () => {
-    // `sqrt` is a parameter of `g`, so `sqrt(x)` there is not the bound alias; in `f` it is.
     const r = bothTake(`"use typeshade";
 const { abs } = Math;
 function g(abs: f32): f32 { return abs * 2.; }

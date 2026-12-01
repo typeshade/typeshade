@@ -1,14 +1,3 @@
-// The refusal of the stage call of change 0111 (changes 0130 and 0140): an entry point written
-// as `export const vs = vertex(function vs(…) { … })`, an entry written as a `const`, an arrow
-// function or a function expression through such a call, and a kernel function's size written
-// `workgroup_size([n], f)`. Each is one `TS8028`, an error, on the name called, in the compiler
-// and in the editor, and nothing else is said about it (Rule 12.4). The text names the attribute
-// that replaces the call and `tshc migrate`, which writes it.
-//
-// Every test here reads both halves on the same source (Rule 12.7): `compile()`'s diagnostics
-// and the language service's `getDiagnostics`, each with its code, its text and the text its
-// range covers. `stage3.test.ts` pins the refusal of `export default` on an entry.
-//
 // Verifies: Rule 1.8, Rule 6.7, Rule 8.1, Rule 12.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -22,16 +11,12 @@ const RUNTIME = '/runtime.ts';
 
 const compiled = (source: string) => compile(source, { fileName: 'file:///a.shade.ts' });
 
-/** Every diagnostic `compile()` gives `source`: severity, code, the text the range covers, and
- *  the message. */
 const compiler = (source: string): string[] =>
   compiled(source).diagnostics.map(
     (d) =>
       `${d.category} ${String(d.code)} «${source.slice(d.start, d.start + d.length)}» ${d.message}`,
   );
 
-/** Every diagnostic the language service gives `source`, TypeScript's included, in the same
- *  form. */
 const editor = (source: string): string[] => {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', source);
@@ -43,19 +28,16 @@ const editor = (source: string): string[] => {
     );
 };
 
-/** Both halves give `source` exactly `expected`, in any order. */
 const bothSay = (source: string, expected: readonly string[]): void => {
   expect([...compiler(source)].sort()).toEqual([...expected].sort());
   expect([...editor(source)].sort()).toEqual([...expected].sort());
 };
 
-/** The refusal of a stage call that is a `const` at the top of the file or of a namespace. */
 const refused = (callee: string, written: string, options = ''): string =>
   `error TS8028 «${callee}» ${callee === 'workgroup_size' ? `a kernel's size` : 'a stage'} is an ` +
   `attribute on the function declaration: write "${written}", or run "tshc migrate" ` +
   `(change 0130)${options}`;
 
-/** The refusal of a stage call anywhere else, which `tshc migrate` does not rewrite. */
 const refusedElsewhere = (callee: string, written: string): string =>
   `error TS8028 «${callee}» a stage is an attribute on the function declaration: write ` +
   `"${written}" at the top of the file or of a namespace (change 0130)`;
@@ -131,8 +113,6 @@ export const scale = workgroup_size([TILE], function scale(xs: array<f32>, k: f3
     ],
   },
   {
-    // An entry that is not exported, one that declares a local function and hands an arrow to
-    // a helper, and a function expression with no name of its own.
     name: 'a function expression with no name, and an entry that is not exported',
     attribute: `"use typeshade";
 function twice(f: (x: f32) => f32, x: f32): f32 { return f(f(x)); }
@@ -383,9 +363,6 @@ ${FS}`,
 });
 
 describe("the four names are the file's when the file declares them (Rule 2.1)", () => {
-  // The valid neighbours of the refusal: `vertex`, `fragment`, `compute` and `workgroup_size`
-  // are attribute names, and a declaration of the file under one of them is the file's. Each
-  // program compiles, and neither half says anything.
   const programs: Record<string, string> = {
     'a function named vertex, called with a number': `"use typeshade";
 function vertex(x: f32): f32 { return x * 2.; }
