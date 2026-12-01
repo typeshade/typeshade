@@ -6899,7 +6899,7 @@ them), so a program the editor accepts compiles, and at an un-narrowed read it r
 `TS8003`, which names the test and the fallback to write: `"v" is "f32 | undefined" here, and
 "*" takes an f32. Test it first, "if (v !== undefined)", or give the absent case a value, "v ??
 0.".` The merged list shows that sentence alone: TypeScript's TS18048, TS2532 and TS2538 are the
-same mistake (`SAME_MISTAKE` in `src/language-service/diagnostics.ts`), as its TS2454 gives way to
+same mistake (`SAME_MISTAKE` in `src/language-service/diagnostics/same-mistake.ts`), as its TS2454 gives way to
 `TS8075`. The forms the compiler does not follow (a user type guard, an aliased condition,
 `typeof v === "undefined"`, `switch (true)`) are the one place the editor is quieter than the
 compiler, each recorded in Rule 7.2 with the test to write. A hover is the type as TypeScript
