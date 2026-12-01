@@ -126,6 +126,18 @@ export function f(a: f32): vec4 {
     expect(code(src)).toBe('TS8005');
   });
 
+  it('refuses an indexed f64 matrix as not indexable before it asks for a writable declaration', () => {
+    const src = `
+      declare const md: storage<mat3<f64>>
+      export function f(a: f64): f64 {
+        md[0] = a;
+        return a;
+      }
+    `;
+    expect(code(src)).toBe('TS8003');
+    expect(diagnose(src)).not.toContain('read_write');
+  });
+
   it('rejects a chain rooted in an unknown name', () => {
     const src = `
       export function f(a: f32): f32 {

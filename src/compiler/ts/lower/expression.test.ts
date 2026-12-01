@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { lowerExpression } from './expression.js';
-import { LoweringScope } from '../context.js';
+import type { LoweringScope } from '../context.js';
+import { createLoweringScope } from './dispatch.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { f32T, i32T, boolT } from '../../../core/ir/types.js';
 import type { Expr } from '../../../core/ir/nodes.js';
@@ -28,7 +29,7 @@ function lower(
   scopeInit?: (s: LoweringScope) => void,
 ): { expr: Expr | undefined; diagnostics: TsCompilerDiagnostic[] } {
   const { expr: node, sourceFile } = parseExpr(source);
-  const scope = new LoweringScope();
+  const scope = createLoweringScope();
   scopeInit?.(scope);
   const diagnostics: TsCompilerDiagnostic[] = [];
   return { expr: lowerExpression(node, sourceFile, scope, diagnostics), diagnostics };
