@@ -120,7 +120,9 @@ describe('the message file of a commit', () => {
     );
   });
   it('reads a Git Bash drive path as a Windows path', () => {
-    expect(messageFileOf("git commit -F '/c/tmp/msg.txt'", cwd)).toBe(resolve('c:/tmp/msg.txt'));
+    expect(messageFileOf("git commit -F '/c/tmp/msg.txt'", cwd)).toBe(
+      resolve(cwd, 'c:/tmp/msg.txt'),
+    );
   });
   it('finds no file in a commit with -m', () => {
     expect(messageFileOf("git commit -m 'Fix -Fallout'", cwd)).toBeUndefined();
