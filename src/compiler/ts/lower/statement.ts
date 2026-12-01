@@ -1086,7 +1086,6 @@ function lowerDeclarationKind(
   return withSpan({ s: 'var', name: ir, type: bindingType, init } as Stmt, sourceFile, spanNode);
 }
 
-/** A value a name can be written through: a struct, an array, a vector or a matrix. */
 export const isComposite = (t: ShaderType): boolean =>
   t.kind === 'struct' || t.kind === 'array' || t.kind === 'vec' || t.kind === 'mat';
 
@@ -1094,7 +1093,6 @@ function buildsFreshValue(init: ts.Expression, lowered: Expr): boolean {
   return lowered.op === 'construct' || isNewObject(init, init.getSourceFile());
 }
 
-/** Why a write through a `const` that holds a copy is refused (Rule 6.10). */
 export function constCopyWrite(name: string, type: ShaderType): string {
   if (type.kind !== 'struct' && type.kind !== 'array') {
     return (
@@ -2640,11 +2638,6 @@ export function lowerLValue(
   );
 }
 
-/** A write through `v.x`, `ps[i].a` or `o.pos` lands on the binding at the root of the
- *  chain, so that is the binding whose writability decides it: the same parameter and const
- *  checks the identifier and element-access targets already make, made on the root instead
- *  of on the chain. Returns the root identifier, or undefined for a chain rooted in
- *  something that is not a name (a call result, a constructor). */
 export function rootLValueName(node: ts.Expression): ts.Identifier | ts.ThisExpression | undefined {
   if (ts.isIdentifier(node)) return node;
   if (node.kind === ts.SyntaxKind.ThisKeyword) return node as ts.ThisExpression;
@@ -2655,8 +2648,6 @@ export function rootLValueName(node: ts.Expression): ts.Identifier | ts.ThisExpr
   return undefined;
 }
 
-/** The static field at the root of a member or element chain, `C.v` in `C.v.x = 1.` or `this.v`
- *  in a static member, with how a message names it; undefined for a chain rooted in a value. */
 export function staticRootOf(
   node: ts.Expression,
   scope: LoweringScope,
@@ -2674,12 +2665,9 @@ export function staticRootOf(
       const owner = staticOwnerOf(at.expression, scope);
       if (owner !== undefined) {
         const binding = staticFieldRead(owner, at.name.text, scope, sourceFile)?.binding;
-        // `whole`: the write is to the static itself, not into what it holds.
         if (binding !== undefined) {
           return { binding, owner, written: at.name.text, whole: at === target && !into };
         }
-        // A static field whose initializer was refused said why there, and a write of it adds
-        // nothing (Rule 12.4).
         if (scope.declarationRefused(`${owner}_${emittedMemberName(at.name.text)}`)) {
           return { said: true };
         }

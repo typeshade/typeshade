@@ -481,41 +481,24 @@ const RUNTIME_TYPE_TEST: Readonly<Partial<Record<ts.SyntaxKind, string>>> = {
     'write the field access.',
 };
 
-/** The builtin values a name may be meant as: the language constants, `Math` and `console`, and
- *  every builtin function, which TypeScript's own suggestion offers for a value too. */
 let builtinValues: readonly string[] | undefined;
 export const builtinValueNames = (): readonly string[] =>
   (builtinValues ??= [...Object.keys(LANG_CONST), 'Math', 'console', ...builtinCalleeNames()]);
 
-/** The candidates for a misspelled value where `node` is written: the names in scope there,
- *  innermost first, then the builtins. */
 export const valueScopes = (node: ts.Node): NameScopes => [
   ...namesInScope(node, 'value'),
   builtinValueNames(),
 ];
 
-/** The sentence for a value read that names no binding: what a name the library declares is
- *  where the file declares nothing of it (`Number`, `Math`), what a name the file declares is
- *  when it is an enum, a namespace, a class or a type ({@link notAValueSentence}), else {@link
- *  unknownIdentifierSentence}'s (Rule 2.1, Rule 12.1). Undefined where the declaration's own
- *  refusal already said it: an enum inside a namespace (Rule 12.4). */
 export function unknownValueSentence(node: ts.Identifier): string | undefined {
   const library =
     declarationOf(node) === undefined ? libraryNameSentence(node.text, 'value') : undefined;
   if (library !== undefined) return library;
   const what = notAValueSentence(node, node.getSourceFile());
-  // Null: the declaration's own refusal is the one diagnostic (Rule 12.4).
   if (what === null) return undefined;
   return what ?? unknownIdentifierSentence(node, `Unknown identifier "${node.text}".`);
 }
 
-/**
- * The sentence for an identifier that names no binding, `mistake` followed by its remedy
- * (Rule 12.1): TypeShade's spelling of a GLSL or HLSL name, or the name in scope a misspelled
- * one is spelled like. A name the file declares is not misspelled, and a spelling guess would
- * send the author to another name: when its declaration is further down the same scope, the
- * mistake is the order, which is TypeScript's TS2448 too, and the sentence says so.
- */
 export function unknownIdentifierSentence(node: ts.Identifier, mistake: string): string {
   const declared = declarationOf(node);
   if (declared === undefined) return unknownNameSentence(mistake, node.text, valueScopes(node));
