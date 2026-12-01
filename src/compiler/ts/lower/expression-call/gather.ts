@@ -6,15 +6,9 @@ import { i32T, vec4fT } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import {
-  foldConstComponent,
-  vecArg,
-  floatArg,
-  intArg,
-  arity,
-  pushDiag,
-} from '../expression-call.js';
+import { foldConstComponent, vecArg, floatArg, intArg, arity } from './args.js';
 import { arraySuffix } from './array-suffix.js';
+import { pushDiag } from '../push-diag.js';
 
 export function lowerGatherCall(
   id: string,

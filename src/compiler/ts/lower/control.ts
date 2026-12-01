@@ -31,12 +31,11 @@ import {
   forUpdateRefusal,
   openLoopError,
 } from '../loop-bound.js';
-import { fitsTarget, isIntegerLiteralTree, isIntegerWritten, isIntScalar } from '../lit-coerce.js';
+import { isIntegerLiteralTree, isIntegerWritten, isIntScalar } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { numericMismatch } from '../numeric.js';
-import { makeDiagnostic } from '../diagnostic.js';
 import { withSpan } from '../span.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { reportIntLitRange, retargetDeclaredIntLit } from '../lit-coerce.js';
 import { lowerExpression, unknownIdentifierSentence } from './expression.js';
 import { arrayLengthOf } from './expression-prop.js';
@@ -47,12 +46,14 @@ import {
   lowerStatement,
   lowerStatements,
 } from './statement.js';
+import { refuseStepThatDoesNotFit } from './for-step-fit.js';
 import { refuseParamWrite } from './statement/writable.js';
 import { holdIndexesOnce } from './second-name.js';
 import { defineLoopElement } from './for-of-element.js';
 import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from './class-access.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
+import { pushDiag } from './push-diag.js';
 
 /**
  * A `for` statement (Rule 7.5), or undefined after an error that says why it was refused.
@@ -1207,19 +1208,17 @@ export function lowerUpdate(
       if (isFoldableStepType(binding.type)) {
         const folded = foldConstNumber(rhs, scope);
         if (
-          folded !== undefined &&
-          isIntScalar(binding.type) &&
-          !fitsTarget(folded, binding.type)
-        ) {
-          pushDiag(
-            diagnostics,
-            sourceFile,
+          refuseStepThatDoesNotFit(
             expr,
-            `for step "${left.text} ${bop}= ${String(folded)}" does not fit "${left.text}", ` +
-              `which is ${authorTypeText(binding.type)}: ${String(folded)} ` +
-              `${Number.isInteger(folded) ? 'is outside its range' : 'is not a whole number'}.`,
-            TS_CODES.TYPE_MISMATCH,
-          );
+            step,
+            binding.type,
+            rhs,
+            folded,
+            scope,
+            sourceFile,
+            diagnostics,
+          )
+        ) {
           return undefined;
         }
         if (folded !== undefined) {
@@ -1365,14 +1364,4 @@ function lowerBody(
   const one = lowerStatement(node, sourceFile, scope, diagnostics);
   if (!one) return [];
   return Array.isArray(one) ? one : [one];
-}
-
-export function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }

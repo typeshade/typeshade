@@ -11,20 +11,15 @@ import {
   writableRemedy,
   writeRules,
 } from '../../context.js';
-import { classFunctionOf } from '../class-methods.js';
+import { classFunctionOf } from '../class-methods/model.js';
 import { inheritedStaticWrite, staticConstantWrite } from '../class-access.js';
-import { unknownIdentifierSentence } from '../expression.js';
+import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { TS_CODES } from '../../codes.js';
 import { readonlyWriteThrough } from '../readonly-promise.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
-import {
-  isComposite,
-  constCopyWrite,
-  rootLValueName,
-  staticRootOf,
-  unwrapParens,
-  pushDiag,
-} from '../statement.js';
+import { isComposite, constCopyWrite } from './composite.js';
+import { pushDiag } from '../push-diag.js';
+import { rootLValueName, staticRootOf, unwrapParens } from './roots.js';
 
 export function checkRootWritable(
   node: ts.Expression,
