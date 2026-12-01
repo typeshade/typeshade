@@ -94,3 +94,26 @@ describe('getSemanticTokens over a range', () => {
     expect(inRange.length).toBeLessThan(all.length);
   });
 });
+
+describe('getSemanticTokens over a builtin type', () => {
+  it('colours the id of builtin<"…", T> as builtin and leaves no string token on it', () => {
+    const source =
+      '"use typeshade";\n' +
+      'interface Out { pos: builtin<"position", vec4> }\n' +
+      '@vertex export function vs(vi: builtin<"vertex_index", u32>): Out {\n' +
+      '  return { pos: vec4(f32(vi), 0., 0., 1.) }\n' +
+      '}\n';
+    const service = createTypeshadeLanguageService();
+    service.openDocument('a.ts', source);
+    const tokens = service.getSemanticTokens('a.ts');
+    for (const id of ['position', 'vertex_index']) {
+      const start = source.indexOf(`"${id}"`) + 1;
+      const covering = tokens.filter((t) => {
+        const from = service.offsetAt('a.ts', { line: t.line, character: t.character });
+        return from < start + id.length && from + t.length > start;
+      });
+      expect(covering.map((t) => t.type)).toEqual(['builtin']);
+      expect(covering[0]!.length).toBe(id.length);
+    }
+  });
+});
