@@ -138,7 +138,7 @@ const INTERNAL: Readonly<Record<string, string>> = {
   'src/core/backends/wgsl.ts#emitStruct':
     'a struct is meaningful only alongside the bindings and funcs that use it, which is what ' +
     'emitModule emits. Un-export tracked by X-GIS #1697.',
-  'src/core/backends/wgsl.ts#wgslType':
+  'src/core/backends/wgsl/spelling.ts#wgslType':
     'type spelling is a backend private; the neutral surface is emitModule. Un-export ' +
     'tracked by X-GIS #1697.',
 };
