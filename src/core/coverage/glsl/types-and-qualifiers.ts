@@ -191,11 +191,11 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
     kind: 'GLSL qualifier',
     name: '`row_major` / `column_major`',
     covers: ['glsl:qualifiers:4.3.8.3:row_major', 'glsl:qualifiers:4.3.8.3:column_major'],
-    evidence: 'src/core/backends/glsl.ts#glslType~"mat${t.cols}x${t.rows}"',
+    evidence: 'src/core/backends/glsl.ts#glslType~"t.cols === t.rows ? `mat${t.cols}`"',
     note: 'the WebGPU reason rests on the WGSL specification (Memory Layout), not on a line of this tree',
     webgpu: na('WGSL matrices are column-major'),
     webgl2: na(
-      'the writer declares no row_major layout; its matrices are column-major (src/core/backends/glsl.ts#glslType~"mat${t.cols}x${t.rows}")',
+      'the writer declares no row_major layout; its matrices are column-major (src/core/backends/glsl.ts#glslType~"t.cols === t.rows ? `mat${t.cols}`")',
     ),
   },
   {
@@ -240,7 +240,7 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
       'glsl:qualifiers:4.5.4:precision',
     ],
     evidence:
-      'src/core/backends/glsl.ts#GlslEmitOptions.emulateCompute|GlslEmitOptions.overrideValues (floatPrecision); src/core/backends/glsl.ts#assembleGlslParts~"precision highp int" (precision header)',
+      'src/core/backends/glsl.ts#GlslEmitOptions.emulateCompute|GlslEmitOptions.overrideValues (floatPrecision); src/core/backends/glsl.ts#assembleGlslParts~"precision ${opts?.floatPrecision" (precision header)',
     webgpu: na('WGSL has one precision'),
     webgl2: gap(
       12,
@@ -254,7 +254,7 @@ export const TYPES_AND_QUALIFIERS_ROWS: readonly Row[] = [
     name: '`invariant`',
     covers: ['glsl:qualifiers:4.6.1:invariant'],
     evidence:
-      'docs/use-typeshade-surface.md:6292 (§53 table); src/core/backends/glsl.ts#emitGlslEntry~"invariant gl_Position"',
+      'docs/use-typeshade-surface.md:6292 (§53 table); src/core/backends/glsl.ts#emitGlslEntry~"lines.push(\'invariant gl_Position;\')"',
     webgpu: typed('src/compiler/ts/entry-io-attributes.test.ts'),
     webgl2: typed('src/compiler/ts/entry-io-attributes.test.ts'),
   },
