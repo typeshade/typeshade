@@ -315,7 +315,7 @@ Status of each row: not started. Under decision D2, each series moves its source
 | S11 | Not started | Test files of `compiler/ts` (58 files, 53,343 lines), after S8 and S9. | No test file of `compiler/ts` is in the baseline. |
 | S12 | Not started | The 14 test files of `src` root, including `fuse.test.ts` (7,088 lines). | No file of `src` root is in the baseline. |
 | S13 | Not started | Facade removal, one pull request per directory, after the series of that directory. | No facade without a caller outside its directory; `docs:refs` and `build` pass. |
-| S14 | Not started | Cycles of `src/compiler/ts`: steps 1 to 10 of the structure analysis (section 6.4). | No cycle of emitted imports in `src/compiler/ts`. |
+| S14 | In progress | Cycles of `src/compiler/ts`: steps 1 to 10 of the structure analysis (section 6.4). | No cycle of emitted imports in `src/compiler/ts`. |
 | S15 | Not started | Banned comments: the 41 clean oversized files of D12 first, then each directory in the order of S2 to S10, `Move: comments` pull requests (D13, section 6.5). | `scripts/comment-baseline.json` is empty. |
 | S16 | In progress | Evidence citations become symbol anchors: phases P1 to P4 of section 6.6. | No line citation into a `src/` product file; `cited by line path` never fires. |
 
@@ -633,13 +633,38 @@ The pull request of R2 says which baseline it replaces or keeps.
 ### 6.4 Series S14, the cycles of `src/compiler/ts`
 
 Proposal: S14 is the ten steps of [structure analysis](structure-analysis.md), section 9, one pull request for each.
-The status of each step is not started.
+
+Status on 2026-12-01 (measured on `45288b1`): steps 1 to 9 are done on `main`. Step 10 is in progress: pull request #1777 is open.
+
+| Steps  | Pull request             | Merge commit |
+| ------ | ------------------------ | ------------ |
+| 1, 2   | #1752 (M1, batch 2)      | `1c9dbad3`   |
+| 4      | #1756 (M1, batch 3)      | `e9ebed9f`   |
+| 3, 5–7 | #1766 (M1, batch 4)      | `0539ed84`   |
+| 8, 9   | #1778 (M2, batch 1)      | `93dc1dd7`   |
+| 10     | #1777 (open, not merged) |              |
+
+Step 9 was built in three pull requests of the branch `refactor/m2`: #1770 (the dispatch table on `LoweringScope`), #1772 and #1773 (the helpers call `scope.lower.*`).
+They merged in #1778.
+
+Fact: the largest cycle of emitted value imports went 46 → 41 (M1) → 11 (step 9). Measured with `bun scripts/move-purity.ts --clean-report`.
+The analysis predicted 9 for step 9.
+
+Open: 11 files are left in that cycle: `src/compiler/ts/lower/class-access.ts`, `lower/class-methods/mutating.ts`, `lower/expression-misc.ts`,
+`lower/function-signature.ts`, `lower/local-functions.ts`, `lower/optional-values.ts`, `lower/references.ts`, `lower/statement/roots.ts`,
+`lower/statement/writable.ts`, `src/compiler/ts/module-names.ts` and `src/compiler/ts/narrowing.ts`.
+Next action: they need a new series item before S8. No such item exists yet.
+
+Decision D19: step 9 uses a dispatch table, not a port file.
+Authority: the owner's answer "근본 해결" of 2026-12-01 to the proposal P-d, confirmed with "네" when asked whether that meant the dispatch table.
+The old text of this section described step 9 as a port file with a load-order rule. That text was a proposal and is not what was built.
 
 - Steps 1 to 7 are mechanical moves of types and pure helpers.
 - A file in a cycle is not clean (P4). So these steps are ordinary reviewed changes outside D5, until the cycle is gone.
 - Step 7 moves module state with `classFunctionOf`.
-- Step 8 splits `lowerLValue`. Step 9 adds a port file for `lowerExpression` and `placeOf`.
-  Step 9 needs a design that the owner sees first (an import cycle becomes a load-order rule).
+- Step 8 splits `lowerLValue`. Step 9 (proposal text, replaced by D19): a port file for `lowerExpression` and `placeOf`.
+  The proposal said the design needed the owner first, because an import cycle becomes a load-order rule.
+  Built instead: a `LoweringDispatch` that `createLoweringScope` fills and passes to the `LoweringScope` constructor. Helpers call `scope.lower.*`.
 - Step 10 waits for pull request #1498 (section 7.1).
 
 Decision D12: the 41 clean oversized non-test files are the first slices of S1 to S13.
@@ -1288,8 +1313,15 @@ The owner has not decided these. Each is a proposal with its cost, not a rule. N
 | P-a | A limit of 15 imported modules for a new file. A baseline lists the files above it.                                                                                                               | 44 files import more than 15 modules. The baseline would list those 44 files. | A baseline of 44 files to hold. A limit can push an agent to split a file only to reach the number (`CLAUDE.md`, File size). |
 | P-b | A limit of 4 directory levels below `src/`.                                                                                                                                                       | The maximum today is 4 levels. 84 files are at that depth.                    | A new level needs the owner's word. The limit blocks no existing file.                                                       |
 | P-c | Bring rule R3 (section 6.3: import a module directory only through its `index.ts`) forward. Series S13 then turns an old-path facade into the `index.ts` of the directory instead of deleting it. | Not measured.                                                                 | S13 changes meaning: it does not remove the facade. R3 and R4 (an `index.ts` holds re-exports only) start earlier.           |
-| P-d | A context object and a dispatch table for the lowering files. This is the design of S14, step 9 (section 6.4). The owner sees it first.                                                           | Not measured.                                                                 | A load-order rule replaces an import cycle. The design needs the owner before any code.                                      |
 | P-e | An experiment with TypeScript project references for the layers.                                                                                                                                  | Not measured.                                                                 | The build and the move-purity checker (one `ts.Program` for each side) may need changes.                                     |
+
+#### Proposals that the owner decided
+
+P-d is the first of them. It is kept here as it was written, with the owner's decision.
+
+- P-d, as written: a context object and a dispatch table for the lowering files. This was the design of S14, step 9 (section 6.4). The owner sees it first.
+- Decision, 2026-12-01: the dispatch table. The owner's words: "근본 해결", confirmed with "네" when asked whether that meant the dispatch table.
+- Built in #1770, #1772 and #1773, merged in #1778 (`93dc1dd7`). Recorded as D19 (section 6.4).
 
 ### 9.2 Dispositions of the first four open items
 
