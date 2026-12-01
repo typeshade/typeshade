@@ -33,6 +33,22 @@ import { unparenthesized } from './diagnostics/unparenthesized.js';
 import { assignedExpressionAt, argumentAt, calleeCallAt } from './diagnostics/call-sites.js';
 import { ruleCodeOf } from './diagnostics/rule-code.js';
 import { isFiltered } from './diagnostics/ts-filters.js';
+import {
+  STRICT_MODE_CODES,
+  CALL_CODES,
+  MEMBER_CODES,
+  DUPLICATE_CODES,
+  UNIMPLEMENTED_CODES,
+  UNTYPED_CODES,
+} from './diagnostics/code-sets.js';
+export {
+  STRICT_MODE_CODES,
+  CALL_CODES,
+  MEMBER_CODES,
+  DUPLICATE_CODES,
+  UNIMPLEMENTED_CODES,
+  UNTYPED_CODES,
+} from './diagnostics/code-sets.js';
 export {
   isAttributeOnTopLevelFunction,
   isDecoratorOnTopLevelFunctionParameter,
@@ -502,18 +518,6 @@ const SAME_MISTAKE: readonly SameMistake[] = [
   },
 ];
 
-export const STRICT_MODE_CODES: ReadonlySet<number> = new Set([1100, 1210, 1215]);
-
-export const CALL_CODES: ReadonlySet<number> = new Set([2345, 2554, 2769, 2711]);
-
-export const MEMBER_CODES: ReadonlySet<number> = new Set([
-  1244, 1245, 1253, 1267, 1318, 2512, 2676,
-]);
-
-export const DUPLICATE_CODES: ReadonlySet<number> = new Set([2300, 2392, 2393]);
-
-export const UNIMPLEMENTED_CODES: ReadonlySet<number> = new Set([2515, 2654]);
-
 const modifiersOf = (member: ts.ClassElement): readonly ts.ModifierLike[] =>
   (ts.canHaveModifiers(member) ? ts.getModifiers(member) : undefined) ?? [];
 
@@ -768,8 +772,6 @@ function subjectOf(
       return undefined;
   }
 }
-
-export const UNTYPED_CODES: ReadonlySet<number> = new Set([2304, 2552, 2339, 2551, 2349]);
 
 function failedAt(
   context: DiagnosticFilterContext,
