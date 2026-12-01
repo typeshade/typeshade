@@ -48,6 +48,7 @@ import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { writtenName } from './written-context.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
+import { refuseArrayLength, writtenLength } from './array-limits/written-length.js';
 
 const MAT_SHAPE: Readonly<Record<string, readonly [2 | 3 | 4, 2 | 3 | 4]>> = Object.fromEntries(
   ([2, 3, 4] as const).flatMap((cols) =>
@@ -862,26 +863,8 @@ function mapGeneric(
       mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides),
     );
     const nNode = args[1];
-    const nLiteral = nNode && ts.isLiteralTypeNode(nNode) ? nNode.literal : undefined;
-    const n =
-      nLiteral && ts.isNumericLiteral(nLiteral)
-        ? Number(nLiteral.text)
-        : nLiteral &&
-            ts.isPrefixUnaryExpression(nLiteral) &&
-            nLiteral.operator === ts.SyntaxKind.MinusToken &&
-            ts.isNumericLiteral(nLiteral.operand)
-          ? -Number(nLiteral.operand.text)
-          : undefined;
-    if (n !== undefined && (!Number.isInteger(n) || n < 1 || n > 2147483647)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        nNode ?? typeNode,
-        `array<T, ${String(n)}> is not a list. A list's length is a whole number from 1 to ` +
-          `2147483647; a list whose length the shader does not know is array<T> in storage.`,
-      );
-      return undefined;
-    }
+    const n = writtenLength(nNode);
+    if (refuseArrayLength(n, elem, nNode, typeNode, sourceFile, diagnostics)) return undefined;
     if (nNode !== undefined && ts.isTypeReferenceNode(nNode) && ts.isIdentifier(nNode.typeName)) {
       const sizeName = nNode.typeName.text;
       const size = sizeOverrides?.get(sizeName);
