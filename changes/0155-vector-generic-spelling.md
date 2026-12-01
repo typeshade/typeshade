@@ -1,7 +1,7 @@
 ---
 id: '0155'
 title: The editor accepts vec2, vec3 and vec4 written with an element type argument, as the compiler already does
-status: draft
+status: accepted
 rules:
   - '2.1'
   - '12.7'
@@ -22,7 +22,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                                                                                                                          |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0155, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                       |
+| Identity and status           | Proposal 0155, `status: accepted` (set when the pull request merges). The front matter is the identity and lifecycle authority.                                                                                                                 |
 | Date and attribution          | 2026-12-01, Asia/Seoul (the drafting date). An AI agent (Claude, for the owner) drafted it. The owner's decision below is attribution of a decision, not approval of this text.                                                                 |
 | Applicability / Effectivity   | The vector declarations of the ambient library (`src/language-service/ambient/vector-types.ts` and the declarations it uses), `docs/use-typeshade-surface.md` §1 and §44, `docs/language-design.md` Appendix A. No release version is assigned. |
 | Review baseline               | `origin/main` at `d82133f859c02fc4da596d8b447a1f042deac430`. Every "today" claim was read from the files of that commit, and measured with `bothHalves` of `src/testing/both-halves.ts`, on 2026-12-01.                                         |
@@ -86,7 +86,7 @@ Not yet reviewed. A reviewer who did not write this proposal records the reviewe
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's "merge" on the pull request of this file, with `status: accepted`.
+The owner decided reading A on 2026-12-01 ("승인", given to a question that recommended A), as the orchestrating session reported. Merging this file with `status: accepted` is the acceptance (`changes/README.md`, The lifecycle). The approved scope is the one in What changes. The implementation is a second pull request with `Change: 0155`. No duration or cost estimate is established. The independent review record above is empty: no reviewer other than the author has read this text.
 
 ### Configuration and validation record
 
