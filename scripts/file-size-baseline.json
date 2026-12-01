@@ -94,7 +94,7 @@
   "src/core/backend.ts": 444,
   "src/core/backends/capability-reachability.test.ts": 947,
   "src/core/backends/extension-profile.test.ts": 524,
-  "src/core/backends/glsl.ts": 1414,
+  "src/core/backends/glsl.ts": 1201,
   "src/core/builtins/coredef.ts": 721,
   "src/core/compute/runner.test.ts": 597,
   "src/core/cpu-codegen.test.ts": 1947,
