@@ -21,19 +21,11 @@ import { spanEnd, spanOfNode, within } from './diagnostics/spans.js';
 import { repeatsReadonlyWrite } from './diagnostics/readonly-write.js';
 import { repeatsRefusedListUses } from './diagnostics/refused-list.js';
 import { severityOfTs, severityOfTypeshade } from './diagnostics/severity.js';
-
-interface DiagnosticFilterRule {
-  readonly code: number;
-  readonly reason: string;
-  readonly when: (context: DiagnosticFilterContext, diagnostic: ts.Diagnostic) => boolean;
-}
-
-type DiagnosticSpan = Pick<ts.Diagnostic, 'start' | 'length'>;
-
-interface DiagnosticFilterContext {
-  readonly sourceFile: ts.SourceFile;
-  readonly checker: ts.TypeChecker | undefined;
-}
+import type {
+  DiagnosticFilterRule,
+  DiagnosticSpan,
+  DiagnosticFilterContext,
+} from './diagnostics/types.js';
 
 function isTopLevelFunctionDeclaration(node: ts.Node): node is ts.FunctionDeclaration {
   return (
