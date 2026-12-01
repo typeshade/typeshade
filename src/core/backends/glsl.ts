@@ -14,7 +14,6 @@ import {
 
 export type { GlslEmitOptions } from './glsl/options.js';
 
-// Implements: Rule 7.6
 export { glslEs300Backend } from './glsl/backend.js';
 
 export { lowerComputeToFragment } from './glsl/compute-lowering.js';

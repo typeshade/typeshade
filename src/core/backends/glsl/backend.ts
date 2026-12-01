@@ -1,3 +1,4 @@
+// Implements: Rule 7.6
 import { glslSelect } from '../glsl-select.js';
 import type { ModuleVarDecl, StructDecl } from '../../ir/index.js';
 import { UnsupportedFeatureError, type Backend, type CapProfile } from '../../backend.js';
