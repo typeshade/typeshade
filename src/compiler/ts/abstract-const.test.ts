@@ -1,17 +1,3 @@
-// A constant of no fixed type (change 0134 item 2; Rules 5.1 and 5.2, surface §12 and §13).
-//
-// `const K = 3` with no annotation takes, at each read, the type the written number `3` would
-// take there. Each test below reads BOTH halves on one source: `compile()` (its diagnostics,
-// the WGSL and the GLSL ES 3.00 text, and the value on the CPU oracle) and the language
-// service (`getDiagnostics`), as Rule 12.7 asks.
-//
-// The rows of "Values that change" of the proposal are pinned first, with the value each read
-// had before (the `f32` rounding) named beside the value it has now. The emitted text moves,
-// and the CPU oracle in 'f32' precision, which the gates hold against a device, moves with it.
-// In 'f64' precision (`compile().eval`) a read of a module constant by its name carried the
-// double the author wrote before this change too, so most rows read the same value there; the
-// rows that move in 'f64' precision are pinned in the last test of the first block.
-//
 // Verifies: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -30,7 +16,6 @@ const editor = (source: string): string[] => {
   return service.getDiagnostics('a.shade.ts').map((d) => `${String(d.code)}: ${String(d.message)}`);
 };
 
-/** Compiles `source`, requires both halves to report nothing, and returns the compile. */
 const accepted = (source: string) => {
   const result = compile(source);
   expect(result.diagnostics).toEqual([]);
@@ -38,7 +23,6 @@ const accepted = (source: string) => {
   return result;
 };
 
-/** Requires both halves to report exactly `messages`, each a `TS8003`. */
 const refused = (source: string, messages: readonly string[]) => {
   const result = compile(source);
   expect(result.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual(
@@ -48,7 +32,6 @@ const refused = (source: string, messages: readonly string[]) => {
   expect(editor(source)).toEqual(messages.map((m) => `TS8003: ${m}`));
 };
 
-/** The fragment GLSL of a module with one helper, drawn through a fragment entry. */
 const glslOf = (source: string): string => {
   const result = accepted(source);
   return `${result.glsl?.vertex ?? ''}\n${result.glsl?.fragment ?? ''}`;
@@ -68,8 +51,6 @@ export function t(vi: u32): u32 { return vi * u32(PRIME); }
     expect(result.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     expect(result.wgsl).toContain('* 2654435761u)');
     expect(result.glsl?.fragment).toContain('* 2654435761u)');
-    // The oracle agrees with the emitted text. Before, the text multiplied by the f32 constant,
-    // Math.fround(2654435761) = 2654435840.
     expect(result.eval('t', [1])).toBe(2654435761);
     expect(Math.fround(2654435761)).toBe(2654435840);
     expect(result.eval('t', [3])).toBe(Math.imul(3, 2654435761) >>> 0);
@@ -109,7 +90,6 @@ export function t(vi: u32): u32 { return vi + u32(S.K); }`;
 const K = 7;
 export function t(x: f64): f64 { return x * (K / 3); }`;
     const result = accepted(source);
-    // Before: the f32 quotient, 2.3333332538604736. Now the double, split into its two words.
     expect(result.eval('t', [1])).toBe(7 / 3);
     const hi = Math.fround(7 / 3);
     expect(result.wgsl).toContain(`vec2<f32>(${String(hi)}, ${String(Math.fround(7 / 3 - hi))})`);
@@ -131,7 +111,6 @@ export function t(x: f64): f64 { return x * C; }`;
     const written = `"use typeshade";
 export function t(x: f64): f64 { return x * 0.1; }`;
     const result = accepted(constant);
-    // Before: the f32 value of 0.1, 0.10000000149011612.
     expect(result.eval('t', [1])).toBe(0.1);
     expect(result.eval('t', [1])).not.toBe(Math.fround(0.1));
     const body = (wgsl: string | undefined): string => wgsl!.slice(wgsl!.indexOf('fn t('));
@@ -139,7 +118,6 @@ export function t(x: f64): f64 { return x * 0.1; }`;
   });
 
   it("moves the CPU oracle in 'f32' precision with the emitted text", () => {
-    // Before the change this oracle gave 16777216, 2654435840 and the f32 value of 0.1.
     const f32Oracle = (source: string, args: readonly unknown[]): unknown => {
       const cpu = compileModule(accepted(source).module, { precision: 'f32' });
       return (cpu.fns['t'] as (...a: readonly unknown[]) => unknown)(...args);
@@ -165,7 +143,6 @@ export function t(x: f64): f64 { return x * 0.1; }`;
   });
 
   it("moves two rows in 'f64' precision too (the review of pull request #1184, F10)", () => {
-    // `const D: f64 = C` read 0.10000000149011612 before, and `u32(K)` read 4294967040.
     const typed = `"use typeshade";
 const C = 0.1;
 const D: f64 = C;
@@ -184,9 +161,6 @@ export function t(vi: u32): u32 { return vi + u32(K); }`;
 const K: f32 = 16777217;
 export function t(vi: u32): u32 { return vi + u32(K); }`;
     const result = accepted(source);
-    // The emitted text converts the f32 constant, whose value is 16777216, as before. The CPU
-    // oracle keeps a declared constant at the double the author wrote (`ConstDecl.cpuValue`),
-    // which change 0134 does not touch, so no oracle value is pinned here.
     expect(result.wgsl).toContain('const K: f32 = 16777217.0;');
     expect(result.wgsl).toContain('return (vi + u32(K));');
   });
@@ -200,7 +174,6 @@ export function t(vi: u32, ii: i32, x: f32): f32 {
   return f32(vi * K) + f32(ii * K) + x * K;
 }`;
     const result = accepted(source);
-    // The declaration stays, and an f32 read names it (Amendment A1 of change 0134).
     expect(result.wgsl).toContain('const K: f32 = 3.0;');
     expect(result.wgsl).toContain('return ((f32((vi * 3u)) + f32((ii * 3))) + (x * K));');
     expect(result.eval('t', [2, -2, 0.5])).toBe(6 - 6 + 1.5);
@@ -354,11 +327,8 @@ describe('the division rule for a constant (decisions Q10 and Q11, Amendment A1)
   const head = (name: string, type: string, written: string): string =>
     `"${name}" is ${type === 'u32' ? 'a u32' : 'an i32'} where another line reads it, and no ` +
     `operand of "${written}" has a declared type, so the "/" does not say which division it is. `;
-  /** The sentence where the quotient stands in a float position: the `/` with its constants
-   *  converted. */
   const float = (name: string, type: string, written: string, remedy: string): string =>
     `${head(name, type, written)}Write "${remedy}" for the float division.`;
-  /** The sentence where an integer position reads the quotient: the constant with its type. */
   const integer = (name: string, type: string, written: string, decl: string): string =>
     `${head(name, type, written)}Write "${decl}" for the integer division.`;
   const t = (body: string, pre = ''): string => `"use typeshade";
@@ -369,15 +339,12 @@ ${H}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
 }`;
   const ARGS = [1, 1, [1, 2, 3, 4, 5, 6, 7, 8]] as const;
 
-  /** Refuses `source` with `message` in both halves; `fixed`, the source with the edit the
-   *  sentence names applied, compiles clean in both halves (Rule 12.5). */
   const refusedThenFixed = (source: string, message: string, fixed: string): void => {
     refused(source, [message]);
     expect(source).not.toBe(fixed);
     accepted(fixed);
   };
 
-  // Each compiled before change 0134 (F21 of the proposal), with the emit named.
   it('refuses const k = 7; h(k); return f32(k / 2); (emitted 3.0)', () => {
     refusedThenFixed(
       t('const k = 7; h(k); return f32(k / 2);'),
@@ -439,9 +406,6 @@ ${H}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
     );
   });
 
-  // The owner's decision of 2026-11-10 ("거부"): a `/` that reaches the constant through an
-  // operator, a builtin, a conditional or a derived constant is refused as the direct one is,
-  // so no program changes its value silently through a division.
   it.each([
     ['(k % 4) / 2', '(f32(k) % 4) / 2'],
     ['max(k, 1) / 2', 'max(f32(k), 1) / 2'],
@@ -456,7 +420,6 @@ ${H}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
   });
 
   it('refuses (k | 1) / 2 in a float position with the bitwise operand converted whole', () => {
-    // Amendment A3 (M1): `f32(k) | 1` is no program, so the edit converts `k | 1`.
     refusedThenFixed(
       t('const k = 7; h(k); return f32((k | 1) / 2);'),
       float('k', 'u32', '(k | 1) / 2', 'f32(k | 1) / 2'),
@@ -482,8 +445,6 @@ ${H}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
     );
   });
 
-  // Amendment A2 of change 0134 ("거부"): the same through a `let`. `const k = 7; h(k);
-  // let y = k; f32(y / 2)` computed 3 before the change and would compute 3.5 silently.
   it('refuses a / over a let that was initialized from the constant', () => {
     refusedThenFixed(
       t('const k = 7; h(k); let y = k; return f32(y / 2);'),
@@ -508,8 +469,6 @@ ${H}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
       float('k', 'u32', 'm / 2', 'f32(m) / 2'),
       t('const k = 7; h(k); const m = max(k, 1); return f32(f32(m) / 2);'),
     );
-    // The index makes `y` an `i32` by its uses (item 1), so `y = k` reads `k` as an `i32` and
-    // `h(k)` as a `u32`: the declaration cannot take one type, and the conversion is named.
     refusedThenFixed(
       t('const k = 7; h(k); let y = k; return xs[y / 2];'),
       integer('k', 'u32', 'y / 2', 'i32(y) / 2'),
@@ -539,8 +498,6 @@ ${H}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
     ).toBe(1 / 7 + 3.5);
   });
 
-  // Every read that types the constant an integer counts, also through a constant derived
-  // from it (the review of pull request #1184, F6).
   it.each([
     ['a bitwise compound assignment', 'let n: u32 = 1; n |= K; return f32(n) + f32(K / 2);', ''],
     ['a shift compound assignment', 'let n: u32 = 1; n <<= K; return f32(n) + f32(K / 2);', ''],
@@ -567,8 +524,6 @@ ${H}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
     ]);
   });
 
-  // The owner's decision of 2026-11-10 ("캐스트도 세기"): a cast is a read, so `i32(K)` and
-  // `u32(K)` make the constant an integer for this rule, as an argument does.
   it.each(['u32', 'i32'])('refuses K / 2 where %s(K) reads K as an integer', (cast) => {
     refusedThenFixed(
       `"use typeshade";
@@ -589,13 +544,11 @@ export function t(d: f64): f32 { return f32(K) + f32(f64(K) + d) + K / 2; }`;
   });
 
   it('a float-written constant is never read as an integer: u32(C) converts 7.5', () => {
-    // Compiled before the change, and gives the same 10.75 (the review of #1184, F4).
     const source = t('return f32(u32(C)) + x * (C / 2);', 'const C = 7.5;');
     expect(accepted(source).eval('t', ARGS)).toBe(7 + 3.75);
   });
 
   it("the quotient's own read is not another read: the written 8 / 2 is 4u there too", () => {
-    // Each is what the written number gives (the review of #1184, F5).
     const cases: [string, number][] = [
       ['let j: u32 = K / 2; return f32(j);', 4],
       ['return f32(h(K / 2));', 4],
@@ -612,8 +565,6 @@ export function t(d: f64): f32 { return f32(K) + f32(f64(K) + d) + K / 2; }`;
   });
 
   it('a conversion is a declared type: u32(K) / 2 is the integer division, as u32(7) / 2 is', () => {
-    // Amendment A3, "먼저 별도 PR로 고치기": the fold of a scalar cast keeps its type (#1217),
-    // so each row is the typed value, the same as the written number gives.
     const rows: [string, string, number][] = [
       ['const K = 7;', 'return f32(u32(K) / 2);', 3],
       ['const K = 7;', 'return f32(u32(K) * 3);', 21],
@@ -631,7 +582,6 @@ export function t(d: f64): f32 { return f32(K) + f32(f64(K) + d) + K / 2; }`;
   });
 
   it('a float-written counter against the constant keeps its f32, and K / 2 its 3.5', () => {
-    // Compiled before the change, and gives the same 10.5 (the review of #1184, F3).
     const source = t(
       'let a = 0.; for (let j = 0.; j < K; j += 1.) { a += 1.; } return a + K / 2;',
       'const K = 7;',
@@ -667,10 +617,6 @@ ${H}export function t(vi: u32): u32 {
   });
 
   it('refuses the / on the read in the importing file that makes it one, with the / as its site', () => {
-    // The owner's decision of 2026-11-10 ("편집기를 컴파일러에 맞춤"): a read in another file
-    // counts, and the editor shows what `compile()` of the importing file reports. The library
-    // alone does not refuse the `/`, so the refusal stands on the read that makes it one, in
-    // the importing file, with the `/` as its related site (#1186, `program-refusals.ts`).
     const lib = `"use typeshade";
 export const K = 7;
 export function half(x: f32): f32 { return x * (K / 2); }
@@ -694,7 +640,6 @@ export function t(vi: u32, x: f32): f32 { return f32(vi * K) + half(x); }
         (r) => `${r.fileName} ${lib.slice(r.start, r.start + r.length)}`,
       ),
     ).toEqual(['/app/lib.shade.ts K / 2']);
-    // The library alone compiles: no line of it reads K as an integer.
     expect(compile(lib, { fileName: '/app/lib.shade.ts' }).diagnostics).toEqual([]);
     const docs = [
       { path: '/app/main.shade.ts', uri: '/app/main.shade.ts', text: main },
@@ -706,7 +651,6 @@ export function t(vi: u32, x: f32): f32 { return f32(vi * K) + half(x); }
         `/app/main.shade.ts TS8003: ${message}`,
       ]);
     }
-    // The editor shows it on the importing document, with the `/` as related information.
     const open = createTypeshadeLanguageService({ readDocument: read });
     open.openDocument('/app/lib.shade.ts', lib);
     open.openDocument('/app/main.shade.ts', main);
@@ -733,10 +677,6 @@ ${H2}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
     accepted(fixed);
   };
 
-  // A value carries the origin of the constant through every expression and binding, and a
-  // call of a function, a method, a getter or a closure that returns it carries it too. Each of
-  // these was an integer division on `main` (3) and computed 3.5 without a diagnostic at
-  // `1abf8fbb`.
   it.each([
     [
       'a function result',
@@ -822,20 +762,15 @@ ${H2}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
   });
 
   it('a counter started by a local constant keeps the type main gave it from declared uses', () => {
-    // On `main`, `const k = 3; h(k);` made `k` a `u32`, and the counter took it: `xs[j]` compiled.
     const source = t(
       'const k = 3; h(k); let a = 0.; for (let j = k; j < 8; j++) { a += xs[j]; } return a;',
     );
     const result = accepted(source);
-    // The counted loop is unrolled with `u32` indices.
     expect(result.wgsl).toContain('xs[3u]');
     expect(result.eval('t', [1, 1, [1, 2, 3, 4, 5, 6, 7, 8]])).toBe(4 + 5 + 6 + 7 + 8);
   });
 
   it('a counter started by an expression over a local constant keeps its type on main', () => {
-    // The owner's decision of 2026-11-10, "`main`과 같이 u32 유지": each start that carries
-    // the mark of `k`, a `u32` on `main` from `h(k)`, gives a `u32` counter, as it did there.
-    // Each value is the one `main` gave.
     const XS = [1, 2, 3, 4, 5, 6, 7, 8];
     const starts: [string, string, number][] = [
       ['k + 1', '', 4],
@@ -859,7 +794,6 @@ ${H2}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
       const body = (use: string) =>
         `const k = 3; h(k); ${pre}let a = 0.; ` +
         `for (let j = ${start}; j < 8; j++) { ${use} } return a;`;
-      // The counter is a `u32`: it indexes, and a comparison with a `u32` reads it as one.
       const indexed = accepted(t(body('a += xs[j];')));
       const sum = XS.slice(first).reduce((s, v) => s + v, 0);
       expect(indexed.eval('t', [1, 1, XS])).toBe(sum);
@@ -868,11 +802,8 @@ ${H2}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
       const compared = accepted(t(body('if (j < vi) { a += 1.; }')));
       expect(compared.wgsl).toMatch(/var j(_\d+)?: u32|\(\d+u < vi\)/);
       expect(compared.eval('t', [6, 1, XS])).toBe(Math.max(0, 6 - first));
-      // A `/` over it is refused: the counter carries the mark, and `h(k)` reads `k` as an
-      // integer (A3).
       refused(t(body('a += f32(j / 2);')), [message('k', 'j / 2', 'f32(j) / 2')]);
     }
-    // A loop that is not unrolled writes the `u32` counter in the WGSL and the GLSL.
     const open = `"use typeshade";
 ${H2}export function t(vi: u32): f32 {
   const k = 3; h(k); let a = 0.; for (let j = Math.max(k, 1) + 1; j < vi; j++) { a += 1.; } return a;
@@ -886,8 +817,6 @@ ${H2}export function t(vi: u32): f32 {
   });
 
   it('a start that main refused keeps the type it has here', () => {
-    // `-k` of a `u32`, `k ** 2`, `k + 0.5` and `K + k` were refused on `main`; each counter
-    // is the f32 the written number gives, and the read of `k` keeps its value.
     for (const [start, pre, value] of [
       ['-k', '', 8 + 3],
       ['k + 0.5', '', 5],
@@ -905,7 +834,6 @@ ${H2}export function t(vi: u32): f32 {
   });
 
   it('a counter started by the constant keeps its f32, as on main, and carries the mark', () => {
-    // Each gave the same value on `main` (the counter was an f32 there).
     const plain = t(
       'let a = 0.; for (let j = K; j < 8; j++) { a += f32(j / 2); } return a;',
       'const K = 3;',
@@ -913,7 +841,6 @@ ${H2}export function t(vi: u32): f32 {
     const result = accepted(plain);
     expect(result.wgsl).toContain('var j: f32 = K;');
     expect(result.eval('t', [1, 1, []])).toBe(12.5);
-    // With another read of K as an integer, the `/` over the counter is refused.
     refused(
       t(
         'let a = 0.; for (let j = K; j < 8; j++) { a += f32(j / 2); } return a + f32(h(K));',
@@ -925,7 +852,6 @@ ${H2}export function t(vi: u32): f32 {
 });
 
 describe('a float-written operand makes a float division (Amendment A3, "실수 나눗셈으로 허용")', () => {
-  // `N` is read as an integer by the loop bound in each; each was refused at `1abf8fbb`.
   const loop = 'let a = 0.; for (let j = 0; j < N; j++) { a += xs[j]; }';
   it.each([
     ['const STEP = 6.283185307179586 / N;', 'return a * STEP;'],
@@ -1017,8 +943,6 @@ export function t(vi: u32): f32 { return f32(lf(vi)) + f32(vi * K); }
       compiled.diagnostics.map((d) => `${d.fileName} ${d.code}: ${d.message}`),
     );
     expect(compiled.diagnostics).toHaveLength(1);
-    // The refusal stands on the read in the importing file; the library's own mismatch around
-    // the `/` is the same mistake, and the editor shows it once too.
     expect(compiled.diagnostics[0]!.fileName).toBe('/app/main.shade.ts');
     const open = createTypeshadeLanguageService({ readDocument: read });
     open.openDocument('/app/lib.shade.ts', lib);
@@ -1112,10 +1036,6 @@ export function t(vi: u32): u32 { return B.f(vi); }`);
     ).toBe(5);
   });
 
-  // `K | 1` reads `K` as an integer: a bitwise operand with no typed peer is one (Rule 5.1).
-  // It compiled before only as `(K | 1.0)`, which no target accepts (issue 1261); now it is
-  // refused as `(K << 1) / 4` always was, with the edit that compiles. No other line reads
-  // `K`, so the sentence names the expression inside the `/` that reads it.
   it('a bitwise read inside the / makes the constant an integer, as a shift does', () => {
     refused(t('return f32((K | 1) / 2);', 'const K = 7;'), [
       '"K" is an i32 where "K | 1" reads it, and no operand of "(K | 1) / 2" has a declared ' +
@@ -1149,7 +1069,6 @@ export function t(vi: u32): u32 { return B.f(vi); }`);
   });
 
   it('the innermost position decides the type of the edit', () => {
-    // `hi` asks an `i32`, then the index; `h(K)` reads `K` as a `u32`, so no declaration fits.
     refused(t('h(K); return xs[hi(K / 2)];', 'const K = 7;'), [
       '"K" is a u32 where another line reads it, and no operand of "K / 2" has a declared ' +
         'type, so the "/" does not say which division it is. Write "i32(K) / 2" for the integer ' +
@@ -1180,8 +1099,6 @@ ${H}export function t(xs: array<f32, 8>): f32 { h(K); return xs[K / 2]; }`;
   });
 
   it('a second compile of one source file forgets the divisions of the first', () => {
-    // The same file compiles differently when the language service marks `: f32` as its own
-    // annotation (a constant of no fixed type) and then as the author's (an `f32` field).
     const source = `"use typeshade";
 class S { static K: f32 = 7; }
 ${H}export function t(): f32 { return f32(h(S.K)) + f32(S.K / 2); }`;
@@ -1227,7 +1144,6 @@ export function ${n}(vi: u32, x: f32): f32 { return f32(vi * K) + half(x); }
 });
 
 describe('non-division arithmetic keeps the written number (decided 2026-11-10)', () => {
-  // The owner's decision ("규칙대로 두고 기록"): these changed value with item 2 and stay.
   it('const k = 7; h(k); f32(k - 8) is -1 (4294967295 before, a u32 subtraction)', () => {
     const source = `"use typeshade";
 ${H}export function t(): f32 { const k = 7; h(k); return f32(k - 8); }`;
@@ -1287,8 +1203,6 @@ ${H3}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
   const EDIT =
     /^"(.+?)" is (?:a u32|an i32) where another line reads it, and no operand of "(.+)" has a declared type, so the "\/=?" does not say which division it is\. Write "(.+)" for the (?:integer|float) division\.$/s;
 
-  /** Requires one refusal of a `/` in both halves, the same text in each, and returns the
-   *  source with the edit it names made. */
   const editOf = (source: string): string => {
     const result = compile(source);
     const lines = result.diagnostics.map((d) => `${d.code}: ${d.message}`);
@@ -1312,7 +1226,6 @@ ${H3}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
       'const k = 7; h(k); let y = k; function g() { return y; } return f32(g() / 2);',
       'const k = 7; h(k); let y = k; const g = () => { y /= 2; }; g(); return f32(y);',
     ]) {
-      // Each was 3.5, silently, at 345d3ae8 (base: the integer division 3).
       accepted(editOf(t(body)));
     }
   });
@@ -1326,7 +1239,6 @@ ${H3}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
     ]) {
       accepted(editOf(t(body)));
     }
-    // A method and a getter, whose result type the projection writes too.
     accepted(
       editOf(
         t(
@@ -1335,7 +1247,6 @@ ${H3}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
         ),
       ),
     );
-    // A recursive function is one mistake in both halves (F8).
     const recursive = t(
       'return f32(g(2) / 2);',
       'function g(n: u32) { const k = 7; h(k); if (n > 0) { return g(n - 1); } return k; }',
@@ -1356,17 +1267,8 @@ ${H3}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
     ]) {
       accepted(editOf(t(body)));
     }
-    // A static field the projection annotates: the declaration edit replaces that type.
     accepted(editOf(t('return xs[S.K / 2] + f32(h(S.K));', 'class S { static K = 7; }')));
-    // A field the projection annotates from the constant: the editor checks the edit on the
-    // author's text, as compile() does, and names the same edit.
     accepted(editOf(t('h(k); return xs[A.n / 2];', 'const k = 7;\nclass A { static n = k; }')));
-    // Where no edit compiles, the program holds a second mistake (an `f32` sum passed to a `u32`
-    // parameter; a `u32` sum returned from an `f32` function, which `main` reported): no edit is
-    // named, and the refusal says what to write around which operand (the owner's decision of
-    // 2026-11-12, "name only verified edits"). Each wrap it offers chooses the division. One
-    // diagnostic each, as on `main` (Rule 12.4).
-    // The remedy lists only the types the quotient's positions take (the twelfth review, F6).
     for (const [body, types] of [
       ['const k = 7; h(k); return f32(h(x + k / 2));', 'f32(…)'],
       ['const k = 7; h(k); return vi + k / 2;', 'u32(…)'],
@@ -1394,8 +1296,6 @@ ${H3}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
   });
 
   it("the named edits compile together (the owner's decision of 2026-11-12)", () => {
-    // The declaration `const k: u32 = 7` and the conversion `f32(k) / 3` are proven together:
-    // with both made, the program compiles.
     const source = t('const k = 7; h(k); return f32(vi + k / 2) + x * (k / 3);');
     expect(compile(source).diagnostics.map((d) => d.message)).toEqual([
       expect.stringContaining('Write "const k: u32 = 7" for the integer division.'),
@@ -1410,8 +1310,6 @@ ${H3}export function t(vi: u32, x: f32, xs: array<f32, 8>): f32 {
   });
 
   it('a counter started by u32(…) of an untyped constant counts in u32 (#1235, deviation 13)', () => {
-    // Each gave this value on `main`, and was refused here until #1235 (`2fae525a`) made an
-    // integer conversion that starts a counter declare its type.
     const program = (body: string) => `"use typeshade";
 function h(a: u32): u32 { return a; }
 function hi(a: i32): i32 { return a; }
@@ -1460,9 +1358,6 @@ export function t(vi: u32): f32 {
   });
 
   it('an annotated counter declares its type', () => {
-    // The third review's F6 (a conversion start declares the counter's type) is its own bug fix
-    // (the owner's decision of 2026-11-11, "별도 버그 수정 PR로 분리").
-    // An annotated counter declares its type: a `/` over it is the typed division.
     expect(
       accepted(
         t(
@@ -1488,21 +1383,17 @@ export function t(vi: u32): f32 {
   });
 
   it('a float-written value through a function result makes a float division', () => {
-    // Pins `noteCarriedReturn`'s float (mutant X14).
     expect(
       accepted(
         t('return f32(g() / 2) + f32(h(K));', 'const K = 7;\nfunction g() { return K * 0.5; }'),
       ).eval('t', [1, 1, XS]),
     ).toBe(1.75 + 7);
-    // A let of written numbers alone adds no origin and declares no type: a float-written one
-    // makes a float division.
     expect(
       accepted(t('const k = 7; h(k); let w = 3.5; return f32((k + w) / 2);')).eval('t', [1, 1, XS]),
     ).toBe(5.25);
   });
 
   it('a counter whose start holds a / is refused once', () => {
-    // Pins `containsDivision` (mutant C01): the start is not lowered a second time.
     const source = t(
       'const k = 7; h(k); let a = 0.; for (let j = k / 2; j < 8; j++) { a += 1.; } return a;',
     );

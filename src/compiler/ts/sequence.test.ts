@@ -1,16 +1,4 @@
-// A call that writes, inside a larger expression, runs in source order on every target
-// (Rule 7.9). `sequence.ts` binds each such call to a `let` of its own ahead of the statement,
-// binds an operand that reads what the call changes ahead of the call, and turns an arm that
-// TypeScript runs conditionally into an `if`. What is pinned here: the WGSL and GLSL ES 3.00
-// each shape emits, the oracle, the codegen and the debugger agreeing with the order the source
-// says (a host-side model of the generator is the expected value), the two things the passes
-// after this one would otherwise do to such a call (fold it away, spell it twice), a helper
-// that writes a module variable, the one refusal, and a debugger stepping each call.
-//
-// Measured on `main` before this: every shape below but the helper was TS8035 (a method that
-// changes its object could not return a value); the helper's `next() + next()` compiled, with
-// its operands in GLSL's unspecified order, and `const unused = next()` vanished from both
-// emits while the oracle ran it.
+// Verifies: Rule 7.9 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -35,7 +23,6 @@ class Rng {
 }
 `;
 
-/** The generator on the host: its state after each step, from `seed`. */
 function states(seed: number, n: number): number[] {
   const out: number[] = [];
   let s = seed;
@@ -46,11 +33,9 @@ function states(seed: number, n: number): number[] {
   return out;
 }
 
-/** The first `n` draws of `next()` from `seed`: the top 24 bits, scaled to [0, 1). */
 const draws = (seed: number, n: number): number[] =>
   states(seed, n).map((s) => (s >>> 8) / 16777216);
 
-/** Compile, and hold the oracle, the codegen and the debugger to one answer, which is returned. */
 function agree(src: string, args: readonly unknown[]): unknown {
   const r = compile(src);
   expect(r.diagnostics).toEqual([]);
@@ -80,8 +65,6 @@ describe('a call that writes, inside a larger expression, in source order', () =
   });
 
   it('an operand read before the call keeps the value it had', () => {
-    // `rng.state` is read first in TypeScript and in WGSL. GLSL ES 3.00 may evaluate the
-    // right operand of `-` first (§5.11), so the read is taken ahead of the call.
     const src = fragment(
       '  const d = f32(rng.state % 1000) - f32(rng.bits() % 1000)\n  return vec4(d, 0., 0., 1.)',
     );
@@ -104,7 +87,6 @@ describe('a call that writes, inside a larger expression, in source order', () =
     expect(r.wgsl).not.toContain('select(');
     const [a, b] = draws(500, 2);
     expect(agree(src, [[0.5, 0.75]])).toEqual([a, b, 0, 1]);
-    // Not chosen: no draw, so the second call makes the first draw.
     expect(agree(src, [[0.5, 0.25]])).toEqual([0, a, 0, 1]);
   });
 
@@ -144,8 +126,6 @@ describe('a call that writes, inside a larger expression, in source order', () =
   });
 
   it('an assignment reads its target index before the value is evaluated', () => {
-    // Both targets evaluate the left of `=` first (GLSL ES 3.00 §5.8); the CPU paths evaluated
-    // the value first, so `xs[c.n] = c.bump()` stored into the element after the one written.
     const src = `"use typeshade";
 class Counter {
   n: i32;
@@ -189,14 +169,12 @@ class Acc {
     expect(compile(src).wgsl).toContain(
       'fn Acc_add(self_: ptr<function, Acc>) {\n  let _seq0 = (*self_).total;\n  (*self_).total = (_seq0 + Acc_take(self_));\n}',
     );
-    // The old total, 1, plus what `take` returns, 1: the doubling `take` did is overwritten.
     expect(agree(src, [])).toEqual([2, 1, 0, 1]);
   });
 });
 
 describe('what the passes after it would have done to such a call', () => {
   it('an integer difference of two draws is not folded to zero', () => {
-    // The algebraic pass folds `i - i` to 0 on a structural match, which two calls are.
     const src = fragment(
       '  const d = rng.bits() - rng.bits()\n  return vec4(f32(d % 7), 0., 0., 1.)',
     );
@@ -223,7 +201,6 @@ describe('what the passes after it would have done to such a call', () => {
   });
 
   it('a number read before the call keeps the value before it', () => {
-    // Copy propagation read `p` where `before` was written: the effect table named the write
     const src = `"use typeshade";
 class P {
   v: f32;
@@ -278,7 +255,6 @@ function pair(seed: u32): Pair {
   return vec4(p.a, p.b, 0., 1.)
 }
 `;
-    // Change 0105: the returned struct is built through a pointer to the caller's place.
     expect(compile(src).wgsl).toContain(
       '  (*_dst) = Pair(0.0, 0.0);\n  (*_dst).b = Rng_next(&rng);\n  (*_dst).a = Rng_next(&rng);\n}',
     );
@@ -288,12 +264,6 @@ function pair(seed: u32): Pair {
 });
 
 describe('a splat evaluates its argument once', () => {
-  // `vec4(x)` is one evaluation of `x` spread to four components, in TypeScript and in WGSL.
-  // The front end spelled it as a constructor that held the one argument node four times, and
-  // this pass bound each copy, so `vec4(rng.next())` drew four times and gave four values, on
-  // every target and every CPU path alike. Found by reading the emitted GLSL of a splat of
-  // two method calls, which repeated the calls four times. A splat is now one constructor of
-  // its scalar; this pass still binds any node the IR shares once.
   it('a draw splatted to four components is one let and one splat', () => {
     const src = fragment('  return vec4(rng.next())');
     const r = compile(src);
@@ -334,7 +304,6 @@ function next(): u32 {
     expect(r.wgsl).toContain(
       '  next();\n  let _seq0 = f32(counter);\n  let _seq1 = next();\n  let _seq2 = next();\n  return vec4<f32>((_seq0 - f32(_seq1)), f32((_seq2 * 2u)), 0.0, 1.0);',
     );
-    // `unused` takes 1; then 1 - 2; then 3 * 2.
     expect(agree(src, [])).toEqual([-1, 6, 0, 1]);
   });
 });

@@ -1,10 +1,3 @@
-// Object spread into a struct literal (roadmap 0.3 item T7, design #92, §16). `{ ...p, y: 9. }`
-// is the fields of `p` with `y` written over one of them. Measured on `main` before this: every
-// form was `TS8013 Spread is a JS runtime operation`, which is true of `f(...args)` and `[...xs]`
-// and is not true of this one. What is pinned here: the reads it emits, later winning as in
-// TypeScript, the target decided by an annotation or by the field names, both CPU paths, and
-// the three shapes a spread has no form for.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -22,8 +15,6 @@ const P = `class P {
   y: f32
 }
 `;
-// A value the optimizer cannot see into, and a use of the whole of a struct: what the spread
-// builds then stays in the module to be read.
 const PIO = `${P}function mk(k: f32): P {\n  return { x: k, y: 2. }\n}\nfunction rgba(q: P): vec4 {\n  return vec4(q.x, q.y, 0., 1.)\n}\n`;
 const file = (head: string, body: string) => `"use typeshade"
 ${head}@fragment export function fs(uv: location<0, vec2>): vec4 {
@@ -74,7 +65,6 @@ describe('a spread in an object literal is the reads it stands for', () => {
   });
 
   it('takes the struct from the annotation, from the field names, and from a nested read', () => {
-    // No annotation: the names the spread brings in are what matches the struct.
     const inferred = compile(
       file(PIO, `  const p: P = mk(uv.x)\n  const q = { ...p, y: 9. }\n  return rgba(q)`),
     );

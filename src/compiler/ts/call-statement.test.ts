@@ -1,8 +1,3 @@
-// A call as a statement (#47). `store(gid.x);` lowers to the IR's `call` statement, both
-// writers spell it, the CPU backends run it for its effect, and the optimizer treats a call
-// that writes a binding as the one impure expression the IR has. Measured on `main` before
-// this: `Unsupported expression statement "store(gid.x)"` (TS8099) and nothing emitted.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -78,18 +73,14 @@ describe('a call as a statement', () => {
     const r = compile(BUMP);
     expect(r.diagnostics).toEqual([]);
     const w = r.wgsl!;
-    // Two calls, two writes. gvn would have numbered `dst[gid.x]` once and cse would have
-    // shared the two `bump(gid.x)`; both leave a function with an effectful call alone.
     expect(w.match(/bump\(gid\.x\);/g)).toHaveLength(2);
     expect(w).toContain('let a = dst[gid.x];');
     expect(w).toContain('let b = dst[gid.x];');
     expect(w).not.toMatch(/_gv\d/);
-    // 5 + (6 + 7): the second read sees both bumps.
     expect(runOnDst(compileModule, BUMP, 'main_k', 1, [5, 5, 5])).toEqual([5, 12, 5]);
   });
 
   it('drops a call statement whose call has no effect', () => {
-    // `max(a, 1.)` computes and drops; dce removes it the way it removes an unread `let`.
     expect(compile(BUMP).wgsl).not.toContain('max(');
   });
 
@@ -111,8 +102,6 @@ interface Color { color: location<0, vec4>; }
     const x: Expr = { op: 'param', type: f32T, name: 'x' };
     const one: Expr = { op: 'lit', type: f32T, value: 1 };
     const s: Stmt = { s: 'call', expr: { op: 'call', type: f32T, fn: 'max', args: [x, one] } };
-    // Measured against Tint: `max(1.0, 2.0);` is rejected as ignoring a `@must_use` result,
-    // `_ = max(1.0, 2.0);` is accepted. GLSL ES 3.00 takes the bare call.
     expect(emitStmt(s, 1, wgslBackend)).toBe('  _ = max(x, 1.0);');
     expect(emitStmt(s, 1, glslEs300Backend)).toBe('  max(x, 1.0);');
   });
@@ -125,8 +114,6 @@ interface Color { color: location<0, vec4>; }
       s: 'call',
       expr: { op: 'call', type: f32T, fn: 'bump', args: [i], declRef: bump },
     };
-    // Tint accepts a bare `twice(gid.x);` for a user fn returning u32; only builtins are
-    // `@must_use`. The declared-function set is the one `emitModule` scopes for its walk.
     expect(withDeclaredFns(r.module, () => emitStmt(s, 1, wgslBackend))).toBe('  bump(i);');
     expect(withDeclaredFns(r.module, () => emitStmt(s, 1, glslEs300Backend))).toBe('  bump(i);');
   });
@@ -147,9 +134,7 @@ function store(i: u32): void {
     expect(r.diagnostics).toEqual([]);
     const unrolled = unrollLoops(r.module);
     const body = unrolled.funcs.find((f) => f.name === 'main_k')!.body;
-    // Two copies of the call, the counter replaced by its literal in each, no `i` left.
     expect(body.map((s) => s.s)).toEqual(['call', 'call']);
-    // Without `declRef`: the callee's own parameter is named `i` too.
     const noRef = (k: string, v: unknown) => (k === 'declRef' ? undefined : v);
     const args = body.map((s) => JSON.stringify(s.s === 'call' ? s.expr : null, noRef));
     expect(args[0]).toContain('"value":0');
@@ -185,8 +170,6 @@ function h(i: u32): f32 {
 `;
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
-    // Splicing h's prelude ahead of the `if` would run `store(i)` on every invocation, not
-    // only those past 4. The prelude blocker names the call statement and h stays a call.
     const w = emitModule(inlineLinearAll(r.module));
     expect(w).toContain('fn h(i: u32) -> f32 {');
     expect(w).toContain('h(gid.x)');
@@ -199,7 +182,6 @@ function h(i: u32): f32 {
     s.continue();
     expect(s.done).toBe(true);
     expect(dst).toEqual([0, 0, 0, 0, 1]);
-    // One call in `main_k`, none in `store`: the counter walks the statement's expression.
     expect(countOps(r.module).calls).toBe(1);
   });
 

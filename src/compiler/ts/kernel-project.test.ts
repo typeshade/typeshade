@@ -176,7 +176,6 @@ describe('private kernel input projection', () => {
   it('validates unused fields and empty inputs with the logical layout', () => {
     const { face } = read(one);
     expect(fields(face)).toEqual(['a']);
-    // Shape checks precede ranges and all device activity on every tier.
     const k = { ...face, gpu: undefined };
     const cpu = { F: {}, $: { bindings: {}, vars: {} } };
     for (const invalid of [undefined, 'bad', null])

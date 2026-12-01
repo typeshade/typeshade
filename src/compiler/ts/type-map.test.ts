@@ -1,5 +1,3 @@
-// Phase 2 tests: TypeScript type node -> TypeShade ShaderType mapping.
-
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { mapTsTypeToShaderType, lookupTypeName, SUPPORTED_TYPE_NAMES } from './type-map.js';

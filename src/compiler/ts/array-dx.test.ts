@@ -54,7 +54,6 @@ describe('array DX', () => {
       `slice() with no argument, which copies it. An array's length is fixed, so a change of ` +
       `length is a loop: "for (const x of xs) { … }".`;
     expect(halves.compiler).toEqual([sentence]);
-    // The editor shows TypeScript's 2339 and 7006 beside the sentence.
     expect(halves.editor).toContain(sentence);
   });
 

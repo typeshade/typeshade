@@ -1,12 +1,3 @@
-// The four TypeScript shapes the source language parsed but refused (#8 A10): a `let` that
-// declares before it assigns, the five bitwise compound assignments, the `{ pos, uv }`
-// shorthand, and a `switch` whose cases end in the `break` TypeScript requires. None of them
-// needed a new IR node — `Stmt.var.init` has always been optional, `assignOp` has always
-// taken a `BinOp`, `construct` does not care how a field was spelled, and `Stmt.switch` was
-// already lowered — so each is checked on the IR, on both emitted texts, and on the CPU
-// oracle, together with what each one still refuses. Beside the compound forms sits the float
-// operand the binary `&`, `|` and `^` refuse, as the compound forms refuse a float target.
-
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { compile, type CompileResult } from './compile.js';
@@ -35,16 +26,10 @@ function bodyOf(source: string): readonly Stmt[] {
   return r.funcs[r.funcs.length - 1]!.body;
 }
 
-/** The generated-JS twin of `compile().eval`. `compile().eval` runs the INTERPRETER
- *  (`compileModule`), so an assertion through it alone leaves the codegen's own zero builder,
- *  `zeroLit`, unpinned: the two have separate zero tables and only a second assertion per case
- *  holds them together. `gpuStubs` matches what `evalEntry` passes the interpreter, so the two
- *  calls differ in nothing but the backend. */
 function evalJs(c: CompileResult, name: string, args: readonly unknown[] = []): unknown {
   return compileModuleJs(c.module, { gpuStubs: true }).fns[name]!(...(args as never[]));
 }
 
-/** Compile a program whose only errors are TS8075, reads before an assignment (Rule 7.6). */
 function readsBeforeAssignment(source: string): CompileResult {
   const c = compile(source);
   const errors = c.diagnostics.filter((d) => d.category === 'error');
@@ -99,9 +84,6 @@ describe('a let that declares before it assigns', () => {
   });
 
   it('is recorded for the editor, like any other local', () => {
-    // #51 records every local so hover and go-to-definition can answer for it. The record sits
-    // in the shared defineLocal, so the shape with NO initializer gets one too — a name the
-    // language now accepts should not be invisible to the editor.
     const r = compileTsSource(
       '"use typeshade";\nexport function f(): f32 {\n  let x: f32;\n  x = 1.;\n  return x;\n}',
     );
@@ -114,8 +96,6 @@ describe('a let that declares before it assigns', () => {
   });
 
   it('still refuses the two forms that have nothing to declare', () => {
-    // A `const` has no later assignment to carry the value, and an unannotated `let` has no
-    // type to declare — two different refusals where there used to be one sentence.
     expect(diagnose('export function f(): f32 {\n  const x: f32;\n  return 1.;\n}')).toBe(
       '"const x" requires an initializer.',
     );
@@ -138,8 +118,6 @@ describe('the bitwise compound assignments', () => {
         return y;
       }
     `);
-    // A SHIFT amount is a u32 whatever the target is — WGSL's only scalar overload — so `2`
-    // is spelled `2u` there while `&`, `|` and `^` take the target's own type.
     for (const line of ['y <<= 2u;', 'y |= 1;', 'y &= 255;', 'y ^= 3;', 'y >>= 1u;']) {
       expect(w).toContain(line);
     }
@@ -152,11 +130,6 @@ describe('the bitwise compound assignments', () => {
   });
 
   it('takes a u32 shift amount on either target, and casts an i32 one', () => {
-    // The rule the first version of this got wrong. `lowerBitwiseAssignOp` required the
-    // operand type to equal the TARGET, so `y <<= k` with an i32 `k` on an i32 target emitted
-    // `y <<= k;` — which Tint refuses, `no matching overload for 'operator <<= (i32, i32)'` —
-    // while the one spelling WGSL accepts, a u32 amount, was rejected here. Every earlier test
-    // used a literal, which survived only because a bare `2` reads as AbstractInt.
     expect(
       wgslOf(
         'export function f(i: i32, k: u32): i32 {\n  let y: i32 = i;\n  y <<= k;\n  return y;\n}',
@@ -172,7 +145,6 @@ describe('the bitwise compound assignments', () => {
         'export function f(i: u32, k: i32): u32 {\n  let y: u32 = i;\n  y >>= k;\n  return y;\n}',
       ),
     ).toContain('y >>= u32(k);');
-    // …and GLSL ES 3.00, which allows the mixed signedness that produces.
     const c = compile(`
       "use typeshade";
       interface Color {
@@ -186,9 +158,7 @@ describe('the bitwise compound assignments', () => {
       }
     `);
     expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // A run-time amount is masked on GLSL, as WGSL masks it (Rule 11.12).
     expect(c.glsl?.fragment).toContain('y = (y << (uint(k) & 31u));');
-    // A shift by a value is not a constant fold on either side: the oracle agrees with JS.
     const e = compile(`
       "use typeshade";
       export function f(i: i32, k: i32): i32 {
@@ -201,9 +171,6 @@ describe('the bitwise compound assignments', () => {
   });
 
   it('refuses a negative shift amount, and a negative value on a u32 target', () => {
-    // `-1` is a prefix unary, not a literal node, so the retype never saw it and the author
-    // was told their i32 target could not take an f32. Folded first now, which is also what
-    // makes `y |= -2` work on an i32 target.
     expect(
       diagnose('export function f(i: i32): i32 {\n  let y: i32 = i;\n  y <<= -1;\n  return y;\n}'),
     ).toBe(
@@ -247,8 +214,6 @@ describe('the bitwise compound assignments', () => {
   });
 
   it('refuse a float target, a float operand and the unsigned shift', () => {
-    // The bitwise operators are defined on integers, and this whole form is new, so refusing
-    // here rejects no source that compiles today.
     expect(
       diagnose('export function f(a: f32): f32 {\n  let y: f32 = a;\n  y <<= 1;\n  return y;\n}'),
     ).toBe('Bitwise "<<=" needs an i32 or u32 target, got f32.');
@@ -273,13 +238,6 @@ describe('the bitwise compound assignments', () => {
 });
 
 describe('a float operand of & | ^', () => {
-  // `&`, `|` and `^` have no float overload on either target (Rule 7.1), and the binary path
-  // compared only the two operand types, so each program below compiled with no diagnostic.
-  // Measured on main before this change, on SwiftShader through Chromium's WebGPU: Tint refused
-  // the f32 pair (`no matching overload for 'operator & (f32, f32)'`) and the vec3 pair
-  // (`'operator | (vec3<f32>, vec3<f32>)'`), and the two emulated doubles came back from the
-  // fp64 pass as a span-less TS8015 (SD0041). Each is one TS8003 on the expression now, naming
-  // the conversion to write (Rules 12.1, 12.5 and 12.6).
   function refusal(source: string): { code?: string; message: string; at: string } {
     const text = `"use typeshade";\n${source}`;
     const errors = compile(text).diagnostics.filter((d) => d.category === 'error');
@@ -322,8 +280,6 @@ describe('a float operand of & | ^', () => {
   });
 
   it('is refused beside an integer too, where the mismatch said to cast into f32', () => {
-    // The equal-types rule used to answer first, and its remedy for this pair begins with
-    // f32(intVal): two floats, which the refusal above then turns away.
     expect(refusal('export function k(u: u32, a: f32): u32 {\n  return u & a;\n}')).toEqual({
       code: 'TS8003',
       message:
@@ -388,9 +344,6 @@ describe('a float operand of & | ^', () => {
   });
 
   it('is kept when it is two f32 whole numbers the front end folds', () => {
-    // `1 | 2` is two f32s by Rule 5.1's default. A bit-flag enum is the form surface §12
-    // documents, and a module constant and a `case` label fold the pair to the same number, so
-    // all of this compiled before the refusal and compiles after it.
     const c = compiled(`
       "use typeshade";
       enum Flag {
@@ -421,9 +374,6 @@ describe('a float operand of & | ^', () => {
     expect(c.eval('tier', [1])).toBe(0);
     expect(c.eval('both')).toBe(3);
     expect(c.eval('mask')).toBe(3);
-    // `ab(): f32` returning `AB` was 5.0 on main, when `A | B` was an f32. `A | B` over constants
-    // of no fixed type is their integer now (F7 of the fourteenth review, accepted by the owner
-    // as E3 of 2026-11-13), so an f32 position refuses it, names it and gives the verified edit.
     const ab = `"use typeshade";
 const A = 1;
 const B = 4;
@@ -442,7 +392,6 @@ export function ab(): f32 {
     const fixed = ab.replace('return AB;', 'return f32(AB);');
     expect(compile(fixed).diagnostics).toEqual([]);
     expect(compile(fixed).eval('ab')).toBe(5);
-    // A number that is not whole has no bits to combine, so it is refused like any float.
     expect(refusal('const M = 1.5 | 2;\nexport function k(): f32 {\n  return 1.;\n}')).toEqual({
       code: 'TS8003',
       message:
@@ -474,9 +423,6 @@ describe('the object-literal shorthand', () => {
   `;
 
   it('builds exactly what the long form builds', () => {
-    // Spans stripped: the two spellings ARE two spellings, so `return { a, b }` and
-    // `return { a: a, b: b }` carry different source extents (#32). The claim is that the IR
-    // is the same, which is what stripSpans lets the comparison say.
     expect(stripSpans(bodyOf(SHORT))).toEqual(stripSpans(bodyOf(LONG)));
     expect(wgslOf(SHORT)).toBe(wgslOf(LONG));
     expect(wgslOf(SHORT)).toContain('return P(a, b);');
@@ -497,9 +443,6 @@ describe('the object-literal shorthand', () => {
   });
 
   it('still reports an unknown name, from the shorthand position', () => {
-    // The whole message, not `.toContain('b')`: that also matched the refusal this form
-    // replaced ("Object literals must use identifier fields, e.g. { pos: vec4(...) }"), so
-    // the assertion passed on the merge base, where the shorthand did not lower at all.
     expect(
       diagnose(`
         class P {
@@ -514,9 +457,6 @@ describe('the object-literal shorthand', () => {
   });
 
   it('refuses a destructuring default, which is not a field value', () => {
-    // `{ a = 1. }` parses as a shorthand with an objectAssignmentInitializer — legal only in
-    // a destructuring pattern. Nothing read that field, so the `= 1.` vanished and `a` was
-    // used as the value.
     expect(
       diagnose(`
         class P {
@@ -545,8 +485,6 @@ describe('switch, with the break TypeScript requires', () => {
   `;
 
   it('accepts the trailing break and leaves it out of the IR', () => {
-    // The IR switch does not fall through and each backend writes its own case terminator,
-    // so a trailing break carries nothing; keeping it would emit `break; break;` in GLSL.
     const body = bodyOf(SWITCHED);
     const sw = body.find((s) => s.s === 'switch')!;
     expect(sw.s).toBe('switch');
@@ -686,11 +624,6 @@ describe('switch, with the break TypeScript requires', () => {
         }
       `),
     ).toBe('switch case must be an integer constant: a literal or a module const.');
-    // `case 0: case 1:` is NOT one of these any more (§52): an empty clause above a full one
-    // is how TypeScript spells two selectors sharing a body, which is `case 0, 1:` in WGSL.
-    // What is still refused is an empty clause above `default:`, which shares nothing: WGSL's
-    // selector list cannot carry `default`, so the selector would have to attach to some
-    // OTHER clause's body — and until this was refused, that is what it silently did.
     expect(
       diagnose(`
         export function f(x: i32): f32 {
@@ -708,10 +641,6 @@ describe('switch, with the break TypeScript requires', () => {
   });
 
   it('refuses a label the selector cannot hold, and one that repeats', () => {
-    // `caseValue` never compared the folded value against the selector's type, and the emitter
-    // spells every label with the selector's suffix — so `case -1:` on a u32 selector emitted
-    // `case -1u:` and Tint answered `no matching overload for 'operator - (u32)'`. That source
-    // was refused before this item accepted a negative label at all.
     expect(
       diagnose(`
         export function f(x: u32): f32 {
@@ -722,7 +651,6 @@ describe('switch, with the break TypeScript requires', () => {
         }
       `),
     ).toBe('switch case -1 does not fit a u32 selector.');
-    // …and the same label on an i32 selector is still fine.
     expect(
       wgslOf(`
         export function f(x: i32): f32 {
@@ -733,8 +661,6 @@ describe('switch, with the break TypeScript requires', () => {
         }
       `),
     ).toContain('case -1:');
-    // A repeat is rejected by both compilers, and this surface makes one easy to write
-    // without seeing it.
     expect(
       diagnose(`
         export function f(x: i32): f32 {
@@ -762,21 +688,6 @@ describe('switch, with the break TypeScript requires', () => {
 });
 
 describe('an init-less local on the CPU oracle', () => {
-  // `zeroOf` and `zeroLit` had no array arm, so an init-less `var xs: array<f32, 3>` bound the
-  // scalar 0 and the first `xs[0] = 1.` threw "Attempted to assign to readonly property" out of
-  // the oracle — on a program both GPU targets compile. A bool bound 0 where WGSL gives false,
-  // and a struct bound `{}`, so every field read `undefined`. All three are reachable only
-  // because this item added the init-less declaration.
-  //
-  // Each program reads a local before it is assigned, which the front end now refuses with
-  // TS8075 (Rule 7.6, proposal 0043). The module is still lowered past that refusal, and the CPU
-  // tables still give WGSL's zero, which a hand-built module reaches and the GLSL writer now
-  // spells too; so each case asserts the refusal and then the zero.
-  //
-  // Each case asserts on BOTH CPU backends: `compile().eval` is the interpreter (`zeroOf`),
-  // `evalJs` the generated JS (`zeroLit`). They are two separate zero tables, so an assertion
-  // through one leaves the other free to disagree — the bit-identity contract cpu-codegen.ts
-  // opens with is exactly what a single-backend assertion here would stop enforcing.
   it('gives an array its elements, so an indexed write works', () => {
     const c = readsBeforeAssignment(`
       "use typeshade";
@@ -803,8 +714,6 @@ describe('an init-less local on the CPU oracle', () => {
     expect(evalJs(c, 'f')).toBe(false);
   });
 
-  // WGSL's `var s: S;` zero-initialises every field; `{}` left them absent, so `s.a` read
-  // `undefined` and any arithmetic on it went to NaN, silently, on a program Tint accepts.
   it('gives a struct every field zeroed, not an empty object', () => {
     const c = readsBeforeAssignment(`
       "use typeshade";
@@ -849,7 +758,6 @@ describe('an init-less local on the CPU oracle', () => {
     expect(evalJs(c, 'nested')).toBe(0);
     expect(compileModule(c.module).fns.cells!()).toBe(0);
     expect(evalJs(c, 'cells')).toBe(0);
-    // The array field must be a real array, or the write throws the way the scalar 0 did.
     expect(compileModule(c.module).fns.arrayField!()).toBe(7);
     expect(evalJs(c, 'arrayField')).toBe(7);
   });

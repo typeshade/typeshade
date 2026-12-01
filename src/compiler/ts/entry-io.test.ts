@@ -1,19 +1,3 @@
-// What an entry may return (#86 follow-up, and the DX note on it). A vertex entry can return
-// just the position, or a struct carrying it and any number of varyings; a fragment entry can
-// return one value of any width, or a struct of render targets. The constraints that remain are
-// the ones WGSL actually has.
-//
-// Measured on `main` before this, with real Tint (`GPUDevice.createShaderModule` +
-// `getCompilationInfo`), five shapes compiled with zero errors and were rejected by the
-// backend, and one that Tint accepts silently lost its WebGL2 target:
-//
-//   vertex returning a struct with no position   Tint: a vertex shader must include the
-//   vertex returning void                        'position' builtin in its return type
-//   vertex returning a bare f32                  Tint: missing entry point IO attribute
-//   fragment returning a bare f32                Tint: missing entry point IO attribute
-//   fragment returning a bare vec3               Tint: missing entry point IO attribute
-//   vertex returning a bare vec4                 Tint accepts; GLSL refused it
-//
 // Verifies: Rule 8.2 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -40,8 +24,6 @@ describe('a vertex entry returns the position, alone or in a struct', () => {
 ${FS}`);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('-> @builtin(position) vec4<f32> {');
-    // The GLSL target was lost here until the emitter's bare-output refusal was narrowed: a
-    // return carrying a BUILTIN is `gl_Position`, not a varying, so it links nothing.
     expect(r.glsl?.vertex).toContain('gl_Position = ');
     expect(r.glsl?.vertex).not.toContain('out vec4');
   });
@@ -83,8 +65,6 @@ describe('a fragment entry returns one value of any width, or a struct of target
     ['vec3', 'vec3(0.5)', '@location(0) vec3<f32>'],
     ['vec4', 'vec4(0.5)', '@location(0) vec4<f32>'],
   ])('a bare %s takes @location(0)', (type, value, attr) => {
-    // Only the vec4 case got the attribute before this; the other three emitted WGSL with no
-    // entry-point IO attribute on the return, which Tint refuses.
     const r = compile(`"use typeshade"
 @fragment export function fs(): ${type} {
   return ${value}

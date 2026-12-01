@@ -1,5 +1,4 @@
 // Verifies: Rule 8.24 (docs/language-design.md; traced in reqs/).
-// Change 0125: only a fragment with no host-supplied binding can omit its trailing object.
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,7 +79,6 @@ function checked(c: Case) {
   const service = createTypeshadeLanguageService();
   service.openDocument(fileName, source);
   const diagnostics = service.getDiagnostics(fileName);
-  // A stage attribute is the entry's form (change 0130), with no warning, as a stage call has none.
   expect(diagnostics).toEqual([]);
   service.closeDocument(fileName);
   const e = f.exports!.find((e) => e.name === 'fs');

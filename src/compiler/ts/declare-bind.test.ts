@@ -59,17 +59,6 @@ describe('declare uniform / storage', () => {
     expect(r.diagnostics.some((d) => /read-only/.test(d.message))).toBe(true);
   });
 
-  // ═══ The access mode is the second type argument, and the keyword is refused ═══
-  //
-  // Design rule 6.1: a resource is declared `const`. Design rule 6.2: a storage binding's
-  // access mode is its second type argument. The keyword used to carry the mode, which was
-  // never something a reader could rely on, because a TypeScript `const` array forbids
-  // rebinding the name and permits `arr[0] = 1`.
-  //
-  // EVERY REFUSAL HERE REPORTS AND RECOVERS. Measured: dropping the binding instead makes
-  // every use of the name a second, louder diagnostic (`TS8022 Unknown identifier "gain"`),
-  // so the one sentence the author has to read is buried. The arms below therefore assert the
-  // diagnostic AND that the binding was still collected.
   describe('the keyword is refused, and the binding is recovered', () => {
     it('refuses declare let on a storage binding and recovers it as read_write', () => {
       const r = editorAgrees(`
@@ -84,8 +73,6 @@ describe('declare uniform / storage', () => {
           '"declare const counts: storage<array<u32>, \"read_write\">". A storage binding\'s ' +
           'access mode is its second type argument, not the declaration keyword.',
       ]);
-      // Recovered as read_write, since a `let` author wanted to write: exactly one sentence,
-      // and the write below it is not a second one.
       expect(r.bindings[0]).toMatchObject({
         name: 'counts',
         space: 'storage',
@@ -94,8 +81,6 @@ describe('declare uniform / storage', () => {
     });
 
     it('refuses declare let on a uniform binding and recovers it as a uniform', () => {
-      // Appendix B's recorded hole: measured on main this program produced ZERO diagnostics
-      // and emitted `var<uniform> gain: f32;`.
       const r = editorAgrees(`
         "use typeshade";
         declare let gain: uniform<f32>;
@@ -111,9 +96,6 @@ describe('declare uniform / storage', () => {
   });
 
   it('keeps the access word the declaration asked for, and names it back', () => {
-    // The word was discarded on this path (`isConst ? readStorageAccess(...) : 'read_write'`),
-    // so a `let` that explicitly asked for `"read"` was told to write `"read_write"` — the
-    // opposite mode — and was recovered as writable.
     const r = editorAgrees(`
         "use typeshade";
         declare let counts: storage<array<u32>, "read">;
@@ -128,8 +110,6 @@ describe('declare uniform / storage', () => {
   });
 
   it('checks the word on a let declaration too', () => {
-    // Measured before: this program got no TS8002 at all from the compiler, only the
-    // editor's TS2344, because the word was never read on the `let` path.
     const r = editorAgrees(`
         "use typeshade";
         declare let counts: storage<array<u32>, "nope">;
@@ -141,8 +121,6 @@ describe('declare uniform / storage', () => {
   });
 
   it('reports the missing type argument alone, without quoting a T nobody wrote', () => {
-    // The keyword check used to run first and quote `storage<T, "read_write">`, a type the
-    // author never wrote, beside the sentence that says the type argument is missing.
     const r = editorAgrees(`
         "use typeshade";
         declare let s: storage;
@@ -167,15 +145,10 @@ describe('declare uniform / storage', () => {
           "BUFFER has no write-only mode; that is a storage texture's, " +
           'texture_storage_2d<Format, "write">.',
       ]);
-      // read_write, not read: measured, recovering as `read` makes the author's own write a
-      // second TS8005 on the same program.
       expect(r.bindings[0]).toMatchObject({ name: 'dst', access: 'read_write' });
     });
 
     it('answers a word that is not "write" without the storage-texture sentence', () => {
-      // The second sentence answers ONE mistake, asking a buffer for the write-only mode, and
-      // was printed for every other one too — including a non-literal argument, which has
-      // nothing to do with `"write"`.
       const r = editorAgrees(`
         "use typeshade";
         declare const dst: storage<array<f32>, "nope">;
@@ -186,11 +159,6 @@ describe('declare uniform / storage', () => {
       ]);
     });
 
-    // THE ONE LIST. `STORAGE_BUFFER_ACCESS` is what `ambient.ts` generates the library's
-    // `StorageBufferAccess` union from, and the parser now narrows through the same array
-    // rather than through two words written out again. This walks the array itself, so a word
-    // added to it has to be a word a declaration collects — and `ambient.test.ts` walks the
-    // same array against the editor.
     it('collects every word in STORAGE_BUFFER_ACCESS, and nothing else', () => {
       for (const word of STORAGE_BUFFER_ACCESS) {
         const r = editorAgrees(`
@@ -227,8 +195,6 @@ describe('declare uniform / storage', () => {
     });
   });
 
-  // A write to a read binding is still TS8005, and the sentence now names the declaration that
-  // would permit it. The first clause and its em dash are origin/main's, verbatim.
   it('names the storage<T, "read_write"> remedy on a write to a "read" binding', () => {
     const r = editorAgrees(`
       "use typeshade";
@@ -249,22 +215,10 @@ describe('declare uniform / storage', () => {
       declare const camera: f32;
       export function f(): f32 { return camera; }
     `);
-    // The list the message offers grew with #8 A7 (a texture, a sampler and override<T> are
-    // declared bare, with no address-space wrapper), so the assertion is on what the message
-    // is ABOUT rather than on the full enumeration.
     expect(r.diagnostics.some((d) => /must be uniform<T>, storage<T>/.test(d.message))).toBe(true);
   });
 });
 
-// ═══ A binding read is a `varref`, not a `constref` (#14) ═══
-//
-// Both were `BindingKind: 'module'` in the lowering scope, so `lowerIdentifier` gave a
-// resource binding the shape the IR reserves for a module-scope CONSTANT. Every consumer
-// that asks "which bindings does this stage reach" counts `varref` names, so the answer was
-// always "none" — the GLSL writer dropped the uniform block while keeping the uses,
-// `reflect()` reported no stages for any binding, and the CPU oracle could not resolve one
-// at all. The arms below pin each of those three, because they failed in three different
-// ways and a fix for one would not have shown up in the others.
 describe('a binding is a module-scope var, not a const (#14)', () => {
   const src = `
     "use typeshade";
@@ -288,7 +242,6 @@ describe('a binding is a module-scope var, not a const (#14)', () => {
       Object.values(o).forEach(walk);
     };
     walk(r.funcs);
-    // The two kinds are told apart, and each gets the shape its meaning calls for.
     expect(ops.get('input')).toBe('varref');
     expect(ops.get('output')).toBe('varref');
     expect(ops.get('GAIN')).toBe('constref');
@@ -298,7 +251,6 @@ describe('a binding is a module-scope var, not a const (#14)', () => {
     const stages = reflect(compile(src).module)
       .bindGroups.flatMap((g) => g.entries.map((e) => `${e.name}:${e.stages.join('|')}`))
       .sort();
-    // `stages: []` on every row is what a host turns into `visibility: 0`.
     expect(stages).toEqual(['input:compute', 'output:compute']);
   });
 
@@ -308,21 +260,11 @@ describe('a binding is a module-scope var, not a const (#14)', () => {
     const out = [0, 0, 0, 0];
     cm.setBinding('input', [1, 2, 3, 4]);
     cm.setBinding('output', out);
-    // Before the fix this threw `typeshade/cpu: unknown const input`: the oracle looks a
-    // constref up in the CONST map, and a binding is never in it.
     cm.fns['k']!([2, 0, 0]);
     expect(out).toEqual([0, 0, 6, 0]);
   });
 });
 
-/** Assigning to something that cannot be assigned to, through BOTH paths that raise it:
- *  `lowerAssign` (statement.ts) for `x = v`, and `lowerUpdate` (control.ts) for `x++`.
- *
- *  Table-driven because the two paths drifted. `readOnlyPhrase` exists because three sites
- *  disagreed about what a `declare const input: storage<…>` is, and `lowerUpdate` separately
- *  answered "it is declared with const" for a name that was never declared — it passed
- *  `binding?.kind` into the phrase helper, and `undefined` took the helper's default. The
- *  columns are the point: for one target, both paths must say the same thing. */
 describe('cannot assign to — the phrase names what the target actually is', () => {
   const CASES: readonly { what: string; head: string; target: string; expected: string }[] = [
     {
@@ -351,7 +293,6 @@ describe('cannot assign to — the phrase names what the target actually is', ()
     },
   ];
 
-  /** `x = 1.` and `x++` in the same program shape, so the only variable is the path. */
   const program = (head: string, stmt: string): string =>
     `"use typeshade"\n${head}\n\n@fragment\nexport function fs(): vec4 {\n  const a = 1.\n  ${stmt}\n  return vec4(a, 0., 0., 1.)\n}\n`;
 
@@ -374,8 +315,6 @@ describe('cannot assign to — the phrase names what the target actually is', ()
       editorAgrees(program('', stmt))
         .diagnostics.filter((d) => d.category === 'error')
         .find((d) => d.message.includes('unknown name'))?.code;
-    // TS8022 (UNKNOWN_NAME) on both. `lowerAssign` used to raise TS8018 (ASSIGN_TARGET),
-    // which is the code for a target of the wrong SHAPE, not for one that names nothing.
     expect(code('nope = 1.')).toBe('TS8022');
     expect(code('nope++')).toBe(code('nope = 1.'));
   });

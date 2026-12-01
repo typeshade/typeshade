@@ -1,14 +1,5 @@
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.11 (docs/language-design.md; traced in reqs/).
-//
-// A host's draws and dispatches are type-checked against the bindings each entry reaches
-// (change 0030, #408). The host view types the module's default export, its manifest, as
-// `Pack<{ entry: bindings }>`, and the program runtime carries that type from `rt.load()` to each
-// `draw` and `dispatch`. Before, `Bindings` was a record of anything: a misspelled binding, a
-// missing field or a `vec3` for a `vec4` compiled, and the runtime refused it at the first draw.
-// Each case here is a host file `tsc` reads against the generated view, resolved the way the
-// documented `tsconfig` resolves it; the runtime's own refusals are unchanged
-// (`src/runtime/runtime.test.ts`).
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -52,7 +43,6 @@ declare const samp: sampler;
 }
 `;
 
-/** The view of {@link MESH}, as the bundler's plugin writes it. */
 function view(): string {
   const f = hostFace(MESH, { fileName: '/app/mesh.shade.ts', runtime: VIEW_RUNTIME });
   expect(f.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -83,7 +73,6 @@ const BODIES = {
   pass.draw(depth, { view: { viewProj, time: 1 }, cells: new Float32Array(6) }, { count: 3 });
   const named: BindingsOf<typeof mesh, 'grow'> = { heights: new Float32Array(1) };
   void named;`,
-  // A uniform binding takes its plain value, and no Buffer (change 0138, Amendment A11, Q3).
   buffer: `${RENDER}
   pass.draw(draw, { view: { viewProj, time: 1 }, tint: array(new Float32Array(4)), cells: new Float32Array(6), albedo: tex, samp: smp }, { count: 3 });`,
   misspelled: `${RENDER}
@@ -110,7 +99,6 @@ beforeAll(async () => {
   dirs.push(dir);
   writeFileSync(join(dir, 'mesh.shade.ts'), MESH);
   writeFileSync(join(dir, 'mesh.shade.typeshade.ts'), view());
-  // Independent modules share one program's library and generated-view checks.
   const files = new Map<string, string[]>();
   for (const name of Object.keys(BODIES) as Case[]) {
     const file = resolve(dir, `${name}.ts`);
@@ -132,7 +120,7 @@ beforeAll(async () => {
     types: [],
     skipLibCheck: true,
   });
-  const first = PRELUDE.split('\n').length; // the line of `body`'s first line, from 1
+  const first = PRELUDE.split('\n').length;
   for (const d of diagnostics) {
     const bucket = d.fileName === undefined ? undefined : files.get(resolve(d.fileName));
     expect(
@@ -144,7 +132,6 @@ beforeAll(async () => {
   // Match the repository's test budget; the default hook timeout is too short for loaded CI.
 }, 90_000);
 
-/** `tsc`'s errors on a case body, as `line: message`, with lines counted from 1 in that body. */
 function errorsOf(name: Case): string[] {
   return checked.get(name)!;
 }

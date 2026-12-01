@@ -46,9 +46,6 @@ describe('switch', () => {
   });
 
   it('shares one body between two selectors, on both targets', () => {
-    // This used to be `switch case fall-through is not allowed` — the one shape that is NOT
-    // fall-through, since an empty clause has nothing to fall through (§52). WGSL spells it
-    // `case 0, 1:`, GLSL ES 3.00 stacks the labels, and the IR carries the selector LIST.
     const r = compileTsSource(`
       "use typeshade";
       export function pick(x: i32, a: f32): f32 {
@@ -76,8 +73,6 @@ describe('switch', () => {
         }
       }
     `);
-    // Not "has no body": the clause below it IS a body, it is just `default:`, and carrying
-    // the selector past it is what made `case 1` run the case AFTER the default (§52).
     expect(r.diagnostics.some((d) => /sits above "default:"/.test(d.message))).toBe(true);
   });
 });

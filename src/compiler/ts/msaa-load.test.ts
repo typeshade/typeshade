@@ -1,15 +1,3 @@
-// Multisampled loads (roadmap 0.4 item 13). The type existed (`texture_multisampled_2d`, the
-// `msaaTextureLoad` capability, X-GIS #1703) and nothing read it; this is the read. A
-// multisampled texture "cannot be used with a sampler" (WGSL §6.6.3): the one read it has is
-// `textureLoad(t, coords, sampleIndex)`, one sample at a time, and `textureNumSamples(t)` is how
-// many there are. The depth twin, `texture_depth_multisampled_2d`, is the depth attachment of an
-// MSAA target and is loaded the same way, yielding an f32.
-//
-// WGSL-only: GLSL ES 3.00 has no `sampler2DMS` (that is ES 3.10), so the binding derives
-// `msaaTextureLoad` and the gate fails the module closed on GLSL before any emit. The element is
-// no longer pinned to f32: §6.6.3 parameterises the type by f32, i32 or u32, and the pin bought
-// nothing once GLSL fails closed by capability.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -52,7 +40,6 @@ describe('the reads a multisampled texture has', () => {
     expect(wgsl).toContain('var depthMs: texture_depth_multisampled_2d;');
     expect(wgsl).toContain('textureLoad(msaa, c, 0u)');
     expect(wgsl).toContain('textureLoad(msaa, c, 3u)');
-    // The depth load is an f32, so it multiplies the vec4 as a scalar.
     expect(wgsl).toContain('let d = textureLoad(depthMs, c, 1u);');
     expect(wgsl).toContain('((a + b) * d)');
   });
@@ -115,8 +102,6 @@ describe('what a multisampled texture cannot do, each in one sentence', () => {
       );
       expect(errors[0]).toContain('textureLoad(t, coords, sampleIndex)');
     }
-    // A gather is routed by its own rule first (the component comes before the texture), and
-    // its refusal names the dims that do gather; one sentence either way.
     expect(errorsOf(fragment(`  return textureGather(0, msaa, smp, p.xy)`))).toEqual([
       'textureGather gathers a 2d, 2d-array, cube or cube-array texture; a texture_multisampled_2d<f32> has no gather form on WGSL.',
     ]);

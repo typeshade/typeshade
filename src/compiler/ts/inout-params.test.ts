@@ -1,27 +1,3 @@
-// A parameter the callee writes through: `inout` in the IR, a qualifier on GLSL ES 3.00 and a
-// pointer on WGSL.
-//
-// A method that changes its object used to take the struct and RETURN it — `Ray_advance(
-// self_in: Ray, t: f32) -> Ray` opening with `var self_ = self_in` and closing with
-// `return self_` — and the call site read the receiver, called, and stored the result back.
-// Three copies of a struct for one method that changes a field, and the reason given in the
-// source was that "WGSL and GLSL ES 3.00 both take a struct parameter by value, so both targets
-// spell every one of these as written, and the IR is unchanged".
-//
-// What the two targets actually take, measured on real Tint and a real WebGL2 driver before
-// any of this was written:
-//
-//   WGSL   ptr<function, S> with &local                accepts
-//   WGSL   ptr<storage, S, read_write> with &buf[i]    accepts
-//   WGSL   ptr<function, S> handed &buf[i]             REJECTS — the address space is part of
-//                                                      the pointer's type
-//   WGSL   ptr<private, S>, ptr<workgroup, S>          accept
-//   GLSL   inout on a struct, an array, an array element   all accept
-//
-// So the IR says WHICH parameters a callee writes through and nothing about how a target
-// spells it. GLSL writes one function with `inout`. WGSL writes one per address space its
-// calls use, which is the WGSL backend's own pass and reaches nothing above it.
-//
 // Verifies: Rule 8.10 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -60,7 +36,6 @@ describe('WGSL spells it as a pointer, and reads through it', () => {
       expect(r.wgsl).toContain('fn P_bump(self_: ptr<function, P>, d: f32) {');
       expect(r.wgsl).toContain('  (*self_).v = ((*self_).v + d);');
       expect(r.wgsl).toContain('  P_bump(&p, 0.25);');
-      // A method that only reads keeps its object by value, as every method did before.
       expect(r.wgsl).toContain('fn P_doubled(self_: ptr<function, P>) -> f32 {');
       expect(r.wgsl).toContain('P_doubled(&p)');
     }),
@@ -101,7 +76,6 @@ describe('GLSL ES 3.00 spells it inout, with no pointer and one function', () =>
       expect(g).toContain('  self_.v = (self_.v + d);');
       expect(g).toContain('  P_bump(p, 0.25);');
       expect(g).toContain('float P_doubled(P self_) {');
-      // No address-of anywhere: GLSL's inout takes the l-value as written.
       expect(g).not.toContain('&');
     }),
   );
@@ -148,8 +122,6 @@ class P {
   it('GLSL writes one function for all three, since inout carries no space', () => {
     const r = compile(SPACES.replace('@compute([1, 1, 1])', '@compute([1, 1, 1])'));
     expect(r.diagnostics).toEqual([]);
-    // This module is compute-only, so it has no GLSL; the IR is what GLSL would spell, and it
-    // carries ONE `P_bump`. The per-space copies are made inside the WGSL backend.
     expect(r.module.funcs.filter((f) => f.name.startsWith('P_bump'))).toHaveLength(1);
     expect(r.module.funcs.find((f) => f.name === 'P_bump')!.params[0]!.mode).toBe('inout');
   });
@@ -157,9 +129,6 @@ class P {
 
 describe('a write through a reference is an effect', () => {
   it('the call statement is not dropped as dead', () => {
-    // Before the effect table learned about `inout`, a write to a parameter read as "owned",
-    // so the callee wrote nothing, so every call to it was dead code: the methods emitted
-    // their bodies and `fs` called none of them.
     const r = compile(LOCAL);
     expect(r.wgsl).toContain('P_bump(&p, 0.25);');
     expect([...fnWrites(r.module).get('P_bump')!]).toEqual(['self_']);
@@ -184,7 +153,6 @@ class P {
 
   it('a write to a local through a reference is not a write the caller exports', () => {
     const r = compile(LOCAL);
-    // `fs` writes its own local and nothing of the module's, so it stays out of the table.
     expect([...fnWrites(r.module).get('fs')!]).toEqual([]);
   });
 });

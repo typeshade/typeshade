@@ -1,7 +1,3 @@
-// A tiled matmul entry (proposal 0069, Q2): `compile()` and the language service read the same
-// source and agree (Rule 12.7), and the CPU oracle runs the tiled entry to the bits of the naive
-// kernel, which adds the products of each sum in ascending `k` (the order a tile also keeps).
-//
 // Verifies: Rule 8.24 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';

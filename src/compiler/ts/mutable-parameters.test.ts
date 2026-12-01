@@ -144,7 +144,6 @@ export function run(): f32 { return id(2., 3.) + apply((x) => { x *= 2.; return 
     );
     const sentence = 'typeshade TS8023: Duplicate parameter "a" in this scope.';
     expect(halves.compiler).toEqual([sentence]);
-    // The editor shows TypeScript's 2300 beside the sentence, twice.
     expect(halves.editor).toContain(sentence);
     expect(halves.result.wgsl).toBeUndefined();
   });

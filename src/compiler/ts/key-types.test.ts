@@ -2,11 +2,6 @@
 // Verifies: Rule 7.8 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.22, Rule 8.23 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
-//
-// Key types (change 0081, part 1): a union of string literal types is a closed set of names,
-// each a u32 id in the order of its members' UTF-16 code units. Each spelling and each refusal is
-// read by the compiler and by the editor on the same source (Rule 12.7), and the host passes and
-// gets the members as strings (Rule 8.21).
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,7 +29,6 @@ const compiler = (source: string): string[] =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** Both halves on one source: the same list, refusals and acceptance alike (Rule 12.7). */
 const both = (source: string): string[] => {
   const c = compiler(source);
   expect(editor(source)).toEqual(c);
@@ -68,7 +62,6 @@ describe('a key type in the shader (change 0081)', () => {
   it('compiles in both halves, each member its id in code-unit order', () => {
     expect(both(PICK)).toEqual([]);
     const wgsl = compile(PICK).wgsl!;
-    // "b" < "g" < "r": b is 0, g is 1, r is 2.
     expect(wgsl).toContain('fn pick(c: u32, x: f32) -> f32');
     expect(wgsl).toContain('var d: u32 = 1u;');
     expect(wgsl).toContain('p.c = 2u;');
@@ -293,8 +286,6 @@ ${body}`),
       string,
       (...a: unknown[]) => unknown
     >;
-    // t.g is 7, then t[c] = t.b + 1 = 4 with c = "g": x * GAIN.g * by.g * by.r * t.g is
-    // 2 * 1 * 3 * 2 * 4.
     expect(m.boost!('g', 2, { r: 2, g: 3, b: 4 })).toBe(48);
     expect(m.scaled!({ g: 2, b: 3, r: 1 }, 2)).toEqual({ b: 6, g: 4, r: 2 });
     expect(() => m.boost!('g', 2, { r: 2, g: 3 })).toThrow(

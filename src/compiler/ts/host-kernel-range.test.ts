@@ -1,14 +1,5 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.8 (docs/language-design.md; traced in reqs/).
-//
-// A trip count the device holds (change 0094, part 1), for a loop that maps: a loop whose range,
-// the statements before it, its start and its bound, reads an element of an array, or the length
-// of an array an earlier loop pushed onto. The face of such a function (the range entry, the trip
-// buffer, the loop's entry that reads its start and trip count there), its call on the CPU tier,
-// which is the oracle, the plan on the oracle against the function, the writes past an array's end
-// that every tier drops (decision D2), and what still runs on the CPU tier and why. The source is
-// read by both halves: `compile()` and the language service give it no diagnostic. The recording
-// device of `src/fuse.test.ts` holds the dispatches.
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -93,7 +84,6 @@ const kernelOf = (source: string, name: string): KernelFace => {
   return (e as { face: KernelFace }).face;
 };
 
-/** The function on the f32 oracle and its plan on the same oracle, for `args`. */
 function both(source: string, fn: string, args: CpuValue[]) {
   const r = compile(source, { fileName: 'm.shade.ts' });
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -142,19 +132,14 @@ describe('the face of a loop whose range the device holds (change 0094)', () => 
         '  let n = count[0];',
       ].join('\n'),
     );
-    // The workgroup count of the loop's entry, spilling into y past 65,535 as `grid` does.
     expect(wgsl).toContain('let _rx = max(1u, min(_rg, 65535u));');
     expect(wgsl).toContain('gather_trips[2u] = _rx;');
-    // O2 reuses the trip count for the live mask and the clamped invocation index.
     expect(wgsl).toMatch(
       /let (_storage\d+) = gather_tripsIn\[1u\];\n  let _live = \(_k < \1\);\n  let _kc = min\(_k, \(\1 - 1u\)\);/,
     );
     expect(wgsl).toContain('let j = (gather_tripsIn[0u] + u32(_kc));');
-    // The write past the array's end is dropped (decision D2).
     expect(wgsl).toContain('if ((j < arrayLength(&out))) {');
-    // A call whose range the device holds is a group of its own in a fuse plan: no facts.
     expect(k.fuse).toBeUndefined();
-    // The host view, which the editor reads in a host file, says where it runs.
     expect(face(RANGES).view).toContain(
       "A loop whose trip count it reads from an array runs from a count the GPU computes, with nothing read back, and its writes past an array's end are dropped (Rule 8.21).",
     );
@@ -207,8 +192,6 @@ export function inc(count: array<u32>, out: array<Cell>): u32 {
 `;
     const r = compile(source, { fileName: 'm.shade.ts' });
     const out = [{ v: 1 }, { v: 2 }];
-    // The oracle is the CPU tier's code: the array is a JavaScript array, which a write past its
-    // end would grow.
     expect(compileModule(r.module, { precision: 'f32' }).fns['inc']!([4], out as never)).toBe(2);
     expect(out).toEqual([{ v: 2 }, { v: 3 }]);
   });
@@ -216,11 +199,9 @@ export function inc(count: array<u32>, out: array<Cell>): u32 {
   it('drops a write past the end on every tier, and the length stays the array’s (decision D2)', async () => {
     const m = await load(RANGES);
     const out = new Float32Array(2).fill(-1);
-    // A trip count of 5 over an array of 2: the writes at 2, 3 and 4 are dropped.
     await m.gather!(Uint32Array.of(5), Uint32Array.of(1, 0, 0, 0, 0), Float32Array.of(5, 6), out);
     expect([...out]).toEqual([6, 5]);
     const ints = new Int32Array(5);
-    // From 9 down by 3: 9 and 6 are past the end of 5.
     await m.down!(Uint32Array.of(7), ints, 2);
     expect([...ints]).toEqual([0, 0, 0, 21, 0]);
   });
@@ -278,12 +259,9 @@ describe('the plan of a trip count the device holds on the oracle (change 0094)'
       device.dispatch('upto_range0', [1, 1, 1]);
       return trips.slice(0, 5);
     };
-    // 70,000 workgroups of 64: 65,535 by 2. From 0 to 2(n - 1) by 2 is n iterations.
     const n = 70_000 * 64;
     expect(words([0, 2 * (n - 1)])).toEqual([0, n, 65535, 2, 1]);
-    // One iteration past a whole workgroup: two workgroups.
     expect(words([5, 5 + 2 * 64])).toEqual([5, 65, 2, 1, 1]);
-    // No iteration: y is 0, so the indirect dispatch runs no workgroup.
     expect(words([9, 3])).toEqual([9, 0, 1, 0, 1]);
   });
 });
@@ -359,13 +337,11 @@ export function inc(count: array<u32>, out: array<Cell>) {
     ],
   ])('%s', (_name, body, fn, why) => {
     const source = `"use typeshade";\n${body}\n`;
-    // Both halves accept the source: the CPU tier runs it as written.
     expect(compile(source, { fileName: 'm.shade.ts' }).diagnostics).toEqual([]);
     const service = createTypeshadeLanguageService();
     service.openDocument('m.shade.ts', source);
     expect(service.getDiagnostics('m.shade.ts')).toEqual([]);
     expect(kernelOf(source, fn).noGpu).toBe(why);
-    // The host view's comment says why.
     expect(face(source).view).toContain(`It runs on the CPU: ${why}.`);
   });
 });

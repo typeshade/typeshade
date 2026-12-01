@@ -1,9 +1,4 @@
 // Verifies: Rule 8.3, Rule 12.4, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
-// #321 control#14/#15: measured on Chromium 156.0.8078.4/SwiftShader (2026-11-07).
-// Tint refuses render entries that reach workgroup variables or barriers through helpers.
-// "var with 'workgroup' address space cannot be used by fragment pipeline stage";
-// "built-in cannot be used by vertex pipeline stage" (a barrier reached through a helper).
-// Unreachable helpers and compute entries pass shader-module and pipeline creation.
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -72,7 +67,6 @@ function paired(
     if (refusals.length === 0) {
       expect(result.wgsl).toBeDefined();
       expect(service.getCompiledOutput(FILE, 'wgsl')?.text).toBe(result.wgsl);
-      // A render module retaining workgroup declarations remains WebGPU-only.
       expect(result.diagnostics.every((d) => d.code === 'TS8015' && d.category === 'warning')).toBe(
         true,
       );

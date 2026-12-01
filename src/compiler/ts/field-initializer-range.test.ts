@@ -1,4 +1,3 @@
-// #321 types#12: fields use the same integer range sentence as other declared positions.
 // Verifies: Rule 5.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';

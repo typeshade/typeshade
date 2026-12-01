@@ -1,6 +1,4 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
-// A scatter's own combine reads its target. Only that read is exempt from the carried-read
-// refusal: its index and every other read still have to be independent (#761).
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -54,8 +52,6 @@ describe('an integer min/max scatter (#761)', () => {
     if ('noGpu' in plan) throw new Error(plan.noGpu);
     expect(emitModule(plan.module)).toContain(op === 'min' ? 'atomicMin(' : 'atomicMax(');
 
-    // Colliding keys, signed extremes and high unsigned values expose the wrong operation or
-    // storage type. Compare both the function and its lowered dispatch plan with plain JS.
     const initial = elem === 'u32' ? [0xffffffff, 0, 20, 42] : [2147483647, -2147483648, 20, 42];
     const keys = [0, 1, 0, 2, 1, 0];
     const values =

@@ -1,4 +1,3 @@
-// #321 classes#14: a call names the identifier the author wrote, not its lifted function.
 // Verifies: Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';

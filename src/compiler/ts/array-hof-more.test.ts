@@ -4,8 +4,6 @@ import { compile } from './compile.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 
-// `any(xs, pred)` and `all(xs, pred)` were removed (change 0112); `xs.some(pred)` and `xs.every(pred)`
-// answer the same. `zip` stays.
 describe('some / every / zip', () => {
   it('xs.some(pred) is true when one element passes', () => {
     const r = compile(`

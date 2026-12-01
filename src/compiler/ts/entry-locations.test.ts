@@ -1,9 +1,3 @@
-// A user-defined input or output takes its location from the compiler (change 0135, decision
-// D2.1): `uv: vec2` on an entry I/O struct, a bare vertex or fragment parameter, and a field of
-// a fragment result write no `location<…>`, and `location<n, T>` stays to fix a number or to
-// carry an option. Each program is read by both halves (Rule 12.7): `compile()` for the
-// diagnostics, the emit and `reflect()`, the language service for its merged diagnostics.
-//
 // Verifies: Rule 6.6, Rule 6.8, Rule 8.2 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -15,7 +9,6 @@ interface Said {
   readonly category: string;
   readonly code: string;
   readonly message: string;
-  /** The text the diagnostic underlines. */
   readonly at: string;
 }
 
@@ -39,7 +32,6 @@ const editorSays = (source: string): Said[] => {
     at: source.slice(offsetOf(source, d.range.start), offsetOf(source, d.range.end)),
   }));
 };
-/** Both halves say exactly `expected`, in order. */
 const bothSay = (source: string, expected: readonly Said[]): void => {
   expect(compilerSays(source)).toEqual(expected);
   expect(editorSays(source)).toEqual(expected);
@@ -50,13 +42,11 @@ const error = (code: string, message: string, at: string): Said => ({
   message,
   at,
 });
-/** The emit and the host-facing report of a program that compiles. */
 const emitOf = (source: string) => {
   const r = compiled(source);
   return { wgsl: r.wgsl, glsl: r.glsl, reflect: JSON.stringify(reflect(r.module)) };
 };
 
-// The example of the proposal, `examples/gallery/hello-vsout/hello-vsout.shade.ts`, in both spellings.
 const PROGRAM = (o: {
   uv: string;
   color: string;
@@ -90,7 +80,6 @@ describe('a user-defined input or output takes its location from the compiler (c
     const { wgsl, glsl } = compiled(GIVEN);
     expect(wgsl).toContain('  @location(0) uv: vec2<f32>,');
     expect(wgsl).toContain('  @location(0) color: vec4<f32>,');
-    // GLSL ES 3.00 links a varying by its name, and a render target by its location.
     expect(glsl?.vertex).toContain('out vec2 uv;');
     expect(glsl?.fragment).toContain('in vec2 uv;');
     expect(glsl?.fragment).toContain('layout(location = 0) out vec4 color;');
@@ -104,7 +93,6 @@ describe('a user-defined input or output takes its location from the compiler (c
     const inferred = PROGRAM({ uv: 'vec2', color: 'vec4', vsResult: '', fsResult: '' });
     bothSay(inferred, []);
     expect(emitOf(inferred)).toEqual(emitOf(WRITTEN));
-    // A bare result that is inferred is location 0, as a written one is (Rule 8.2).
     const bare = (result: string): string => `"use typeshade";
 @fragment
 export function fs()${result} {
@@ -256,8 +244,6 @@ export function fb(v: B): vec4 {
     const given = MIXED('vec3');
     bothSay(given, []);
     const { wgsl } = compiled(given);
-    // `A.n` is the lowest number no written field of `A` holds, and `B.n` is where the vertex
-    // results have `n`.
     expect(wgsl).toMatch(
       /struct A \{[^}]*@location\(0\) uv: vec2<f32>,\s*@location\(1\) n: vec3<f32>,/,
     );
@@ -377,8 +363,6 @@ export function other(v: VsOut): vec4 {
   return vec4(v.uv, v.n.x, 1.);
 }
 `;
-    // Two fragment entries, so which pairs with the vertex entry is the host's choice, and the
-    // interstage check says nothing: the slot is the one mistake.
     bothSay(source, [
       error(
         'TS8010',

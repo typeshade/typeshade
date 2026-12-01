@@ -1,5 +1,3 @@
-// === TypeShade TypeScript source compiler (public surface) ===
-
 export {
   compileTsSource,
   isTypeshadeSource,

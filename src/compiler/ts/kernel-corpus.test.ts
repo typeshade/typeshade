@@ -1,19 +1,3 @@
-// The kernel proof's corpus (#350, part C of #347). The proof of Rule 8.22 is conservative on
-// purpose: it works with no solver and no alias analysis, so a false refusal is a missed
-// optimization and not wrong code, and nothing failed when #345 refused a loop it should have
-// taken. Other compilers catch that class with a corpus of the loops a vectorizer must take (TSVC)
-// and with rewrites that keep a program's meaning and so must keep the compiler's answer (EMI for
-// GCC and LLVM, GraphicsFuzz for shader compilers). This file is both, for the loop patterns
-// measured on `main` at 22120e7 while answering "what does a Houdini-like tool lack".
-//
-// Each entry is a kernel function and the answer the proof must give: the GPU with its number of
-// loops, or the CPU with its TS8070 warning, read in both halves (the compiler and the editor).
-// Each also runs on the CPU tier against a plain JavaScript reference, so a refusal is never
-// taken for a wrong result. Each rewrite keeps the entry's meaning, and so must keep its answer,
-// the refusal's line and names included: a const is declared on the line it names, and a helper
-// follows the kernel, so no line moves. The check is shown to fail first on a rewrite that does
-// change the meaning (AGENTS.md#gate-discipline).
-//
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -24,8 +8,6 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 
 const module = (body: string): string => `"use typeshade";\n${body}\n`;
 
-/** The proof's answer: the loops the call dispatches on the GPU, or the warnings that keep it on
- *  the CPU, from the compiler and from the editor, which must agree. */
 function answerOf(body: string): string {
   const source = module(body);
   const compiled = compile(source, { fileName: 'm.shade.ts' }).diagnostics.map(
@@ -45,8 +27,6 @@ function answerOf(body: string): string {
   return `CPU: ${compiled.join(' | ')}`;
 }
 
-/** Replaces each `from` with its `to`, and fails when one does not occur, so a rewrite with a
- *  typo cannot quietly test the entry against itself. */
 function edit(body: string, ...pairs: readonly (readonly [string, string])[]): string {
   let out = body;
   for (const [from, to] of pairs) {
@@ -64,16 +44,11 @@ interface Entry {
   readonly body: string;
   readonly fn: string;
   readonly answer: string;
-  /** Fresh arguments for one call, and what the call leaves in them and returns, computed in
-   *  plain JavaScript with each float operation rounded to f32. */
   readonly run: () => {
     readonly args: unknown[];
     readonly want: readonly unknown[];
     readonly result?: number;
   };
-  /** Rewrites that keep the meaning: a bound read from a parameter or from another array of the
-   *  same length, a subexpression named with `const`, two independent statements swapped, and the
-   *  written value computed by a helper. */
   readonly rewrites: Readonly<Record<string, string>>;
 }
 
@@ -589,7 +564,6 @@ function add(x: f32, y: f32): f32 {
 describe('the kernel proof gives each loop of the corpus its answer (#350)', () => {
   it.each(CORPUS.map((e) => [e.name, e] as const))('%s', (_name, entry) => {
     expect(answerOf(entry.body)).toBe(entry.answer);
-    // The CPU tier computes what the loop means, on the GPU or not.
     const r = compile(module(entry.body), { fileName: 'm.shade.ts' });
     const cpu = compileModule(r.module, { precision: 'f32' });
     const { args, want, result } = entry.run();
@@ -610,9 +584,6 @@ describe('a rewrite that keeps the meaning keeps the answer (#350)', () => {
   });
 
   it('is a check that can fail: a rewrite that changes the meaning changes the answer', () => {
-    // Reading `dst[i + 1]` of the array the loop writes makes one iteration read what another
-    // writes. Were the answer computed from something the rewrite does not reach, this would
-    // still read "GPU, 1 loop", and every metamorphic case above would pass for nothing.
     const changed = edit(GATHER, ['dst[i] = src[idx[i]];', 'dst[i] = src[idx[i]] + dst[i + 1];']);
     expect(answerOf(GATHER)).toBe('GPU, 1 loop');
     expect(answerOf(changed)).toBe(READS(4, 'dst[i + 1]'));
@@ -630,8 +601,6 @@ describe('nested loops run the inner loop inside each invocation (#350)', () => 
   };
 
   it('dispatches the outer loop of a 2D grid, one invocation per row', () => {
-    // R3 takes `out[y * w + x]` over a nested loop of `x`: the dispatch is the outer loop's, and
-    // each invocation runs its whole row. Correct, and 1,024 invocations for a 1,024 by 1,024 grid.
     expect(loopEntry(GRID2D)).toMatch(/for \(var x: u32/);
   });
 

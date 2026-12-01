@@ -1,24 +1,7 @@
-// An object literal takes the struct the position DECLARES (#8 A11).
-//
-// Matching the field names against the struct table is what this surface did, and it cannot
-// answer when two structs have the same shape: a vertex `VsOut` and a fragment `FsIn` with the
-// same fields made `return { pos, uv }` an error in a function that says which one it returns.
-// A return type, a `let`/`const` annotation and a parameter type each name the struct outright;
-// name matching stays as the fallback for a position that declares nothing.
-//
-// SIX positions take a declared type: the three annotations above, plus three that carry one
-// without an annotation of their own (an assignment target, both arms of a ternary, and an
-// array constructor's element type). A few of the cases below pass on the merge base as well,
-// and are here on purpose, to guard behaviour this item must PRESERVE: the fallback still
-// resolves a position that declares nothing, a non-struct context is still left to the
-// declaration, and the scope's return type does not leak between functions. The rest fail on
-// the merge base for the reason each states.
-
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
 
-/** Two structs with identical fields — the shape name matching cannot resolve. */
 const TWINS = `
   class P {
     a: f32
@@ -47,8 +30,6 @@ describe('the three positions that declare a type', () => {
     expect(wgslOf(`${TWINS}\nexport function f(): P {\n  return { a: 1., b: 2. };\n}`)).toContain(
       'return P(1.0, 2.0);',
     );
-    // …and the OTHER twin, from the same literal, so it is the declaration deciding and not
-    // a tie broken by declaration order.
     expect(wgslOf(`${TWINS}\nexport function f(): Q {\n  return { a: 1., b: 2. };\n}`)).toContain(
       'return Q(1.0, 2.0);',
     );
@@ -62,7 +43,6 @@ describe('the three positions that declare a type', () => {
         return o;
       }
     `);
-    // The annotation shows in the CONSTRUCTOR; the optimizer folds the single-use local into the return.
     expect(w).toContain('return Q(1.0, 2.0);');
   });
 
@@ -99,10 +79,6 @@ describe('the three positions that declare a type', () => {
   });
 
   it('carries the context INTO a nested literal, where twins make it the only answer', () => {
-    // The nested half of the test above resolves by name matching on both trees, so it could
-    // not tell whether the context reached inward. With a twin at the INNER level nothing but
-    // the context can answer: the struct is resolved before the initializers are lowered, and
-    // each one is lowered against the type of the field it fills.
     const w = wgslOf(`
       class Inner {
         x: f32
@@ -163,8 +139,6 @@ describe('name matching is still the fallback', () => {
 
 describe('with a declared struct, the field diagnostics name it', () => {
   it('reports a missing field against the struct the position declared', () => {
-    // Without a context this was "{ a } does not match a known struct", which describes the
-    // search rather than the mistake. The declaration says which struct, so the message can.
     expect(
       diagnose(
         'class P {\n  a: f32\n  b: f32\n}\nexport function f(): P {\n  return { a: 1. };\n}',
@@ -189,8 +163,6 @@ describe('with a declared struct, the field diagnostics name it', () => {
   });
 
   it('ignores a contextual type that is not a struct, leaving the position to report it', () => {
-    // `const o: f32 = { a: 1. }` is a type error about the DECLARATION, not about which
-    // struct the literal builds, and the declaration's own check is what says so.
     const r = compileTsSource(`
       "use typeshade";
       class P {
@@ -206,11 +178,6 @@ describe('with a declared struct, the field diagnostics name it', () => {
   });
 
   it('but the declaration only gets to report it when the fallback resolves first', () => {
-    // The literal is lowered before the declaration's type check runs, so with TWINS in scope
-    // the fallback fails first and its own generic message is what leads. The declaration is
-    // still the position that OWNS the mistake; it just does not always get to be the one that
-    // names it. The read of `o` that follows adds nothing: the refusal stands inside the
-    // declaration `o` resolves to (Rule 12.4, #171).
     const r = compileTsSource(
       `"use typeshade";${TWINS}export function f(): f32 {\n  const o: f32 = { a: 1., b: 2. };\n  return o;\n}`,
     );
@@ -241,12 +208,6 @@ describe('the CPU oracle agrees', () => {
 
 describe('what this item does NOT change', () => {
   it('still takes the last of a repeated field, in every position', () => {
-    // The count guard that stood here could fire on one input alone — a REPEATED field, since
-    // `matchStruct` already equates the struct's field count with the literal's unique-name
-    // count. So `const o = { a: 1., a: 2., b: 3. }` emitted `P(2.0, 3.0)` before this item and
-    // would have been refused after it, while the same literal in a return position stayed
-    // accepted. A repeated field is TypeScript's own TS1117 and the editor says so; the
-    // compiler keeps taking the last, the way it always did, in both positions.
     const P = 'class P {\n  a: f32\n  b: f32\n}\n';
     expect(
       wgslOf(
@@ -259,10 +220,6 @@ describe('what this item does NOT change', () => {
   });
 
   it('names the struct when a declared position gets a field it does not have', () => {
-    // A return-position literal is no longer coerced by field POSITION. On the merge base
-    // `fillFunctionBody`'s construct coercion retyped `{ c, d }` to `P(1.0, 2.0)`; by the time
-    // this item landed, `main` already refused it, with the fallback's generic sentence. The
-    // message is the specific one now, which is the whole change here.
     const r = compileTsSource(`
       "use typeshade";
       class P {
@@ -278,9 +235,6 @@ describe('what this item does NOT change', () => {
   });
 
   it('leaves the positions that declare nothing to name matching', () => {
-    // An element access, a binary operand, an index: nothing there declares a struct, so the
-    // fallback is still what answers, exactly as on the merge base. Pinned so the boundary
-    // moves deliberately rather than by accident.
     const r = compileTsSource(
       `"use typeshade";${TWINS}export function f(): f32 {\n  return ({ a: 1., b: 2. }).a;\n}`,
     );
@@ -292,13 +246,10 @@ describe('what this item does NOT change', () => {
 
 describe('a position that declares a type through something else', () => {
   it('an assignment target carries the type its declaration gave it', () => {
-    // The annotation is on the DECLARATION, but the lvalue carries that type to the
-    // assignment, so `o = { … }` is a declared position too. Refused against a twin before.
     const w = wgslOf(
       `${TWINS}export function f(): P {\n  let o: P = { a: 1., b: 2. };\n  o = { a: 3., b: 4. };\n  return o;\n}`,
     );
     expect(w).toContain('return P(3.0, 4.0);');
-    // The other twin from the same literal, so it is the target deciding and not an order.
     const wq = wgslOf(
       `${TWINS}export function f(): Q {\n  let o: Q = { a: 1., b: 2. };\n  o = { a: 3., b: 4. };\n  return o;\n}`,
     );
@@ -309,10 +260,6 @@ describe('a position that declares a type through something else', () => {
     const w = wgslOf(
       `${TWINS}export function f(c: bool): Q {\n  return c ? { a: 1., b: 2. } : { a: 3., b: 4. };\n}`,
     );
-    // Which struct each arm builds is what this test is about, and it is still Q on both. The
-    // conditional itself is a slot and an `if` now, because a struct conditional has no
-    // operator on either target (#113) — it used to read `select(Q(3.0, 4.0), Q(1.0, 2.0), c)`,
-    // which Tint refuses.
     expect(w).toContain('    _sel0 = Q(1.0, 2.0);');
     expect(w).toContain('    _sel0 = Q(3.0, 4.0);');
   });

@@ -1,8 +1,4 @@
 // Verifies: Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
-// #321 control#9, measured 2026-11-07 with Tint in Chromium 156.0.8078.4/SwiftShader:
-// emitted module/local/static index 5 is refused as "index 5 out of bounds [0..3]", while
-// index 3 is accepted. Float-derived indices and captured helper parameters below are
-// accepted by Tint, so the bound proof must not use their CPU-only constant values.
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';

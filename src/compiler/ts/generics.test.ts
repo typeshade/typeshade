@@ -1,19 +1,3 @@
-// Generics by monomorphisation (roadmap 0.3 item T9, #92). WGSL and GLSL ES 3.00 have no
-// generics: a function has one signature. TypeScript has them and a shader author reaches for
-// them, so a generic declaration is compiled once per set of argument types the file uses it
-// with. `pick<T>` called on an f32 and on a vec3 emits `pick_f32` and `pick_vec3`.
-//
-// The substitution is not an AST rewrite. A type parameter is a NAME, and `type-map.ts` is the
-// one place a name becomes a `ShaderType`, so an instantiation binds `T` there and lowers the
-// declaration's own nodes unchanged.
-//
-// Every spelling below type-checks under `tsc` with the ambient lib as well as compiling here —
-// the lesson T8 taught, checked through `src/language-service/ambient.test.ts` on
-// `examples/gallery/generic-helpers/generic-helpers.shade.ts`. What tsc will NOT take is arithmetic on an unconstrained
-// type parameter (`a + a` is "Operator '+' cannot be applied to types 'T' and 'T'"), which is
-// TypeScript's limit and not this compiler's: a generic here composes calls, selects, indexes
-// and field reads.
-
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -44,7 +28,6 @@ function pick<T>(c: bool, a: T, b: T): T {
 `);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('fn pick_f32(c: bool, a: f32, b: f32) -> f32 {');
-    // `pick<T>` itself is not a function the module emits.
     expect(r.wgsl).not.toMatch(/fn pick\(/);
   });
 
@@ -67,8 +50,6 @@ function pick<T>(c: bool, a: T, b: T): T {
   });
 
   it('declares each instance before the body that calls it', () => {
-    // WGSL wants a function declared before it is called, and an instance is made where a
-    // call asks for it — in the middle of lowering that call's own body.
     const r = compile(`"use typeshade";
 function id<T>(a: T): T {
   return a;
@@ -138,7 +119,6 @@ function head<T>(xs: array<T, 3>): T {
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    // Each array local is a `var` (change 0105), so each copy takes it by pointer.
     expect(r.wgsl).toContain('fn head_f32(xs: ptr<function, array<f32, 3>>) -> f32 {');
     expect(r.wgsl).toContain('fn head_u32(xs: ptr<function, array<u32, 3>>) -> u32 {');
   });
@@ -186,7 +166,6 @@ function pair<T>(a: T, b: T): array<T, 2> {
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    // The array it returns is built into the local through a pointer (change 0105).
     expect(r.wgsl).toContain(
       'fn pair_f32_into(_dst: ptr<function, array<f32, 2>>, a: f32, b: f32) {',
     );
