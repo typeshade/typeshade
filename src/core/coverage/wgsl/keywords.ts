@@ -76,7 +76,7 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     name: '`continue`',
     covers: ['wgsl:keywords:continue'],
     evidence:
-      'docs/use-typeshade-surface.md:1795; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isContinueStatement"; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isContinueStatement"',
+      'docs/use-typeshade-surface.md:1795; src/compiler/ts/lower/statement.ts#lowerStatementKind~"ts.isContinueStatement"',
     webgpu: andGap(
       typed('src/core/ir/builder-ambient.test.ts'),
       12,

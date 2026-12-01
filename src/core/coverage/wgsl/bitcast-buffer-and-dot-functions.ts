@@ -7,7 +7,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`bitcast`',
     covers: ['wgsl:builtinFunctions:bitcast'],
     evidence:
-      'src/core/intrinsics.ts#INTRINSICS.bitcastU32|INTRINSICS.bitcastF32; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING; src/compiler/ts/lower/expression-call.ts#BITCAST_ID',
+      'src/core/intrinsics.ts#INTRINSICS.bitcastU32|INTRINSICS.bitcastF32|INTRINSICS.bitcastVec2U32|INTRINSICS.bitcastVec2F32|INTRINSICS.bitcastVec3U32|INTRINSICS.bitcastVec3F32|INTRINSICS.bitcastVec4U32|INTRINSICS.bitcastVec4F32; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING; src/compiler/ts/lower/expression-call.ts#BITCAST_ID',
     note: 'INTRINSICS row with a GLSL spelling; scalar and vector forms (0044, 0045)',
     webgpu: andGap(
       typed('src/compiler/ts/builtin-breadth.test.ts'),
