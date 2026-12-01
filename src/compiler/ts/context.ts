@@ -1,6 +1,6 @@
 // Implements: Rule 6.2, the remedy a read-only resource names (docs/language-design.md; traced in reqs/).
 
-import type { AbstractConst, Carried } from './abstract-const.js';
+import type { AbstractConst, Carried } from './abstract-const/types.js';
 import type { InferredValue } from './use-inference.js';
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
