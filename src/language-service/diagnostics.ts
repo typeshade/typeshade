@@ -7,10 +7,15 @@ import { fileDeclaresType } from '../compiler/ts/type-map.js';
 import { isRemovedCall } from '../compiler/ts/removed-names.js';
 import { QUALIFIER_DECORATORS, usesDecoratedForm } from '../compiler/ts/decorated-form.js';
 import { refusedVars, refusedWhole, STRICT_MODE_NAMES } from '../compiler/ts/semantic.js';
-import { GPU_BRAND_TAGS } from './ambient.js';
 import { clampSpan, nodeAtPosition, rangeForSpan, spanForDiagnostic } from './positions.js';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from './projection.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from './types.js';
+import { BOOLEAN_BITWISE_OPERATORS, GPU_BRAND_TAG_NAMES } from './diagnostics/gpu-tables.js';
+import {
+  DECORATOR_REFUSALS,
+  METHOD_DECORATOR_REFUSAL,
+  NO_VALUE_SYMBOLS,
+} from './diagnostics/refusal-tables.js';
 import { foreignNameInRefusal } from './diagnostics/foreign-name.js';
 import { spanEnd, spanOfNode, within } from './diagnostics/spans.js';
 import { repeatsReadonlyWrite } from './diagnostics/readonly-write.js';
@@ -116,8 +121,6 @@ function isArraySizeValueTypeArgument(
 // Why: TypeScript escapes a unique-symbol key as `__@tag@id`, and the id moves with its version.
 const UNIQUE_SYMBOL_PROPERTY = /^__@(.+)@\d+$/;
 
-const GPU_BRAND_TAG_NAMES: ReadonlySet<string> = new Set(GPU_BRAND_TAGS);
-
 export function isGpuBrandedType(type: ts.Type): boolean {
   if (type.isUnionOrIntersection()) return type.types.some(isGpuBrandedType);
   return type.getProperties().some((property) => {
@@ -186,15 +189,6 @@ function isGpuBinaryOperand(context: DiagnosticFilterContext, diagnostic: ts.Dia
   if (ERASING_OPERATORS.get(binary.operatorToken.kind) !== 'shape') return false;
   return isGpuValue(context, binary.left) || isGpuValue(context, binary.right);
 }
-
-const BOOLEAN_BITWISE_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.AmpersandToken,
-  ts.SyntaxKind.BarToken,
-  ts.SyntaxKind.CaretToken,
-  ts.SyntaxKind.AmpersandEqualsToken,
-  ts.SyntaxKind.BarEqualsToken,
-  ts.SyntaxKind.CaretEqualsToken,
-]);
 
 function isGpuMaskOperation(context: DiagnosticFilterContext, diagnostic: ts.Diagnostic): boolean {
   const binary = binaryExpressionSpanning(context, diagnostic);
@@ -1981,9 +1975,6 @@ function repeatsStrictModeRefusal(
   return found;
 }
 
-const NO_VALUE_SYMBOLS =
-  ts.SymbolFlags.Enum | ts.SymbolFlags.Class | ts.SymbolFlags.ValueModule | ts.SymbolFlags.Function;
-
 function readsDeclarationAsValue(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
@@ -2077,16 +2068,6 @@ function isAboutRefusedOperation(
 }
 
 // Implements: Rule 7.10, Rule 8.25, Rule 12.4, Rule 12.7 (docs/language-design.md; traced in reqs/).
-const DECORATOR_REFUSALS: ReadonlySet<string> = new Set([
-  TS_CODES.BUILTIN_NAME,
-  TS_CODES.ATTRIBUTE_NAME,
-  TS_CODES.STRUCT_FIELD,
-  TS_CODES.CLASS_MEMBER,
-  TS_CODES.REFERENCE,
-]);
-
-const METHOD_DECORATOR_REFUSAL: ReadonlySet<string> = new Set([TS_CODES.CLASS_MEMBER]);
-
 function isAboutRefusedStageCall(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
