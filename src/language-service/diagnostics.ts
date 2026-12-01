@@ -127,7 +127,10 @@ export function isGpuBrandedType(type: ts.Type): boolean {
   });
 }
 
-function isGpuExpression(context: DiagnosticFilterContext, expression: ts.Expression): boolean {
+export function isGpuExpression(
+  context: DiagnosticFilterContext,
+  expression: ts.Expression,
+): boolean {
   if (context.checker === undefined) return false;
   return isGpuBrandedType(context.checker.getTypeAtLocation(expression));
 }
@@ -165,7 +168,10 @@ function isGpuValue(context: DiagnosticFilterContext, expression: ts.Expression)
   );
 }
 
-function isGpuLeftOperand(context: DiagnosticFilterContext, diagnostic: ts.Diagnostic): boolean {
+export function isGpuLeftOperand(
+  context: DiagnosticFilterContext,
+  diagnostic: ts.Diagnostic,
+): boolean {
   const binary = binaryExpressionAt(context, diagnostic);
   if (binary === undefined) return false;
   const pos = diagnostic.start ?? 0;
@@ -173,7 +179,10 @@ function isGpuLeftOperand(context: DiagnosticFilterContext, diagnostic: ts.Diagn
   return isGpuValue(context, binary.left);
 }
 
-function isGpuRightOperand(context: DiagnosticFilterContext, diagnostic: ts.Diagnostic): boolean {
+export function isGpuRightOperand(
+  context: DiagnosticFilterContext,
+  diagnostic: ts.Diagnostic,
+): boolean {
   const binary = binaryExpressionAt(context, diagnostic);
   if (binary === undefined) return false;
   const pos = diagnostic.start ?? 0;
@@ -181,14 +190,20 @@ function isGpuRightOperand(context: DiagnosticFilterContext, diagnostic: ts.Diag
   return isGpuValue(context, binary.right);
 }
 
-function isGpuBinaryOperand(context: DiagnosticFilterContext, diagnostic: ts.Diagnostic): boolean {
+export function isGpuBinaryOperand(
+  context: DiagnosticFilterContext,
+  diagnostic: ts.Diagnostic,
+): boolean {
   const binary = binaryExpressionSpanning(context, diagnostic);
   if (binary === undefined) return false;
   if (ERASING_OPERATORS.get(binary.operatorToken.kind) !== 'shape') return false;
   return isGpuValue(context, binary.left) || isGpuValue(context, binary.right);
 }
 
-function isGpuMaskOperation(context: DiagnosticFilterContext, diagnostic: ts.Diagnostic): boolean {
+export function isGpuMaskOperation(
+  context: DiagnosticFilterContext,
+  diagnostic: ts.Diagnostic,
+): boolean {
   const binary = binaryExpressionSpanning(context, diagnostic);
   if (binary === undefined || !BOOLEAN_BITWISE_OPERATORS.has(binary.operatorToken.kind)) {
     return false;
