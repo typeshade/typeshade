@@ -37,7 +37,7 @@ export const FLOAT_BITS_AND_PACKING_ROWS: readonly Row[] = [
     name: '`floatBitsToInt`',
     covers: ['glsl:builtinFunctions:8.3:floatBitsToInt'],
     evidence:
-      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.floatBitsToInt; src/compiler/ts/lower/expression-call.ts:1342-1349, 1395 (the bitcast targets and the TS8003 site); docs/roadmap.md:185 (roadmap 0.2 item 8a)',
+      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.floatBitsToInt; src/compiler/ts/lower/expression-call.ts#BITCAST_ID|lowerBitBuiltinCall~"authorTypeText(target.from)" (the bitcast targets and the TS8003 site); docs/roadmap.md:185 (roadmap 0.2 item 8a)',
     note: 'bitcast<i32>',
     webgpu: gap(
       9,
@@ -56,7 +56,7 @@ export const FLOAT_BITS_AND_PACKING_ROWS: readonly Row[] = [
     name: '`floatBitsToUint`',
     covers: ['glsl:builtinFunctions:8.3:floatBitsToUint'],
     evidence:
-      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.floatBitsToUint; src/compiler/ts/lower/expression-call.ts:1342-1349',
+      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.floatBitsToUint; src/compiler/ts/lower/expression-call.ts#BITCAST_ID',
     note: 'bitcast<u32>',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -67,7 +67,7 @@ export const FLOAT_BITS_AND_PACKING_ROWS: readonly Row[] = [
     name: '`intBitsToFloat`',
     covers: ['glsl:builtinFunctions:8.3:intBitsToFloat'],
     evidence:
-      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.intBitsToFloat; src/compiler/ts/lower/expression-call.ts:1342-1349, 1404-1407 (the bitcast targets and the TS8003 site); docs/roadmap.md:185 (roadmap 0.2 item 8a)',
+      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.intBitsToFloat; src/compiler/ts/lower/expression-call.ts#BITCAST_ID|lowerBitBuiltinCall~"authorTypeText(target.from)" (the bitcast targets and the TS8003 site); docs/roadmap.md:185 (roadmap 0.2 item 8a)',
     note: 'bitcast<f32>',
     webgpu: gap(
       9,
@@ -86,7 +86,7 @@ export const FLOAT_BITS_AND_PACKING_ROWS: readonly Row[] = [
     name: '`uintBitsToFloat`',
     covers: ['glsl:builtinFunctions:8.3:uintBitsToFloat'],
     evidence:
-      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.uintBitsToFloat; src/compiler/ts/lower/expression-call.ts:1342-1349',
+      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.uintBitsToFloat; src/compiler/ts/lower/expression-call.ts#BITCAST_ID',
     note: 'bitcast<f32>',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
