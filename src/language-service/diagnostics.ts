@@ -62,7 +62,7 @@ interface SameMistake {
   readonly reason: string;
 }
 
-const SAME_MISTAKE: readonly SameMistake[] = [
+const SAME_MISTAKE_FIRST: readonly SameMistake[] = [
   {
     typescript: 2304,
     typeshade: new Set(['TS8022', 'TS8004', 'TS8002', 'TS8033']),
@@ -277,6 +277,9 @@ const SAME_MISTAKE: readonly SameMistake[] = [
     typeshade: new Set(['TS8010']),
     reason: 'An object literal that names a field its struct does not have.',
   },
+];
+
+const SAME_MISTAKE_SECOND: readonly SameMistake[] = [
   {
     typescript: 2561,
     typeshade: new Set(['TS8010']),
@@ -1097,7 +1100,9 @@ export function mergeDiagnostics(
     ) {
       return false;
     }
-    const pair = SAME_MISTAKE.find((p) => p.typescript === ruleCodeOf(diagnostic.code));
+    const pair = [...SAME_MISTAKE_FIRST, ...SAME_MISTAKE_SECOND].find(
+      (p) => p.typescript === ruleCodeOf(diagnostic.code),
+    );
     if (pair === undefined) return true;
     return !compilerErrors.some(
       (error) =>
