@@ -50,7 +50,7 @@ import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
 import { collectModuleVars } from './module-vars.js';
 import { separateModuleVars } from './module-var-names.js';
-import { collectStructs, emittedStructDecls, type CollectedStruct } from './structs.js';
+import { collectStructs, emittedStructDecls } from './structs.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import {
@@ -81,13 +81,12 @@ import {
   type LinkedProgram,
   type LinkRoot,
 } from './link.js';
-import { normalizeSourcePath } from './specifier.js';
+import { normalizeSourcePath, resolveSpecifierFile } from './specifier.js';
 import { uniformityViolations } from '../../core/passes/uniformity.js';
 import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
 import { checkBuiltinTypeForms } from './builtin-type-form.js';
 import { giveEntryLocations } from './entry-locations.js';
 import { locateProgramErrors } from './program-refusals.js';
-import { resolveSpecifierFile } from './specifier.js';
 import { interstageMismatches } from '../../core/passes/lint/rules/interstage-io.js';
 import {
   authorTypeText,
@@ -96,6 +95,7 @@ import {
   type LinkedOrigin,
 } from './written-context.js';
 import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js';
+import type { CollectedStruct } from './struct-model.js';
 
 /** Options controlling compilation of a TypeShade TypeScript source string. */
 export interface CompileTsSourceOptions {

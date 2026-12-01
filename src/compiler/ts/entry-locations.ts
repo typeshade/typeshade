@@ -8,9 +8,10 @@ import { authorTypeText } from './context.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
 import { refuseF64EntryIo, type F64IoPlace } from './lower/function-signature.js';
 import type { TsCompilerDiagnostic } from './source-file.js';
-import { hasRefusedIoAttribute, type CollectedStruct } from './structs.js';
+import { hasRefusedIoAttribute } from './structs.js';
 import { isAttributed, take, type Param, type Demand } from './entry-locations/numbering.js';
 import { entryNode } from './entry-locations/entry-node.js';
+import type { CollectedStruct } from './struct-model.js';
 export { entryNode } from './entry-locations/entry-node.js';
 
 function fieldNode(sourceFile: ts.SourceFile, struct: string, field: string): ts.Node | undefined {

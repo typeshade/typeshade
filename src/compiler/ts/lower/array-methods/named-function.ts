@@ -6,8 +6,9 @@ import { TS_CODES } from '../../codes.js';
 import { namesInScope, unknownNameRemedy } from '../../unknown-names.js';
 import { captureArguments, namesLocalFunction } from '../local-functions.js';
 import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
-import { misfit, type FunctionShape } from '../function-types.js';
+import { misfit } from '../function-types.js';
 import { push } from '../array-methods.js';
+import type { FunctionShape } from '../function-shape.js';
 
 export function namedFunction(
   x: ts.Identifier,

@@ -51,6 +51,7 @@ import {
 } from './class-names.js';
 import type { ScopedConst } from './lower/function-signature.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
+import type { VarSite } from './module-vars/var-site.js';
 
 const WRAPPERS: Readonly<Record<string, ModuleVarDecl['space']>> = {
   workgroup: 'workgroup',
@@ -316,8 +317,6 @@ export function collectModuleVars(
   }
   return out;
 }
-
-export type VarSite = ts.VariableDeclaration | ts.PropertyDeclaration;
 
 function lowerWrapped(
   decl: ts.VariableDeclaration,

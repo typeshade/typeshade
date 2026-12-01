@@ -20,7 +20,7 @@ import { spanOf } from '../span.js';
 import { lowerExpression } from './expression.js';
 import { captureArguments } from './local-functions.js';
 import { declarationOf } from './closures.js';
-import { type FunctionShape } from './function-types.js';
+import { type FunctionShape } from './function-shape.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
 import { searchElementRefusal, sharedFillRefusal } from './array-methods/value-refusals.js';

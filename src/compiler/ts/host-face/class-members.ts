@@ -17,7 +17,7 @@ import type { ClassMember, MemberCall, Refused } from '../host-face-contracts.js
 import { REASON } from '../host-face-shared.js';
 import { hostTypeOf } from '../host-types.js';
 import { abstractBuilderText, methodFnName } from '../lower/class-methods.js';
-import type { CollectedStruct } from '../structs.js';
+import type { CollectedStruct } from '../struct-model.js';
 import type { FaceCtx } from './context.js';
 import { isFunctionType } from './type-nodes.js';
 

@@ -7,8 +7,7 @@ import type {
   WorkgroupShape,
 } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
-import type { ShaderType } from '../../../core/ir/types.js';
-import { structT, voidT } from '../../../core/ir/types.js';
+import { structT, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { toWorkgroupShape, workgroupSizeAttr } from '../../../core/ir/workgroup.js';
 import { kernelWorkgroups } from '../../../core/kernel-workgroup.js';
 import { hasNoWrittenResult } from '../abstract-const.js';
@@ -30,7 +29,7 @@ import { optionalDeclaredType, refuseOptionalAt, logicalTypeKey as typeKey } fro
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { spanOf } from '../span.js';
 import { stageCallOfDeclaration } from '../stage-call.js';
-import { hasRefusedIoAttribute, type CollectedStruct } from '../structs.js';
+import { hasRefusedIoAttribute } from '../structs.js';
 import { mapTsTypeToShaderType, withCollections } from '../type-map.js';
 import { refuseAtomicDeclaration } from './atomics.js';
 import { functionTypeOf } from './function-types.js';
@@ -40,6 +39,7 @@ import { refuseRuntimeArraySignature } from './runtime-array.js';
 import { madeCandidate, refuseResultArray, type MadeResult } from './made-array/candidate.js';
 import { markMadeResult } from './made-array/lower.js';
 import { pushDiag } from './push-diag.js';
+import type { CollectedStruct } from '../struct-model.js';
 
 export type FunctionNode =
   | ts.FunctionDeclaration

@@ -4,7 +4,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { layoutOf } from '../../../core/manifest.js';
 import { packLayout, type PackLayout } from '../../../core/manifest-types.js';
 import { authorTypeText } from '../context.js';
-import type { CollectedStruct } from '../structs.js';
+import type { CollectedStruct } from '../struct-model.js';
 import { shaderField } from '../../../core/host-key.js';
 
 export function privateFieldsOf(

@@ -34,10 +34,10 @@ import {
   isCollidedFunction,
   methodFnName,
   superFieldKey,
-  type ClassFunction,
 } from './class-methods.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import { lowerExpression } from './expression.js';
+import type { ClassFunction } from './class-methods/model.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
