@@ -1,3 +1,5 @@
+// Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/). It also holds Rules 12.4 and
+
 import { describe, it, expect } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { compileTsSources } from '../compiler/ts/module.js';
