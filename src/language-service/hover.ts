@@ -202,7 +202,8 @@ function importedSymbolAt(
   return undefined;
 }
 
-const placeKey = (fileName: string, start: number): string => `${fileName}\0${String(start)}`;
+export const placeKey = (fileName: string, start: number): string =>
+  `${fileName}\0${String(start)}`;
 
 function namespacesAround(node: ts.Node): string[] {
   const out: string[] = [];
