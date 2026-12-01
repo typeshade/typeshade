@@ -1,6 +1,6 @@
 // === Statement lowering ===
 //
-// Implements: Rule 7.4 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import {
   decidedType,

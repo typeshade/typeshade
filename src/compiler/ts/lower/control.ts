@@ -1,3 +1,4 @@
+// Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import {
   counterDefaultI32,
   inferredReadAt,

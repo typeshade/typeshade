@@ -1,3 +1,4 @@
+// Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 import { isUndecidedRead } from '../use-inference.js';
 import {
   isAbstractRead,
