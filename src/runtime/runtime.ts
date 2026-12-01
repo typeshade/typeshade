@@ -15,26 +15,19 @@ import type {
   RhiBuffer,
   RhiCommandEncoder,
   RhiDevice,
-  RhiRenderPass,
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
+import { FramePass, passHost } from './runtime/frame-pass.js';
 import { BufferPool } from './program/buffer-pool.js';
 import {
-  blendConstantOf,
   checkManifest,
   depthStencilAttachmentOf,
   passOf,
   ProgramImpl,
-  scissorOf,
-  stencilReferenceOf,
-  viewportOf,
   type ComputePipeline,
   type Geometry,
-  type PassFit,
-  type PassHost,
-  type PassState,
   type Program,
   type RenderPipeline,
 } from './program.js';
@@ -556,58 +549,6 @@ function viewOf(
   const host = rhi.fromNative('texture', t);
   if (host !== undefined) return { view: rhi.createView(host) };
   return { view: rhi.fromNative('view', t)! };
-}
-
-/** The host of `passOf` on the RHI: a runtime texture, a canvas context, and a texture's format. */
-const passHost = (rhi: RhiDevice): PassHost => ({
-  isTexture: (t) => t instanceof TextureImpl,
-  isCanvas: (t) => rhi.fromNative('canvas', t) !== undefined,
-  formatOf: (t) => (t as { format?: string }).format,
-});
-
-/** The pass a frame records into on WebGPU: its encoder's pass, with the calls that check their
- *  arguments (proposal 0064) and the state a draw needs to restore the pass value. A draw records
- *  into `rhiPass`; `raw` is its native encoder. */
-class FramePass implements RenderPass {
-  readonly passState: PassState;
-  constructor(
-    readonly rhiPass: RhiRenderPass,
-    readonly raw: object,
-    private readonly limit: number,
-    private readonly size: { readonly width: number; readonly height: number } | undefined,
-    fit: PassFit,
-  ) {
-    this.passState = { ...fit, blend: [0, 0, 0, 0], blendDeclared: false, stencilReference: 0 };
-  }
-
-  draw<B>(pipeline: RenderPipeline<B>, bindings: NoInfer<B>, geometry: Geometry): void {
-    pipeline.draw(this, bindings, geometry);
-  }
-  setViewport(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    minDepth?: number,
-    maxDepth?: number,
-  ): void {
-    const v = viewportOf(x, y, width, height, minDepth, maxDepth, this.limit);
-    this.rhiPass.setViewport(...v.rect, v.minDepth, v.maxDepth);
-  }
-  setScissorRect(x: number, y: number, width: number, height: number): void {
-    this.rhiPass.setScissorRect(...scissorOf(x, y, width, height, this.size));
-  }
-  setBlendConstant(color: ArrayLike<number>): void {
-    const c = blendConstantOf(color);
-    this.rhiPass.setBlendConstant(c);
-    this.passState.blend = c;
-    this.passState.blendDeclared = false;
-  }
-  setStencilReference(reference: number): void {
-    const r = stencilReferenceOf(reference);
-    this.rhiPass.setStencilReference(r);
-    this.passState.stencilReference = r;
-  }
 }
 
 /** Whether `d` is a WebGL2 context: a `GPUDevice` has neither method. */
