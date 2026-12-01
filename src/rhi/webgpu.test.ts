@@ -1,14 +1,7 @@
-// The WebGPU backend of the render hardware interface (change 0120, M1) against a recording
-// `GPUDevice`: the native call and descriptor each RHI call becomes, the handles it gives (the
-// native objects, but the encoder), and the host objects `fromNative` takes. The program runtime's
-// tests (`src/runtime/*.test.ts`) hold the runtime on this backend to the native calls it made
-// before the RHI; on a real device the journeys and the render gate hold its frames.
-
 import { describe, expect, it } from 'vitest';
 import type { RhiBindGroupLayout, RhiCommandEncoder, RhiDevice, RhiShaderModule } from './rhi.js';
 import { webgpuDevice } from './webgpu.js';
 
-/** A `GPUDevice` that records each native call as its name and its descriptor. */
 function recording(options: { error?: string } = {}) {
   const calls: { name: string; args: unknown[] }[] = [];
   const record =
@@ -69,7 +62,6 @@ function recording(options: { error?: string } = {}) {
     ),
     destroy: record('destroy'),
   };
-  /** The arguments of the calls named `name`, in order. */
   const args = (name: string) => calls.filter((c) => c.name === name).map((c) => c.args);
   return { native, calls, args, encoder, pass };
 }
@@ -156,7 +148,6 @@ describe('the WebGPU backend of the RHI', () => {
     const rhi = webgpuDevice(native);
     const t = rhi.createTexture({ size: [3, 2, 1], format: 'depth32float', usage: ['copy-src'] });
     const read = rhi.readTexture(t, 4);
-    // The copy and its submit are recorded before the read awaits anything.
     expect(calls.map((c) => c.name)).toContain('submit');
     const out = await read;
     expect(args('createBuffer')).toEqual([[{ size: 512, usage: 0x1 | 0x8 }]]);
@@ -341,7 +332,6 @@ describe('the WebGPU backend of the RHI', () => {
       ],
       depthStencilAttachment: { view: depth, depthReadOnly: true },
     });
-    // A pass is the native pass: a host's `raw` draws are recorded into the same encoder.
     expect(p).toBe(pass);
     expect(rhi.toNative(p)).toBe(pass);
     expect(args('beginRenderPass')).toStrictEqual([
@@ -371,7 +361,6 @@ describe('the WebGPU backend of the RHI', () => {
     const rhi = webgpuDevice(native);
     const made = rhi.createCommandEncoder();
     expect(rhi.toNative(made)).toBe(encoder);
-    // The RHI's own encoder is taken as it is; a native one is wrapped.
     expect(rhi.fromNative('encoder', made)).toBe(made);
     const host = rhi.fromNative('encoder', encoder) as RhiCommandEncoder;
     expect(host).not.toBe(encoder);

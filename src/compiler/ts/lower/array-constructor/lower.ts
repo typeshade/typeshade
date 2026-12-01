@@ -2,7 +2,7 @@ import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T } from '../../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { fillArray } from '../../array-ops.js';

@@ -1,5 +1,5 @@
 // Verifies: Rule 12.4 (docs/language-design.md; traced in reqs/).
-// Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 12.7, Rule 2.1 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { analyzeSourceFile, createTypeshadeLanguageServiceWith } from './service.js';
@@ -13,7 +13,6 @@ import type { TypeshadeDiagnostic } from './types.js';
 
 const URI = 'a.ts';
 
-// #321 names#15: a host typings suggestion cannot repair a shader's unknown name.
 describe('Bun names share the compiler refusal across both halves', () => {
   const source = (body: string): string =>
     `"use typeshade"; export function run(): f32 { ${body} }`;
@@ -165,19 +164,12 @@ describe('Bun names share the compiler refusal across both halves', () => {
   }
 });
 
-/** What the editor shows: both halves, merged to one diagnostic per mistake. With `merge`
- * false, the two halves as they are before that merge (`mergeDiagnostics`). */
 function diagnosticsOf(source: string, merge = true): readonly TypeshadeDiagnostic[] {
   const service = createTypeshadeLanguageServiceWith({}, analyzeSourceFile, { merge });
   service.openDocument(URI, source);
   return service.getDiagnostics(URI);
 }
 
-/** Every TypeScript diagnostic the filters keep, which is what §6's "zero false positives on a
- * valid program" is about, read before the merge: where the compiler reports the same mistake,
- * the merge shows its sentence in place of TypeScript's, and these tests are about TypeScript's.
- * A `"use typeshade"` diagnostic is the compiler front end speaking and is asserted on
- * separately below. */
 function typeScriptHalfOf(source: string): readonly TypeshadeDiagnostic[] {
   return diagnosticsOf(source, false).filter((d) => d.source === 'typescript');
 }
@@ -191,11 +183,6 @@ const entry = (
   signature = 'v: vec3, s: f32, a: vec3, b: vec3, c: vec4, m: mat4',
 ): string => `"use typeshade"\nexport function f(${signature}): void {\n${body}\n}\n`;
 
-// Issue #21: every vector expression in a `"use typeshade"` program drew TS2362/TS2363/TS2365,
-// and the TS2322 that follows from arithmetic being typed `number`, because the ambient lib
-// brands vectors and matrices as object types and a branded object type is not a `number` to
-// TypeScript's arithmetic check. The brands are what keep a `vec3` from satisfying a `vec2`, so
-// the fix is a filter over the diagnostics rather than a weaker ambient lib.
 describe('vector and matrix arithmetic draws no TypeScript diagnostic (issue #21)', () => {
   const cases: Readonly<Record<string, string>> = {
     'a vector times a scalar': entry('  const p = v * s\n'),
@@ -208,10 +195,6 @@ describe('vector and matrix arithmetic draws no TypeScript diagnostic (issue #21
       '"use typeshade"\nexport function f(v: vec3, s: f32): vec3 {\n  return v * s\n}\n',
     'a vector-annotated local of vector arithmetic':
       '"use typeshade"\nexport function f(a: vec3, b: vec3): vec3 {\n  let t: vec3 = a + b\n  return t\n}\n',
-    // The same program in three spellings. TS2365 spans the whole operation, and a LEFT-nested
-    // product starts at the same offset as the operation containing it, so a rule that asked the
-    // nearest binary expression at that offset asked about `n * 3.` (two scalars, no brand, keep
-    // the diagnostic) in the first spelling and about the real `+` in the other two.
     'a scalar product added to a vector':
       '"use typeshade"\nexport function f(n: f32, v: vec2): vec2 {\n  return n * 3. + v\n}\n',
     'a vector added to a scalar product':
@@ -226,33 +209,20 @@ describe('vector and matrix arithmetic draws no TypeScript diagnostic (issue #21
   }
 });
 
-// Issue #43: the knock-on of #21 at a CALL. `v * s` is typed `number`, so every vector
-// position a product reaches rejects it. `vec4(u.tint.rgb * k, u.tint.a)` is close to the most
-// common line in a fragment shader, and 11 of the 17 `.shade.ts` examples across `main` and the
-// twin branches failed `ambient.test.ts`'s zero-diagnostics gate on this one shape. Each of
-// these compiles, emits WGSL and links on WebGL2; only the editor surface rejected them.
 describe('vector arithmetic reaching a call draws no TypeScript diagnostic (issue #43)', () => {
   const cases: Readonly<Record<string, string>> = {
-    // hello-uniform-struct.shade.ts (#18), the whole reason that example carried an annotated
-    // local instead of the line its twin wanted.
     'a constructor over a swizzle times a scalar':
       '"use typeshade"\nexport function f(c: vec4, k: f32): vec4 {\n  return vec4(c.rgb * k, c.a)\n}\n',
-    // The argument TypeScript reports here is `b`, which is a perfectly good vec3: the product
-    // in the FIRST argument infers `number` for `T`, and `b` is then measured against that.
     'dot of a scaled vector, reported on the other argument':
       '"use typeshade"\nexport function f(a: vec3, b: vec3): f32 {\n  return dot(a * 2., b)\n}\n',
     'normalize of a vector times a scalar':
       '"use typeshade"\nexport function f(v: vec3, s: f32): vec3 {\n  return normalize(v * s)\n}\n',
     'a user function with a vector parameter':
       '"use typeshade"\nfunction g(p: vec3): vec3 {\n  return p\n}\nexport function f(v: vec3, s: f32): vec3 {\n  return g(v * s)\n}\n',
-    // TypeScript stops at the first argument that fails, so dropping this one leaves nothing
-    // behind on `t` either.
     'mix with a scaled vector in the middle':
       '"use typeshade"\nexport function f(a: vec3, b: vec3, t: f32): vec3 {\n  return mix(a, b * 0.5, t)\n}\n',
     'a product nested inside another call':
       '"use typeshade"\nexport function f(v: vec3, s: f32): vec4 {\n  return vec4(normalize(v * s), 1.)\n}\n',
-    // A matrix times a vector is a VECTOR, so the shape the rule measures `m * c` by is `c`'s,
-    // not `m`'s, which is the line every camera example ends with.
     'a matrix times a vector handed a vector parameter':
       '"use typeshade"\nfunction g(p: vec4): vec4 {\n  return p\n}\nexport function f(m: mat4, c: vec4): vec4 {\n  return g(m * c)\n}\n',
     'dot of a matrix-vector product, reported on the other argument':
@@ -260,19 +230,12 @@ describe('vector arithmetic reaching a call draws no TypeScript diagnostic (issu
   };
   for (const [name, source] of Object.entries(cases)) {
     it(`${name}: no diagnostic at all, from TypeScript or the compiler`, () => {
-      // Every one of these is a valid program, so "exactly the compiler's diagnostics" is the
-      // empty list: the filter must not be covering for a front end that disagrees.
       expect(typeScriptDiagnosticsOf(source), source).toEqual([]);
       expect(diagnosticsOf(source), source).toEqual([]);
     });
   }
 
   it('a rest parameter is measured by its element type', () => {
-    // `array(...values)` is the ambient lib's one rest parameter. The five variadic math
-    // aliases (`log10`, `log1p`, `expm1`, `cbrt`, `hypot`) were the others, and their free
-    // spellings were removed (change 0112): `Math.hypot` takes plain parameters. `v * s` is a
-    // vector the checker types as `number`, and `w` is a vec3, so a rest parameter measured
-    // against the first argument's `number` would report the good second one.
     const source =
       '"use typeshade"\nexport function f(v: vec3, w: vec3, s: f32): vec3 {\n  const a = array(v * s, w)\n  return a[1]\n}\n';
     expect(typeScriptDiagnosticsOf(source)).toEqual([]);
@@ -289,8 +252,6 @@ describe('an argument that is not vector arithmetic still reports (issue #43)', 
   };
 
   it('vec4(1., c.a) keeps its TypeScript report: two scalars are not a vec4', () => {
-    // `vec4` has two two-argument overloads since `vec4(x, v3)` is declared (#157), so the
-    // report is TS2769, the overload code, where it was TS2345.
     stillReports(
       '"use typeshade"\nexport function f(c: vec4): vec4 {\n  return vec4(1., c.a)\n}\n',
       2769,
@@ -312,11 +273,6 @@ describe('an argument that is not vector arithmetic still reports (issue #43)', 
   });
 
   it('a vector of the wrong size keeps its TypeScript report', () => {
-    // The narrowing this rule makes against the TS2322 rule it mirrors: a branded argument that
-    // reached a branded parameter without any arithmetic is a real mismatch, and TypeScript's
-    // report of it survives the filters. `dot` has one overload per `core.def` row (0017), so
-    // the report is TS2769, the overload code, on the call; the compiler's `TS8036` is the one
-    // the merged list keeps.
     stillReports(
       '"use typeshade"\nexport function f(a: vec3, b: vec2): f32 {\n  return dot(a, b)\n}\n',
       2769,
@@ -331,8 +287,6 @@ describe('an argument that is not vector arithmetic still reports (issue #43)', 
   });
 
   it('a vector handed a scalar parameter reports, even when another argument is a product', () => {
-    // The inferred-parameter arm must not reach a signature whose parameter type is FIXED:
-    // `h`'s parameters are `f32` whatever the arguments do, so passing a vec3 is a real error.
     stillReports(
       '"use typeshade"\nfunction h(a: f32, b: f32): f32 {\n  return a + b\n}\nexport function f(v: vec3, w: vec3, s: f32): f32 {\n  return h(v * s, w)\n}\n',
       2345,
@@ -340,19 +294,6 @@ describe('an argument that is not vector arithmetic still reports (issue #43)', 
   });
 });
 
-// The arithmetic in a call is not a licence to stop checking the OTHER arguments. Every case
-// here is a real size or element mismatch in a call that also does vector arithmetic. When
-// issue #43 was fixed the ambient math functions had no argument check in the compiler front
-// end, so TypeScript's report was the only one these mistakes got. They have one now:
-// `checkMathArgs` (`src/compiler/ts/lower/math-args.ts`, #57) refuses each with `TS8036`, and
-// the editor shows it. So what this suite holds is what an author reads, the merged list: the
-// mistake is reported, by the compiler's `TS8036` or by TypeScript's argument code.
-//
-// TypeScript's own half has changed under it twice. Every math name gained an overload per
-// `core.def` row (0017), so it reports `TS2769` ("No overload matches this call") where it
-// reported `TS2345`; and where an argument is erased vector arithmetic, the callee-span rule
-// for `TS2769` drops that report as it drops every overload failure arithmetic caused, which
-// leaves the compiler's `TS8036` as the one diagnostic (Rule 12.4).
 describe('a wrong shape still reports when the call also does arithmetic (issue #43)', () => {
   const ARGUMENT_MISMATCH_CODES: ReadonlySet<string | number> = new Set([2345, 2769, 'TS8036']);
   const keepsReporting = (source: string): void => {
@@ -363,29 +304,22 @@ describe('a wrong shape still reports when the call also does arithmetic (issue 
   };
 
   const cases: Readonly<Record<string, string>> = {
-    // `T` infers `number` from the product, so TypeScript reports the OTHER argument, and that
-    // argument is the wrong size for the `vec3` the product would have inferred.
     'dot of a scaled vec3 and a vec2':
       '"use typeshade"\nexport function f(a: vec3, b: vec2): f32 {\n  return dot(a * 2., b)\n}\n',
     'dot of a vec2 and a scaled vec3':
       '"use typeshade"\nexport function f(a: vec2, b: vec3): f32 {\n  return dot(a, b * 2.)\n}\n',
-    // Same arity, different element kind: the shape a rule compares has to carry both.
     'dot of a scaled vec3 and a vec3i':
       '"use typeshade"\nexport function f(a: vec3, b: vec3i): f32 {\n  return dot(a * 2., b)\n}\n',
     'distance of a scaled vec3 and a vec2':
       '"use typeshade"\nexport function f(a: vec3, b: vec2): f32 {\n  return distance(a * 2., b)\n}\n',
-    // The mismatch is in the THIRD argument, two positions past the one TypeScript reports.
     'mix of a scaled vec3 with a vec2 at the end':
       '"use typeshade"\nexport function f(a: vec3, b: vec3, c: vec2): vec3 {\n  return mix(a * 0.5, b, c)\n}\n',
     'clamp of a scaled vec3 with a vec2 at the end':
       '"use typeshade"\nexport function f(a: vec3, b: vec3, c: vec2): vec3 {\n  return clamp(a * 2., b, c)\n}\n',
     'max of a scaled vec3 and a matrix':
       '"use typeshade"\nexport function f(a: vec3, m: mat4): vec3 {\n  return max(a * 2., m)\n}\n',
-    // A matrix times a vector is a vec4, so the vec2 is the mismatch, not the matrix operand.
     'dot of a matrix-vector product and a vec2':
       '"use typeshade"\nexport function f(m: mat4, c: vec4, b: vec2): f32 {\n  return dot(m * c, b)\n}\n',
-    // `cross`'s parameters are FIXED `vec3`, so these two are the other arm: the product's own
-    // shape is measured against the parameter, and the sibling against its own.
     'cross of a scaled vec2 and a vec3':
       '"use typeshade"\nexport function f(a: vec2, s: f32, b: vec3): vec3 {\n  return cross(a * s, b)\n}\n',
     'cross of a scaled vec3 and a vec2':
@@ -398,9 +332,6 @@ describe('a wrong shape still reports when the call also does arithmetic (issue 
   }
 
   it('a fragment that mixes a vec3 with a vec2 is not clean in the editor', () => {
-    // End to end, in the shape a shader is actually written in: `mix(vec3, vec2, float)` has no
-    // GLSL ES 3.00 overload, so an editor that reported nothing here would be clean on a shader
-    // that does not link.
     keepsReporting(
       '"use typeshade"\n' +
         'interface VsOut {\n' +
@@ -433,8 +364,6 @@ describe('a wrong shape still reports when the call also does arithmetic (issue 
 describe('a program that is genuinely wrong still reports', () => {
   it('v * "x" keeps the TypeScript diagnostic about the string operand', () => {
     const source = '"use typeshade"\nexport function f(v: vec3): vec3 {\n  return v * "x"\n}\n';
-    // TS2363 is the right-hand operand's, so filtering per operand (rather than dropping the
-    // whole expression because ONE operand is a vector) is what leaves this visible.
     expect(typeScriptHalfOf(source).some((d) => d.code === 2363)).toBe(true);
   });
 
@@ -446,8 +375,6 @@ describe('a program that is genuinely wrong still reports', () => {
   it('a vector assigned into a scalar keeps TS2322', () => {
     const source =
       '"use typeshade"\nexport function f(v: vec3): f32 {\n  let n: f32 = v\n  return n\n}\n';
-    // The target is `f32`, which IS a `number` to TypeScript, so the mismatch is not the
-    // brand's doing and the TS2322 rule must not reach it.
     expect(typeScriptHalfOf(source).some((d) => d.code === 2322)).toBe(true);
   });
 });
@@ -465,8 +392,6 @@ describe('the compiler front end stays the authority on what combines with what'
   });
 });
 
-/** Every unique-symbol brand `SHADE_DTS` puts on the named types, read back through the checker
- * the same way `diagnostics.ts` reads it: a property whose escaped name is `__@<tag>@<id>`. */
 function brandTagsOf(typeNames: readonly string[]): string[] {
   const source =
     '"use typeshade"\n' +
@@ -493,9 +418,6 @@ function brandTagsOf(typeNames: readonly string[]): string[] {
 const VECTOR_AND_MATRIX_NAMES = SUPPORTED_TYPE_NAMES.filter((name) => /^(vec|mat)/.test(name));
 const SCALAR_NAMES = SUPPORTED_TYPE_NAMES.filter((name) => !/^(vec|mat)/.test(name));
 
-// The list in `ambient.ts` is what `diagnostics.ts` matches a type against, so a brand added to
-// SHADE_DTS without a decision about its arithmetic must fail here rather than quietly widen or
-// narrow which diagnostics the editor drops.
 describe('GPU_BRAND_TAGS is exactly what SHADE_DTS brands vectors and matrices with', () => {
   it('equals the tag set of every vector and matrix type name the compiler supports', () => {
     expect(
@@ -506,19 +428,12 @@ describe('GPU_BRAND_TAGS is exactly what SHADE_DTS brands vectors and matrices w
   });
 
   it('excludes the scalar and array brands, whose arithmetic TypeScript already accepts', () => {
-    // A scalar IS a `number` to TypeScript and indexing an `array` is not arithmetic, so
-    // neither needs, or should get, the vector treatment.
     const other = brandTagsOf([...SCALAR_NAMES, 'array<f32>']);
     expect(other.length, 'the scalar and array brands should be readable').toBeGreaterThan(0);
     expect(other.filter((tag) => GPU_BRAND_TAGS.includes(tag))).toEqual([]);
   });
 });
 
-// A local declared with no type from vector arithmetic is the `number` the arithmetic is typed,
-// to TypeScript, and the `vec3` it is, to the compiler. Every use of it then drew the false
-// positive the arithmetic itself is filtered for, at each call, assignment, return and swizzle
-// below, and the only way to quiet them was to annotate the local by hand. The program the
-// service builds reads the document with the compiler's type written in (`projection.ts`, #162).
 describe('a name declared with no type from vector arithmetic draws no TypeScript diagnostic', () => {
   const USES = `"use typeshade";
 export function shade(n: vec3, l: vec3, albedo: vec3, d: f32): vec3 {
@@ -549,11 +464,6 @@ export function shade(n: vec3, l: vec3, albedo: vec3, d: f32): vec3 {
     expect(diagnosticsOf(USES).filter((x) => x.severity === 'error')).toEqual([]);
   });
 
-  // The projection spells the compiler's type in the ambient library's words (`ambientSpelling`),
-  // and a parameter's type is the ambient declaration itself; this is the test that the
-  // spelling names that declaration, for every vector and matrix type there is an operation on:
-  // arithmetic, `&` on a mask, and `*` on a matrix of doubles, which takes no other operator
-  // (surface §39, Rule 7.1).
   const OPERATED_TYPES = [...VECTOR_AND_MATRIX_NAMES, 'mat2<f64>', 'mat3<f64>', 'mat4<f64>'];
   for (const type of OPERATED_TYPES) {
     it(`carries its type into a parameter of type ${type}`, () => {
@@ -576,15 +486,12 @@ export function f(a: ${type}): ${type} {
     });
   }
 
-  // `cross` has its `core.def` overload and its hand-written one (0017), so TypeScript's report
-  // of a wrong argument is the overload code, TS2769, where it was TS2345.
   it('keeps a TypeScript report for a name the compiler types as a scalar', () => {
     const source = entry('  const d = dot(a, b)\n  const p = cross(d, a)\n');
     expect(typeScriptDiagnosticsOf(source).map((x) => x.slice(0, 7))).toEqual(['TS2769:']);
   });
 
   it('keeps a TypeScript report for a name of the wrong shape', () => {
-    // `w` is the `vec2` the swizzle's arithmetic makes, and `cross` takes two `vec3`.
     const source = entry('  const w = a.xy * s\n  const p = cross(w, a)\n');
     expect(typeScriptDiagnosticsOf(source).map((x) => x.slice(0, 7))).toEqual(['TS2769:']);
   });
@@ -597,17 +504,11 @@ export function f(a: ${type}): ${type} {
   });
 
   it('keeps TS2339 on a value TypeScript still types as a vector', () => {
-    // No brand was lost here, so TypeScript's own member check stands.
     const source = entry('  const p = a.w\n');
     expect(typeScriptDiagnosticsOf(source).map((x) => x.slice(0, 7))).toEqual(['TS2339:']);
   });
 });
 
-// Arithmetic is not the only operation TypeScript types without the vector: a comparison is a
-// `boolean` to it, and the bitwise and shift operators, `**`, `~` and `!` are a `number` or a
-// `boolean`, where the compiler has a mask, an integer vector or a vector of floats. Each of
-// these compiles, and each drew a TypeScript error where its value was used, from the one
-// operator table the projection reads too (`ERASING_OPERATORS`).
 describe('an operation other than arithmetic loses a vector type the same way', () => {
   const cases: Readonly<Record<string, string>> = {
     'a comparison returned as a mask':
@@ -643,9 +544,6 @@ describe('an operation other than arithmetic loses a vector type the same way', 
   }
 
   it('reads & and | on two scalar booleans as the bool the compiler reads', () => {
-    // WGSL's logical and and or, which do not short-circuit, compile; the editor kept
-    // TypeScript's TS2447 on the operator and, where the `number` it types the result as
-    // flowed into a `bool`, TS2322, TS2345, TS2363, TS2367 or TS2769 (Rule 12.7).
     const bools = 'a: bool, b: bool, c: bool, x: f32';
     const programs = [
       'export function f(a: bool, b: bool): bool {\n  return a & b\n}',
@@ -666,8 +564,6 @@ describe('an operation other than arithmetic loses a vector type the same way', 
   });
 
   it("shows the compiler's refusal alone for ^ and a compound form on two booleans", () => {
-    // WGSL has neither on a bool: the compiler refuses each, and TypeScript's TS2447 on the
-    // same operator is that mistake again (Rule 12.4).
     for (const [body, sentence] of [
       [
         'export function f(a: bool, b: bool): bool {\n  return a ^ b\n}',
@@ -691,13 +587,7 @@ describe('an operation other than arithmetic loses a vector type the same way', 
   });
 });
 
-// Both halves check a `"use typeshade"` file, and a mistake both can see used to read as two
-// diagnostics, one per half. The merge keeps one (`mergeDiagnostics`, Rule 12.4): the
-// compiler's, which is what `compile()` and the build report, except where TypeScript names a
-// spelling fix the compiler's sentence does not.
 describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)', () => {
-  /** `body` as the body of `f(signature): ret`, or, when it declares its own functions, as the
-   * whole program. */
   const fn = (body: string, signature = 'x: f32, v: vec3, w: vec2', ret = 'f32'): string =>
     body.includes('function ')
       ? `"use typeshade"\n${body}\n`
@@ -724,9 +614,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       'typeshade TS8019',
     ],
     'a builtin one argument short (TS2554)': [fn('  return dot(v)'), 'typeshade TS8019'],
-    // The compiler words the count of a `Math` member it expands as TS8003 (#186): the declaration
-    // of `hypot` and its four neighbours takes the count the compiler checks, so TypeScript's
-    // TS2554 is the same mistake as that sentence.
     'a Math member the compiler expands, an argument short (TS2554)': [
       fn('  return Math.hypot(x)'),
       'typeshade TS8003',
@@ -746,25 +633,20 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       'typeshade TS8002',
     ],
     'a name nothing declares, Date (TS2304)': [fn('  return Date.now()'), 'typeshade TS8022'],
-    // A name of a later ECMAScript library or of the DOM, which a shader has no more than `Date`.
     'a name of a later library (TS2583)': [fn('  const m = Map\n  return x'), 'typeshade TS8022'],
     'a name of the DOM (TS2584)': [fn('  const d = document\n  return x'), 'typeshade TS8022'],
-    // A name of Node, which TypeScript offers to find in its type definitions (TS2591).
     'a name of Node (TS2591)': [fn('  const d = process\n  return x'), 'typeshade TS8022'],
-    // `require`, the one function of Node, is an import the compiler does not follow (Rule 3.9).
     'a function of Node (TS2591)': [fn('  const d = require("x")\n  return x'), 'typeshade TS8072'],
     'a type of Node (TS2591)': [
       'export function f(x: Buffer): f32 {\n  return 1.\n}',
       'typeshade TS8002',
     ],
-    // A type the library declares for TypeScript's own use, read or called (TS2693).
     'a library type called (TS2693)': [fn('  return Number("1")'), 'typeshade TS8004'],
     'a library type read (TS2693)': [fn('  const o = Object\n  return x'), 'typeshade TS8022'],
     'a library type read through (TS2693)': [
       fn('  const k = Object.keys(x)\n  return x'),
       'typeshade TS8022',
     ],
-    // An undeclared base of a class or an interface is a type nothing declares (TS2304).
     'a class base nothing declares (TS2304)': [
       'class C extends Date {\n  a: f32 = 1.\n}\nexport function f(x: f32): f32 {\n  return new C().a\n}',
       'typeshade TS8002',
@@ -773,7 +655,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       'interface I extends Date {\n  a: f32\n}\nexport function f(i: I): f32 {\n  return i.a\n}',
       'typeshade TS8002',
     ],
-    // A `new` is refused whole, and TypeScript names its target (proposal 0008 §2).
     'a new of a name nothing declares (TS2304)': [
       fn('  const d = new Date()\n  return x'),
       'typeshade TS8022',
@@ -811,7 +692,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       'class S {\n  a: f32\n}\nexport function f(s: S): f32 {\n  return s.b\n}',
       'typeshade TS8022',
     ],
-    // The compiler reports a return of the wrong type on the `return`, where TypeScript does.
     'a scalar returned for a vector (TS2322)': [
       fn('  return length(v)', 'v: vec3', 'vec3'),
       'typeshade TS8003',
@@ -840,7 +720,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       fn('  return mix(v, w, 0.5)', 'v: vec3, w: vec2', 'vec3'),
       'typeshade TS8036',
     ],
-    // TypeScript fails `max` and types it `number`, so the `return` adds a TS2322 of its own.
     'a failed overload and the return it poisons (TS2769, TS2322)': [
       fn('  return max(v, w)', 'v: vec3, w: vec2', 'vec3'),
       'typeshade TS8036',
@@ -849,8 +728,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       fn('  const c = max(v, w)\n  return c', 'v: vec3, w: vec2', 'vec3'),
       'typeshade TS8036',
     ],
-    // TypeScript cannot find `lerp`, so `c` is `any`, and `c * x` is `number`: every place the
-    // product then reaches is judged by a type TypeScript guessed. Each is the one unknown name.
     'a value from an unknown function, through an operation, into a constructor (TS2345)': [
       fn('  const c = lerp(v, vec3(1.), 0.5)\n  return vec4(c * x, 1.)', 'x: f32, v: vec3', 'vec4'),
       'typeshade TS8004',
@@ -895,8 +772,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       fn('  return clamp(v, 0., 1.)', 'v: vec3', 'vec3'),
       'typeshade TS8036',
     ],
-    // A misspelling too: the compiler names the name it is spelled like, so there is no
-    // exception for TypeScript's "Did you mean".
     'an unknown name TypeScript can correct (TS2552)': [
       fn('  return colr', 'color: f32'),
       'typeshade TS8022',
@@ -921,7 +796,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       fn('  const z = q * 2.\n  const q = x\n  return z'),
       'typeshade TS8022',
     ],
-    // TypeScript refuses the comparison, and the `boolean` it types it then fails the return.
     'a comparison of vectors of two sizes (TS2365, TS2322)': [
       fn('  return v < w', 'v: vec3, w: vec2', 'vec3b'),
       'typeshade TS8003',
@@ -938,8 +812,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       fn('  return !v', 'v: vec3', 'vec3b'),
       'typeshade TS8003',
     ],
-    // The compiler refuses the product, so the projection has no type to write into `t`, and
-    // TypeScript's `number` for it reached the swizzle and the return.
     'the uses of a local whose product the compiler refused (TS2339, TS2322)': [
       fn('  const t = v * w\n  const u = t * 2.\n  return u.x + t.y', 'v: vec3, w: vec2'),
       'typeshade TS8003',
@@ -957,7 +829,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
   }
 
   it('each half still reports on its own when the halves are read unmerged', () => {
-    // The merge is the editor's view; the two checks it merges are both still run.
     const source = fn('  const y = x\n  y = 2.\n  return y');
     expect(
       diagnosticsOf(source, false)
@@ -967,8 +838,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
   });
 
   it('merges a new through a namespace of types, beside the refusal of its interface', () => {
-    // TypeScript's TS2708, "Cannot use namespace 'N' as a value", is the `new`'s mistake, which
-    // the compiler's TS8035 says; an interface inside a namespace is refused where it is written.
     expect(
       shown(
         fn(
@@ -979,8 +848,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
   });
 
   it('keeps two mistakes as two diagnostics', () => {
-    // The write is both halves' mistake and reads once; so is the typo in the call, which the
-    // compiler says too, although it refused the statement at the write (Rule 2.1).
     expect(shown(fn('  const f = x\n  f = clmap(f, 0., 1.)\n  return f'))).toEqual([
       'typeshade TS8005',
       'typeshade TS8004',
@@ -988,8 +855,6 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
   });
 
   it('keeps a second mistake that no failed value reaches', () => {
-    // `c` is typed from the unknown `lerp`, and `x` is not: the declaration of `bad` is its own
-    // mistake, and both halves report it, so it reads once, beside the unknown name.
     expect(
       shown(
         fn(
@@ -1002,19 +867,10 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
   });
 
   it('keeps a typo inside a call to an unknown function as its own diagnostic', () => {
-    // Two mistakes, and the compiler names both, the unknown `g` and then the misspelled `colr`
-    // it still lowers, so the build reports what the editor does (Rule 12.7).
     expect(shown(fn('  return g(colr)'))).toEqual(['typeshade TS8004', 'typeshade TS8022']);
   });
 });
 
-// Both halves on the same source (CLAUDE.md, "A test reads both halves"). The table above reads
-// the editor's codes alone, and the compiler's refusal of a return was pinned by its text alone,
-// which is how two mistakes reached the packed `tshc check` reading twice: a value computed
-// from an unknown name drew a TypeScript knock-on, and a return of the wrong type was reported on
-// the function's name by the compiler and on the `return` by TypeScript. Each program here is one
-// mistake: the compiler reports one error, and the editor shows that error and nothing beside
-// it, with the same code, sentence and span.
 describe("the editor shows the compiler's one diagnostic, at its span (both halves)", () => {
   const cases: Readonly<Record<string, readonly [string, string]>> = {
     'a value from an unknown function, through an operation': [
@@ -1058,29 +914,11 @@ describe("the editor shows the compiler's one diagnostic, at its span (both halv
   }
 });
 
-// A field that holds a function is a method to the compiler (Rule 8.16), which it builds from
-// the author's nodes. The editor hands the compiler the tree TypeScript's checker binds, so
-// moving a node under that method would move it out of the scope the binder gave it: the first
-// version re-parented the body, and every read of a parameter or a local in it was TS2304
-// "Cannot find name 'p'" in the editor while the command line compiled it clean.
-// A GLSL or HLSL name is refused with TypeShade's spelling as the remedy (#218), and the editor
-// shows the sentence the build prints (Rule 12.7). The compiler reads a name where it lowers the
-// construct that holds it, and it does not lower every construct it refuses: an `fmod` in a `try`,
-// in a `for…of` over a list, in an object spread, in a function body's `as const` list, is read by no
-// one but TypeScript. Its report stood beside the compiler's own refusal of the construct, and it
-// was raw: no remedy for `lerp` or `gl_FragCoord`, and for `fmod` "Did you mean 'mod'?", the one
-// spelling that compiles and answers otherwise for a negative operand. Now the merge puts the
-// compiler's sentence for the name in its place, the one `compile()` gives it once the construct is
-// fixed, and each such program is the compiler's refusal of the construct and that sentence.
 describe("a GLSL or HLSL name in a construct the compiler refused is the compiler's sentence (#218)", () => {
-  /** The name, and the program that says it where the compiler reads it: what `compile()` says
-   * of the name in each of these is the sentence the editor shows in the constructs below. */
   interface Name {
     readonly written: string;
     readonly twin: string;
-    /** The name as an expression, when it is one. */
     readonly expression?: string;
-    /** The name as a statement of a body. */
     readonly statement: string;
   }
   const names: Readonly<Record<string, Name>> = {
@@ -1113,8 +951,6 @@ describe("a GLSL or HLSL name in a construct the compiler refused is the compile
       statement: 'const t: groupshared<f32> = 1.;',
     },
   };
-  /** A construct the compiler refuses without reading what it holds, around an expression or a
-   * statement. */
   const expressionIn: Readonly<Record<string, (x: string) => string>> = {
     'a list as const in a function body': (x) =>
       `export function f(): f32 {\n  const w = [${x}, 1.] as const;\n  return 1.;\n}\n`,
@@ -1141,18 +977,15 @@ describe("a GLSL or HLSL name in a construct the compiler refused is the compile
 
   const header = '"use typeshade"\n';
   const sorted = (lines: readonly string[]): string[] => [...lines].sort();
-  /** What `compile()` reports, as `<code> <message> @<the text its span covers>`. */
   const compiled = (source: string): string[] =>
     compile(source)
       .diagnostics.filter((d) => d.category === 'error')
       .map((d) => `${d.code} ${d.message} @${source.slice(d.start, d.start + d.length)}`);
-  /** What the editor shows, as `<source> <code> <message> @<the text its span covers>`. */
   const shownAt = (source: string): string[] =>
     diagnosticsOf(source).map(
       (d) =>
         `${d.source} ${String(d.code)} ${d.message} @${source.slice(d.span.start, d.span.start + d.span.length)}`,
     );
-  /** The one sentence `compile()` gives `name` where the compiler reads it. */
   const said = (name: Name): string => {
     const errors = compiled(header + name.twin);
     expect(errors, name.written).toHaveLength(1);
@@ -1176,11 +1009,8 @@ describe("a GLSL or HLSL name in a construct the compiler refused is the compile
       const name = names[kind]!;
       const sentence = said(name);
       const refusal = compiled(source);
-      // The compiler refuses the program, and does not read the name in it.
       expect(refusal.length, source).toBeGreaterThan(0);
       expect(refusal, source).not.toContain(sentence);
-      // The editor shows what the compiler says, and beside it the sentence the compiler gives the
-      // name where it reads it, on the name, with no TypeScript report about the name.
       const editor = shownAt(source);
       expect(sorted(editor.filter((line) => line.startsWith('typeshade '))), source).toEqual(
         sorted([...refusal, sentence].map((line) => `typeshade ${line}`)),
@@ -1204,8 +1034,6 @@ describe("a GLSL or HLSL name in a construct the compiler refused is the compile
   });
 
   it('reads a bare type the compiler does read once, in the sentence it gives', () => {
-    // The compiler names a type nothing declares wherever it is written (Rule 2.1), `try` included:
-    // the merge pairs TypeScript's report with it, and puts no second sentence beside it.
     const source = header + statementIn['a try block']!('const v: float3 = vec3(0.);');
     const twin = header + 'export function f(a: float3): f32 {\n  return 1.;\n}\n';
     const sentence = compiled(twin)[0]!;
@@ -1228,8 +1056,6 @@ describe("a GLSL or HLSL name in a construct the compiler refused is the compile
   });
 
   it("keeps TypeScript's own report of a name the table does not have", () => {
-    // Its sentence is the compiler's less the remedy, and `clmap` is spelled like `clamp` for
-    // both; only a name of the table has a remedy the two halves would otherwise disagree on.
     const source = header + statementIn['a try block']!('const v = colr + clmap(1., 0., 1.);');
     expect(
       shownAt(source)
@@ -1242,8 +1068,6 @@ describe("a GLSL or HLSL name in a construct the compiler refused is the compile
   });
 
   it('leaves TypeScript to say a name in a program the compiler accepts', () => {
-    // A type alias no one uses is never read, so `compile()` accepts the program and a `typeshade`
-    // error would say what it does not (Rule 12.7); TypeScript's own report stands.
     const source =
       header + 'type A = groupshared<f32>;\n' + 'export function f(): f32 {\n  return 1.;\n}\n';
     expect(compiled(source)).toEqual([]);
@@ -1253,10 +1077,6 @@ describe("a GLSL or HLSL name in a construct the compiler refused is the compile
   });
 
   describe('the arguments of a generic the compiler refused at its name', () => {
-    // The refusal of a generic nothing declares is on its name (Rule 12.1), so its span does not
-    // reach the arguments, and the compiler reads none of them: an address space written in one
-    // was TypeScript's raw `Cannot find name 'shared'`, with no remedy. It is the sentence the
-    // compiler gives the same generic in a place it reads, beside the refusal of the outer one.
     const inParameter = (type: string): string =>
       `${header}export function f(a: ${type}): f32 {\n  return 1.;\n}\n`;
     const sentenceOf = (type: string): string => {
@@ -1273,7 +1093,6 @@ describe("a GLSL or HLSL name in a construct the compiler refused is the compile
         ['foo<f32, groupshared<f32>>', 'foo<f32>', 'groupshared<f32>'],
       ] as const) {
         const source = inParameter(type);
-        // The compiler refuses the outer generic, and reads none of the inner.
         expect(compiled(source), type).toEqual([sentenceOf(outer)]);
         expect(
           sorted(shownAt(source).filter((line) => line.startsWith('typeshade '))),
@@ -1289,8 +1108,6 @@ describe("a GLSL or HLSL name in a construct the compiler refused is the compile
     });
 
     it('leaves TypeScript to say the arguments of a generic nothing refuses', () => {
-      // A type alias no one uses is never read, so `compile()` accepts the program: no refusal is
-      // on `foo`, and both names are TypeScript's to report.
       const unused = `${header}type A = foo<groupshared<f32>>;\nexport function f(): f32 {\n  return 1.;\n}\n`;
       expect(compiled(unused)).toEqual([]);
       expect(shownAt(unused)).toEqual([
@@ -1315,19 +1132,7 @@ describe('a field that holds a function draws no TypeScript diagnostic (Rule 8.1
   }
 });
 
-// TypeScript 5.7 added a check the TypeScript this repository installs (5.6) does not run: a
-// `let` that no statement assigns is "used before being assigned" in every function that reads
-// it. Workgroup memory is that shape by construction: it takes no initializer, and a kernel
-// writes it through an element (`tile[i] = x`), which is not an assignment to `tile`. The site's
-// Playground bundles TypeScript 5.9, where `workgroup-scratch`, `workgroup-reduce`,
-// `compute-sync` and `workgroup-tile-2d` showed TS2454 on `tile` and would not compile. The
-// diagnostic TypeScript 5.7 adds is put into a real program here, at the span it reports, and
-// then filtered the way the service filters, so the rule is pinned under either version. The
-// tests that let it through read the editor half on TypeScript 5.6 alone (`ambient.test.ts`'s
-// examples corpus), which CI now reads on 5.9 and 6.0 too (#259); each case below reads the
-// compiler half of the same source too.
 describe('a read of a module variable draws no TS2454 (TypeScript 5.7 and later)', () => {
-  /** The compiler half: `compile()`'s diagnostics, code and text (Rule 12.5). */
   const compiled = (source: string): string[] =>
     compile(source).diagnostics.map((d) => `${d.code} ${d.message}`);
 
@@ -1340,8 +1145,6 @@ describe('a read of a module variable draws no TS2454 (TypeScript 5.7 and later)
     '  tile[lid.x] = src[lid.x] + f32(calls)\n' +
     '}\n';
 
-  /** What the service reports for `source` when TypeScript also reports TS2454, as 5.7 and
-   *  later do, on every read of `names` inside the entry point. */
   function withNeverAssigned(source: string, names: readonly string[]): string[] {
     const host = new TypeshadeHost();
     host.openDocument(URI, source);
@@ -1378,10 +1181,6 @@ describe('a read of a module variable draws no TS2454 (TypeScript 5.7 and later)
   });
 
   it('drops it on a per-invocation let, which starts at zero on GLSL ES 3.00 too', () => {
-    // Surface §24: with no initializer a module variable is zero. WGSL zero-initializes a
-    // `var<private>`, and the GLSL writer spells the zero, which GLSL ES 3.00 would otherwise
-    // leave undefined. `acc` is written through a field only, which TypeScript does not count
-    // as an assignment to `acc`.
     const source =
       '"use typeshade"\n' +
       'class Acc { total: f32; count: u32 }\n' +
@@ -1399,8 +1198,6 @@ describe('a read of a module variable draws no TS2454 (TypeScript 5.7 and later)
   });
 
   it('leaves a local read before its first assignment to the compiler, which says TS8075', () => {
-    // Rule 7.6 (change 0043): the compiler refuses the read by TypeScript's own rule, and the
-    // editor shows that one sentence in TypeScript's place.
     const source =
       '"use typeshade"\n' +
       'declare const dst: storage<array<f32>, "read_write">\n' +
@@ -1419,8 +1216,6 @@ describe('a read of a module variable draws no TS2454 (TypeScript 5.7 and later)
   });
 
   it('reads an unassigned local that shadows the workgroup name as the local', () => {
-    // The compiler resolves `tile` here to the local, so TS8075 falls on the local, even though
-    // the workgroup value with that name is initialized.
     const source =
       '"use typeshade"\n' +
       'declare const dst: storage<array<f32>, "read_write">\n' +
@@ -1459,12 +1254,6 @@ describe('an override-sized workgroup array draws no TS2749', () => {
   });
 });
 
-// WGSL's phony assignment `_ = f(x)` compiles (surface §19, §52), and the editor said TS2304
-// "Cannot find name '_'" on every one of them, so a program the compiler accepts was red and the
-// one it refuses read as two diagnostics (Rule 12.4, Rule 12.7). `_` is not a name the ambient
-// library can declare (no WGSL, ECMAScript or §9.3 source gives it, `surface-names.test.ts`), so
-// the editor drops TS2304 on the `_` of the statement the compiler reads as phony, and nowhere
-// else.
 describe("the _ of a phony assignment is the compiler's to judge (Rule 12.7)", () => {
   const said = (body: string): string[] =>
     diagnosticsOf(`"use typeshade"\n${body}\n`).map((d) => `${d.source} ${d.code}: ${d.message}`);
@@ -1497,8 +1286,6 @@ describe("the _ of a phony assignment is the compiler's to judge (Rule 12.7)", (
   });
 
   it('a `_` read as a value, or written by any other operator, keeps TS2304', () => {
-    // TypeScript's half keeps it, and the merged list reads it as the compiler's unknown name,
-    // one diagnostic (Rule 12.4).
     const read = 'export function f(a: f32): f32 { const y = _; return a; }';
     const added = 'export function f(a: f32): f32 { _ += 1.; return a; }';
     for (const body of [read, added]) {

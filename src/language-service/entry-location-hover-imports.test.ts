@@ -1,12 +1,3 @@
-// The hover on a field of a struct that another document declares shows the location the
-// compiler gave it in the linked program (change 0135, amendment A1, deviation A of pull request
-// #1169). A program is a file and the shader files it imports (Rule 3.9), so the number is the
-// one `compile()` and `reflect()` give for the document the program starts from.
-//
-// Each case is read by both halves on the same files (Rule 12.7): `compile()` of the linked
-// program for the diagnostics, the emitted `@location(n)` and `reflect()`, and the language
-// service for the hover. Every hover's number is held to `reflect()`'s.
-//
 // Verifies: Rule 6.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -21,20 +12,13 @@ import {
   type TypeshadeLanguageService,
 } from './service.js';
 
-/** The files of one project, by the name each is opened and imported under. */
 type Files = Readonly<Record<string, string>>;
 
-/** The compiler half: the program that starts from `entry`, linked with what it imports. */
 const compiled = (files: Files, entry: string) =>
   compile(files[entry]!, { fileName: entry, readDocument: (name) => files[name] });
 const messagesOf = (files: Files, entry: string): string[] =>
   compiled(files, entry).diagnostics.map((d) => `${String(d.code)} ${d.message}`);
 
-/** The code of the one diagnostic that `compile()` of the program that starts from `entry`
- *  reports about the field declared at the first `needle` of `file`. The hover's line for a
- *  refused field is held to this code. A program reports a refusal of a field that another file
- *  declares in its own file, at the use, and the field is the diagnostic's related site (#1186);
- *  a field of the entry's own file has the diagnostic on it. */
 const refusalCodeOf = (files: Files, entry: string, file: string, needle: string): string => {
   const at = files[file]!.indexOf(needle);
   const covers = (site: { fileName: string; start: number; length: number }): boolean =>
@@ -49,8 +33,6 @@ const refusalCodeOf = (files: Files, entry: string, file: string, needle: string
   return String(on[0]!.code);
 };
 
-/** `reflect()`'s location of the input or output `name` of the entry `fn` of the program that
- *  starts from `entry`: `undefined` for a built-in value and for a value with no location. */
 const reflected = (
   files: Files,
   entry: string,
@@ -65,7 +47,6 @@ const reflected = (
   return field!.location;
 };
 
-/** The editor half: a service with every file of `files` open. */
 const opened = (
   files: Files,
   service: TypeshadeLanguageService = createTypeshadeLanguageService(),
@@ -73,7 +54,6 @@ const opened = (
   for (const [name, text] of Object.entries(files)) service.openDocument(name, text);
   return service;
 };
-/** The hover of `service` at the first `needle` of `text`, `skip` characters into it. */
 const hoverAt = (
   service: TypeshadeLanguageService,
   name: string,
@@ -85,22 +65,17 @@ const hoverAt = (
   expect(at, `"${needle}" is in ${name}`).toBeGreaterThanOrEqual(0);
   return service.getHover(name, service.positionAt(name, at + skip))?.contents ?? '';
 };
-/** The hover in the file `name` of `files`, with every file open. */
 const hover = (files: Files, name: string, needle: string, skip = 0): string =>
   hoverAt(opened(files), name, files[name]!, needle, skip);
 
-/** A hover that is the signature alone: no line about a location. */
 const bare = (signature: string): string => `\`\`\`ts\n${signature}\n\`\`\``;
-/** A hover that is the signature and the line under it. */
 const withLine = (signature: string, line: string): string => `${bare(signature)}\n\n${line}`;
-/** A hover that is the signature and one line for each program, each a paragraph of its own. */
 const lines = (signature: string, ...each: string[]): string =>
   [bare(signature), ...each].join('\n\n');
 
 const IO = '/p/io.shade.ts';
 const MAIN = '/p/main.shade.ts';
 
-// The example of the proposal, with its structs in a file of their own.
 const SHARED: Files = {
   [IO]: `"use typeshade";
 export interface VsOut {
@@ -135,28 +110,21 @@ describe('the hover shows the location of a field another document declares (cha
     expect(compiled(SHARED, MAIN).wgsl).toContain('  @location(0) uv: vec2<f32>,');
     expect(reflected(SHARED, MAIN, 'vs', 'outputs', 'uv')).toBe(0);
     expect(reflected(SHARED, MAIN, 'fs', 'inputs', 'uv')).toBe(0);
-    // The signature is the compiler's, as in a file that declares the struct itself.
     const uv = withLine('(property) VsOut.uv: vec2<f32>', 'value between stages at @location(0)');
-    // `uv` of `v.uv`, in the fragment entry.
     expect(hover(SHARED, MAIN, 'v.uv', 2)).toBe(uv);
-    // `uv` of `w.uv`, in a helper, and the field the vertex entry's result writes.
     expect(hover(SHARED, MAIN, 'w.uv', 2)).toBe(uv);
     expect(hover(SHARED, MAIN, 'uv: vec2(x')).toBe(uv);
-    // A render target.
     expect(reflected(SHARED, MAIN, 'fs', 'outputs', 'color')).toBe(0);
     expect(hover(SHARED, MAIN, 'color: vec4(')).toBe(
       withLine('(property) Color.color: vec4<f32>', 'render target at @location(0)'),
     );
-    // A built-in value has no location, in `reflect()` and in the hover.
     expect(reflected(SHARED, MAIN, 'vs', 'outputs', 'pos')).toBeUndefined();
     expect(hover(SHARED, MAIN, 'pos: vec4(')).toBe(bare('(property) VsOut.pos: vec4<f32>'));
   });
 
   it('the declaring file shows the number of the program that imports it', () => {
-    // `io.shade.ts` has no entry, so its own program numbers nothing.
     expect(messagesOf(SHARED, IO)).toEqual([]);
     expect(reflect(compiled(SHARED, IO).module).entries).toEqual([]);
-    // The one open program that links it is `main.shade.ts`, and the hover shows its numbers.
     expect(reflected(SHARED, MAIN, 'vs', 'outputs', 'uv')).toBe(0);
     expect(hover(SHARED, IO, 'uv:')).toBe(
       withLine('(property) VsOut.uv: vec2<f32>', 'value between stages at @location(0)'),
@@ -166,8 +134,6 @@ describe('the hover shows the location of a field another document declares (cha
       withLine('(property) Color.color: vec4<f32>', 'render target at @location(0)'),
     );
     expect(hover(SHARED, IO, 'pos:')).toBe(bare('(property) VsOut.pos: vec4<f32>'));
-    // With no open document that imports it, the declaring file has nothing to show: no
-    // program lowered the struct, so the signature is TypeScript's quick info.
     const alone = createTypeshadeLanguageService();
     alone.openDocument(IO, SHARED[IO]!);
     expect(hoverAt(alone, IO, SHARED[IO]!, 'uv:')).toBe(bare('(property) VsOut.uv: vec2'));
@@ -182,8 +148,6 @@ describe('the hover shows the location of a field another document declares (cha
   });
 
   it('a renamed import, beside a struct of the same name: the declaration decides, not the name', () => {
-    // Both files declare a `VsOut` with a field `uv`, at two locations. The importing file
-    // calls the imported one `V`, and the module emits it as `io_VsOut`.
     const files: Files = {
       [IO]: `"use typeshade";
 export interface VsOut {
@@ -212,17 +176,13 @@ export function fs(v: V): VsOut {
     expect(wgsl).toContain('struct io_VsOut {');
     expect(wgsl).toContain('  @location(1) uv: vec2<f32>,');
     expect(wgsl).toContain('  @location(0) uv: vec4<f32>,');
-    // The imported `VsOut.uv`, a value between stages at 1.
     expect(reflected(files, MAIN, 'vs', 'outputs', 'uv')).toBe(1);
     expect(reflected(files, MAIN, 'fs', 'inputs', 'uv')).toBe(1);
-    // The importing file calls the struct `V`, and its hover shows that name. The declaring
-    // file shows the name it declares.
     const line = 'value between stages at @location(1)';
     const imported = withLine('(property) V.uv: vec2<f32>', line);
     expect(hover(files, MAIN, 'v.uv', 2)).toBe(imported);
     expect(hover(files, MAIN, 'uv: vec2(0')).toBe(imported);
     expect(hover(files, IO, 'uv:')).toBe(withLine('(property) VsOut.uv: vec2<f32>', line));
-    // The importing file's own `VsOut.uv`, a render target at 0.
     expect(reflected(files, MAIN, 'fs', 'outputs', 'uv')).toBe(0);
     const own = withLine('(property) VsOut.uv: vec4<f32>', 'render target at @location(0)');
     expect(hover(files, MAIN, 'uv: vec4;')).toBe(own);
@@ -249,11 +209,8 @@ export function fs(v: Varyings): Color {
     };
     expect(messagesOf(files, MAIN)).toEqual([]);
     expect(reflected(files, MAIN, 'fs', 'inputs', 'uv')).toBe(0);
-    // The importing file knows the struct as `Varyings`, the name the file between them
-    // exports it under, and the hover shows the name the file writes.
     const line = 'value between stages at @location(0)';
     expect(hover(files, MAIN, 'v.uv', 2)).toBe(withLine('(property) Varyings.uv: vec2<f32>', line));
-    // The declaring file is linked by the program through the file that re-exports it.
     expect(hover(files, IO, 'uv:')).toBe(withLine('(property) VsOut.uv: vec2<f32>', line));
   });
 
@@ -281,7 +238,6 @@ export function fs(v: Stage.VsOut): vec4 {
 `,
     };
     expect(messagesOf(files, MAIN)).toEqual([]);
-    // The written location, and the one the compiler gave the field beside it.
     expect(reflected(files, MAIN, 'fs', 'inputs', 'uv')).toBe(2);
     expect(reflected(files, MAIN, 'fs', 'inputs', 'tint')).toBe(0);
     const uv = withLine(
@@ -294,9 +250,6 @@ export function fs(v: Stage.VsOut): vec4 {
     );
     expect(hover(files, MAIN, 'v.uv', 2)).toBe(uv);
     expect(hover(files, MAIN, 'v.tint', 2)).toBe(tint);
-    // The declaring file's own analysis records a class, so the signature there is the
-    // compiler's, under the name the front end gives a class in a namespace. The importing
-    // file reads the same text. The line is the importing program's.
     expect(hover(files, IO, 'uv:')).toBe(
       withLine('(property) Stage_VsOut.uv: vec2<f32>', 'value between stages at @location(2)'),
     );
@@ -328,8 +281,6 @@ export function fs(v: io.VsOut): vec4 {
   });
 
   it('two programs that number one struct differently: the declaring file names each number with its file', () => {
-    // A vertex attribute is numbered in the scope of its entry (Rule 6.8), and each file a
-    // compile starts from is a program of its own (Rule 3.9).
     const A = '/p/a.shade.ts';
     const B = '/p/b.shade.ts';
     const files: Files = {
@@ -364,9 +315,6 @@ export function vs(weight: f32, v: VsIn): vec4 {
     expect(hover(files, B, 'v.uv', 2)).toBe(
       withLine('(property) VsIn.uv: vec2<f32>', 'vertex attribute at @location(2)'),
     );
-    // The declaring file belongs to both programs, and no one number is true of the field
-    // there. The hover names each program's number with the file the program starts from, in
-    // the order of the uris (the owner's decision of 2026-11-10).
     expect(hover(files, IO, 'uv:')).toBe(
       lines(
         '(property) VsIn.uv: vec2<f32>',
@@ -383,18 +331,14 @@ export function vs(weight: f32, v: VsIn): vec4 {
         'vertex attribute at @location(1) in b.shade.ts',
       ),
     );
-    // The order is the uris', not the order the documents were opened in.
     const reversed = createTypeshadeLanguageService();
     for (const name of [B, A, IO]) reversed.openDocument(name, files[name]!);
     expect(hoverAt(reversed, IO, files[IO]!, 'uv:')).toBe(hover(files, IO, 'uv:'));
-    // With one of the two programs closed, the other's number is the one number, and the line
-    // names no file.
     const service = opened(files);
     service.closeDocument(B);
     expect(hoverAt(service, IO, files[IO]!, 'uv:')).toBe(
       withLine('(property) VsIn.uv: vec2<f32>', 'vertex attribute at @location(1)'),
     );
-    // Opened again, the program has its line again.
     service.openDocument(B, files[B]!);
     expect(hoverAt(service, IO, files[IO]!, 'uv:')).toBe(hover(files, IO, 'uv:'));
   });
@@ -425,7 +369,6 @@ export interface VsIn {
     expect(reflected(files, A, 'vs', 'inputs', 'uv')).toBe(1);
     expect(reflected(files, B, 'vs', 'inputs', 'uv')).toBe(2);
     expect(reflected(files, C, 'vs', 'inputs', 'uv')).toBe(1);
-    // Each entry file shows its own program's number, and no file.
     for (const [name, n] of [
       [A, 1],
       [B, 2],
@@ -434,7 +377,6 @@ export interface VsIn {
       expect(hover(files, name, 'v.uv', 2)).toBe(
         withLine('(property) VsIn.uv: vec2<f32>', `vertex attribute at @location(${String(n)})`),
       );
-    // The declaring file: a line for each program, the two that agree included.
     expect(hover(files, IO, 'uv:')).toBe(
       lines(
         '(property) VsIn.uv: vec2<f32>',
@@ -443,7 +385,6 @@ export interface VsIn {
         'vertex attribute at @location(1) in c.shade.ts',
       ),
     );
-    // With the one that differs closed, the two that are left agree: one line, no file.
     const service = opened(files);
     service.closeDocument(B);
     expect(hoverAt(service, IO, files[IO]!, 'uv:')).toBe(
@@ -564,7 +505,6 @@ export interface FsIn {
       [A]: entry('\n  n: vec3;', ', n: vec3(0., 0., 1.)'),
       [B]: entry('', ''),
     };
-    // The program of `a.shade.ts` numbers `n`. The program of `b.shade.ts` refuses it.
     expect(messagesOf(files, A)).toEqual([]);
     expect(reflected(files, A, 'fs', 'inputs', 'n')).toBe(1);
     expect(messagesOf(files, B)).toEqual([
@@ -575,9 +515,6 @@ export interface FsIn {
       withLine('(property) FsIn.n: vec3<f32>', 'value between stages at @location(1)'),
     );
     expect(hover(files, B, 'v.n', 2)).toBe(bare('(property) FsIn.n: vec3<f32>'));
-    // The declaring file: the line of the program that numbers the field, and a line for the
-    // program that refuses it, with the code `compile()` of that program reports on the field
-    // (the owner's decision of 2026-11-10).
     const code = refusalCodeOf(files, B, IO, 'n:');
     expect(code).toBe('TS8010');
     expect(hover(files, IO, 'n:')).toBe(
@@ -587,20 +524,16 @@ export interface FsIn {
         `no location in b.shade.ts (${code})`,
       ),
     );
-    // The field beside it has one number in both programs: one line, no file.
     expect(reflected(files, A, 'fs', 'inputs', 'uv')).toBe(0);
     expect(reflected(files, B, 'fs', 'inputs', 'uv')).toBe(0);
     expect(hover(files, IO, 'uv:')).toBe(
       withLine('(property) FsIn.uv: vec2<f32>', 'value between stages at @location(0)'),
     );
-    // With the program that numbers it closed, the refusal is the one line, with its file.
     const service = opened(files);
     service.closeDocument(A);
     expect(hoverAt(service, IO, files[IO]!, 'n:')).toBe(
       lines('(property) FsIn.n: vec3<f32>', 'no location in b.shade.ts (TS8010)'),
     );
-    // With that program closed too, no open program uses the field, and there is no line.
-    // No program lowers the struct now, so the signature is TypeScript's quick info.
     service.closeDocument(B);
     expect(hoverAt(service, IO, files[IO]!, 'n:')).toBe(bare('(property) FsIn.n: vec3'));
   });
@@ -634,7 +567,6 @@ export interface FsIn {
 `,
       [A]: entry,
       [B]: entry,
-      // This program links the file and reads the struct in a helper only: no entry uses it.
       [C]: `"use typeshade";
 import { FsIn } from "./io.shade.ts";
 function sum(p: FsIn): f32 {
@@ -659,7 +591,6 @@ export function fs(): vec4 {
         'no location in b.shade.ts (TS8010)',
       ),
     );
-    // A field of a type that cannot cross is refused with another code, and the line has it.
     const flag = refusalCodeOf(files, A, IO, 'flag:');
     expect(flag).toBe('TS8003');
     expect(hover(files, IO, 'flag:')).toBe(
@@ -669,7 +600,6 @@ export function fs(): vec4 {
         `no location in b.shade.ts (${flag})`,
       ),
     );
-    // The field both programs number has its one line, and no file.
     expect(hover(files, IO, 'uv:')).toBe(
       withLine('(property) FsIn.uv: vec2<f32>', 'value between stages at @location(0)'),
     );
@@ -754,13 +684,10 @@ export function fs(v: FsIn): vec4 {
     ]);
     expect(reflected(files, MAIN, 'fs', 'inputs', 'n')).toBeUndefined();
     expect(hover(files, MAIN, 'v.n', 2)).toBe(bare('(property) FsIn.n: vec3<f32>'));
-    // The declaring file says that the one program that uses the field refused it, with the
-    // code `compile()` of that program reports on the field.
     expect(refusalCodeOf(files, MAIN, IO, 'n:')).toBe('TS8010');
     expect(hover(files, IO, 'n:')).toBe(
       lines('(property) FsIn.n: vec3<f32>', 'no location in main.shade.ts (TS8010)'),
     );
-    // The field beside it, which a vertex result names, has its location in both files.
     expect(reflected(files, MAIN, 'fs', 'inputs', 'uv')).toBe(0);
     const uv = withLine('(property) FsIn.uv: vec2<f32>', 'value between stages at @location(0)');
     expect(hover(files, MAIN, 'v.uv', 2)).toBe(uv);
@@ -788,12 +715,10 @@ export function fs(): vec4 {
 `,
     };
     expect(messagesOf(files, MAIN)).toEqual([]);
-    // No entry's input or output is a field of `Pair`, so `reflect()` reports none of them.
     for (const e of reflect(compiled(files, MAIN).module).entries)
       expect([...e.io.inputs, ...e.io.outputs].map((f) => f.name)).toEqual(['_ret']);
     expect(hover(files, MAIN, 'p.a', 2)).toBe(bare('(property) Pair.a: vec2<f32>'));
     expect(hover(files, IO, 'a:')).toBe(bare('(property) Pair.a: vec2<f32>'));
-    // The written location is in the emitted struct, and the hover names it as what it is.
     expect(compiled(files, MAIN).wgsl).toContain('  @location(3) b: vec2<f32>,');
     const b = withLine(
       '(property) Pair.b: vec2<f32>',
@@ -816,7 +741,6 @@ export function fs(): vec4 {
     const inMain = (s: TypeshadeLanguageService) => hoverAt(s, MAIN, SHARED[MAIN]!, 'v.uv', 2);
     const inIo = (s: TypeshadeLanguageService) => hoverAt(s, IO, SHARED[IO]!, 'uv:');
 
-    // In the importing file: its own analysis, once, as before this change.
     let service = fresh();
     inMain(service);
     expect(runs).toEqual([MAIN]);
@@ -824,8 +748,6 @@ export function fs(): vec4 {
     inMain(service);
     expect(runs).toEqual([MAIN]);
 
-    // In the declaring file: its own analysis, and that of the open document that imports it,
-    // each once. They are the cache entries the documents' diagnostics read.
     service = fresh();
     inIo(service);
     expect(runs).toEqual([IO, MAIN]);
@@ -835,7 +757,6 @@ export function fs(): vec4 {
     service.getDiagnostics(IO);
     expect(runs).toEqual([IO, MAIN]);
 
-    // With the diagnostics of both documents read first, as an editor does, a hover runs none.
     service = fresh();
     service.getDiagnostics(MAIN);
     service.getDiagnostics(IO);
@@ -844,7 +765,6 @@ export function fs(): vec4 {
     inMain(service);
     expect(runs).toEqual([MAIN, IO]);
 
-    // An edit of the importing file is one new analysis of it at the next hover.
     service.updateDocument(MAIN, `${SHARED[MAIN]!}\n`);
     inIo(service);
     expect(runs).toEqual([MAIN, IO, MAIN]);

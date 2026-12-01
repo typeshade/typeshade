@@ -7,7 +7,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { boolT, f32T, i32T, structT, u32T, voidT } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct, FieldInit } from '../struct-model.js';
 import {
   authorTypeText,

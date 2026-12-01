@@ -6,9 +6,10 @@
 // shader writer spells an internal operation.
 
 import type { ModuleDecl } from '../../core/ir/nodes.js';
-import { compileTsSource, type TsCompilerDiagnostic } from './source-file.js';
+import { compileTsSource } from './source-file.js';
 import { withInternalOps } from './internal-ops.js';
 import { emittedStructDecls } from './structs.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 
 /** What {@link compileLibmSource} returns: the module, and every diagnostic of the compile. */
 export interface LibmCompile {

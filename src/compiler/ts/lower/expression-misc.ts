@@ -5,7 +5,7 @@ import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { stageOf } from '../../../core/ir/nodes.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { boolT, f32T, f64T, i32T, u32T, type ShaderType } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { resolveMathExpand } from '../math-alias.js';
 import { expandMath } from '../math-expand.js';
@@ -45,7 +45,7 @@ import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
-import type { FunctionShape } from './function-shape.js';
+import type { FunctionShape } from './function-types.js';
 
 const SCALAR_ZERO: Readonly<Record<string, Expr | undefined>> = {
   f32: { op: 'lit', type: f32T, value: 0 },

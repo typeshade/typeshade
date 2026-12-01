@@ -64,7 +64,7 @@ import { moduleIndexConst } from '../index-bound.js';
 import { kernelSourceNames, type KernelNames } from '../kernel-loops.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
-import { staticConstName, writtenConstNames } from '../module-const.js';
+import { staticConstName, writtenConstNames } from '../module-names.js';
 import { moduleVarSourceName } from '../module-var-names.js';
 import { inferredModuleVar } from '../module-vars.js';
 import {
@@ -85,7 +85,7 @@ import {
 } from '../recursion.js';
 import { variableRefused } from '../refused-names.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf, withSpan } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
@@ -160,7 +160,7 @@ import { arrayLengthParameters, typeArgumentsFor } from './function/type-argumen
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
-import type { FunctionShape } from './function-shape.js';
+import type { FunctionShape } from './function-types.js';
 import { classFunctionOf, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
 export { FRAGMENT_ONLY_CALLS, FRAGMENT_OR_COMPUTE_CALLS } from '../stage-restrictions.js';

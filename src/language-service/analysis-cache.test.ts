@@ -1,10 +1,3 @@
-// === One front-end analysis per document version, shared by every reader (design doc §8) ===
-//
-// Before this cache, getDiagnostics, getDocumentSymbols and getSemanticTokens each ran
-// compileTsSource themselves, so one editor refresh lowered the same unchanged document three
-// times. The count here goes through `createTypeshadeLanguageServiceWith`, which takes the
-// analysis function as a parameter, so no module namespace is mocked.
-
 import { describe, expect, it } from 'vitest';
 import type ts from 'typescript';
 import {
@@ -23,8 +16,6 @@ const WITH_RESOURCE =
   '  return camera.position\n' +
   '}\n';
 
-// The same document with the resource binding turned into a plain module constant (a module
-// const must be a foldable scalar, so a vec4 initializer would be a TypeShade error).
 const WITHOUT_RESOURCE = WITH_RESOURCE.replace(
   'declare const camera: uniform<Camera>',
   'const camera = 2.',
@@ -129,10 +120,6 @@ describe('the cached front-end analysis', () => {
   });
 });
 
-// Regression: getDocumentSymbols, getSemanticTokens and getHover answer for any file the
-// program holds, so a request for a file pulled in only through readDocument created a cache
-// entry under its uri, and closeDocument, which is never called for such a uri, never dropped
-// it: the entry lived for the service's lifetime.
 describe('cache entries of files that are not open documents', () => {
   it('are dropped when a document closes', () => {
     const B = '"use typeshade";\nexport function k(): f32 {\n  return 1.\n}\n';
@@ -150,8 +137,6 @@ describe('cache entries of files that are not open documents', () => {
     service.getDocumentSymbols('/b.ts');
     expect(counter.runs()).toBe(2);
 
-    // Closing A and reopening it leaves B's text and revision as they were, so a surviving
-    // entry for B would still match its key: a third run proves the entry was dropped.
     service.closeDocument('/a.ts');
     service.openDocument('/a.ts', A, 2);
     service.getDocumentSymbols('/b.ts');
