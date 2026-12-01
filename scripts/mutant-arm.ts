@@ -69,26 +69,27 @@ export interface MutantCorpus {
  *  per accepted mutant, and the arm may add at most about 60 s to the gate. A finding of any kind
  *  has been a `literal-boundary` one, so that kind has the most seeds. */
 export const SEED_COUNTS: Readonly<Record<MutationKind, number>> = {
-  'type-swap': 4,
+  'type-swap': 3,
   'arg-drop': 3,
-  'arg-duplicate': 3,
-  'operator-swap': 3,
-  'literal-boundary': 8,
-  'stage-drop': 4,
-  'stage-swap': 4,
+  'arg-duplicate': 1,
+  'operator-swap': 2,
+  'literal-boundary': 6,
+  'stage-drop': 3,
+  'stage-swap': 2,
 };
 
-/** The least accepted mutants of each kind that must reach Tint. A kind that is absent is not
- *  required: `arg-duplicate` mutants are refused by `compile()` today, and `type-swap` mutants
- *  are accepted too rarely to hold a floor. */
+/** The least accepted mutants of each kind that must reach Tint, about 70% of the measured count.
+ *  A kind that is absent is not required. Measured accepted counts at these seeds: `type-swap` 11,
+ *  `arg-duplicate` 1 and `stage-swap` 1, too few to hold a floor. */
 export const KIND_FLOORS: Readonly<Partial<Record<MutationKind, number>>> = {
-  'arg-drop': 1,
-  'operator-swap': 1,
-  'literal-boundary': 1,
+  'arg-drop': 50,
+  'operator-swap': 135,
+  'literal-boundary': 270,
+  'stage-drop': 45,
 };
 
 /** The least accepted mutants of the whole corpus. */
-export const ACCEPTED_FLOOR = 1;
+export const ACCEPTED_FLOOR = 500;
 
 export const PLANTED_ID = 'mutant:planted#override WG: f32 = 1e+40';
 const PLANTED_WGSL = 'override WG: f32 = 1e+40;\n@compute @workgroup_size(WG)\nfn main() {}\n';

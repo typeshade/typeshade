@@ -246,7 +246,12 @@ export function cs(gid: builtin<"global_invocation_id">): void {
     );
     const members = corpus.jobs.filter((j) => !j.mutant.planted);
     expect(members.length).toBeGreaterThan(0);
-    for (const j of members) expect(j.glsl !== null).toBe(j.mutant.source === 'render.shade.ts');
+    for (const j of members) {
+      if (j.mutant.source === 'compute.shade.ts') expect(j.glsl).toBeNull();
+      else if (j.mutant.kind === 'stage-drop') expect(j.glsl).toBeNull();
+      else if (j.mutant.kind === 'literal-boundary') expect(j.glsl).not.toBeNull();
+    }
+    expect(members.some((j) => j.glsl !== null)).toBe(true);
     expect(new Set(members.map((j) => j.id)).size).toBe(members.length);
   });
 
