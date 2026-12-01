@@ -1,11 +1,10 @@
 import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
-import { carriedOf, markInferredRead } from '../use-inference.js';
+import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs.js';
 import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
-import { f32T, i32T, structT } from '../../../core/ir/types.js';
+import { f32T, i32T, structT, type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
 import { kernelStaticReadNames } from '../kernel-loops.js';
@@ -52,6 +51,7 @@ import { staticFieldRefused } from '../refused-names.js';
 import { lowerCollectionSize } from './collections.js';
 import { rootedIn } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
+import { carriedOf } from '../inferred-origin.js';
 
 export function storageRooted(e: Expr, scope: LoweringScope): boolean {
   return rootedIn(e, scope, ['storage']);

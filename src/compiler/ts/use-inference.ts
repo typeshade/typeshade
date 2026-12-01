@@ -459,5 +459,3 @@ function demandOfType(type: ShaderType): Demand | undefined {
   const key = typeKey(type);
   return key === 'i32' || key === 'u32' || key === 'f32' ? key : undefined;
 }
-
-export { carriedOf, inferredOrigin } from './inferred-origin.js';

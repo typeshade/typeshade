@@ -10,6 +10,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { noteDemand } from './use-inference.js';
 import { TS_CODES } from './codes.js';
+import { isIntegerWritten } from './integer-written.js';
 import {
   abstractLiteralOf,
   abstractTreeOf,
@@ -27,11 +28,6 @@ export function isIntegerLiteralNode(node: ts.Expression): boolean {
     return isIntegerLiteralNode(node.operand);
   }
   return (ts.isNumericLiteral(node) && isIntegerWritten(node)) || isIntegerWrittenRead(node);
-}
-
-export function isIntegerWritten(node: ts.NumericLiteral): boolean {
-  const written = node.getText();
-  return /^0[xXbBoO]/.test(written) || !/[.eE]/.test(written);
 }
 
 export function isIntScalar(t: ShaderType): boolean {
