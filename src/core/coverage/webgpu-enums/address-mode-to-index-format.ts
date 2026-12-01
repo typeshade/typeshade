@@ -28,7 +28,8 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUBlendFactor`',
     covers: ['GPUBlendFactor'],
-    evidence: 'src/runtime/program.ts#Bindings; src/runtime/program.ts#TargetState',
+    evidence:
+      'src/runtime/program.ts#TargetState; src/runtime/program.ts#blendConstantOf; src/runtime/runtime.ts#RenderPass.setBlendConstant',
     note: '17 members. passed through; src1 factors need @blend_src; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant',
     webgpu: gap(
       15,
@@ -94,7 +95,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUCanvasAlphaMode`',
     covers: ['GPUCanvasAlphaMode'],
     evidence:
-      'src/runtime/runtime.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw.ts#recordPass~"currentTexture"; docs/language-design.md:906',
+      'src/runtime/host/draw-painters.ts#webgpuPainter~"alphaMode: \'opaque\'"; src/runtime/runtime.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw.ts#recordPass~"currentTexture"; docs/language-design.md:906',
     note: '2 members. the host configures; the call layer draws opaque (Rule 8.24)',
     webgpu: raw(
       'createRuntime({ device })',
@@ -115,7 +116,8 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUCanvasToneMappingMode`',
     covers: ['GPUCanvasToneMappingMode'],
-    evidence: 'src/runtime/runtime.ts#viewOf',
+    evidence:
+      'src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure("; src/runtime/runtime.ts#RuntimeOptions',
     note: '2 members.',
     webgpu: raw(
       'createRuntime({ device })',
@@ -194,7 +196,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUErrorFilter`',
     covers: ['GPUErrorFilter'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.pushValidationScope',
+      'src/runtime/runtime.ts#FrameImpl.constructor~"pushValidationScope"; src/rhi/webgpu.ts#WebGpuDevice.pushValidationScope',
     note: '3 members. validation only',
     webgpu: gap(
       15,

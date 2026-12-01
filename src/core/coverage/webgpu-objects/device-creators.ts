@@ -114,7 +114,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.createComputePipelineAsync()`',
     covers: ['GPUDevice.createComputePipelineAsync'],
-    evidence: 'src/runtime/program.ts#ProgramImpl~"createComputePipeline"',
+    evidence: 'src/rhi/webgpu.ts#WebGpuDevice.createComputePipeline~"createComputePipelineAsync"',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: na(
       'WebGPU-only concept: WebGL2 has no asynchronous pipeline creation; a WebGL2 program is linked when it is made',
@@ -145,7 +145,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.createRenderBundleEncoder()`',
     covers: ['GPUDevice.createRenderBundleEncoder'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence: 'src/runtime/runtime.ts#Runtime.device',
     webgpu: raw('Runtime.device', 'rt.device'),
     webgl2: na('WebGPU render bundles; WebGL2 has no bundle object'),
   },
@@ -155,7 +155,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createQuerySet()`',
     covers: ['GPUDevice.createQuerySet'],
     evidence:
-      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#SubmitResult|Runtime.info; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
+      'src/runtime/runtime.ts#Frame.encoder|RenderPass.raw; src/runtime/runtime.ts#Runtime.device; src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit',
     webgpu: andGap(
       raw(
         'Runtime.device',

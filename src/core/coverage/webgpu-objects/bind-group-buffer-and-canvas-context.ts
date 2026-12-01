@@ -176,7 +176,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUCanvasContext.getCurrentTexture()`',
     covers: ['GPUCanvasContext.getCurrentTexture'],
     evidence:
-      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
+      'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
     webgpu: raw(
       'createRuntime({ device })',
       'a context the host configured, as a PassTargets.color entry (src/runtime/runtime.ts:530)',
