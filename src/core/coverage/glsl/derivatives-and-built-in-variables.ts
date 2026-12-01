@@ -7,7 +7,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     name: '`dFdx`',
     covers: ['glsl:builtinFunctions:8.9:dFdx'],
     evidence:
-      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.dFdx; src/compiler/ts/math-alias.ts:245',
+      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.dFdx; src/compiler/ts/math-alias.ts#EXTRA_BUILTIN_FUNCTIONS~"\'dpdx\'"',
     note: 'dpdx',
     webgpu: typed('src/compiler/ts/builtins.test.ts'),
     webgl2: typed('src/compiler/ts/builtins.test.ts'),
@@ -18,7 +18,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     name: '`dFdy`',
     covers: ['glsl:builtinFunctions:8.9:dFdy'],
     evidence:
-      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.dFdy; src/compiler/ts/math-alias.ts:246',
+      'src/compiler/ts/foreign-names.ts#FOREIGN_NAMES.dFdy; src/compiler/ts/math-alias.ts#EXTRA_BUILTIN_FUNCTIONS~"\'dpdy\'"',
     note: 'dpdy',
     webgpu: typed('scripts/compile-gate.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -28,7 +28,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     kind: 'GLSL built-in function',
     name: '`fwidth`',
     covers: ['glsl:builtinFunctions:8.9:fwidth'],
-    evidence: 'src/core/intrinsics.ts:1143',
+    evidence: 'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'fwidth\'"',
     note: 'same WGSL name',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -153,7 +153,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
     name: '`gl_DepthRange` (near, far, diff)',
     covers: ['glsl:builtinVariables:7.4:gl_DepthRange'],
     evidence:
-      'src/runtime/runtime.ts:174-192 (RenderPass.raw); src/compiler/ts/semantic.ts:808 (an undeclared value name is TS8022)',
+      'src/runtime/runtime.ts#RenderPass.raw|RenderPass.setViewport (RenderPass.raw); src/compiler/ts/semantic.ts#reportUndeclaredValues (an undeclared value name is TS8022)',
     webgpu: gap(
       1,
       "WebGPU viewport minDepth and maxDepth: RenderPass.raw.setViewport(...) sets the range for the host's own draws, and a shader cannot read it (measured with compile(), 2026-10-12: TS8022)",

@@ -1,19 +1,5 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
-// ═══ A kernel function's Map and Set (change 0080; Rules 8.22 and 8.23) ═══
-//
-// A kernel function may take ECMAScript's `Set<K>` or `Map<K, V>` as a parameter, the caller's,
-// passed by reference. Its members lower to five builtins every tier reads:
-//
-//   s.add(k)      collectionAdd(s, k)       a statement, in a loop
-//   m.set(k, v)   collectionSet(m, k, v)    a statement, in a loop
-//   c.has(k)      collectionHas(c, k)       a bool
-//   m.get(k)      collectionGet(m, k)       a V, where an `m.has(k)` guards it
-//   c.size        collectionSize(c)         a u32
-//
-// The CPU tier runs them over JavaScript's own `Map` and `Set` (`core/cpu-runtime.ts`), and it is
-// the oracle. Rule 8.22 accepts an `add` or a `set` in a candidate loop as R3's append form, and
-// refuses a read of the collection in a loop that adds to it.
 
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
@@ -27,7 +13,6 @@ import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { collectionKeyOf } from '../key-types.js';
 
-/** The builtins a Map's or a Set's members lower to (change 0080). */
 export const COLLECTION_BUILTINS = [
   'collectionAdd',
   'collectionSet',
@@ -57,13 +42,10 @@ function diag(
   return undefined;
 }
 
-/** The members of a `Map` or a `Set` this change takes, for a refusal's remedy. */
 function membersOf(t: Collection): string {
   return (t.value === undefined ? MEMBERS.set : MEMBERS.map).join(', ');
 }
 
-/** The receiver of a member call or read, when it is a kernel function's Map or Set parameter
- *  itself. A collection anywhere else (a local that holds one) is refused here. */
 function receiverOf(
   recv: Expr,
   node: ts.Node,
@@ -81,7 +63,6 @@ function receiverOf(
   return recv as Expr & { type: Collection };
 }
 
-/** The key argument, lowered to the collection's key type. */
 function keyOf(
   arg: ts.Expression,
   t: Collection,
@@ -116,10 +97,6 @@ function valueOf(
   return value;
 }
 
-/**
- * `s.add(k)`, `m.set(k, v)`, `c.has(k)` and `m.get(k)` on a kernel function's Map or Set
- * parameter (change 0080), or `'not-a-collection'` when `recv` is none.
- */
 export function lowerCollectionCall(
   node: ts.CallExpression,
   callee: ts.PropertyAccessExpression,
@@ -156,8 +133,6 @@ export function lowerCollectionCall(
   const key = keyOf(args[0]!, t, at, sourceFile, scope, diagnostics);
   if (key === undefined) return undefined;
   if (name === 'add' || name === 'set') {
-    // A sequential run's entries, in the order of its iterations (Rule 8.22): only a loop says
-    // which writes come first, and only a statement leaves nothing to read back.
     if (!scope.inLoop() || !ts.isExpressionStatement(node.parent))
       return diag(
         diagnostics,
@@ -178,7 +153,6 @@ export function lowerCollectionCall(
     return { op: 'call', type: voidT, fn: 'collectionSet', args: [c, key, value] };
   }
   if (name === 'has') return { op: 'call', type: boolT, fn: 'collectionHas', args: [c, key] };
-  // `m.get(k)`: a shader value has no `undefined`, so the key must be there (decision 4).
   if (!guarded(node, sourceFile))
     return diag(
       diagnostics,
@@ -189,7 +163,6 @@ export function lowerCollectionCall(
   return { op: 'call', type: t.value!, fn: 'collectionGet', args: [c, key] };
 }
 
-/** `c.size` on a kernel function's Map or Set parameter, a `u32`, or `'not-a-collection'`. */
 export function lowerCollectionSize(
   node: ts.PropertyAccessExpression,
   base: Expr,
@@ -209,9 +182,6 @@ export function lowerCollectionSize(
   return { op: 'call', type: u32T, fn: 'collectionSize', args: [c] };
 }
 
-// ─── The guard of a `get` ─────────────────────────────────────────────────────────────────────
-
-/** The operands of a chain of `&&`, through parentheses. */
 function conjuncts(e: ts.Expression): ts.Expression[] {
   while (ts.isParenthesizedExpression(e)) e = e.expression;
   if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
@@ -219,8 +189,6 @@ function conjuncts(e: ts.Expression): ts.Expression[] {
   return [e];
 }
 
-/** Whether a key expression names the same value wherever it is read: names, members, elements,
- *  literals and arithmetic over them, and no call. */
 function stable(e: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(e)) return stable(e.expression);
   if (ts.isIdentifier(e) || ts.isNumericLiteral(e) || ts.isStringLiteral(e)) return true;
@@ -241,21 +209,17 @@ function isAssignment(k: ts.SyntaxKind): boolean {
   return k >= ts.SyntaxKind.FirstAssignment && k <= ts.SyntaxKind.LastAssignment;
 }
 
-/** The names a key expression reads. */
 function namesIn(e: ts.Node, out = new Set<string>()): Set<string> {
   if (ts.isIdentifier(e)) out.add(e.text);
   ts.forEachChild(e, (c) => {
-    // `a.b` reads `a`; the member name is no variable.
     if (ts.isPropertyAccessExpression(e) && c === e.name) return;
     namesIn(c, out);
   });
   return out;
 }
 
-/** Whether `region` assigns any of `names`. */
 function assignsAny(region: ts.Node, names: ReadonlySet<string>): boolean {
   let found = false;
-  // An assignment changes the name at the root of its target: `out[i] = v` changes `out`.
   const target = (t: ts.Expression): void => {
     let e = t;
     while (
@@ -283,7 +247,6 @@ function assignsAny(region: ts.Node, names: ReadonlySet<string>): boolean {
   return found;
 }
 
-/** Whether `cond` holds `recv.has(key)` as one of its `&&` operands. */
 function holdsHas(cond: ts.Expression, recv: string, key: string, sf: ts.SourceFile): boolean {
   return conjuncts(cond).some((c) => {
     if (!ts.isCallExpression(c) || c.arguments.length !== 1) return false;
@@ -297,12 +260,6 @@ function holdsHas(cond: ts.Expression, recv: string, key: string, sf: ts.SourceF
   });
 }
 
-/**
- * Whether `m.get(k)` is read where `m.has(k)` is true (change 0080, decision 4): inside the
- * `then` of an `if`, after the `?` of a conditional, or right of an `&&`, whose condition holds
- * `m.has(k)` for the same `m` and the same `k`. The key reads no call, and nothing between the
- * guard and the read assigns a name it reads.
- */
 function guarded(node: ts.CallExpression, sf: ts.SourceFile): boolean {
   const callee = node.expression as ts.PropertyAccessExpression;
   const keyNode = node.arguments[0]!;

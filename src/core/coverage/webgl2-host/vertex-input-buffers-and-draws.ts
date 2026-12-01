@@ -120,7 +120,7 @@ export const VERTEX_INPUT_BUFFERS_AND_DRAWS_ROWS: readonly Row[] = [
       'webgl:WebGLRenderingContextBase.drawElements',
     ],
     evidence:
-      'src/runtime/program.ts:328-359; src/rhi/webgl2.ts (drawArraysInstanced, drawElementsInstanced)',
+      'src/runtime/program.ts#Geometry; src/rhi/webgl2.ts (drawArraysInstanced, drawElementsInstanced)',
     note: 'Geometry: count, instances, indices (uint16/uint32); a first vertex, index or instance has no form; drawRangeElements has no caller in src/',
     webgpu: andGap(
       typed('scripts/compile-gate.ts'),
