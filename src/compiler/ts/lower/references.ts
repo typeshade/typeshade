@@ -27,7 +27,7 @@ import {
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { lowerExpression } from './expression.js';
-import { lowerLValue } from './statement.js';
+import { lowerLValue } from './statement/lvalue.js';
 import { checkPlaceWritable } from './statement/writable.js';
 import { isWrittenObjectParameter } from '../object-reference/written.js';
 

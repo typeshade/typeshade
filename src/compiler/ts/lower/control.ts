@@ -42,10 +42,10 @@ import { arrayLengthOf } from './expression-prop.js';
 import {
   lowerDeclarationList,
   lowerExpressionAsStatement,
-  lowerLValue,
   lowerStatement,
   lowerStatements,
 } from './statement.js';
+import { lowerLValue } from './statement/lvalue.js';
 import { refuseStepThatDoesNotFit } from './for-step-fit.js';
 import { refuseParamWrite } from './statement/writable.js';
 import { holdIndexesOnce } from './second-name.js';

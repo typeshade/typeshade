@@ -31,7 +31,7 @@ import { optionalHelper } from '../optional/helpers.js';
 import { narrowingAt } from '../narrowing.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { lowerExpression, placeOf } from './expression.js';
-import { lowerLValue } from './statement.js';
+import { lowerLValue } from './statement/lvalue.js';
 
 const pushDiag = (
   diagnostics: TsCompilerDiagnostic[],

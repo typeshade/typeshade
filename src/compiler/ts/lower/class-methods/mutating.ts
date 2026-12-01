@@ -6,7 +6,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { readOnlyPhrase, writableRemedy, type LoweringScope, writeRules } from '../../context.js';
 import { lowerExpression } from '../expression.js';
 import { lowerUserCall } from '../expression-misc.js';
-import { lowerLValue } from '../statement.js';
+import { lowerLValue } from '../statement/lvalue.js';
 import { captureArguments } from '../local-functions.js';
 import { heldRefusal } from '../pending-shares.js';
 import { checkFunctionAccess, checkPrivateAccess, memberFunctionOf } from '../class-access.js';
