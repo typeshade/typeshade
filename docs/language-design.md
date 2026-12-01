@@ -1711,7 +1711,7 @@ For a name the compiler cannot find (a value, a callee, a type, a field, a membe
 `TS8099` is the catch-all for a site that does not yet deserve its own code, and a refusal that has a reason must leave it.
 
 - Rationale: a stable code is what a test, an issue, and a language service filter key on.
-- Derives from: the head comment of `src/compiler/ts/codes.ts`; surface §28 (roadmap 0.3 item T10, "in place of `TS8099 Unsupported expression`").
+- Derives from: `CODE_GAPS` of `src/compiler/ts/code-gaps.ts`; surface §28 (roadmap 0.3 item T10, "in place of `TS8099 Unsupported expression`").
 - Enforced by: review against Rule 3.7.
 
 **Rule 12.3.** Severity must follow the target's role: a program WGSL refuses must be an error; a shortfall of GLSL ES 3.00 on a module with a render entry must be a warning that leaves `wgsl` in place; a compute-only module's GLSL shortfall must be no diagnostic at all.
