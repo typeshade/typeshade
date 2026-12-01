@@ -40,7 +40,6 @@ import type {
   RhiBindLayoutEntry,
   RhiBindResource,
   RhiBuffer,
-  RhiBufferUsage,
   RhiComputePass,
   RhiComputePipeline,
   RhiDepthStencilAttachment,
@@ -1381,51 +1380,6 @@ function layoutEntry(b: PackBinding, visibility: number): RhiBindLayoutEntry {
         },
       };
     }
-  }
-}
-
-/** A pool of buffers the runtime reuses: a buffer taken during a frame comes back once the
- *  queue has run the frame, so a frame whose shapes repeat allocates nothing. */
-export class BufferPool {
-  readonly #free = new Map<string, RhiBuffer[]>();
-  #taken: [string, RhiBuffer][] = [];
-  constructor(private readonly device: RhiDevice) {}
-
-  take(size: number, usage: readonly RhiBufferUsage[]): RhiBuffer {
-    const rounded = Math.max(16, Math.ceil(size / 16) * 16);
-    const key = `${[...usage].sort().join('|')}:${rounded}`;
-    // Last in, first out, and `release` puts a frame's buffers back so that the first it took is on
-    // top: a frame whose shapes repeat takes the same buffers in the same order, so the bind groups
-    // over them are the cache's. A queue would turn them round whenever the pool holds more of a
-    // shape than the frame takes (buffers an earlier frame of other shapes left), and each turn
-    // would make a bind group over a new set of the same buffers (#1133).
-    const b = this.#free.get(key)?.pop() ?? this.device.createBuffer({ size: rounded, usage });
-    this.#taken.push([key, b]);
-    return b;
-  }
-
-  /** Hand back, once the queue is done with them, what was taken since the last release. */
-  release(done: Promise<unknown>): void {
-    const taken = this.#taken;
-    this.#taken = [];
-    const back = (): void => {
-      // In reverse, so that the next `take` of each shape pops the first this frame took.
-      for (const [key, b] of taken.reverse()) {
-        let list = this.#free.get(key);
-        if (list === undefined) this.#free.set(key, (list = []));
-        list.push(b);
-      }
-    };
-    // A submit the CPU backend rejects (the code threw) is done with its buffers too, and its
-    // rejection is the submitter's to handle, not an unhandled one here.
-    void done.then(back, back);
-  }
-
-  destroy(): void {
-    for (const list of this.#free.values()) for (const b of list) this.device.destroyBuffer(b);
-    for (const [, b] of this.#taken) this.device.destroyBuffer(b);
-    this.#free.clear();
-    this.#taken = [];
   }
 }
 
