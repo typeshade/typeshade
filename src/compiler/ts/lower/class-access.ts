@@ -36,7 +36,6 @@ import {
   superFieldKey,
 } from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
-import { lowerExpression } from './expression.js';
 import type { ClassFunction } from './class-methods/model.js';
 
 function pushDiag(
@@ -615,7 +614,7 @@ export function lowerAccessorTarget(
     if (staticFieldRead(owner, written, scope, sourceFile) !== undefined) return 'not-an-accessor';
     struct = owner;
   } else {
-    const peek = peekingReads(() => lowerExpression(obj, sourceFile, scope, []));
+    const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));
     if (peek === undefined || peek.type.kind !== 'struct') return 'not-an-accessor';
     if (visibleField(peek.type.name, written, node.name, scope) !== undefined) {
       return 'not-an-accessor';
@@ -686,7 +685,7 @@ export function lowerAccessorTarget(
       const place = mutatingReceiver(node, obj, shown, sourceFile, scope, diagnostics);
       return place === undefined ? undefined : [place];
     }
-    const recv = lowerExpression(obj, sourceFile, scope, diagnostics);
+    const recv = scope.lower.expression(obj, sourceFile, scope, diagnostics);
     return recv === undefined ? undefined : [recv];
   };
   const setArgs = receiverFor(set);

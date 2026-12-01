@@ -8,6 +8,7 @@ import { authorTypeText, type LoweringScope } from '../context.js';
 import { originOf } from '../abstract-const.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { pushDiag } from './push-diag.js';
+import { writesFloatLiteral } from './written-type.js';
 
 export function refuseStepThatDoesNotFit(
   at: ts.BinaryExpression,
@@ -30,7 +31,10 @@ export function refuseStepThatDoesNotFit(
     isScalar(counterType) &&
     isScalar(rhs.type) &&
     counterType.scalar !== rhs.type.scalar &&
-    (folded === undefined || writtenType || rhs.type.scalar !== 'f32');
+    (folded === undefined ||
+      writtenType ||
+      rhs.type.scalar !== 'f32' ||
+      (isIntScalar(counterType) && Number.isInteger(folded) && writesFloatLiteral(step.by)));
   if (mismatched) {
     pushDiag(
       diagnostics,

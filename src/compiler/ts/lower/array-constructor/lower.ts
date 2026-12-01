@@ -8,7 +8,6 @@ import { TS_CODES } from '../../codes.js';
 import { fillArray } from '../../array-ops.js';
 import { isIntegerLiteralTree, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { lowerExpression } from '../expression.js';
 import { lowerCall } from '../expression-call.js';
 import { lowerNew } from '../class-methods.js';
 import { push } from '../array-methods/push.js';
@@ -99,7 +98,7 @@ function lowerNewFill(
       TS_CODES.UNSUPPORTED,
     );
   }
-  const lowered = lowerExpression(arg, sourceFile, scope, diagnostics, want);
+  const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, want);
   if (lowered === undefined) return undefined;
   const value = want === undefined ? lowered : retargetDeclaredIntLit(lowered, arg, want);
   const elem = want !== undefined && typeKey(value.type) === typeKey(want) ? want : value.type;

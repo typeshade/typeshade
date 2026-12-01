@@ -21,7 +21,6 @@ import ts from 'typescript';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { LoweringScope } from '../context.js';
-import { lowerExpression } from './expression.js';
 import { lowerCall } from './expression-call.js';
 import { lowerMutatingCall } from './class-methods/mutating.js';
 import { memberFunctionOf } from './class-access.js';
@@ -120,7 +119,7 @@ export function lowerChainPrelude(
   if (calls.length === 0 && !isNew) return 'not-a-chain';
   if (!isNew && !isPlace(root)) return 'not-a-chain';
   // Read without reporting: what does not lower is the ordinary path's to say.
-  const peek = peekingReads(() => lowerExpression(root, sourceFile, scope, []));
+  const peek = peekingReads(() => scope.lower.expression(root, sourceFile, scope, []));
   if (peek === undefined || peek.type.kind !== 'struct') return 'not-a-chain';
   const struct = peek.type.name;
   for (const call of calls) {
@@ -138,7 +137,7 @@ export function lowerChainPrelude(
   const prelude: Stmt[] = [];
   let make: () => Expr;
   if (isNew) {
-    const built = lowerExpression(root, sourceFile, scope, diagnostics);
+    const built = scope.lower.expression(root, sourceFile, scope, diagnostics);
     if (built === undefined) return undefined;
     const name = scope.defineTemp('_chain', built.type, true);
     prelude.push({ s: 'var', name, type: built.type, init: built });
@@ -150,7 +149,7 @@ export function lowerChainPrelude(
     // when `claim` moves `cursor`. So each index the place is reached through is read once,
     // into a `let` ahead of the chain, and the place is lowered through those.
     for (const index of indexesOf(root)) {
-      const value = lowerExpression(index, sourceFile, scope, diagnostics);
+      const value = scope.lower.expression(index, sourceFile, scope, diagnostics);
       if (value === undefined) return undefined;
       const name = scope.defineTemp('_at', value.type);
       prelude.push({ s: 'let', name, expr: value });
@@ -158,7 +157,7 @@ export function lowerChainPrelude(
       scope.setChainAlias(index, (): Expr => ({ op: 'varref', type, name }));
     }
     const at = root;
-    make = (): Expr => lowerExpression(at, sourceFile, scope, [])!;
+    make = (): Expr => scope.lower.expression(at, sourceFile, scope, [])!;
   }
   for (const call of calls) {
     const stmt = lowerCallStatement(call, sourceFile, scope, diagnostics);

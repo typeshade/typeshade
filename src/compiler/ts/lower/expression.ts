@@ -30,6 +30,7 @@ import {
   twoReadingsOf,
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
+import { placeOf } from './place-of.js';
 import ts from 'typescript';
 import type { Expr, BinOp, CmpOp, LogOp } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -2216,22 +2217,4 @@ function keyMismatchSentence(text: string, want: ShaderType, got: ShaderType | u
     `"${text}" is ${gotText}, a key and not a number, and this place is ` +
     `${authorTypeText(want)}. Compare it with a member, or switch over it.`
   );
-}
-
-/** Where a value that does not fit its place is reported: the declaration, the assignment, the
- *  `return` or the property it is written in, as a declared type mismatch is, so that the
- *  editor reads TypeScript's TS2322 there as the same mistake (Rule 12.4). */
-export function placeOf(node: ts.Expression): ts.Node {
-  const p = node.parent;
-  if (
-    (ts.isVariableDeclaration(p) && p.initializer === node) ||
-    (ts.isPropertyAssignment(p) && p.initializer === node) ||
-    (ts.isReturnStatement(p) && p.expression === node) ||
-    (ts.isBinaryExpression(p) &&
-      p.right === node &&
-      p.operatorToken.kind === ts.SyntaxKind.EqualsToken)
-  ) {
-    return p;
-  }
-  return node;
 }

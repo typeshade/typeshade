@@ -580,8 +580,8 @@ comment line resolves to the statement after it, which is what an author expects
 Capture is in the source compiler, at the sites that already have both the `ts.Node` and the
 finished IR node. In `src/compiler/ts/lower/statement.ts` that is `lowerStatement`, which
 stamps every statement it produced, plus the finer sites that stamp first:
-`lowerVariableDeclaration` for one declarator of a multi-declarator `let`, and `lowerLValue`
-for an assignment's target. In `lower/control.ts` it is `lowerFor`, for the loop header's own
+`lowerVariableDeclaration` for one declarator of a multi-declarator `let`. In
+`lower/statement/lvalue.ts` it is `lowerLValue`, for an assignment's target. In `lower/control.ts` it is `lowerFor`, for the loop header's own
 `init` and `update`, and `lowerUpdate`, which owns the target of a standalone `i++` as well as
 a `for` header's. In `lower/function-signature.ts` it is `parseSignature`, for the `FuncDecl` and its
 `nameSpan`; in `lower/expression.ts`, the call dispatch and a workgroup-variable read. The shape at each
