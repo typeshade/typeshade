@@ -1,4 +1,4 @@
-export const RUNNABLE_TEST_ROOTS: readonly string[] = ['src/', 'examples/'];
+export const RUNNABLE_TEST_ROOTS: readonly string[] = ['src/', 'scripts/', 'examples/'];
 
 export const isRunnableTest = (path: string): boolean =>
   path.endsWith('.test.ts') &&
