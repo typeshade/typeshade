@@ -7,7 +7,7 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDescriptor.format`',
     covers: ['GPUTextureViewDescriptor.format'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/rhi/webgpu.ts:342-344',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"return { native: v }"; src/rhi/webgpu.ts#WebGpuDevice.createView',
     webgpu: andGap(
       raw(
         'Texture.texture',
@@ -25,7 +25,7 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDescriptor.dimension`',
     covers: ['GPUTextureViewDescriptor.dimension'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/rhi/webgpu.ts:342-344',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"return { native: v }"; src/rhi/webgpu.ts#WebGpuDevice.createView',
     webgpu: andGap(
       raw(
         'Texture.texture',
@@ -43,7 +43,7 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDescriptor.usage`',
     covers: ['GPUTextureViewDescriptor.usage'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/rhi/webgpu.ts:342-344',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"return { native: v }"; src/rhi/webgpu.ts#WebGpuDevice.createView',
     webgpu: andGap(
       raw(
         'Texture.texture',
@@ -61,7 +61,7 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDescriptor.aspect`',
     covers: ['GPUTextureViewDescriptor.aspect'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/rhi/webgpu.ts:342-344',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"return { native: v }"; src/rhi/webgpu.ts#WebGpuDevice.createView',
     webgpu: andGap(
       raw(
         'Texture.texture',
@@ -79,7 +79,7 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDescriptor.baseMipLevel`',
     covers: ['GPUTextureViewDescriptor.baseMipLevel'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/rhi/webgpu.ts:342-344',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"return { native: v }"; src/rhi/webgpu.ts#WebGpuDevice.createView',
     webgpu: andGap(
       raw(
         'Texture.texture',
@@ -97,7 +97,7 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDescriptor.mipLevelCount`',
     covers: ['GPUTextureViewDescriptor.mipLevelCount'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/rhi/webgpu.ts:342-344',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"return { native: v }"; src/rhi/webgpu.ts#WebGpuDevice.createView',
     webgpu: andGap(
       raw(
         'Texture.texture',
@@ -115,7 +115,7 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDescriptor.baseArrayLayer`',
     covers: ['GPUTextureViewDescriptor.baseArrayLayer'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/rhi/webgpu.ts:342-344',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"return { native: v }"; src/rhi/webgpu.ts#WebGpuDevice.createView',
     webgpu: andGap(
       raw(
         'Texture.texture',
@@ -133,7 +133,7 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDescriptor.arrayLayerCount`',
     covers: ['GPUTextureViewDescriptor.arrayLayerCount'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/rhi/webgpu.ts:342-344',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"return { native: v }"; src/rhi/webgpu.ts#WebGpuDevice.createView',
     webgpu: andGap(
       raw(
         'Texture.texture',
@@ -151,7 +151,7 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDescriptor.swizzle`',
     covers: ['GPUTextureViewDescriptor.swizzle'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/rhi/webgpu.ts:342-344',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"return { native: v }"; src/rhi/webgpu.ts#WebGpuDevice.createView',
     webgpu: andGap(
       raw(
         'Texture.texture',
