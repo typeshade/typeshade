@@ -156,4 +156,49 @@ describe('the CPU rasterizer', () => {
     expect(upper).toHaveLength(0);
     expect(lower.length).toBeGreaterThan(0);
   });
+
+  it('covers a pixel only inside a viewport narrower than the target', () => {
+    const viewport = { ...STATE.viewport, x: 1, width: 2 };
+    const f = draw([[vertex(-3, -3), vertex(3, -3), vertex(0, 3)]], [], { ...STATE, viewport });
+    expect(f.length).toBeGreaterThan(0);
+    expect(f.every((p) => p.x >= 1 && p.x < 3)).toBe(true);
+  });
+
+  it('cuts a triangle larger than the target at the target edge', () => {
+    const f = draw([[vertex(-3, -3), vertex(3, -3), vertex(0, 3)]]);
+    expect(f.length).toBeGreaterThan(0);
+    expect(f.every((p) => p.x >= 0 && p.x < 4 && p.y >= 0 && p.y < 4)).toBe(true);
+  });
+
+  it('interpolates a value that is linear in position exactly across a clipped vertex', () => {
+    const centreX = (x: number) => (x + 0.5) / 2 - 1;
+    for (const interpolation of ['linear', 'perspective'] as const) {
+      const varying: Varying = { offset: 0, width: 1, interpolation };
+      const f = draw(
+        [[vertex(-1, -1, 0.5, 1, [-1]), vertex(1, -1, 0.5, 1, [1]), vertex(0, 1, -0.5, 1, [0])]],
+        [varying],
+      );
+      expect(f.length).toBeGreaterThan(0);
+      for (const p of f) expect(p.values[0]).toBeCloseTo(centreX(p.x), 6);
+    }
+  });
+
+  it('gives a pixel centre on a sloped left edge to one of two triangles', () => {
+    const keys = draw(QUAD).map((f) => `${f.x},${f.y}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(draw([QUAD[1]!]).some((f) => f.x === 1 && f.y === 2)).toBe(false);
+    expect(draw([QUAD[0]!]).some((f) => f.x === 1 && f.y === 2)).toBe(true);
+  });
+
+  it('culls a clipped triangle by the facing of its whole polygon', () => {
+    const ccw: [RasterVertex, RasterVertex, RasterVertex] = [
+      vertex(-1, -1, 0.5),
+      vertex(1, -1, 0.5),
+      vertex(0, 1, -0.5),
+    ];
+    const cw: [RasterVertex, RasterVertex, RasterVertex] = [ccw[0], ccw[2], ccw[1]];
+    const back = { ...STATE, cullMode: 'back' as const };
+    expect(draw([ccw], [], back).length).toBeGreaterThan(0);
+    expect(draw([cw], [], back)).toHaveLength(0);
+  });
 });
