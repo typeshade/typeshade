@@ -40,6 +40,7 @@ import { refuseAtomicDeclaration } from './atomics.js';
 import { functionTypeOf } from './function-types.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { referenceOf } from '../object-reference/written.js';
+import { returnLocationAttr } from './return-location.js';
 import { refuseRuntimeArraySignature } from './runtime-array.js';
 import { madeCandidate, refuseResultArray, type MadeResult } from './made-array/candidate.js';
 import { markMadeResult } from './made-array/lower.js';
@@ -617,12 +618,8 @@ export function parseSignature(
     (decl as { retAttr?: string }).retAttr = '@builtin(position)';
     (decl as { retBuiltin?: string }).retBuiltin = 'position';
   }
-  if (
-    stageInfo.stage === 'fragment' &&
-    (ret.kind === 'scalar' || ret.kind === 'vec') &&
-    ret.kind !== undefined
-  ) {
-    (decl as { retAttr?: string }).retAttr = '@location(0)';
+  if (stageInfo.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
+    (decl as { retAttr?: string }).retAttr = returnLocationAttr(node.type, sourceFile, diagnostics);
   }
   if (stageInfo.stage === 'vertex' && node.type !== undefined) {
     refuseVertexWithoutPosition(ret, node, name, sourceFile, diagnostics, structs);

@@ -337,6 +337,18 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A bare fragment result takes the location it states** (bug fix, `Change: none`; Rules 6.6 and
+  12.6). The front end wrote `@location(0)` for every bare fragment result and dropped the written
+  number. Before: `fs(): location<3, vec4>` compiled to `-> @location(0) vec4<f32>`, and
+  `location<-1, vec4>` and `location<2147483648, vec4>` compiled too. `reflect()` and the editor
+  hover said 0. After: `location<3, vec4>` compiles to `-> @location(3) vec4<f32>` and to
+  `layout(location = 3) out vec4`, and `reflect()` and the hover say 3, as the struct field
+  `c: location<3, vec4>` does. An invalid number reports `TS8028` in both halves, with the sentence
+  of the struct field: `@location takes one non-negative integer literal: @location(0).` for `-1`
+  and `0.5`, and `@location takes one integer literal from 0 to 2147483647: @location(0).` above
+  the bound. `location<0, vec4>`, an unwritten type and an inferred result keep `@location(0)`.
+  Tint accepts the emit for 0, 1, 3 and 2147483647.
+
 - **The largest finite `f32` is defined once, and one bundle budget rises** (internal cleanup,
   `Change: none`). `3.4028234663852886e38` had five definitions under three names:
   `MAX_F32` of `src/compiler/ts/lower/expression.ts` and of `src/compiler/ts/loop-bound/const-proofs.ts`,
