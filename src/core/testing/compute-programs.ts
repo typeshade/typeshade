@@ -322,4 +322,22 @@ declare const out: storage<array<f32>, "read_write">;
       out: new Array(16).fill(0),
     }),
   },
+  'a workgroup atomic in each of several workgroups': {
+    src: `"use typeshade";
+declare const out: storage<array<u32>, "read_write">;
+let tally: workgroup<array<atomic<u32>, 2>>;
+@compute([4, 1, 1]) export function main(
+  gid: builtin<"global_invocation_id">,
+  li: builtin<"local_invocation_index">,
+  wid: builtin<"workgroup_id">,
+): void {
+  const was = atomicAdd(tally[li % 2], wid.x + 1);
+  workgroupBarrier();
+  out[gid.x] = atomicLoad(tally[li % 2]) * 100 + was;
+}
+`,
+    entry: 'main',
+    workgroups: 3,
+    bindings: () => ({ out: new Array(12).fill(0) }),
+  },
 };
