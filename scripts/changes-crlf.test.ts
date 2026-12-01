@@ -12,9 +12,7 @@ const CRLF = LF.replace(/\n/g, '\r\n');
 
 describe('front matter with CRLF line endings, as git checks out on Windows with core.autocrlf', () => {
   it('parseProposal reads a CRLF proposal as it reads the LF one', () => {
-    expect(parseProposal(FILE, CRLF)).toEqual(
-      parseProposal(FILE, LF),
-    );
+    expect(parseProposal(FILE, CRLF)).toEqual(parseProposal(FILE, LF));
   });
 
   it('proposalStatuses reads the status of a CRLF proposal', () => {
