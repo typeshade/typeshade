@@ -20,13 +20,12 @@ import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { i32T, u32T } from '../../../core/ir/types.js';
 import { ATOMIC_INTRINSICS } from '../../../core/intrinsics.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, readOnlyPhrase, writableRemedy, type LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
-import { lowerExpression } from './expression.js';
-import { rootedIn } from './expression-prop.js';
+import { rootedIn } from './expression-prop/rooted.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 
 function pushDiag(
@@ -125,7 +124,7 @@ export function lowerAtomicCall(
   scope.enterAtomicOperand();
   let loc: Expr | undefined;
   try {
-    loc = lowerExpression(locNode, sourceFile, scope, diagnostics);
+    loc = scope.lower.expression(locNode, sourceFile, scope, diagnostics);
   } finally {
     scope.exitAtomicOperand();
   }
@@ -198,7 +197,7 @@ export function lowerAtomicCall(
         );
         return undefined;
       }
-      let v = lowerExpression(argNode, sourceFile, scope, diagnostics);
+      let v = scope.lower.expression(argNode, sourceFile, scope, diagnostics);
       if (!v) return undefined;
       v = retargetIntLitCtx(v, argNode, elemT);
       if (typeKey(v.type) !== typeKey(elemT)) {
@@ -218,7 +217,7 @@ export function lowerAtomicCall(
   }
   if (sig.arity === 2) {
     const valueNode = node.arguments[1]!;
-    let value = lowerExpression(valueNode, sourceFile, scope, diagnostics);
+    let value = scope.lower.expression(valueNode, sourceFile, scope, diagnostics);
     if (!value) return undefined;
     // `atomicAdd(xs[i], 1)`: the bare integer literal takes the atomic's own integer type, as it
     // does in every other integer position (#8 A3).

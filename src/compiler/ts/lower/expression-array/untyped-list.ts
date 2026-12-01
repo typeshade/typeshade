@@ -2,15 +2,15 @@ import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T } from '../../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { peekingReads } from '../../abstract-const.js';
 import { isIntegerLiteralTree } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { TS_CODES } from '../../codes.js';
-import { lowerExpression } from '../expression.js';
-import { lowerArrayLiteral, pushDiag } from '../expression-array.js';
+import { lowerArrayLiteral } from '../expression-array.js';
 import { lowerListByUses } from './list-uses.js';
+import { pushDiag } from '../push-diag.js';
 
 export interface ListDeclaration {
   readonly said: string;
@@ -65,8 +65,8 @@ export function lowerUntypedList(
       found.push('hole');
       continue;
     }
-    const type = peekingReads(() => lowerExpression(element, sourceFile, scope, []))?.type;
-    if (type === undefined) lowerExpression(element, sourceFile, scope, diagnostics);
+    const type = peekingReads(() => scope.lower.expression(element, sourceFile, scope, []))?.type;
+    if (type === undefined) scope.lower.expression(element, sourceFile, scope, diagnostics);
     found.push(type === undefined ? 'refused' : isIntegerLiteralTree(element) ? 'integer' : type);
   }
   if (found.includes('refused')) return undefined;

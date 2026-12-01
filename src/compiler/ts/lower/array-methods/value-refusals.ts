@@ -1,9 +1,9 @@
 import type ts from 'typescript';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import { push } from '../array-methods.js';
+import { push } from './push.js';
 
 export function searchElementRefusal(
   elem: ShaderType,

@@ -3,7 +3,7 @@ import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, i32T, u32T, voidT } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   THIS_CAPTURE,
   authorTypeText,
@@ -11,19 +11,18 @@ import {
   type CaptureKey,
   type LoweringScope,
 } from '../context.js';
-import { makeDiagnostic } from '../diagnostic.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { lowerScalarCast } from '../numeric.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { spanOf } from '../span.js';
-import { lowerExpression } from './expression.js';
 import { captureArguments } from './local-functions.js';
 import { declarationOf } from './closures.js';
 import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
 import { searchElementRefusal, sharedFillRefusal } from './array-methods/value-refusals.js';
+import { push } from './array-methods/push.js';
 
 type Method = 'map' | 'forEach' | 'some' | 'every' | 'reduce' | 'findIndex' | 'findLastIndex';
 
@@ -53,17 +52,6 @@ export const otherArrayMethod = (name: string): string =>
   `reduce, fill, findIndex, findLastIndex, indexOf, lastIndexOf, includes and slice() with no ` +
   `argument, which copies it. An array's length is fixed, so a change of length is a loop: ` +
   `"for (const x of xs) { … }".`;
-
-export function push(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): undefined {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
-  return undefined;
-}
 
 function bare(e: ts.Expression): ts.Expression {
   let x = e;
@@ -228,7 +216,7 @@ export function lowerArrayMethod(
       acc = named?.params[captured]?.type;
     }
     if (init !== undefined) {
-      const lowered = lowerExpression(init, sourceFile, scope, diagnostics, acc);
+      const lowered = scope.lower.expression(init, sourceFile, scope, diagnostics, acc);
       if (lowered === undefined) return undefined;
       initExpr = acc === undefined ? lowered : retargetDeclaredIntLit(lowered, init, acc);
       if (acc === undefined) acc = initExpr.type;
@@ -720,7 +708,7 @@ function lowerValueMethod(
     );
   }
   const arg = args[0]!;
-  const lowered = lowerExpression(arg, sourceFile, scope, diagnostics, elem);
+  const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, elem);
   if (lowered === undefined) return undefined;
   const value = retargetDeclaredIntLit(lowered, arg, elem);
   if (typeKey(value.type) !== typeKey(elem)) {

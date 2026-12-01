@@ -15,7 +15,7 @@ export const VERTEX_INPUT_BUFFERS_AND_DRAWS_ROWS: readonly Row[] = [
       'webgl:WebGLRenderingContextBase.vertexAttribPointer',
     ],
     evidence:
-      'src/core/vertex-layout.ts#vertexLayoutOfEntry~"offset += fmt.size"|PREFIX; src/rhi/webgl2.ts#GlRenderPass~"enableVertexAttribArray" (enableVertexAttribArray, vertexAttribPointer, vertexAttribIPointer); src/core/gl-compute.ts#runGlCompute~"createVertexArray"|runGlCompute~"bindVertexArray"|runGlCompute~"deleteVertexArray" (createVertexArray, bindVertexArray, deleteVertexArray)',
+      'src/core/vertex-layout.ts#vertexLayoutOfEntry~"offset += fmt.size"|PREFIX; src/rhi/webgl2.ts#GlRenderPass~"enableVertexAttribArray" (enableVertexAttribArray, vertexAttribPointer, vertexAttribIPointer); src/core/gl-compute/resources.ts#GlResources~"createVertexArray"|GlResources~"deleteVertexArray" (createVertexArray, deleteVertexArray); src/core/gl-compute.ts#runGlCompute~"bindVertexArray" (bindVertexArray)',
     note: 'one tightly packed buffer of f32/i32/u32 attributes (Rule 6.8); a divisor (per-instance attribute), normalized 8/16-bit attributes and a second buffer have no typed form',
     webgpu: andGap(
       typed('scripts/compile-gate.ts'),
@@ -67,7 +67,8 @@ export const VERTEX_INPUT_BUFFERS_AND_DRAWS_ROWS: readonly Row[] = [
       'webgl:WebGLRenderingContextBase.bindAttribLocation',
       'webgl:WebGLRenderingContextBase.disableVertexAttribArray',
     ],
-    evidence: 'src/core/backends/glsl.ts:1096, 1153 (each entry value carries a layout location)',
+    evidence:
+      'src/core/backends/glsl.ts#emitGlslEntry~"stage === \'vertex\' ? `layout(location"|emitGlslEntry~"stage === \'fragment\' ? `layout(location" (each entry value carries a layout location)',
     note: 'the writer names each input and output by location, so the runtime binds no attribute by name and disables none; no caller of either key in src/',
     webgpu: na('no WebGPU form: the shader gives each input its @location (Rule 6.8)'),
     webgl2: na(

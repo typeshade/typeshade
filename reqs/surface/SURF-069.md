@@ -7,7 +7,7 @@ links:
 - RULE-0821: K4Yfz5AYleCckdplInF8XIzI7eYfGJdYVo26dbEaO08=
 - RULE-1108: t4Ble5pDEWYLKjqda-Dza4uox4DBVEdBd8FRd73rNUY=
 - RULE-1110: 3rPp6qADZ_GLktm2XVQGgpfGrxAutp9Ly6nhMUdt2mE=
-- RULE-1111: 9gXdQimwqDpTUeOHdSbPV5Qp-5Yjls6yrgzTBI1GNK8=
+- RULE-1111: G96t1d1qk-WtI7eklSIaQIVl1D3TFWOmebOgdpyMJ8Q=
 - RULE-1123: 8q84m4oC2SE72KzUv6yBnCVi6AQgXP6_Jbg7qS34Zsg=
 normative: true
 ref: ''

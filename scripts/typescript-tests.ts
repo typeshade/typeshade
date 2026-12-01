@@ -15,7 +15,7 @@
 //   - starts a child process, which could run `tsc` or `compile()` out of sight.
 //
 // The reader errs toward listing a file: a file listed that did not need it costs time, and a file
-// left out that needed it hides a version's break. `src/typescript-tests.test.ts` holds the
+// left out that needed it hides a version's break. `scripts/typescript-tests.test.ts` holds the
 // known members on each side, so a reader that stopped finding imports cannot pass as one that
 // lists nothing.
 //
@@ -33,7 +33,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** The packages that are TypeScript, whatever their version. */
 const TYPESCRIPT = /^(?:typescript|typescript-eslint)(?:\/|$)/;
 /** The patterns `vitest.config.ts` includes. */
-const INCLUDE = /^(?:src|examples)\/.*\.test\.ts$/;
+const INCLUDE = /^(?:src|scripts|examples)\/.*\.test\.ts$/;
 const CHILD_PROCESS = /^(?:node:)?child_process$/;
 
 /** Why a module can load TypeScript, or `undefined` when it cannot. */

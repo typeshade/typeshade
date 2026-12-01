@@ -64,7 +64,7 @@ import { moduleIndexConst } from '../index-bound.js';
 import { kernelSourceNames, type KernelNames } from '../kernel-loops.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
-import { staticConstName, writtenConstNames } from '../module-const.js';
+import { staticConstName, writtenConstNames } from '../module-names.js';
 import { moduleVarSourceName } from '../module-var-names.js';
 import { inferredModuleVar } from '../module-vars.js';
 import {
@@ -85,12 +85,12 @@ import {
 } from '../recursion.js';
 import { variableRefused } from '../refused-names.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf, withSpan } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
 import { isInferredStorageAccess } from '../storage-access.js';
-import { type CollectedStruct } from '../structs.js';
+import { type CollectedStruct } from '../struct-model.js';
 import {
   recordDeclaration,
   recordInferredReturn,
@@ -110,19 +110,10 @@ import {
   setHomeTag,
   useInferenceActive,
 } from '../use-inference.js';
-import {
-  classFunctionOf,
-  collectClassFunctions,
-  ctorParts,
-  ctorPrologue,
-  registerClassCopy,
-  selfRef,
-  type ClassFunction,
-  type Receiver,
-} from './class-methods.js';
+import { collectClassFunctions, ctorParts, ctorPrologue, selfRef } from './class-methods.js';
 import { closureUse, declarationOf } from './closures.js';
 import { valueExprBinding } from './expression-array/list-values.js';
-import { lowerExpression } from './expression.js';
+import { createLoweringScope } from './dispatch.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
 import {
   type FunctionNode,
@@ -131,7 +122,7 @@ import {
   parseSignature,
   settleInferredEntryResult,
 } from './function-signature.js';
-import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
+import { functionParams, functionTypeOf, shapeOf } from './function-types.js';
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
 import {
@@ -168,6 +159,9 @@ import {
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
+import type { ClassFunction, Receiver } from './class-methods/model.js';
+import type { FunctionShape } from './function-types.js';
+import { classFunctionOf, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
 export { FRAGMENT_ONLY_CALLS, FRAGMENT_OR_COMPUTE_CALLS } from '../stage-restrictions.js';
 export {
@@ -2004,7 +1998,7 @@ export function functionScope(
   sourceFile?: ts.SourceFile,
   nsPrefix?: string,
 ): LoweringScope {
-  const scope = new LoweringScope(callees, symbols);
+  const scope = createLoweringScope(callees, symbols);
   if (sourceFile) {
     for (const name of refusedModuleNames(sourceFile)) refusedDeclarationsOf(callees).add(name);
   }
@@ -2096,7 +2090,7 @@ function inferredArrowValue(
     (stub as { ret: ShaderType }).ret = voidT;
     return lowerVoidArrowBody(expr, sourceFile, scope, diagnostics);
   }
-  const lowered = lowerExpression(expr, sourceFile, scope, diagnostics);
+  const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics);
   if (!lowered) return [];
   if (
     ts.isArrowFunction(expr.parent) &&
@@ -2132,7 +2126,7 @@ function lowerArrowValue(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  const lowered = lowerExpression(expr, sourceFile, scope, diagnostics, stub.ret);
+  const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics, stub.ret);
   if (!lowered) return [];
   const retargeted = retargetIntLitCtx(lowered, expr, stub.ret);
   const ret = reportIntLitRange(retargeted, expr, stub.ret, sourceFile, diagnostics) ?? retargeted;
@@ -2171,7 +2165,7 @@ export function lowerParamDefaults(
   for (const [i, node] of nodes) {
     const want = stub.params[i]!.type;
     const before = diagnostics.length;
-    const lowered = lowerExpression(node, sourceFile, scope, diagnostics, want);
+    const lowered = scope.lower.expression(node, sourceFile, scope, diagnostics, want);
     if (!lowered) {
       if (final && diagnostics.length === before && !refusalWithin(node)) {
         pushDiag(

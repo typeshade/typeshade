@@ -1,3 +1,4 @@
+// Verifies: Rule 6.7, Rule 7.1
 import { describe, expect, it } from 'vitest';
 import { withoutDecoratedForm } from '../core/testing/decorated-form.js';
 import {
@@ -9,7 +10,6 @@ import { compileTsSource } from '../compiler/ts/source-file.js';
 import { exampleSource } from '../../examples/_example-file.js';
 
 const HELLO = exampleSource('hello');
-
 describe('document lifecycle', () => {
   it('returns no diagnostics for a document that was never opened', () => {
     const service = createTypeshadeLanguageService();
@@ -50,8 +50,6 @@ describe('document lifecycle', () => {
 describe('getDiagnostics: a broken program', () => {
   it('reports a real TypeScript diagnostic and a real TypeShade diagnostic, both with correct ranges', () => {
     const service = createTypeshadeLanguageService();
-    // Line 2 (0-based): a genuine TS type error (assigning a string where f32 is annotated).
-    // Line 3 (0-based): a genuine TypeShade error (vec4(...) given only 2 of its 4 components).
     const text =
       '"use typeshade";\n' +
       'export function f(): vec4 {\n' +
@@ -78,8 +76,6 @@ describe('getDiagnostics: a broken program', () => {
 
   it('lists the two halves in document order: span start, then length, then source (#25 of the site review)', () => {
     const service = createTypeshadeLanguageService();
-    // The TypeShade error sits on line 2 and the TypeScript error on line 3. The merge used to
-    // append every TypeShade row after every TypeScript row, so the problem list read 3 then 2.
     const text =
       '"use typeshade";\n' +
       'export function f(): vec4 {\n' +
@@ -99,7 +95,6 @@ describe('getDiagnostics: a broken program', () => {
       sources.indexOf('typeshade'),
       'the line-2 TypeShade row precedes the line-3 TypeScript row',
     ).toBeLessThan(sources.lastIndexOf('typescript'));
-    // Ties break by length, then by source, so the order is a function of the rows alone.
     for (let i = 1; i < diagnostics.length; i++) {
       const a = diagnostics[i - 1]!;
       const b = diagnostics[i]!;
@@ -118,11 +113,6 @@ describe('getDiagnostics: a broken program', () => {
     expect(ts1206).toEqual([]);
   });
 
-  // Regression: the compiler's own `lowerSourceFunctions` collects every top-level function
-  // declaration (`sourceFile.statements.filter(ts.isFunctionDeclaration)`), with no `export`
-  // requirement at all, so `@vertex` on a non-exported function compiles and emits today. The
-  // TS1206 filter used to require `export` on the decorated function, which disagreed with that
-  // and left a real TS1206 red on a program the compiler accepts outright.
   it('never reports TS1206 for @vertex/@fragment on a non-exported top-level function either', () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -140,10 +130,6 @@ describe('getDiagnostics: a broken program', () => {
     expect(ts1206).toEqual([]);
   });
 
-  // A decorator on a declaration that takes none is the compiler's TS8028 now (Rule 6.7), with
-  // the sentence that says what the attribute is, so TypeScript's TS1206 "Decorators are not
-  // valid here" on the same decorator would be the one mistake said twice (Rule 12.4). That
-  // holds at any depth: a namespace's constant and a function's local are declarations too.
   it('says a decorator on a declaration once, as the compiler does', () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -156,7 +142,6 @@ describe('getDiagnostics: a broken program', () => {
       '@fragment\n' +
       'export function fs(): vec4 { @bogus const l = 1.; return vec4(u.a + k + K + N.J + l); }\n';
     service.openDocument('decorated.ts', text);
-    // The entry is the decorated form's on purpose; its TS8028 warnings are decorated-form.test.ts's.
     const diagnostics = withoutDecoratedForm(service.getDiagnostics('decorated.ts'));
     expect(
       diagnostics.map((d) => [
@@ -174,8 +159,6 @@ describe('getDiagnostics: a broken program', () => {
     ]);
   });
 
-  // A class and its fields take decorators in TypeScript, so `@size` there is TypeScript's
-  // TS2304 "Cannot find name 'size'" as well as the compiler's TS8028 on the same decorator.
   it("says a WGSL attribute on a field once, without TypeScript's unresolved name", () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -185,7 +168,6 @@ describe('getDiagnostics: a broken program', () => {
       '@fragment\n' +
       'export function fs(): vec4 { return vec4(u.x + u.y + u.z); }\n';
     service.openDocument('field.ts', text);
-    // The entry is the decorated form's on purpose; its TS8028 warnings are decorated-form.test.ts's.
     expect(
       withoutDecoratedForm(service.getDiagnostics('field.ts')).map((d) => [
         d.source,
@@ -199,9 +181,6 @@ describe('getDiagnostics: a broken program', () => {
     ]);
   });
 
-  // `a + b` on two class instances was TypeScript's TS2365 alone before the compiler refused
-  // the operator (Rule 7.1); now the compiler's TS8003 says it, and TypeScript's gives way, as
-  // do TS2362 and TS2363 on two bools and the TS2322 their `number` result draws (Rule 12.4).
   it('says an operator WGSL has no overload for once, as the compiler does', () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -220,11 +199,6 @@ describe('getDiagnostics: a broken program', () => {
     ]);
   });
 
-  // TypeScript types an operation from the operator alone, a `number` whatever the operands,
-  // so where the compiler refuses the operation, every report about its value is that guess
-  // again: TS2339 on a member of it, TS7053 on an element, TS2322 where it is returned, in
-  // place or through a local declared from it, and TS2769 where it is an argument. Each was a
-  // second diagnostic for the one refused operator (Rule 12.4).
   it("says a refused operator once, without TypeScript's report about its value", () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -254,10 +228,6 @@ describe('getDiagnostics: a broken program', () => {
     ]);
   });
 
-  // A decorator nothing reads is the compiler's TS8028, and its TS8035 on a method (Rule 6.7):
-  // on a function declared in another function's body TypeScript also says TS1206, and on a
-  // static field or a method, which it lets a decorator name, TS2304 for a name the ambient
-  // library does not declare. Either would be the one mistake said twice (Rule 12.4).
   it('says a decorator on a local function, a static field or a method once', () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -268,7 +238,6 @@ describe('getDiagnostics: a broken program', () => {
       'export function fs(): vec4 { @bogus function g(): f32 { return 1.; } ' +
       'return vec4(A.K + N.f() + g()); }\n';
     service.openDocument('unread.ts', text);
-    // The entry is the decorated form's on purpose; its TS8028 warnings are decorated-form.test.ts's.
     expect(
       withoutDecoratedForm(service.getDiagnostics('unread.ts')).map((d) => [
         d.source,
@@ -283,11 +252,6 @@ describe('getDiagnostics: a broken program', () => {
     ]);
   });
 
-  // The places TypeScript refuses a decorator the compiler did not read: a constructor (TS1206),
-  // an abstract method (TS1249), a local function's parameter, where Tint refuses the WGSL
-  // (TS1206), and the second decorator of a method (TS2304). Each is the compiler's refusal
-  // alone. A method's `@fragment`, which TypeScript checks against a `TypedPropertyDescriptor`
-  // the ambient library does not declare, adds nothing of TypeScript's either (TS2318).
   it('says a decorator on a constructor, an abstract method or a helper parameter once', () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -303,7 +267,6 @@ describe('getDiagnostics: a broken program', () => {
       '  return vec4(g(p.x) + m.f() + m.g() + new C().f());\n' +
       '}\n';
     service.openDocument('unread2.ts', text);
-    // The entry is the decorated form's on purpose; its TS8028 warnings are decorated-form.test.ts's.
     expect(
       withoutDecoratedForm(service.getDiagnostics('unread2.ts')).map((d) => [
         d.source,
@@ -319,9 +282,6 @@ describe('getDiagnostics: a broken program', () => {
     ]);
   });
 
-  // A namespace's function is an entry as a top-level one is (`@fragment fn N_fs`), so its
-  // decorators and its parameters' are the grammar, as they are on a top-level function: no
-  // TS1206 (Rule 12.7).
   it("says nothing about a namespace entry's decorators", () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -378,8 +338,6 @@ describe('getCompiledOutput', () => {
     expect(service.getCompiledOutput('nope.ts', 'wgsl')).toBeUndefined();
   });
 
-  // The GLSL backend emits render stages only; a @compute entry runs on WebGL2 as its pass program
-  // (Rule 11.8, Rule 8.24). The empty GLSL pane is not news (Rule 12.3); WGSL and diagnostics remain.
   it('leaves a compute-only GLSL pane empty without a backend diagnostic', () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -397,7 +355,6 @@ describe('getCompiledOutput', () => {
       expect(output!.text).toBe('');
       expect(output!.diagnostics).toEqual([]);
     }
-    // The emit failure is a fact about that target only: getDiagnostics stays clean.
     expect(service.getDiagnostics('compute.ts')).toEqual([]);
   });
 
@@ -410,11 +367,6 @@ describe('getCompiledOutput', () => {
     expect(glsl!.text).toContain('void main');
   });
 
-  // A mistake in a shader file a document imports holds its output back (`link.test.ts`, on the
-  // same two files as `compile()`). The report is placed in the file it is in, which needs the
-  // program to hold that file. When it does not, the output is held back all the same, since
-  // `compile()` emits nothing for an error wherever it is; what the pane lists then is not
-  // asserted, as no program the front end links puts an error in a file the service cannot read.
   it('emits nothing for an error the front end places in a file the program does not hold', () => {
     const service = createTypeshadeLanguageServiceWith({}, (sourceFile, imports) => {
       const analysis = analyzeSourceFile(sourceFile, imports);
@@ -439,11 +391,6 @@ describe('getCompiledOutput', () => {
     }
   });
 
-  // The warnings the front end raises are on an entry point and on a kernel function's loop, and
-  // an imported file's own entry, or a kernel function nothing calls, is left out of the module
-  // with no report, so a small program draws no warning in an imported file and the analysis is
-  // given one. `compile()` reports a warning and emits, and so does the pane, with the warning in
-  // the file it is in.
   it('reports a warning in an imported file, in that file, and emits all the same', () => {
     const lib = '"use typeshade";\nexport function pick(k: i32): f32 {\n  return f32(k);\n}\n';
     const main =
@@ -506,7 +453,6 @@ describe('getDiagnostics: Stage 3 TypeShade checks (design doc §10 step 5)', ()
     expect(d, 'expected a TS8024 (BUILTIN_NAME) diagnostic').toBeDefined();
     expect(d!.severity).toBe('error');
     expect(d!.message).toContain('Did you mean "vertex_index"?');
-    // Line 2 (0-based): the `@builtin("vertex_idx")` parameter decorator.
     expect(d!.range.start.line).toBe(2);
     expect(text.slice(d!.span.start, d!.span.start + d!.span.length)).toBe('"vertex_idx"');
   });
@@ -541,8 +487,6 @@ describe('getDiagnostics: Stage 3 TypeShade checks (design doc §10 step 5)', ()
   });
 
   it('reports nothing for an entry function with no return annotation that returns a value, and hovers its inferred type', () => {
-    // This was TS8021 naming the inferred type; the entry returns it now (Rule 8.19, change
-    // 0136), and the hover shows it as a written one would.
     const service = createTypeshadeLanguageService();
     const text =
       '"use typeshade";\n' +
@@ -556,9 +500,6 @@ describe('getDiagnostics: Stage 3 TypeShade checks (design doc §10 step 5)', ()
     );
   });
 
-  // `mat2<f32>` used to be the TS8027 sample here. Every `matCxR` is a type since #149, so
-  // the sample moved to what TS8027 still marks: a NON-SQUARE matrix of emulated doubles,
-  // which the fp64 pass has no df64 body for (it has one per dimension, not per shape).
   it('reports a non-square f64 matrix as unsupported with source typeshade and the right code', () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -619,15 +560,11 @@ describe('getDiagnostics: a syntax error', () => {
       '"use typeshade";\nexport function f(): vec4 {\n  return vec4(3.14;\n}\n',
     );
     const all = service.getDiagnostics('syntax.ts');
-    // TypeScript's own TS1005 (`')' expected`) on line 2 (0-based), once.
     const parse = all.filter((d) => d.source === 'typescript' && d.code === 1005);
     expect(parse).toHaveLength(1);
     expect(parse[0]!.range.start.line).toBe(2);
-    // The compiler's SYNTAX copy of it is dropped here, and nothing was lowered, so no
-    // TypeShade diagnostic at all.
     expect(all.filter((d) => d.source === 'typeshade')).toEqual([]);
     expect(all.filter((d) => /'\)' expected/.test(d.message))).toHaveLength(1);
-    // And the compiled output for such a document is empty, not a WGSL module.
     expect(service.getCompiledOutput('syntax.ts', 'wgsl')?.text ?? '').not.toMatch(/fn f/);
   });
 });
@@ -645,17 +582,12 @@ describe('getDiagnostics: cache invalidation across imports (design doc §8)', (
   const errors = (service: ReturnType<typeof createTypeshadeLanguageService>) =>
     service.getDiagnostics('/a.ts').map((d) => `${d.source} ${d.code}`);
 
-  // Regression: the cache was keyed by A's own (uri, version) alone, so once A's diagnostics
-  // had been computed, changing or closing B never refreshed them until A itself was edited.
   it('refreshes A when the document it imports changes, without A being touched', () => {
     const service = createTypeshadeLanguageService();
     service.openDocument('/b.ts', B_OK, 1);
     service.openDocument('/a.ts', A, 1);
     expect(errors(service)).toEqual([]);
     service.updateDocument('/b.ts', B_BROKEN, 2);
-    // k() is now bool, returned where f32 is annotated. Both halves read B (Rule 3.9), so the
-    // mistake is TypeScript's TS2322 and the compiler's TS8003 on one `return`, and the merged
-    // list keeps the compiler's sentence (Rule 12.4).
     expect(errors(service)).toEqual(['typeshade TS8003']);
     service.updateDocument('/b.ts', B_OK, 3);
     expect(errors(service)).toEqual([]);
@@ -667,16 +599,11 @@ describe('getDiagnostics: cache invalidation across imports (design doc §8)', (
     service.openDocument('/a.ts', A, 1);
     expect(tsErrors(service)).toEqual([]);
     service.closeDocument('/b.ts');
-    // TypeScript's TS2307 ("Cannot find module './b.js'") and the compiler's TS8072 on the one
-    // specifier, merged to the compiler's (Rule 12.4); the call of `k` reports nothing more.
     expect(errors(service)).toEqual(['typeshade TS8072']);
     service.openDocument('/b.ts', B_OK, 1);
     expect(errors(service)).toEqual([]);
   });
 
-  // Regression: the key was built from the top-level import and export declarations alone,
-  // so a module reached only through an import(...) type never entered it, and A's diagnostics
-  // stayed put while C changed, though the TypeScript program had followed that edge.
   it('follows a module referenced only through an import("...") type', () => {
     const service = createTypeshadeLanguageService();
     const C_OK = '"use typeshade";\nexport function c(): f32 {\n  return 1.\n}\n';
@@ -698,8 +625,6 @@ describe('getDiagnostics: cache invalidation across imports (design doc §8)', (
     const service = createTypeshadeLanguageService();
     const C_OK = '"use typeshade";\nexport function c(): f32 {\n  return 1.\n}\n';
     const C_BROKEN = '"use typeshade";\nexport function c(): bool {\n  return true\n}\n';
-    // B re-exports c's result under an inferred type, so A's own type error appears or
-    // disappears with C's declared return type while B's text never changes.
     const B = '"use typeshade";\nimport { c } from "./c.js"\nexport const K = c()\n';
     const A2 =
       '"use typeshade";\nimport { K } from "./b.js"\nexport function f(): f32 {\n  return K\n}\n';

@@ -10,6 +10,8 @@
 //    split import names an included local JavaScript asset literally. Remote, computed and
 //    missing targets fail. Strings, comments and names such as lowerFunction are not calls.
 //    The scan recognizes direct/property/comma-call spellings, not arbitrary aliases.
+// 4. Build the runtime the way the website does, with the compiler behind dynamic imports, and
+//    compare its eager chunk with the runtime alone (scripts/bundle-boundary/eager-runtime.ts).
 //
 // Planted faults prove the scanner reads every artifact to its end. Browser/worker journeys
 // separately exercise strict CSP, missing chunks and complete offline artifact maps.
@@ -26,6 +28,7 @@ import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import ts from 'typescript';
+import { EAGER_SLACK_BYTES, measureEagerRuntime } from './bundle-boundary/eager-runtime.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The package manifest: its name and its `exports`, for the subpaths the package names itself. */
@@ -543,6 +546,14 @@ async function main(): Promise<number> {
       `${s.name} split: initial ${initialSize}, deferred ${totalSize - initialSize}, aggregate ${totalSize} gzip bytes; ${split.chunks.size} assets scanned`,
     );
   }
+  const eager = await measureEagerRuntime(ROOT);
+  for (const problem of eager.problems) {
+    console.log(`FAIL  ${problem}`);
+    failures++;
+  }
+  console.log(
+    `eager runtime: ${eager.shared.raw} bytes raw, ${eager.shared.gzip} gzipped in ${eager.shared.chunks} chunk(s) with a lazy compiler; ${eager.alone.raw} raw, ${eager.alone.gzip} gzipped alone; ${eager.shared.raw - eager.alone.raw} over, of ${EAGER_SLACK_BYTES} allowed`,
+  );
   if (update) writeFileSync(BUDGET, `${JSON.stringify(budgets, null, 2)}\n`);
   return failures;
 }

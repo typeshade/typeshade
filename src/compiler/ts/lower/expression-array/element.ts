@@ -3,11 +3,11 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { foldNumericLit, isIntScalar, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { TS_CODES } from '../../codes.js';
-import { pushDiag } from '../expression-array.js';
+import { pushDiag } from '../push-diag.js';
 
 export function typeArrayElement(
   node: ts.Expression,

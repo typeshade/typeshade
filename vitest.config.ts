@@ -98,7 +98,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'shared',
-          include: ['src/**/*.test.ts', 'examples/**/*.test.ts'],
+          include: ['src/**/*.test.ts', 'scripts/**/*.test.ts', 'examples/**/*.test.ts'],
           exclude: ['**/node_modules/**', ...MOCKS, ...FP64, ...NO_INLINING],
           isolate: false,
         },

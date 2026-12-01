@@ -1,9 +1,3 @@
-// The editor reads the entry forms: a function with a stage attribute (change 0130) is an entry
-// in the document symbols and in the semantic tokens, and the id of a `builtin<"…", T>` type
-// (change 0111) is hovered and completed as the argument of a `builtin("…")` decorator is,
-// filtered by the stage the attribute names. A stage call of change 0111 is refused (change
-// 0140), and the editor shows it as the constant TypeScript reads, not as an entry.
-//
 // Verifies: Rule 1.7, Rule 6.6, Rule 6.7, Rule 8.1, Rule 8.22 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -32,7 +26,6 @@ export function scale(xs: array<f32>): void {
 }
 `;
 
-/** The same program in the stage calls of change 0111, which change 0140 refuses. */
 const CALLED = `"use typeshade";
 interface VsOut {
   pos: builtin<"position">;
@@ -55,7 +48,6 @@ const open = () => {
   return service;
 };
 
-/** The position of `needle` in SOURCE, moved `offset` characters into it. */
 const at = (needle: string, offset = 0) => {
   const before = SOURCE.slice(0, SOURCE.indexOf(needle) + offset).split('\n');
   return { line: before.length - 1, character: before[before.length - 1]!.length };
@@ -151,9 +143,6 @@ describe('the id of a builtin<"…", T> type reads as a decorator argument does'
   });
 });
 
-// Change 0130 (The editor): the language service keeps a stage attribute as written, so
-// references, rename, definition, hover and completion inside it are TypeScript's; it drops
-// TypeScript's TS1206 on it and reports the compiler's own check of it instead (Rule 1.7).
 const ATTRIBUTES = `"use typeshade";
 declare const buf: storage<array<f32>, "read_write">;
 const WG: u32 = 8;
@@ -238,7 +227,6 @@ describe('the editor reads a stage attribute as an entry (change 0130)', () => {
     const s = service();
     expect(s.prepareRename('b.ts', pos('[WG, 8]', 1))?.placeholder).toBe('WG');
     const edits = s.rename('b.ts', pos('[WG, 8]', 1), 'SIZE')['b.ts'] ?? [];
-    // The declaration, the extent of @compute and the extent of @workgroup_size.
     expect(edits).toHaveLength(3);
     const lines = ATTRIBUTES.split('\n');
     const ordered = [...edits].sort(
@@ -255,7 +243,6 @@ describe('the editor reads a stage attribute as an entry (change 0130)', () => {
     expect(renamed).toContain('@compute([SIZE, 8])');
     expect(renamed).toContain('@workgroup_size([SIZE])');
     expect(compile(renamed).diagnostics).toEqual([]);
-    // An attribute's own name is the library's, which no rename reaches.
     expect(s.prepareRename('b.ts', pos('@compute', 3))).toBeUndefined();
     expect(s.prepareRename('b.ts', pos('@vertex', 3))).toBeUndefined();
   });
@@ -271,8 +258,6 @@ describe('the editor reads a stage attribute as an entry (change 0130)', () => {
         }
       },
     } as Parameters<typeof createTypeshadeLanguageService>[0]);
-    // Every `*.shade.ts` under `examples/`, its subdirectories included: the host example
-    // modules and the pass files carry entries too.
     const files = (readdirSync(dir, { recursive: true }) as string[])
       .filter((f) => f.endsWith('.shade.ts'))
       .sort();
@@ -291,8 +276,6 @@ describe('the editor reads a stage attribute as an entry (change 0130)', () => {
         if (d.code === 1206 || d.code === 2564 || d.code === 'TS1206' || d.code === 'TS2564')
           found.push(`${file}: ${String(d.code)}`);
     }
-    // The check reads what it is for: the examples write the stage attributes (change 0130),
-    // on which a plain `tsc` reports TS1206 (AGENTS.md#gate-discipline).
     expect(attributes).toBeGreaterThan(100);
     expect(found).toEqual([]);
   });

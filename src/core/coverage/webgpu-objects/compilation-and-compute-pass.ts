@@ -110,7 +110,7 @@ export const COMPILATION_AND_COMPUTE_PASS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUComputePassEncoder.dispatchWorkgroupsIndirect()`',
     covers: ['GPUComputePassEncoder.dispatchWorkgroupsIndirect'],
-    evidence: 'src/core/host-entry.ts:1755-1756',
+    evidence: 'src/core/host-entry.ts#DispatchBatch',
     webgpu: typed(
       'scripts/user-journey.ts',
       'an entry call takes { indirect, offset? }, the counts a Buffer<u32> holds (change 0075); the program runtime takes no indirect count yet, so a host cannot issue an indirect dispatch of a runtime program (#540)',

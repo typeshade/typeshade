@@ -1,0 +1,216 @@
+import { type Expr } from '../../../../core/ir/nodes.js';
+import {
+  LoweringScope,
+  authorTypeText,
+  dropsRecoveredUse,
+  irNameOf,
+  readOnlyPhrase,
+  writableRemedy,
+  writeRules,
+} from '../../context.js';
+import { TS_CODES } from '../../codes.js';
+import { type TsCompilerDiagnostic } from '../../diagnostic.js';
+import {
+  checkRootMutable,
+  checkRootNamed,
+  checkRootWritable,
+  refuseParamWrite,
+  refuseVec64LaneWrite,
+} from './writable.js';
+import { constCopyWrite, isComposite } from './composite.js';
+import {
+  getterInChain,
+  lowerStaticFieldTarget,
+  refuseWriteThroughGetter,
+} from '../class-access.js';
+import { heldRefusal } from '../pending-shares.js';
+import { isVec } from '../../../../core/ir/types.js';
+import { unknownIdentifierSentence } from '../../unknown-sentences.js';
+import { pushDiag } from '../push-diag.js';
+import { recordOf } from '../../key-types.js';
+import ts from 'typescript';
+import { unknownNameAlreadyReported } from '../../refused-names.js';
+import { unwrapParens } from './roots.js';
+import { truncate } from './truncate.js';
+import { withSpan } from '../../span.js';
+
+function repeatedComponent(field: string): string | undefined {
+  const seen = new Set<string>();
+  for (const c of field) {
+    if (seen.has(c)) return c;
+    seen.add(c);
+  }
+  return undefined;
+}
+
+export function lowerLValue(
+  expression: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+  into = false,
+  multiSwizzle = false,
+): Expr | undefined {
+  const node = ts.isParenthesizedExpression(expression) ? unwrapParens(expression) : expression;
+  const alias = scope.chainAlias(node);
+  if (alias !== undefined) return alias();
+  if (ts.isPropertyAccessExpression(node)) {
+    const statik = lowerStaticFieldTarget(node, sourceFile, scope, diagnostics, into);
+    if (statik === 'refused') return undefined;
+    if (statik !== undefined) return statik;
+    return lowerMemberLValue(node, sourceFile, scope, diagnostics, multiSwizzle);
+  }
+  if (node.kind === ts.SyntaxKind.ThisKeyword) {
+    if (!checkRootWritable(node, sourceFile, scope, diagnostics)) return undefined;
+    const b = scope.resolve('this')!;
+    return withSpan({ op: 'varref', type: b.type, name: irNameOf(b) } as Expr, sourceFile, node);
+  }
+  if (ts.isElementAccessExpression(node)) {
+    if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
+    const baseExpr = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
+    if (
+      baseExpr !== undefined &&
+      refuseVec64LaneWrite(baseExpr.type, 'an indexed lane', node, sourceFile, diagnostics)
+    ) {
+      return undefined;
+    }
+    const idx = scope.lower.expression(node, sourceFile, scope, diagnostics);
+    if (!idx) return undefined;
+    if (idx.op !== 'index') {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        node,
+        `Cannot assign to "${truncate(node.getText(sourceFile))}" — it is not a place.`,
+        TS_CODES.ASSIGN_TARGET,
+      );
+      return undefined;
+    }
+    const getter = getterInChain(idx);
+    if (getter !== undefined) {
+      refuseWriteThroughGetter(node, getter, sourceFile, diagnostics);
+      return undefined;
+    }
+    if (!checkRootMutable(node, sourceFile, scope, diagnostics)) return undefined;
+    return withSpan(idx, sourceFile, node);
+  }
+  if (!ts.isIdentifier(node)) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      'Assignment target must be a name, or a field, component or element of one.',
+      TS_CODES.ASSIGN_TARGET,
+    );
+    return undefined;
+  }
+  const binding = scope.resolve(node.text);
+  if (!binding && scope.declarationRefused(node.text)) return undefined;
+  if (!binding) {
+    if (unknownNameAlreadyReported(node, node.text, sourceFile, diagnostics)) return undefined;
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      unknownIdentifierSentence(node, `Cannot assign to unknown name "${node.text}".`),
+      TS_CODES.UNKNOWN_NAME,
+    );
+    return undefined;
+  }
+  const rules = writeRules(binding);
+  if (!rules.mutable && into && rules.toVar !== undefined) rules.toVar();
+  if (!rules.mutable) {
+    if (
+      into &&
+      rules.kind === 'local' &&
+      isComposite(rules.type) &&
+      heldRefusal(diagnostics, node.text, rules.type)
+    )
+      return undefined;
+    const ro = readOnlyPhrase(rules.kind);
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      into && rules.kind === 'local' && isComposite(rules.type)
+        ? constCopyWrite(node.text, rules.type)
+        : `Cannot assign to "${node.text}" — it is ${ro}.${writableRemedy(rules, sourceFile)}`,
+      TS_CODES.CONST_ASSIGN,
+    );
+    return undefined;
+  }
+  if (rules.kind === 'param') {
+    refuseParamWrite(node, node.text, sourceFile, diagnostics);
+    return undefined;
+  }
+  if (dropsRecoveredUse(sourceFile, binding)) return undefined;
+  binding.capture?.byRef();
+  return withSpan(
+    {
+      op: binding.kind === 'param' ? 'param' : 'varref',
+      type: binding.type,
+      name: irNameOf(binding),
+    } as Expr,
+    sourceFile,
+    node,
+  );
+}
+
+function lowerMemberLValue(
+  node: ts.PropertyAccessExpression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+  multiSwizzle = false,
+): Expr | undefined {
+  if (!checkRootNamed(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
+  const target = scope.lower.expression(node, sourceFile, scope, diagnostics);
+  if (!target) return undefined;
+  const getter = getterInChain(target);
+  if (getter !== undefined) {
+    refuseWriteThroughGetter(node, getter, sourceFile, diagnostics);
+    return undefined;
+  }
+  if (target.op === 'index' && recordOf(target.base.type) !== undefined) {
+    if (!checkRootMutable(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
+    return target;
+  }
+  if (target.op !== 'member') {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `Cannot assign to "${truncate(node.getText(sourceFile))}" — it is not a field, component or element.`,
+      TS_CODES.ASSIGN_TARGET,
+    );
+    return undefined;
+  }
+  const base = target.base.type;
+  if (refuseVec64LaneWrite(base, `the lane ".${target.field}"`, node, sourceFile, diagnostics))
+    return undefined;
+  const repeated = isVec(base) ? repeatedComponent(target.field) : undefined;
+  if (repeated !== undefined) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `Cannot assign to the swizzle ".${target.field}" — it names ".${repeated}" twice, so two ` +
+        `writes would land on one component. Name each component once.`,
+      TS_CODES.ASSIGN_TARGET,
+    );
+    return undefined;
+  }
+  if (isVec(base) && target.field.length > 1 && !multiSwizzle) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `Cannot write through the swizzle ".${target.field}" here — only "=" and "op=" write ` +
+        `several components. Write each component (e.g. v.x), or the whole ${authorTypeText(base)}.`,
+      TS_CODES.ASSIGN_TARGET,
+    );
+    return undefined;
+  }
+  if (!checkRootMutable(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
+  return target;
+}

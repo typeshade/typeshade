@@ -4,16 +4,14 @@ import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { foldConstNumber } from '../../loop-bound.js';
 import { fitsTarget } from '../../lit-coerce.js';
 import { keyTypeText, keysOf, sameKeys } from '../../key-types.js';
 import { TS_CODES } from '../../codes.js';
-import { lowerExpression } from '../expression.js';
-import { lowerStatements } from '../statement.js';
 import { fallsIntoABody } from '../../fallthrough.js';
-import { pushDiag } from '../control.js';
+import { pushDiag } from '../push-diag.js';
 
 export function lowerSwitch(
   node: ts.SwitchStatement,
@@ -21,7 +19,7 @@ export function lowerSwitch(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
-  const scrut = lowerExpression(node.expression, sourceFile, scope, diagnostics);
+  const scrut = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
   if (scrut) noteDemand(scrut, 'int');
   if (!scrut) return undefined;
   const k = typeKey(scrut.type);
@@ -146,7 +144,7 @@ function caseValue(
   diagnostics: TsCompilerDiagnostic[],
 ): number | undefined {
   const keys = keysOf(scrutType);
-  const expr = lowerExpression(
+  const expr = scope.lower.expression(
     clause.expression,
     sourceFile,
     scope,
@@ -208,7 +206,7 @@ function caseBody(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  const body = lowerStatements(statements, sourceFile, scope, diagnostics);
+  const body = scope.lower.statements(statements, sourceFile, scope, diagnostics);
   if (body.length > 0 && body[body.length - 1]!.s === 'break') body.pop();
   return body;
 }

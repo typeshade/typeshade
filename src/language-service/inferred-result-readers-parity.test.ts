@@ -1,19 +1,3 @@
-// The editor and the compiler read a function with no written result type alike, in every reader
-// that asks whether the author wrote one (Rule 12.7).
-//
-// The language service writes the result type the front end inferred into the text it analyses
-// (`: u32` after the parameter list), and marks it as not the author's (change 0134,
-// `hasNoWrittenResult`). A reader that tests the TypeScript `type` node sees a written type where
-// the author wrote none, and only the editor half then differs. #1293 fixed two such readers
-// (`inferred-result-parity.test.ts`); issue #1295 asked for the rest. Each row reads both halves
-// on the same source. A row that agreed before the fix stays as a neighbour.
-//
-// Readers that were checked and agree on every probe, so they stay as they are: a lambda handed
-// as an argument (`function-args.ts`, whose projected type is the one the callee's parameter
-// names), an entry's `fillReady` flag and `recordInferredReturn` (`function.ts`), the struct an
-// entry's object literal names (`structs.ts`), and an arrow function's expression body that runs
-// as a statement (`structs.ts`). The rows for them are neighbours below.
-
 import { describe, expect, it } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
 import { compile } from '../compiler/ts/compile.js';
@@ -31,7 +15,6 @@ const both = (source: string) => {
   return { compiler, editorSide, service };
 };
 
-/** Both halves give one list of errors, and it matches `expected` (empty: both accept). */
 const agree = (source: string, expected: RegExp | undefined): void => {
   const { compiler, editorSide } = both(source);
   if (expected === undefined) expect(compiler).toEqual([]);
@@ -53,9 +36,6 @@ export function t(x: u32): u32 { return new C().m(x); }
     expect(service.getHover('a.ts', { line: 1, character: 11 })?.contents).toContain('): u32');
   });
 
-  // A recursive method with no written result is one mistake, TS8031. The editor read the
-  // written-in `: f32` as the author's, so the recursion passed as a typed one and a second
-  // mistake appeared on the caller: "declared u32, got f32".
   it('a recursive method is the one TS8031 on both halves', () => {
     agree(
       `"use typeshade";
@@ -98,8 +78,6 @@ export function t(vi: u32): u32 { return new C().m; }
     );
   });
 
-  // The local inference read the getter's `type` node, so the written-in `: i32` fixed the local
-  // early in the editor (the same as #1280 for a call).
   it('a local read from a getter and from a u32 gives one diagnostic list', () => {
     agree(
       `"use typeshade";
@@ -149,9 +127,6 @@ export function t(vi: u32): u32 { const c = new C(); const a: u32 = c.m; return 
 });
 
 describe('a callee with no written result type under a class upcast (class-upcasts.ts)', () => {
-  // The write `q.x = 5` goes to a vector, which no class owns. With no written result type the
-  // callee names no type, so the receiver is unknown and the upcast is refused (`compile()`'s
-  // reading of the author's text); the editor read the written-in `: vec2` and accepted it.
   const program = (callee: string, write: string): string => `"use typeshade";
 class B { x: f32 = 1; get() { return this.x * 2; } }
 class D extends B { w: f32 = 2; }
@@ -190,9 +165,6 @@ export function t(x: u32): u32 { const d = mk(); return use(d); }
 });
 
 describe('an exported function with no written result type (statement.ts)', () => {
-  // A value with two readings (TS8003) is refused at the `return` of an exported function that
-  // writes no result type. A function with another return that types it had the written-in
-  // `: u32` and no refusal in the editor.
   const REFUSAL = /is 3000000000 on its u32 bits and -1294967296 in TypeScript/;
 
   it('refuses a returned value with two readings on both halves', () => {
@@ -225,8 +197,6 @@ export function t(vi: u32): u32 { if (vi > 0) { return vi * 2; } return (3000000
 });
 
 describe('an entry with no written result type (function.ts, change 0136)', () => {
-  // A compute entry returns nothing. The editor read the written-in `: u32` as the author's, so
-  // the settling of an inferred entry result never ran and TS8021 was missing.
   it('refuses a compute entry that returns a value on both halves', () => {
     agree(
       `"use typeshade";

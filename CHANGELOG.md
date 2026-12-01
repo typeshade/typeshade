@@ -337,6 +337,108 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A WebGPU readback reads the mapped range once, and four bundle budgets rise**
+  (`Change: none`, a performance change of the call layer). `src/core/gpu-readback.ts` runs the
+  reader on the mapped range before `unmap()`, instead of copying the range into a new
+  `ArrayBuffer` first, and destroys the staging buffer also when `mapAsync` rejects. An `f32`
+  readback of 1,000,000 elements takes 0.184 ms on the host side (was 1.403). Numbers of
+  `scripts/bundle-budget.json` (gzip bytes) move to the measured number of
+  `bun scripts/bundle-boundary.ts` on `origin/main` `3849f3b3` merged with the branch:
+  `typeshade/runtime` `bytes` 179685 to 179702, `typeshade/fuse` `bytes` 123324 to 123349,
+  `typeshade/algorithms` `bytes` 71366 to 71415 and `split` 70341 to 70347, and
+  `typeshade/random` `bytes` 52771 to 52813. No number reaches `scripts/bundle-ceiling.json`.
+  The owner approved the merge of this work, with its budget rise, on 2026-11-30: "여기서 진행된건
+  모두 머지 승인합니다".
+- **The program runtime no longer carries the compiler's half of the call layer into a page.**
+  `core/host-entry.ts` and `core/resident.ts` lend the parts the runtime uses to new modules
+  (`core/host-entry/layout-types.ts`, `layout.ts`, `device-view.ts`, `core/resident/registry.ts`,
+  `kind-decision.ts`); both files re-export every moved name, so no import path, name or type
+  changes. A page that loads the runtime eagerly and the compiler lazily (Vite/Rollup) now ships an
+  eager chunk of 73,885 bytes raw and 25,308 gzipped, down from 109,693 and 36,964; the runtime alone
+  is 68,249 and 23,155. `scripts/bundle-boundary.ts` gains an eager-runtime check that fails when a
+  compiler-only module over 1,000 bytes lands in that chunk, or the chunk exceeds the runtime alone
+  by more than 6,000 raw bytes. The owner approved the rise of three single-file budgets on
+  2026-12-01 ("승인"), each to the measured size and under its ceiling in
+  `scripts/bundle-ceiling.json`: `typeshade/runtime` 179651 to 179685, `typeshade/fuse` 123272 to
+  123324, `typeshade/algorithms` 71317 to 71366 gzip bytes. Each new module adds a wrapper in Bun's
+  single-file output.
+
+- **An integer override's default outside its 32-bit range is refused on the declaration** (bug
+  fix, `Change: none`; Rules 12.5 and 12.7). `docs/use-typeshade-surface.md` says that an `i32` or
+  `u32` override's default is a whole number inside its 32-bit range, checked on the declaration.
+  The front end checked the whole number and the sign, not the range. `compile()` then failed in
+  the writers with `TS8015` ("Backend emit failed … literal cannot be spelled by the target"), and
+  the editor reported no error. Before: `const N: override<u32> = 4294967296;` gave `TS8015` in
+  `compile()` and nothing in the editor. After: both report `TS8014`,
+  `override "N" is u32; its default must be inside 0 to 4294967295.` An `i32` default is held to
+  -2147483648 to 2147483647 the same way. The source-mutation differential found the difference
+  (`src/testing/source-mutation-differential.test.ts`).
+
+- **An `f32` override's default outside the range of `f32` is refused on the declaration** (bug
+  fix, `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint refuses. Before:
+  `const WG: override<f32> = 1e40;` compiled to `override WG: f32 = 1e+40;`, and Tint answered
+  `error: value 1e40 cannot be represented as 'f32'`. The editor reported no error. After: both
+  halves report `TS8014`, `override "WG" is f32; its default must be inside the range of f32.` The
+  bound is the one that a constant `f32` literal already has (3.4028234663852886e38), so `3.4e38`
+  still compiles and `3.5e38` is refused, as Tint does. A program that Tint accepted still
+  compiles.
+
+- **A compound assignment no longer takes a float-written whole literal as an integer** (bug
+  fix, `Change: none`; Rule 5.5, owner decision of 2026-12-01). Rule 5.5 lets a float-written
+  whole literal take an integer type in a declaration only. `j += 1.` on an `i32` was accepted,
+  while `j = 1.` and `j = j + 1.` were refused. The fix covers `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` on a
+  variable, a field, an array element and a vector component, and the step of a `for` header. An
+  author's program that compiled may now be refused with `TS8003`. Before:
+  `let j: i32 = 0; j += 1.;` and `for (let i: i32 = 0; i < 4; i += 1.)` compiled. After: both are
+  refused with "cannot += i32 and f32"; write `j += 1;` and `i += 1`. `let j: i32 = 1.;` still
+  compiles. A step written `i += (1.5 + 1.5)` is refused the same way.
+
+- **`src/core/backends/wgsl.ts` is split, and four bundle numbers rise** (internal cleanup and
+  tool-made moves, `Change: none`; refactor milestone M1, #1745). The banned comments of
+  `wgsl.ts` go first; the file still had 429 lines, so `bun scripts/move-declarations.ts` moves
+  its spelling helpers to `src/core/backends/wgsl/spelling.ts` and its capability profile to
+  `src/core/backends/wgsl/capability-profile.ts` (each move checked pure with the checker of
+  `main`). The two new modules raise four numbers of `scripts/bundle-budget.json` (gzip bytes) to
+  the numbers that `bun scripts/bundle-boundary.ts` measures on the batch: `typeshade/runtime`
+  `bytes` 179638 to 179651 (+13) and `split.total` 181541 to 181547 (+6); `typeshade/fuse`
+  `bytes` 123270 to 123272 (+2) and `split.initial` 17766 to 17770 (+4). Each is under 0.2% of
+  the number on `main` and under its ceiling in `scripts/bundle-ceiling.json` (`CLAUDE.md`,
+  Merging: a rise because a pure move adds modules). No other number changes.
+
+- **The WebGL2 compute executor's pass loop runs over a `RunState`, and the runtime bundle budget
+  rises** (internal cleanup, `Change: none`). The twelve mutable locals that the pass callbacks of
+  `runGlCompute` closed over are now fields of `RunState` (`src/core/gl-compute/run-state.ts`),
+  passed to `memory-io.ts`, `record-read.ts`, `invocations.ts`, `draw-pass.ts`,
+  `scatter-pass.ts` and `atomic-resolve.ts`. `src/core/gl-compute.ts` goes from 395 to 131
+  lines. No author-facing name or behaviour changes; GL call order is unchanged. Two numbers of
+  `scripts/bundle-budget.json` (gzip bytes) rise to the measured numbers: `typeshade/runtime`
+  `bytes` 179467 to 179638 (+171) and `split.total` 181351 to 181541 (+190). The owner approved on
+  2026-11-30 ("승인") a rise of at most +206 and +221 over the budget of `main`.
+
+- **A struct array packs without a path string per element, and two bundle budgets rise**
+  (`Change: none`, a performance change of the call layer). `pack` of `src/core/host-entry.ts`
+  builds no `path[i]` or `path.field` string on the path that passes; a refused element is packed
+  once more with its real path, so every refusal keeps its text. A struct array of 1,000,000
+  elements packs in 138.8 ms (was 343). Two numbers of `scripts/bundle-budget.json` (gzip bytes)
+  move to the measured number of `bun scripts/bundle-boundary.ts` on `origin/main` `ddaa52ac`
+  merged with the branch: `typeshade/runtime` `bytes` 179431 to 179467 and `typeshade/fuse`
+  `bytes` 123244 to 123270. No number reaches `scripts/bundle-ceiling.json`. The owner approved
+  the merge of this work, with its budget rise, on 2026-11-30: "여기서 진행된건 모두 머지 승인합니다".
+- The owner approved on 2026-11-30 a rise of the `typeshade/runtime` budget for the internal
+  cleanup that folds single-importer files into their importer (#1718). Measured on the merge with
+  #1727: `typeshade/runtime` `bytes` 179413 to 179431 and its split total 181289 to 181351
+  (`scripts/bundle-budget.json`, gzip bytes, measured on CI).
+
+- **The WebGL2 compute executor splits into parts, and the runtime bundle budget rises**
+  (internal cleanup, `Change: none`). `runGlCompute` moves four parts into
+  `src/core/gl-compute/`: `resources.ts`, `inputs.ts`, `record-store.ts` and `uniform-buffers.ts`.
+  `src/core/gl-compute.ts` goes from 500 to 395 lines. No author-facing name or behaviour
+  changes. The wrapper of four new modules moves two numbers of `scripts/bundle-budget.json`
+  (gzip bytes): `typeshade/runtime` `bytes` 179215 to 179413 and `split.total` 181081 to 181289.
+  Each new number is the measured number of `bun scripts/bundle-boundary.ts`; the other bundles
+  and `split.initial` do not change, and no number reaches `scripts/bundle-ceiling.json`. The owner
+  approved the rise on 2026-11-30: "승인".
+
 - **The manifest and `reflect()` carry `emittedGlsl` on every binding and override** (change 0151,
   stage 1, Rules 3.4 and 11.10). `emittedGlsl` equals `emitted` where the two targets spell the
   name alike, and its type is `string`. A WebGL2 host reads `emittedGlsl` and picks nothing:
@@ -2755,6 +2857,28 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   `docs/ir-builder.md` describes the builder for engines and tools.
 
 ### Fixed
+
+- **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
+  A function reached by a back edge, and every helper when one body is raw, got a forward prototype
+  without `inout`, so the prototype and the definition disagreed, which GLSL ES 3.00 refuses. The
+  prototype now spells its parameters as the definition does. No program an author writes reached it.
+
+- **A constant `for` step written as an `f32` on an integer counter is refused (Rule 12.6, Rule 7.1; follow-up of #1760).
+  `i += f32(1)` on an `i32` counter, and a step that reads a typed `f32` constant, were retyped to the
+  counter's type without a word. Both `compile()` and the editor now report `TS8003`, the sentence of an
+  ordinary `+=` of the same two types. A number and a constant of no fixed type are unchanged.
+
+- **A constant `for` step written with another integer type than its counter is refused (Rule 12.6, Rule 7.1; follow-up of #1755).
+  `i += u32(1)` on an `i32` counter, and a step that reads a `u32` constant, were retyped to the
+  counter's type without a word. Both `compile()` and the editor now report `TS8003`, the sentence of an
+  ordinary `+=` of the same two types. A number, a constant of no fixed type and a step written with the
+  counter's own type are unchanged.
+
+- **A `for` step of another scalar type than its counter is refused (Rule 12.6, Rule 7.1; PR #1755).**
+  A step that is not a constant (`i += s` with an `i32` counter and a `u32` step) reached the emit
+  in both `compile()` and the editor, and Tint refused the WGSL. Both now report `TS8003`, the
+  sentence an ordinary `+=` of the same two types gives. A constant step and a step of the counter's
+  own type are unchanged.
 
 - **The host view declares a private name as itself, and an instance holds the field under the
   key `"#n"` (change 0109, Amendment 2; Rule 8.21, surface §26 and §64; #971).** A class that

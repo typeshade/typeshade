@@ -77,7 +77,7 @@ Step C — move the declarations (`Move: pure`).
    5. Run every gate.
    6. Have the orchestrating session run the checker of `main` on each move commit and merge the pull request.
 
-   Reason: `src/file-size-policy.test.ts` holds each file of the baseline to its exact size. CI checks the whole range as soon as one commit declares `Move: pure`.
+   Reason: `scripts/file-size-policy.test.ts` holds each file of the baseline to its exact size. CI checks the whole range as soon as one commit declares `Move: pure`.
 
 3. One commit per moved group, each with `Change: none, declarations move between files without behaviour change` and `Move: pure`; after each, `bun scripts/move-purity.ts --base HEAD~1 --head HEAD --require` prints "pure". The pull request title starts with `Move:`.
 4. A declaration that signal 5 (OWNERSHIP) names gets no file of its own. It stays where it is.
@@ -89,7 +89,7 @@ Step C — move the declarations (`Move: pure`).
    2. Do not cut it in step C to reach a number. `CLAUDE.md`, File size: "Do not split a responsibility only to reach the number".
 6. A part with one importer goes into "Design problems found". Add one line on why it is a concept of its own.
 7. A file that one function fills is reported. Do not cut it.
-8. Never re-key a `KNOWN` edge of `src/layer-policy.test.ts`. Do one of two things:
+8. Never re-key a `KNOWN` edge of `scripts/code-shape/layer-policy.test.ts`. Do one of two things:
    1. Remove the violation. Move the contract type down to `src/core/`.
    2. Leave the edge for S1.
 9. A `Move:` range may change nothing else: no test, no document sentence, no other file. If `src/AGENTS.md` or another document describes the file's inside and is now inexact, fix it in a later documentation-only pull request (`Change: none, documentation only`).
@@ -104,6 +104,19 @@ Each rule names the pull request that showed it.
 - The bake commands refuse a path with no entry. When a file moves, re-key its entry by hand with the same number. Say so in the body (#1699, #1700).
 - Push, then wait until the push is visible on the pull request, then mark it ready. A ready event that races a push can leave only the run of the draft. Its required checks are `skipped`, and `skipped` is not green (#1698).
 - Never run vitest in two worktrees of one checkout at the same time. They share `node_modules/.vitest-cache`.
+- A move can change a path that a Doorstop item names, in a `path:` link or in an Enforced-by sentence. The commit hook then refuses the commit until a person reviews the item. A child session may not record stamps. The orchestrating session makes such a move itself. Or the child commits first the part that no item names (#1723, #1725).
+- After a move or a split, run `src/core/spec-conformance/` and the capability-coverage tests. A coverage row cites a symbol by file. A moved symbol leaves the row stale (#1727).
+
+## Lessons of milestones M1 and M2
+
+Each rule names the pull request that showed it.
+
+- A test that builds a `LoweringScope` uses `createLoweringScope`. `new LoweringScope()` has no dispatch and throws when `lower` is read (#1773).
+- Comment removal can remove the text "Rule N.M" that the external reference of a Doorstop item looks for in a test file. After each removal run `python3 scripts/doorstop-check.py -C -e -F`. Add the allowed marker `// Verifies: Rule N.M` where it is needed. A marker line must not push a file over its size baseline (#1746).
+- A file that `src/core/coverage/` cites by line blocks comment removal: `remove-comments` refuses it. Change the citations to symbol anchors first (`bun run bake:capability-coverage`) (#1761).
+- The move tool refuses a declaration that carries banned comments. A new row in `scripts/comment-baseline.json` is a rise even when the sum stays the same. Remove the comments first, with tests for the invariants they state. Then move (#1763).
+- A file listed in `sideEffects` of `package.json` (for example `src/core/ir/builder.ts`) is not split by an internal cleanup. Changing that list is visible to a host (#1753).
+- Measure the bundle on the item merged with the newest integration branch, not on an older base. In #1745 the rise of 20 bytes appeared only on the merged tree (#1745).
 
 ## Before every push
 
@@ -112,7 +125,7 @@ Each rule names the pull request that showed it.
 - `bun run precommit --message-file <file>` for each commit; if it lists review items, read each location and add a truthful `Docs-Impact:` line. Never write that line without reading.
 - `bunx tsc --noEmit -p tsconfig.json`, `bunx tsc -p tsconfig.tests.json --noEmit`, `bun run lint`, `bun run format:check`, `bun run docs:refs`. `tsconfig.json` does not include the test files. `bun run build` runs the second command, so a type error in a test fails every job that builds; #1584 was red for that on 2026-11-24.
 - `bun scripts/bundle-boundary.ts` before step C is pushed. A split of a file that a bundle contains can raise the gzip size of that bundle (`docs/structure-refactoring-plan.md`, decision D14). If the check prints FAIL for a budget, follow "The bundle budget" below.
-- Tests: let the shell expand the glob — `bunx vitest run src/*.test.ts <the directory of your file> src/core/spec-conformance`. A quoted glob such as `'src/*-policy.test.ts'` selects NOTHING here. Three root test files fail in this container on a clean `main` and pass in CI: `src/affected-tests.test.ts`, `src/doc-test-selection.test.ts`, and `src/publish-manifest.test.ts` when there is no build output. Any other failure is yours.
+- Tests: let the shell expand the glob — `bunx vitest run src/*.test.ts <the directory of your file> src/core/spec-conformance`. A quoted glob such as `'src/*-policy.test.ts'` selects NOTHING here. Three root test files fail in this container on a clean `main` and pass in CI: `scripts/affected-tests.test.ts`, `scripts/doc-test-selection.test.ts`, and `scripts/publish-manifest.test.ts` when there is no build output. Any other failure is yours.
 - Traps that broke CI before: in no tracked `.ts` file, fixtures included, write a literal traceability marker (the word Verifies or Implements, a colon, then "Rule N.M" — build such a string from parts) unless you mean to register it; a relative import specifier that climbs out of the package; a non-existent repository-looking path with an extension. A file that a rule of `docs/language-design.md` names in its "Enforced by" line must contain the text `Rule N.M` (`src/reqs.test.ts`); when the moves will leave only re-exports in it, step A puts the marker `// Implements: Rule N.M` in place of one of its comment lines, so the file does not grow. An evidence citation in `src/core/coverage/**` is a symbol anchor (`path#Symbol`), never `path:line`; if a moved declaration is cited there, the anchor follows it only through a re-export — run `bun run bake:capability-coverage` and, if it reports a defect, stop that move (a `Move:` range may not edit the coverage rows) and report.
 - Never raise a number in `scripts/comment-baseline.json` or `scripts/file-size-baseline.json`. Never skip, disable or weaken a test. Never push to `main`.
 
@@ -131,6 +144,47 @@ Do this when `bun scripts/bundle-boundary.ts` prints FAIL for a budget at the he
 7. Mark the pull request of step C ready for review, and merge it as this playbook says.
 
 The orchestrating session is the one that the opening prompt names. If the session has none, report the same facts in the final status.
+
+## Batches, milestone branches and milestones
+
+The owner decided on 2026-12-01 how the structure refactoring merges. The owner's words: "러너는 병합 목록을 모아서 한번에 하는걸로" (CI runs once for a collected list of merges) and "깃 브렌치 전략 사용해주시고, 마일스톤으로 잡아줘요" (use a git branch strategy and organise the work as milestones).
+The plan of the milestones is in `docs/structure-refactoring-plan.md`, section 6.7.
+This section is a procedure for the orchestrating session. A child session follows steps 2 and 3 only.
+For an item whose pull request has the base `refactor/mN`, this section holds where "Merging" below differs.
+
+1. Keep `main` as the baseline. Each milestone N has one integration branch, `refactor/mN`. The orchestrating session makes it from `main` when the milestone starts.
+2. Give each item of work a branch of its own (the branch of a child session). Open a DRAFT pull request for it whose base is `refactor/mN`. A draft runs only `change scope`.
+3. Do not merge an item yourself. A child session reports the pull request and its head, and stops.
+4. Read the diff of the item in the orchestrating session.
+5. Run the local checks on `refactor/mN` merged with the item.
+6. Merge the item into `refactor/mN` with a merge commit. Use no squash, no rebase and no force push.
+7. Record the Doorstop stamps in the orchestrating session, on `refactor/mN`.
+8. When 3 to 6 items are in, merge `origin/main` into `refactor/mN`.
+9. Run the merged-tree checks on the result.
+10. Open one pull request from `refactor/mN` to `main`, ready for review. CI runs once on it.
+11. List in its body every item with its pull request, its kind of advance approval (`CLAUDE.md`, Merging) and its checks.
+12. Put an item that needs the owner in a batch of its own, or leave it out until the owner decides.
+13. Assign the batch pull request to its GitHub milestone. The milestones 1 to 7 ("Refactor M1" to "Refactor M7") exist.
+
+Rules for the batch pull request:
+
+- A batch range carries no `Move:` line, because it holds merge commits and non-move commits.
+- Before the batch merges, the merging session checks each tool-made move commit against its parent with the checker of `main`. This is the lesson of series S1 (#1694, #1698).
+- Measure the bundle numbers on the batch tree.
+- Merge the batch only when the rules of "Merging" in `CLAUDE.md` hold for it.
+
+When the batch CI fails:
+
+1. Find the item with `git bisect` over the item merges of `refactor/mN`.
+2. Revert the merge of that item on `refactor/mN`. A revert is a new commit, never a force push.
+3. Send the item back to its session.
+4. Push `refactor/mN` and wait for CI once more.
+
+After the batch merges:
+
+1. Merge `main` into `refactor/mN`.
+2. Start the next batch.
+3. At the end of the milestone, leave the branch as it is. Deleting branches is the owner's work.
 
 ## Merging — you close your own work
 

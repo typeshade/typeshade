@@ -189,7 +189,7 @@ const COMPILED: ReadonlyArray<{
   readonly layer: Layer;
 }> = LAYER_RULES.map((rule) => ({ match: matcherFor(rule.pattern), layer: rule.layer }));
 
-// True when the file name carries the `.test.` marker (`src/szz.test.ts`).
+// True when the file name carries the `.test.` marker (`scripts/szz.test.ts`).
 export function isTest(path: string): boolean {
   return path.slice(path.lastIndexOf('/') + 1).includes('.test.');
 }

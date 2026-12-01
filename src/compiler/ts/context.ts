@@ -9,11 +9,13 @@ import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';
 import type { AddressSpace, Expr } from '../../core/ir/nodes.js';
 import type { FuncDecl, Stmt, StructDecl, StructField } from '../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
-import type { CollectedStruct, PrivateField, RestrictedField } from './structs.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
+import type { CollectedStruct, PrivateField, RestrictedField } from './struct-model.js';
 import { recordDeclaration, type DeclaredSymbol, type DeclaredSymbolSink } from './symbols.js';
+import type { CaptureKey, FileFunctions } from './file-functions.js';
+import type { LoweringDispatch } from './lowering-dispatch.js';
 import type { FunctionShape } from './lower/function-types.js';
-import type { ClassFunction } from './lower/class-methods.js';
+import type { ClassFunction } from './lower/class-methods/model.js';
 
 export {
   authorTypeText,
@@ -37,62 +39,15 @@ export type ReadonlyFieldTable = ReadonlyMap<string, ReadonlyMap<string, ts.Clas
 
 export type RestrictedFieldTable = ReadonlyMap<string, ReadonlyMap<string, RestrictedField>>;
 
-export type Instantiator = (
-  name: string,
-  node: ts.CallExpression,
-  argTypes: readonly (ShaderType | undefined)[],
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  scope: LoweringScope,
-) => FuncDecl | undefined;
-
-export type MemberInstantiator = (
-  cf: ClassFunction,
-  node: ts.CallExpression | ts.NewExpression,
-  on: ts.Expression | undefined,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  scope: LoweringScope,
-) => { readonly decl: FuncDecl; readonly writes: boolean } | undefined;
-
-export type ArgumentLifter = (
-  node: ts.ArrowFunction | ts.FunctionExpression,
-  shape: FunctionShape,
-  hint: string,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-) => FuncDecl | undefined;
-
-export type FunctionBuilder = (
-  key: string,
-  base: string,
-  shown: string,
-  captures: readonly CaptureKey[],
-  build: (name: string) => FuncDecl,
-) => FuncDecl;
-
-export type BodyFiller = (
-  decl: FuncDecl,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-) => boolean;
-
-export interface FileFunctions {
-  readonly refused: Set<string>;
-  readonly generics: Set<string>;
-  instantiate: Instantiator | undefined;
-  instantiateMember: MemberInstantiator | undefined;
-  readonly fnParams: Map<string, ReadonlySet<number>>;
-  lift: ArgumentLifter | undefined;
-  build: FunctionBuilder | undefined;
-  ensure: BodyFiller | undefined;
-  readonly declared: Map<FuncDecl, Map<CaptureKey, Binding>>;
-  readonly captures: Map<string, readonly CaptureKey[]>;
-}
-
-export type CaptureKey = ts.Node | typeof THIS_CAPTURE;
+export type {
+  ArgumentLifter,
+  BodyFiller,
+  CaptureKey,
+  FileFunctions,
+  FunctionBuilder,
+  Instantiator,
+  MemberInstantiator,
+} from './file-functions.js';
 
 export const THIS_CAPTURE = 'this' as const;
 
@@ -278,11 +233,22 @@ export class LoweringScope {
   private ownerNodeDecl: ts.SignatureDeclaration | undefined;
   private switchDepth = 0;
 
-  constructor(callees?: Map<string, FuncDecl>, symbols?: DeclaredSymbolSink) {
+  constructor(
+    callees?: Map<string, FuncDecl>,
+    symbols?: DeclaredSymbolSink,
+    private readonly dispatch?: LoweringDispatch,
+  ) {
     this.callees = callees ?? new Map();
     this.symbols = symbols;
     this.fns = fileFunctionsOf(this.callees);
     this.refusedDecls = this.fns.refused;
+  }
+
+  get lower(): LoweringDispatch {
+    if (this.dispatch === undefined) {
+      throw new Error('This LoweringScope was made without a dispatch; use createLoweringScope.');
+    }
+    return this.dispatch;
   }
 
   isGenericFunction(name: string): boolean {

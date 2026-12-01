@@ -1,8 +1,6 @@
 import { isUndecidedRead } from '../use-inference.js';
 import {
-  abstractLiteralOf,
   isAbstractRead,
-  noteIntegerRead,
   peekingReads,
   refuseTwoReadings,
   twoReadingsOf,
@@ -25,15 +23,12 @@ import {
   vec3fT,
   vec3uT,
   vec4fT,
-  vec4iT,
   vec4uT,
   voidT,
 } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import {
-  MATH_FN_ALIAS,
-  MATH_FN_ARITY,
   MATH_MEMBER_NAMES,
   expectedArity,
   isCanonicalMathFn,
@@ -45,7 +40,6 @@ import { mathBindingOf } from '../math-binding.js';
 import { SCALAR_CAST, literalPeerType } from '../numeric.js';
 import { REMOVED_FOLDS, removedCallSentence, removedFoldSentence } from '../removed-names.js';
 import {
-  foldNumericLit,
   isIntegerLiteralTree,
   isKindlessBitwise,
   retargetIntLit,
@@ -57,9 +51,8 @@ import {
 } from '../lit-coerce.js';
 import { spanOf } from '../span.js';
 import { internalOpOf, lowerInternalOp } from '../internal-ops.js';
-import { lowerExpression } from './expression.js';
 import { refuseOptionalCall, refuseOptionalUse } from './optional-values.js';
-import { JS_ARRAY_METHODS } from './expression-prop.js';
+import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { lowerAtomicCall } from './atomics.js';
 import { lowerCollectionCall } from './collections.js';
 import { lowerWorkgroupUniformLoad } from './barriers.js';
@@ -70,8 +63,6 @@ import { isArrayMethod, lowerArrayMethod, otherArrayMethod } from './array-metho
 import { refusesReadonlyMutatorCall } from './readonly-promise.js';
 import { arraySuffix } from './expression-call/array-suffix.js';
 import {
-  ATOMIC_INTRINSICS,
-  BARRIER_INTRINSICS,
   isAtomicIntrinsic,
   isBarrierIntrinsic,
   PACKED_4X8_IDS,
@@ -89,20 +80,23 @@ import {
 } from './expression-misc.js';
 import { captureArguments, declaresFunction } from './local-functions.js';
 import { declarationOf, functionAround } from './closures.js';
-import { makeDiagnostic } from '../diagnostic.js';
-import { TS_CODES, type TsCode } from '../codes.js';
-import { namesInScope, unknownNameSentence, type NameScopes } from '../unknown-names.js';
+import { TS_CODES } from '../codes.js';
+import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs, mathTakesElem } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound.js';
 import { refuseConstCall } from './const-call.js';
 import { parseSwizzle } from '../swizzle.js';
-import { libraryNameSentence } from '../type-map.js';
 import { stageCallRefusalAt } from '../stage-call.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { markOrderedSelect } from '../sequence/ordered-select.js';
 import { isConsoleMethod } from '../../../core/console.js';
 import { lowerGatherCall } from './expression-call/gather.js';
 import { lowerStorageTextureCall, lowerDepthTextureCall } from './expression-call/storage-depth.js';
+import { BIT_CALLS, TEXTURE_CALLS, BIT_BUILTINS, PACKED_DOTS } from '../builtin-names.js';
+import { unknownFunctionSentence, numberPredicateSentence } from '../unknown-sentences.js';
+import { pushDiag } from './push-diag.js';
+import { vecArg, floatArg, intArg, arity, dimsArgs } from './expression-call/args.js';
+import { lowerMultisampledCall } from './expression-call/multisampled.js';
 
 /** What a `vecN<T>(…)` type argument may name, by the text the author wrote (#150). `f64` is
  *  here because `vec3<f64>` is the long spelling of `vec3f64`, which the surface already has. */
@@ -163,7 +157,7 @@ function vectorMethodMessage(
     // The builtin's own checks, on the arguments lowered where nothing is reported.
     const scratch: TsCompilerDiagnostic[] = [];
     const args = peekingReads(() =>
-      node.arguments.map((a) => lowerExpression(a, sourceFile, scope, scratch)),
+      node.arguments.map((a) => scope.lower.expression(a, sourceFile, scope, scratch)),
     );
     const takes = (list: Expr[]): boolean =>
       (expectedArity(method) ?? list.length) === list.length &&
@@ -356,7 +350,7 @@ export function lowerCall(
           continue;
         }
         if (ts.isTemplateExpression(arg)) return undefined;
-        const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+        const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
         if (!lowered) return undefined;
         labels.push(args.length);
         args.push(lowered);
@@ -443,7 +437,7 @@ export function lowerCall(
       ) {
         const elem = seen.recv.type.elem;
         const arg = node.arguments[0]!;
-        const lowered = lowerExpression(arg, sourceFile, scope, diagnostics, elem);
+        const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics, elem);
         if (lowered === undefined) return undefined;
         const value = retargetDeclaredIntLit(lowered, arg, elem);
         if (typeKey(value.type) !== typeKey(elem)) {
@@ -566,7 +560,7 @@ export function lowerCall(
       // The arguments are still lowered, for their own mistakes, as an unknown function's are.
       for (const arg of node.arguments) {
         if (isFunctionArgument(arg, scope) || ts.isStringLiteralLike(arg)) continue;
-        lowerExpression(arg, sourceFile, scope, diagnostics);
+        scope.lower.expression(arg, sourceFile, scope, diagnostics);
       }
       return undefined;
     }
@@ -611,7 +605,7 @@ export function lowerCall(
     if (name === 'workgroupUniformLoad') {
       const loaded: Expr[] = [];
       for (const a of node.arguments) {
-        const lowered = lowerExpression(a, sourceFile, scope, diagnostics);
+        const lowered = scope.lower.expression(a, sourceFile, scope, diagnostics);
         if (!lowered) return undefined;
         loaded.push(lowered);
       }
@@ -634,7 +628,7 @@ export function lowerCall(
       if (internalOp !== undefined) {
         const lowered: Expr[] = [];
         for (const a of node.arguments) {
-          const arg = lowerExpression(a, sourceFile, scope, diagnostics);
+          const arg = scope.lower.expression(a, sourceFile, scope, diagnostics);
           if (!arg) return undefined;
           lowered.push(arg);
         }
@@ -702,14 +696,14 @@ export function lowerCall(
       );
     for (const arg of node.arguments) {
       if (isFunctionArgument(arg, scope) || ts.isStringLiteralLike(arg)) continue;
-      lowerExpression(arg, sourceFile, scope, diagnostics);
+      scope.lower.expression(arg, sourceFile, scope, diagnostics);
     }
     return undefined;
   }
 
   const args: Expr[] = [];
   for (const arg of node.arguments) {
-    const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     // No builtin and no constructor takes an optional: one nothing narrowed names the test to
     // write (Rule 7.10, change 0093).
@@ -1159,7 +1153,7 @@ function lowerMatrixCtor(
   const colT: ShaderType = { kind: 'vec', n: rows, elem: 'f32' };
   const args: Expr[] = [];
   for (const arg of node.arguments) {
-    const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     if (refuseOptionalUse(lowered, arg, sourceFile, diagnostics)) return undefined;
     args.push(lowered);
@@ -1410,7 +1404,7 @@ function lowerStructuredClone(
     );
     return undefined;
   }
-  const value = lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const value = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
   const classes = new Set(
     scope
@@ -1476,7 +1470,7 @@ function lowerSelectCall(
   }
   const lowered: Expr[] = [];
   for (const arg of node.arguments) {
-    const one = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const one = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!one) return undefined;
     lowered.push(one);
   }
@@ -1552,16 +1546,17 @@ function lowerBoolReduce(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const peek = peekingReads(() => lowerExpression(node.arguments[0]!, sourceFile, scope, []));
+  const operand = node.arguments[0]!;
+  const peek = peekingReads(() => scope.lower.expression(operand, sourceFile, scope, []));
   // The argument's own mistakes are said where it is lowered, once.
-  if (!peek) return lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  if (!peek) return scope.lower.expression(operand, sourceFile, scope, diagnostics);
   // `all(e: bool) -> bool` and `any(e: bool) -> bool` are overloads of both builtins, and both
   // "Return e" (wgsl.txt:21294-21314). The ambient lib always admitted the scalar; the front
   // end refused it, so the editor and the compiler disagreed about a program WGSL defines.
   // Lowered to the ARGUMENT, not to a call: a one-component reduction is the value itself, and
   // GLSL ES 3.00 has no `all(bool)` overload at all, so emitting the call would fail there.
   if (peek.type.kind === 'scalar' && peek.type.scalar === 'bool') {
-    return lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+    return scope.lower.expression(operand, sourceFile, scope, diagnostics);
   }
   if (peek.type.kind !== 'vec' || peek.type.elem !== 'bool') {
     // An array is the fold change 0112 removed, and its sentence names the method that replaces it.
@@ -1578,68 +1573,10 @@ function lowerBoolReduce(
     );
     return undefined;
   }
-  const arg = lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const arg = scope.lower.expression(operand, sourceFile, scope, diagnostics);
   if (!arg) return undefined;
   return { op: 'call', type: boolT, fn: name, args: [arg] };
 }
-
-/** The bit-level builtins of WGSL §17.10-§17.11 and §17.7.28 (#150). The IR and both backends
- *  have spelled these since the registry was written; nothing on this surface could NAME them.
- *
- *  Kept out of the generic math path because neither their argument nor their result follows
- *  `args[0].type`: a pack takes a vector of `f32` and yields a `u32`, an unpack does the
- *  reverse. The types are exact — WGSL has ONE overload each, so a `vec3` handed to
- *  `pack4x8unorm` or an `i32` to `unpack2x16float` is refused here rather than by Tint. */
-const BIT_BUILTINS: Readonly<
-  Record<string, { readonly arg: ShaderType; readonly result: ShaderType }>
-> = {
-  pack4x8unorm: { arg: vec4fT, result: u32T },
-  pack4x8snorm: { arg: vec4fT, result: u32T },
-  unpack4x8unorm: { arg: u32T, result: vec4fT },
-  unpack4x8snorm: { arg: u32T, result: vec4fT },
-  pack2x16float: { arg: vec2fT, result: u32T },
-  pack2x16unorm: { arg: vec2fT, result: u32T },
-  pack2x16snorm: { arg: vec2fT, result: u32T },
-  unpack2x16float: { arg: u32T, result: vec2fT },
-  unpack2x16unorm: { arg: u32T, result: vec2fT },
-  unpack2x16snorm: { arg: u32T, result: vec2fT },
-  // The packed 4x8 INTEGER family (#152, wgsl.txt:21906/21920): a `u32` read as four bytes,
-  // component 0 in the low byte. Same one-overload shape as the rows above, so the same table.
-  // The two `dot4*Packed` forms take TWO arguments and live in their own table below.
-  pack4xU8: { arg: vec4uT, result: u32T },
-  pack4xU8Clamp: { arg: vec4uT, result: u32T },
-  // Both SIGNED packs return a `u32`, not an `i32`: WGSL declares them `-> u32`
-  // (index.bs:20307, :20341), and the value is four bytes in a word rather than a number with
-  // a sign. Typed `i32` here, a clean program emitted WGSL Tint refuses — measured,
-  // `out[gid.x] = pack4xI8(vec4i(1, 2, 3, 4))` into an i32 buffer is "cannot assign 'u32' to
-  // 'i32'", and adding the result to `dot4I8Packed`'s (which IS an i32) is "no matching
-  // overload for 'operator + (u32, i32)'". The CPU oracle always returned the unsigned value,
-  // so the IR type disagreed with its own oracle as well as with the target.
-  pack4xI8: { arg: vec4iT, result: u32T },
-  pack4xI8Clamp: { arg: vec4iT, result: u32T },
-  unpack4xU8: { arg: u32T, result: vec4uT },
-  unpack4xI8: { arg: u32T, result: vec4iT },
-};
-
-/** The two packed 4x8 DOT products (#152). Their own table because they take two `u32`s, not
- *  one argument: `dot4U8Packed` sums four unsigned byte products into a `u32`, `dot4I8Packed`
- *  four signed ones into an `i32`. Measured on a real device by dispatching both:
- *  `dot4U8Packed(0x01010101, 0x01010101)` is 4 and `dot4I8Packed(0x80808080, 0x01010101)` is
- *  -512. WGSL-only for now; the `packed4x8Dot` capability fails a module closed on the GLSL backend (Rule 10.3). */
-const PACKED_DOTS: Readonly<Record<string, ShaderType>> = {
-  dot4U8Packed: u32T,
-  dot4I8Packed: i32T,
-};
-
-/** The names routed to {@link lowerBitBuiltinCall}: the ten above, plus the two whose id or
- *  result the call site decides — `quantizeToF16`, whose GLSL spelling is one id per width,
- *  and `bitcast`, whose result is its TYPE ARGUMENT. */
-const BIT_CALLS: ReadonlySet<string> = new Set([
-  ...Object.keys(BIT_BUILTINS),
-  ...Object.keys(PACKED_DOTS),
-  'quantizeToF16',
-  'bitcast',
-]);
 
 /** The neutral id `quantizeToF16` takes at each width: GLSL has no such builtin and spells it
  *  as a half-precision round trip, which runs two components at a time. */
@@ -1799,26 +1736,6 @@ function arityPlain(
   );
   return false;
 }
-
-/** The texture reads this surface spells (#8 A7). They are kept out of the generic intrinsic
- *  path for two reasons: `mathResultType` is `args[0].type`, which for a texture call is the
- *  TEXTURE, and each one picks a different neutral id depending on whether the texture is an
- *  array — the same choice the EDSL's overloads make. */
-const TEXTURE_CALLS = new Set([
-  'textureSample',
-  'textureSampleLevel',
-  'textureLoad',
-  'textureDimensions',
-  'textureNumLayers',
-  'textureStore',
-  'textureSampleCompare',
-  'textureSampleCompareLevel',
-  'textureSampleBias',
-  'textureSampleGrad',
-  'textureGather',
-  'textureGatherCompare',
-  'textureNumSamples',
-]);
 
 /**
  * Lower `textureSample(tex, smp, uv)` and its siblings.
@@ -2128,388 +2045,6 @@ function lowerTextureCall(
   }
 }
 
-/** The reads of a multisampled texture, colour or depth (roadmap 0.4 item 13): `textureLoad(t,
- *  coords, sampleIndex)` yields one sample (`vec4<T>`, or `f32` on the depth twin),
- *  `textureNumSamples(t)` the count and `textureDimensions(t)` the size. Nothing else applies —
- *  WGSL §6.6.3: a multisampled texture cannot be used with a sampler — so every sampling,
- *  comparison and gather form is refused with the read that does apply. WGSL-only under the
- *  `msaaTextureLoad` capability the binding derives; its GLSL lowering is not supported yet (Rule 10.5). */
-export function lowerMultisampledCall(
-  id: string,
-  tex: Extract<ShaderType, { kind: 'texture' | 'depth-texture' }>,
-  args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const shown = authorTypeText(tex);
-  const depth = tex.kind === 'depth-texture';
-  switch (id) {
-    case 'textureDimensions':
-      return arity(id, args, 1, node, sourceFile, diagnostics)
-        ? { op: 'call', type: vec2uT, fn: 'textureDimensionsMs', args: [...args] }
-        : undefined;
-    case 'textureNumSamples':
-      return arity(id, args, 1, node, sourceFile, diagnostics)
-        ? { op: 'call', type: u32T, fn: id, args: [...args] }
-        : undefined;
-    case 'textureLoad': {
-      if (!arity(id, args, 3, node, sourceFile, diagnostics)) return undefined;
-      if (!vecArg(id, tex, args[1]!, node.arguments[1]!, 'coordinate', sourceFile, diagnostics))
-        return undefined;
-      // The third argument is a SAMPLE INDEX, an integer like a level, retyped the same way.
-      const sample = intArg(
-        id,
-        args[2]!,
-        node.arguments[2]!,
-        u32T,
-        'sample index',
-        sourceFile,
-        diagnostics,
-      );
-      if (!sample) return undefined;
-      const type: ShaderType = depth ? f32T : { kind: 'vec', n: 4, elem: tex.elem };
-      return {
-        op: 'call',
-        type,
-        fn: depth ? 'textureLoadDepthMs' : 'textureLoadMs',
-        args: [args[0]!, args[1]!, sample],
-      };
-    }
-    case 'textureNumLayers':
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `textureNumLayers needs an array texture; a ${shown} has samples, not layers, and ` +
-          `textureNumSamples(t) is their count.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    default:
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `${id} cannot read a ${shown}: a multisampled texture cannot be used with a sampler. ` +
-          `Read one sample with textureLoad(t, coords, sampleIndex); textureNumSamples(t) is ` +
-          `how many there are.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-  }
-}
-
-/** The gather component folded to a literal: a written number, or a module `const` whose value
- *  is a scalar. WGSL takes any const-expression (wgsl.txt:23916-23925); these two are the ones
- *  this surface can prove. */
-export function foldConstComponent(arg: Expr, scope: LoweringScope): Expr {
-  if (arg.op === 'constref') {
-    const binding = scope.resolve(arg.name);
-    if (binding?.kind === 'module' && typeof binding.constValue === 'number') {
-      return { op: 'lit', type: arg.type, value: binding.constValue };
-    }
-  }
-  return foldNumericLit(arg);
-}
-
-/** The element a texture argument carries, by the one name the messages use: the scalar of a
- *  scalar, the element of a vector, and `f64` for both emulated-double kinds, which no texture
- *  builtin has an overload for on either target. */
-function elemNameOf(t: ShaderType): string {
-  return t.kind === 'scalar'
-    ? t.scalar
-    : t.kind === 'vec'
-      ? t.elem
-      : t.kind === 'f64' || t.kind === 'vec64'
-        ? 'f64'
-        : authorTypeText(t);
-}
-
-/** The coordinate a texture is addressed by has the width its `dim` decides — a `vec2` on a 2d
- *  texture (and on the array, whose layer is a separate argument), a `vec3` DIRECTION on a cube
- *  and a `vec3` on a 3d texture — and the gradients of `textureSampleGrad` have the same width
- *  (roadmap 0.4 item 12). Both targets refuse the wrong width ("no matching call" on Tint, "no
- *  matching overloaded function" on a WebGL2 driver), so this says it first, at the argument.
- *
- *  The ELEMENT is checked here too (#145). It used to be left to `tsc` through the ambient lib,
- *  and the compiler is not always reached through an editor: `textureSample(t, s, vec2i(0, 0))`
- *  emitted `textureSample(t, s, vec2<i32>(0, 0))` and `textureLoad(t, vec2(0., 0.), 0)` emitted
- *  a float coordinate, both of which Tint refuses ("no matching call"). A sampled read takes a
- *  normalised `f32` coordinate (wgsl.txt:24435 and the `textureSample*` overloads); a texel
- *  fetch — `textureLoad` and `textureStore`, sampled or storage — takes a whole texel, "C is
- *  i32, or u32" (wgsl.txt:24129, 25342). A bare numeric LITERAL is exempt: it lowers to an f32
- *  on this surface and the retarget below (`intArg`) gives it the type the call needs. */
-export function vecArg(
-  id: string,
-  tex: Extract<ShaderType, { kind: 'texture' | 'depth-texture' | 'storage-texture' }>,
-  arg: Expr,
-  node: ts.Expression,
-  what: 'coordinate' | 'gradient',
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const want =
-    tex.dim === '1d'
-      ? 1
-      : tex.dim === '2d' || tex.dim === '2d-array' || tex.dim === '2d-ms'
-        ? 2
-        : 3;
-  // A 1d texture (roadmap 0.4 item 12) is addressed by ONE number: an f32 to sample, an integer
-  // to fetch. An emulated double counts as the width it has — `f64` is a scalar and `vec64` a
-  // vector here — so a `vec2f64` coordinate on a 2d texture is answered by the ELEMENT check
-  // below, which is what is wrong with it, rather than by a width message about a width that
-  // is right.
-  const n =
-    arg.type.kind === 'vec' || arg.type.kind === 'vec64'
-      ? arg.type.n
-      : arg.type.kind === 'scalar' || arg.type.kind === 'f64'
-        ? 1
-        : 0;
-  if (n !== want) {
-    const shape =
-      want === 1
-        ? `single ${id === 'textureLoad' ? 'integer' : 'f32'} ${what}`
-        : (tex.dim === 'cube' || tex.dim === 'cube-array') && what === 'coordinate'
-          ? 'vec3 direction'
-          : `vec${want} ${what}`;
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `${id} on a ${authorTypeText(tex)} takes a ${shape}; got ${authorTypeText(arg.type)}.`,
-      TS_CODES.TEXTURE_ARGUMENT,
-    );
-    return false;
-  }
-  // A texel fetch is by whole texel, every other read by normalised coordinate; a gradient is
-  // a rate of change of the latter, so it is float whatever the call.
-  const wantInt = what === 'coordinate' && (id === 'textureLoad' || id === 'textureStore');
-  const elem = elemNameOf(arg.type);
-  const ok = wantInt ? elem === 'i32' || elem === 'u32' : elem === 'f32';
-  // A bare number in an INTEGER slot is retargeted, not refused: `textureLoad(t, 3, 0)` on a 1d
-  // texture is the form the surface spells, and `intArg` below turns the f32 lit into the i32
-  // the call takes. The exemption is only sound where that retarget follows. It used to test
-  // the FOLDED value and apply to the float slots too, where nothing retargets: `u32(2)` folded
-  // to a lit, skipped the check, and `textureSample(ramp, smp, u32(2))` emitted `2u` on a 1d
-  // texture — "no matching call" on Tint, with no diagnostic here. (`i32(2)` survived only
-  // because the writer spells an i32 lit bare, which WGSL reads as abstract-int.)
-  if (ok || (wantInt && isBareNumber(node))) return true;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    wantInt
-      ? `${id} on a ${authorTypeText(tex)} takes an integer ${what}, an i32 or a u32; got ` +
-          `${authorTypeText(arg.type)}.`
-      : `${id} on a ${authorTypeText(tex)} takes an f32 ${what}; got ${authorTypeText(arg.type)}.`,
-    TS_CODES.TEXTURE_ARGUMENT,
-  );
-  return false;
-}
-
-/** Whether the author wrote a bare number here: a numeric literal, or one behind a unary sign.
- *
- *  This is the shape the retargets below act on, and it is asked of the SOURCE rather than of
- *  the folded value because `foldNumericLit` also folds an explicit cast: `i32(0)` folds to the
- *  literal 0, so retargeting on the folded value silently deleted a cast the author wrote and
- *  emitted `0.0` for `textureSampleLevel(t, s, uv, i32(0))` — while refusing the same mistake
- *  spelled `const l: i32 = 0`. A bare `0` has no type of its own on this surface and is the
- *  call's to type; `i32(0)` says what it is, and is answered like any other i32. */
-function isBareNumber(node: ts.Expression): boolean {
-  const inner = ts.isPrefixUnaryExpression(node) ? node.operand : node;
-  // A constant of no fixed type is read as its written number (change 0134 item 2).
-  return ts.isNumericLiteral(inner) || isAbstractRead(inner);
-}
-
-/** The source the author wrote for an argument, for the "Write f32(l)." half of a refusal.
- *  Normalised to one line and cut short, so a long expression cannot smear the message across
- *  the terminal; the span already points at the argument itself. */
-function argText(node: ts.Expression, sourceFile: ts.SourceFile): string {
-  const text = node.getText(sourceFile).replace(/\s+/g, ' ').trim();
-  return text.length > 24 ? `${text.slice(0, 24).trimEnd()}…` : text;
-}
-
-/** A `level`, `bias` or `depth_ref`: the texture arguments WGSL types `f32` (wgsl.txt:25081,
- *  24615, 24734), where a layer and a mip level of a fetch are integers.
- *
- *  `intArg` below has always retargeted a whole-number literal, so `textureSampleLevel(t, s, uv,
- *  0)` was never the bug. The bug was a VARIABLE: `const l: i32 = 2` reached the backend
- *  untouched and emitted `textureSampleLevel(t, s, p.xy, 2)`, which Tint refuses. An integer
- *  literal is still retargeted here; anything else has to be an f32 already.
- *
- *  That covers the EMULATED DOUBLE too, which #151 found separately: an `f64` is a pair of f32
- *  words after the fp64 pass and no `textureSampleLevel` overload takes one on either target,
- *  so it used to be accepted here and refused by that pass as a span-less SD0041 at emit, after
- *  the call the author wrote was gone. It is not an `f32`, so it falls to the refusal below and
- *  is named at the argument with the narrow that makes it legal. */
-export function floatArg(
-  id: string,
-  arg: Expr,
-  node: ts.Expression,
-  what: string,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const lit = foldNumericLit(arg);
-  // A literal already typed f32 is returned AS WRITTEN, not as the folded lit: folding a
-  // negated literal would rewrite `-1.0` and move the emit for no reason.
-  if (isBareNumber(node) && lit.op === 'lit' && typeof lit.value === 'number')
-    return typeKey(lit.type) === 'f32' ? arg : { op: 'lit', type: f32T, value: lit.value };
-  if (typeKey(arg.type) === 'f32') return arg;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `${id} ${what} must be an f32; got ${authorTypeText(arg.type)}. Write f32(${argText(node, sourceFile)}).`,
-    TS_CODES.TEXTURE_ARGUMENT,
-  );
-  return undefined;
-}
-
-/** A layer or mip-level argument, retyped when it is a bare whole number and REPORTED when it
- *  is a number that cannot be one.
- *
- *  A number written without a decimal point lowers to an f32 on this surface, and WGSL's
- *  `textureLoad` and array sampling take INTEGERS — `textureLoad(t, c, 0.0)` is rejected. An
- *  argument that is not a literal at all is returned as it is, and one that is already an
- *  integer likewise.
- *
- *  A fractional or negative literal is the case this used to wave through, on the claim that a
- *  check downstream would report it. There is none: `textureLoad(t, c, 2.5)`,
- *  `textureLoad(t, c, -1)` and `textureSample(atlas, smp, uv, 1.5)` emitted with zero
- *  diagnostics, Tint refused the WGSL, and GLSL silently rounded — the exact divergence the
- *  EDSL's own layerArg/levelArg raise SD0015 for. Reported here, at the argument, with the
- *  divergence named.
- *
- *  A non-literal is no longer waved through either (#145): `const l: f32 = 1.` as a layer
- *  emitted `textureSampleLevel(t, s, p.xy, 1.0, 0.0)` and `textureLoad(t, c, si)` with an f32
- *  `si` emitted a float sample index, both refused by Tint ("no matching call") and both
- *  silently rounded by GLSL ES 3.00. */
-export function intArg(
-  id: string,
-  arg: Expr,
-  node: ts.Expression,
-  want: ShaderType,
-  what: string,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  // An emulated double is not a literal, so it used to sail through every check below and
-  // reach emit as a span-less SD0041. It needs its own message: this slot wants an INTEGER,
-  // so `f32(x)` alone is not the fix — the pass has no f64 → i32 body either, which makes
-  // the narrow a two-step one (#151).
-  if (arg.type.kind === 'f64' || arg.type.kind === 'vec64') {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `A texture ${what} must be an i32 or u32; got ${authorTypeText(arg.type)}. An emulated double ` +
-        `narrows to f32 first, so write i32(f32(x)).`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
-  // A NEGATED literal is a unop, not a lit, and reached the backend as `-(1.0)`. Folded first
-  // so the range check below sees the number the author wrote.
-  const lit = foldNumericLit(abstractLiteralOf(arg) ?? arg);
-  if (!isBareNumber(node) || lit.op !== 'lit' || typeof lit.value !== 'number') {
-    const key = typeKey(arg.type);
-    if (key === 'i32' || key === 'u32') return arg;
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `${id} ${what} must be an i32 or a u32; got ${authorTypeText(arg.type)}. ` +
-        `Write ${authorTypeText(want)}(${argText(node, sourceFile)}).`,
-      TS_CODES.TEXTURE_ARGUMENT,
-    );
-    return undefined;
-  }
-  const v = lit.value;
-  // A constant of no fixed type is read as this integer (change 0134 item 2).
-  noteIntegerRead(node, typeKey(want) === 'u32' ? 'u32' : 'i32');
-  // Negative is refused whatever the target type. A layer is typed i32 because that is the
-  // overload WGSL's array sampling takes, not because -1 means anything: both it and a mip
-  // level are indices into memory that starts at 0.
-  if (!Number.isInteger(v) || v < 0) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `A texture ${what} must be a whole number of 0 or more, got ${String(v)}. ` +
-        `WGSL rejects a fractional or negative one and GLSL ES 3.00 silently rounds it, ` +
-        `so the two targets would disagree.`,
-      TS_CODES.TEXTURE_ARGUMENT,
-    );
-    return undefined;
-  }
-  if (typeKey(lit.type) === 'i32' || typeKey(lit.type) === 'u32') return lit;
-  return { op: 'lit', type: want, value: v };
-}
-
-/** `textureDimensions(t)` or `textureDimensions(t, level)` (#147, wgsl.txt:23649). The level
- *  is optional and is an INTEGER: WGSL types it `i32` or `u32`, and the GLSL column already
- *  spells the 2-argument form as `textureSize(t, int(level))`, so nothing new is needed on
- *  either target — the front end simply refused the second argument as an arity error.
- *
- *  Measured accepted on Tint (`textureDimensions(t, 0)` and with a `u32` variable) and on a
- *  WebGL2 driver (`uvec2(textureSize(t, int(0)))`, and with a non-constant level).
- *
- *  Returns the arguments to emit, or undefined when it has reported. */
-export function dimsArgs(
-  id: string,
-  args: readonly Expr[],
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr[] | undefined {
-  if (args.length === 1) return [...args];
-  if (args.length !== 2) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `${id} on a ${authorTypeText(args[0]!.type)} expects 1 argument(s), or 2 with an explicit mip ` +
-        `level, got ${args.length}.`,
-      TS_CODES.ARITY_MISMATCH,
-    );
-    return undefined;
-  }
-  const level = intArg(
-    id,
-    args[1]!,
-    node.arguments[1]!,
-    u32T,
-    'mip level',
-    sourceFile,
-    diagnostics,
-  );
-  return level ? [args[0]!, level] : undefined;
-}
-
-/** One arity check, with the message naming what the texture's own shape requires — an array
- *  texture takes the extra layer argument, so the expected count is not a property of the
- *  function name alone. */
-export function arity(
-  id: string,
-  args: readonly Expr[],
-  want: number,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (args.length === want) return true;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `${id} on a ${authorTypeText(args[0]!.type)} expects ${want} argument(s), got ${args.length}.`,
-    TS_CODES.ARITY_MISMATCH,
-  );
-  return false;
-}
-
 function vectorCtorType(n: 2 | 3 | 4, elem: VecCtorElem): ShaderType {
   if (elem === 'f64') return { kind: 'vec64', n };
   return { kind: 'vec', n, elem };
@@ -2555,95 +2090,6 @@ function vectorComponentCount(args: readonly Expr[]): number {
   }, 0);
 }
 
-// --- A callee that names nothing (Rule 12.1) ---
-
-/** The forms `lowerCall` resolves by name before any table: the array forms and folds, and the
- *  builtins with a lowering of their own. */
-const NAMED_FORMS: readonly string[] = [
-  'array',
-  'fill',
-  'min',
-  'max',
-  'any',
-  'all',
-  'zip',
-  'select',
-  'structuredClone',
-  'workgroupUniformLoad',
-  'random',
-  'mod',
-];
-
-let builtinCallees: readonly string[] | undefined;
-
-/** Every name `lowerCall` resolves to a builtin, read from the tables it resolves through: the
- *  named forms, the atomics and barriers, the scalar casts, the matrix and vector constructors,
- *  the math expansions, the texture and bit builtins, and every canonical math function. What a
- *  misspelled callee is measured against; `unknown-names.test.ts` holds it to the functions the
- *  ambient library declares, so a name the editor could suggest the compiler suggests too. */
-export function builtinCalleeNames(): readonly string[] {
-  builtinCallees ??= [
-    ...new Set([
-      ...NAMED_FORMS,
-      ...Object.keys(ATOMIC_INTRINSICS),
-      ...BARRIER_INTRINSICS,
-      ...Object.keys(SCALAR_CAST),
-      ...Object.keys(MAT_CTOR),
-      ...Object.keys(VEC_CTOR),
-      ...TEXTURE_CALLS,
-      ...BIT_CALLS,
-      ...SUBGROUP_INTRINSICS,
-      ...[...Object.keys(MATH_FN_ARITY), ...Object.values(MATH_FN_ALIAS)].filter(
-        (name) => isCanonicalMathFn(name) && removedCallSentence(name) === undefined,
-      ),
-    ]),
-  ];
-  return builtinCallees;
-}
-
-/** The candidates for a misspelled callee: the functions in scope where it is written,
- *  innermost first, then the builtins. */
-export const calleeScopes = (callee: ts.Node): NameScopes => [
-  ...namesInScope(callee, 'callee'),
-  builtinCalleeNames(),
-];
-
-/** The sentence for a call of `callee` that names nothing callable: TypeShade's spelling of a
- *  GLSL or HLSL name, the function a misspelled one is spelled like, or the declaration it
- *  needs. `discard` is a statement, which a call of it is not, and a name the library declares
- *  for TypeScript's own use (`Number`, `Math`) says what it is, where the file declares nothing
- *  of it. */
-export function unknownFunctionSentence(callee: ts.Identifier): string {
-  if (callee.text === 'discard') {
-    return `"discard" is a statement, not a function. Write it without the parentheses: "discard;".`;
-  }
-  const predicate = numberPredicateSentence(callee.text);
-  if (predicate !== undefined) return predicate;
-  const library =
-    declarationOf(callee) === undefined ? libraryNameSentence(callee.text, 'callee') : undefined;
-  if (library !== undefined) return library;
-  return unknownNameSentence(
-    `Unknown function "${callee.text}".`,
-    callee.text,
-    calleeScopes(callee),
-    'Declare it in this file, or import it from another shader module.',
-  );
-}
-
-/** ECMAScript number predicates have no shader spelling; test stored f32 bits explicitly. */
-function numberPredicateSentence(name: string, shown = name): string | undefined {
-  if (name !== 'isFinite' && name !== 'isNaN') return undefined;
-  const test =
-    name === 'isFinite'
-      ? '(bitcast<u32>(x) & u32(0x7f800000)) != u32(0x7f800000)'
-      : '(bitcast<u32>(x) & u32(0x7fffffff)) > u32(0x7f800000)';
-  return (
-    `"${shown}" is an ECMAScript number predicate, not a shader function. ` +
-    `For an f32 value x, test its bits with "${test}". ` +
-    `This inspects the stored value; it does not make GPU arithmetic preserve NaNs or infinities.`
-  );
-}
-
 /** Whether a call's argument is a function: written in place, or a function named by its name,
  *  which a callee may take (Rule 8.18). */
 function isFunctionArgument(arg: ts.Expression, scope: LoweringScope): boolean {
@@ -2653,14 +2099,4 @@ function isFunctionArgument(arg: ts.Expression, scope: LoweringScope): boolean {
     scope.resolve(arg.text) === undefined &&
     (scope.resolveCallee(arg.text) !== undefined || scope.isGenericFunction(arg.text))
   );
-}
-
-export function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }

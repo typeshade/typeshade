@@ -72,7 +72,7 @@ describe('the layer signal', () => {
   it('states which files the signal reads', () => {
     const withPolicy = createContextFromSources({
       ...SOURCES,
-      'src/layer-policy.test.ts': `const MAY_IMPORT = { core: [] };\nconst KNOWN = [];\n`,
+      'scripts/code-shape/layer-policy.test.ts': `const MAY_IMPORT = { core: [] };\nconst KNOWN = [];\n`,
     });
     expect(summariseLayer(withPolicy, []).join('\n')).toContain(
       'every file of src/ except *.test.ts',
@@ -86,7 +86,7 @@ describe('the layer signal', () => {
   it('reads the policy from the source text of the policy test in the program', () => {
     const withPolicy = createContextFromSources({
       ...SOURCES,
-      'src/layer-policy.test.ts': `const MAY_IMPORT = { core: [], rhi: ['core'], runtime: ['core', 'rhi'] };\nconst KNOWN = ['core/low.ts -> rhi/known.ts'];\n`,
+      'scripts/code-shape/layer-policy.test.ts': `const MAY_IMPORT = { core: [], rhi: ['core'], runtime: ['core', 'rhi'] };\nconst KNOWN = ['core/low.ts -> rhi/known.ts'];\n`,
     });
     const found = layer(withPolicy);
     expect(found.map((finding) => finding.file)).toEqual(['src/core/low.ts']);

@@ -163,7 +163,7 @@ Record actual commands, tested revisions and results when they run. Earlier vali
 type-claim fixes does not validate array destructuring.
 
 Draft checks on 2026-10-23, UTC, used the local baseline and uncommitted worktree described
-above: `src/changes.test.ts` and `src/doc-references.test.ts` passed all 30 tests with Vitest,
+above: `scripts/changes.test.ts` and `src/doc-references.test.ts` passed all 30 tests with Vitest,
 two workers and the dot reporter. Prettier and `git diff --check` passed. These observations
 validate the draft document, not an implementation of the new syntax.
 

@@ -15,7 +15,7 @@ import { type ShaderType } from '../../../core/ir/types.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import { fnReads, fnWrites } from '../../../core/passes/effects.js';
 import { sourceSpanOf } from '../../../core/ir/span.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   authorTypeText,
   irNameOf,
@@ -26,8 +26,6 @@ import {
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
-import { lowerExpression } from './expression.js';
-import { lowerLValue } from './statement.js';
 import { checkPlaceWritable } from './statement/writable.js';
 import { isWrittenObjectParameter } from '../object-reference/written.js';
 
@@ -170,7 +168,7 @@ export function lowerReferenceArgument(
       );
     }
     if (object && scope.canHoist()) {
-      const value = lowerExpression(place, sourceFile, scope, diagnostics, param.type);
+      const value = scope.lower.expression(place, sourceFile, scope, diagnostics, param.type);
       if (value === undefined) return undefined;
       if (typeKey(value.type) === typeKey(param.type)) return scope.hoistVar('_arg', value);
     }
@@ -180,7 +178,7 @@ export function lowerReferenceArgument(
         `place to write. Keep it in a let and pass the let.`,
     );
   }
-  const lowered = lowerLValue(place, sourceFile, scope, diagnostics, true);
+  const lowered = scope.lower.lvalue(place, sourceFile, scope, diagnostics, true);
   if (lowered === undefined) return undefined;
   const part = partIn(lowered);
   if (part !== undefined) {

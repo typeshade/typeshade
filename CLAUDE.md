@@ -246,7 +246,7 @@ goes stale, so the code carries the knowledge instead.
   1%에 들어갑니다. 그런것만 있으면 돼요". It states what no name, test or assert can: where a
   method comes from, or what a target or a specification forces. Begin it with `Why:`. The check
   spares it, and fails when these comments take more than 1% of the lines of `src/`.
-- `src/comment-policy.test.ts` fails a file that has more comment lines than
+- `scripts/comment-policy.test.ts` fails a file that has more comment lines than
   `scripts/comment-baseline.json` records. Never raise a number there.
 - An existing comment goes in a pull request for its directory. Before a comment that states an
   invariant goes, a test or an assert holds the invariant. Then run
@@ -258,7 +258,7 @@ The owner's rule, given on 2026-11-17: "한 파일당 주석 포흠 400줄이 �
 잡고 싶은데". A long file hides its parts, and a directory named for a module shows them.
 
 - A file of `src/` has at most 400 lines, comments included.
-- `src/file-size-policy.test.ts` fails a new file above the limit, and a file of
+- `scripts/file-size-policy.test.ts` fails a new file above the limit, and a file of
   `scripts/file-size-baseline.json` that grew. Never raise a number there.
 - To add code to a file of the baseline, first move one responsibility out of it, into a file
   of its own in a directory named for the module. Then run `bun run bake:file-size-baseline`.
@@ -272,6 +272,17 @@ The owner's rule, given on 2026-11-17: "한 파일당 주석 포흠 400줄이 �
   classes or types that form one concept (error classes, the members of a union) may share a file.
   The owner raised this on 2026-11-24: "파일 안에 여러 타입 정의부터 클래스가 여러개 정의된다거나
   하는 문제도 있을것 같아서요".
+
+## Where a test file lives
+
+The owner's rule, given on 2026-11-30: ".ts 파일과 .test.ts, .spec.ts 같은 파일은 같은 .ts 위치로".
+A test file of a `.ts` file lives in the same directory as that `.ts` file: a source file and its
+`.test.ts` or `.spec.ts` file stand side by side.
+
+- A test that exercises one source file lives beside that file, under the name `<file>.test.ts`.
+- A test that drives several files, such as a feature test, may stay in the directory of its
+  feature.
+- When a source file moves, its test moves with it, in the same commit.
 
 ## Before pushing
 
@@ -314,7 +325,7 @@ through the owner's account can too, so the rule is written here:
     one that counts. The owner approved this on 2026-11-24: "승인".
   - an internal cleanup: a pull request that changes the shape of code in `src/`, changes nothing
     that an author or a host can read, and is not a pure move. An example is a contract type that
-    moves down to `src/core/` to remove a `KNOWN` edge of `src/layer-policy.test.ts`. The owner
+    moves down to `src/core/` to remove a `KNOWN` edge of `scripts/code-shape/layer-policy.test.ts`. The owner
     approved this on 2026-11-25: "추천대로". All of these conditions hold:
     - Tests hold the behaviour that the cleanup touches. A test that is missing comes first, in
       a commit of its own, and it passes before the cleanup and after it.
@@ -457,6 +468,11 @@ workflows on that day: "네 추천대로".
   check-in only while something the agent owns is still in flight (a red check, a pending fix).
 - While one pull request waits, move on to the next piece of work rather than holding the
   session on it.
+- The structure refactoring merges in batches through milestone branches. The owner said on
+  2026-12-01: "러너는 병합 목록을 모아서 한번에 하는걸로" (CI runs once for a collected list of
+  merges) and "깃 브렌치 전략 사용해주시고, 마일스톤으로 잡아줘요" (use a git branch strategy and
+  organise the work as milestones). The procedure is in `docs/structure-slice-playbook.md`,
+  section "Batches, milestone branches and milestones".
 
 ## Everything else
 

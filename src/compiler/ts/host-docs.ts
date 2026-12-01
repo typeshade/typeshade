@@ -23,7 +23,7 @@
 
 import ts from 'typescript';
 import { isStaticMember } from './class-names.js';
-import type { LinkedProgram } from './link.js';
+import type { LinkedProgram } from './link/types.js';
 
 /** One JSDoc block as lines. The first line begins with a slash and two stars, and the last ends
  *  with a star and a slash. Each other line has lost the column the block began at, so the block

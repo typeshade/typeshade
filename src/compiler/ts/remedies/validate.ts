@@ -2,7 +2,7 @@
 // Analysis supplies source regions and projection spans; re-entry uses only the callback.
 
 import type ts from 'typescript';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { NO_DIVISION } from './contracts.js';
 import type { BatchItem, DivisionEditCheck, SourceChange } from './contracts.js';

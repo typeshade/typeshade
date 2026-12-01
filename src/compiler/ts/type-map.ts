@@ -37,7 +37,7 @@ import {
   textureDepthMultisampled2dT,
 } from '../../core/ir/types.js';
 import { mapStorageTexture } from './type-map/storage-texture.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { writtenName } from './context.js';
 import { boundTypeArgument } from './generics.js';

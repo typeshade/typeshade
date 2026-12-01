@@ -5,12 +5,12 @@ import { markAbstractRead, peekingReads } from '../abstract-const.js';
 import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type Binding, type LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { withSpan } from '../span.js';
-import { staticConstName } from '../module-const.js';
+import { staticConstName } from '../module-names.js';
 import {
   accessorFnName,
   emittedMemberName,
@@ -34,10 +34,9 @@ import {
   isCollidedFunction,
   methodFnName,
   superFieldKey,
-  type ClassFunction,
-} from './class-methods.js';
+} from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
-import { lowerExpression } from './expression.js';
+import type { ClassFunction } from './class-methods/model.js';
 
 function pushDiag(
   diagnostics: TsCompilerDiagnostic[],
@@ -615,7 +614,7 @@ export function lowerAccessorTarget(
     if (staticFieldRead(owner, written, scope, sourceFile) !== undefined) return 'not-an-accessor';
     struct = owner;
   } else {
-    const peek = peekingReads(() => lowerExpression(obj, sourceFile, scope, []));
+    const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));
     if (peek === undefined || peek.type.kind !== 'struct') return 'not-an-accessor';
     if (visibleField(peek.type.name, written, node.name, scope) !== undefined) {
       return 'not-an-accessor';
@@ -686,7 +685,7 @@ export function lowerAccessorTarget(
       const place = mutatingReceiver(node, obj, shown, sourceFile, scope, diagnostics);
       return place === undefined ? undefined : [place];
     }
-    const recv = lowerExpression(obj, sourceFile, scope, diagnostics);
+    const recv = scope.lower.expression(obj, sourceFile, scope, diagnostics);
     return recv === undefined ? undefined : [recv];
   };
   const setArgs = receiverFor(set);

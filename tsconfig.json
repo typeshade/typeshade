@@ -55,7 +55,7 @@
   // gates (`_example-file`, `_goldens`, `_order`, `_scan`, `_twin-diff`, `_mrt-gate`, `_shade`,
   //   `_compare`, `_driver`, `_oracle`), CLIs
   // (`print`, `measure`) and two host-integration snippets nothing imports. The list is not
-  // hand-curated — `src/publish-manifest.test.ts` D4 recomputes the closure with the
+  // hand-curated — `scripts/publish-manifest.test.ts` D4 recomputes the closure with the
   // TypeScript API and fails if this list and "unreachable from index.ts" disagree, so an
   // example added to the registry is emitted automatically and a helper added beside it is
   // reported. Three reasons to draw the line there rather than emit the whole directory:
@@ -103,6 +103,9 @@
     // in the same way.
     "examples/path/*/*.ts",
     "examples/path/_*.ts",
+    // The one list of the arguments of each host example's `run()`, which the two `_drive.ts`
+    // harnesses and the website read; `typeshade/examples` does not reach it.
+    "examples/run-calls.ts",
     "examples/_compare.ts",
     "examples/_driver.ts",
     "examples/_example-file.ts",

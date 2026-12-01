@@ -3,19 +3,13 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T, i32T, storageTexel, u32T, vec2uT, voidT } from '../../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import {
-  lowerMultisampledCall,
-  vecArg,
-  floatArg,
-  intArg,
-  dimsArgs,
-  arity,
-  pushDiag,
-} from '../expression-call.js';
+import { lowerMultisampledCall } from './multisampled.js';
 import { arraySuffix } from './array-suffix.js';
+import { pushDiag } from '../push-diag.js';
+import { vecArg, floatArg, intArg, dimsArgs, arity } from './args.js';
 
 export function lowerStorageTextureCall(
   id: string,

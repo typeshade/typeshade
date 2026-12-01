@@ -19,26 +19,48 @@ import { run as imageBlur } from './image-blur/host.js';
 import { run as parallelSum } from './parallel-sum/host.js';
 import { run as histogram } from './histogram/host.js';
 import { run as rayTracer } from './ray-tracer/host.js';
+import { argsOf } from '../run-calls.js';
 import { INPUTS, type Drive, type Outputs, type Surface } from './_reference.js';
 
 export { configure } from 'typeshade/runtime';
 
 const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
-  'first-color': (surface) => drawn(surface, (canvas) => firstColor(canvas)),
-  'uv-gradient': (surface) => drawn(surface, (canvas) => uvGradient(canvas)),
-  'moving-wave': (surface) => drawn(surface, (canvas) => movingWave(canvas, INPUTS.time)),
-  'sdf-shapes': (surface) => drawn(surface, (canvas) => sdfShapes(canvas)),
-  'tile-pattern': (surface) => drawn(surface, (canvas) => tilePattern(canvas)),
-  fractal: (surface) => drawn(surface, (canvas) => fractal(canvas)),
-  palette: (surface) => drawn(surface, (canvas) => palette(canvas)),
-  'bouncing-balls': (surface) => drawn(surface, (canvas) => bouncingBalls(canvas, INPUTS.time)),
-  'double-array': async () => ({ values: [...(await doubleArray(INPUTS.double.count))] }),
-  'image-blur': async () => ({
-    values: [...(await imageBlur(INPUTS.blur.width, INPUTS.blur.height))],
+  'first-color': (surface) =>
+    drawn(surface, (canvas) => firstColor(...argsOf<typeof firstColor>('first-color', canvas))),
+  'uv-gradient': (surface) =>
+    drawn(surface, (canvas) => uvGradient(...argsOf<typeof uvGradient>('uv-gradient', canvas))),
+  'moving-wave': (surface) =>
+    drawn(surface, (canvas) => movingWave(...argsOf<typeof movingWave>('moving-wave', canvas))),
+  'sdf-shapes': (surface) =>
+    drawn(surface, (canvas) => sdfShapes(...argsOf<typeof sdfShapes>('sdf-shapes', canvas))),
+  'tile-pattern': (surface) =>
+    drawn(surface, (canvas) => tilePattern(...argsOf<typeof tilePattern>('tile-pattern', canvas))),
+  fractal: (surface) =>
+    drawn(surface, (canvas) => fractal(...argsOf<typeof fractal>('fractal', canvas))),
+  palette: (surface) =>
+    drawn(surface, (canvas) => palette(...argsOf<typeof palette>('palette', canvas))),
+  'bouncing-balls': (surface) =>
+    drawn(surface, (canvas) =>
+      bouncingBalls(...argsOf<typeof bouncingBalls>('bouncing-balls', canvas)),
+    ),
+  'double-array': async (surface) => ({
+    values: [
+      ...(await doubleArray(...argsOf<typeof doubleArray>('double-array', surface.canvas(1, 1)))),
+    ],
   }),
-  'parallel-sum': async () => ({ values: [await parallelSum(INPUTS.sum.count)] }),
-  histogram: async () => ({ values: [...(await histogram(INPUTS.histogram.count))] }),
-  'ray-tracer': (surface) => drawn(surface, (canvas) => rayTracer(canvas)),
+  'image-blur': async (surface) => ({
+    values: [...(await imageBlur(...argsOf<typeof imageBlur>('image-blur', surface.canvas(1, 1))))],
+  }),
+  'parallel-sum': async (surface) => ({
+    values: [
+      await parallelSum(...argsOf<typeof parallelSum>('parallel-sum', surface.canvas(1, 1))),
+    ],
+  }),
+  histogram: async (surface) => ({
+    values: [...(await histogram(...argsOf<typeof histogram>('histogram', surface.canvas(1, 1))))],
+  }),
+  'ray-tracer': (surface) =>
+    drawn(surface, (canvas) => rayTracer(...argsOf<typeof rayTracer>('ray-tracer', canvas))),
 };
 
 async function drawn(

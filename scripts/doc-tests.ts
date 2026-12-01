@@ -13,7 +13,7 @@
 //
 // The reader errs toward listing a file: a file listed that did not need it costs time, and a file
 // left out that read a document would pass a documents-only change it should have failed.
-// `src/doc-tests.test.ts` holds the known members on each side.
+// `scripts/doc-tests.test.ts` holds the known members on each side.
 //
 // Code-change selection can opt into `conservative`: package internals, indirect module
 // loaders and evaluated code may read files outside Vitest's static graph. Keep their callers too.

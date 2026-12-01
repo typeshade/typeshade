@@ -4,7 +4,7 @@
 // `Buffer`, a `Uniform`) does not block (change 0138, R2): it is recorded, and the runtime submits
 // what was recorded when the current microtask checkpoint ends, or sooner when a `read()`, a call
 // with plain data only, or any other use of the order of calls needs it (Amendment A5, Q4 and
-// defaults 2, 4 and 9). The order itself is `kernelQueue` (`core/resident.ts`), which keeps the
+// defaults 2, 4 and 9). The order itself is `kernelQueue` (below), which keeps the
 // recorded calls apart until it submits them.
 //
 // A recorded call that fails has nobody waiting on it. Its error, with the line of the call
@@ -16,6 +16,8 @@
 // so calls that tasks before it record join it. The order of calls is kept (deviation D-f).
 //
 // Like the rest of `typeshade/runtime` it imports no compiler.
+
+import { fuseSlot } from './fuse-scope.js';
 
 /** Run `f` after the current microtask checkpoint ends: in the next task. A promise's reaction
  *  runs before it, so calls made on either side of an `await` of a settled promise stay in one
@@ -155,3 +157,56 @@ export function flushSubmission(): void {
   for (const gl of touched) gl.flush();
   touched.clear();
 }
+
+export const kernelQueue = {
+  last: Promise.resolve() as Promise<unknown>,
+  pending: 0,
+  held: [] as (() => void)[],
+  scheduled: false,
+  run<T>(f: () => Promise<T>): Promise<T> {
+    fuseSlot.active?.refuse('the kernel queue', 'a call that joins it');
+    this.submit();
+    return this.enqueue(f);
+  },
+  enqueue<T>(f: () => Promise<T>): Promise<T> {
+    this.pending++;
+    const p = this.last.then(f);
+    this.last = p
+      .catch(() => undefined)
+      .finally(() => {
+        this.pending--;
+      });
+    return p;
+  },
+  record<T>(f: () => Promise<T>): Promise<T> {
+    fuseSlot.active?.refuse('the kernel queue', 'a call that joins it');
+    return new Promise<T>((resolve, reject) => {
+      this.held.push(() => {
+        this.enqueue(f).then(resolve, reject);
+      });
+      if (!this.scheduled) {
+        this.scheduled = true;
+        afterCheckpoint(() => {
+          this.scheduled = false;
+          this.submit();
+        });
+      }
+    });
+  },
+  submit(): void {
+    if (this.held.length === 0) return;
+    for (const join of this.held.splice(0)) join();
+    void this.enqueue(async () => flushSubmission());
+  },
+  whenIdle(f: () => void): void {
+    fuseSlot.active?.refuse('the kernel queue', 'a call that waits on it');
+    this.submit();
+    if (this.pending === 0) f();
+    else void this.enqueue(async () => f());
+  },
+  idle(): Promise<unknown> {
+    fuseSlot.active?.refuse('the kernel queue', 'a call that waits on it');
+    this.submit();
+    return this.last;
+  },
+};

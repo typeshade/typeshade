@@ -4,9 +4,8 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { stageOf } from '../../../core/ir/nodes.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
-import { boolT, f32T, f64T, i32T, u32T } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import { boolT, f32T, f64T, i32T, u32T, type ShaderType } from '../../../core/ir/types.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { resolveMathExpand } from '../math-alias.js';
 import { expandMath } from '../math-expand.js';
@@ -28,7 +27,6 @@ import {
   readingsOf,
 } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
-import { lowerExpression } from './expression.js';
 import { convertedQuotientArg } from './integer-quotient.js';
 import { captureArguments } from './local-functions.js';
 import { lowerReferenceArgument } from './references.js';
@@ -45,7 +43,8 @@ import { isKnownIntrinsic } from '../../../core/intrinsics.js';
 import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
-import { functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
+import { functionTypeOf, shapeOf } from './function-types.js';
+import type { FunctionShape } from './function-types.js';
 
 const SCALAR_ZERO: Readonly<Record<string, Expr | undefined>> = {
   f32: { op: 'lit', type: f32T, value: 0 },
@@ -77,7 +76,7 @@ export function lowerScalarCastCall(
     );
     return undefined;
   }
-  let lowered = lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  let lowered = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
   if (!lowered) return undefined;
   if (name === 'f32') {
     const arg = node.arguments[0]!;
@@ -142,7 +141,7 @@ export function lowerExpandCall(
   if (!id) return undefined;
   const args: Expr[] = [];
   for (const arg of node.arguments) {
-    const lowered = lowerExpression(arg, sourceFile, scope, diagnostics);
+    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
     if (!lowered) return undefined;
     args.push(lowered);
   }
@@ -187,7 +186,7 @@ export function lowerRandomCall(
     );
     return undefined;
   }
-  const seed = lowerExpression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const seed = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
   if (!seed) return undefined;
   const hashed = lowerRandomHash(seed);
   if (!hashed) {
@@ -267,7 +266,7 @@ export function lowerUserCall(
         args.push(place);
         continue;
       }
-      const lowered = lowerExpression(
+      const lowered = scope.lower.expression(
         arg,
         sourceFile,
         scope,
@@ -424,7 +423,7 @@ export function lowerGenericCall(
     const one = deferred
       ? undefined
       : (lowerOptionalInitializer(arg, sourceFile, scope) ??
-        lowerExpression(arg, sourceFile, scope, diagnostics));
+        scope.lower.expression(arg, sourceFile, scope, diagnostics));
     if (!deferred && !one) return undefined;
     lowered.push(one);
     written.push(arg);
@@ -438,7 +437,7 @@ export function lowerGenericCall(
   for (const [i, value] of lowered.entries()) {
     const one =
       value ??
-      lowerExpression(
+      scope.lower.expression(
         written[i]!,
         sourceFile,
         scope,

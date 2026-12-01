@@ -2,15 +2,15 @@ import { peekingReads } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import ts from 'typescript';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { readOnlyPhrase, writableRemedy, type LoweringScope, writeRules } from '../../context.js';
-import { lowerExpression } from '../expression.js';
 import { lowerUserCall } from '../expression-misc.js';
-import { lowerLValue } from '../statement.js';
 import { captureArguments } from '../local-functions.js';
 import { heldRefusal } from '../pending-shares.js';
 import { checkFunctionAccess, checkPrivateAccess, memberFunctionOf } from '../class-access.js';
-import { ClassFunction, pushDiag, unparen, declaringClassOf } from '../class-methods.js';
+import { pushDiag } from './push-diag.js';
+import type { ClassFunction } from './model.js';
+import { unparen, declaringClassOf } from './model.js';
 
 export function lowerCopyCall(
   node: ts.CallExpression | ts.NewExpression,
@@ -48,7 +48,7 @@ export function lowerCopyCall(
       if (!target) return undefined;
       leading.push(target);
     } else {
-      const value = recv ?? lowerExpression(on, sourceFile, scope, diagnostics);
+      const value = recv ?? scope.lower.expression(on, sourceFile, scope, diagnostics);
       if (!value) return undefined;
       leading.push(value);
     }
@@ -116,7 +116,7 @@ export function mutatingReceiver(
   }
   if (ts.isCallExpression(bare) && ts.isPropertyAccessExpression(bare.expression)) {
     const receiver = bare.expression.expression;
-    const inner = peekingReads(() => lowerExpression(receiver, sourceFile, scope, []));
+    const inner = peekingReads(() => scope.lower.expression(receiver, sourceFile, scope, []));
     const link =
       inner?.type.kind === 'struct'
         ? memberFunctionOf(inner.type.name, bare.expression.name.text, 'method', scope)
@@ -143,7 +143,7 @@ export function mutatingReceiver(
     );
     return undefined;
   }
-  return lowerLValue(obj, sourceFile, scope, diagnostics, true);
+  return scope.lower.lvalue(obj, sourceFile, scope, diagnostics, true);
 }
 
 export function lowerMutatingCall(
@@ -156,7 +156,7 @@ export function lowerMutatingCall(
   if (!ts.isPropertyAccessExpression(callee)) return 'not-a-mutating-call';
   const obj = callee.expression;
   const member = callee.name.text;
-  const peek = peekingReads(() => lowerExpression(obj, sourceFile, scope, []));
+  const peek = peekingReads(() => scope.lower.expression(obj, sourceFile, scope, []));
   if (!peek || peek.type.kind !== 'struct') return 'not-a-mutating-call';
   const name = peek.type.name;
   const found = memberFunctionOf(name, member, 'method', scope);

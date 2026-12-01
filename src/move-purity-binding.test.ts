@@ -144,7 +144,7 @@ describe('the preamble and the file class (P6)', () => {
 
   it('counts the titles of a test file that vitest runs and not the others', () => {
     const text = `describe('a', () => {\n  it('works', () => {});\n});\n`;
-    const report = checkMove(tree({ 'src/a.test.ts': text }), tree({ 'scripts/a.test.ts': text }));
+    const report = checkMove(tree({ 'src/a.test.ts': text }), tree({ 'docs/a.test.ts': text }));
     expect(report.titles.vanished.map((t) => t.title).sort()).toEqual(['a', 'works']);
   });
 

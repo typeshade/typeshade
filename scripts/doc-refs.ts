@@ -128,14 +128,14 @@ const SELF: ReadonlySet<string> = new Set([
   'scripts/doc-impact.ts',
   'src/doc-references.test.ts',
   // Selection fixtures create their Markdown inputs in temporary repositories.
-  'src/affected-tests.test.ts',
-  'src/doc-test-selection.test.ts',
+  'scripts/affected-tests.test.ts',
+  'scripts/doc-test-selection.test.ts',
   'scripts/ifchange.ts',
-  'src/ifchange.test.ts',
+  'scripts/ifchange.test.ts',
   'scripts/downstream-impact.ts',
-  'src/downstream-impact.test.ts',
+  'scripts/downstream-impact.test.ts',
   'scripts/changes.ts',
-  'src/changes.test.ts',
+  'scripts/changes.test.ts',
 ]);
 
 /** TypeScript whose comments may cite the prose. */

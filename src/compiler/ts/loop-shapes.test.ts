@@ -22,7 +22,7 @@ import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { compileTsSource, type TsCompilerDiagnostic } from './source-file.js';
 import { compile } from './compile.js';
-import { LoweringScope } from './context.js';
+import { createLoweringScope } from './lower/dispatch.js';
 import { lowerStatements } from './lower/statement.js';
 import { checkDocuments } from '../../language-service/check.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
@@ -196,11 +196,10 @@ describe('a multiplicative step is a counted loop', () => {
     expect(diagnose('let i: u32 = u32(0); i < u32(16); i += -1')).toBe(
       'for step "i += -1" does not fit "i", which is u32: -1 is outside its range.',
     );
-    // A step WRITTEN as a float but valued as a whole number is still accepted, because it was
-    // before: `i += 2.0` emitted `i += 2` on the merge base and still does. Refusing it here
-    // would take back source that compiles.
-    accepts('let i: i32 = 0; i < 16; i += 2.0');
-    accepts('let i: i32 = 0; i < 16; i += (1.5 + 1.5)');
+    const mismatch =
+      'Type mismatch: cannot += i32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).';
+    expect(diagnose('let i: i32 = 0; i < 16; i += 2.0')).toBe(mismatch);
+    expect(diagnose('let i: i32 = 0; i < 16; i += (1.5 + 1.5)')).toBe(mismatch);
   });
 
   it('takes an update that is none of the counted forms as an open loop', () => {
@@ -369,7 +368,7 @@ describe('a for update is lowered or refused, never dropped (Rules 7.5, 12.6)', 
     const silent: TsCompilerDiagnostic[] = [];
     const push = silent.push.bind(silent);
     silent.push = (...ds) => push(...ds.filter((d) => d.code === 'TS8099'));
-    expect(lowerStatements(body, sourceFile, new LoweringScope(), silent)).toEqual([]);
+    expect(lowerStatements(body, sourceFile, createLoweringScope(), silent)).toEqual([]);
     expect(silent.map((d) => ({ code: d.code, message: d.message }))).toEqual([
       {
         code: 'TS8099',

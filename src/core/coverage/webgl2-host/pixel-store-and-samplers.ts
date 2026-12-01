@@ -23,7 +23,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     name: '`UNPACK_COLORSPACE_CONVERSION_WEBGL` (pixel store constant)',
     covers: ['webgl:WebGLRenderingContextBase.UNPACK_COLORSPACE_CONVERSION_WEBGL'],
     evidence:
-      'changes/0050-texture-write.md:148-152 (the call layer sets flipY and premultiplyAlpha for an image upload, not the colour-space conversion); node_modules/@webgpu/types/dist/index.d.ts:864-886 (GPUCopyExternalImageDestInfo.colorSpace); src/core/host-entry.ts:945 (the copy passes no colorSpace)',
+      'changes/0050-texture-write.md:148-152 (the call layer sets flipY and premultiplyAlpha for an image upload, not the colour-space conversion); node_modules/@webgpu/types/dist/index.d.ts:864-886 (GPUCopyExternalImageDestInfo.colorSpace); src/core/host-entry.ts#gpuHandle (the copy passes no colorSpace)',
     note: "declared on WebGLRenderingContextBase (WebGL 1.0); flagged WebGL2-only by changes/0059-capability-coverage.md:221-226, item 4; table A's GPUCopyExternalImageDestInfo.colorSpace (a WebGPU member) has WebGL2 gap group 6, a different key",
     webgpu: planned(
       '0050',
@@ -97,7 +97,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
       'webgl:OES_texture_float_linear',
     ],
     evidence:
-      'src/rhi/webgl2.ts#GlState.constructor~"EXT_color_buffer_float" (turns on three of the four); src/core/backends/glsl.ts:604-607; docs/use-typeshade-surface.md:5916-5917 (floatRenderTarget, float32Blend and float32Filterable are still unspellable)',
+      'src/rhi/webgl2.ts#GlState.constructor~"EXT_color_buffer_float" (turns on three of the four); src/core/backends/glsl.ts#GLSL_CAP_PROFILE.floatRenderTarget|GLSL_CAP_PROFILE.float32Blend|GLSL_CAP_PROFILE.float32Filterable; docs/use-typeshade-surface.md:5916-5917 (floatRenderTarget, float32Blend and float32Filterable are still unspellable)',
     note: 'the runtime turns on EXT_color_buffer_float, EXT_color_buffer_half_float and OES_texture_float_linear; the three declarable capabilities (floatRenderTarget, float32Filterable, float32Blend) have no "use typeshade" spelling',
     webgpu: gap(6, 'float32-filterable and float32-blendable are not spellable', 637),
     webgl2: andGap(

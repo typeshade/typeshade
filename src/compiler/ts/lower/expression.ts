@@ -30,6 +30,7 @@ import {
   twoReadingsOf,
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
+import { placeOf } from './place-of.js';
 import ts from 'typescript';
 import type { Expr, BinOp, CmpOp, LogOp } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -43,9 +44,9 @@ import {
   refuseHeldComparison,
 } from './integer-quotient.js';
 import type { QuotientSite } from './integer-quotient.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, dropsRecoveredUse, irNameOf, type LoweringScope } from '../context.js';
-import { LANG_CONST, resolveLangConst, resolveMathConst } from '../math-alias.js';
+import { resolveLangConst, resolveMathConst } from '../math-alias.js';
 import { mathBindingOf } from '../math-binding.js';
 import { removedConstantSentence } from '../removed-names.js';
 import { refusedBySemantics } from '../semantic.js';
@@ -88,17 +89,15 @@ import {
   shiftAmountMessage,
 } from '../lit-coerce.js';
 import { foldF64ModuleConst } from '../module-const-f64.js';
-import { libraryNameSentence, mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
+import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { refuseBareAtomic } from './atomics.js';
-import { builtinCalleeNames } from './expression-call.js';
 import { declarationOf } from './closures.js';
 import { lowerThis } from './class-methods.js';
 import { readModuleConst } from './module-read.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
 import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
-import { notAValueSentence } from './new-target.js';
 import { lowerObjectLiteral, lowerPropertyAccess } from './expression-prop.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { withSpan } from '../span.js';
@@ -107,7 +106,6 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { refuseIdentityKind, refuseNegationKind, refuseOperatorKind } from './operator-kinds.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { recordLoweredExpression } from '../symbols.js';
-import { namesInScope, unknownNameSentence, type NameScopes } from '../unknown-names.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { f32RangeSentence, refuseConstCall } from './const-call.js';
 import { keyTypeText, keysOf, sameKeys } from '../key-types.js';
@@ -126,6 +124,8 @@ import {
   refuseOptionalUse,
   refuseOptionalWhereInnerWanted,
 } from './optional-values.js';
+import { unknownValueSentence } from '../unknown-sentences.js';
+export { unknownIdentifierSentence } from '../unknown-sentences.js';
 
 const ARITH: Readonly<Record<number, BinOp>> = {
   [ts.SyntaxKind.PlusToken]: '+',
@@ -480,53 +480,6 @@ const RUNTIME_TYPE_TEST: Readonly<Partial<Record<ts.SyntaxKind, string>>> = {
     'fields its type declares, known at compile time, so the answer is already in the type: ' +
     'write the field access.',
 };
-
-/** The builtin values a name may be meant as: the language constants, `Math` and `console`, and
- *  every builtin function, which TypeScript's own suggestion offers for a value too. */
-let builtinValues: readonly string[] | undefined;
-export const builtinValueNames = (): readonly string[] =>
-  (builtinValues ??= [...Object.keys(LANG_CONST), 'Math', 'console', ...builtinCalleeNames()]);
-
-/** The candidates for a misspelled value where `node` is written: the names in scope there,
- *  innermost first, then the builtins. */
-export const valueScopes = (node: ts.Node): NameScopes => [
-  ...namesInScope(node, 'value'),
-  builtinValueNames(),
-];
-
-/** The sentence for a value read that names no binding: what a name the library declares is
- *  where the file declares nothing of it (`Number`, `Math`), what a name the file declares is
- *  when it is an enum, a namespace, a class or a type ({@link notAValueSentence}), else {@link
- *  unknownIdentifierSentence}'s (Rule 2.1, Rule 12.1). Undefined where the declaration's own
- *  refusal already said it: an enum inside a namespace (Rule 12.4). */
-export function unknownValueSentence(node: ts.Identifier): string | undefined {
-  const library =
-    declarationOf(node) === undefined ? libraryNameSentence(node.text, 'value') : undefined;
-  if (library !== undefined) return library;
-  const what = notAValueSentence(node, node.getSourceFile());
-  // Null: the declaration's own refusal is the one diagnostic (Rule 12.4).
-  if (what === null) return undefined;
-  return what ?? unknownIdentifierSentence(node, `Unknown identifier "${node.text}".`);
-}
-
-/**
- * The sentence for an identifier that names no binding, `mistake` followed by its remedy
- * (Rule 12.1): TypeShade's spelling of a GLSL or HLSL name, or the name in scope a misspelled
- * one is spelled like. A name the file declares is not misspelled, and a spelling guess would
- * send the author to another name: when its declaration is further down the same scope, the
- * mistake is the order, which is TypeScript's TS2448 too, and the sentence says so.
- */
-export function unknownIdentifierSentence(node: ts.Identifier, mistake: string): string {
-  const declared = declarationOf(node);
-  if (declared === undefined) return unknownNameSentence(mistake, node.text, valueScopes(node));
-  if (
-    (ts.isVariableDeclaration(declared) || ts.isBindingElement(declared)) &&
-    declared.getStart() > node.getStart()
-  ) {
-    return `"${node.text}" is read before its declaration. Declare it above this line.`;
-  }
-  return mistake;
-}
 
 function lowerIdentifier(
   node: ts.Identifier,
@@ -2264,22 +2217,4 @@ function keyMismatchSentence(text: string, want: ShaderType, got: ShaderType | u
     `"${text}" is ${gotText}, a key and not a number, and this place is ` +
     `${authorTypeText(want)}. Compare it with a member, or switch over it.`
   );
-}
-
-/** Where a value that does not fit its place is reported: the declaration, the assignment, the
- *  `return` or the property it is written in, as a declared type mismatch is, so that the
- *  editor reads TypeScript's TS2322 there as the same mistake (Rule 12.4). */
-export function placeOf(node: ts.Expression): ts.Node {
-  const p = node.parent;
-  if (
-    (ts.isVariableDeclaration(p) && p.initializer === node) ||
-    (ts.isPropertyAssignment(p) && p.initializer === node) ||
-    (ts.isReturnStatement(p) && p.expression === node) ||
-    (ts.isBinaryExpression(p) &&
-      p.right === node &&
-      p.operatorToken.kind === ts.SyntaxKind.EqualsToken)
-  ) {
-    return p;
-  }
-  return node;
 }

@@ -171,12 +171,13 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     kind: 'WebGPU enum',
     name: '`GPUDeviceLostReason`',
     covers: ['GPUDeviceLostReason'],
-    evidence: 'src/core/host-entry.ts:704; src/runtime/runtime.ts#SubmitResult|Runtime.info',
+    evidence:
+      'src/core/host-entry.ts#GpuDevice.lost; src/runtime/runtime.ts#SubmitResult|Runtime.info',
     note: '2 members. see GPUDevice.lost',
     webgpu: andGap(
       raw(
         'Runtime.device',
-        'the host reads the loss reason through rt.device.lost; the call layer ignores its value (src/core/host-entry.ts:704)',
+        'the host reads the loss reason through rt.device.lost; the call layer ignores its value (src/core/host-entry.ts#GpuDevice.lost)',
       ),
       8,
       'no typed surface reports the loss reason to the host; the call layer requests a new device once one is lost (src/runtime/runtime.ts:769)',

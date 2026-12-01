@@ -6,7 +6,7 @@ import { stageOf } from '../../core/ir/nodes.js';
 import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
-import { compileTsSource, type TsCompilerDiagnostic } from './source-file.js';
+import { compileTsSource } from './source-file.js';
 import { backendDiagnostic } from './diagnostic.js';
 import { evalEntry } from './eval-entry.js';
 import type { ConsoleLog, ConsoleSink } from '../../core/console.js';
@@ -15,6 +15,7 @@ import { inheritSpellings } from '../../core/spelling-plan.js';
 import { TS_CODES } from './codes.js';
 import { emittedStructDecls } from './structs.js';
 import { renderPart } from './render-part.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 
 /**
  * What `compile()` returns. The one rule behind every optional field: shader text and a

@@ -3,7 +3,7 @@ import { TS_CODES, type TsCode } from '../../codes.js';
 import { declarationOf } from '../closures.js';
 import { makeDiagnostic } from '../../diagnostic.js';
 import { membersNamed } from '../../source-types.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 
 export const ARRAY_CONSTRUCTORS: readonly string[] = ['Array', 'Float32Array'];
 
