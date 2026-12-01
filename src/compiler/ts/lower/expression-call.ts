@@ -2168,18 +2168,9 @@ export function vecArg(
     );
     return false;
   }
-  // A texel fetch is by whole texel, every other read by normalised coordinate; a gradient is
-  // a rate of change of the latter, so it is float whatever the call.
   const wantInt = what === 'coordinate' && (id === 'textureLoad' || id === 'textureStore');
   const elem = elemNameOf(arg.type);
   const ok = wantInt ? elem === 'i32' || elem === 'u32' : elem === 'f32';
-  // A bare number in an INTEGER slot is retargeted, not refused: `textureLoad(t, 3, 0)` on a 1d
-  // texture is the form the surface spells, and `intArg` below turns the f32 lit into the i32
-  // the call takes. The exemption is only sound where that retarget follows. It used to test
-  // the FOLDED value and apply to the float slots too, where nothing retargets: `u32(2)` folded
-  // to a lit, skipped the check, and `textureSample(ramp, smp, u32(2))` emitted `2u` on a 1d
-  // texture — "no matching call" on Tint, with no diagnostic here. (`i32(2)` survived only
-  // because the writer spells an i32 lit bare, which WGSL reads as abstract-int.)
   if (ok || (wantInt && isBareNumber(node))) return true;
   pushDiag(
     diagnostics,
@@ -2246,8 +2237,6 @@ export function intArg(
     );
     return undefined;
   }
-  // A NEGATED literal is a unop, not a lit, and reached the backend as `-(1.0)`. Folded first
-  // so the range check below sees the number the author wrote.
   const lit = foldNumericLit(abstractLiteralOf(arg) ?? arg);
   if (!isBareNumber(node) || lit.op !== 'lit' || typeof lit.value !== 'number') {
     const key = typeKey(arg.type);
@@ -2263,11 +2252,7 @@ export function intArg(
     return undefined;
   }
   const v = lit.value;
-  // A constant of no fixed type is read as this integer (change 0134 item 2).
   noteIntegerRead(node, typeKey(want) === 'u32' ? 'u32' : 'i32');
-  // Negative is refused whatever the target type. A layer is typed i32 because that is the
-  // overload WGSL's array sampling takes, not because -1 means anything: both it and a mip
-  // level are indices into memory that starts at 0.
   if (!Number.isInteger(v) || v < 0) {
     pushDiag(
       diagnostics,
