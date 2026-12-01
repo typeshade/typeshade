@@ -2671,7 +2671,6 @@ export function staticRootOf(
         if (scope.declarationRefused(`${owner}_${emittedMemberName(at.name.text)}`)) {
           return { said: true };
         }
-        // `this.#n += 1.` in a static body a class inherits, `#n` being the declaring class's.
         const refused = inheritedPrivateStaticField(owner, at.name.text, scope, sourceFile);
         return refused === undefined ? undefined : { refused };
       }
