@@ -22,6 +22,10 @@ export function staticOwnerOf(obj: ts.Expression, scope: LoweringScope): string 
   return undefined;
 }
 
+// Why: the IR holds a name once in a function, and the oracle, the code generator, the debugger
+// and the inliner look a `param` and a `varref` up by name in one environment, so a module
+// variable beside a parameter of its name would read the parameter. Source parameters are
+// separated from module variables before lowering (#1009); this guard covers a synthesized one.
 function hiddenByParameter(b: Binding, scope: LoweringScope): boolean {
   const holder = scope.resolveIr(irNameOf(b));
   if (holder === undefined || holder === b || holder.kind !== 'param') return false;
