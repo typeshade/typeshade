@@ -4,8 +4,10 @@ import * as docs from './docs.js';
 
 describe('language service documentation text', () => {
   it('keeps every export of docs.ts identical', () => {
-    const sha256 = createHash('sha256').update(JSON.stringify(docs)).digest('hex');
+    const sha256 = createHash('sha256')
+      .update(JSON.stringify(Object.entries(docs).sort(([a], [b]) => (a < b ? -1 : 1))))
+      .digest('hex');
     expect(Object.keys(docs)).toHaveLength(15);
-    expect(sha256).toBe('3c2c213ca65c561da56485b151d22e27f460d522efa957c756f8b8f9ff1055cf');
+    expect(sha256).toBe('61e8cdd39ac4b9fb7c03841a6f175f8c49c99af8bad0ae01a40a24cb3a5e9b0b');
   });
 });
