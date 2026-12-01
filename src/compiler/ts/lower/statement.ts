@@ -82,9 +82,6 @@ import {
   lowerStaticFieldTarget,
   refuseReadonlyWrite,
   refuseWriteThroughGetter,
-  inheritedPrivateStaticField,
-  staticFieldRead,
-  staticOwnerOf,
   visibleField,
   type AccessorTarget,
 } from './class-access.js';
@@ -165,6 +162,8 @@ import {
   refuseParamWrite,
 } from './statement/writable.js';
 import { pushDiag } from './push-diag.js';
+import { unwrapParens } from './statement/roots.js';
+import { isComposite, constCopyWrite } from './statement/composite.js';
 
 /** The value an assignment to `left` writes, when its uses have not decided its type yet: a
  *  name, or a field or a static field (`this.n`, `S.n`) whose lowered `target` reads one. */
@@ -1086,25 +1085,8 @@ function lowerDeclarationKind(
   return withSpan({ s: 'var', name: ir, type: bindingType, init } as Stmt, sourceFile, spanNode);
 }
 
-export const isComposite = (t: ShaderType): boolean =>
-  t.kind === 'struct' || t.kind === 'array' || t.kind === 'vec' || t.kind === 'mat';
-
 function buildsFreshValue(init: ts.Expression, lowered: Expr): boolean {
   return lowered.op === 'construct' || isNewObject(init, init.getSourceFile());
-}
-
-export function constCopyWrite(name: string, type: ShaderType): string {
-  if (type.kind !== 'struct' && type.kind !== 'array') {
-    return (
-      `"${name}" is a const, and a write to a component of it changes it. Declare it with let ` +
-      `to write it.`
-    );
-  }
-  return (
-    `"${name}" is a const that may name an object something else holds, and "${name}" is ` +
-    `written. One object under two names is not supported yet here (change 0142, stage 2): a ` +
-    `copy would not show the write. Write through the name that holds the object.`
-  );
 }
 
 /** `super(a, b)` in a derived class's constructor (roadmap 0.3 item T5, #92).
@@ -2638,53 +2620,6 @@ export function lowerLValue(
   );
 }
 
-export function rootLValueName(node: ts.Expression): ts.Identifier | ts.ThisExpression | undefined {
-  if (ts.isIdentifier(node)) return node;
-  if (node.kind === ts.SyntaxKind.ThisKeyword) return node as ts.ThisExpression;
-  if (ts.isParenthesizedExpression(node)) return rootLValueName(node.expression);
-  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-    return rootLValueName(node.expression);
-  }
-  return undefined;
-}
-
-export function staticRootOf(
-  node: ts.Expression,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-  into = false,
-):
-  | { binding: Binding; owner: string; written: string; whole: boolean }
-  | { refused: string }
-  | { said: true }
-  | undefined {
-  const target = unwrapParens(node);
-  let at = target;
-  for (;;) {
-    if (ts.isPropertyAccessExpression(at)) {
-      const owner = staticOwnerOf(at.expression, scope);
-      if (owner !== undefined) {
-        const binding = staticFieldRead(owner, at.name.text, scope, sourceFile)?.binding;
-        if (binding !== undefined) {
-          return { binding, owner, written: at.name.text, whole: at === target && !into };
-        }
-        if (scope.declarationRefused(`${owner}_${emittedMemberName(at.name.text)}`)) {
-          return { said: true };
-        }
-        const refused = inheritedPrivateStaticField(owner, at.name.text, scope, sourceFile);
-        return refused === undefined ? undefined : { refused };
-      }
-      at = unwrapParens(at.expression);
-      continue;
-    }
-    if (ts.isElementAccessExpression(at)) {
-      at = unwrapParens(at.expression);
-      continue;
-    }
-    return undefined;
-  }
-}
-
 /** Lowers `v.x`, `o.pos`, `ps[i].a` and `o.pos.x` as an assignment target. The IR `assign`
  *  target already takes a `member` — the EDSL spells the same write `o.pos.assign(v)`, and
  *  WGSL, GLSL ES 3.00 and the CPU oracle all assign a struct field or a single vector
@@ -2733,10 +2668,6 @@ function entryResultStruct(
     TS_CODES.UNKNOWN_NAME,
   );
   return null;
-}
-
-export function unwrapParens(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? unwrapParens(node.expression) : node;
 }
 
 function lowerMemberLValue(

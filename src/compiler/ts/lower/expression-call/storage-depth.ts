@@ -6,16 +6,10 @@ import { f32T, i32T, storageTexel, u32T, vec2uT, voidT } from '../../../../core/
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import {
-  lowerMultisampledCall,
-  vecArg,
-  floatArg,
-  intArg,
-  dimsArgs,
-  arity,
-} from '../expression-call.js';
+import { lowerMultisampledCall } from './multisampled.js';
 import { arraySuffix } from './array-suffix.js';
 import { pushDiag } from '../push-diag.js';
+import { vecArg, floatArg, intArg, dimsArgs, arity } from './args.js';
 
 export function lowerStorageTextureCall(
   id: string,
