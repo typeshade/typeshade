@@ -7,11 +7,11 @@ export const DEVICE_LOSS_AND_ERRORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.lost`',
     covers: ['GPUDevice.lost'],
     evidence:
-      'src/runtime/runtime.ts#SubmitResult|Runtime.info; src/core/host-entry.ts:703-706; src/rhi/webgl2.ts#GlDevice.destroy',
+      'src/runtime/runtime.ts#SubmitResult|Runtime.info; src/core/host-entry.ts#GpuDevice.lost; src/rhi/webgl2.ts#GlDevice.destroy',
     webgpu: andGap(
       raw(
         'Runtime.device',
-        'rt.device.lost is a property of the GPUDevice that Runtime.device gives. The call layer reads it only to drop a lost device, so the next call requests another (src/core/host-entry.ts:703-706)',
+        'rt.device.lost is a property of the GPUDevice that Runtime.device gives. The call layer reads it only to drop a lost device, so the next call requests another (src/core/host-entry.ts#GpuDevice.lost)',
       ),
       8,
       'no typed surface reports the loss to the host',
