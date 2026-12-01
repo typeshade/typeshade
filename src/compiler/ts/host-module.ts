@@ -6,7 +6,7 @@ import { isMadeParam, madeOf } from '../../core/kernel-made-face.js';
 import { type Pack } from '../../core/manifest.js';
 import { hostContentReads } from './host-content-access.js';
 import { type ClassExport, type FaceExport, type MemberCall } from './host-face-contracts.js';
-import { REASON, baseClass, header, isRefused } from './host-face-shared.js';
+import { REASON, baseClass, exportIdentifier, header, isRefused } from './host-face-shared.js';
 
 /** Whether a result of type `t` holds an `array<S, N>` of structs, whose `Buffer<S>` reads
  *  instances of an exported class (Amendment A12, Q6). */
@@ -86,7 +86,7 @@ export function moduleText(
   const bound: string[] = [];
   const bind = (name: string): string => {
     const id = `__ts_x${bound.length}`;
-    bound.push(`${id} as ${name}`);
+    bound.push(`${id} as ${exportIdentifier(name)}`);
     return id;
   };
   // A callable export is a method of an object literal, read off it, so it keeps the file's

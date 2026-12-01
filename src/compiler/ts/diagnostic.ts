@@ -153,13 +153,13 @@ export function backendDiagnostic(
 
 /**
  * TypeScript's own parse errors for `sourceFile` (an unclosed parenthesis, a missing brace, an
- * unexpected token) as `SYNTAX`-coded diagnostics, each with the parser's span and message. A
- * caller that gets a non-empty list back has a file whose tree is the parser's best recovery,
- * not the author's program, and must not lower it: `compileTsSource` and `compileTsSources`
- * return these as the whole answer for such a file.
+ * unexpected token) as `SYNTAX`-coded diagnostics, each with the parser's span and message, and
+ * an export under a string name as `UNSUPPORTED`. A caller that gets a non-empty list back has
+ * a file that is not the author's program, and must not lower it: `compileTsSource` and
+ * `compileTsSources` return these as the whole answer for such a file.
  */
 export function syntaxDiagnostics(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {
-  return parseDiagnosticsOf(sourceFile).map((d) => {
+  const parsed = parseDiagnosticsOf(sourceFile).map((d) => {
     const start = Math.min(d.start ?? 0, sourceFile.text.length);
     const end = Math.min(start + (d.length ?? 0), sourceFile.text.length);
     return diagnosticForSpan(
@@ -171,6 +171,26 @@ export function syntaxDiagnostics(sourceFile: ts.SourceFile): TsCompilerDiagnost
       categoryOf(d.category),
     );
   });
+  return [...parsed, ...stringExportNames(sourceFile)];
+}
+
+function stringExportNames(sourceFile: ts.SourceFile): TsCompilerDiagnostic[] {
+  return sourceFile.statements
+    .filter(ts.isExportDeclaration)
+    .flatMap((s) =>
+      s.exportClause !== undefined && ts.isNamedExports(s.exportClause)
+        ? s.exportClause.elements
+        : [],
+    )
+    .filter((e) => ts.isStringLiteral(e.name))
+    .map((e) =>
+      makeDiagnostic(
+        sourceFile,
+        e.name,
+        `An export under a string name, ${e.name.getText(sourceFile)}, is not supported yet: name the export with an identifier, as in "export { f as g }".`,
+        TS_CODES.UNSUPPORTED,
+      ),
+    );
 }
 
 function categoryOf(category: ts.DiagnosticCategory): TsCompilerDiagnostic['category'] {
