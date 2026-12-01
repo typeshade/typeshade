@@ -17,7 +17,7 @@ export const TRANSFORM_FEEDBACK_QUERIES_AND_SYNC_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextBase.transformFeedbackVaryings',
     ],
     evidence:
-      'changes/0054-webgl2-compute.md (a compute entry runs on WebGL2 as a pass program); src/core/gl-compute.ts#runGlCompute~"beginTransformFeedback"',
+      'changes/0054-webgl2-compute.md (a compute entry runs on WebGL2 as a pass program); src/core/gl-compute/draw-pass.ts#drawPass~"beginTransformFeedback"',
     note: "WebGPU captures vertex output through a compute pass; TypeShade's compute entries run on both tiers",
     webgpu: na('no WebGPU form: vertex output is captured through a compute pass'),
     webgl2: na(
