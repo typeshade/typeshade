@@ -35,8 +35,8 @@ describe('fn() handle', () => {
 
   it('gives a body read-only param nodes', () => {
     let readOnly: boolean | undefined;
-    fn('ro', { a: f32T }, voidT, ({ a }) => {
-      const check: 'assign' extends keyof typeof a ? false : true = true;
+    fn('ro', { a: f32T }, voidT, ({ a: _a }) => {
+      const check: 'assign' extends keyof typeof _a ? false : true = true;
       readOnly = check;
     });
     expect(readOnly).toBe(true);
