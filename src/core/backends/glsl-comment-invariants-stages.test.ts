@@ -15,19 +15,19 @@ const messageOf = (run: () => unknown): string => {
   return '';
 };
 
-const TWO_ENTRIES = `"use typeshade"
+const TWO_ENTRIES = `"use typeshade";
 declare const tex: texture_2d<f32>;
 declare const s1: sampler;
 declare const s2: sampler;
-class Out { pos: builtin<"position">; uv: location<0, vec2> }
+class Out { pos: builtin<"position">; uv: location<0, vec2>; }
 @vertex export function vs1(vi: builtin<"vertex_index">): Out {
-  return { pos: textureSampleLevel(tex, s1, vec2(f32(vi)), 0.), uv: vec2(0.) }
+  return { pos: textureSampleLevel(tex, s1, vec2(f32(vi)), 0.), uv: vec2(0.) };
 }
 @vertex export function vs2(vi: builtin<"vertex_index">): Out {
-  return { pos: vec4(f32(vi)), uv: vec2(1.) }
+  return { pos: vec4(f32(vi)), uv: vec2(1.) };
 }
-@fragment export function fa(v: Out): vec4 { return textureSampleLevel(tex, s1, v.uv, 0.) }
-@fragment export function fb(v: Out): vec4 { return textureSampleLevel(tex, s2, v.uv, 0.) }
+@fragment export function fa(v: Out): vec4 { return textureSampleLevel(tex, s1, v.uv, 0.); }
+@fragment export function fb(v: Out): vec4 { return textureSampleLevel(tex, s2, v.uv, 0.); }
 `;
 const two = compile(TWO_ENTRIES).module;
 
@@ -63,11 +63,11 @@ describe('a stage with several entries names the one that becomes main()', () =>
     expect(third).toContain('void main()');
   });
   it('gives every program the Error of a lowering the writer refuses', () => {
-    const storage = compile(`"use typeshade"
+    const storage = compile(`"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
 @fragment export function fs(i: location<0, u32, { interpolate: "flat" }>): vec4 {
-  out[i] = 1.
-  return vec4(0.)
+  out[i] = 1.;
+  return vec4(0.);
 }`).module;
     const result = emitGlslEntries(storage, [
       { stage: 'fragment' },
@@ -88,12 +88,12 @@ describe('a texture is sampled with one sampler across the entries a program lin
     expect(messageOf(emit('vs1', 'fb'))).toContain('it samples "tex" with "s1" and "s2"');
   });
   it('names a binding by the name its author wrote, not the one GLSL spells', () => {
-    const buffer = compile(`"use typeshade"
+    const buffer = compile(`"use typeshade";
 declare const buffer: texture_2d<f32>;
 declare const s1: sampler;
 declare const s2: sampler;
 @fragment export function fs(uv: location<0, vec2>): vec4 {
-  return textureSampleLevel(buffer, s1, uv, 0.) + textureSampleLevel(buffer, s2, uv, 0.)
+  return textureSampleLevel(buffer, s1, uv, 0.) + textureSampleLevel(buffer, s2, uv, 0.);
 }`).module;
     expect(messageOf(() => emitGlslModule(buffer, 'fragment'))).toContain(
       '"buffer" with "s1" and "s2"',
@@ -103,15 +103,15 @@ declare const s2: sampler;
 });
 
 describe('an entry is selected by the name its author wrote', () => {
-  const renamed = compile(`"use typeshade"
-class Out { pos: builtin<"position">; uv: location<0, vec2> }
+  const renamed = compile(`"use typeshade";
+class Out { pos: builtin<"position">; uv: location<0, vec2>; }
 @vertex export function main(vi: builtin<"vertex_index">): Out {
-  return { pos: vec4(f32(vi)), uv: vec2(0.) }
+  return { pos: vec4(f32(vi)), uv: vec2(0.) };
 }
 @vertex export function other(vi: builtin<"vertex_index">): Out {
-  return { pos: vec4(1.), uv: vec2(0.) }
+  return { pos: vec4(1.), uv: vec2(0.) };
 }
-@fragment export function main_fs(v: Out): vec4 { return vec4(v.uv, 0., 1.) }
+@fragment export function main_fs(v: Out): vec4 { return vec4(v.uv, 0., 1.); }
 `).module;
   it('finds the entry GLSL renames off its own main', () => {
     const { vertex } = emitGlslStages(renamed, { vertexEntry: 'main' });
