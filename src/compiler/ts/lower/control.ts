@@ -9,10 +9,10 @@ import {
   abstractTreeOf,
   originOf,
   withReadTypes,
-  type AbstractConst,
   noteFoldedRead,
   peekingReads,
 } from '../abstract-const.js';
+import type { AbstractConst } from '../abstract-const/types.js';
 import { localNumericInference } from '../local-numeric-inference.js';
 import ts from 'typescript';
 import { objectWrites } from '../object-reference/written.js';

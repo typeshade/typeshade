@@ -29,8 +29,6 @@ import {
   originOf,
   withReadTypes,
   noteIntegerRead,
-  type Carried,
-  type AbstractConst,
   declarationWithType,
   kindlessSource,
   assignedReadings,
@@ -39,6 +37,7 @@ import {
   refuseTwoReadings,
   twoReadingsOf,
 } from '../abstract-const.js';
+import type { Carried, AbstractConst } from '../abstract-const/types.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { takesIntLiteral, writtenIntegerTree, writtenTypeOf } from './written-type.js';
 import { listValueOf } from './expression-array/list-values.js';
