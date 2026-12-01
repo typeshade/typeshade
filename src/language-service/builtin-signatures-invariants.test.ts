@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { generatedOverloads } from './builtin-signatures.js';
+import { COREDEF } from '../core/builtins/coredef.js';
+import { generatedOverloads, overloadOf } from './builtin-signatures.js';
+import { createTypeshadeLanguageService } from './service.js';
 
 describe('generated overload parameter names', () => {
   const overloads = generatedOverloads();
@@ -23,5 +25,46 @@ describe('generated overload parameter names', () => {
       '(location: atomic<T>, compare: T, value: T)',
     );
     expect(overloads.get('arrayLength')?.[0]).toContain('(xs: array<T>)');
+  });
+});
+
+describe('generatedOverloads order', () => {
+  it('lists the names and the overloads of each name in core.def row order', () => {
+    const generated = generatedOverloads();
+    const expected = new Map<string, string[]>();
+    for (const row of COREDEF.rows) {
+      if (row.kind !== 'fn' || !generated.has(row.name)) continue;
+      const overload = overloadOf(row);
+      if (overload !== undefined && generated.get(row.name)!.includes(overload)) {
+        expected.set(row.name, [...(expected.get(row.name) ?? []), overload]);
+      }
+    }
+    expect([...generated.keys()]).toEqual([...expected.keys()]);
+    for (const [name, overloads] of generated) expect(overloads).toEqual(expected.get(name));
+    expect([...generated.values()].some((overloads) => overloads.length > 1)).toBe(true);
+  });
+});
+
+describe('ScalarOf argument slots', () => {
+  it('end at the first unknown, so a slot after it is never read', () => {
+    const source =
+      '"use typeshade";\n' +
+      'export function f(a: i32, b: f32) {\n' +
+      '  const x: ScalarOf<i32, unknown, f32> = a\n' +
+      '  const y: ScalarOf<unknown, f32> = 1\n' +
+      '  const z: ScalarOf<f32, f32> = b\n' +
+      '  const w: ScalarOf<unknown, i32> = 1\n' +
+      '}\n';
+    const service = createTypeshadeLanguageService();
+    service.openDocument('a.ts', source);
+    const typeOf = (line: number, name: string): string | undefined => {
+      const character = source.split('\n')[line]!.indexOf(` ${name}:`) + 1;
+      const hover = service.getHover('a.ts', { line, character });
+      return hover?.contents.match(/: (\S+)\n/)?.[1];
+    };
+    expect(typeOf(2, 'x')).toBe('i32');
+    expect(typeOf(3, 'y')).toBe('number');
+    expect(typeOf(4, 'z')).toBe('f32');
+    expect(typeOf(5, 'w')).toBe('number');
   });
 });
