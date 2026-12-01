@@ -6,7 +6,7 @@ import { stageOf } from '../../../core/ir/nodes.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, f32T, f64T, i32T, u32T } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { resolveMathExpand } from '../math-alias.js';
 import { expandMath } from '../math-expand.js';

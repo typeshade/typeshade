@@ -1,7 +1,7 @@
 import type ts from 'typescript';
 import type { TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 
 export function pushDiag(
   diagnostics: TsCompilerDiagnostic[],

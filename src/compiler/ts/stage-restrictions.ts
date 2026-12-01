@@ -10,7 +10,7 @@ import {
 } from '../../core/intrinsics.js';
 import { diagnosticAtSpan, makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { sameFile, writtenText } from './context.js';
 import { calleeNamesOf } from './function-call-graph.js';
 import { checkVertexReadsWritten } from './storage-access.js';

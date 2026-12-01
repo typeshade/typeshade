@@ -974,6 +974,7 @@ src/algorithms/index.ts#tanh  const  { (out: Float32Array, x: Float32Array): Pro
 src/compiler/ts/compile.ts#CompileOptions  interface  { console?: "cpu" | "gpu"; consoleSink?: ConsoleSink; deprecations?: boolean; fileName?: string; readDocument?: (fileName: string) => string; resolveImport?: (fromFile: string, specifier: string) => string }
 src/compiler/ts/compile.ts#CompileResult  interface  { console?: ConsoleLog; determinism: readonly DeterminismEntry[]; diagnostics: readonly TsCompilerDiagnostic[]; eval: (name: string, args?: readonly unknown[]) => unknown; glsl?: { readonly vertex: string; readonly fragment: string; }; module: ModuleDecl; wgsl?: string }
 src/compiler/ts/compile.ts#compile  function  (source: string, options?: CompileOptions) => CompileResult
+src/compiler/ts/diagnostic.ts#TsCompilerDiagnostic  interface  { category: "error" | "message" | "warning"; character: number; code?: string; endCharacter: number; endLine: number; fileName: string; length: number; line: number; message: string; start: number }
 src/compiler/ts/directive.ts#USE_TYPESHADE  const  "use typeshade"
 src/compiler/ts/directive.ts#findUseTypeshadeDirective  function  (sourceFile: SourceFile) => ExpressionStatement
 src/compiler/ts/directive.ts#hasUseTypeshadeDirective  function  (sourceFile: SourceFile) => boolean
@@ -989,7 +990,6 @@ src/compiler/ts/pack.ts#packJson  function  (m: ModuleDecl) => string
 src/compiler/ts/pack.ts#packModule  function  (m: ModuleDecl, options?: PackOptions) => Pack<Readonly<Record<string, Readonly<Record<string, unknown>>>>>
 src/compiler/ts/source-file.ts#CompileTsSourceOptions  interface  { checkReservedNames?: boolean; deprecations?: boolean; emit?: boolean; fileName?: string; readDocument?: (fileName: string) => string; requireDirective?: boolean; resolveImport?: (fromFile: string, specifier: string) => string; sourceFile?: SourceFile }
 src/compiler/ts/source-file.ts#CompileTsSourceResult  interface  { bindings: readonly BindingDecl[]; consts: readonly ConstDecl[]; diagnostics: readonly TsCompilerDiagnostic[]; enables: readonly DeclarableCapability[]; expressions: readonly LoweredExpression[]; funcs: readonly FuncDecl[]; hasDirective: boolean; overrides: readonly OverrideDecl[]; sourceFile: SourceFile; structs: readonly CollectedStruct[]; symbols: readonly DeclaredSymbol[]; vars: readonly ModuleVarDecl[]; wgsl?: string }
-src/compiler/ts/source-file.ts#TsCompilerDiagnostic  interface  { category: "error" | "message" | "warning"; character: number; code?: string; endCharacter: number; endLine: number; fileName: string; length: number; line: number; message: string; start: number }
 src/compiler/ts/source-file.ts#compileTsSource  function  (source: string, options?: CompileTsSourceOptions) => CompileTsSourceResult
 src/compiler/ts/source-file.ts#isTypeshadeSource  function  (source: string, fileName?: string) => boolean
 src/core/backend.ts#Backend  interface  { absentBuiltins?: ReadonlyMap<string, string>; capProfile: Readonly<Partial<Record<Capability, CapSupport>>>; caseBreak?: string; caseLabel: (value: number, scrutType: ShaderType) => string; caseLabels?: (labels: readonly string[]) => string; constDecl: (name: string, type: ShaderType, value: string) => string; dereference?: (name: string) => string; emitBinding: (b: BindingDecl) => string; emitConst: (c: ConstDecl) => string; emitFunc: (f: FuncDecl, parens?: ParenMode) => string; emitModuleVar?: (v: ModuleVarDecl) => string; emitOverride?: (o: OverrideDecl) => string; emitStruct: (s: StructDecl) => string; floatMod?: (a: string, b: string) => string; floatToInt?: (to: ShaderType, from: ShaderType, argText: string) => string; id: string; intBinop?: (bop: BinOp, b: Expr, aText: string, bText: string, type: ShaderType) => string; intrinsic: (name: string, args: string[]) => string; literal: (value: number | boolean, t: ShaderType) => string; localLet: (name: string, type: ShaderType, init: string) => string; localVar: (name: string, type: ShaderType, init?: string) => string; modulePreamble?: (m: ModuleDecl) => string; optimize: (lowered: ModuleDecl) => ModuleDecl; paramDecl?: (p: { name: string; type: ShaderType; builtin?: string; location?: number; interpolate?: string; attr?: string; mode?: "inout"; }) => string; phonyAssign?: string; placeholderStmt: (tag: string) => string; postLower?: (lowered: ModuleDecl) => ModuleDecl; preOptimize?: (lowered: ModuleDecl) => ModuleDecl; rawStmt: (s: RawStmt) => string; reference?: (lvalue: string) => string; switchHead: (scrut: string) => string; typeName: (t: ShaderType) => string; vectorCompare?: (cop: CmpOp, a: string, b: string) => string; vectorSelect?: (ifFalse: string, ifTrue: string, cond: string, type: ShaderType) => string }
@@ -1017,11 +1017,11 @@ src/core/backends/wgsl.ts#emitFuncsCsed  const  (funcs: readonly FuncDecl[]) => 
 src/core/backends/wgsl.ts#emitModule  const  (m: ModuleDecl, opts?: EmitOptions) => string
 src/core/backends/wgsl.ts#emitModuleAt  const  (m: ModuleDecl, level: OptLevel) => string
 src/core/backends/wgsl.ts#emitStruct  const  (s: StructDecl) => string
-src/core/backends/wgsl.ts#f32Lit  function  (v: number) => string
-src/core/backends/wgsl.ts#intLit  function  (v: number, scalar: "i32" | "u32") => string
 src/core/backends/wgsl.ts#lowerWgsl  const  (m: ModuleDecl, level: OptLevel) => ModuleDecl
 src/core/backends/wgsl.ts#wgslBackend  const  Backend
-src/core/backends/wgsl.ts#wgslType  function  (t: ShaderType) => string
+src/core/backends/wgsl/spelling.ts#f32Lit  function  (v: number) => string
+src/core/backends/wgsl/spelling.ts#intLit  function  (v: number, scalar: "i32" | "u32") => string
+src/core/backends/wgsl/spelling.ts#wgslType  function  (t: ShaderType) => string
 src/core/build-info.ts#TypeShadeBuildInfo  interface  { revision: string; version: string }
 src/core/build-info.ts#buildInfo  const  TypeShadeBuildInfo
 src/core/compute/runner.ts#createComputeRunner  function  (m: ModuleDecl, opts?: ComputeRunnerOptions) => Promise<ComputeRunner>

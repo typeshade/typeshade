@@ -2,7 +2,7 @@ import ts from 'typescript';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { inferFrom, typeSuffix } from '../../generics.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { functionTypeOf } from '../function-types.js';
 import { pushDiag } from '../function.js';

@@ -74,13 +74,8 @@ import {
   syntaxDiagnostics,
 } from './diagnostic.js';
 import { collectEnables } from './enables.js';
-import {
-  hasModuleReference,
-  linkProgram,
-  type ImportHooks,
-  type LinkedProgram,
-  type LinkRoot,
-} from './link.js';
+import { hasModuleReference, linkProgram } from './link.js';
+import type { ImportHooks, LinkedProgram, LinkRoot } from './link/types.js';
 import { normalizeSourcePath } from './specifier.js';
 import { uniformityViolations } from '../../core/passes/uniformity.js';
 import { reasonKey, rewriteDerivatives } from '../../core/passes/derivative-rewrite.js';
@@ -96,6 +91,9 @@ import {
   type LinkedOrigin,
 } from './written-context.js';
 import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
+
+export type { TsCompilerDiagnostic } from './diagnostic.js';
 
 /** Options controlling compilation of a TypeShade TypeScript source string. */
 export interface CompileTsSourceOptions {
@@ -138,35 +136,6 @@ export interface CompileTsSourceOptions {
    *  file, `.js` and `.mjs` read as `.ts`, and `.ts` appended to any other path; any other
    *  specifier a package, found in `node_modules` through `readDocument` (surface §68). */
   readonly resolveImport?: (fromFile: string, specifier: string) => string | undefined;
-}
-
-/**
- * A source diagnostic produced while TypeShade analyzes or compiles TypeScript shader code.
- *
- * `line`/`character` are one-based (external consumers, including `language-service.ts`, read
- * these) and mark the start of the offending node. `start`/`length` are UTF-16 offsets into the
- * file — `node.getStart(sourceFile)` and `node.getEnd() - node.getStart(sourceFile)` — so an
- * editor can underline the whole node rather than a single character; `endLine`/`endCharacter`
- * are the one-based position of `start + length`, in the same convention as `line`/`character`.
- * A diagnostic with no node behind it (a missing directive, a whole-module backend failure) uses
- * the file's first statement as its span, or `start: 0, length: 0` when the file has none — see
- * `makeDiagnostic` in `diagnostic.ts`.
- */
-export interface TsCompilerDiagnostic {
-  readonly message: string;
-  readonly fileName: string;
-  readonly line: number;
-  readonly character: number;
-  readonly category: 'error' | 'warning' | 'message';
-  readonly code?: string;
-  /** UTF-16 offset where the diagnostic's span begins. */
-  readonly start: number;
-  /** Length of the diagnostic's span, in UTF-16 code units. */
-  readonly length: number;
-  /** One-based line of the position `start + length`. */
-  readonly endLine: number;
-  /** One-based character of the position `start + length`. */
-  readonly endCharacter: number;
 }
 
 /** The result of compiling a TypeShade TypeScript source string, including IR and optional WGSL. */

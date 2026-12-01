@@ -57,7 +57,7 @@ import { eachExpr, eachStmtExpr } from '../../core/ir/visit.js';
 import { isBuiltinId } from '../../core/builtin-ids.js';
 import { TS_CODES } from './codes.js';
 import { diagnosticAtSpan, makeDiagnostic, noteCycleMembers } from './diagnostic.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { writtenFile } from './written-context.js';
 
 /** One node of the call graph, as the caller's own compile path already knows it.

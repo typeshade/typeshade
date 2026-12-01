@@ -43,7 +43,7 @@ import {
   refuseHeldComparison,
 } from './integer-quotient.js';
 import type { QuotientSite } from './integer-quotient.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, dropsRecoveredUse, irNameOf, type LoweringScope } from '../context.js';
 import { LANG_CONST, resolveLangConst, resolveMathConst } from '../math-alias.js';
 import { mathBindingOf } from '../math-binding.js';

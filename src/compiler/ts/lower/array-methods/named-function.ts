@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from '../../source-file.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { type LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { namesInScope, unknownNameRemedy } from '../../unknown-names.js';

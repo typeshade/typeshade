@@ -26,7 +26,7 @@
 import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';

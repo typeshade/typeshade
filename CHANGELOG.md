@@ -337,6 +337,18 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **`src/core/backends/wgsl.ts` is split, and four bundle numbers rise** (internal cleanup and
+  tool-made moves, `Change: none`; refactor milestone M1, #1745). The banned comments of
+  `wgsl.ts` go first; the file still had 429 lines, so `bun scripts/move-declarations.ts` moves
+  its spelling helpers to `src/core/backends/wgsl/spelling.ts` and its capability profile to
+  `src/core/backends/wgsl/capability-profile.ts` (each move checked pure with the checker of
+  `main`). The two new modules raise four numbers of `scripts/bundle-budget.json` (gzip bytes) to
+  the numbers that `bun scripts/bundle-boundary.ts` measures on the batch: `typeshade/runtime`
+  `bytes` 179638 to 179651 (+13) and `split.total` 181541 to 181547 (+6); `typeshade/fuse`
+  `bytes` 123270 to 123272 (+2) and `split.initial` 17766 to 17770 (+4). Each is under 0.2% of
+  the number on `main` and under its ceiling in `scripts/bundle-ceiling.json` (`CLAUDE.md`,
+  Merging: a rise because a pure move adds modules). No other number changes.
+
 - **The WebGL2 compute executor's pass loop runs over a `RunState`, and the runtime bundle budget
   rises** (internal cleanup, `Change: none`). The twelve mutable locals that the pass callbacks of
   `runGlCompute` closed over are now fields of `RunState` (`src/core/gl-compute/run-state.ts`),

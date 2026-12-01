@@ -19,7 +19,7 @@
 import { peekingReads } from '../abstract-const.js';
 import ts from 'typescript';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { LoweringScope } from '../context.js';
 import { lowerExpression } from './expression.js';
 import { lowerCall } from './expression-call.js';

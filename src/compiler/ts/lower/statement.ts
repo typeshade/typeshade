@@ -51,7 +51,7 @@ import type { BinOp, Expr, Stmt } from '../../../core/ir/nodes.js';
 import { f32T, isF64, isVec, isVec64, u32T, type ShaderType } from '../../../core/ir/types.js';
 import { resolveMathConst } from '../math-alias.js';
 import { mathDeclarationOf, type MathDeclaration } from '../math-binding.js';
-import type { TsCompilerDiagnostic } from '../source-file.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   LoweringScope,
   refusedDeclarationsOf,

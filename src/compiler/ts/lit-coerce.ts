@@ -6,7 +6,7 @@ import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f64T, isF64 } from '../../core/ir/types.js';
 import { BUILTIN_IDS } from '../../core/builtin-ids.js';
-import type { TsCompilerDiagnostic } from './source-file.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { noteDemand } from './use-inference.js';
 import { TS_CODES } from './codes.js';
