@@ -44,7 +44,7 @@
   "src/compiler/ts/link.test.ts": 1901,
   "src/compiler/ts/link.ts": 1132,
   "src/compiler/ts/lit-coerce.ts": 751,
-  "src/compiler/ts/loop-shapes.test.ts": 834,
+  "src/compiler/ts/loop-shapes.test.ts": 833,
   "src/compiler/ts/lower/array-methods.ts": 955,
   "src/compiler/ts/lower/class-access.ts": 931,
   "src/compiler/ts/lower/class-methods.ts": 1729,
