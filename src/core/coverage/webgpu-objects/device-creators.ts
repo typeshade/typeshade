@@ -7,7 +7,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createBuffer()`',
     covers: ['GPUDevice.createBuffer'],
     evidence:
-      'src/runtime/program.ts#BufferPool.take; src/core/host-entry.ts#storageBuffer|zeroedBuffer; src/runtime/gl-draw.ts#GlDrawing.uploaded; src/runtime/gl-draw.ts#fresh',
+      'src/runtime/program/buffer-pool.ts#BufferPool.checkOut; src/core/host-entry.ts#storageBuffer|zeroedBuffer; src/runtime/gl-draw.ts#GlDrawing.uploaded; src/runtime/gl-draw.ts#fresh',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
   },

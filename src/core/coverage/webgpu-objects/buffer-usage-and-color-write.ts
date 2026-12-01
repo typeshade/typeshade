@@ -25,7 +25,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     name: '`GPUBufferUsage.COPY_SRC`',
     covers: ['GPUBufferUsage.COPY_SRC'],
     evidence:
-      'src/rhi/webgpu.ts#BUFFER.COPY_SRC; src/core/host-entry.ts#USAGE; src/runtime/program.ts#BufferPool.take',
+      'src/rhi/webgpu.ts#BUFFER.COPY_SRC; src/core/host-entry.ts#USAGE; src/runtime/program/buffer-pool.ts#BufferPool.checkOut',
     webgpu: typed('journeys/mesh-raycast/journey.mjs', 'chosen by the runtime for each buffer'),
     webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
   },
@@ -35,7 +35,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     name: '`GPUBufferUsage.COPY_DST`',
     covers: ['GPUBufferUsage.COPY_DST'],
     evidence:
-      'src/rhi/webgpu.ts#BUFFER.COPY_DST; src/core/host-entry.ts#USAGE; src/runtime/program.ts#BufferPool.take',
+      'src/rhi/webgpu.ts#BUFFER.COPY_DST; src/core/host-entry.ts#USAGE; src/runtime/program/buffer-pool.ts#BufferPool.checkOut',
     webgpu: typed('journeys/mesh-raycast/journey.mjs', 'chosen by the runtime for each buffer'),
     webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
   },
@@ -65,7 +65,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     name: '`GPUBufferUsage.UNIFORM`',
     covers: ['GPUBufferUsage.UNIFORM'],
     evidence:
-      'src/rhi/webgpu.ts#BUFFER.UNIFORM; src/core/host-entry.ts#USAGE; src/runtime/program.ts#ProgramImpl~"pool.take(bytes.byteLength"',
+      'src/rhi/webgpu.ts#BUFFER.UNIFORM; src/core/host-entry.ts#USAGE; src/runtime/program.ts#ProgramImpl~"lease.take(bytes.byteLength"',
     webgpu: typed('journeys/engine/engine.mjs', 'chosen by the runtime for each buffer'),
     webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
   },
@@ -75,7 +75,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     name: '`GPUBufferUsage.STORAGE`',
     covers: ['GPUBufferUsage.STORAGE'],
     evidence:
-      'src/rhi/webgpu.ts#BUFFER.STORAGE; src/core/host-entry.ts#USAGE; src/runtime/program.ts#ProgramImpl~"pool.take(bytes.byteLength"',
+      'src/rhi/webgpu.ts#BUFFER.STORAGE; src/core/host-entry.ts#USAGE; src/runtime/program.ts#ProgramImpl~"lease.take(bytes.byteLength"',
     webgpu: typed('journeys/mesh-raycast/journey.mjs', 'chosen by the runtime for each buffer'),
     webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
   },
