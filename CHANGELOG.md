@@ -337,6 +337,20 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **The program runtime no longer carries the compiler's half of the call layer into a page.**
+  `core/host-entry.ts` and `core/resident.ts` lend the parts the runtime uses to new modules
+  (`core/host-entry/layout-types.ts`, `layout.ts`, `device-view.ts`, `core/resident/registry.ts`,
+  `kind-decision.ts`); both files re-export every moved name, so no import path, name or type
+  changes. A page that loads the runtime eagerly and the compiler lazily (Vite/Rollup) now ships an
+  eager chunk of 73,885 bytes raw and 25,308 gzipped, down from 109,693 and 36,964; the runtime alone
+  is 68,249 and 23,155. `scripts/bundle-boundary.ts` gains an eager-runtime check that fails when a
+  compiler-only module over 1,000 bytes lands in that chunk, or the chunk exceeds the runtime alone
+  by more than 6,000 raw bytes. The owner approved the rise of three single-file budgets on
+  2026-12-01 ("승인"), each to the measured size and under its ceiling in
+  `scripts/bundle-ceiling.json`: `typeshade/runtime` 179651 to 179685, `typeshade/fuse` 123272 to
+  123324, `typeshade/algorithms` 71317 to 71366 gzip bytes. Each new module adds a wrapper in Bun's
+  single-file output.
+
 - **An integer override's default outside its 32-bit range is refused on the declaration** (bug
   fix, `Change: none`; Rules 12.5 and 12.7). `docs/use-typeshade-surface.md` says that an `i32` or
   `u32` override's default is a whole number inside its 32-bit range, checked on the declaration.

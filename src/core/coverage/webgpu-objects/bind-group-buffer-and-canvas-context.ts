@@ -52,13 +52,14 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUBuffer.mapState`',
     covers: ['GPUBuffer.mapState'],
-    evidence: 'src/core/resident.ts:85; src/core/resident.ts:228-237',
+    evidence:
+      'src/core/resident.ts#ResidentArrayState.fresh; src/core/resident.ts#ResidentArrayState.sync',
     webgpu: raw(
       'GPUBuffer',
-      'the host reads the map state of its own GPUBuffer; the typed Buffer reports freshness (src/core/resident.ts:85), not map state',
+      'the host reads the map state of its own GPUBuffer; the typed Buffer reports freshness (src/core/resident.ts#ResidentArrayState.fresh), not map state',
     ),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no GPUBuffer mapping state; a Buffer is read from its host copy (src/core/resident.ts:228-237)',
+      'WebGPU-only concept: WebGL2 has no GPUBuffer mapping state; a Buffer is read from its host copy (src/core/resident.ts#ResidentArrayState.sync)',
     ),
   },
   {
@@ -67,7 +68,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUBuffer.mapAsync()`',
     covers: ['GPUBuffer.mapAsync'],
     evidence:
-      'src/core/resident.ts:61; src/core/resident.ts:228-237; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/host-entry.ts:654-661',
+      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/host-entry.ts#download',
     webgpu: typed('src/runtime/runtime.test.ts', 'Buffer.read() and Texture.read()'),
     webgl2: typed('scripts/compile-gate.ts', 'Buffer.read() and Texture.read()'),
   },
@@ -77,7 +78,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUBuffer.getMappedRange()`',
     covers: ['GPUBuffer.getMappedRange'],
     evidence:
-      'src/core/resident.ts:61; src/core/resident.ts:228-237; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/host-entry.ts:654-661',
+      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/host-entry.ts#download',
     webgpu: typed('src/runtime/runtime.test.ts', 'Buffer.read() and Texture.read()'),
     webgl2: typed('scripts/compile-gate.ts', 'Buffer.read() and Texture.read()'),
   },
@@ -87,7 +88,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUBuffer.unmap()`',
     covers: ['GPUBuffer.unmap'],
     evidence:
-      'src/core/resident.ts:61; src/core/resident.ts:228-237; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/host-entry.ts:654-661',
+      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/rhi/webgl2.ts#GlDevice.readBuffer; src/core/host-entry.ts#download',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test observes the unmap; the typed surface is Buffer.read() and Texture.read()',
@@ -101,7 +102,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUBuffer.destroy()`',
     covers: ['GPUBuffer.destroy'],
     evidence:
-      'src/core/resident.ts:71; src/core/resident.ts:249-257; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"was disposed"',
+      'src/core/resident.ts#Resident.dispose; src/core/resident.ts#disposeState; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"was disposed"',
     webgpu: typed('journeys/mnist/test-webgpu.mjs', 'Buffer.dispose()'),
     webgl2: gap(
       15,
