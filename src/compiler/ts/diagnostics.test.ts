@@ -1,5 +1,3 @@
-// Diagnostics surface: intentional errors must not throw; locations + messages
-
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
@@ -58,7 +56,6 @@ describe('diagnostics (use typeshade)', () => {
     const end = r.sourceFile.getLineAndCharacterOfPosition(d.start + d.length);
     expect(d.endLine).toBe(end.line + 1);
     expect(d.endCharacter).toBe(end.character + 1);
-    // The span is non-empty and starts strictly before it ends, one-based line/character.
     expect(d.line).toBeLessThanOrEqual(d.endLine);
     expect(d.length).toBeGreaterThan(0);
   });
@@ -84,9 +81,6 @@ describe('diagnostics (use typeshade)', () => {
   });
 });
 
-// A file TypeScript could not parse is not lowered. Before this, `vec4(3.14` (no closing
-// parenthesis) compiled to WGSL without a word: the parser's recovered tree looked enough like
-// a program for the front end to lower it. The parse errors are now the whole answer.
 describe('syntax errors', () => {
   const unclosedCall = `"use typeshade";\nexport function f(): vec4 { return vec4(3.14; }`;
 
@@ -136,5 +130,14 @@ describe('syntax errors', () => {
     expect(c.module.funcs).toEqual([]);
     expect(c.wgsl ?? '').not.toMatch(/fn f/);
     expect(c.glsl?.vertex ?? '').not.toMatch(/\bf\(/);
+  });
+});
+
+describe('the span of a diagnostic with no node and no statement', () => {
+  it('is the empty span at the start of the file', () => {
+    const { diagnostics } = compileTsSource('');
+    expect(diagnostics.length).toBeGreaterThan(0);
+    const first = diagnostics[0]!;
+    expect([first.start, first.length, first.line, first.character]).toEqual([0, 0, 1, 1]);
   });
 });

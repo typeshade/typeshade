@@ -1,8 +1,4 @@
 // Verifies: Rule 6.5, Rule 12.4, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
-// #321 control#16: Tint in Chromium 156.0.8078.4/SwiftShader reports:
-// "'atomic' variables must have 'storage' or 'workgroup' address space".
-// This includes private structs and arrays. The same shapes in workgroup and
-// read_write storage memory pass shader validation (measured 2026-11-07).
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { compile } from './compile.js';
@@ -204,7 +200,6 @@ describe('atomic-containing module variables', () => {
   });
 
   it('terminates an atomic-free cycle without inventing an atomic refusal', () => {
-    // Only the collector is under test: a cyclic struct is not a valid emitted shader.
     const source = ts.createSourceFile(
       FILE,
       '"use typeshade"; class S {} let s: S;',

@@ -64,14 +64,45 @@ describe('a generic type alias written without its type argument', () => {
 
 describe('the length of an array type', () => {
   const NOT_A_LIST = (n: string): string =>
-    `array<T, ${n}> is not a list. A list's length is a whole number of 1 or more; a list whose ` +
+    `array<T, ${n}> is not a list. A list's length is a whole number from 1 to 2147483647; a list whose ` +
     'length the shader does not know is array<T> in storage.';
 
-  for (const n of ['0', '-1', '1.5']) {
+  for (const n of ['0', '-1', '1.5', '2147483648', '4294967296', '1e+40']) {
     it(`refuses a length of ${n} in both halves`, () => {
       bothRefuse(annotated(`array<f32, ${n}>`), 'TS8002', NOT_A_LIST(n));
     });
   }
+
+  it('refuses a length above i32 in a workgroup variable, a field and a clip_distances builtin', () => {
+    bothRefuse(
+      FRAGMENT('let tile: workgroup<array<u32, 4294967296>>;', '  return vec4(1.);'),
+      'TS8002',
+      NOT_A_LIST('4294967296'),
+    );
+    bothRefuse(
+      FRAGMENT('class S { a: array<u32, 1e40>; }', '  return vec4(1.);'),
+      'TS8002',
+      NOT_A_LIST('1e+40'),
+    );
+    const halves = bothHalves(`"use typeshade";
+class Out { pos: builtin<"position">; clip: builtin<"clip_distances", array<f32, 4294967296>>; }
+@vertex
+export function vs(pos: location<0, vec2>): Out {
+  return { pos: vec4(pos, 0, 1), clip: [0] };
+}
+@fragment
+export function fs(): vec4 { return vec4(1, 0, 0, 1); }
+`);
+    const sentence = `typeshade TS8002: ${NOT_A_LIST('4294967296')}`;
+    expect(halves.compiler).toContain(sentence);
+    expect(halves.editor).toContain(sentence);
+  });
+
+  it('takes the length 65535, which Tint takes in every address space', () => {
+    bothTake(
+      FRAGMENT('', '  const a: array<f32, 65535> = array<f32, 65535>();\n  return vec4(a[0]);'),
+    );
+  });
 
   it('takes a length of 1', () => {
     bothTake(FRAGMENT('', '  const a: array<f32, 1> = [1.];\n  return vec4(a[0]);'));

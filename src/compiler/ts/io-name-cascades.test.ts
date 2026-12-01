@@ -1,4 +1,3 @@
-// #321 misc#10: a refused IO name owns its missing-attribute follow-ups.
 // Verifies: Rule 6.6, Rule 12.1, Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -190,8 +189,6 @@ describe('a refused entry IO name is one diagnostic', () => {
   });
 
   it('numbers the sibling with no attribute, and says nothing more', () => {
-    // A field with no attribute is a user-defined output, which the compiler numbers (Rule
-    // 6.6, change 0135): before it was `TS8029` beside the refused name.
     const entry = '@vertex export function vs(): Out { return {pos: vec4(0.),uv: vec2(0.)}; }';
     paired('class Out { @builtin("positon") pos: vec4; uv: vec2; }\n' + entry, [unknown()]);
   });
@@ -263,8 +260,6 @@ describe('a refused entry IO name is one diagnostic', () => {
   });
 
   it('does not merge a collected user builtin constraint into the existing compiler homonym refusal', () => {
-    // The collector's treatment of this authored alias as an IO attribute predates misc#10.
-    // Its TS8024 must not absorb TypeScript's independent constraint on the user's alias.
     const source =
       D +
       'type builtin<N extends "good", T> = T; class Out { pos: builtin<"bad", vec4>; }\n' +

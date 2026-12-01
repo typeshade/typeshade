@@ -1,9 +1,4 @@
 // Verifies: Rule 8.22 (docs/language-design.md; traced in reqs/).
-//
-// An array's methods on a kernel function's array (change 0079, part 1): `forEach`, `reduce`,
-// `some` and `every` are loops of the kernel function's body. Read twice on one source (Rule
-// 12.7): `compile()` and the language service. The face says which loops run on the GPU, and the
-// CPU tier gives what ECMAScript's own `Array.prototype` gives on the same input.
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +10,6 @@ import { hostFace } from './host-face.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
-/** ECMAScript's `findLastIndex`, which the tests' library (before ES2023) does not declare. */
 const findLastIndex = (xs: readonly number[], p: (x: number) => boolean): number => {
   for (let i = xs.length - 1; i >= 0; i--) if (p(xs[i]!)) return i;
   return -1;
@@ -141,7 +135,6 @@ describe("an array method on a kernel function's array (change 0079)", () => {
 }`;
     const c = compiled(body);
     expect(c).toHaveLength(1);
-    // The running value reads as the name the function gives it, on the line of the call.
     expect(c[0]).toBe(
       'warning TS8070 This loop runs on the CPU because line 3 writes "a", which the next iteration reads. Declare it inside the loop, or combine it with one of += *= min max & | ^.',
     );
@@ -164,7 +157,6 @@ describe("an array method on a kernel function's array (change 0079)", () => {
     expect(edited(body).some((d) => d.includes('end it with one return'))).toBe(true);
   });
 
-  // Part 2: fill and the searches, each a loop over every element on the GPU.
   const SEARCH = `export function clear(out: array<f32>, v: f32) {
   out.fill(v);
 }

@@ -6,7 +6,8 @@ export const TEXTURE_QUERY_AND_LOAD_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`tan`',
     covers: ['wgsl:builtinFunctions:tan'],
-    evidence: 'src/core/intrinsics.ts:1116; src/core/builtins/overlay.ts#MATH~"\'tan\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'tan\'"; src/core/builtins/overlay.ts#MATH~"\'tan\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -16,7 +17,8 @@ export const TEXTURE_QUERY_AND_LOAD_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`tanh`',
     covers: ['wgsl:builtinFunctions:tanh'],
-    evidence: 'src/core/intrinsics.ts:1123; src/core/builtins/overlay.ts#MATH~"\'tanh\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'tanh\'"; src/core/builtins/overlay.ts#MATH~"\'tanh\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -26,7 +28,8 @@ export const TEXTURE_QUERY_AND_LOAD_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`textureBarrier`',
     covers: ['wgsl:builtinFunctions:textureBarrier'],
-    evidence: 'src/core/intrinsics.ts:824; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.textureBarrier; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
     note: 'INTRINSICS row with a GLSL spelling; on WebGL2 inside a compute entry through the pass program (Rule 10.5 lifted for #137-#139); also: in a draw it fails closed (Rule 10.3)',
     webgpu: typed('src/compiler/ts/barriers.test.ts'),
     webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
@@ -47,7 +50,7 @@ export const TEXTURE_QUERY_AND_LOAD_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`textureGather`',
     covers: ['wgsl:builtinFunctions:textureGather'],
     evidence:
-      'src/core/intrinsics.ts:206; src/core/intrinsics.ts:374; src/core/backends/wgsl.ts#WGSL_CAP_PROFILE.textureGather; docs/language-design.md:1151; src/core/spec-conformance/coredef-texture-overloads.test.ts:263',
+      'src/core/intrinsics.ts#TEXTURE_GATHER_IDS; src/core/intrinsics.ts#gatherSpellings; src/core/backends/wgsl.ts#WGSL_CAP_PROFILE.textureGather; docs/language-design.md:1151; src/core/spec-conformance/coredef-texture-overloads.test.ts:263',
     note: 'capability with no GLSL row',
     webgpu: andGap(
       typed('src/compiler/ts/texture-wgsl-only.test.ts'),
@@ -63,7 +66,7 @@ export const TEXTURE_QUERY_AND_LOAD_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`textureGatherCompare`',
     covers: ['wgsl:builtinFunctions:textureGatherCompare'],
     evidence:
-      'src/core/intrinsics.ts#TEXTURE_GATHER_IDS; src/core/intrinsics.ts:374; src/core/backends/wgsl.ts#WGSL_CAP_PROFILE.textureGather; docs/language-design.md:1151; src/core/spec-conformance/coredef-texture-overloads.test.ts:263',
+      'src/core/intrinsics.ts#TEXTURE_GATHER_IDS; src/core/intrinsics.ts#gatherSpellings; src/core/backends/wgsl.ts#WGSL_CAP_PROFILE.textureGather; docs/language-design.md:1151; src/core/spec-conformance/coredef-texture-overloads.test.ts:263',
     note: 'capability with no GLSL row',
     webgpu: andGap(
       typed('src/compiler/ts/texture-wgsl-only.test.ts'),
@@ -79,7 +82,7 @@ export const TEXTURE_QUERY_AND_LOAD_FUNCTIONS_ROWS: readonly Row[] = [
     name: '`textureLoad`',
     covers: ['wgsl:builtinFunctions:textureLoad'],
     evidence:
-      'src/core/intrinsics.ts:687; src/core/spec-conformance/coredef-texture-overloads.test.ts:271; docs/use-typeshade-surface.md:4311-4318',
+      'src/core/intrinsics.ts#INTRINSICS.textureLoad; src/core/spec-conformance/coredef-texture-overloads.test.ts:271; docs/use-typeshade-surface.md:4311-4318',
     note: 'INTRINSICS row with a GLSL spelling; also: multisampled and 1d forms refused on WebGL2 (Rule 10.5)',
     webgpu: andGap(
       typed('src/compiler/ts/texture-dims.test.ts'),
@@ -127,7 +130,7 @@ export const TEXTURE_QUERY_AND_LOAD_FUNCTIONS_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`textureNumSamples`',
     covers: ['wgsl:builtinFunctions:textureNumSamples'],
-    evidence: 'src/core/intrinsics.ts:889; docs/language-design.md:1151',
+    evidence: 'src/core/intrinsics.ts#INTRINSICS.textureNumSamples; docs/language-design.md:1151',
     note: 'capability with no GLSL row',
     webgpu: typed('src/compiler/ts/msaa-load.test.ts'),
     webgl2: refused('Rule 10.5', 'none: no WebGL2 lowering yet', '#132; the family #130 to #139'),

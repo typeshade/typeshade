@@ -41,7 +41,7 @@ export const HOST_SOURCES_ROWS: readonly Row[] = [
     name: '`HTMLVideoElement`',
     covers: ['HTMLVideoElement'],
     evidence:
-      'docs/language-design.md:857; changes/0050-texture-write.md:331; src/core/gl-image.ts:54-74',
+      'docs/language-design.md:857; changes/0050-texture-write.md:331; src/core/gl-image.ts#uploadImage',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test uploads a video; an image source of a call-layer texture (Rule 8.21)',

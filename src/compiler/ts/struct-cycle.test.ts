@@ -1,13 +1,3 @@
-// #1204: a struct that holds itself is refused once, on the field that closes the cycle, in both
-// readers, and nothing throws. Before the fix `compile()`, `getDiagnostics`, hover and
-// `checkDocuments` overflowed the stack on it (`runtimeArrayWithin`, the constructor's zero
-// values), and `array<R, 2>` compiled to WGSL that Tint refuses.
-//
-// Measured against Tint once (Rule 13.3), headless Chromium 156.0.8078.4 (SwiftShader WebGPU),
-// 2026-11-10: each cycle below, an unused one included, is `cyclic dependency found: 'R' -> 'R'`
-// (`'A' -> 'B' -> 'A'` for two structs); the neighbours (a struct holding another struct, a
-// struct with a runtime array of another struct in storage) compile with no error.
-// It reads both halves (Rule 12.7) and pins the one diagnostic and its text (Rules 12.4, 12.5).
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -28,8 +18,6 @@ const cycle = (field: string, path: readonly string[]): string =>
 
 const R_CYCLE = cycle('R.r', ['R', 'R']);
 
-/** Both readers on one source: the compiler's diagnostics and the editor's, each as
- *  `code message`, after hovering every position of the file, which must not throw either. */
 function bothHalves(
   source: string,
   files: Readonly<Record<string, string>> = {},
@@ -52,7 +40,6 @@ function bothHalves(
 
 const ONE = (message: string): string[] => [`${TS_CODES.STRUCT_FIELD} ${message}`];
 
-/** A `tshc` host over `files` (absolute path to text), its output gathered in `out`. */
 const memoryHost = (files: Record<string, string>): { host: CliHost; out: string[] } => {
   const out: string[] = [];
   const host: CliHost = {
@@ -90,12 +77,9 @@ describe('a struct that holds itself (#1204)', () => {
       cycle('A.b', ['B', 'A', 'B']),
     ],
     ['through an array with a size', program('interface R { a: f32; r: array<R, 2>; }'), R_CYCLE],
-    // Only the cycle: before, a local of it was TS8099, an array with no size (Rule 12.4).
     ['through an array with no size', program('interface R { a: f32; r: array<R>; }'), R_CYCLE],
-    // `T | undefined` is a struct that holds a `T` (Rule 7.10).
     ['through an optional', program('interface R { a: f32; r: R | undefined; }'), R_CYCLE],
     ['as a type over an object literal', program('type R = { a: f32; r: R; };'), R_CYCLE],
-    // The initializer of the refused field says nothing more: no TS8031 for `new R()`.
     [
       'as a class with an initializer',
       program('class R { a: f32 = 0.; r: R = new R(); }'),
@@ -111,7 +95,6 @@ describe('a struct that holds itself (#1204)', () => {
       program('class R { constructor(public a: f32, public r: R) {} }'),
       R_CYCLE,
     ],
-    // A class is collected and emitted whether or not anything uses it, so it is checked.
     ['as a class nothing uses', program('class R { a: f32 = 0.; r: R = new R(); }', ''), R_CYCLE],
     [
       'through a field its base declares',
@@ -127,7 +110,6 @@ describe('a struct that holds itself (#1204)', () => {
         '@compute([1]) export function main(): void { buf.a = 1.; }\n',
       R_CYCLE,
     ],
-    // A file that exports a struct is checked on its own, used or not.
     ['exported and unused', program('export interface R { a: f32; r: R; }', ''), R_CYCLE],
     [
       'exported by a clause and unused',
@@ -139,8 +121,6 @@ describe('a struct that holds itself (#1204)', () => {
       program('export interface A { x: f32; b: B; }\ninterface B { y: f32; a: A; }', ''),
       cycle('B.a', ['A', 'B', 'A']),
     ],
-    // The walk follows the source, not the order the collector met the structs in: the
-    // collector reads an interface before a class.
     [
       'a class declared before the interface it holds',
       program(
@@ -150,7 +130,6 @@ describe('a struct that holds itself (#1204)', () => {
       ),
       cycle('A.b', ['B', 'A', 'B']),
     ],
-    // A struct two fields reach is walked once: one diagnostic, not one per field.
     [
       'held by two fields of another struct',
       program('interface R { s1: S; s2: S; }\ninterface S { t: S; u: f32; }'),
@@ -190,7 +169,6 @@ describe('a struct that holds itself (#1204)', () => {
     });
   }
 
-  // The range of the refused field, in both halves, for each kind of declaration that holds it.
   const ranges: readonly (readonly [string, string, string])[] = [
     [
       'a field of another struct',
@@ -285,9 +263,6 @@ describe('a struct that holds itself (#1204)', () => {
     expect(report.diagnostics.map((d) => `${String(d.code)} ${d.message}`)).toEqual(ONE(R_CYCLE));
   });
 
-  // Neither exported nor used: unchecked, as every other rule leaves such a declaration.
-  // An exported struct nothing uses is read for the cycle alone; a field the collector would
-  // refuse for another reason (a computed name) is not followed, as nothing else is said of it.
   it('an exported struct nothing uses does not follow a computed field', () => {
     const { compiler, editor } = bothHalves(
       program('export interface R { a: f32; ["r"]: R; }', ''),
@@ -296,8 +271,6 @@ describe('a struct that holds itself (#1204)', () => {
     expect(editor).toEqual([]);
   });
 
-  // Each struct is walked once: a chain whose every struct holds the next twice is 2^28 paths
-  // to a walk that does not remember the structs it finished.
   it('walks each struct once', () => {
     const n = 28;
     const decls = Array.from({ length: n }, (_, i) =>
@@ -319,10 +292,6 @@ describe('a struct that holds itself (#1204)', () => {
     expect(editor).toEqual([]);
   });
 
-  // A cycle that closes only across imports (Rule 3.9): each file's own program walks its
-  // imported declarations before its own, so it closes the cycle on its own field, and a program
-  // that imports the file reports the same mistake there (#1191, `program-refusals.ts`). So one
-  // diagnostic stands in each file that holds a field of the cycle, in all three readers.
   describe('across files', () => {
     const readers = (files: Readonly<Record<string, string>>, entry: string) => {
       const readDocument = (f: string): string | undefined => files[f];
@@ -397,14 +366,8 @@ describe('a struct that holds itself (#1204)', () => {
     });
   });
 
-  // A ring of three or four files, and two cycles through one struct (#1204 review). The
-  // program cuts each cycle at a field of the file it starts from, so each file's own program
-  // reports its own field, and no reader puts the mistake on an import line or in a file that
-  // holds no field of that cycle.
   describe('around a ring or a diamond', () => {
-    /** One file of a case: its struct declarations and the names it imports. */
     type Case = Readonly<Record<string, { imports: string; decls: string }>>;
-    /** Where a cycle stands: the file, the text of the field, the field and the path. */
     type Expected = readonly (readonly [string, string, string, readonly string[]])[];
     const filesOf = (c: Case, entry: string, use: string): Record<string, string> => {
       const out: Record<string, string> = {};
@@ -428,8 +391,6 @@ describe('a struct that holds itself (#1204)', () => {
       return `${before.length}:${before[before.length - 1]!.length + 1}`;
     };
 
-    // The fifth entry, where given, is what `compile()` on `a` reports: there a cut of an
-    // imported file stands, in that file, where a cycle is left after `a`'s own cuts.
     const cases: readonly (readonly [string, Case, string, Expected, Expected?])[] = [
       [
         'a ring of three files',
@@ -595,8 +556,6 @@ describe('a struct that holds itself (#1204)', () => {
               ([, text, field, path]) => `[${text}] ${TS_CODES.STRUCT_FIELD} ${cycle(field, path)}`,
             );
 
-        // The compiler, on the file the compile starts from: what that file holds, and a cut
-        // of an imported file where a cycle is left.
         const entry = '/p/a.shade.ts';
         const compiled = compile(files[entry]!, { fileName: entry, readDocument });
         expect(
@@ -610,7 +569,6 @@ describe('a struct that holds itself (#1204)', () => {
           ),
         );
 
-        // The editor, in every file.
         for (const file of Object.keys(c)) {
           const path = `/p/${file}.shade.ts`;
           const text = files[path]!;
@@ -631,7 +589,6 @@ describe('a struct that holds itself (#1204)', () => {
           ).toEqual(want(file));
         }
 
-        // tshc check over the tree: one error per field, at the field, and exit status 1.
         const { host, out } = memoryHost({ ...files });
         const status = runCli(['check', '--format', 'short'], host, { version: '0.0.0' });
         expect(status).toBe(1);
@@ -652,9 +609,6 @@ describe('a struct that holds itself (#1204)', () => {
     }
   });
 
-  // Every struct holds every other, two or eight structs in each of three files (review
-  // dense6, and its 24-struct form for the time). The cuts differ from program to program, and
-  // still each one stands on a field of a file whose own program makes it.
   describe('every struct holding every other', () => {
     for (const per of [2, 8]) {
       it(`no reader puts a cut on an import line: ${3 * per} structs`, () => {
@@ -703,7 +657,6 @@ describe('a struct that holds itself (#1204)', () => {
           }
           total += ds.length;
         }
-        // Each cut `compile()` reports stands where that file's own program reports it.
         for (const d of compiled.diagnostics) {
           expect(d.code).toBe(TS_CODES.STRUCT_FIELD);
           expect(shown).toContain(`${d.fileName}:${d.line}:${d.character} ${d.message}`);
@@ -724,9 +677,6 @@ describe('a struct that holds itself (#1204)', () => {
     }
   });
 
-  // A cycle reached through an earlier struct: the walk names it from the first struct of the
-  // cycle in source order, `S1`, so it closes on `S2.f1` (`S1.f2` at 8b6d0751, accepted by the
-  // owner on 2026-11-11).
   it('in one file, a cycle reached through an earlier struct is named from its first struct', () => {
     const source = program(
       'export interface S0 { v: f32; f2: S2; }\n' +
@@ -748,8 +698,6 @@ describe('a struct that holds itself (#1204)', () => {
     });
   });
 
-  // The location a single file's cycle moved to with the walk in source order (#1204): the
-  // struct declared first names the cycle, and the field that closes it is the later struct's.
   it('in one file, closes on the field of the struct declared later', () => {
     const source = `${H}interface B { y: f32; a: A; }\nexport interface A { x: f32; b: B; }\n`;
     const message = cycle('A.b', ['B', 'A', 'B']);

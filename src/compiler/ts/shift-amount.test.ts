@@ -1,10 +1,3 @@
-// A shift by 32 or more (#71). WGSL requires the amount of `e1 << e2` on a 32-bit integer to
-// be less than 32 when it is a constant (a shader-creation error otherwise) and masks a
-// run-time amount to its low five bits; GLSL ES 3.00 leaves both undefined. So `x << 32` is
-// `x << 0` on one target and anything on the other. Measured on `main` before this: `y <<= 32`,
-// `x >> 33` and `x >> (16 + 16)` each compiled clean and emitted `32u` or `33u` for Tint to
-// refuse.
-//
 // Verifies: Rule 7.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -29,17 +22,12 @@ const RANGE = 'a 32-bit integer has no bit to shift into.';
 
 describe('a shift amount of 32 or more (#71)', () => {
   it('refuses a compound shift by 32, in the words the binary path uses', () => {
-    // ONE sentence for both paths: the two had their own wording for the same rule, which is
-    // a rule that will be changed once. `shiftAmountMessage` is the authority now.
     expect(errorsOf(fs('x <<= 32'))).toEqual([
       `${TS_CODES.TYPE_MISMATCH} A shift amount must be between 0 and 31, got 32: ${RANGE}`,
     ]);
     expect(errorsOf(fs('x >>= 40', 'i32'))).toEqual([
       `${TS_CODES.TYPE_MISMATCH} A shift amount must be between 0 and 31, got 40: ${RANGE}`,
     ]);
-    // The negative end of the same range, which the compound path also used to word its own
-    // way. A non-shift compound on a u32 target keeps its own message: that is a different
-    // rule about the TARGET, not about a shift amount.
     expect(errorsOf(fs('x <<= -1'))).toEqual([
       `${TS_CODES.TYPE_MISMATCH} A shift amount must be between 0 and 31, got -1: ${RANGE}`,
     ]);
@@ -55,8 +43,6 @@ describe('a shift amount of 32 or more (#71)', () => {
   });
 
   it('refuses a constant the author spelled through a const', () => {
-    // The declaration is dropped, so the use below it reports an unknown name as well; the
-    // first diagnostic is the one that says why.
     const errors = errorsOf(`"use typeshade";
 const BITS: u32 = 32;
 @fragment export function fs(uv: location<0, vec2>): vec4 {
@@ -81,13 +67,6 @@ const BITS: u32 = 32;
   });
 });
 
-// A constant VECTOR amount (#241). WGSL checks each component of a const-expression amount, so
-// `x << vec2u(32, 1)` is the scalar case in one lane. Measured on Tint (Chromium's WebGPU on
-// SwiftShader, the compile gate's instrument, a broken shader reported first) on 2026-09-24
-// (Rule 13.3): `x << vec2<u32>(32u, 1u)`, `y >> vec2<u32>(33u)`, `x << (vec2<u32>(16u) +
-// vec2<u32>(16u, 0u))` and `y << vec2<u32>(vec2<i32>(-1i, 2i))` are each "shift left (right)
-// value must be less than the bit width of the lhs, which is 32"; `x << vec2<u32>(31u, 0u)`
-// and `x << vec2<u32>(u32(uv.y), 40u)`, which is not a const-expression, are accepted.
 describe('a constant vector shift amount with a component of 32 or more (#241)', () => {
   const vec = (body: string, type: 'vec2u' | 'vec2i' = 'vec2u') => `"use typeshade";
 @fragment export function fs(uv: location<0, vec2>): vec4 {

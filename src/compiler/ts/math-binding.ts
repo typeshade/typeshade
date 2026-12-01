@@ -1,18 +1,4 @@
-// A `const` that binds a `Math` member to a name: `const { sqrt, PI } = Math`,
-// `const { sqrt: s } = Math` and `const s = Math.sqrt`.
-//
 // Implements: Rule 6.3, Rule 9.4, Rule 9.5 (docs/language-design.md; traced in reqs/).
-// Change 0113.
-//
-// A bound name is an alias, not a value (Rule 9.4). The declaration lowers to nothing: no local,
-// no module constant and no function value exist for it. A call of the name is the call of the
-// member, and a read of a constant member is its `f32` literal, both where the name is READ, by
-// the declaration TypeScript's lookup finds for it (`declarationOf`). So a name another block,
-// a parameter or a local function declares is that declaration's, never the alias.
-//
-// This file is the one place that says which declarations are such a binding, and what is
-// refused of the rest of their shapes. The lowering of a declaration (statement.ts, module-const.ts)
-// and of a name (expression.ts, expression-call.ts) both ask it.
 
 import ts from 'typescript';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
@@ -27,28 +13,20 @@ import {
 } from './math-alias.js';
 import { unknownNameSentence } from './unknown-names.js';
 
-/** What a name bound to a `Math` member means. */
 export interface MathBinding {
-  /** The member, as `Math` spells it: `sqrt`, `PI`. */
   readonly member: string;
-  /** Whether the member is a constant (`PI`), which reads as a literal, and not a function. */
   readonly constant: boolean;
 }
 
-/** One name an accepted pattern or initializer binds. */
 export interface MathBoundName {
   readonly name: ts.Identifier;
   readonly member: string;
 }
 
-/** What a declaration over `Math` is: the names it binds, and the refusals of what it writes
- *  that has no form. A refusal holds the names the declaration would have bound, so a use of one
- *  adds nothing to the mistake (Rule 12.4). */
 export interface MathDeclaration {
   readonly isConst: boolean;
   readonly bound: readonly MathBoundName[];
   readonly refusals: readonly TsCompilerDiagnostic[];
-  /** Every name the declaration binds, accepted or not. */
   readonly names: readonly string[];
 }
 
@@ -61,13 +39,11 @@ const unwrap = (e: ts.Expression): ts.Expression => {
   return at;
 };
 
-/** Whether `name` is a function member of `Math` that this surface names. */
 const isFunctionMember = (member: string): boolean =>
   resolveMathFn(member) !== undefined ||
   resolveMathExpand(member) !== undefined ||
   member === 'random';
 
-/** `Math.member` as an initializer: the member's name, or undefined for any other expression. */
 function memberInitializer(
   init: ts.Expression | undefined,
 ): ts.PropertyAccessExpression | undefined {
@@ -80,7 +56,6 @@ function memberInitializer(
     : undefined;
 }
 
-/** The declaration's `const`, `let` or `var` keyword as a flag: only a `const` aliases. */
 const isConstDeclaration = (decl: ts.VariableDeclaration): boolean =>
   ts.isVariableDeclarationList(decl.parent) && (decl.parent.flags & ts.NodeFlags.Const) !== 0;
 
@@ -91,26 +66,18 @@ const letSentence = (shown: string): string =>
   `"Math.${shown}" is a function, and a shader has no function values: bind it with const, ` +
   `const { ${shown} } = Math. A let would hold a function value.`;
 
-/**
- * What `decl` is when it binds names over `Math`: an object pattern whose value is `Math`, or a
- * plain name whose value is a function member (`const s = Math.sqrt`). Undefined for every other
- * declaration, which lowers as it always did: `const P = Math.PI` and `let p = Math.PI` hold a
- * number, and an array pattern over `Math` is refused as `Math` read as a value.
- */
 export function mathDeclarationOf(
   decl: ts.VariableDeclaration,
   sourceFile: ts.SourceFile,
 ): MathDeclaration | undefined {
   const init = decl.initializer === undefined ? undefined : unwrap(decl.initializer);
   if (init === undefined || (!isConstDeclaration(decl) && !isLetDeclaration(decl))) {
-    // A `var` is semantic.ts's refusal, and a declaration with no value says so elsewhere.
     return undefined;
   }
   const isConst = isConstDeclaration(decl);
   const refuse = (at: ts.Node, message: string, code: TsCode): TsCompilerDiagnostic =>
     makeDiagnostic(sourceFile, at, message, code);
 
-  // `const s = Math.sqrt`, and the `let` of it.
   if (ts.isIdentifier(decl.name)) {
     const access = memberInitializer(init);
     if (access === undefined) return undefined;
@@ -147,7 +114,6 @@ export function mathDeclarationOf(
     };
   }
 
-  // `const { sqrt, PI: pi } = Math`.
   if (!ts.isObjectBindingPattern(decl.name) || !isMathIdentifier(init)) return undefined;
   const bound: MathBoundName[] = [];
   const refusals: TsCompilerDiagnostic[] = [];
@@ -232,8 +198,6 @@ export function mathDeclarationOf(
 
 const BOUND_NAMES = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
 
-/** The names some declaration of the file binds over `Math`, so a name that is none of them is
- *  answered without looking for its declaration. */
 function boundNamesOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
   const known = BOUND_NAMES.get(sourceFile);
   if (known !== undefined) return known;
@@ -254,11 +218,6 @@ function boundNamesOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
   return names;
 }
 
-/**
- * What the name `id` is bound to, when the declaration TypeScript's lookup finds for it is an
- * accepted binding over `Math`: a `const` pattern element, or a `const` of a function member.
- * Undefined for every other name: a parameter, a local, a module constant, a builtin.
- */
 export function mathBindingOf(id: ts.Identifier): MathBinding | undefined {
   const sourceFile = id.getSourceFile();
   if (!boundNamesOf(sourceFile).has(id.text)) return undefined;
@@ -282,8 +241,6 @@ export function mathBindingOf(id: ts.Identifier): MathBinding | undefined {
   return { member: hit.member, constant: resolveMathConst(hit.member) !== undefined };
 }
 
-/** Whether `decl` is a `const` that binds only names over `Math`, with nothing refused: it
- *  declares no local and no module constant, and lowers to no statement. */
 export function isMathAlias(decl: ts.VariableDeclaration, sourceFile: ts.SourceFile): boolean {
   const made = mathDeclarationOf(decl, sourceFile);
   return made !== undefined && made.isConst && made.refusals.length === 0;

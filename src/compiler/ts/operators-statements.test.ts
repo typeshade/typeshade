@@ -1,19 +1,3 @@
-// Operators, switch and statements as WGSL spells them (§52, #160).
-//
-// The BLOCKER of the set is the shift: WGSL's only scalar overload is `e1 << e2` with
-// `e2: u32`, so `x << n` with an i32 `n` emitted `(x << n)` — measured on Tint as
-// `no matching overload for 'operator << (i32, i32)'` — while `x << 1u`, the one spelling it
-// accepts, was refused by the front end's equal-types rule. The compound path (`y <<= n`) had
-// always cast; the binary path had not.
-//
-// Measured on Chromium 141 (`chromium_headless_shell-1194`) for the two rows whose design
-// turned on a real answer:
-//   `fn f(a: f32) { a = 1.0; }`              REFUSED — `cannot assign to parameter 'a'`
-//   `fn f(a: f32) { var a = a; a = 1.0; }`   REFUSED — `redeclaration of 'a'`
-// so the whole-parameter write is refused with the one-line fix named, rather than shadowed:
-// a WGSL function's parameters and its top-level locals share one scope, so the shadow the
-// issue proposed cannot be spelled without renaming what the author wrote.
-//
 // Verifies: Rule 7.1, Rule 8.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -38,14 +22,12 @@ function diagnose(source: string): { code?: string; message: string } {
   return { code: first!.code, message: first!.message };
 }
 
-/** The editor's diagnostics on the same source, as `[source, code, message]`. */
 function editor(source: string): (string | number)[][] {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', `"use typeshade"\n${source}`);
   return service.getDiagnostics('a.ts').map((d) => [d.source, d.code, d.message]);
 }
 
-/** Both CPU engines, which have separate tables and only agree when both are right. */
 function cpu(c: ReturnType<typeof compiled>, fn: string, args: readonly number[]): unknown[] {
   return [
     compileModule(c.module).fns[fn]!(...(args as never[])),
@@ -58,11 +40,6 @@ describe('a shift amount is a u32 on both paths', () => {
     const c = compiled(`export function f(x: i32, n: i32): i32 { return x << n }
 @fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(f32(f(i32(uv.x), i32(uv.y)))) }`);
     expect(c.wgsl).toContain('(i32(uv.x) << u32(i32(uv.y)))');
-    // The cast is in the IR, so GLSL carries it too, as `uint(n)` — which that spec accepts
-    // (§5.9 lets the two operands of a shift have different kinds), and which is exactly what
-    // the compound path has always emitted on both targets. The gate compiles it on ANGLE.
-    // GLSL leaves an amount of 32 or more undefined, so a run-time one is masked as WGSL
-    // masks it (Rule 11.12).
     expect(c.glsl!.fragment).toContain('(_f2i(uv.x) << (uint(_f2i(uv.y)) & 31u))');
   });
 
@@ -72,8 +49,6 @@ describe('a shift amount is a u32 on both paths', () => {
   });
 
   it('retypes a bare integer literal rather than wrapping it', () => {
-    // `1 << 0` is how a bit flag is spelled, and an integer-WRITTEN literal still defaults to
-    // f32 (roadmap item 25), so both sides needed retargeting before the kind check.
     const c = compiled(`export function f(x: u32): u32 { return x << 3 }`);
     expect(c.wgsl).toContain('(x << 3u)');
     expect(c.wgsl).not.toContain('u32(3');
@@ -93,9 +68,6 @@ describe('a shift amount is a u32 on both paths', () => {
   });
 
   it('shifts a vector lane-wise, the width WGSL requires', () => {
-    // A shift is componentwise, so the kind check reads the ELEMENT: `vec2u << vec2u` is two
-    // lanes, not a type error. WGSL's vector overload is `vecN<T> << vecN<u32>`, so a signed
-    // amount takes the same conversion the scalar path gives it, one lane wider.
     const c = compiled(`export function f(x: vec2u, n: vec2u): vec2u { return x << n }
 export function g(x: vec2i, n: vec2i): vec2i { return x << n }
 @fragment export function fs(uv: location<0, vec2>): vec4 {
@@ -103,15 +75,11 @@ export function g(x: vec2i, n: vec2i): vec2i { return x << n }
 }`);
     expect(c.wgsl).toContain('(vec2<u32>(uv) << vec2<u32>(uv.yx))');
     expect(c.wgsl).toContain('(vec2<i32>(uv) << vec2<u32>(vec2<i32>(uv.yx)))');
-    // A run-time amount is masked on GLSL, a scalar mask applied to each lane (Rule 11.12).
     expect(c.glsl!.fragment).toContain('(_f2u(uv) << (_f2u(uv.yx) & 31u))');
     expect(c.glsl!.fragment).toContain('(_f2i(uv) << (uvec2(_f2i(uv.yx)) & 31u))');
   });
 
   it('refuses a scalar amount on a vector target, which only GLSL takes', () => {
-    // GLSL ES 3.00 §5.9 allows the scalar broadcast; WGSL has no such overload (Tint:
-    // `no matching overload for 'operator << (vec2<u32>, u32)'`), so one source that compiles
-    // on both has to splat it.
     const d = diagnose(`export function f(x: vec2u, n: u32): vec2u { return x << n }`);
     expect(d.code).toBe(TS_CODES.TYPE_MISMATCH);
     expect(d.message).toContain('vec2u(n)');
@@ -137,8 +105,6 @@ describe('a switch clause may carry several selectors', () => {
 
   it('shares a switch clause between selectors on both targets', () => {
     const c = compiled(SRC);
-    // WGSL joins the selectors into one label list; GLSL ES 3.00 has no such list and stacks
-    // empty labels, which its own spec allows ("Fall through labels are allowed").
     expect(c.wgsl).toContain('case 0, 1: {');
     expect(c.glsl!.fragment).toContain('case 0: case 1: {');
     const sw = c.module.funcs.find((f) => f.name === 'pick')!.body.find((s) => s.s === 'switch')!;
@@ -166,15 +132,11 @@ describe('a switch clause may carry several selectors', () => {
   });
 
   it('refuses an empty "default:" that a clause follows', () => {
-    // The mirror image, and the same silent miscompile the other way: TypeScript falls the
-    // empty default through into the clause below, both targets run nothing, and the emit
-    // used to be `default: { }` with no diagnostic.
     const d = diagnose(`export function f(k: i32): i32 {
   switch (k) { case 1: return 1; default: case 2: return 0 }
 }`);
     expect(d.code).toBe(TS_CODES.SWITCH_CASE);
     expect(d.message).toContain('has no body of its own and a clause follows it');
-    // An empty default as the LAST clause runs nothing in either language, so it stays legal.
     expect(
       compiled(`export function f(k: i32): i32 {
   switch (k) { case 1: return 1; default: }
@@ -196,34 +158,22 @@ describe('a case body does not fall through (Rule 7.3, #202)', () => {
     `${label} falls through into the next case: TypeScript runs both bodies, and WGSL runs ` +
     `only this one. End it with "break", or repeat the shared statements in each case.`;
 
-  /** Every error, as `line:character code message` over the source as written (line 1 is the
-   *  directive `diagnose` and `compiled` prepend). */
   function errors(source: string): string[] {
     return compileTsSource(`"use typeshade"\n${source}`)
       .diagnostics.filter((d) => d.category === 'error')
       .map((d) => `${String(d.line)}:${String(d.character)} ${d.code ?? ''} ${d.message}`);
   }
 
-  /** The editor holding `source` as its one document, under the directive `compiled` and
-   *  `errors` prepend. */
   function open(source: string) {
     const service = createTypeshadeLanguageService();
     service.openDocument('a.ts', `"use typeshade"\n${source}`);
     return service;
   }
 
-  /** A diagnostic of the editor in the words `errors` uses, so a list from either half compares
-   *  as strings. */
   const worded = (d: TypeshadeDiagnostic): string =>
     `${String(d.range.start.line + 1)}:${String(d.range.start.character + 1)} ` +
     `${String(d.code)} ${d.message}`;
 
-  /** `errors`, after asserting the editor says exactly the same on the same source: its whole
-   *  list, so a TypeScript report beside the compiler's, or a second report of the one mistake,
-   *  would show (Rule 12.4, Rule 12.7), and its output pane, which prints no shader for any
-   *  target of a program `compile()` refuses and lists the same mistakes. A pane that printed
-   *  one for the issue's program would hand the GPU 1 where TypeScript gives 3: the emit has no
-   *  fall-through. */
   function refused(source: string): string[] {
     const found = errors(source);
     const service = open(source);
@@ -236,8 +186,6 @@ describe('a case body does not fall through (Rule 7.3, #202)', () => {
     return found;
   }
 
-  /** `compiled`, after asserting the editor lists nothing and its output pane prints the WGSL
-   *  `compile()` emits, with nothing to report. */
   function accepted(source: string): ReturnType<typeof compiled> {
     const c = compiled(source);
     const service = open(source);
@@ -251,8 +199,6 @@ describe('a case body does not fall through (Rule 7.3, #202)', () => {
   }
 
   it('refuses a case that runs on into the next body, at its label', () => {
-    // The issue's program: TypeScript gives k = 0 the value 3, and the emit, which has no
-    // fall-through, gave 1 with no diagnostic.
     expect(
       refused(`export function f(k: i32): f32 {
   let x: f32 = 0.;
@@ -286,9 +232,6 @@ export function f(k: i32): f32 {
   });
 
   it('refuses a body that leaves on one path only', () => {
-    // An `if` with no `else` leaves only when its condition holds, and a `break` inside a loop
-    // leaves the loop, not the switch: TypeScript's own reachability, which `tsc` applies with
-    // `noFallthroughCasesInSwitch`.
     expect(
       refused(`export function f(k: i32, c: bool): f32 {
   let x: f32 = 0.;
@@ -351,8 +294,6 @@ export function f(k: i32): f32 {
   });
 
   it('says one thing about a case above a trailing empty one (Rule 12.4)', () => {
-    // The trailing `case 1:` is refused for having no body, and deleting it is the fix; the
-    // case above it runs on into nothing, so it is not reported as well, by either half.
     const found = refused(`export function f(k: i32): f32 {
   let x: f32 = 0.;
   switch (k) {
@@ -366,9 +307,6 @@ export function f(k: i32): f32 {
   });
 
   it('accepts both remedies the message names, and repeating the shared statements gives what TypeScript ran', () => {
-    // The issue's program with "break" added: case 0 stops at 1. With the shared statements
-    // repeated in case 0 it does what TypeScript's fall-through did, `x = 1.` and then `x += 2.`,
-    // which is 3.
     const withBreak = `export function f(k: i32): f32 {
   let x: f32 = 0.;
   switch (k) {
@@ -401,7 +339,6 @@ describe('the statements that now say what is wrong', () => {
     expect(compiled(`export function f(a: f32): f32 { a += 1.; return a }`).wgsl).toContain(
       'var a_1: f32 = a;',
     );
-    // …and the fix the message names does compile.
     expect(
       compiled(`export function f(a: f32): f32 { let a_ = a; a_ += 1.; return a_ }`).wgsl,
     ).toContain('var a_: f32 = a;');
@@ -420,19 +357,12 @@ export function g(): vec4 { return fs() }`);
     const c = compiled(`export function g(x: f32): f32 { return x }
 @fragment export function fs(): vec4 { _ = g(1.); return vec4(0.) }`);
     expect(c.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // `g` is pure and its result is dropped, so the optimizer removes the call outright —
-    // what `_ =` buys the author is that the LINE is accepted, not text in the emit.
     expect(c.wgsl).not.toContain('g(1.0)');
-    // A callee that writes survives, and then the emit is the bare call: WGSL takes a user
-    // function's dropped result without the phony assignment, which `emit.ts` reserves for a
-    // `@must_use` builtin (issue #47).
     const live = compiled(`declare const dst: storage<array<f32>, "read_write">
 export function g(x: f32): f32 { dst[0] = x; return x }
 @compute([64, 1, 1]) export function cs() { _ = g(1.); }`);
     expect(live.wgsl).toContain('  g(1.0);');
     expect(live.wgsl).not.toContain('_ = g(1.0);');
-    // A declared `_` is an ordinary variable escaped by the backend, while an undeclared
-    // `_ = f()` above remains the phony form.
     expect(
       compiled(`export function f(): f32 { let _ = 0.; _ = 1.; return _ }`).eval('f', []),
     ).toBe(1);
@@ -445,13 +375,10 @@ export function g(x: f32): f32 { dst[0] = x; return x }
     const d = diagnose(`export function f(): f32 { return 1e40 }`);
     expect(d.code).toBe(TS_CODES.TYPE_MISMATCH);
     expect(d.message).toContain('outside the range of f32');
-    // The largest finite f32 is not — the writer spells it in its own exponent form.
     expect(compiled(`export function f(): f32 { return 3.4e38 }`).wgsl).toContain('3.4e+38');
   });
 
   it('lowers parameter updates through the same value copy (Rule 8.8)', () => {
-    // `lowerUpdate` builds its own target rather than going through `lowerLValue`, so this
-    // emitted `a = (a + 1);` — `cannot assign to parameter 'a'` on Tint — with no diagnostic.
     for (const src of [
       'export function f(a: i32): i32 { a++; return a }',
       'export function f(a: i32): i32 { ++a; return a }',
@@ -459,14 +386,11 @@ export function g(x: f32): f32 { dst[0] = x; return x }
     ]) {
       expect(compiled(src).wgsl, src).toContain('var a_1: i32 = a;');
     }
-    // A loop's update that writes the parameter writes the same copy; the loop is an open one
-    // (change 0136), where it was refused as an update of another variable.
     expect(
       compiled(
         'export function f(a: i32): i32 { for (let i = 0; i < 3; a += 1) { if (a > 5) { break; } } return a }',
       ).wgsl,
     ).toContain('a_1 += 1');
-    // A local counter is untouched.
     expect(compiled('export function f(): i32 { let i: i32 = 0; i++; return i }').wgsl).toContain(
       'i = (i + 1);',
     );
@@ -488,17 +412,6 @@ export function g(x: f32): f32 { dst[0] = x; return x }
   });
 });
 
-// Rule 7.1: the lowering checked that two operands have ONE type and stopped there, so two
-// operands of one type and of a kind WGSL has no such operator for reached Tint. Each row below
-// compiled on main with no diagnostic and was measured as Tint's `no matching overload`
-// (`operator + (A, A)`, `operator < (bool, bool)`, `operator & (A, A)`, `operator ==
-// (mat3x3<f32>, mat3x3<f32>)`, `operator - (DF64Mat3)`, `operator += (DF64Mat3, DF64Mat3)`,
-// `operator + (texture_2d<f32>, texture_2d<f32>)`), or, for `+`/`-` and `&` on a matrix of
-// doubles, as a span-less `TS8015` from the fp64 pass. Now each is one `TS8003` on the line,
-// naming the operator and the type as written, and the editor shows that one sentence alone:
-// TypeScript's TS2365, TS2362, TS2363 or TS2447 on the same operator, and the TS2322 its
-// `number` result draws, give way to it (Rule 12.4). A float under `& | ^` is `lowerBinary`'s
-// own refusal, pinned in `ts-syntax.test.ts`.
 describe('an operator takes the kinds of operand WGSL gives it (Rule 7.1)', () => {
   const A = 'class A { x: f32 = 0; }\n';
   it.each([
@@ -625,8 +538,6 @@ describe('an operator takes the kinds of operand WGSL gives it (Rule 7.1)', () =
       'Cannot + texture_2d<f32>: WGSL has no arithmetic on a texture or a sampler.',
     ],
     [
-      // Refused by type, as a local the optimizer would drop is: written into a read, it is
-      // Tint's `no matching overload for 'operator * (sampler, sampler)'`.
       '* on two samplers',
       'declare const s: sampler\n' +
         'export function k(): f32 { const u = s * s; return 0. }\n' +
@@ -684,8 +595,6 @@ describe('an operator takes the kinds of operand WGSL gives it (Rule 7.1)', () =
         'elements one by one.',
     ],
     [
-      // WGSL has no unary `+`; the front end lowers it to its operand, which on a struct, an
-      // array or a texture is the value itself where TypeScript's `+a` is `NaN`.
       'unary + on a class instance',
       `${A}export function k(a: A): f32 { const b = +a; return b.x }`,
       'Unary "+" is not defined on A; it takes a number, a vector or a matrix, not a struct. ' +
@@ -748,8 +657,6 @@ export function k(): f32 { let o = new O(); o.i += o.j; return o.i.x }`,
   });
 
   it('shows the editor one diagnostic for + on two class instances, where TypeScript had TS2365', () => {
-    // TypeScript's `Operator '+' cannot be applied to types 'A' and 'A'` was the only
-    // diagnostic before the compiler refused the operator; it gives way to the compiler's.
     expect(
       editor(
         `${A}export function k(): f32 { const a = new A(); const b = new A(); return (a + b).x }`,
@@ -764,8 +671,6 @@ export function k(): f32 { let o = new O(); o.i += o.j; return o.i.x }`,
   });
 
   it('keeps & | ^ on two whole numbers the front end folds, as bit flags', () => {
-    // `const A = 1` is an f32 by Rule 5.1's default, and a module constant and a `case` label
-    // fold `A | B` to the number (surface §12), so these reach neither target as an operator.
     const source = `const A = 1
 const B = 2
 const AB = A | B
@@ -781,8 +686,6 @@ export function k(x: i32, u: u32): f32 {
   }
 }`;
     const c = compiled(source);
-    // A module constant whose root is `|`, `&` or `^` over written integers is their integer,
-    // as one whose root is `<<` is (F7 of the fourteenth review of #1272).
     expect(c.wgsl).toContain('const AB: i32 = 3;');
     expect(c.wgsl).toContain('const F: u32 = 3u;');
     expect(c.wgsl).toContain('const M: i32 = 240;');
@@ -792,8 +695,6 @@ export function k(x: i32, u: u32): f32 {
   });
 
   it('keeps every operator WGSL and the fp64 pass have, with the WGSL it had', () => {
-    // `&` and `|` on a bool are WGSL's non-short-circuiting logical operators, and `===` takes
-    // any scalar or vector; a matrix of doubles keeps its product.
     const c = compiled(`export function b(a: bool, c: bool): bool { return (a & c) | (a === c) }
 export function v(a: vec3b, c: vec3b): vec3b { return (a & c) | (a !== c) }
 export function n(x: vec3i, y: vec3i): vec3i { return (-x & y) ^ ~y }

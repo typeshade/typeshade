@@ -65,7 +65,6 @@ describe('data class + annotations', () => {
   });
 
   it('a method on a class is a function whose first parameter is the struct (#86)', () => {
-    // Before #86 this was "Data class cannot have methods"; class-methods.test.ts has the rest.
     const r = compileTsSource(`
       "use typeshade";
       class Camera {

@@ -1,11 +1,3 @@
-// A module variable, a field and a function's result take their type from their uses (change
-// 0134 items 1 and 4, part 4b; Rules 5.1, 8.14 and 8.19, surface §14, §24 and §26;
-// `docs/owner-decisions.md` OD-7).
-//
-// Each case reads BOTH halves on one source (Rule 12.7): `compile()` (its diagnostics with code
-// and text, the WGSL, the value on the CPU oracle) and the language service (`getDiagnostics`,
-// and `getHover`, since the inferred type is the point).
-//
 // Verifies: Rule 5.1 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.14 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.19 (docs/language-design.md; traced in reqs/).
@@ -23,7 +15,6 @@ const editor = (source: string): string[] =>
   service(source)
     .getDiagnostics('a.shade.ts')
     .map((d) => `${String(d.code)}: ${String(d.message)}`);
-/** The first line of the editor's hover at `offset` characters into the first `needle`. */
 const hover = (source: string, needle: string, offset = 0): string => {
   const s = service(source);
   const at = source.indexOf(needle) + offset;
@@ -37,7 +28,6 @@ function h(a: u32): u32 { return a; }
 function hi(a: i32): i32 { return a; }
 ${body}`;
 
-/** Both halves accept `source`; returns the compile. */
 const accepted = (source: string) => {
   const result = compile(source);
   expect(result.diagnostics).toEqual([]);
@@ -45,7 +35,6 @@ const accepted = (source: string) => {
   return result;
 };
 
-/** Both halves report exactly `messages`, each a `TS8003`. */
 const refused = (source: string, messages: readonly string[]) => {
   const result = compile(source);
   expect(result.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual(
@@ -83,7 +72,6 @@ export function t(x: f32): f32 { n += x; return n; }`);
     refused(
       src(`let n = 0;
 export function t(vi: u32, ii: i32): u32 { h(n); hi(n); return vi; }`),
-      // The uses stay refused beside the declaration, as for a function's `let` on `main`.
       [
         'Cannot infer "n": its uses require i32 and u32. Write an explicit type annotation on ' +
           '"n" and cast the uses that need another type.',
@@ -202,8 +190,6 @@ export function t(): u32 { return u32(g()); }`);
     const result = accepted(source);
     expect(result.wgsl).toContain('fn g() -> f32 {');
     expect(hover(source, 'function g', 9)).toBe('function g(): f32');
-    // The `f32` result rounds on a device; the `'f64'` precision oracle reads the written
-    // double, as on `main` (record of change 0134, part 3, M5).
     expect(result.wgsl).toContain('return 16777217.0;');
     expect(result.eval('t', [])).toBe(16777217);
     const host = src(`export function g() { return 3; }`);
@@ -230,14 +216,12 @@ export function t(vi: u32, ii: i32): i32 { return i32(vi + g()) + ii * g(); }`);
 export function t(x: f32): f32 { h(g()); const q = g() / 2; return f32(q); }`),
       [division('g()', 'g() / 2', 'f32(g()) / 2')],
     );
-    // A declared operand keeps the integer division, as `vi / 7` does.
     const kept = src(`function g() { return 7; }
 export function t(vi: u32): u32 { h(g()); return vi / g(); }`);
     expect(accepted(kept).eval('t', [15])).toBe(2);
   });
 
   it('an exported function keeps the f32 the host reads, also where its calls ask one type', () => {
-    // The owner's decision of 2026-11-11, "export는 f32 유지" (Amendment A5).
     const source = src(`export function g() { return 3; }
 export function t(vi: u32): u32 { return vi + g(); }`);
     const result = accepted(source);
@@ -250,8 +234,6 @@ export function t(vi: u32): u32 { return vi + g(); }`);
   });
 
   it('a / over a call of a function with an integer copy is refused, whichever copy it takes', () => {
-    // The owner's decision of 2026-11-11, "거부 유지": the `/` here would take the f32 copy that
-    // `x * g()` makes, and its meaning must not depend on that other line (A2).
     refused(
       src(`function g() { return 7; }
 export function t(vi: u32, x: f32): f32 { return f32(vi + g()) + f32(g() / 2) + x * g(); }`),
@@ -603,7 +585,6 @@ export function t(vi: u32, k: i32, x: f32): f32 { return f32(vi + q()) + f32(k +
 describe('the fifth review of #1264 (19ba7837)', () => {
   const lib = '/p/b.shade.ts';
   const main = '/p/a.shade.ts';
-  /** Both halves of `main` over `lib`; the first line of the hover after each needle. */
   const imported = (declares: string, uses: string, needles: readonly string[]) => {
     const files: Record<string, string> = {
       [lib]: `"use typeshade";\n${declares}\n`,

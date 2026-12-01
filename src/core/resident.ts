@@ -32,7 +32,6 @@
 import {
   configuredRuntime,
   deviceFixed,
-  download,
   forgetBuffer,
   keepBuffer,
   madeReport,
@@ -49,6 +48,7 @@ import {
   type GpuDevice,
   type Layout,
 } from './host-entry.js';
+import { download } from './gpu-readback.js';
 import { resourceProbes } from './resource-probe.js';
 import type { CallOwner } from './owner.js';
 import { checkLimitValues } from './device-limits.js';
@@ -248,8 +248,8 @@ export class ResidentArrayState {
     let read = false;
     if (this.fresh === 'device' && this.gpu !== undefined) {
       const epoch = this.#epoch;
-      const dv = await download(this.gpu.d, this.gpu.buffer, this.gpu.size);
-      readInto(dv, 0, this.gpu.layout, this.host);
+      const { d, buffer, size, layout } = this.gpu;
+      await download(d, buffer, size, (dv) => readInto(dv, 0, layout, this.host));
       read = true;
       // Set without the setter: a copy equal to the device's moves no version (change 0054).
       if (keep && this.#epoch === epoch) {

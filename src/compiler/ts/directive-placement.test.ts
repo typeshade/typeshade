@@ -1,14 +1,3 @@
-// ═══ "use typeshade" is the first statement (Rule 3.1, #200, proposal 0012) ═══
-//
-// A directive after another top-level statement compiled clean, but in ECMAScript it is no
-// directive at all: a directive prologue is only the leading string-literal statements, so
-// TypeScript read the file as ordinary code with a stray string in it and TypeShade read it as a
-// shader. Such a directive is now TS8069, reported on the directive. The rest of the file is still
-// checked, so the editor keeps its answers while the directive is out of place.
-//
-// Both halves read the same source (CLAUDE.md, "A test reads both halves"): compile()'s
-// diagnostics and emit, and the language service's getDiagnostics and getHover.
-//
 // Verifies: Rule 3.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';

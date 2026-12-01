@@ -2,10 +2,6 @@
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 7.7 (docs/language-design.md; traced in reqs/).
 
-// A name the compiler cannot find names the fix itself, at every place a name is written, in one
-// order: TypeShade's spelling of a GLSL or HLSL name, then the name of the same kind it is spelled
-// like, then the place's own remedy (Rule 12.1). The build prints the sentence the editor shows,
-// so a coding agent that reads only `compile()` gets the fix too (Rule 12.7).
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
@@ -18,7 +14,6 @@ const errorsOf = (src: string): string[] =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** The one error a program draws, with the text its span covers. */
 function onlyError(src: string): { readonly line: string; readonly at: string } {
   const text = `"use typeshade";\n${src}\n`;
   const errors = compile(text).diagnostics.filter((d) => d.category === 'error');
@@ -44,7 +39,6 @@ describe("the spelling rule is TypeScript's, with a swap of two letters as one e
   it('suggests nothing that is not close', () => {
     expect(similarName('colr', [['colour']])).toBeUndefined();
     expect(similarName('abc', [['xyz']])).toBeUndefined();
-    // A name shorter than three letters only for a change of case, as TypeScript's rule has it.
     expect(similarName('yy', [['y']])).toBeUndefined();
     expect(similarName('X', [['x']])).toBe('x');
   });
@@ -59,7 +53,6 @@ describe("the spelling rule is TypeScript's, with a swap of two letters as one e
   });
 
   it('names a GLSL or HLSL name by TypeShade spelling before any guess by letters', () => {
-    // `fmod` is one letter from `mod`, and `mod` floors where `fmod` truncates (#218).
     expect(unknownNameRemedy('fmod', [['mod']])).toBe(
       "HLSL's fmod is the % operator, which truncates like fmod; mod() floors.",
     );
@@ -100,7 +93,6 @@ describe('every place a name is written names the one it is spelled like (Rule 1
       `${TS_CODES.UNKNOWN_TYPE} Unknown type "Lihgt". Did you mean "Light"?`,
       'Lihgt',
     ],
-    // A generic is a type written with arguments, and its name is refused in the same order (#218).
     'a generic type': [
       'export function f(a: arrray<f32, 4>): f32 {\n  return 1.;\n}',
       `${TS_CODES.UNKNOWN_TYPE} Unknown type "arrray". Did you mean "array"?`,
@@ -186,8 +178,6 @@ describe('every place a name is written names the one it is spelled like (Rule 1
     it(what, () => {
       const got = onlyError(src);
       expect(got.line).toBe(line);
-      // On the name itself, as TypeScript's own report is, so the two halves of the editor pair
-      // exactly and a fix can replace the span (Rule 12.4).
       expect(got.at).toBe(at);
     });
   }
@@ -209,7 +199,6 @@ describe('every place a name is written names the one it is spelled like (Rule 1
       '"use typeshade";\nimport { luminace } from "./light.shade";\n@fragment export function fs(): vec4 {\n  return vec4(luminace(vec3(1.)));\n}\n',
       { fileName: 'main.shade.ts', readDocument: (f) => files[f] },
     );
-    // On the imported name, and the call of it reports nothing more (Rule 12.4).
     expect(r.diagnostics.map((d) => `${d.code} ${d.line}:${d.character} ${d.message}`)).toEqual([
       `${TS_CODES.IMPORT} 2:10 "./light.shade" has no export "luminace". Did you mean "luminance"?`,
     ]);
@@ -230,7 +219,6 @@ describe('the remedy keeps its order', () => {
   });
 
   it('says a name read above its declaration is out of order, not misspelled', () => {
-    // TypeScript's TS2448. The name is declared, so a guess would send the author elsewhere.
     expect(
       errorsOf(
         'export function f(x: f32): f32 {\n  const z = value * 2.;\n  const value = x;\n  return z;\n}',
@@ -267,8 +255,6 @@ describe('a call of an unknown function still reports what its arguments get wro
 });
 
 describe('a type declared nowhere is refused, not emitted as a struct (Rule 12.6)', () => {
-  // A capitalized name used to become a struct of that name whether or not one existed, so each
-  // of these compiled in silence and died at Tint on a type the author never declared.
   const cases: Readonly<Record<string, string>> = {
     'a parameter': 'export function f(l: Lihgt): f32 {\n  return 1.;\n}',
     'a binding':
@@ -297,10 +283,6 @@ describe('a type declared nowhere is refused, not emitted as a struct (Rule 12.6
 });
 
 describe('a generic whose name nothing declares is an unknown type, refused in the one order (#218)', () => {
-  // The base of a generic was "Type arguments are not supported yet", which names no fix and sat
-  // on the whole `arrray<f32, 4>`, outside the order every other name is refused in: a GLSL or
-  // HLSL spelling, then the name it is spelled like, then the place's own remedy (Rule 12.1).
-  // The compiler and the editor say the same sentence, alone, on the name.
   const both = (src: string): { readonly compiler: string[]; readonly editor: string[] } => {
     const text = `"use typeshade";\n${src}\n`;
     const at = (start: number, length: number): string => text.slice(start, start + length);
@@ -353,7 +335,6 @@ describe('a generic whose name nothing declares is an unknown type, refused in t
   }
 
   it('is the wrapper of a type too, where it maps its argument', () => {
-    // `array` reads its argument as a type of its own, so an unknown generic there is said once.
     const got = both(param('array<Foo<f32>, 4>'));
     expect(got.compiler).toEqual([
       unknown('Foo', 'Declare it in this file, or import it from another shader module.'),
@@ -361,8 +342,6 @@ describe('a generic whose name nothing declares is an unknown type, refused in t
   });
 
   it('keeps the sentence for a name that is known, whose arguments are what is wrong', () => {
-    // `ptr` is the library's and no type here, `f32` takes no argument, and a generic alias of the
-    // file is not read yet: each names something, so none is an unknown type.
     for (const [src, name] of [
       [param('ptr<function, f32>'), 'ptr'],
       [param('f32<u32>'), 'f32'],
@@ -384,8 +363,6 @@ describe('a generic whose name nothing declares is an unknown type, refused in t
   });
 
   it('leaves an argument the generic around it says what it takes of to that generic', () => {
-    // One mistake, one diagnostic: `vec3<float>` is `vec3`'s sentence and nothing for `float`,
-    // whose remedy that sentence already names, in the editor as in the build.
     const sentence = `${TS_CODES.UNKNOWN_TYPE} vec3<T> T must be f32, i32, u32, or f64. @vec3<float>`;
     const got = both(param('vec3<float>'));
     expect(got.compiler).toEqual([sentence]);

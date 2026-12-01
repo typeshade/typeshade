@@ -1,11 +1,3 @@
-// The call layer's full-screen draw runs as a program-runtime pipeline and pass (change 0120, D2,
-// milestone M4): the entry and the full-screen triangle are one `Program`, and a draw records one
-// pass through the program runtime of its tier. A draw that repeats its shapes takes its buffers
-// from the runtime's pool and its bind groups from the runtime's cache, so after the first draw it
-// creates no object on the device (Rule 11.11, "a frame that repeats its shapes creates no GPU
-// object"). Node has no WebGPU and no WebGL2, so this holds the CPU tier, which runs the same
-// `RuntimeImpl` over the CPU backend; the WebGPU tier shares that runtime, its pool and its cache.
-
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,7 +63,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The methods of the CPU backend that make an object on the device. */
 const MAKERS = [
   'createBuffer',
   'createTexture',
@@ -88,7 +79,6 @@ describe('the draw as a program-runtime pipeline and pass (change 0120, M4)', ()
     const m = await load(PLASMA);
     const fs = m.fs as (c: unknown, b: unknown) => Promise<void>;
     const canvas = new FakeCanvas(8, 4);
-    // The first draw makes the program, the pipeline, its layouts and the pool's buffer.
     await fs(canvas, { frame: { time: 0, scale: 0.25 } });
     const first = [...canvas.pixels!];
     const proto = Object.getPrototypeOf(cpuDevice()) as Record<
@@ -100,7 +90,6 @@ describe('the draw as a program-runtime pipeline and pass (change 0120, M4)', ()
     expect(Object.fromEntries(MAKERS.map((k, i) => [k, spies[i]!.mock.calls.length]))).toEqual(
       Object.fromEntries(MAKERS.map((k) => [k, 0])),
     );
-    // The same frame each time.
     expect([...canvas.pixels!]).toEqual(first);
   });
 });

@@ -1,14 +1,3 @@
-// `type X = { … }` and `interface X { … }` as structs in "use typeshade" (#8 A4). §2 of
-// docs/use-typeshade-surface.md has always named the type alias as the plain-data spelling;
-// only a `class` was collected. All three produce the same StructDecl — a class is the one
-// that can also carry per-field metadata, because a TypeScript decorator cannot reach a
-// type-literal or interface member.
-//
-// The scope rule is as much of the feature as the collection: an interface or alias is
-// collected only when something USES it. A "use typeshade" file may hold host-shaped
-// declarations that are not shader types at all, and collecting those would turn each into a
-// type error and put an unreferenced shape into the emit.
-//
 // Verifies: Rule 4.2, Rule 6.9 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -36,9 +25,6 @@ function diagnose(source: string): string {
   return r.diagnostics[0]!.message;
 }
 
-/** The message of the first diagnostic with `wanted` as its code, in the compiler's list (in
- *  document order). The editor's `typeshade` rows must be the same list in the same order, so a
- *  sentence pinned here is the one both halves say (Rule 12.7). */
 function diagnoseCode(source: string, wanted: string): string {
   const compiler = analyze(source).diagnostics.map((d) => `${d.code} ${d.message}`);
   const service = createTypeshadeLanguageService();
@@ -73,8 +59,6 @@ const BODY = `
 `;
 
 describe('a declaration nothing uses is not a struct', () => {
-  // Every one of these compiles cleanly without this feature, because nothing collected an
-  // interface or an alias at all. They have to keep compiling cleanly.
   it.each([
     ['a host-shaped alias', 'type P = { seed: number }'],
     ['a boolean field', 'type P = { on: boolean }'],
@@ -246,10 +230,6 @@ describe('an entry I/O field with no attribute is user-defined in every spelling
     uv: vec2
   `;
 
-  // A field that carries no `builtin<…>` is a user-defined output, which the compiler numbers
-  // (Rule 6.6); before change 0135 it was `TS8029`. So a struct that writes the position as a
-  // plain `vec4` has no position, and the vertex entry says so in the one sentence, whichever
-  // spelling declares the struct.
   const SAID =
     '"vs" is a vertex entry, so what it returns has to carry the position: give "VsOut" a ' +
     'field typed builtin<"position">.';
@@ -260,7 +240,6 @@ describe('an entry I/O field with no attribute is user-defined in every spelling
     ['class', 'class VsOut {'],
   ] as const) {
     it(`numbers the fields of a ${spelling}, and asks for the position it lacks`, () => {
-      // Both halves say it: `diagnoseCode` holds the editor's rows to the compiler's.
       expect(diagnoseCode(VS(`${open}${FIELDS('vec4')}}`), 'TS8020')).toBe(SAID);
       const r = analyze(VS(`${open}${FIELDS('builtin<"position">')}}`));
       expect(r.diagnostics).toEqual([]);
@@ -353,8 +332,6 @@ describe('shapes a WGSL struct has no form for', () => {
   });
 
   it('rejects a binding of a struct with an optional field, naming the field', () => {
-    // `a?: f32` is `a: f32 | undefined` (Rule 7.10, change 0093), which function scope holds
-    // and a binding does not.
     expect(
       diagnose(`
         type Bad = {
@@ -385,10 +362,6 @@ describe('shapes a WGSL struct has no form for', () => {
 });
 
 describe('only a CONSUMPTION site makes a candidate reachable', () => {
-  // The gate exists so a host-shaped `type Config = { seed: number }` stays as invisible as it
-  // was before aliases were collected at all. Its first version rooted on every type reference
-  // outside a candidate, which made a DEAD ALIAS enough: `type Params = Config` mentions
-  // `Config`, consumes nothing, and pulled it in. Each of these compiles on main.
   const HOST = 'type Config = { seed: number }\n';
   const TAIL = '\nexport function f(): f32 {\n  return 1.;\n}';
 
@@ -461,10 +434,6 @@ describe('only a CONSUMPTION site makes a candidate reachable', () => {
 });
 
 describe("inheritance puts the base's fields first (roadmap 0.3 item T5, #92)", () => {
-  // Until T5 this was refused: "B extends another type. A TypeShade struct is exactly the
-  // members written here, so the inherited ones would be dropped; write them out." The fields
-  // are spliced in now, base first, so a derived struct is its base's layout with more on the
-  // end.
   const EXTENDS = `
     declare const u: uniform<B>
     export function f(): f32 {
@@ -569,9 +538,6 @@ describe('one name, one declaration', () => {
     expect(code(`class C {\n  a: f32\n}\ninterface C {\n  b: f32\n}\n${USE}`)).toBe('TS8023');
   });
 
-  // #172: the check ran only for a struct something uses, so the same pair with no binding
-  // compiled clean, and a use added later got the error at a distance from its cause.
-  // Both halves read the same source: `compile()` and the editor's `getDiagnostics`.
   const NO_USE = 'export function f(): f32 { return 1.; }';
   const UNUSED: readonly (readonly [string, string, number])[] = [
     ['two interfaces', 'interface C {\n  a: f32\n}\ninterface C {\n  b: f32\n}', 4],

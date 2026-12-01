@@ -201,6 +201,7 @@ import { allKindsModule, type AllKindsNames } from '../src/core/testing/all-kind
 import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js';
 
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
+import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 
@@ -246,6 +247,9 @@ interface Job {
   readonly reserved?: Reserved;
   /** Set for a measurement of Proposal 0070's question Q1b: printed with its result, never judged. */
   readonly probe?: string;
+  /** Set for a mutant of an example that `compile()` accepts (`scripts/mutant-arm.ts`), judged
+   *  apart from the examples: Tint and WebGL2 must accept it, or `KNOWN_REFUSALS` lists it. */
+  readonly mutant?: MutantInfo;
 }
 
 /** What a job of the declared-names sweep is: a function given `name`, in a subject module, emitted
@@ -1883,6 +1887,7 @@ function jobs(): Job[] {
       entryIoJobs(),
       reservedNamesJobs(),
       q1bJobs(),
+      mutantJobs(),
     );
 }
 
@@ -3437,7 +3442,8 @@ struct Out { @builtin(position) pos: vec4<f32> }
           j.refusedConst !== undefined ||
           j.refusedEntryIo !== undefined ||
           j.reserved !== undefined ||
-          j.probe !== undefined,
+          j.probe !== undefined ||
+          j.mutant !== undefined,
       )
       .map((j) => j.id),
   );
@@ -3468,6 +3474,7 @@ struct Out { @builtin(position) pos: vec4<f32> }
   failures += constCallVerdicts(all, report.verdicts);
   failures += entryIoVerdicts(all, report.verdicts);
   failures += reservedNamesVerdicts(all, report.verdicts);
+  failures += mutantVerdicts(mutantCorpus(), report.verdicts);
   q1bReport(report.verdicts);
   failures += valueVerdicts(VALUE_CASES, valueReport);
   failures += pixelVerdict(pixelReport);

@@ -1,15 +1,3 @@
-// A function that writes no return type returns what its body does (Rule 8.19), as TypeScript
-// infers it: a function of the file or of a namespace, a local function, a generic function, a
-// method, an accessor and a field that holds a function. A call that needs the type before the
-// body's turn lowers that body first. Before this, a helper with no annotation was `void` with a
-// TS8021 warning, a local arrow function with an expression body was refused, and so were a
-// getter and a field that holds a function with none.
-//
-// What is pinned here: the signature each form emits, on WGSL and GLSL ES 3.00; one value for
-// each form on the CPU oracle and codegen at both precisions, on the debugger, and on the oracle
-// over the optimized module; the same value as the annotated program; every refusal by code and
-// text, each said once; the multi-file path; and the editor agreeing.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { keepHelpers } from '../../core/testing/keep-helpers.js';
@@ -24,7 +12,6 @@ import { exampleSource } from '../../../examples/_example-file.js';
 
 const compileKept = keepHelpers((s: string) => compile(s));
 
-/** `body` with an entry that calls `run(2.)`: the GLSL writer emits only what an entry reaches. */
 const RUN = (body: string): string =>
   `"use typeshade";\n${body}\n@fragment export function fs(): vec4 { return vec4(run(2.), 0., 0., 1.); }\n`;
 
@@ -33,16 +20,12 @@ const errorsOf = (src: string): string[] =>
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
 
-/** The one error `src` has (Rule 12.4). */
 const only = (src: string): string => {
   const errors = errorsOf(src);
   expect(errors, src).toHaveLength(1);
   return errors[0]!;
 };
 
-/** `run(2)` on every CPU path, which must agree: the oracle and the codegen at f64 and at f32,
- *  the debugger (f32), and the oracle over the optimized module the targets are written from.
- *  Nothing is said about the program, not even a warning. */
 function run(src: string, arg = 2): unknown {
   const r = compile(src);
   expect(r.diagnostics).toEqual([]);
@@ -58,9 +41,6 @@ function run(src: string, arg = 2): unknown {
   return oracle;
 }
 
-/** The declarations of an emitted module, in no order: a function whose body is lowered at its
- *  first call is emitted ahead of the body that called it. Each starts on a line of its own at
- *  the left margin, whether or not a blank line stands above it, as the GLSL writer's do not. */
 const declarations = (text: string | undefined): string[] =>
   (text ?? '')
     .split(/\n(?=[^\s}])/)
@@ -68,9 +48,6 @@ const declarations = (text: string | undefined): string[] =>
     .filter((b) => b !== '')
     .sort();
 
-/** `src` with every return type it writes on a function taken off by `strip`, compiled to the
- *  same WGSL and GLSL ES 3.00 declarations as `src`: what the body says is what the author would
- *  have written. */
 function sameAsWritten(src: string, strip: (s: string) => string): void {
   const written = compile(src);
   const inferred = compile(strip(src));
@@ -254,7 +231,6 @@ export function run(k: f32): f32 {
 }`);
     expect(run(src)).toBe(33);
     const r = compile(src);
-    // Change 0105: the struct local is a `var`, so its methods take a pointer.
     expect(emitModuleAt(r.module, 'O1')).toContain('fn A_twice(self_: ptr<function, A>) -> f32 {');
     expect(emitModuleAt(r.module, 'O1')).toContain('fn A_unit() -> f32 {');
     expect(emitModuleAt(r.module, 'O1')).toContain(
@@ -317,9 +293,6 @@ export function run(k: f32): f32 {
   Gauge.scale = k;
   return g.x + g.v + Gauge.scale + Driver.push(k);
 }`);
-    // `Driver.push` assigns `g.x` in a body lowered before either half, and the setter is
-    // declared above its getter: each asks for the getter's body first. v = 4, then 4.5; the
-    // static's base = 1; `push` returns its own v, 4.
     expect(run(gauge('', ''))).toBe(19.5);
     expect(run(gauge('', ''))).toBe(run(gauge(': f32', ': f32')));
     const r = compile(gauge('', ''));
@@ -519,8 +492,6 @@ export function run(k: f32): f32 {
     ).toBe(
       `${TS_CODES.TYPE_MISMATCH} Function "f" returns f32 at its first "return" and vec2 at another; a function returns one type (Rule 8.19): make them agree, or write the return type.`,
     );
-    // A bare `return` beside one with a value makes an unwritten result `f32 | undefined`, as
-    // TypeScript infers it (change 0099); the refusal stays where the result is written `f32`.
     expect(
       only(
         RUN(`function f(c: bool): f32 {
@@ -550,8 +521,6 @@ export function run(k: f32): f32 {
   });
 
   it('a setter with no type and no getter, or beside one that returns nothing', () => {
-    // Nothing says the value's type: TypeScript's implicit `any` (TS7006). Said where the value
-    // is declared, and the assignment adds nothing (Rule 12.4).
     const setter = (getter: string): string =>
       RUN(`class A {
   _x: f32 = 2.;${getter}
@@ -588,7 +557,6 @@ describe('examples/gallery/inferred-returns/inferred-returns.shade.ts', () => {
     const src = exampleSource('inferred-returns');
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
-    // Every function in it writes no return type, and each says the one its body returns.
     expect(emitModuleAt(r.module, 'O1')).toContain(
       'fn Rng_next(self_: ptr<function, Rng>) -> f32 {',
     );
@@ -614,9 +582,7 @@ describe('examples/gallery/inferred-returns/inferred-returns.shade.ts', () => {
       stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle.color[i]!, 5));
       return oracle.color.map((c) => Math.round(c * 1000) / 1000);
     };
-    // The first dot, where the generator's first draw put it.
     expect(at([0.447, -0.053])).toEqual([0.611, 1, 1, 1]);
-    // The ring, the falloff at the centre, and far from both.
     expect(at([0.27, 0])).toEqual([1, 0.9, 0.667, 1]);
     expect(at([0, 0])).toEqual([0.029, 0.059, 0.098, 1]);
     expect(at([0.9, 0.9])).toEqual([0.004, 0.008, 0.013, 1]);

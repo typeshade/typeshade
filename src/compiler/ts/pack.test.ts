@@ -100,7 +100,6 @@ describe('pack', () => {
     expect(p.wgsl).toMatch(/var<uniform> camera/);
     expect(p.glsl?.vertex).toMatch(/#version 300 es/);
     expect(p.schema).toBe(3);
-    // The fields packModule() has always given, and schema 1's resource and layout.
     expect(p.bindings).toMatchObject([
       {
         name: 'camera',
@@ -121,9 +120,6 @@ describe('pack', () => {
 });
 
 describe("a function the module declares under a builtin's name, in the manifest (Rule 9.5)", () => {
-  // Every program the manifest carries is written by a writer that renames the declaration: the
-  // WGSL, the WebGL2 draw of a fragment entry and the pass program of a compute entry. `repack`
-  // writes them again from the portable IR and gives the same text.
   const SRC = `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
 function fract(x: f32): f32 { return x - floor(x) + 0.5; }

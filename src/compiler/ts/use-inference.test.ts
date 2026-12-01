@@ -1,10 +1,3 @@
-// A `let` of a written number takes its type from its uses (change 0134 items 1 and 3; Rule
-// 5.1, surface §13; `docs/owner-decisions.md` OD-7).
-//
-// Each case reads BOTH halves on one source (Rule 12.7): `compile()` (its diagnostics with code
-// and text, the WGSL, the value on the CPU oracle) and the language service (`getDiagnostics`,
-// and `getHover` on the declaration, since the inferred type is the point).
-//
 // Verifies: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -22,7 +15,6 @@ const editor = (source: string): string[] =>
   service(source)
     .getDiagnostics('a.shade.ts')
     .map((d) => `${String(d.code)}: ${String(d.message)}`);
-/** The editor's hover on the first `let <name>` of `source`. */
 const hover = (source: string, name: string): string => {
   const s = service(source);
   const at = source.indexOf(`let ${name}`) + 4;
@@ -33,14 +25,12 @@ const HEAD = `"use typeshade";
 interface Q { id: u32; }
 function h(a: u32): u32 { return a; }
 `;
-/** A module with one function over a `u32`, an `i32`, an `f32`, a `bool`, an array and an `f64`. */
 const fn = (body: string, ret = 'u32'): string =>
   `${HEAD}export function t(vi: u32, ii: i32, x: f32, c: bool, xs: array<f32, 8>, d: f64): ${ret} {
   ${body}
 }`;
 const ARGS = [5, -3, 0.5, true, [1, 2, 3, 4, 5, 6, 7, 8], 2] as const;
 
-/** Both halves accept `source`; the editor hovers `name` as `type`; returns the compile. */
 const typed = (source: string, name: string, type: string) => {
   const result = compile(source);
   expect(result.diagnostics).toEqual([]);
@@ -50,7 +40,6 @@ const typed = (source: string, name: string, type: string) => {
   return result;
 };
 
-/** Both halves report exactly `messages`, each a `TS8003`. */
 const refused = (source: string, messages: readonly string[]) => {
   const result = compile(source);
   expect(result.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual(
@@ -92,7 +81,6 @@ describe('the forms an author writes (the table of change 0134)', () => {
     const source = fn('let k = 7; let half = k / 2; return u32(half * 2);');
     const result = typed(source, 'k', 'f32');
     expect(hover(source, 'half')).toContain('let half: f32');
-    // 3.5 * 2: the value is a float, as before the change (F14 of the proposal).
     expect(result.eval('t', ARGS)).toBe(7);
   });
 
@@ -219,8 +207,6 @@ describe('what stays refused', () => {
 });
 
 describe('the division rule (decisions Q6 and Q11)', () => {
-  // One edit, the one that compiles where the quotient stands (Amendment A2, "하나만"); the
-  // compiler checks it before it names it (change 0134).
   const sentence = (op: '/' | '/='): string =>
     `"k" is a u32 where another line reads it, and no operand of "k ${op} 2" has a declared ` +
     `type, so the "${op}" does not say which division it is. Write "let k: u32 = 7" for the ` +
@@ -280,7 +266,6 @@ describe('the counter of a for (Amendment A1 of change 0134)', () => {
   });
 
   it('the counter of a for that is not counted takes its type from its uses: an f32 here', () => {
-    // The owner's example: refused before with "cannot += f32 and i32".
     const source = fn(
       'let a = 0; for (let j = 0; ; j++) { a += j; if (a > x) { break; } } return a;',
       'f32',
@@ -300,7 +285,6 @@ describe('the counter of a for (Amendment A1 of change 0134)', () => {
   });
 
   it('an open counter nothing decides is the f32 the compiler chooses', () => {
-    // An i32 before the change: `for (var j: i32 = 0; (a < x); j = (j + 1))`.
     const source = fn('let a = 0; for (let j = 0; a < x; j++) { a += 1; } return a;', 'f32');
     const result = compile(source);
     expect(result.diagnostics).toEqual([]);
@@ -311,9 +295,6 @@ describe('the counter of a for (Amendment A1 of change 0134)', () => {
 });
 
 describe("an open counter that no use gives a type (the owner's decision of 2026-11-11)", () => {
-  // "A2 우선: 거부": such a counter reads as the f32 the compiler chooses, and was an i32 on
-  // `main`, so a `/` over it is refused with the one edit that compiles where the quotient
-  // stands (Amendment A2, "하나만"), as a `/` over a value its uses made an integer is.
   const sentence =
     '"j" is the counter of a "for" that is not counted, and no use gives it a type. No operand ' +
     'of "j / 2" has a declared type, so the "/" does not say which division it is. Write ' +
@@ -342,9 +323,6 @@ describe("an open counter that no use gives a type (the owner's decision of 2026
 });
 
 describe('a counted for whose start or bound its uses type (review of #1250, finding 1)', () => {
-  // The default i32 of the counter asks an integer of no kind of such a value, so the value's
-  // other uses decide it, and the counter counts in that type (change 0136, "a u32 against a
-  // u32 bound"). Each gives what the annotated program gives.
   it.each([
     ['let n = 0; n += vi; let a = 0.0; for (let j = 0; j < n; j++) { a += xs[j]; } return a;', 'n'],
     [
@@ -363,8 +341,6 @@ describe('a counted for whose start or bound its uses type (review of #1250, fin
 });
 
 describe('the uses #1184\'s deviation 10 lists (Amendment A3, "4a와 이어서 머지")', () => {
-  // With #1184 alone, `let y = k` took `f32`, so each of these was refused; each compiled on
-  // `main`, where `k` was a `u32` by its declared use `h(k)`, and gives that value here.
   const XS = [1, 2, 3, 4, 5, 6, 7, 8];
   const program = (body: string, pre = ''): string => `"use typeshade";
 function h(a: u32): u32 { return a; }
@@ -414,16 +390,6 @@ export function t(vi: u32, xs: array<f32, 8>): f32 {
   });
 });
 
-// Issue 1261: a bitwise operator over two operands with no type of their own (written integers,
-// constants of no fixed type that are integer-written) is a bitwise operand with no typed peer:
-// an integer of no kind, an `i32` unless a position declares `u32` (Rule 5.1, change 0134 item
-// 1). The tests before this read the compiler's diagnostics only where a program was refused,
-// and the editor's half only through the shared analysis, so `let f = K | J`, which emitted
-// `var f: f32 = (K | J);` with no diagnostic in either half, passed both: no test read the
-// emit of a bitwise operator over two operands with no type. Each case here reads the emit or
-// the diagnostic of `compile()`, the editor's `getDiagnostics`, and the hover where the type
-// is the point. The emit was measured against Tint (`operator | (f32, f32)` is refused, the
-// `i32` and `u32` forms accepted).
 describe('a bitwise operator over written integers takes an integer (issue 1261)', () => {
   const K = 'const K = 6;\nconst J = 3;\n';
   const mod = (pre: string, body: string, ret = 'i32', params = 'ii: i32'): string =>
@@ -515,18 +481,13 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it.each([
-    // An f32(…) wrap over a `|`: `|` takes no float.
     ['const KB = 6 ^ 3;\nlet M = (-(5|0));\n', 'return ((KB >> 4) | (-(M / 9)));', 'f32'],
-    // An i32(…) wrap that makes a divisor zero: (5|0) / 7 is 0 as an integer.
     ['', 'const k = 7;\n  return 9 / ((5|0) / k);', 'f32'],
-    // An A2 sentence that names only the constant of a division with a tree in it.
     ['', 'const k = 4;\n  let a = ((-(5|0)) / ((ii == 2) ? (-7|0) : k));\n  return f32(a);', 'f32'],
-    // A u32(…) wrap over a unary minus: u32 has no negation.
     ['', 'let xs: array<u32, 2> = [1, 2];\n  xs[1] *= (-((~(1|2)) / 7));\n  return xs[1];', 'u32'],
   ])(
     'a generic remedy offers no wrap that would not choose the division (2026-11-13): %s%s',
     (pre, body, ret) => {
-      // The owner's decision of 2026-11-13, "그 경우 감싸기 안 제시": the sentence says what is true.
       const source = mod(pre, body, ret);
       const said = compile(source).diagnostics.map((d) => d.message);
       expect(
@@ -620,11 +581,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it('a module constant whose root is | & or ^ is an integer, as one whose root is << is', () => {
-    // F7 of the fourteenth review of #1272: `const M = 1 | 2` kept the f32 3.0 of main, so
-    // `ii + M` was refused, `f + M` accepted and `M / 2` called it an integer. It is the tree's
-    // integer now, as `const M = 1 << 1` was: beside an f32 it is refused (decision 1).
     const beside = mod('const M = 1 | 2;\n', 'return x * M;', 'f32', 'x: f32');
-    // The refusal names the constant and its verified edit (E3 of 2026-11-13).
     const mismatch =
       'TS8003: "M" is an integer by its bit operator, and this position takes an f32. Write ' +
       '"f32(M)" for the float value.';
@@ -645,7 +602,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it('beside an f32 the integer is refused where the f32 use stands, and the cast compiles', () => {
-    // The refusal names the tree and its verified edit (E3 of 2026-11-13).
     for (const [body, tree] of [
       ['return x + (1 | 2);', '1 | 2'],
       ['let f = K | J;\n  return x + f;', 'f'],
@@ -667,11 +623,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(cast).eval('t', [0.5])).toBe(7.5);
   });
 
-  // The reviews of #1272 at 2aacc2fb and 11cd1e82. A bitwise expression over written integers
-  // is a constant whose value is the one TypeScript computes (`exact`, below), whatever the
-  // order of its operands. Each emit was measured against Tint on 2026-11-12 (Chrome for Testing
-  // 153, SwiftShader) and accepted. Tint accepts a concrete integer that wraps, so these tests
-  // hold each value to TypeScript's.
   const exact = (init: string, pre = ''): number =>
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
     Number(new Function(`${pre.replace(/\n/g, ';')} return (${init});`)());
@@ -685,8 +636,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ['(1 | 0) + 2147483647', '', 'u32'],
     ['2147483647 + (1 | 0)', '', 'u32'],
   ])('~ and arithmetic over written integers take the exact value: %s', (init, pre, type) => {
-    // `~3` was left to Tint, which evaluated the constant as an abstract integer and refused
-    // `((~3 & 255) << 24u)`: "value 4227858432 cannot be represented as 'i32'".
     const value = exact(init, pre);
     const source = mod(pre, `let a = ${init};\n  return f32(a);`, 'f32');
     const result = compile(source);
@@ -710,7 +659,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ['let a: u32 = (1 << 30) * 4;', '4294967296 is outside u32, which holds 0 to 4294967295'],
     ['let a: u32 = ~1 * 2000000000;', '-4000000000 is outside u32, which holds 0 to 4294967295'],
   ])('a value the type does not hold is refused as the written number is: %s', (body, words) => {
-    // Each wrapped into the type with no diagnostic at 11cd1e82, or before.
     const message = `The value has to fit: ${words}${words.includes('(§13)') ? '' : ' (§13).'}`;
     const source = mod(K, `${body}\n  return a;`, 'u32', 'vi: u32');
     const result = compile(source);
@@ -728,8 +676,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   ])(
     'a negative bit operation in a u32 is refused and names the u32 bits: %s',
     (body, written, value, bits, after) => {
-      // TypeScript computes the negative value, so the u32 refuses it as the written number; the
-      // edit is the u32 with the same bits (the owner's decision of 2026-11-11, "거부 유지").
       const message =
         `The value has to fit: ${String(value)} is outside u32, which holds 0 to 4294967295 ` +
         `(§13). Write the u32 with the same bits, ${bits}.`;
@@ -748,7 +694,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   );
 
   it('the order of the operands does not change a comparison: vi > (0 | 0) - 1', () => {
-    // `(vi > 4294967295u)` at 11cd1e82: false, where TypeScript says true.
     const mismatch =
       'Type mismatch: cannot compare u32 and i32 — WGSL has no implicit integer conversion. ' +
       'Cast one side: u32(…) or i32(…), e.g. a + u32(b).';
@@ -810,7 +755,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ['let a: u32 = vi;\n  a -= (1 | 2) - 2;', 4],
     ['let a: u32 = vi;\n  a |= K | J;', 7],
   ])('a declared u32 reaches a mixed tree: %s', (body, value) => {
-    // Each was refused with "cannot let/const a u32 and i32", an i32 the author did not write.
     const source = mod(K, `${body}\n  return a;`, 'u32', 'vi: u32');
     const result = compile(source);
     expect(result.diagnostics).toEqual([]);
@@ -871,9 +815,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   ])(
     'a / over a bitwise expression of written integers is refused (D-b): %s',
     (body, subject, written, edit, value) => {
-      // The owner's decision of 2026-11-11, D-b, "A2대로 거부": the bit operator makes the value
-      // an integer, and no operand has a declared type, so the "/" does not say which division
-      // it is. `(1 << 3) / 3` was 2 on main, and `(1 | 2) / 2` emitted `(1.0 | 2.0)`.
       const message =
         `"${subject}" is an integer by its bit operator, and no operand of "${written}" has a ` +
         `declared type, so the "/" does not say which division it is. Write "${edit}" for the ` +
@@ -923,14 +864,11 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
 
   it.each([
     ['let a: i32 = (1 << 30) * 2;\n  return a;', true],
-    // `a += -2147483648` does not compile until #1274 is fixed, so the edit is not named (F6 of
-    // the fourteenth review: every named edit is verified).
     ['let a: i32 = ii;\n  a += (1 << 30) * 2;\n  return a;', false],
     ['return (1 << 30) * 2;', true],
   ])(
     'an i32 position over 2147483648 is refused, and names -2147483648 where it compiles (D-a): %s',
     (body, named) => {
-      // main wrapped each to -2147483648; TypeScript computes 2147483648.
       const message =
         'The value has to fit: 2147483648 is outside i32, which holds -2147483648 to 2147483647 ' +
         '(§13).' +
@@ -940,8 +878,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
         `TS8003: ${message}`,
       ]);
       expect(editor(source)).toEqual([`TS8003: ${message}`]);
-      // A compound `a += -2147483648` is refused on main as `cannot += i32 and f32`, a defect of
-      // the compound assignment with a negative written number (open item of #1272).
       if (body.includes('+=')) return;
       const fixed = source.replace('(1 << 30) * 2', '-2147483648');
       expect(compile(fixed).diagnostics).toEqual([]);
@@ -971,8 +907,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ['(1 << 31) % 3', 'i32'],
     ['3 - (1 | 2) * 5', 'i32'],
   ])('an inner fold does not change how the outer operator computes: %s', (init, type) => {
-    // The third review of #1272 at 82b909b1: an inner `u32` made `>>` a logical shift and
-    // brought u32 bits into the arithmetic. The whole expression computes as TypeScript does.
     const value = exact(init);
     const source = mod('', `let a = ${init};\n  return f32(ii) + f32(a);`, 'f32');
     const result = compile(source);
@@ -990,8 +924,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   ])(
     'a bit operator over a written u32 whose two readings agree compiles (item 1): %s',
     (init, value) => {
-      // The u32 bits and TypeScript's ToInt32 give the same bits, read as the u32.
-      // Where TypeScript's value is negative, only a `u32` position reads both the same.
       const source =
         exact(init) < 0
           ? mod('', `let a = ${init};\n  return a;`, 'u32')
@@ -1001,7 +933,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       expect(editor(source)).toEqual([]);
       expect(result.eval('t', [0])).toBe(value);
       expect(value).toBe(exact(`(${init}) >>> 0`));
-      // `f32(a)` gives two values where TypeScript's is negative: refused (D2).
       if (exact(init) < 0) {
         const float = mod('', `let a = ${init};\n  return f32(a);`, 'f32');
         const lines = compile(float).diagnostics.map((d) => `${d.code}: ${d.message}`);
@@ -1043,8 +974,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ['(7 % 3) | 0'],
     ['((7 % 3) * 5) << 1'],
   ])('only the whole expression is held to a type: %s', (init) => {
-    // An intermediate value no integer type holds passes through ToInt32 at a bit operator, as
-    // in TypeScript; each was refused at 0c0b5920 (`%` was "got f32").
     const value = exact(init);
     const source = mod('', `let a = ${init};\n  return f32(a);`, 'f32');
     const result = compile(source);
@@ -1110,9 +1039,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it('a module variable over a constant another line reads as an integer: a / is refused', () => {
-    // `let m = K / 2` was 1.5 on main, where the module variable read `K` as its f32; it now
-    // reads `K` as a constant of no fixed type, as a function does, and `vi * K` makes it an
-    // integer (Amendment A2 of change 0134).
     const message =
       '"K" is a u32 where another line reads it, and no operand of "K / 2" has a declared type, ' +
       'so the "/" does not say which division it is. Write "f32(K) / 2" for the float division.';
@@ -1147,7 +1073,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(editor(fixed)).toEqual([]);
   });
 
-  // The fifth review of #1272 at 61c35297: one fold decides at the root (THE RULE, lit-coerce.ts).
   const one = (source: string): string => {
     const lines = compile(source).diagnostics.map((d) => `${d.code}: ${d.message}`);
     expect(lines).toHaveLength(1);
@@ -1201,8 +1126,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   ])(
     'a stated integer type or a comparison reads a quotient with no other value: %s',
     (body, value) => {
-      // TypeScript's value, or its truncation by the integer type the program states (A4); no
-      // integer division gives another value silently.
       accepted5(T(body), value);
     },
   );
@@ -1227,8 +1150,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   it.each([['let q = (1 | 2) / 2;\n  return q | 0;'], ['let q = (1 | 2) / 2;\n  return q * 2;']])(
     'a let of a refused quotient is the one mistake where it flows: %s',
     (body) => {
-      // The quotient flows into an integer position: the edit that compiles states the integer
-      // division (checked, seventh review).
       const source = T(body);
       const line = one(source);
       expect(line).toContain('Write "i32(1 | 2) / 2" for the integer division.');
@@ -1269,7 +1190,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     accepted5(source.replace('(1 | 2) / 2', 'f32(1 | 2) / 2'), 1);
   });
 
-  // The sixth review of #1272 at 394d5c35.
   it.each([
     ['return ((1 | 2) / 2) / 2;', '1 | 2', '((1 | 2) / 2) / 2', '(f32(1 | 2) / 2) / 2', 0.75],
     ['return (1 << 3) / 3 / 2;', '1 << 3', '(1 << 3) / 3 / 2', 'f32(1 << 3) / 3 / 2', 4 / 3],
@@ -1325,8 +1245,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     accepted5(T(`return ((${product}) / 2) | 0;`), 0);
   });
 
-  // The seventh review of #1272 at 2854afa5: the checked edit follows the refusal, compares with
-  // the unedited program, and a zero divisor is the one mistake.
   const appliedAll = (source: string): string => {
     let fixed = source;
     for (const d of compile(source).diagnostics) {
@@ -1353,7 +1271,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(lines[0]).toContain('Write "f32(1|2)/f32(1<<1)" for the float division.');
     expect(lines[1]).toContain('Write "f32(5|0)/2" for the float division.');
     accepted5(appliedAll(source), 1.5 + 2.5);
-    // A mistake elsewhere in the statement does not make the edit look refused.
     const other = T('return (1|2)/(1<<1) + f32(undefinedThing);', 'f32');
     expect(compile(other).diagnostics[0]!.message).toContain(
       'Write "f32(1|2)/f32(1<<1)" for the float division.',
@@ -1388,9 +1305,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(editor(fixed)).toEqual([]);
   });
 
-  // The ninth review of #1272 at f85c03f8, and the owner's decision of 2026-11-12: each
-  // refusal's edit takes its type from where the quotient flows, every edit is compiled with the
-  // others at once, and where they do not compile together no refusal names an edit.
   const GENERIC = /Write ((?:[iuf]32\(…\)(?:, | or )?)+) around (.*) to choose the division\.$/;
   const VALUE =
     /No integer type holds ".*" \(\d+\), so only the float division chooses it: write "(.*)"\.$/;
@@ -1403,14 +1317,10 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   };
   const refusalsOf = (source: string): string[] =>
     lines(source).filter((l) => l.includes('does not say which division'));
-  /** The operands a remedy that names no edit offers to wrap, and the types it lists. */
   const subjectsOf = (line: string): string[] =>
     [...(GENERIC.exec(line)?.[2] ?? '').matchAll(/"([^"]*)"/g)].map((m) => m[1]!);
   const typesOf = (line: string): string[] =>
     [...(GENERIC.exec(line)?.[1] ?? '').matchAll(/([iuf]32)\(/g)].map((m) => m[1]!);
-  /** Whether the refusals of `source` name edits, each proven: made together, they compile in
-   *  both halves. Otherwise every refusal names none, and each wrap it offers (every type it
-   *  lists around every operand it lists, or the one value edit) chooses the division. */
   const verified = (source: string): 'named' | 'generic' => {
     const refusals = refusalsOf(source);
     expect(refusals.length).toBeGreaterThan(0);
@@ -1434,7 +1344,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
           count++;
           wrapped = wrapped.replace(tree, edited);
         }
-        // Each refusal the wraps reach is gone, and no other comes.
         if (count > 0) expect(refusalsOf(wrapped)).toHaveLength(diagnostics.length - count);
       }
       return 'generic';
@@ -1460,14 +1369,12 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it('refusals that interfere name no edit, and the others name proven edits (F1, F3)', () => {
-    // F1 example A: q is read as an f32 and as an i32, so no set compiles; r names no edit too.
     const a = T(
       'let q = (1 | 2) / 2;\n  let x: f32 = q;\n  let j: i32 = q;\n  let r = (5|0)/2;\n' +
         '  return x + f32(j) + r;',
       'f32',
     );
     expect(verified(a)).toBe('generic');
-    // F1 example B: the refusals do not interfere, and each names its edit.
     const b =
       T('let r = (5|0)/2;\n  let s: i32 = r;\n  return f32(s);', 'f32') +
       '\nexport function u(ii: i32): f32 {\n  let q = (1 | 2) / 2;\n  return q;\n}\n';
@@ -1475,7 +1382,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     const got = lines(b);
     expect(got[0]).toMatch(/Write "i32\(5\|0\)\/2" for the integer division\.$/);
     expect(got[1]).toMatch(/Write "f32\(1 \| 2\) \/ 2" for the float division\.$/);
-    // F3: an equal error elsewhere does not make a failing edit look proven.
     const c =
       '"use typeshade";\nexport function u(ii: i32): i32 {\n  let s: i32 = 1.5;\n  return s;\n}\n' +
       'export function t(ii: i32): f32 {\n  let q = (1 | 2) / 2;\n  let x: f32 = q;\n' +
@@ -1562,9 +1468,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     verified(source);
   });
 
-  // The tenth review of #1272 at da92036b: the use is followed through a bit operator, a long
-  // chain of `let`s, an inferred type, an untyped function's result, and every path of a refused
-  // `/` (a tree, a binding that holds one, a constant of no fixed type) is in the one check.
   const HU = 'function h(a: u32): u32 {\n  return a;\n}\n';
   it.each([
     ['bit operator to the result', 'let q=(5|2)/2;\n  return q & 3;', ''],
@@ -1661,8 +1564,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   );
 
   it('a value no integer type holds, read as an f32, names the float form, which adds no error', () => {
-    // The module names no edit (another refusal flows to two types); the value form this
-    // refusal names is the one that chooses its division, and it adds no error.
     const source = T(
       'let q = ((1<<30)*4)/3;\n  let x: f32 = q;\n  let r = (1|2)/2;\n  let y: f32 = r;\n' +
         '  let j: i32 = r;\n  return x + y + f32(j);',
@@ -1675,7 +1576,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
         'write "f32(4294967296)/3".',
     );
     const edited = source.replace('((1<<30)*4)/3', 'f32(4294967296)/3');
-    // Only the other refusal stays: the edit adds no error.
     expect(lines(edited)).toEqual([got[1]]);
   });
 
@@ -1740,7 +1640,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     },
   );
 
-  // The eleventh review of #1272 at 56611e85.
   it.each([
     ['abs', 'return f32((1|2)/abs(1<<1));', 'f32(1|2) / f32(abs(1<<1))'],
     [
@@ -1797,7 +1696,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       .filter((d) => d.message.includes('which division'))
       .map((d) => /Write "(.*)" for/.exec(d.message)?.[1]);
     expect(new Set(named)).toEqual(new Set(['f32(1|2)/2']));
-    // The edit keeps the exported result an f32: the lib compiles with it.
     const fixed = lib.replace('(1|2)/2', 'f32(1|2)/2');
     expect(compile(fixed, { fileName: '/app/lib.shade.ts' }).diagnostics).toEqual([]);
   });
@@ -1808,8 +1706,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       'f32',
       'function g<T>(a: T) {\n  return (1|2)/2;\n}\n',
     );
-    // The editor reads a generic function's result otherwise (its own issue); the refusal is
-    // the same sentence in both halves, and names no edit.
     const ours = compile(source).diagnostics.filter((d) => d.message.includes('which division'));
     const theirs = editor(source).filter((l) => l.includes('which division'));
     expect(ours.map((d) => `${d.code}: ${d.message}`)).toEqual(theirs);
@@ -1879,14 +1775,12 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ],
   ])('the editor compiles at most two edited programs too: %s', (_, form) => {
     const body = Array.from({ length: 40 }, (_, i) => form(i)).join('\n  ') + '\n  return 0.0;';
-    // A text no other test compiled, so no earlier check is reused.
     const source = T(body, 'f32', `// ${String(Math.random())}\n`);
     const before = checkedEditCompiles();
     expect(editor(source)).toHaveLength(40);
     expect(checkedEditCompiles() - before).toBeLessThanOrEqual(2);
   });
 
-  // The twelfth review of #1272 at b9635354, and the owner's decisions of 2026-11-12 (D2).
   const T12 = (body: string, ret: string, pre = ''): string =>
     `"use typeshade";\n${pre}export function t(ii: i32, vi: u32, f: f32): ${ret} {\n  ${body}\n}\n`;
   const both = (source: string): string[] => {
@@ -1896,7 +1790,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   };
   it.each([
     ['a /= f32(2)', 'let a = 1|2;\n  a /= f32(2);\n  return f32(a);', 'cannot /= i32 and f32'],
-    // E3 of 2026-11-13: the refusal names the tree beside the f32.
     ['/ (f32(2)+1)', 'return f32((5|0)/(f32(2)+1));', '"5|0" is an integer by its bit operator'],
     ['/ (u32(2)+1)', 'return f32((-7|0)/(u32(2)+1));', 'cannot / i32 and u32'],
   ])('F1: a written conversion keeps its type inside arithmetic: %s', (_, body, mismatch) => {
@@ -1929,9 +1822,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     },
   );
 
-  // Each D2 edit is chosen from the structure and verified with the module's other edits (the
-  // thirteenth review, C1): `u32(…)` beside a u32, `i32(…)` inside `f32()`, the declaration of
-  // an assignment's target.
   it.each([
     ['/ vi', 'return (3000000000|0) / vi;', '3000000000|0', '/', 'u32(3000000000|0)'],
     ['% u32', 'return (0xF0000000|0) % u32(7);', '0xF0000000|0', '%', 'u32(0xF0000000|0)'],
@@ -1973,7 +1863,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       '/=',
       'let a: u32 = (3000000000|0)',
     ],
-    // `i32(…)` would make `u32(-268435456.0)`, refused for its range: the second set, `u32(…)`.
     ['f32()', 'return u32(f32((0xF0000000|0)));', '0xF0000000|0', 'f32()', 'u32(0xF0000000|0)'],
   ])(
     'F3 (D2): every operation whose two readings differ is refused: %s',
@@ -1985,7 +1874,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
       expect(got[0]).toContain(`so the "${op}" does not say which value it means.`);
       const type = edit.startsWith('i32') || edit.includes(': i32') ? 'i32' : 'u32';
       expect(got[0]).toContain(`Write "${edit}" for the ${type} value.`);
-      // The edit, made, compiles in both halves.
       const fixed = edit.startsWith('let ')
         ? source.replace('let a = ', 'let a: u32 = ')
         : source.replace(
@@ -2066,9 +1954,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(Math.floor(3000000000 / 7));
   });
 
-  // Issue 1299: a `let` read twice (`a + a`) and a `let` of a written number (`let b = 3`)
-  // gave the tree no readings, so D2 was skipped and the value changed with no word. Each
-  // program is refused in both halves, as `a + 1` is, and its edit compiles to TypeScript's value.
   const A1299 = 'let a = (0xF0000000|0);\n  ';
   const said1299 = (subject: string, u: number, t: number, at: string, edit: string): string =>
     Number.isNaN(u)
@@ -2229,7 +2114,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ['f32(i32(a) + b)', 'let b = 3;\n  return f32(i32(a) + b);', 'f32', -268435453],
     ['f32(u32(a) + b)', 'let b = 3;\n  return f32(u32(a) + b);', 'f32', 4026531843],
     ['a + a + vi', 'return a + a + vi;', 'u32', 3758096391],
-    // One variable read twice is one value at both reads, whichever value is stored in it.
     ['f32(a - a), a reassigned', 'if (vi > 3) {\n    a = 3;\n  }\n  return f32(a - a);', 'f32', 0],
   ] as const)(
     'issue 1299 (D2): %s, where the two readings agree, compiles in both halves',
@@ -2240,10 +2124,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     },
   );
 
-  // The independent review of #1304 and the owner's decisions of 2026-11-16: a store that reads
-  // its own variable reads its earlier values ("a = a - K"), no bound drops a value and then
-  // accepts ("증명 못 하면 거부"), and a variable with no written type is no typed peer ("거부: 적은
-  // 타입만 인정"). Each is refused in both halves, and its edit compiles to the value it names.
   const SUM = 'a + 0x10000000';
   it.each([
     [
@@ -2311,7 +2191,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   const unproven1299 = (subject: string, at: string, edit: string): string =>
-    // The owner approved this text on 2026-11-16 ("수정 후 문구 승인"; Rule 12.5).
     `TS8003: The compiler cannot prove that the u32 bits and the TypeScript value of "${subject}" ` +
     `agree, so the "${at}" does not say which value it means. ` +
     `Write "${edit}" for the ${edit.slice(0, 3)} value.`;
@@ -2322,15 +2201,12 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     const fixed = source.replace('f32(a + b)', 'f32(i32(a + b))');
     expect(both(fixed)).toEqual([]);
     expect(compile(fixed).eval('t', [-3, 7, 2.5])).toBe(-268435449);
-    // A written type is a typed peer: `+` beside a typed u32 reads the bits, and a mask agrees.
     const typed = T12(A1299 + 'let b: u32 = vi;\n  return f32((a + b) & 0xFF);', 'f32');
     expect(both(typed)).toEqual([]);
     expect(compile(typed).eval('t', [-3, 7, 2.5])).toBe(7);
   });
 
   it('review of #1304 (D2): a long chain of bindings is read to its end, not cut', () => {
-    // A hundred and twenty bindings of four nested additions each: deeper than one walk goes,
-    // so the far end is read first, and the value is proven.
     const lets = Array.from(
       { length: 120 },
       (_, k) => `let c${String(k + 1)} = ${'('.repeat(4)}c${String(k)}${' + 1)'.repeat(4)};`,
@@ -2341,8 +2217,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it('review of #1304 (D2): past the values one node keeps, the value is refused', () => {
-    // Seventy trees whose two readings agree (0x80000000 ^ 0x800000NN is NN): more values than
-    // the walk keeps, so it cannot prove them all, and the "f32()" refuses (2026-11-16).
     const stores = Array.from({ length: 70 }, (_, i) => {
       const hex = (0x80000000 + i + 1).toString(16).toUpperCase();
       return `if (vi == ${String(i)}) {\n    a = (0x80000000 ^ 0x${hex});\n  }`;
@@ -2352,8 +2226,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it('review of #1304 (D2): a chain of bindings with many stores is read within a bound', () => {
-    // The review's path program: each binding doubles the one before, and each is reassigned in
-    // six branches. Base cost: 4.4 s to compile and 9.9 s in the editor; it is read once now.
     const lines = ['let b0 = (0x80100000 & 0x7FFFFFFF);'];
     for (let r = 0; r < 6; r++)
       lines.push(`if (vi == ${String(r)}) { b0 = (0x8010000${String(r)} & 0x7FFFFFFF); }`);
@@ -2372,10 +2244,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(performance.now() - start).toBeLessThan(10_000);
   }, 60_000);
 
-  // The second independent review of #1304 and the owner's decisions of 2026-11-16 ("모두
-  // #1304에서"): a getter can store between two reads; a variable's number only a u32 holds is a
-  // root for every number stored in it; a declaration and its stores are found in the whole
-  // file; `as` and `!` carry the origin. Each is refused in both halves, and its edit compiles.
   const HEAD2 = '"use typeshade";\n';
   const FN2 = 'export function t(ii: i32, vi: u32, f: f32): f32 {\n';
   it.each([
@@ -2446,8 +2314,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   );
 
   it('second review of #1304 (D2): a method with a written result states its type', () => {
-    // The journey `local-numeric-contexts`: a static method that returns a u32, called with a
-    // constant only a u32 holds, is typed, so `f32()` of its result is no unproven value.
     const source =
       '"use typeshade";\nclass Hit {\n  static wrap(index: u32): u32 {\n    return index + 1;\n  }\n}\n' +
       'export function t(ii: i32, vi: u32, f: f32): f32 {\n  const unsignedIndex = 4294967295;\n' +
@@ -2456,14 +2322,8 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(0);
   });
 
-  // The third independent review of #1304 and the owner's decision of 2026-11-16 ("B1·B2·D는
-  // #1304"): an annotation the editor's projection wrote into an open document is no written
-  // type, in a linked import and in the entry that imports; an unproven value stays unproven
-  // under a mask; an element of a destructuring pattern is no typed value.
   const LIB = '/p/lib.shade.ts';
   const MAIN = '/p/main.shade.ts';
-  /** `main` importing `lib`: compile()'s diagnostics of main, and the editor's with lib closed,
-   *  opened before main and opened after it. */
   const linkedHalves = (lib: string, main: string): string[][] => {
     const files: Record<string, string> = { [LIB]: lib, [MAIN]: main };
     const read = (u: string): string | undefined => files[u];
@@ -2519,7 +2379,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   });
 
   it('third review of #1304 (D2): an unproven value stays unproven under a mask of low bits', () => {
-    // At ii = 34 the double past 2^53 loses its low bits: compiled 137, TypeScript 136.
     const source = T12(
       'let v = (0xF0000001 & 0xFF);\n  for (let i = 0; i < ii; i++) {\n    v = v * 3;\n  }\n  return f32(v & 0xFF);',
       'f32',
@@ -2547,10 +2406,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(4);
   });
 
-  // The fourth independent review of #1304, within D (the owner's decision of 2026-11-16): an
-  // element of an object pattern reads a property, so a getter or a field that a tree reaches
-  // reaches it, through a rename, a compound store, a method's store, a function's result and
-  // nested patterns.
   it.each([
     [
       'struct untyped store then pat',
@@ -2627,11 +2482,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     },
   );
 
-  // Issue #1319 (the fifth review of #1304) and the owner's decision of 2026-11-16 ("#1304 머지,
-  // 필드는 다음 PR"): a field is tracked by its declaration, not by its name. A typed field of
-  // another class does not hide a store into an untyped field, and a variable or a parameter
-  // with a written struct type does not make an untyped field typed (E1). Each is refused in
-  // both halves with the approved unproven sentence, and its edit compiles to its value.
   const S2_1319 = 'class S2 { v = 0; w = 0; }\n';
   const Q_1319 = 'class Q { v: i32 = 0; }\n';
   const STORE_1319 = 'let s = new S2(); s.v = (0xF0000000|0); ';
@@ -2758,13 +2608,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(3758096384);
   });
 
-  // The review of #1322 and the owner's decisions of 2026-11-17 ("#1322에서 A1~A4까지" and
-  // "거부: let b = vi와 같게"): a name is read in its scope, so a type parameter or a mixin's
-  // parameter that shadows a class of the file is not that class (A1, A2); the editor with an
-  // import open names the edit `compile()` names (A3); a call through a field that holds a
-  // function is typed only where its result is written (A4); an untyped field is no typed peer
-  // (B1). Each refusal is checked in both halves with its exact text, and its edit compiles.
-  /** Both halves give `expected`; the program with `edits` made gives none and `value`. */
   const refusedThenEdited = (
     source: string,
     expected: readonly string[],
@@ -2948,9 +2791,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(-1);
   });
 
-  // The owner's decision of 2026-11-17, "단순 규칙: 타입 없는 필드는 항상 증명 못 함": a field
-  // with no written type is always unproven beside a tree, so it is said with the sentence that
-  // states no numbers, as `let b = vi` is.
   const B1_1319 = (subject: string): string => unproven1299(subject, 'f32()', `i32(${subject})`);
   it.each([
     ['a let, the control', '', 'let b = vi; return f32(a + b);', 'a + b'],
@@ -2990,13 +2830,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(7);
   });
 
-  // The second review of #1322 and the owner's decision of 2026-11-17, "단순 규칙: 타입 없는
-  // 필드는 항상 증명 못 함": a field with no written type is always unproven beside a tree or in
-  // a position D2 reads, whatever reaches it (a store the walk lists or not: an entry's
-  // parameter, a uniform, storage, an object literal); a type parameter names no class, so its
-  // fields are read by name; a read by name of a field name some untyped field has is unproven,
-  // before any getter's written result. Each is refused in both halves with the approved
-  // sentence, and its edit compiles to its value.
   const S2W = 'class S2 { v = 0; w = 0; }\n';
   it.each([
     [
@@ -3138,7 +2971,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   );
 
   it('second review of #1322: an object literal a function returns, compared, is unproven', () => {
-    // The first refusal is the inference of `S2.v` from the literal, which is outside D2.
     const source = `"use typeshade";\n${S2W}function mk(): S2 { return { v: (0xF0000000|0), w: 0 }; }\n${FN2}  let s = mk(); return s.v < vi ? 1.0 : 2.0;\n}\n`;
     const got = both(source);
     expect(got).toContain(unproven1299('s.v', '<', 'u32(s.v)'));
@@ -3150,10 +2982,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(2.5);
   });
 
-  // The third review of #1322, within the owner's decision of 2026-11-17 ("단순 규칙: 타입 없는
-  // 필드는 항상 증명 못 함", which names `/`): an element of an object pattern that reads a field
-  // with no written type is no typed operand of `/`, as `s.v` is not (A); a swizzle of a written
-  // vector is a value type at every depth, so `.yx.x` states its type (B).
   const S_1319 = 'class S { v = 0; }\n';
   const DIVIDED = (x: string): string =>
     `TS8003: "${x}" is an integer by inference, and no operand of "${x} / 2" has a ` +
@@ -3222,8 +3050,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   );
 
   it('third review of #1322, A: a comparison of the quotient of a pattern element computes as TypeScript does', () => {
-    // A comparison reads the quotient of a value of no declared type as TypeScript does (the
-    // value of #1322's third review was 2.0, against TypeScript's 1.0).
     const source = `"use typeshade";\n${S_1319}${FN2}  let s = new S(); s.v = ii; let { v } = s; return (v / 2) < -1 ? 1.0 : 2.0;\n}\n`;
     expect(both(source)).toEqual([]);
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(1);
@@ -3256,10 +3082,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     },
   );
 
-  // The fourth review of #1322 and the owner's decision of 2026-11-17, "변환식도 적은 타입": a
-  // field whose initializer is a written conversion or a value type's constructor (`v = u32(0)`,
-  // `p = vec2u(0, 0)`) states its type, as an annotation does. A field of a plain number
-  // (`v = 0`) states none, and stays unproven.
   it.each([
     ['a property access', 'return f32(s.v / 2);'],
     ['a pattern', 'let { v } = s; return f32(v / 2);'],
@@ -3319,7 +3141,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(source).eval('t', [-3, 7, 2.5])).toBe(1);
   });
 
-  /** Plain integer code: `V` variables, each reassigned in `S` branches from the next two. */
   const rotation = (V: number, S: number, first = '0'): string => {
     const lines = Array.from(
       { length: V },

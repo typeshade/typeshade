@@ -1,7 +1,3 @@
-// #321 types#19: the array min/max overload takes numeric elements, even at length one.
-// Actual Tint (Chromium 156.0.8078.4 / SwiftShader, 2026-11-07) refused the old emit with
-// "no matching call to 'min(S, S)'" and "no matching call to 'max(bool, bool)'". Numeric
-// scalar/vector neighbours passed, and the broken-shader instrument was refused.
 // Verifies: Rule 9.2, Rule 12.1, Rule 12.4, Rule 12.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';

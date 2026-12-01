@@ -1,19 +1,3 @@
-// ═══ "use typeshade" directive detection ═══
-//
-// Phase 1: detect the directive that marks a TypeScript source file (or a
-// top-level statement) as a TypeShade compilation unit.
-//
-// The directive is the string literal expression statement:
-//
-//   "use typeshade";
-//
-// It must appear as a top-level ExpressionStatement whose expression is a
-// StringLiteral with the exact text "use typeshade". Leading/trailing
-// whitespace inside the quotes is not accepted; case is significant.
-//
-// Files without the directive are ordinary TypeScript and are ignored by
-// the TypeShade source compiler.
-
 import ts from 'typescript';
 
 /** The exact string the directive must carry. */

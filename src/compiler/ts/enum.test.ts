@@ -1,11 +1,3 @@
-// `enum` and `const enum` (roadmap 0.3 item T1, design #92, §12). A numeric enum is a set of
-// named integer constants, which is a shape the language already had: each member is the module
-// constant `Enum_Member`. Measured on `main` before this: an enum was TS8014 "Unsupported
-// top-level "EnumDeclaration"", followed by an unknown identifier at every use. What is pinned
-// here: the values TypeScript's own rule gives (auto-increment, explicit initializers,
-// arithmetic over earlier members), the name as a type, the constants on both targets and both
-// CPU paths, and the refusals that say why.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -24,7 +16,6 @@ ${head}@fragment export function fs(uv: location<0, vec2>): vec4 {
 ${body}
 }
 `;
-/** Both CPU paths on the module, which must agree with each other and with `expected`. */
 const agree = (r: ReturnType<typeof compile>, expected: number[]): void => {
   for (const make of [compileModule, compileModuleJs]) {
     expect(make(r.module).fns['fs']!([0.5, 0.5]), make.name).toEqual(expected);
@@ -90,7 +81,6 @@ describe('an enum member is a module constant', () => {
     expect(r.wgsl).toContain('const E_B: i32 = 6;');
     expect(r.wgsl).toContain('const E_C: i32 = 7;');
     agree(r, [6, 7, 0, 1]);
-    // The bare name is the enum body's alone, as in TypeScript.
     expect(errorsOf(file(`enum E {\n  A = 2,\n}\n`, `  return vec4(f32(A), 0., 0., 1.)`))[0]).toBe(
       `${TS_CODES.UNKNOWN_NAME} Unknown identifier "A".`,
     );
@@ -129,7 +119,6 @@ function shade(m: Mode): f32 {
     );
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('fn shade(m: i32) -> f32 {');
-    // O2 unrolls a loop bounded by a small integer constant (#869); the bound is read at O1.
     expect(emitModuleAt(r.module, 'O1')).toContain('(i < N_Count)');
     agree(r, [3, 0, 0, 1]);
   });

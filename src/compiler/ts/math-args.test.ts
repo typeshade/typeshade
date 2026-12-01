@@ -1,11 +1,3 @@
-// Argument checks for the free math builtins (roadmap 0.2 item 9, #57, §10). Measured on
-// `main` before this: every call below that is TS8036 now compiled with zero diagnostics and
-// emitted a call Tint refuses ("no matching call to 'dot(vec3<f32>, vec2<f32>)'"), or died as
-// a return-type mismatch on the wrong argument. What is pinned here: the shapes WGSL takes and
-// the ones it does not, one diagnostic on the offending argument with the fix, the result type
-// following the operand that decides the shape, and a written number in the first position
-// taking an integer peer's kind.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -33,7 +25,6 @@ const errorsOf = (src: string) =>
   editorAgrees(src)
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
-/** The source text the one diagnostic of `src` points at. */
 const spanOf = (src: string) => {
   const d = editorAgrees(src).diagnostics.filter((x) => x.category === 'error');
   expect(d).toHaveLength(1);
@@ -62,7 +53,6 @@ describe('math arguments: two shapes that had to agree', () => {
     expect(errorsOf(fn('v: vec3', 'vec3', 'min(v, 0.5)'))).toEqual([]);
     expect(errorsOf(fn('v: vec3', 'vec3', 'v ** 2.'))).toHaveLength(1);
     expect(errorsOf(fn('v: vec3', 'vec3', 'step(v, 0.5)'))).toHaveLength(1);
-    // The reverse shapes were refused before, as a return-type mismatch; now the argument.
     expect(errorsOf(fn('v: vec3, s: f32', 'vec3', 'max(s, v)'))).toEqual([
       `${M} max takes arguments of one type; the first is f32, this one vec3. Splat the scalar to the vector's size: vec3(x).`,
     ]);
@@ -71,7 +61,6 @@ describe('math arguments: two shapes that had to agree', () => {
     ]);
     expect(errorsOf(fn('v: vec3i, s: i32', 'vec3i', 'min(v, s)'))).toEqual([]);
     expect(compile(fn('v: vec3', 'vec3', 'min(v, 0.5)')).wgsl).toContain('min(v, vec3<f32>(0.5))');
-    // Splatted, they compile.
     expect(errorsOf(fn('v: vec3', 'vec3', 'clamp(v, vec3(0.), vec3(1.))'))).toEqual([]);
   });
 
@@ -134,7 +123,6 @@ describe('math arguments: the element kinds each builtin has a form for', () => 
     expect(errorsOf(fn('a: vec2, b: vec2', 'vec2', 'cross(a, b)'))).toEqual([
       `${M} cross takes two vec3; got vec2.`,
     ]);
-    // length and distance take a scalar too, as WGSL does.
     expect(errorsOf(fn('a: f32, b: f32', 'f32', 'length(a) + distance(a, b)'))).toEqual([]);
   });
 });
@@ -188,15 +176,12 @@ describe('math arguments: the positions with a shape of their own', () => {
 
 describe('math arguments: the result follows the operand deciding the shape', () => {
   it('a written number in the first position takes an integer peer: min(1, i) is an i32 call', () => {
-    // Before this it typed the call f32 and emitted `min(1.0, i)`, which WGSL does not accept.
     const r = compile(fn('i: i32', 'i32', 'min(1, i)'));
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('return min(1, i);');
     const c = compile(fn('i: u32', 'u32', 'clamp(0, i, 10)'));
     expect(c.diagnostics).toEqual([]);
     expect(c.wgsl).toContain('return clamp(0u, i, 10u);');
-    // A float peer changes nothing, and a builtin with no integer form keeps its f32 first
-    // argument so the odd one out is the integer.
     expect(compile(fn('x: f32', 'f32', 'max(1, x)')).wgsl).toContain('return max(1.0, x);');
     expect(errorsOf(fn('i: i32', 'f32', 'Math.pow(2, i)'))).toEqual([
       `${M} Math.pow takes arguments of one type; the first is f32, this one i32. Cast this one: f32(i).`,
@@ -213,23 +198,9 @@ describe('math arguments: the result follows the operand deciding the shape', ()
   });
 });
 
-// ═══ P1-36 of #155 — the rule table IS the contract, so the suite iterates it ═══
-//
-// The cases above are hand-written, about twenty of the sixty-four rules. `MATH_ARG_SPECS` is
-// what the compiler actually consults, so a row added to it with a typo'd element list, or a
-// row whose check silently stops firing, is invisible to a suite written beside it. These
-// three arms are driven BY the table: every rule must refuse a wrong element KIND, every rule
-// must count its arguments, and every rule whose later argument is the first one's type again
-// must refuse a wrong SHAPE.
-//
-// The programs are derived from the rule, not written down: the first argument takes an
-// element kind the rule excludes, or a later one a different width. That is what makes a new
-// row covered the moment it is added — which is the property twenty hand-written cases cannot
-// have.
 describe('every rule in MATH_ARG_SPECS refuses a wrong kind, a wrong count and a wrong shape', () => {
   const NAMES = ['a', 'b', 'c', 'd'] as const;
 
-  /** A spelling of `elem` at the given width: `f32`/`i32`/`u32`/`bool`, or `vec3i` and friends. */
   const spell = (width: 'scalar' | 'vec2' | 'vec3', elem: string): string => {
     const scalar: Readonly<Record<string, string>> = {
       f32: 'f32',
@@ -241,13 +212,9 @@ describe('every rule in MATH_ARG_SPECS refuses a wrong kind, a wrong count and a
     return width === 'scalar' ? (scalar[elem] ?? 'f32') : `${width}${suffix[elem] ?? ''}`;
   };
 
-  /** An element kind the rule does NOT admit. Every rule excludes at least one of these three:
-   *  `elems` is a subset of {f32, f64, i32, u32} and never holds `bool`. */
   const excludedElem = (elems: readonly string[]): string =>
     !elems.includes('i32') ? 'i32' : !elems.includes('f32') ? 'f32' : 'bool';
 
-  /** An element kind the rule DOES admit, skipping `f64` — an emulated double is left to the
-   *  fp64 pass, which has its own lifting rules (`math-args.ts` says so). */
   const admittedElem = (elems: readonly string[]): string =>
     elems.find((e) => e !== 'f64') ?? 'f32';
 
@@ -259,22 +226,13 @@ export function probe(${params.join(', ')}): f32 {
 `;
 
   const ids = Object.keys(MATH_ARG_SPECS).sort();
-  /** How a call of `id` is spelled with no argument: `pow` has no free name since change 0112, so
-   *  it is `Math.pow`, which reaches the same count rule. */
   const spelled = (id: string): string => (id === 'pow' ? 'Math.pow' : id);
 
   it('covers every rule the compiler consults, and no id that has none', () => {
-    // Non-vacuity for the three arms below: if the table came back empty they would pass.
     expect(ids.length).toBeGreaterThan(50);
     for (const id of ids) expect(MATH_FN_ARITY[id], id).toBeGreaterThan(0);
   });
 
-  /** Rules whose SECOND argument has a role of its own, so a call with every parameter at the
-   *  first one's type is refused whatever the element kind is — `extractBits(x, offset, count)`
-   *  wants a `u32` offset, `ldexp(x, e)` an `i32` exponent, `refract(i, n, eta)` a scalar eta.
-   *  For these the wrong-kind probe cannot tell the element rule firing from the own-role rule
-   *  firing (both report TS8036), so the positive control is skipped and the arm is only a
-   *  "something refuses this" check. Measured 2026-09-21; shrink-only by the arm after it. */
   const OWN_ROLE_MASKS_THE_KIND = new Set(['extractBits', 'insertBits', 'ldexp', 'refract']);
 
   it.each(ids)('refuses a wrong element kind for `%s`, with TS8036', (id) => {
@@ -283,9 +241,6 @@ export function probe(${params.join(', ')}): f32 {
     const width = spec.vector === true || spec.vec3 === true ? 'vec3' : 'scalar';
     const call = `${spelled(id)}(${NAMES.slice(0, arity).join(', ')})`;
 
-    // THE POSITIVE CONTROL FIRST. Without it the arm says nothing: a rule that refused EVERY
-    // call of its shape — because a later argument has its own role, or because the check
-    // broke into always-refuse — would pass the wrong-kind probe just as happily.
     if (!OWN_ROLE_MASKS_THE_KIND.has(id)) {
       const admitted = spell(width, admittedElem(spec.elems));
       const clean = errorsOf(
@@ -329,17 +284,12 @@ export function probe(${params.join(', ')}): f32 {
   });
 
   it('refuses a wrong shape wherever a later argument repeats the first one type', () => {
-    // A rule whose second argument has its OWN role — `mod`'s scalar divisor, `ldexp`'s
-    // integer exponent, `extractBits`' u32 offset — is not a shape case, and saying so here
-    // keeps the three of them visible rather than silently skipped.
     const ownRole: string[] = [];
     const missed: string[] = [];
     for (const id of ids) {
       const spec = MATH_ARG_SPECS[id]!;
       const arity = MATH_FN_ARITY[id]!;
       if (arity < 2) continue;
-      // `Math.pow` takes scalars only (change 0112), and `**`, the only spelling of `pow` on a
-      // vector, refuses a wrong shape in its own sentence.
       if (id === 'pow') continue;
       if ((spec.roles?.[1] ?? 'same') !== 'same') {
         ownRole.push(id);
@@ -353,9 +303,6 @@ export function probe(${params.join(', ')}): f32 {
       if (!errors.some((e) => e.startsWith(M))) missed.push(`${id}: ${errors.join(' | ')}`);
     }
     expect(missed).toEqual([]);
-    // `extractBits(x, offset, count)` takes a u32 offset, `ldexp(x, e)` an integer exponent
-    // of x's shape, `mod(x, y)` a scalar divisor. `mix` and `insertBits` are NOT here: their
-    // own roles sit at index 2, so their second argument is still the first one's type.
     expect(ownRole).toEqual(['extractBits', 'ldexp', 'max', 'min', 'mod']);
   });
 });

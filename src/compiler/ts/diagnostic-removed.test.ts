@@ -1,14 +1,4 @@
 // Verifies: Rule 1.4, Rule 6.7, Rule 8.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
-//
-// Change 0132 removed the diagnostic filter: the stage call's `{ diagnostic: [...] }` option, the
-// decorated `@diagnostic(…)` and the ambient `diagnostic` declaration. The compiler rewrites an
-// implicit-LOD sample or a derivative in non-uniform control flow (Rule 8.5), so the filter is
-// not borrowed (Rule 1.4). A source that still writes one gets one `TS8028`, an error, in
-// `compile()` and in the language service on the same source (Rule 12.7), with no warning
-// release. Neither sentence names a severity, and neither offers the filter again.
-//
-// The stage call itself is refused since change 0140, so the option is said with the call, in
-// its one `TS8028`: the attribute that replaces the call, and the option to delete.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -28,7 +18,6 @@ const bothHalves = (source: string): { compiler: string[]; editor: string[] } =>
   };
 };
 
-/** The one refusal of a stage call that writes the filter (changes 0132 and 0140). */
 const OPTION = (written: string): string =>
   `error TS8028 a stage is an attribute on the function declaration: write "${written}", or ` +
   `run "tshc migrate" (change 0130). The attribute takes no options: delete "diagnostic: [...]"`;
@@ -74,7 +63,6 @@ describe('a written { diagnostic: [...] } option is one TS8028 in both halves (c
     it(`on ${where}`, () => {
       const { compiler, editor } = bothHalves(source);
       expect(compiler).toEqual([OPTION(WRITTEN[where]!)]);
-      // What TypeScript says of the call's arguments merges into the refusal (Rule 12.4).
       expect(editor).toEqual(compiler);
     });
 
@@ -133,7 +121,6 @@ function sample(uv: vec2): vec4 { return textureSample(t, s, uv); }
     it(`on ${where}`, () => {
       const { compiler, editor } = bothHalves(source);
       expect(compiler).toEqual([DECORATOR]);
-      // TypeScript's TS1206 on the decorator merges into the refusal (Rule 12.4).
       expect(editor).toEqual(compiler);
     });
 
@@ -147,7 +134,6 @@ export function fs(@builtin("position") p: vec4): vec4 {
 `;
     const { compiler, editor } = bothHalves(source);
     expect(compiler.filter((d) => d.startsWith('error'))).toEqual([DECORATOR]);
-    // The stage attribute is the entry's form (change 0130): only `@builtin` warns.
     expect(compiler.filter((d) => d.startsWith('warning')).length).toBe(1);
     expect(editor).toEqual(compiler);
   });

@@ -1,13 +1,4 @@
 // Verifies: Rule 6.6, Rule 6.7, Rule 8.2, Rule 12.4, Rule 12.6, Rule 12.7.
-// Present but malformed IO attributes must not disappear into an unattributed parameter.
-// Measured 2026-11-07 on Chromium 156.0.8078.4 / Google SwiftShader: ten previously emitted
-// malformed cases fail shader creation with "missing entry point IO attribute on parameter"
-// or "'@location' must be an 'i32' or 'u32' value". Nine valid neighbours create pipelines.
-// The two extra-argument sources previously discarded their second argument and emitted valid
-// WGSL. Synthetic @location(0, 1) fails with "location expects 1 argument, got 2". A builtin's
-// extra argument is refused by TypeShade's one-name contract; WGSL has a builtin depth-mode
-// argument, so this does not claim every two-argument WGSL builtin attribute is invalid.
-// The broken-shader instrument fails too. These are module/pipeline checks, not draw results.
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

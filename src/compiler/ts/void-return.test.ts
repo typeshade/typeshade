@@ -1,21 +1,3 @@
-// A function that returns nothing cannot return a value (#212).
-//
-// A helper declared `: void` and an entry declared `: void` used to compile a `return` with a
-// value, with no diagnostic, into `fn g(x: f32) { return x; }`, which WGSL refuses (Rule 1.1).
-// The editor showed TypeScript's TS2322 while `compile()` reported nothing (Rule 12.7). The front
-// end now refuses it on the `return`, where TS2322 sits, under TS8003, the code the editor reads
-// TS2322 as, so the editor shows one diagnostic (Rule 12.4).
-//
-// Measured on Tint (Chromium's WebGPU on SwiftShader, the compile gate's instrument, with a
-// broken shader reported first) on 2026-09-24 (Rule 13.3):
-//   `fn g(x: f32) { return x; }`               "return statement type must match its function
-//                                               return type, returned 'f32', expected 'void'"
-//   `@fragment fn fs() { return vec4<f32>(1.0); }`  the same, "returned 'vec4<f32>'"
-//   `fn g(x: f32) { if (x > 0.0) { return; } }`     accepted
-//   `@fragment fn fs() { }`                         accepted
-// and on WebGL2: `void h(float x) { return x; }` is "'return' : void function cannot return a
-// value".
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
