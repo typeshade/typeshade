@@ -1,9 +1,3 @@
-// The generated scalar overloads name `ScalarOf` (change 0063).
-//
-// A row over a scalar returns `ScalarOf<P0, …>`, which `SHADE_DTS` declares once from `BRANDS`,
-// in place of a conditional chain written into each overload. These cases pin the generated
-// text; `ambient-parity.test.ts` pins that no type moved, in both halves, and
-// `coredef-overloads.test.ts` reads every SUPPORTED instance.
 import { describe, expect, it } from 'vitest';
 import { COREDEF } from '../core/builtins/coredef.js';
 import type { CoreDefRow } from '../core/builtins/coredef-types.js';

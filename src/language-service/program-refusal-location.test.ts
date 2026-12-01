@@ -1,15 +1,4 @@
-// A refusal that is true of a program, about a declaration another file of the program holds,
-// is reported in the file the program starts from, at the use that makes it a refusal (#1186).
-// The declaring file's own program accepts the declaration, so its document shows nothing, and
-// the declaration is the diagnostic's related site.
-//
-// Each case is read by both halves on the same files (Rule 12.7): `compile()` of each program,
-// and the language service's `getDiagnostics` of each open document. The code and the text are
-// the compiler's in both (Rule 12.5), and each program that refuses reports once (Rule 12.4).
-// `tshc check` reports what the documents report.
-//
 // Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/). It also holds Rules 12.4 and
-// 12.7 on these programs, which their own test files verify.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
@@ -18,18 +7,13 @@ import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
 import { runCli, type CliHost } from '../cli/run.js';
 import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './service.js';
 
-/** The files of one project, by the name each is opened and imported under. */
 type Files = Readonly<Record<string, string>>;
 
-/** One diagnostic as both halves must say it. */
 interface Said {
   readonly code: string;
   readonly message: string;
-  /** The file the diagnostic is in. */
   readonly file: string;
-  /** The text it underlines. */
   readonly at: string;
-  /** The text of each related site, with its file: `io.shade.ts: n: vec3;`. */
   readonly related: readonly string[];
 }
 
@@ -39,7 +23,6 @@ const B = '/p/b.shade.ts';
 const C = '/p/c.shade.ts';
 const short = (file: string): string => file.slice(file.lastIndexOf('/') + 1);
 
-/** The compiler half: every diagnostic of the program that starts from `entry`. */
 const compilerSays = (files: Files, entry: string): Said[] =>
   compile(files[entry]!, { fileName: entry, readDocument: (name) => files[name] })
     .diagnostics.filter((d) => d.code !== 'TS8015')
@@ -68,7 +51,6 @@ const opened = (files: Files): TypeshadeLanguageService => {
   for (const [name, text] of Object.entries(files)) service.openDocument(name, text);
   return service;
 };
-/** The editor half: the list of the document `uri`. */
 const editorSays = (service: TypeshadeLanguageService, files: Files, uri: string): Said[] =>
   service.getDiagnostics(uri).map((d) => ({
     code: String(d.code),
@@ -80,7 +62,6 @@ const editorSays = (service: TypeshadeLanguageService, files: Files, uri: string
     ),
   }));
 
-/** `tshc check` over the folder of `files`: the exit status and what it prints. */
 const check = (files: Files): { status: number; text: string } => {
   const disk: Record<string, string> = { ...files };
   const out: string[] = [];
@@ -105,17 +86,11 @@ const check = (files: Files): { status: number; text: string } => {
   return { status, text: out.join('') };
 };
 
-/** The line and character `at` begins at in `text`, one-based, as `tshc check` prints them. */
 const lineAndCharacter = (text: string, at: number): string => {
   const before = text.slice(0, at).split('\n');
   return `${String(before.length)}:${String(before[before.length - 1]!.length + 1)}`;
 };
 
-/** Both halves say exactly `expected` for each file of `files`: `compile()` of the program
- *  that starts from it, and the document's list with every file open. A program's list holds
- *  what the program reports in any file; a document's list holds what is located in it.
- *  `tshc check` over the folder then prints each distinct diagnostic once, where it is, and
- *  exits 1 when there is one. */
 const bothSay = (files: Files, expected: Readonly<Record<string, readonly Said[]>>): void => {
   const service = opened(files);
   const distinct = new Map<string, Said>();
@@ -153,7 +128,6 @@ export interface FsIn {
   uv: vec2;
 }
 `;
-/** A program whose vertex result names no `n`, so the fragment input `FsIn.n` has no location. */
 const REFUSES = (fs: string): string => `"use typeshade";
 import { FsIn } from "./io.shade.ts";
 ${VS}@fragment
@@ -161,7 +135,6 @@ export function ${fs}(v: FsIn): vec4 {
   return vec4(v.n, v.uv.x);
 }
 `;
-/** A program whose vertex result names `n`, so the same field has a location. */
 const ACCEPTS = `"use typeshade";
 import { FsIn } from "./io.shade.ts";
 interface VsOut {
@@ -190,7 +163,6 @@ const NO_LOCATION: Said = {
 describe('a program reports a refusal of an imported declaration at its own use (#1186)', () => {
   it('a field with no location: once, in the program that refuses it, at the parameter', () => {
     const files: Files = { [IO]: FS_IN, [A]: ACCEPTS, [B]: REFUSES('fs') };
-    // The declaring file and the program that accepts the struct say nothing.
     bothSay(files, { [B]: [NO_LOCATION] });
   });
 
@@ -336,9 +308,6 @@ export function fs(v: P): vec4 {
   });
 
   it('an entry the entry file re-exports: on the name the re-export brings', () => {
-    // `frag.shade.ts` compiles on its own: its own vertex entry names `n`. The program of
-    // `b.shade.ts` has another vertex entry, and the use is in `frag.shade.ts`, not in the
-    // entry file, so the refusal stands on the re-export that brings `fs` into the program.
     const files: Files = {
       [IO]: FS_IN,
       '/p/frag.shade.ts': `"use typeshade";
@@ -377,7 +346,6 @@ export function twice<T>(a: T, b: T): bool {
   return first && b === a;
 }
 `;
-/** A fragment entry of `b.shade.ts` over a struct `P`, with `imports` and `body`. */
 const USES = (imports: string, body: string, helpers = ''): string => `"use typeshade";
 import { ${imports} } from "./io.shade.ts";
 interface P {
@@ -401,8 +369,6 @@ const refused = (at: string, related: readonly string[]): Said => ({
 
 describe('a refusal in the body of an imported generic declaration stands at the use (#1186)', () => {
   it('a call that instantiates an imported generic function: at the call, once', () => {
-    // The instance of `same` at `P` is made once, by the first call that asks for it, so the
-    // program reports it once (Rule 12.4): the second call reaches the same instance.
     const files: Files = {
       [IO]: SAME,
       [B]: USES(
@@ -423,8 +389,6 @@ describe('a refusal in the body of an imported generic declaration stands at the
   });
 
   it('reached through a generic function of the entry file: at the outermost call', () => {
-    // Two uses are in the entry file: `same(a, a)` in `mine`, and `mine(p)`, which makes that
-    // instance of `mine`. The outermost one is where the author chose the type.
     const files: Files = {
       [IO]: SAME,
       [B]: USES(
@@ -499,7 +463,6 @@ export class Box<T> {
     };
     const said = refused('Box<P>', ['io.shade.ts: this.x === o']);
     bothSay(files, { [B]: [said] });
-    // The first `Box<P>` of the two, on the line of `first`.
     const at = compile(files[B]!, { fileName: B, readDocument: (name) => files[name] })
       .diagnostics[0]!;
     expect(files[B]!.slice(at.start - 'const first: '.length, at.start)).toBe('const first: ');
@@ -538,7 +501,6 @@ export function fs(v: Pair<vec3>): vec4 {
 
 describe('the file that owns an error reports it, and no file above it (#1186)', () => {
   const D = '/p/d.shade.ts';
-  /** `b.shade.ts` makes the instance of `same` at its own struct, and exports a function. */
   const MIDDLE = `"use typeshade";
 import { same } from "./io.shade.ts";
 interface P {
@@ -560,7 +522,6 @@ export function fs(v: VsOut): vec4 {
   it('a mistake of a file in the middle: in that file, at its use, and not in the file above', () => {
     const files: Files = { [IO]: SAME, [B]: MIDDLE, [A]: ABOVE('./b.shade.ts') };
     const inMiddle = refused('same(p, p)', ['io.shade.ts: a === b']);
-    // The program of `a.shade.ts` reports it once, in `b.shade.ts`; its own document is clean.
     bothSay(files, { [B]: [inMiddle], [A]: [inMiddle] });
   });
 
@@ -577,8 +538,6 @@ export function fs(v: VsOut): vec4 {
   });
 
   it('a private name two files declare: the mistake of the imported file is reported once', () => {
-    // The linked program emits the library's `helper` as `lib_helper`. It is the mistake the
-    // library's own program reports about `helper`.
     const LIB = '/p/lib.shade.ts';
     const files: Files = {
       [LIB]: `"use typeshade";
@@ -608,8 +567,6 @@ export function fs(v: VsOut): vec4 {
       related: [],
     };
     expect(compilerSays(files, LIB)).toEqual([own]);
-    // The linked program emits the library's `helper` as `lib_helper`; its sentence names the
-    // declaration as the library writes it.
     expect(compilerSays(files, B)).toEqual([own]);
     const service = opened(files);
     expect(editorSays(service, files, LIB)).toEqual([own]);
@@ -621,8 +578,6 @@ export function fs(v: VsOut): vec4 {
   });
 
   it('the same sentence at another place of the imported file is another mistake', () => {
-    // `io.shade.ts` compares two `Q` itself, which its own program reports. The entry file
-    // makes the instance of `same` at `Q`: the same code and sentence, at another site.
     const files: Files = {
       [IO]: `"use typeshade";
 export interface Q {
@@ -653,13 +608,10 @@ export function fs(v: VsOut): vec4 {
       at: 'same(q, q)',
       related: ['io.shade.ts: a === b'],
     };
-    // `own` is no part of the program of `b.shade.ts`: nothing it holds reaches it.
     bothSay(files, { [IO]: [inIo], [B]: [atCall] });
   });
 
   it('another sentence at the same place of the imported file is another mistake', () => {
-    // `io.shade.ts` makes the instance of `same` at its own `Q`. The entry file makes the one
-    // at `P`: the same site and code, and another sentence.
     const files: Files = {
       [IO]: `"use typeshade";
 interface Q {
@@ -720,8 +672,6 @@ export function fs(v: VsOut): vec4 {
 `,
     };
     const atCall = refused('same(p, p)', ['io.shade.ts: a === b']);
-    // `eq` is declared in `b.shade.ts`, whose own program holds the instance that
-    // `io.shade.ts` makes: the mistake is reported in the body of `eq`, once.
     const inBody: Said = {
       code: 'TS8003',
       message: NO_IDENTITY.replace('=== P', '=== Q'),
@@ -815,7 +765,6 @@ export function fs(v: FsIn): vec4 {
   return vec4(v.n, v.uv.x);
 }
 `;
-    // `helper` is a function with a body and no stage: the refusal is about `fs`.
     bothSay(
       {
         [IO]: FS_IN,
@@ -824,7 +773,6 @@ export function fs(v: FsIn): vec4 {
       },
       { [B]: [{ ...NO_LOCATION, at: 'fs' }] },
     );
-    // An `export *` names nothing: the refusal stands on its module specifier.
     bothSay(
       {
         [IO]: FS_IN,
@@ -836,8 +784,6 @@ export function fs(v: FsIn): vec4 {
   });
 
   it('several files the compile starts from: a use in one of them is where it stands', () => {
-    // The compiler half alone: no document of the editor and no file of `tshc check` is a
-    // program of several files the compile starts from (`compileTsSources`).
     const F = '/p/f.shade.ts';
     const sources = [
       { fileName: A, source: `"use typeshade";\n${VS}` },
@@ -917,7 +863,6 @@ export function fs(v: Pair<vec3>): vec4 {
     ]);
   });
 
-  /** `d.shade.ts` holds two generic functions whose bodies refuse a `bool`. */
   const DBL = `"use typeshade";
 export function dbl<T>(a: T): T {
   return a + a;
@@ -937,10 +882,6 @@ export function tri<T>(a: T): T {
   });
 
   it('a file owns an error only at its own place: the program that starts above it keeps its own call', () => {
-    // `m.shade.ts` makes the instance of `same` at its `P` in `f1`, through its generic `w`.
-    // `a.shade.ts` imports `w` and `P` and makes the same instance with its own call. `m`'s
-    // own program reports it at `w(p)` in `f1`; in the program of `a` the instance is made at
-    // `a`'s call, which is another place, so `a` owns it there.
     const M = '/p/m.shade.ts';
     const files: Files = {
       [IO]: SAME,
@@ -973,9 +914,6 @@ export function fs(v: VsOut): vec4 {
   });
 
   it('one instance two files make: once, at the imported file that makes it first', () => {
-    // The program of `a.shade.ts` makes the instance of `same` at `P` once, in `fc` of
-    // `c.shade.ts`, whose body is lowered before `fs`. `c`'s own program reports it there, so
-    // `a`'s call `fb(p)` adds nothing until `c` is fixed (Rule 12.4).
     const files: Files = {
       [IO]: SAME,
       [B]: `"use typeshade";
@@ -1009,9 +947,6 @@ export function fs(v: VsOut): vec4 {
   });
 
   it('two refusals with one sentence on one import stay two diagnostics', () => {
-    // `m.shade.ts` makes both instances in `f1` and in `f2`; its own program reports them at
-    // `f1`. The program of `a.shade.ts`, which imports `f2` alone, makes them in `f2`, which is
-    // another place, so `a` owns them; `a` writes no use, so both stand on its import.
     const M = '/p/m.shade.ts';
     const files: Files = {
       [D]: DBL,
@@ -1034,7 +969,6 @@ export function fs(v: VsOut): vec4 {
     };
     const onImport = [
       noBool('a.shade.ts', '"./m.shade.ts"', ['d.shade.ts: a + a']),
-      // The related site of `tri`'s refusal is the first `a + a` of its body.
       noBool('a.shade.ts', '"./m.shade.ts"', ['d.shade.ts: a + a']),
     ];
     const inM = [
@@ -1043,7 +977,6 @@ export function fs(v: VsOut): vec4 {
     ];
     expect(compilerSays(files, M)).toEqual(inM);
     expect(compilerSays(files, A)).toEqual(onImport);
-    // The two sites differ: one is in `dbl`, the other in `tri`.
     const sites = compile(files[A]!, {
       fileName: A,
       readDocument: (name) => files[name],
@@ -1087,12 +1020,6 @@ export function fs(v: FsIn): vec4 {
   });
 
   it('several files the compile starts from: a use in one that no import reaches', () => {
-    // The compiler half alone: `compileTsSources` compiles several files as one program, and no
-    // document of the editor or file of `tshc check` is such a program. `f.shade.ts` is a file
-    // the compile starts from that the first file does not import. The two vertex results give
-    // `n` two locations; `f.shade.ts` alone, with its own vertex result, compiles. No file of
-    // the chain owns the error and no import leads up from `f.shade.ts`, so it stands at the
-    // use in `f.shade.ts`.
     const F = '/p/f.shade.ts';
     const sources = [
       {
@@ -1138,7 +1065,6 @@ export function fs(v: FsIn): vec4 {
         .source.slice(d.start, d.start + d.length),
       relatedSitesOf(d).map((x) => short(x.fileName)),
     ]);
-    // `n` and `uv` each have two locations.
     expect(said).toEqual([
       ['TS8010', 'f.shade.ts', 'v: FsIn', ['io.shade.ts']],
       ['TS8010', 'f.shade.ts', 'v: FsIn', ['io.shade.ts']],
@@ -1150,9 +1076,6 @@ export function fs(v: FsIn): vec4 {
   });
 
   it('a nested expression is another place: the outer refusal of the file does not take the inner one', () => {
-    // `d.shade.ts` makes `h` at `f32, bool`, which refuses the outer `+`; the program of
-    // `a.shade.ts` makes it at `bool, f32`, which refuses the inner `a + a`. The two spans
-    // overlap and are two places, so `d` does not own `a`'s refusal.
     const files: Files = {
       [D]: `"use typeshade";
 export function h<T, V>(a: T, b: V): f32 {
@@ -1176,7 +1099,6 @@ export function fs(v: VsOut): vec4 {
     expect(compilerSays(files, D)).toEqual([inD]);
     expect(compilerSays(files, A)).toEqual([atCall]);
     const service = opened(files);
-    // TypeScript's own error on the generic `+` is no part of this.
     const typeshade = (uri: string): Said[] =>
       editorSays(service, files, uri).filter((d) => d.code.startsWith('TS8'));
     expect(typeshade(D)).toEqual([inD]);
@@ -1188,10 +1110,6 @@ export function fs(v: VsOut): vec4 {
   });
 
   it('an edit two files down is read again: the next compile does not reuse what it decided', () => {
-    // The answer of each own program is kept by what decides it, the texts of every file it
-    // reads among them. `m.shade.ts` makes the instance itself and owns it; then `d.shade.ts`,
-    // which `m` imports, moves its function one line down, and `m`'s text stays. The second
-    // compile must read `m`'s own program again, or the site it kept is one line off.
     const M = '/p/m.shade.ts';
     const X = '/p/x.shade.ts';
     const before: Files = {
@@ -1228,7 +1146,6 @@ export function fs(v: VsOut): vec4 {
       );
     expect(lines(before)).toEqual([3]);
     expect(lines(after)).toEqual([4]);
-    // The same in the editor, where the file two down changes under an open document.
     const service = opened(before);
     expect(editorSays(service, before, A)).toEqual([]);
     expect(editorSays(service, before, M)).toEqual([inM]);
@@ -1299,13 +1216,10 @@ export function fs(v: VsOut): vec4 {
       at: 'Foo',
       related: [],
     };
-    // Both programs report it, in the declaring file, and only that document shows it.
     bothSay(files, { [IO]: [unknown], [B]: [unknown] });
   });
 
   it("an imported declaration whose export the linked program drops is the file's own mistake", () => {
-    // The linked program reads the second `lum` from `function`, the library's own program from
-    // `export`: one node, with only the modifier between the two starts (`samePlace`).
     const LIB = '/p/lib.shade.ts';
     const twice = 'export function lum(c: vec3): f32 {\n  return c.x;\n}\n';
     const files: Files = {
@@ -1329,7 +1243,6 @@ export function fs(v: VsOut): vec4 {
     expect(own[0]!.at.endsWith(inProgram[0]!.at)).toBe(true);
     const service = opened(files);
     expect(editorSays(service, files, B)).toEqual([]);
-    // TypeScript adds its own duplicate errors in the library's document; the compiler's is one.
     expect(
       editorSays(service, files, LIB)
         .filter((d) => d.code.startsWith('TS8'))
@@ -1340,8 +1253,6 @@ export function fs(v: VsOut): vec4 {
     expect(ran.text.match(/ - error TS8/g)).toHaveLength(1);
   });
 
-  // The linker drops `export` and `default` with the whitespace after them, and a comment after
-  // them stays: the node maps from the token after the comment (`samePlace`).
   const LIB = '/p/lib.shade.ts';
   const ASYNC = (prefix: string): string =>
     `"use typeshade";\n${prefix}async function lum(c: vec3): f32 {\n  return c.x;\n}\n`;
@@ -1382,9 +1293,6 @@ export function fs(v: VsOut): vec4 {
     });
   }
 
-  // An import's alias, and a name of the importing file that the linker gives the imported
-  // declaration's emitted name to avoid: the sentence names the declaration as its file writes
-  // it, and the mistake is the imported file's own, once (#1186).
   const USER = (imports: string, own = '', call = 'l2'): string => `"use typeshade";
 import { ${imports} } from "./lib.shade.ts";
 ${own}${VS}@fragment
@@ -1439,8 +1347,6 @@ export function fs(v: VsOut): vec4 {
     });
   }
 
-  // A name that is not ASCII, renamed by the linker beside a declaration of the importing file:
-  // the sentence names it as its file writes it (#1186).
   const NON_ASCII: readonly (readonly [string, Files, string, string, string])[] = [
     [
       'an own mistake of a function named lümen',
@@ -1527,8 +1433,6 @@ export function fs(v: VsOut): vec4 {
   }
 
   it("a binding's type is a use: a field of an imported struct no binding of its file holds", () => {
-    // `lib.shade.ts` alone holds no binding of `Lum`, so its `string` field is refused only in
-    // the program of `b.shade.ts`, at the type its binding writes.
     const files: Files = {
       [LIB]: `"use typeshade";\nexport interface Lum {\n  a: f32;\n  s: string;\n}\n`,
       [B]: `"use typeshade";
@@ -1583,8 +1487,6 @@ export function fs(v: VsOut): vec4 {
   });
 
   it('a mistake in the body of an imported generic function stays in that file, once', () => {
-    // The declaring file's own program reports the unknown name, so the program that
-    // instantiates the function adds no second diagnostic at its call (Rule 12.4).
     const files: Files = {
       [IO]: `"use typeshade";
 export function id<T>(x: T): T {
@@ -1625,8 +1527,6 @@ export function fs(v: VsOut): vec4 {
   });
 
   it('an imported builtin<N> the compiler refused: the importer adds nothing about its value', () => {
-    // The ambient type of the refused field is `never`, and TypeScript reported the write of it
-    // in the importing document (`Type 'number[]' is not assignable to type 'never'`).
     const files: Files = {
       [IO]: `"use typeshade";
 export interface VsOut {
@@ -1657,7 +1557,6 @@ export function vs(i: builtin<"vertex_index">): VsOut {
 });
 
 describe("TypeScript's never error stays where the compiler refused nothing (#1186)", () => {
-  /** The TypeScript errors of the importing document. */
   const typescriptSays = (files: Files): string[] =>
     opened(files)
       .getDiagnostics(B)
@@ -1682,13 +1581,10 @@ export function vs(i: builtin<"vertex_index">): O {
 }
 `,
     };
-    // The write of `cd` in the literal is dropped; the one about `pos` is no repeat of the
-    // refusal of `cd`.
     expect(typescriptSays(files)).toEqual(["2322 Type 'vec4' is not assignable to type 'never'."]);
   });
 
   it('a builtin<N> field with a refusal of another kind', () => {
-    // `TS8028` on the option: the field has its type, and nothing about its value is a repeat.
     const files: Files = {
       [IO]: `"use typeshade";
 export interface O {
@@ -1716,9 +1612,6 @@ export function fs(o: O): vec4 {
 });
 
 describe('an exported struct is checked in the file that declares it (#1186)', () => {
-  // The owner's decision of 2026-11-10: what the entry-IO attributes of a struct say of the
-  // struct alone is the declaring file's mistake, though nothing in that file uses the struct.
-  // The importing program reports the same diagnostic in the declaring file, and adds none.
   const USER = `"use typeshade";
 import { S } from "./io.shade.ts";
 ${VS}@fragment
@@ -1771,10 +1664,7 @@ export function fs(v: S): vec4 {
     it(`${name}: in the declaring file, once, and the importing program adds none`, () => {
       const io = `"use typeshade";\nexport interface S {\n  ${fields}\n}\n`;
       const own: Said = { ...said, file: 'io.shade.ts', related: [] };
-      // The declaring file alone.
       bothSay({ [IO]: io }, { [IO]: [own] });
-      // The program that uses the struct reports the same one, and only the declaring
-      // document shows it.
       const files: Files = { [IO]: io, [B]: USER };
       expect(compilerSays(files, B).filter((d) => d.message === said.message)).toEqual([own]);
       const service = opened(files);
@@ -1814,16 +1704,12 @@ export function fs(v: S): vec4 {
   });
 
   it('the limits: an interface that extends another, and one already refused, add nothing', () => {
-    // An interface that extends another is not read while nothing uses it: its fields are not
-    // its own alone.
     bothSay(
       {
         [IO]: `"use typeshade";\ninterface Base {\n  k: f32;\n}\nexport interface S extends Base {\n  a: location<3, vec2>;\n  b: location<3, vec2>;\n}\n`,
       },
       {},
     );
-    // A field whose attribute is refused where it is written says that once; the struct-wide
-    // checks do not run beside it.
     const said = compilerSays(
       {
         [IO]: `"use typeshade";\nexport interface S {\n  p: builtin<"positon">;\n  a: location<3, vec2>;\n  b: location<3, vec2>;\n}\n`,
@@ -1840,14 +1726,12 @@ export function fs(v: S): vec4 {
       },
       {},
     );
-    // Unchanged: a struct that is neither exported nor used is not read.
     bothSay(
       {
         [IO]: `"use typeshade";\ninterface S {\n  a: location<3, vec2>;\n  b: location<3, vec2>;\n}\n`,
       },
       {},
     );
-    // A host-shaped declaration is no struct, exported or not.
     expect(
       compilerSays(
         { [IO]: `"use typeshade";\nexport interface Config {\n  seed: number;\n}\n` },
@@ -1867,7 +1751,6 @@ describe('tshc check reports what the documents report (#1186)', () => {
   });
 
   it('the same folder without the program that refuses: no problem, a zero exit', () => {
-    // The instrument: the exit follows the refusal, not the folder.
     const ran = check({ [IO]: FS_IN, [A]: ACCEPTS });
     expect(ran.status).toBe(0);
     expect(ran.text).not.toContain('TS8010');

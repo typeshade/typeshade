@@ -1,47 +1,16 @@
-// The triangle rasterizer of the CPU backend (change 0120, item 5 and milestone M3).
-//
-// It takes the clip-space positions and the interstage values a vertex entry wrote for one
-// triangle, and calls back once for each pixel the triangle covers, with the values the fragment
-// entry reads there. It follows WebGPU where WebGPU specifies the result:
-//
-// - Clipping. A triangle is clipped against `0 <= z <= w` and `w > 0`. `x` and `y` are not clipped:
-//   a pixel is covered only inside the viewport, the scissor rectangle and the target, which gives
-//   the coverage clipping to `-w <= x, y <= w` gives.
-// - The viewport. Normalized device coordinates map to framebuffer coordinates as WebGPU's
-//   viewport does: row 0 at the top, `y` down, depth from `minDepth` to `maxDepth`.
-// - Coverage. A pixel is covered when its centre is inside the triangle. A centre on an edge is
-//   covered only when the edge is a top edge (horizontal, the triangle below it) or a left edge,
-//   so two triangles that share an edge cover each centre on it once.
-// - Facing. A triangle is front-facing when its winding in normalized device coordinates (`y` up)
-//   is the pipeline's `frontFace`; WebGPU's default is counter-clockwise.
-// - Interpolation, as WGSL's `@interpolate` says: `perspective` (the default) perspective-correct,
-//   `linear` in screen space, and `flat` from the first vertex of the triangle, WebGPU's provoking
-//   vertex. With no multisampling, `center`, `centroid` and `sample` all sample at the pixel's
-//   centre. A vertex that clipping makes takes each value at the point of the edge it lies on:
-//   `perspective` values in clip space, `linear` values in screen space.
-// - The fragment's `position`: `x` and `y` the pixel's centre in framebuffer coordinates, `z` the
-//   depth interpolated in screen space, and `w` the interpolated `1 / w` of the clip position.
-//
-// The rasterizer reads no shader and writes no pixel. `cpu.ts` runs the entries around it.
-
-/** How a varying interpolates. */
 export type Interpolation = 'perspective' | 'linear' | 'flat';
 
-/** One interstage value: where its numbers sit in a vertex's `values`, and how it interpolates. */
 export interface Varying {
   readonly offset: number;
   readonly width: number;
   readonly interpolation: Interpolation;
 }
 
-/** A vertex as the vertex entry wrote it: its clip-space position and its interstage numbers,
- *  each varying at its `offset`. */
 export interface RasterVertex {
   readonly position: readonly [number, number, number, number];
   readonly values: readonly number[];
 }
 
-/** A rectangle in framebuffer pixels. */
 export interface Rect {
   readonly x: number;
   readonly y: number;
@@ -49,9 +18,7 @@ export interface Rect {
   readonly height: number;
 }
 
-/** What a draw's pass and pipeline set for the rasterizer. */
 export interface RasterState {
-  /** The target's size in pixels. */
   readonly width: number;
   readonly height: number;
   readonly viewport: Rect & { readonly minDepth: number; readonly maxDepth: number };
@@ -60,38 +27,27 @@ export interface RasterState {
   readonly frontFace: 'ccw' | 'cw';
 }
 
-/** A covered pixel, as the fragment entry reads it. */
 export interface Fragment {
-  /** The pixel's column and row, row 0 at the top. */
   readonly x: number;
   readonly y: number;
-  /** WGSL's fragment `position`. */
   readonly position: [number, number, number, number];
   readonly frontFacing: boolean;
-  /** The interpolated interstage numbers, each varying at its `offset`. */
   readonly values: number[];
 }
 
-/** A vertex during clipping: its clip position and its numbers. */
 interface ClipVertex {
   readonly p: readonly [number, number, number, number];
   readonly v: readonly number[];
 }
 
-/** A clipping plane: the distance of a clip position from it, positive inside. `w > 0` is kept a
- *  hair away from 0, so no vertex clipping makes divides by zero. */
 const PLANES: readonly ((p: readonly number[]) => number)[] = [
   (p) => p[2]!,
   (p) => p[3]! - p[2]!,
   (p) => p[3]! - 1e-7,
 ];
 
-/** The point of the edge from `a` to `b` at clip parameter `t`. A `perspective` or `flat` number
- *  is taken at `t` in clip space, and a `linear` number at the screen-space parameter of the same
- *  point. */
 function split(a: ClipVertex, b: ClipVertex, t: number, varyings: readonly Varying[]): ClipVertex {
   const p = a.p.map((x, i) => x + t * (b.p[i]! - x)) as [number, number, number, number];
-  // The screen-space parameter of the point: where its x / w and y / w sit between a's and b's.
   const s = (t * b.p[3]) / p[3];
   const v = a.v.slice();
   for (const y of varyings) {
@@ -101,8 +57,6 @@ function split(a: ClipVertex, b: ClipVertex, t: number, varyings: readonly Varyi
   return { p, v };
 }
 
-/** The polygon `poly` clipped against WebGPU's clip volume in depth and `w`, by
- *  Sutherland-Hodgman. */
 function clip(poly: ClipVertex[], varyings: readonly Varying[]): ClipVertex[] {
   let out = poly;
   for (const plane of PLANES) {
@@ -121,7 +75,6 @@ function clip(poly: ClipVertex[], varyings: readonly Varying[]): ClipVertex[] {
   return out;
 }
 
-/** A vertex mapped to framebuffer coordinates, with `1 / w`. */
 interface ScreenVertex {
   readonly x: number;
   readonly y: number;
@@ -142,31 +95,21 @@ function toScreen(c: ClipVertex, state: RasterState): ScreenVertex {
   };
 }
 
-/** Twice the signed area of `a`, `b`, `c` in framebuffer coordinates (`y` down): negative for a
- *  triangle that is counter-clockwise in normalized device coordinates (`y` up). */
 const area2 = (a: ScreenVertex, b: ScreenVertex, c: ScreenVertex): number =>
   (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
 
-/** The edge function of `a` to `b` at the point `(px, py)`. */
 const edge = (a: ScreenVertex, b: ScreenVertex, px: number, py: number): number =>
   (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x);
 
-/** Whether the edge from `a` to `b`, with `c` the triangle's third vertex, is a top edge (horizontal,
- *  the triangle below it) or a left edge (the triangle to its right), in framebuffer coordinates. */
 function topLeft(a: ScreenVertex, b: ScreenVertex, c: ScreenVertex): boolean {
   if (a.y === b.y) return c.y > a.y;
   const [top, bottom] = a.y < b.y ? [a, b] : [b, a];
-  // The cross product of the edge, pointing down, and the way to `c`: negative when `c` is to the
-  // right of the edge.
   return (bottom.x - top.x) * (c.y - top.y) - (bottom.y - top.y) * (c.x - top.x) < 0;
 }
 
-/** The pixels a draw may cover: the viewport, the scissor and the target, intersected, as whole
- *  pixels whose centres lie inside. */
 function coverable(state: RasterState): { x0: number; y0: number; x1: number; y1: number } {
   const vp = state.viewport;
   const sc = state.scissor;
-  // A centre `c + 0.5` lies in `[lo, hi)` for the columns from `ceil(lo - 0.5)` to `ceil(hi - 0.5)`.
   const x0 = Math.max(0, sc.x, Math.ceil(vp.x - 0.5));
   const y0 = Math.max(0, sc.y, Math.ceil(vp.y - 0.5));
   const x1 = Math.min(state.width, sc.x + sc.width, Math.ceil(vp.x + vp.width - 0.5));
@@ -174,8 +117,6 @@ function coverable(state: RasterState): { x0: number; y0: number; x1: number; y1
   return { x0, y0, x1, y1 };
 }
 
-/** One triangle, already clipped: each covered pixel, in rows from the top, to `shade`. `flat` is
- *  the provoking vertex's numbers. */
 function fill(
   a: ScreenVertex,
   b: ScreenVertex,
@@ -234,12 +175,6 @@ function fill(
   }
 }
 
-/**
- * Rasterize one triangle of a `triangle-list`: clip it, cull it by its facing, and call `shade`
- * for each pixel it covers, in rows from the top and columns from the left. A pixel the clipped
- * polygon's fan covers twice cannot occur: the fan's triangles share their edges, which the
- * top-left rule gives to one of them.
- */
 export function rasterizeTriangle(
   v0: RasterVertex,
   v1: RasterVertex,
@@ -254,8 +189,6 @@ export function rasterizeTriangle(
   );
   if (poly.length < 3) return;
   const screen = poly.map((c) => toScreen(c, state));
-  // The facing of the whole polygon: clipping keeps the winding, and its first triangle with an
-  // area gives it.
   let area = 0;
   for (let i = 1; i + 1 < screen.length && area === 0; i++)
     area = area2(screen[0]!, screen[i]!, screen[i + 1]!);
