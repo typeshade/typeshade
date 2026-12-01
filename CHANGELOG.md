@@ -398,6 +398,21 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   -2147483648 to 2147483647 the same way. The source-mutation differential found the difference
   (`src/testing/source-mutation-differential.test.ts`).
 
+- **A workgroup size that no WGSL text can carry is refused** (bug fix, `Change: none`; Rules
+  12.6 and 13.3). The front end accepted what Tint refuses. Before: `@compute([64, 1e40, 1])`
+  compiled to `@workgroup_size(64, 1e+40)` and `@compute([64, 1, 4294967296])` to
+  `@workgroup_size(64, 1, 4294967296)`. Tint answered `'@workgroup_size' argument must be a
+constant or override-expression of type ...` and `value 4294967296 cannot be represented as
+'i32'`. The editor gave only the `TS8026` warning. After: both halves report `TS8037`,
+  `compute takes an array of one to three whole numbers, "@compute([64, 1, 1])"; "[64, 1e40, 1]"
+is not a workgroup shape: a size written as a number is at most 2147483647.` A product of
+  constant sizes above 4294967295, such as `[65536, 65536, 1]`, is refused the same way (`: the
+sizes multiply to at most 4294967295`); an override size is not counted, as Tint does not count
+  it. `@workgroup_size([2147483648])` of a kernel gets the existing `TS8037` sentence. A module
+  constant of `u32` or `i32` keeps any value of its type, and a size over the default device limit
+  keeps its `TS8026` warning. The 12 mutants of `KNOWN_REFUSALS` with the cause
+  `workgroup-size-literal` are refused by `compile()`, and the list is empty.
+
 - **A `@location` number above 2147483647 is refused** (bug fix, `Change: none`; Rules 12.6 and
   13.3). The front end accepted what Tint refuses. Before: `uv: location<4294967296, vec2>`
   compiled to `@location(4294967296)`, and `1e40` to `@location(1e+40)`. Tint answered `error: value
