@@ -1005,7 +1005,7 @@ src/core/backends/glsl.ts#GlslEmitOptions  interface  { emulateCompute?: boolean
 src/core/backends/glsl.ts#emitGlslFragment  function  (m: ModuleDecl, stage?: "vertex" | "fragment", opts?: GlslEmitOptions & { entryPoints?: boolean; }) => EmitFragment
 src/core/backends/glsl.ts#emitGlslModule  function  (m: ModuleDecl, stage?: "vertex" | "fragment", opts?: GlslEmitOptions) => string
 src/core/backends/glsl.ts#emitGlslStages  function  (m: ModuleDecl, opts?: GlslEmitOptions & { vertexEntry?: string; fragmentEntry?: string; }) => { vertex: string; fragment: string; }
-src/core/backends/glsl.ts#glslEs300Backend  const  Backend
+src/core/backends/glsl/backend.ts#glslEs300Backend  const  Backend
 src/core/backends/glsl/compute-lowering.ts#lowerComputeToFragment  function  (m: ModuleDecl) => ModuleDecl
 src/core/backends/wgsl.ts#emitBinding  const  (b: BindingDecl) => string
 src/core/backends/wgsl.ts#emitConst  const  (c: ConstDecl) => string
