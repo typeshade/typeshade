@@ -1546,18 +1546,17 @@ function lowerBoolReduce(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const peek = peekingReads(() =>
-    scope.lower.expression(node.arguments[0]!, sourceFile, scope, []),
-  );
+  const operand = node.arguments[0]!;
+  const peek = peekingReads(() => scope.lower.expression(operand, sourceFile, scope, []));
   // The argument's own mistakes are said where it is lowered, once.
-  if (!peek) return scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  if (!peek) return scope.lower.expression(operand, sourceFile, scope, diagnostics);
   // `all(e: bool) -> bool` and `any(e: bool) -> bool` are overloads of both builtins, and both
   // "Return e" (wgsl.txt:21294-21314). The ambient lib always admitted the scalar; the front
   // end refused it, so the editor and the compiler disagreed about a program WGSL defines.
   // Lowered to the ARGUMENT, not to a call: a one-component reduction is the value itself, and
   // GLSL ES 3.00 has no `all(bool)` overload at all, so emitting the call would fail there.
   if (peek.type.kind === 'scalar' && peek.type.scalar === 'bool') {
-    return scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
+    return scope.lower.expression(operand, sourceFile, scope, diagnostics);
   }
   if (peek.type.kind !== 'vec' || peek.type.elem !== 'bool') {
     // An array is the fold change 0112 removed, and its sentence names the method that replaces it.
@@ -1574,7 +1573,7 @@ function lowerBoolReduce(
     );
     return undefined;
   }
-  const arg = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
+  const arg = scope.lower.expression(operand, sourceFile, scope, diagnostics);
   if (!arg) return undefined;
   return { op: 'call', type: boolT, fn: name, args: [arg] };
 }
