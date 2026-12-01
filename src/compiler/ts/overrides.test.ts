@@ -61,3 +61,31 @@ describe('an integer override default is read in range by both halves', () => {
     bothTake(program(declaration));
   });
 });
+
+describe('an f32 override default is read in range by both halves', () => {
+  it.each(['1e40', '-1e40', '3.5e38', '1e999'])(
+    'refuses override<f32> = %s with TS8014',
+    (literal) => {
+      bothRefuse(
+        program(`const WG: override<f32> = ${literal};`),
+        'TS8014',
+        'override "WG" is f32; its default must be inside the range of f32.',
+      );
+    },
+  );
+
+  it.each(['3.4e38', '-3.4e38', '3.4028234663852886e38', '1.5', '-1.5', '0'])(
+    'takes override<f32> = %s',
+    (literal) => {
+      bothTake(program(`const WG: override<f32> = ${literal};`));
+    },
+  );
+
+  it('refuses an expression default as not a literal', () => {
+    bothRefuse(
+      program('const WG: override<f32> = 1e20 * 1e20;'),
+      'TS8014',
+      'override "WG" default must be a literal; the declaration each backend emits carries it.',
+    );
+  });
+});
