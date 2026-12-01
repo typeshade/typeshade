@@ -189,6 +189,23 @@ const CASES: readonly Case[] = [
     refused: ['sign(i32(S.x))'],
     value: () => 0,
   },
+  {
+    name: 'u32() of a select of abstract integers on a condition Tint folds (#1291)',
+    type: 'u32',
+    consts: 'const KB = 1 | 2;',
+    ret: 'x + u32(select(~6, 3, 0 >= KB))',
+    wgsl: 'return (x + select(4294967289u, 3u, (0 >= KB)));',
+    refused: ['u32(select(-7'],
+    value: (x) => (x + 4294967289) >>> 0,
+  },
+  {
+    name: 'the complement of a builtin over written integers, converted to u32 (issue 1261)',
+    type: 'u32',
+    ret: 'x + u32(~min((9 | 0), 5))',
+    wgsl: 'return (x + 4294967290u);',
+    refused: ['u32(~5)'],
+    value: (x) => (x + 4294967290) >>> 0,
+  },
 ];
 
 const sourceOf = (c: Case): string => `"use typeshade";
@@ -360,7 +377,7 @@ describe('an integer vector the optimizer folds to zero (#370)', () => {
   it('is a constructor of zeros both targets spell, and the editor accepts the program', () => {
     const source = `"use typeshade";
 declare const data: storage<array<u32>, "read_write">;
-function sum2(z: vec2u): u32 { return z.x + z.y; }
+function sum2(z: vec2u): u32 { let s: u32 = 0; for (let i: u32 = 0; i < 2; i++) { s += z[i]; } return s; }
 @compute([1, 1, 1]) export function main(): void {
   const v = vec2u(data[0], data[2]);
   data[1] = sum2(v - v) + sum2(v ^ v) + sum2(v * 0);

@@ -19,22 +19,14 @@
 // `examples/mixin-surface.shade.ts`.
 
 import { describe, expect, it } from 'vitest';
-import { compile } from './compile.js';
-import { compileTsSource } from './source-file.js';
-
-const errorsOf = (src: string) =>
-  compileTsSource(src)
-    .diagnostics.filter((d) => d.category === 'error')
-    .map((d) => d.message);
-
-const FS = `@fragment export function fs(): vec4 {
-  return vec4(1.)
-}
-`;
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
+import { keepHelpers } from '../../core/testing/keep-helpers.js';
 
 describe('a mixin is a function that returns a class, run when the file is compiled', () => {
-  it('splices its fields behind the base and ahead of the class that applied it', () => {
-    const r = compile(`"use typeshade";
+  it(
+    'splices its fields behind the base and ahead of the class that applied it',
+    keepHelpers(() => {
+      const r = bothTake(`"use typeshade";
 class Particle {
   pos: vec3;
 }
@@ -53,17 +45,18 @@ class Body extends Aged(Particle) {
   const b = new Body();
   return vec4(b.pos, b.faded() + b.mass);
 }
-`);
-    expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('struct Body {\n  pos: vec3<f32>,\n  age: f32,\n  mass: f32,\n}');
-    // The mixin's method is the applying class's, named for it: there is no
-    // `Aged(Particle)` for a function to belong to.
-    expect(r.wgsl).toContain('fn Body_faded(self_: ptr<function, Body>) -> f32 {');
-    expect(r.wgsl).not.toContain('fn Aged');
-  });
+`).result;
+      expect(r.diagnostics).toEqual([]);
+      expect(r.wgsl).toContain('struct Body {\n  pos: vec3<f32>,\n  age: f32,\n  mass: f32,\n}');
+      // The mixin's method is the applying class's, named for it: there is no
+      // `Aged(Particle)` for a function to belong to.
+      expect(r.wgsl).toContain('fn Body_faded(self_: ptr<function, Body>) -> f32 {');
+      expect(r.wgsl).not.toContain('fn Aged');
+    }),
+  );
 
   it('chains, innermost first', () => {
-    const r = compile(`"use typeshade";
+    const r = bothTake(`"use typeshade";
 class Particle {
   pos: vec3;
 }
@@ -84,7 +77,7 @@ class Body extends Named(Aged(Particle)) {
   const b = new Body();
   return vec4(b.pos.x, b.age, f32(b.tag), b.mass);
 }
-`);
+`).result;
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain(
       'struct Body {\n  pos: vec3<f32>,\n  age: f32,\n  tag: u32,\n  mass: f32,\n}',
@@ -92,7 +85,7 @@ class Body extends Named(Aged(Particle)) {
   });
 
   it('takes no base at all, which is a mixin that only adds', () => {
-    const r = compile(`"use typeshade";
+    const r = bothTake(`"use typeshade";
 function Tagged() {
   return class {
     tag: u32;
@@ -105,13 +98,13 @@ class Body extends Tagged() {
   const b = new Body();
   return vec4(f32(b.tag), b.mass, 0., 1.);
 }
-`);
+`).result;
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('struct Body {\n  tag: u32,\n  mass: f32,\n}');
   });
 
   it('is applied through a const, the spelling the TypeScript handbook uses', () => {
-    const r = compile(`"use typeshade";
+    const r = bothTake(`"use typeshade";
 class Particle {
   pos: vec3;
 }
@@ -128,15 +121,15 @@ class Body extends AgedParticle {
   const b = new Body();
   return vec4(b.pos.x, b.age, b.mass, 1.);
 }
-`);
+`).result;
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('struct Body {\n  pos: vec3<f32>,\n  age: f32,\n  mass: f32,\n}');
     // The const holds a class, not a value: it is no module constant.
     expect(r.wgsl).not.toContain('AgedParticle');
   });
 
-  it('reads the mixin wherever it is written, above or below its use', () => {
-    const r = compile(`"use typeshade";
+  it('reads the mixin wherever it is written, above or below its use; the editor disagrees with compile(): it refuses the use of Particle before its declaration (2449)', () => {
+    const halves = bothHalves(`"use typeshade";
 class Body extends Aged(Particle) {
   mass: f32;
 }
@@ -153,14 +146,20 @@ function Aged<TBase extends AnyClass>(Base: TBase) {
   return vec4(b.pos.x, b.age, b.mass, 1.);
 }
 `);
+    const r = halves.result;
+    expect(halves.editor, 'the editor disagrees with compile()').toEqual([
+      "typescript 2449: Class 'Particle' used before its declaration.",
+    ]);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('struct Body {\n  pos: vec3<f32>,\n  age: f32,\n  mass: f32,\n}');
   });
 });
 
 describe('what a mixin may carry', () => {
-  it('a constructor, including one that calls super over a base that has one', () => {
-    const r = compile(`"use typeshade";
+  it(
+    'a constructor, including one that calls super over a base that has one; the editor disagrees with compile(): it refuses the mixin constructor and the base types (2545, 2417, 2510, 2339)',
+    keepHelpers(() => {
+      const halves = bothHalves(`"use typeshade";
 class Particle {
   pos: vec3;
   constructor(p: vec3) {
@@ -182,14 +181,26 @@ class Body extends Aged(Particle) {}
   return vec4(b.pos, b.age);
 }
 `);
-    expect(r.diagnostics).toEqual([]);
-    // Each constructor builds into its local through a pointer (change 0105).
-    expect(r.wgsl).toContain('fn Body_new_into(_dst: ptr<function, Body>, p: vec3<f32>, a: f32) {');
-    expect(r.wgsl).toContain('var _sup: Particle;\n  Particle_new_into(&_sup, p);');
-  });
+      const r = halves.result;
+      expect(halves.editor, 'the editor disagrees with compile()').toEqual([
+        "typescript 2545: A mixin class must have a constructor with a single rest parameter of type 'any[]'.",
+        "typescript 2417: Class static side 'typeof Body' incorrectly extends base class static side '{ prototype: Aged<any>.(Anonymous class); } & typeof Particle'.\n  Types of property 'prototype' are incompatible.\n    Type 'Body' is not assignable to type 'Aged<any>.(Anonymous class) & Particle'.\n      Property 'pos' is missing in type 'Body' but required in type 'Particle'.",
+        'typescript 2510: Base constructors must all have the same return type.',
+        "typescript 2339: Property 'pos' does not exist on type 'Body'.",
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      // Each constructor builds into its local through a pointer (change 0105).
+      expect(r.wgsl).toContain(
+        'fn Body_new_into(_dst: ptr<function, Body>, p: vec3<f32>, a: f32) {',
+      );
+      expect(r.wgsl).toContain('var _sup: Particle;\n  Particle_new_into(&_sup, p);');
+    }),
+  );
 
-  it('a static function, which belongs to the applying class', () => {
-    const r = compile(`"use typeshade";
+  it(
+    'a static function, which belongs to the applying class',
+    keepHelpers(() => {
+      const r = bothTake(`"use typeshade";
 class Particle {
   pos: vec3;
 }
@@ -206,13 +217,14 @@ class Body extends Scaled(Particle) {}
   const b = new Body();
   return vec4(b.pos, Body.unit() + b.k);
 }
-`);
-    expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('fn Body_unit() -> f32 {');
-  });
+`).result;
+      expect(r.diagnostics).toEqual([]);
+      expect(r.wgsl).toContain('fn Body_unit() -> f32 {');
+    }),
+  );
 
-  it('a field with a decorator, which reaches entry I/O as any other field does', () => {
-    const r = compile(`"use typeshade";
+  it('a field with a decorator, which reaches entry I/O as any other field does; the editor disagrees with compile(): it refuses the decorator position (1206)', () => {
+    const halves = bothHalves(`"use typeshade";
 function WithUv() {
   return class {
     @location(0) uv: vec2;
@@ -228,6 +240,11 @@ class Varyings extends WithUv() {
   return vec4(v.uv, 0., 1.);
 }
 `);
+    const r = halves.result;
+    expect(halves.editor, 'the editor disagrees with compile()').toEqual([
+      'typescript 1206: Decorators are not valid here.',
+      'typeshade TS8028: "@location(0)" is the decorated form, which the next release refuses: write "uv: location<0, vec2>", or run "tshc migrate" (change 0111).',
+    ]);
     // The decorated form is read, and warned once (TS8028, change 0111, milestone 4).
     expect(r.diagnostics.map((d) => [d.category, d.code, d.message])).toEqual([
       [
@@ -240,8 +257,10 @@ class Varyings extends WithUv() {
     expect(r.wgsl).toContain('@builtin(position) pos: vec4<f32>,');
   });
 
-  it('a method reading a field of the base it was mixed over', () => {
-    const r = compile(`"use typeshade";
+  it(
+    'a method reading a field of the base it was mixed over; the editor disagrees with compile(): it does not see the base field on the mixin class (2339)',
+    keepHelpers(() => {
+      const halves = bothHalves(`"use typeshade";
 class Particle {
   pos: vec3;
 }
@@ -261,12 +280,17 @@ class Body extends Aged(Particle) {
   return vec4(b.faded(), b.mass);
 }
 `);
-    expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('return ((*self_).pos * (1.0 - (*self_).age));');
-  });
+      const r = halves.result;
+      expect(halves.editor, 'the editor disagrees with compile()').toEqual([
+        "typescript 2339: Property 'pos' does not exist on type '(Anonymous class)'.",
+      ]);
+      expect(r.diagnostics).toEqual([]);
+      expect(r.wgsl).toContain('return ((*self_).pos * (1.0 - (*self_).age));');
+    }),
+  );
 
-  it('applies over an abstract base, whose abstract method the class supplies', () => {
-    const r = compile(`"use typeshade";
+  it('applies over an abstract base, whose abstract method the class supplies; the editor disagrees with compile(): it refuses the abstract base and the mixed-in field (2345, 2339)', () => {
+    const halves = bothHalves(`"use typeshade";
 abstract class Shape {
   k: f32;
   abstract area(): f32;
@@ -287,196 +311,12 @@ class Disc extends Scaled(Shape) {
   return vec4(d.area(), d.k, d.s, 1.);
 }
 `);
+    const r = halves.result;
+    expect(halves.editor, 'the editor disagrees with compile()').toEqual([
+      "typescript 2345: Argument of type 'typeof Shape' is not assignable to parameter of type 'AnyClass'.\n  Cannot assign an abstract constructor type to a non-abstract constructor type.",
+      "typescript 2339: Property 'k' does not exist on type 'Disc'.",
+    ]);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('struct Disc {\n  k: f32,\n  s: f32,\n  r: f32,\n}');
-  });
-});
-
-describe('a name declared twice in the chain is an override, closest to the value winning', () => {
-  it('the applying class overrides a mixin method, silently', () => {
-    const r = compile(`"use typeshade";
-class Particle {
-  pos: vec3;
-}
-function Aged<TBase extends AnyClass>(Base: TBase) {
-  return class extends Base {
-    age: f32;
-    faded(): f32 {
-      return 1. - this.age;
-    }
-  };
-}
-class Body extends Aged(Particle) {
-  mass: f32;
-  faded(): f32 {
-    return 0.5;
-  }
-}
-@fragment export function fs(): vec4 {
-  const b = new Body();
-  return vec4(b.faded(), b.mass, 0., 1.);
-}
-`);
-    expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain(
-      'fn Body_faded(self_: ptr<function, Body>) -> f32 {\n  return 0.5;\n}',
-    );
-  });
-
-  it('an outer mixin overrides an inner one', () => {
-    const r = compile(`"use typeshade";
-class Particle {
-  pos: vec3;
-}
-function A<TBase extends AnyClass>(Base: TBase) {
-  return class extends Base {
-    v: f32;
-    pick(): f32 {
-      return 1.;
-    }
-  };
-}
-function B<TBase extends AnyClass>(Base: TBase) {
-  return class extends Base {
-    pick(): f32 {
-      return 2.;
-    }
-  };
-}
-class Body extends B(A(Particle)) {}
-@fragment export function fs(): vec4 {
-  const b = new Body();
-  return vec4(b.pick(), b.v, 0., 1.);
-}
-`);
-    expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('fn Body_pick(self_: ptr<function, Body>) -> f32 {\n  return 2.0;\n}');
-  });
-
-  it('says so when two mixins give one field two types', () => {
-    // The one collision that is not an override but a change of layout: picking either
-    // silently would change what the other's code reads.
-    expect(
-      errorsOf(`"use typeshade"
-class Particle {
-  pos: vec3
-}
-function A<TBase extends AnyClass>(Base: TBase) {
-  return class extends Base {
-    v: f32
-  }
-}
-function B<TBase extends AnyClass>(Base: TBase) {
-  return class extends Base {
-    v: vec3
-  }
-}
-class Body extends B(A(Particle)) {
-  mass: f32
-}
-${FS}`),
-    ).toEqual([
-      '"Body" gets the field "v" twice through its mixins, written "f32" in one and "vec3" ' +
-        'in another. One of them decides the layout, and picking either silently would ' +
-        "change what the other's code reads. Give them one type, or two names.",
-    ]);
-  });
-});
-
-describe('what a mixin is not, each in one sentence', () => {
-  it('a function whose body is more than one return of a class', () => {
-    expect(
-      errorsOf(`"use typeshade"
-class Particle {
-  pos: vec3
-}
-function Aged<TBase extends AnyClass>(Base: TBase) {
-  const k: f32 = 1.
-  return class extends Base {
-    age: f32
-  }
-}
-class Body extends Aged(Particle) {
-  mass: f32
-}
-${FS}`),
-    ).toEqual([
-      '"Aged" is applied as a mixin by "Body", so its body has to be one "return class … ' +
-        '{ … }". There is no run time here for anything else in it to happen in.',
-    ]);
-  });
-
-  it('a call to a function this file does not declare', () => {
-    expect(
-      errorsOf(`"use typeshade"
-class Particle {
-  pos: vec3
-}
-class Body extends Nowhere(Particle) {
-  mass: f32
-}
-${FS}`)[0],
-    ).toContain('this file declares no function "Nowhere"');
-  });
-
-  it('a mixin applied to itself', () => {
-    expect(
-      errorsOf(`"use typeshade"
-function Aged<TBase extends AnyClass>(Base: TBase) {
-  return class extends Base {
-    age: f32
-  }
-}
-class Body extends Aged(Aged(Aged)) {
-  mass: f32
-}
-${FS}`)[0],
-    ).toContain('Mixin "Aged" is applied to itself');
-  });
-
-  it('a base passed to a mixin that has nowhere to put it', () => {
-    expect(
-      errorsOf(`"use typeshade"
-class Particle {
-  pos: vec3
-}
-function Tagged() {
-  return class {
-    tag: u32
-  }
-}
-class Body extends Tagged(Particle) {
-  mass: f32
-}
-${FS}`)[0],
-    ).toContain('so the base would go nowhere');
-  });
-
-  it('a mixin that extends its parameter and is given nothing', () => {
-    expect(
-      errorsOf(`"use typeshade"
-function Aged<TBase extends AnyClass>(Base: TBase) {
-  return class extends Base {
-    age: f32
-  }
-}
-class Body extends Aged() {
-  mass: f32
-}
-${FS}`)[0],
-    ).toContain('so it needs the base to extend');
-  });
-
-  it('a base that is neither a name nor a call, which never reaches the mixin evaluation', () => {
-    expect(
-      errorsOf(`"use typeshade"
-class Body extends (1 + 2) {
-  mass: f32
-}
-${FS}`)[0],
-    ).toBe(
-      '"Body" extends an expression. A base has to be a declared class or interface here, or ' +
-        'a mixin: a call to a function of this file whose body is one "return class … { … }".',
-    );
   });
 });

@@ -13,7 +13,7 @@ import { compile } from './compile.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const FRAGMENT = `interface VsOut { pos: builtin<"position">; uv: location<0, vec2>; }
@@ -79,8 +79,9 @@ describe('item 1: a local that only reads a place reads the place', () => {
     // The index calls no function of the module and nothing writes its names in the loop body,
     // so it holds one value and needs no temporary (change 0105, item 3).
     expect(fs).not.toContain('_pl0');
-    expect(fs).toMatch(/items\[\(u32\(i\) \+ \w+\)\]\.a/);
-    expect(fs).toMatch(/items\[\(u32\(i\) \+ \w+\)\]\.c\[\(i & 3\)\]/);
+    expect(fs).toMatch(/let _at = \(u32\(i\) \+ \w+\);/);
+    expect(fs).toContain('items[_at].a');
+    expect(fs).toMatch(/items\[_at\]\.c\[\(i & 3\)\]/);
     // On WebGL2 the emulated element is read one field at a time, which compiles.
     expect(glsl).not.toMatch(/\bS\w* q = /);
   });
@@ -102,7 +103,7 @@ function run(): f32 {
     // The front end's place, before O2 unrolls the two trips.
     const run = fnText(emitModuleAt(module, 'O1'), 'run');
     expect(run).not.toMatch(/let q = /);
-    expect(run).toContain('qs[i].a');
+    expect(run).toContain('qs[_at].a');
   });
 
   it('a let that is never written is read in place too (Decision D2)', () => {
@@ -118,8 +119,8 @@ function run(): f32 {
     expect(fnText(wgsl, 'run')).not.toMatch(/var q: /);
   });
 
-  it('stays a copy when the place is written while the local is read', () => {
-    const { wgsl } = runs(
+  it('a name of a place sees a write to the place, and the place sees a write through the name', () => {
+    runs(
       `${Q}
 function run(): f32 {
   let qs: array<Q, 2> = [{ a: 1., b: 2., ws: [1., 2., 3., 4.] }, { a: 3., b: 4., ws: [5., 6., 7., 8.] }];
@@ -127,14 +128,9 @@ function run(): f32 {
   qs[0].a = 50.;
   return q.a + qs[0].a;
 }`,
-      51,
+      100,
     );
-    // A copy still, now a `var` (change 0105, item 1).
-    expect(fnText(wgsl, 'run')).toMatch(/var q: Q = qs\[0\];/);
-  });
-
-  it('stays a copy when the local is written', () => {
-    const { wgsl } = runs(
+    runs(
       `${Q}
 function run(): f32 {
   let qs: array<Q, 2> = [{ a: 1., b: 2., ws: [1., 2., 3., 4.] }, { a: 3., b: 4., ws: [5., 6., 7., 8.] }];
@@ -142,12 +138,11 @@ function run(): f32 {
   q.a = 9.;
   return q.a + qs[0].a;
 }`,
-      10,
+      18,
     );
-    expect(fnText(wgsl, 'run')).toMatch(/var q: Q = qs\[0\];/);
   });
 
-  it('stays a copy of shared memory across a barrier', () => {
+  it('reads shared memory where the name is read, after a barrier', () => {
     const r = compile(`"use typeshade";
 class Cell { a: f32; b: f32; }
 let tile: workgroup<array<Cell, 64>>;
@@ -159,7 +154,10 @@ const out = storage<array<f32>, "read_write">();
   out[i] = c.a;
 }`);
     expect(r.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([]);
-    expect(fnText(r.wgsl!, 'main')).toMatch(/var c: Cell = tile\[/);
+    const main = fnText(r.wgsl!, 'main');
+    expect(main).toMatch(/let _at = \(\(i \+ 1u\) % 64u\);/);
+    expect(main).not.toMatch(/var c: Cell/);
+    expect(main).toContain('tile[_at].a');
   });
 });
 
@@ -189,7 +187,7 @@ function run(): f32 {
   });
 
   it("a constructor builds the caller's local itself, through its returned local", () => {
-    const { wgsl } = runs(
+    const { module } = runs(
       `class P { x: f32; y: f32; constructor(a: f32) { this.x = a; this.y = a * 3.; } }
 function run(): f32 {
   let p = new P(2.);
@@ -197,13 +195,14 @@ function run(): f32 {
 }`,
       8,
     );
+    const wgsl = emitModuleAt(module, 'O1');
     expect(wgsl).toContain('fn P_new_into(_dst: ptr<function, P>, a: f32) {');
     expect(fnText(wgsl, 'P_new_into')).not.toMatch(/var self_/);
     expect(fnText(wgsl, 'run')).toContain('P_new_into(&p, 2.0);');
   });
 
   it('keeps the copy when an argument reads the destination', () => {
-    const { wgsl } = runs(
+    const { module } = runs(
       `${HIT}
 function bump(h: Hit, k: f32): Hit { return { t: h.t + k, n: h.n, ok: h.ok }; }
 function run(): f32 {
@@ -213,7 +212,7 @@ function run(): f32 {
 }`,
       7,
     );
-    expect(fnText(wgsl, 'run')).toMatch(/h = bump\(/);
+    expect(fnText(emitModuleAt(module, 'O1'), 'run')).toMatch(/h = bump\(/);
   });
 });
 
@@ -237,7 +236,7 @@ function run(): f32 {
     );
     // Pin the pointer ABI before O2 connects and fuses the constructor and method.
     const wgsl = emitModuleAt(module, 'O1');
-    expect(optimized).toMatch(/fn _flow\d+_fused\(/);
+    expect(optimized).not.toContain('Ship_total(');
     const run = fnText(wgsl, 'run');
     expect(run).toContain('var ship: Ship;');
     expect(run).toMatch(/Ship_total\(&ship\)/);
@@ -270,12 +269,13 @@ function probe(k: f32): Hit { return { t: k * 2., n: vec3f(k) }; }
     const r = compile(source);
     expect(editor(source)).toEqual([]);
     expect(r.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([]);
-    expect(r.wgsl).toContain('fn probe_into(_dst: ptr<storage, Hit, read_write>, k: f32) {');
-    expect(fnText(r.wgsl!, 'main')).toContain('probe_into(&out[g.x], f32(g.x));');
+    const o1 = emitModuleAt(r.module, 'O1');
+    expect(o1).toContain('fn probe_into(_dst: ptr<storage, Hit, read_write>, k: f32) {');
+    expect(fnText(o1, 'main')).toContain('probe_into(&out[g.x], f32(g.x));');
   });
 
   it('item 2: a struct returned into a module variable is written there, unless the callee reads it', () => {
-    const { wgsl } = runs(
+    const { module } = runs(
       `class Hit { t: f32; n: vec3f; }
 let last: Hit = { t: 0., n: vec3f(0.) };
 function probe(k: f32): Hit { return { t: k * 2., n: vec3f(k) }; }
@@ -288,7 +288,7 @@ function run(): f32 {
 }`,
       6 + 7,
     );
-    const run = fnText(wgsl, 'run');
+    const run = fnText(emitModuleAt(module, 'O1'), 'run');
     expect(run).toContain('probe_into(&last, 3.0);');
     expect(run).toMatch(/last = again\(1\.0\);/);
   });
@@ -316,11 +316,11 @@ function run(): f32 {
     expect(run).not.toMatch(/var q: /);
     expect(run).not.toMatch(/var w: /);
     expect(run).toContain('qs[0].a');
-    expect(run).toContain('qs[i].ws[1]');
+    expect(run).toMatch(/qs\[_at\w*\]\.ws\[1\]/);
   });
 
-  it('item 4: a write that may reach the part read keeps the copy', () => {
-    const { module } = runs(
+  it('item 4: a write that may reach the part read is seen through the name', () => {
+    runs(
       `${Q}
 function run(): f32 {
   let qs: array<Q, 2> = [{ a: 1., b: 2., ws: [1., 2., 3., 4.] }, { a: 3., b: 4., ws: [5., 6., 7., 8.] }];
@@ -332,14 +332,12 @@ function run(): f32 {
   }
   return acc;
 }`,
-      1 + 50,
+      100,
     );
-    // The front end's copy, before O2 unrolls the two trips.
-    expect(fnText(emitModuleAt(module, 'O1'), 'run')).toMatch(/var q: Q = qs\[0\];/);
   });
 
   it('item 3: an index a call of the module computes is still bound once', () => {
-    const { wgsl } = runs(
+    const { module } = runs(
       `${Q}
 function pick(k: i32): i32 { return k & 1; }
 function run(): f32 {
@@ -349,6 +347,6 @@ function run(): f32 {
 }`,
       7,
     );
-    expect(fnText(wgsl, 'run')).toMatch(/let _pl0 = pick\(3\);/);
+    expect(fnText(emitModuleAt(module, 'O1'), 'run')).toMatch(/let _at = pick\(3\);/);
   });
 });

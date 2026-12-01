@@ -412,10 +412,10 @@ let hits: u32 = 0; // var hits: u32 = 0u;
 ```
 
 A `const` and a module constant are read-only, and assigning to one is `TS8005` at the line
-that writes it. Declare with `let` when you mean to mutate. A parameter is a copy of the
-value the call passes, so a write to it changes the copy and leaves the caller's variable
-alone; [A function that changes its caller's variable](#a-function-that-changes-its-callers-variable)
-is the form that writes the caller's.
+that writes it. Declare with `let` when you mean to mutate. A number, a vector or a matrix
+parameter is a copy of the value the call passes, so a write to it changes the copy and leaves
+the caller's variable alone; an object a function writes is the caller's
+([An object a function writes, and a value it gives back](#an-object-a-function-writes-and-a-value-it-gives-back)).
 
 A variable read before it is assigned on every path is `TS8075`, by TypeScript's own rule.
 A derivative such as `fwidth` needs a value of its own for a different reason: WGSL requires
@@ -525,7 +525,7 @@ share storage but are distinct types; each can widen to the three-state type. An
 receiver in `box?.value` gives undefined, while a present box preserves a null member.
 Uninitialized nullable class fields start null; fields admitting undefined start undefined.
 A local `let x: T | null` must be assigned before it is read. Only `?` fields can be omitted
-from object literals. See `examples/null-values.shade.ts` for all three states.
+from object literals. See `examples/gallery/null-values/null-values.shade.ts` for all three states.
 
 ### Number literals
 
@@ -1036,7 +1036,7 @@ written. `location<n, T>` states the number, with an optional third type argumen
 The decorated class field of earlier releases (`@location(0) uv: vec2`) stays accepted until
 the release after the migration release. An integer field gets `flat` without asking, because both
 targets require it for an integer varying. `"flat"` and `"perspective"` are the modes both
-targets support; `"linear"` has no GLSL ES 3.00 form, so a module that uses it has no GLSL.
+targets support; `"linear"` is not supported yet by the GLSL backend (Rule 10.3), so a module that uses it has no GLSL.
 
 ```ts
 "use typeshade";
@@ -1106,9 +1106,9 @@ of group 0, and `reflect()` reports it to the host. `uniform<T>` takes no access
 uniform buffer is read-only.
 
 A uniform may also hold one scalar or vector, `declare const mode: uniform<u32>`, on WGSL.
-GLSL ES 3.00 spells a uniform binding as a std140 block, so a module that targets WebGL2 puts
-the value in a struct; for a scalar uniform `compile()` keeps the WGSL and reports the GLSL
-half as a `TS8015` warning. The surface reference has every form and each refusal:
+That form is not supported yet by the GLSL backend (Rule 10.3). A module that targets WebGL2 puts
+the value in a struct, the std140 block GLSL ES 3.00 spells a uniform binding as; for a scalar
+uniform `compile()` keeps the WGSL and reports the GLSL half as a `TS8015` warning. The surface reference has every form and each refusal:
 `docs/use-typeshade-surface.md` §1.
 
 ### Plain structs
@@ -1180,8 +1180,8 @@ binding's `glslDataTexture` in `reflect()` (`'r32f'`, `'r32ui'` or `'r32i'`) ins
 tracking it separately.
 
 That lowering only gathers. A `"read_write"` binding that a vertex or fragment entry
-reaches therefore has no GLSL form: `compile()` keeps the WGSL, leaves `glsl` undefined and
-reports a `TS8015` warning. A compute entry writes one on WebGL2 through its pass program,
+reaches is not supported yet by the GLSL backend (Rule 10.5): `compile()` keeps the WGSL, leaves
+`glsl` undefined and reports a `TS8015` warning. A compute entry writes one on WebGL2 through its pass program,
 which [Portable compute kernels](#portable-compute-kernels) describes.
 
 ### Textures and samplers
@@ -1617,10 +1617,10 @@ for (let i = 0; i < gpuOut.length; i++) {
 }
 ```
 
-### Calls with no CPU meaning
+### Calls the CPU tier does not run yet
 
-Some calls throw when a call reaches them. The GPU-only intrinsics have nothing to compute
-from: the texture reads `textureSample`, `textureSampleLevel`, `textureLoad` and their array,
+Some calls throw when a call reaches them. They are not supported yet on the CPU tier.
+They are the texture reads `textureSample`, `textureSampleLevel`, `textureLoad` and their array,
 bias, grad, gather and depth-comparison forms, `textureStore`, the queries
 `textureDimensions` and `textureNumLayers`, and the derivatives `dpdx`, `dpdy` and `fwidth`
 with their coarse and fine forms. The full set is exported as `ORACLE_GPU_STUB_NAMES`. A
@@ -1630,8 +1630,8 @@ reads ([`docs/ir-builder.md`](docs/ir-builder.md)).
 A texture of the CPU tier's memory is the exception. `device.texture()` makes one on a device with
 no WebGPU device (change 0077). Bound with `setBinding`, it is read by `textureLoad` and
 `textureDimensions` and written by `textureStore`, in `compileModule` and in `compileModuleJs`
-alike, with or without `gpuStubs`. A sampled read (`textureSample` and its forms) keeps the stub
-contract, because filtering is no part of that memory.
+alike, with or without `gpuStubs`. A sampled read (`textureSample` and its forms) is not supported yet on the CPU tier
+(Rule 11.7). It keeps the stub contract.
 
 Compiling with `{ gpuStubs: true }` turns those intrinsics into placeholder values: opaque
 black for a texture read, zero for a derivative, a 1 by 1 size for `textureDimensions` and
@@ -1745,7 +1745,7 @@ entry(bindings, workgroups)` dispatches it on WebGPU and reads what it wrote bac
 and `entry(bindings, workgroups, { constants: { WIDTH: 32 } })` selects declared overrides
 with the same validation as `program.compute`. A plan keeps its existing submission and reports
 the selected workgroup shape. CPU calls use generated closures with the same constants;
-WebGL2 supports the declared default workgroup shape and array lengths. An imported fragment
+On the WebGL2 tier, the pass program uses the declared default workgroup shape and array lengths. Selecting another shape or length is not supported yet on the WebGL2 tier (Rule 11.8, Rule 8.24). An imported fragment
 entry called as `entry(canvas, bindings)` draws a full-screen fragment entry into a canvas
 (`docs/use-typeshade-surface.md` §67). If it reaches no host-supplied binding, including through
 its helpers, call `entry(canvas)`; explicit `undefined` or `{}` has the same meaning. Unused
@@ -1762,12 +1762,12 @@ const h = height([0.5, 0.5], [1, 0.5, 2, 0.25]) // a number
 For a complete compute example, read
 [`host-compute.shade.ts`](examples/hosts/host-compute/host-compute.shade.ts) and its
 [`host.ts`](examples/hosts/host-compute/host.ts). `run()` keeps the authored defaults.
-`runSpecialized()` selects `GAIN` in a direct call, then selects `WIDTH` in `device.fuse()`.
+The extra `runSpecialized()` selects `GAIN` in a direct call, then selects `WIDTH` in `device.fuse()`.
 It sizes the dispatch with `Math.ceil(n / width)` and checks bounds in the shader, so 259
 elements include a partly occupied last workgroup. On WebGPU its entry group reports
 `workgroupShapes: [[32, 1, 1]]`, one dispatch and one submission. A later `output.read()` is a
 separate readback. WebGL2 keeps the default width of 64 while still selecting ordinary constants.
-The CPU tier uses the selected shape and constants, but cannot execute a barrier.
+The CPU tier uses the selected shape and constants. A barrier is not supported yet on the CPU tier (Rule 8.24).
 
 Repeated normalized constants reuse the pipeline on the same device, entry and fp64 flavor.
 Choose among a small set of measured sizes rather than creating a new pipeline for every input
@@ -1835,7 +1835,7 @@ together: in one submission, and, when each call reads what the one before it wr
 index, as one dispatch. `device.fuse()` needs no registration import; the named `fuse` remains available.
 The Vite plugin and `hostFace()` write eligible kernels' fusion facts by default.
 `fuse: false` omits them to reduce generated size; `fuse: true` keeps the default.
-An ordinary call can still use private input projection with those facts present. Resident and fused calls retain the full layout.
+An ordinary call can still use private input projection with those facts present. Calls on a `Buffer` and fused calls retain the full layout.
 These three kernel functions are one dispatch:
 
 ```ts
@@ -1861,11 +1861,11 @@ export function relu(out: array<f32>, x: array<f32>): void {
 ```
 
 ```ts
-import { resident } from 'typeshade/runtime'
+import { array } from 'typeshade/runtime'
 import { fuse } from 'typeshade/fuse'
 import { add, mul, relu } from './ops.shade.ts'
 
-const out = resident(n, 'f32') // zeros, with no upload; a, b and c are resident arrays too
+const out = array(n, 'f32') // zeros, with no upload; a, b and c are Buffers too
 const report = await fuse((scope) => {
   const t = scope.scratch(n)
   const u = scope.scratch(n)
@@ -1884,20 +1884,20 @@ Deploy all emitted chunks. The named `fuse` import remains supported for default
 Three habits make a chain fuse. Write each function with one loop, and index every array with the
 loop's counter alone, `out[i] = a[i] + b[i]`: a call joins the one before it when it reads what
 that call wrote at the same index. Keep an intermediate in a scratch array, `scope.scratch(n)`,
-and not in a `resident` the host reads: a fused group holds a scratch array in a variable of its
+and not in a `Buffer` the host reads: a fused group holds a scratch array in a variable of its
 own, so no buffer is made for `t` and `u` above, and `read()` of one is an error. End a chain with
 a reduction when you want its sum: `total(u)` as the last call of the scope takes the calls before
 it into its own loop, and nothing joins a group after a reduction.
 
 An entry call (a compute entry) in the body is recorded too. It runs as a dispatch of its own, in the
 order the body made it: no kernel call joins it, and it joins none. Its storage arrays with no
-size are `resident(...)` values, and a host array in its place is a `TypeError`.
+size are `array(...)` values, and a host array in its place is a `TypeError`.
 
 A call stands apart from the one before it, and runs as a dispatch of its own, when it reads a
 neighbour (`t[i - 1]`, `t[i ^ 1]`), writes at another index (`out[2 * i]`), writes what the call
 before it reads, runs over another count, or has a second loop, a `continue` or a scatter. It
 stands apart too when the group would bind more storage buffers than the device allows, when the
-module has no fusion facts (`fuse: false`, or older generated code), and on WebGL2 and the CPU tier, which never fuse. The
+module has no fusion facts (`fuse: false`, or older generated code), and on WebGL2 and the CPU tier, which run the calls apart. The
 arrays and the results are the same either way: fusing changes the dispatches and nothing else.
 
 The report says which calls fused and why the others did not, in your names. `report.groups`
@@ -1989,16 +1989,14 @@ with the directive, a package no `node_modules` holds, a subpath its `exports` d
 name the file does not export, a default import. The surface reference has every form an import
 takes, the names the module emits and each refusal: `docs/use-typeshade-surface.md` §68.
 
-### A function that changes its caller's variable
+### An object a function writes, and a value it gives back
 
-A parameter is a copy of the value the call passes, so a write to it leaves the caller alone. To
-change the caller's variable, write `@inout` before the parameter, `@inout a: f32`, as GLSL
-writes its qualifier, and pass the variable itself. Inside the function the parameter is the
-caller's variable: read it, assign to it, and reach its fields as you would reach `this` in a
-method. A parameter the function only writes is `@out c: f32`: it starts with no value, so write
-it before reading it, and on every path. A local that such a call fills first is declared with no value and no `!`, `let s: f32;`. The type form of
-change 0111, `a: inout<f32>`, is refused (`TS8028`), and `tshc migrate` rewrites it to
-`@inout a: f32`.
+An object is a struct, an instance of a class or an array, and it has the identity a JavaScript
+object has: a function that writes a field or an element of its parameter changes the object the
+caller passed, and the author writes no mark on either side. A number, a `bool`, a vector and a
+matrix are values, as a JavaScript primitive is, so a function that changes one gives it back,
+and `[a, b] = f(a, b)` assigns more than one. `@inout` and `@out` are removed (`TS8073`), and
+`tshc migrate` deletes them from an object parameter.
 
 ```ts
 "use typeshade";
@@ -2008,26 +2006,24 @@ class Ray {
   dir: vec3;
 }
 
-function swap(@inout a: f32, @inout b: f32): void {
-  const t = a;
-  a = b;
-  b = t;
+function swap(a: f32, b: f32): [f32, f32] {
+  return [b, a];
 }
 
-function add(a: f32, b: f32, @out c: f32): void {
-  c = a + b;
+function add(a: f32, b: f32): f32 {
+  return a + b;
 }
 
-function advance(@inout r: Ray, t: f32): void {
+function advance(r: Ray, t: f32): void {
   r.origin = r.origin + r.dir * t;
 }
 
 export function demo(): f32 {
   let x: f32 = 1.;
   let y: f32 = 2.;
-  swap(x, y); // x is 2. and y is 1.
+  [x, y] = swap(x, y); // x is 2. and y is 1.
   let s: f32;
-  add(x, y, s); // s is 3.
+  s = add(x, y); // s is 3.
   let r = new Ray();
   r.dir = vec3(1., 0., 0.);
   advance(r, 3.); // r.origin.x is 3.
@@ -2035,17 +2031,15 @@ export function demo(): f32 {
 }
 ```
 
-WGSL receives a pointer, `swap(&x, &y)` with `*a = *b` in the body, and GLSL ES 3.00 an `inout`
-parameter; the CPU oracle copies the value in and stores it back. The argument is a `let`, a
-module variable, an element of a `read_write` storage binding, or a field or an element of one;
-a value, a literal and a vector's component are refused with `TS8073`. One call may not take two
-references to one variable that the function writes, `swap(x, x)`, which is `TS8074`. A read
-before a variable is assigned, or an `@out` parameter read before it is written, is `TS8075`. A
-function of the file or of a namespace takes a qualifier; a method, an entry and a local
-function take values, and a local function inside such a function may still read and write the
-parameter, as it reads and writes any variable around it. There is no `@in`: a parameter with no
-qualifier is GLSL's `in`. The surface reference has every rule and refusal:
-`docs/use-typeshade-surface.md` §70.
+WGSL receives a pointer for `advance`, `advance(&r, 3.0)` with `(*r).origin = …` in the body, and
+GLSL ES 3.00 an `inout` parameter; the CPU oracle copies the object in and stores it back. The
+argument is a `let`, a `const` that built its object, a module variable, an element of a
+`read_write` storage binding, or a field or an element of one. One call may not take two names
+for one object that the function writes, `swapFields(r, r)`, which is `TS8074`. A read before a
+variable is assigned is `TS8075`. A function of the file or of a namespace takes the caller's
+object; a method, an entry and a local function take values for now, and a local function inside
+such a function may still read and write the parameter, as it reads and writes any variable around
+it. The surface reference has every rule and refusal: `docs/use-typeshade-surface.md` §70.
 
 ## Diagnostics
 
@@ -2097,11 +2091,11 @@ try {
 }
 ```
 
-For a module whose varying is `location<n, T, { interpolate: "linear" }>`, which GLSL ES 3.00 has no form for,
+For a module whose varying is `location<n, T, { interpolate: "linear" }>`, which is not supported yet by the GLSL backend,
 the call throws an `UnsupportedFeatureError` with the code `SD0030` and this message:
 
 ```
-glsl-es300: @interpolate("linear") has no GLSL ES 3.00 form — that spec has smooth, flat and centroid, and linear (desktop `noperspective`) is none of them. Use "perspective", or keep the shader WGSL-only.
+glsl-es300: @interpolate("linear") is not supported yet by the GLSL backend (Rule 10.3) — GLSL ES 3.00 has smooth, flat and centroid, and linear (desktop `noperspective`) is none of them. Use "perspective", or keep the shader WGSL-only.
 ```
 
 `compile()` reports the same failure as a `TS8015` warning and keeps the WGSL.
@@ -2314,8 +2308,8 @@ with the default. The program runtime pins it from `render({ constants })` or
 `compute(entry, { constants })`; an imported compute entry accepts the same record in its
 third argument. A host that emits GLSL itself supplies
 `emitGlslModule(m, 'fragment', { overrideValues: { quality: 2 } })`. These paths read
-the declared constants from `reflect().overrides`. WebGL2 compute keeps the default workgroup
-shape and array lengths even when ordinary override values change.
+the declared constants from `reflect().overrides`. On the WebGL2 tier, the compute pass program keeps the default workgroup
+shape and array lengths when override values change. Selecting them by override is not supported yet on the WebGL2 tier (Rule 11.8).
 
 Because the read stays opaque to the optimizer, the branch above survives every pass and
 the driver removes it per pipeline variant, which is the classic ubershader mechanism. The
@@ -2433,13 +2427,13 @@ A capability can need either half, both halves, or neither.
 | `float32Blend`       | host feature `EXT_float_blend`                                  | host feature `float32-blendable`                                         |
 | `float32Filterable`  | host feature `OES_texture_float_linear`                         | host feature `float32-filterable`                                        |
 | `multiview`          | directive `GL_OVR_multiview2` and host feature `OVR_multiview2` | unsupported, fails closed                                                |
-| `f16`                | unsupported, fails closed                                       | directive `f16` and host feature `shader-f16`                            |
+| `f16`                | not authorable yet (Rule 4.7), fails closed (Rule 10.3)         | directive `f16` and host feature `shader-f16`                            |
 | `subgroups`          | one invocation per subgroup (Rule 11.21), nothing to request    | directive `subgroups` and host feature `subgroups`                       |
-| `clipDistances`      | unsupported, fails closed                                       | directive `clip_distances` and host feature `clip-distances`             |
-| `primitiveIndex`     | unsupported, fails closed                                       | directive `primitive_index` and host feature `primitive-index`           |
-| `dualSourceBlending` | unsupported, fails closed                                       | directive `dual_source_blending` and host feature `dual-source-blending` |
-| `bgra8unormStorage`  | unsupported, fails closed                                       | host feature `bgra8unorm-storage`, derived                               |
-| `packed4x8Dot`       | unsupported, fails closed                                       | core, derived; a language feature to check                               |
+| `clipDistances`      | not supported yet, fails closed (Rule 10.3)                     | directive `clip_distances` and host feature `clip-distances`             |
+| `primitiveIndex`     | not supported yet, fails closed (Rule 10.3)                     | directive `primitive_index` and host feature `primitive-index`           |
+| `dualSourceBlending` | not supported yet, fails closed (Rule 10.3)                     | directive `dual_source_blending` and host feature `dual-source-blending` |
+| `bgra8unormStorage`  | not supported yet, fails closed (Rule 10.3)                     | host feature `bgra8unorm-storage`, derived                               |
+| `packed4x8Dot`       | not supported yet, fails closed (Rule 10.3)                     | core, derived; a language feature to check                               |
 
 The bottom six rows are the ones nothing declares by hand. Writing
 `builtin<"clip_distances", T>`, `builtin<"primitive_index">`, `builtin<"subgroup_id">`
@@ -2488,7 +2482,7 @@ Two notes before you trust a row.
   and `subgroup_size` is `1u`. Whether a given adapter HAS one of the
   four is what `reflect().requiredFeatures` is for, and a device only HAS an optional feature
   if `requestDevice` was asked for it — the compile gate does exactly that, deriving the list
-  from the corpus, which is how `examples/clip-planes.shade.ts` compiles on its Tint. Its
+  from the corpus, which is how `examples/gallery/clip-planes/clip-planes.shade.ts` compiles on its Tint. Its
   software adapter offers `clip-distances` and `subgroups` but not `primitive-index`, so that
   one row's host string is unconfirmed here.
 - An unsupported cell is a hard stop by design: the emit throws. To ask before you emit,
@@ -2817,7 +2811,7 @@ underflow: two f32 operations, none for `1.0`, and a sign change for `-1.0`. A s
 multiply, so that WGSL, which evaluates constants while it creates the shader and refuses one
 that overflows, never has to.
 
-One example in the gallery, `examples/fp64-lane-stripes.shade.ts`, runs one formula on both
+One example in the gallery, `examples/gallery/fp64-lane-stripes/fp64-lane-stripes.shade.ts`, runs one formula on both
 types side by side, and shows the f32 half collapsing to a flat field while the f64 half
 keeps its stripes.
 
@@ -3186,20 +3180,20 @@ A construct here is one piece of GLSL source you have to account for: a uniform 
 preprocessor branch, an `#include`, an extension directive. Find the row, follow the
 spelling to the page that explains it, and read the note for what changes.
 
-| GLSL construct                                 | `"use typeshade"` spelling                                                          | WGSL result                                     | Notes                                                                                                                                                                  |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uniform Block { … } name;`                    | [`declare const name: uniform<Block>`](/guide/authoring/layouts-and-resources/)     | `@group`/`@binding` `var<uniform>`              | the std140 layout comes from `reflect()`, so no offset is counted by hand                                                                                              |
-| a loose `uniform float u_x;`                   | a field of a uniform struct                                                         | a field of a `var<uniform>` struct              | `declare const u_x: uniform<f32>` is WGSL-only, since GLSL ES 3.00 spells a uniform binding as a std140 block                                                          |
-| a symbol or a block the host prelude declares  | none; the IR builder's `externVar`, `hostUniform` and `hostBlock`                   | the same reference, spelled per target          | [`docs/ir-builder.md`](docs/ir-builder.md) has them                                                                                                                    |
-| `in` / `out` / `inout` on a function parameter | none / [`@out`, `@inout`](#a-function-that-changes-its-callers-variable)            | a pointer parameter                             | a parameter with no qualifier is GLSL's `in`                                                                                                                           |
-| `#ifdef FEATURE` where this module decides     | [one file per variant](/guide/authoring/conditional-programs/)                      | no preprocessor                                 | the variant that does not declare a binding never has it                                                                                                               |
-| `#ifdef FEATURE` where the host decides        | [`variantFamily`](/guide/authoring/conditional-programs/)                           | one module per point in the matrix              | `emitGuarded` generates the `#if` ladder for a GLSL host that owns the define, and every arm is byte-identical to the standalone variant                               |
-| a variant that changes only a value            | [`override<T>` with `overrideValues`](/guide/authoring/conditional-programs/)       | `override` plus pipeline constants              | building a separate variant for this multiplies pipelines for nothing                                                                                                  |
-| `#include "helper.glsl"`                       | [`import` from another shader file](/guide/authoring/functions-and-entry-points/)   | one module                                      | for a host that composes its own program, `emitGlslFragment` and `emitFragment` return a module fragment                                                               |
-| `precision mediump float;`                     | [the `floatPrecision` emit option](/guide/authoring/glsl-float-precision/)          | nothing, since WGSL has no precision qualifiers | it sets the stage-wide default at emit                                                                                                                                 |
-| `usampler2D` and `isampler2D`                  | [`texture_2d<u32>` and `texture_2d<i32>`](/guide/authoring/layouts-and-resources/)  | `texture_2d<u32>` and `texture_2d<i32>`         | the sampler precision line is emitted for you                                                                                                                          |
-| `#extension … : require`                       | [the use that needs it, or `"enable …"`](/guide/authoring/capabilities-extensions/) | `enable …;`                                     | fails closed with SD0030 on a backend whose profile has no row. That page also says which capabilities survive on WGSL                                                 |
-| comparing two emits after an optimizer pass    | [`semanticDiff`](/guide/authoring/production-emit/)                                 | the same                                        | compares IR and reflection, so folding and renaming do not drown the diff. Declare the production plugins as `transforms` and their rewrites classify into `explained` |
+| GLSL construct                                 | `"use typeshade"` spelling                                                                     | WGSL result                                     | Notes                                                                                                                                                                  |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uniform Block { … } name;`                    | [`declare const name: uniform<Block>`](/guide/authoring/layouts-and-resources/)                | `@group`/`@binding` `var<uniform>`              | the std140 layout comes from `reflect()`, so no offset is counted by hand                                                                                              |
+| a loose `uniform float u_x;`                   | a field of a uniform struct                                                                    | a field of a `var<uniform>` struct              | `declare const u_x: uniform<f32>` is not supported yet by the GLSL backend (Rule 10.3); use a struct                                                                   |
+| a symbol or a block the host prelude declares  | none; the IR builder's `externVar`, `hostUniform` and `hostBlock`                              | the same reference, spelled per target          | [`docs/ir-builder.md`](docs/ir-builder.md) has them                                                                                                                    |
+| `in` / `out` / `inout` on a function parameter | none / [an object the function writes](#an-object-a-function-writes-and-a-value-it-gives-back) | a pointer parameter                             | an object is the caller's, a value is returned                                                                                                                         |
+| `#ifdef FEATURE` where this module decides     | [one file per variant](/guide/authoring/conditional-programs/)                                 | no preprocessor                                 | the variant that does not declare a binding never has it                                                                                                               |
+| `#ifdef FEATURE` where the host decides        | [`variantFamily`](/guide/authoring/conditional-programs/)                                      | one module per point in the matrix              | `emitGuarded` generates the `#if` ladder for a GLSL host that owns the define, and every arm is byte-identical to the standalone variant                               |
+| a variant that changes only a value            | [`override<T>` with `overrideValues`](/guide/authoring/conditional-programs/)                  | `override` plus pipeline constants              | building a separate variant for this multiplies pipelines for nothing                                                                                                  |
+| `#include "helper.glsl"`                       | [`import` from another shader file](/guide/authoring/functions-and-entry-points/)              | one module                                      | for a host that composes its own program, `emitGlslFragment` and `emitFragment` return a module fragment                                                               |
+| `precision mediump float;`                     | [the `floatPrecision` emit option](/guide/authoring/glsl-float-precision/)                     | nothing, since WGSL has no precision qualifiers | it sets the stage-wide default at emit                                                                                                                                 |
+| `usampler2D` and `isampler2D`                  | [`texture_2d<u32>` and `texture_2d<i32>`](/guide/authoring/layouts-and-resources/)             | `texture_2d<u32>` and `texture_2d<i32>`         | the sampler precision line is emitted for you                                                                                                                          |
+| `#extension … : require`                       | [the use that needs it, or `"enable …"`](/guide/authoring/capabilities-extensions/)            | `enable …;`                                     | fails closed with SD0030 on a backend whose profile has no row. That page also says which capabilities survive on WGSL                                                 |
+| comparing two emits after an optimizer pass    | [`semanticDiff`](/guide/authoring/production-emit/)                                            | the same                                        | compares IR and reflection, so folding and renaming do not drown the diff. Declare the production plugins as `transforms` and their rewrites classify into `explained` |
 
 A block this module owns is the most common first row. Declare the struct and the binding,
 and read the fields by name:
@@ -3261,10 +3255,10 @@ Nothing on this page narrows what the GLSL writer can express. The neutral names
 spellings, and several of the rules behind them exist to make WebGL2 output more defined:
 `round` emits `roundEven`, and float `%` emits a trunc-mod that GLSL ES 3.00 compiles.
 
-A file that uses something only WGSL has, a scalar uniform, a `"read_write"` storage binding
-in a draw or `{ interpolate: "linear" }`, still compiles: `compile()` keeps the WGSL, leaves
+A file that uses a form the GLSL backend does not support yet, a scalar uniform, a `"read_write"`
+storage binding in a draw or `{ interpolate: "linear" }`, still compiles: `compile()` keeps the WGSL, leaves
 `glsl` undefined and says why in a `TS8015` warning. The reverse has no spelling. A GLSL
-construct the language does not model, `gl_PointSize` for one, cannot be written in a
+construct the language has no spelling for yet, `gl_PointSize` for one, is not supported yet in a
 `"use typeshade"` file. An engine that must emit one builds that statement with the IR
 builder's raw statements, which [`docs/ir-builder.md`](docs/ir-builder.md) describes, with
 what a raw statement costs the rest of the module.

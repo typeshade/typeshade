@@ -16,7 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const RNG = `"use typeshade";
@@ -135,9 +135,9 @@ describe('a call that writes, inside a larger expression, in source order', () =
     c = 3.
   }
   return vec4(c, rng.next(), 0., 1.)`);
-    expect(compile(src).wgsl).toContain(
-      '  } else {\n    let _seq0 = Rng_next(&rng);\n    if ((_seq0 > 0.5)) {\n      c = 2.0;\n    } else {\n      c = 3.0;\n    }\n  }',
-    );
+    const wgsl = compile(src).wgsl!;
+    expect(wgsl).toContain('  } else {\n    let _seq0 = Rng_next(&rng);\n');
+    expect(wgsl).toContain('c = select(3.0, 2.0, (_seq0 > 0.5));\n  }');
     const [a, b] = draws(500, 2);
     expect(agree(src, [[0.5, 0.75]])).toEqual([1, a, 0, 1]);
     expect(agree(src, [[0.5, 0.25]])).toEqual([a! > 0.5 ? 2 : 3, b, 0, 1]);
@@ -222,9 +222,27 @@ describe('what the passes after it would have done to such a call', () => {
     expect(agree(src, [[0.5, 0]])).toEqual([draws(500, 2)[1], 0, 0, 1]);
   });
 
-  it('a copy taken before the call keeps the value before it', () => {
+  it('a number read before the call keeps the value before it', () => {
     // Copy propagation read `p` where `before` was written: the effect table named the write
-    // by the callee's `self_` rather than by the receiver it lands in.
+    const src = `"use typeshade";
+class P {
+  v: f32;
+  bump(): void {
+    this.v = this.v + 1.;
+  }
+}
+@fragment export function fs(): vec4 {
+  let p = new P();
+  const before = p.v;
+  p.bump();
+  return vec4(before, p.v, 0., 1.);
+}
+`;
+    expect(compile(src).wgsl).toContain('return vec4<f32>(before, p.v, 0.0, 1.0);');
+    expect(agree(src, [])).toEqual([0, 1, 0, 1]);
+  });
+
+  it('a const that takes another name sees the call, as in JavaScript (change 0142)', () => {
     const src = `"use typeshade";
 class P {
   v: f32;
@@ -239,8 +257,8 @@ class P {
   return vec4(before.v, p.v, 0., 1.);
 }
 `;
-    expect(compile(src).wgsl).toContain('return vec4<f32>(before.v, p.v, 0.0, 1.0);');
-    expect(agree(src, [])).toEqual([0, 1, 0, 1]);
+    expect(compile(src).diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+    expect(agree(src, [])).toEqual([1, 1, 0, 1]);
   });
 
   it('field assignments that draw are not folded into a constructor, which would reorder them', () => {
@@ -262,7 +280,7 @@ function pair(seed: u32): Pair {
 `;
     // Change 0105: the returned struct is built through a pointer to the caller's place.
     expect(compile(src).wgsl).toContain(
-      '  Pair_new_into(_dst);\n  (*_dst).b = Rng_next(&rng);\n  (*_dst).a = Rng_next(&rng);\n}',
+      '  (*_dst) = Pair(0.0, 0.0);\n  (*_dst).b = Rng_next(&rng);\n  (*_dst).a = Rng_next(&rng);\n}',
     );
     const [first, second] = draws(500, 2);
     expect(agree(src, [[0.5, 0]])).toEqual([second, first, 0, 1]);

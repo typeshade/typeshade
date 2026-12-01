@@ -1,0 +1,316 @@
+import type { Expr, Stmt } from '../ir/nodes.js';
+import type { ShaderType } from '../ir/types.js';
+import { u32T } from '../ir/types.js';
+import { mapChildren, mapStmtExpr } from '../ir/visit.js';
+import { treeIdentity } from '../kernel-tree.js';
+import { bin, u } from '../kernel-workgroup.js';
+import { EFFECTFUL_INTRINSICS } from './effects.js';
+import { type LoopReduction } from './parallel-loop.js';
+import type { LoopCtx } from './kernel-lower-ir/types.js';
+import { boolT, kRef } from './kernel-lower-ir/refs.js';
+import { mapStmt, typeKey, placeRoot } from './kernel-lower-ir/walk.js';
+import {
+  scatterRef,
+  deferScatters,
+  ATOMIC_OF,
+  toAtomics,
+  type DeferredScatter,
+} from './kernel-lower-ir/scatter.js';
+export { rangeOf } from './kernel-lower-ir/loop-range.js';
+export { declaredNames, spellArrayBindings } from './kernel-lower-ir/names.js';
+export { ATOMIC_OF, atomicArray } from './kernel-lower-ir/scatter.js';
+export {
+  mapStmt,
+  typeKey,
+  mapBlock,
+  placeRoot,
+  forEachChild,
+  isRuntimeArray,
+  writesThroughCall,
+} from './kernel-lower-ir/walk.js';
+export { boolT, kRef, liveRef } from './kernel-lower-ir/refs.js';
+export type {
+  ForStmt,
+  KernelLoopPlan,
+  KernelLowering,
+  KernelPlan,
+  PushWord,
+  KernelCollection,
+  KernelLookup,
+  LowerOptions,
+  LoopCtx,
+} from './kernel-lower-ir/types.js';
+
+export function entryRewrite(
+  c: LoopCtx,
+  field: (name: string, type: ShaderType) => Expr = argsOf(c),
+): (e: Expr) => Expr {
+  const scalarSet = new Set(c.scalars);
+  const arraySet = new Set(c.arrays);
+  const rewrite = (e: Expr): Expr => {
+    if (e.op === 'param' && scalarSet.has(e.name)) return field(e.name, e.type);
+    if (e.op === 'param' && arraySet.has(e.name))
+      return { op: 'varref', type: e.type, name: c.bindingNames.get(e.name) ?? e.name };
+    const pushed = e.op === 'call' && e.fn === 'pushCount' ? e.args[0] : undefined;
+    const word = pushed?.op === 'param' ? c.words?.get(pushed.name) : undefined;
+    if (word !== undefined)
+      return {
+        op: 'index',
+        type: u32T,
+        base: { op: 'varref', type: { kind: 'array', elem: u32T }, name: word.binding },
+        idx: field(word.field, u32T),
+      };
+    return mapChildren(e, rewrite);
+  };
+  return rewrite;
+}
+
+interface Lane {
+  readonly k: Expr;
+  readonly mask: Expr;
+  readonly skip: boolean;
+}
+
+function maskWrites(sts: readonly Stmt[], mask: Expr, outer: ReadonlySet<string>): Stmt[] {
+  const writes = (st: Stmt): boolean => {
+    if (st.s === 'assign' || st.s === 'assignOp') {
+      const root = placeRoot(st.target);
+      return (root.op === 'varref' || root.op === 'param') && outer.has(root.name);
+    }
+    return st.s === 'call' && st.expr.op === 'call' && EFFECTFUL_INTRINSICS.has(st.expr.fn);
+  };
+  const visit = (st: Stmt): Stmt =>
+    writes(st) ? { s: 'if', arms: [{ cond: mask, body: [st] }] } : mapStmtExpr(st, (e) => e, visit);
+  return sts.map(visit);
+}
+
+export function tripWord(c: LoopCtx, k: number): Expr {
+  return {
+    op: 'index',
+    type: u32T,
+    base: { op: 'varref', type: { kind: 'array', elem: u32T }, name: c.trips!.binding },
+    idx: u(c.trips!.at + k),
+  };
+}
+
+function tripStart(c: LoopCtx): Expr {
+  const w = tripWord(c, 0);
+  const t = c.counterType;
+  return t.kind === 'scalar' && t.scalar === 'u32'
+    ? w
+    : { op: 'call', type: t, fn: typeKey(t), args: [w] };
+}
+
+export function argsOf(c: LoopCtx): (name: string, type: ShaderType) => Expr {
+  const args: Expr = {
+    op: 'varref',
+    type: { kind: 'struct', name: c.argsStruct },
+    name: c.argsBinding,
+  };
+  return (name, type) => ({ op: 'member', type, base: args, field: name });
+}
+
+export function iterationOf(
+  c: LoopCtx,
+  ret: Expr | undefined,
+  reset: readonly Stmt[],
+  lane?: Lane,
+): Stmt[] {
+  const field = argsOf(c);
+  const start = c.trips === undefined ? field('_start', c.counterType) : tripStart(c);
+  const kAs: Expr = {
+    op: 'call',
+    type: c.counterType,
+    fn: typeKey(c.counterType),
+    args: [lane?.k ?? kRef],
+  };
+  const stepLit: Expr = { op: 'lit', type: c.counterType, value: Math.abs(c.step) };
+  const i: Expr = {
+    op: 'binop',
+    type: c.counterType,
+    bop: c.step < 0 ? '-' : '+',
+    a: start,
+    b: { op: 'binop', type: c.counterType, bop: '*', a: kAs, b: stepLit },
+  };
+  const rewrite = entryRewrite(c, field);
+  const deferred: DeferredScatter[] = [];
+  const body = ownContinuesReturn(c.loop.body, ret);
+  let rest = [
+    ...c.prelude,
+    ...reset,
+    ...(c.subgroupScatter === true
+      ? deferScatters(body, c.scatter, deferred)
+      : body.map((st) => toAtomics(st, c.scatter))),
+  ].map((st) => mapStmt(st, rewrite));
+  if (lane?.skip === true) rest = [{ s: 'if', arms: [{ cond: lane.mask, body: rest }] }];
+  else if (lane !== undefined) {
+    const outer = new Set(c.arrays.flatMap((n) => [n, c.bindingNames.get(n) ?? n]));
+    rest = maskWrites(rest, lane.mask, outer);
+  }
+  return [
+    { s: 'let', name: c.counter, expr: i },
+    ...deferred.flatMap(scatterSlots),
+    ...rest,
+    ...deferred.flatMap((d) => scatterFold(d).map((st) => mapStmt(st, rewrite))),
+    ...(ret !== undefined ? [{ s: 'return', expr: ret } as Stmt] : []),
+  ];
+}
+
+export const SUBGROUP_FOLD_OF: Readonly<Record<LoopReduction['op'], string>> = {
+  '+': 'subgroupAdd',
+  '*': 'subgroupMul',
+  '&': 'subgroupAnd',
+  '|': 'subgroupOr',
+  '^': 'subgroupXor',
+  min: 'subgroupMin',
+  max: 'subgroupMax',
+};
+
+function scatterIdentity(d: DeferredScatter): Expr {
+  const scalar = (d.elem as { scalar: 'u32' | 'i32' }).scalar;
+  return { op: 'lit', type: d.elem, value: treeIdentity(d.op, scalar) as number };
+}
+
+function scatterSlots(d: DeferredScatter): Stmt[] {
+  return [
+    { s: 'var', name: `_sgw${d.i}`, type: boolT, init: { op: 'lit', type: boolT, value: false } },
+    { s: 'var', name: `_sgk${d.i}`, type: u32T, init: u(0) },
+    { s: 'var', name: `_sgv${d.i}`, type: d.elem, init: scatterIdentity(d) },
+  ];
+}
+
+function scatterFold(d: DeferredScatter): Stmt[] {
+  const w = scatterRef(d, 'w');
+  const k = scatterRef(d, 'k');
+  const v = scatterRef(d, 'v');
+  const p = scatterRef(d, 'p');
+  const j: Expr = { op: 'varref', type: u32T, name: `_sgj${d.i}` };
+  const key: Expr = { op: 'varref', type: u32T, name: `_sgkey${d.i}` };
+  const mine: Expr = { op: 'varref', type: boolT, name: `_sgm${d.i}` };
+  const sum: Expr = { op: 'varref', type: d.elem, name: `_sgs${d.i}` };
+  const atomicT = (d.array.type as { elem: ShaderType }).elem;
+  const none = u(0xffffffff);
+  return [
+    { s: 'var', name: `_sgp${d.i}`, type: boolT, init: w },
+    {
+      s: 'for',
+      init: { s: 'var', name: `_sgj${d.i}`, type: u32T, init: u(0) },
+      cond: { op: 'compare', type: boolT, cop: '<', a: j, b: u(SUBGROUP_MAX) },
+      update: { s: 'assign', target: j, expr: bin('+', j, u(1)) },
+      body: [
+        {
+          s: 'if',
+          arms: [
+            {
+              cond: { op: 'call', type: boolT, fn: 'subgroupAny', args: [p] },
+              body: [
+                {
+                  s: 'let',
+                  name: `_sgkey${d.i}`,
+                  expr: {
+                    op: 'call',
+                    type: u32T,
+                    fn: 'subgroupMin',
+                    args: [{ op: 'select', type: u32T, cond: p, ifTrue: k, ifFalse: none }],
+                  },
+                },
+                {
+                  s: 'let',
+                  name: `_sgm${d.i}`,
+                  expr: {
+                    op: 'logical',
+                    type: boolT,
+                    lop: '&&',
+                    a: p,
+                    b: { op: 'compare', type: boolT, cop: '==', a: k, b: key },
+                  },
+                },
+                {
+                  s: 'let',
+                  name: `_sgs${d.i}`,
+                  expr: {
+                    op: 'call',
+                    type: d.elem,
+                    fn: SUBGROUP_FOLD_OF[d.op],
+                    args: [
+                      {
+                        op: 'select',
+                        type: d.elem,
+                        cond: mine,
+                        ifTrue: v,
+                        ifFalse: scatterIdentity(d),
+                      },
+                    ],
+                  },
+                },
+                {
+                  s: 'if',
+                  arms: [
+                    {
+                      cond: { op: 'call', type: boolT, fn: 'subgroupElect', args: [] },
+                      body: [
+                        {
+                          s: 'call',
+                          expr: {
+                            op: 'call',
+                            type: d.elem,
+                            fn: ATOMIC_OF[d.op]!,
+                            args: [{ op: 'index', type: atomicT, base: d.array, idx: key }, sum],
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  s: 'assign',
+                  target: p,
+                  expr: {
+                    op: 'select',
+                    type: boolT,
+                    cond: mine,
+                    ifTrue: { op: 'lit', type: boolT, value: false },
+                    ifFalse: p,
+                  },
+                },
+              ],
+            },
+          ],
+          elseBody: [{ s: 'break' }],
+        },
+      ],
+    },
+  ];
+}
+
+/* Why: WGSL fixes the subgroup size at most 128 lanes, and the fold serves at least one key a
+ * turn, so its loop ends within this many turns. */
+const SUBGROUP_MAX = 128;
+
+function ownContinuesReturn(body: readonly Stmt[], ret?: Expr): Stmt[] {
+  const visit = (st: Stmt): Stmt => {
+    switch (st.s) {
+      case 'continue':
+        return {
+          s: 'return',
+          ...(ret !== undefined ? { expr: ret } : {}),
+          ...(st.span !== undefined ? { span: st.span } : {}),
+        };
+      case 'if':
+        return {
+          ...st,
+          arms: st.arms.map((a) => ({ ...a, body: a.body.map(visit) })),
+          ...(st.elseBody !== undefined ? { elseBody: st.elseBody.map(visit) } : {}),
+        };
+      case 'switch':
+        return {
+          ...st,
+          cases: st.cases.map((c) => ({ ...c, body: c.body.map(visit) })),
+          ...(st.defaultBody !== undefined ? { defaultBody: st.defaultBody.map(visit) } : {}),
+        };
+      default:
+        return st;
+    }
+  };
+  return body.map(visit);
+}

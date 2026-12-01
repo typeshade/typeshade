@@ -109,7 +109,7 @@ export interface ShaderExample {
    *  for a host example's module (change 0061). */
   readonly file: string;
   readonly module: ModuleDecl;
-  /** WebGL2-renderable? Compute kernels are WGSL/WebGPU-only (GLSL ES 3.00 has no compute) → false. */
+  /** WebGL2-renderable? The site draws no image for a compute kernel → false. `compile()` emits no GLSL text for one; the WebGL2 tier runs it as a pass program (Rule 11.8). */
   readonly renderable: boolean;
   /** Per-uniform-field fill strategy, keyed by the uniform struct's field name. */
   readonly controls?: Readonly<Record<string, Control>>;
@@ -148,4 +148,16 @@ export interface HostExample {
    *  11.7), which the program runtime does not have. Checked, not believed: `bun run
    *  gate:journeys` runs every host on each GPU tier and the unit suite on the CPU tier. */
   readonly tiers: readonly ('webgpu' | 'webgl2' | 'cpu')[];
+}
+
+/**
+ * A step of the learning path (change 0145): a `"use typeshade"` module and the host file that
+ * runs it, as a {@link HostExample} is, in `examples/path/<id>/`. A step uses only the concepts
+ * of the steps before it.
+ */
+export interface PathExample extends HostExample {
+  /** The step's number in the path, from 1. */
+  readonly step: number;
+  /** The part of the path that holds the step, by its name. */
+  readonly part: string;
 }

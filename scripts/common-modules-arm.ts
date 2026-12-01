@@ -16,8 +16,9 @@
 // grouping. A function whose IR carries a row (`exp`, `log`, `sin`, `cos`, `tan`, `tanh`,
 // `inverseSqrt`, `/`) is held to an envelope instead, since WGSL §15.7.4 gives the driver room
 // there: each value within 32 ULP of the oracle's or within 2^-11 of it, and the arm prints the
-// largest distance it saw. A tier that refuses a function (WebGL2 has no atomics, so `histogram`
-// falls to the next tier; Rule 11.8) is reported, and allowed only for the functions listed in
+// largest distance it saw. A tier that refuses a function (`histogram` is not supported yet on the
+// WebGL2 tier, since a kernel function runs there only when each loop writes one array of 4-byte
+// elements at exactly `i`; Rule 11.8) is reported, and allowed only for the functions listed in
 // `REFUSED_ON`.
 //
 //   TYPESHADE_CHROMIUM=/path/to/headless_shell TYPESHADE_DIFF_ARMS=common bun scripts/gpu-differential.ts
@@ -47,8 +48,9 @@ const TIERS = ['webgpu', 'webgl2'] as const;
 /** The functions a tier may refuse, with why (Rule 11.8): the call then falls to the next tier
  *  in a host's `prefer`, and the arm holds the function on the tiers that run it. */
 const REFUSED_ON: Readonly<Record<string, readonly string[]>> = {
-  // A loop that writes a reduction variable and no array is not a WebGL2 loop (Rule 11.8); a
-  // scatter by atomics has no GLSL ES 3.00. Each falls to the next tier of a host's `prefer`.
+  // A loop that writes a reduction variable and no array is not supported yet on the WebGL2 tier
+  // (Rule 11.8); nor is a scatter by atomics in a kernel function. Each falls to the next tier of
+  // a host's `prefer`.
   webgl2: ['sum', 'maxAll', 'minAll', 'histogram'],
 };
 

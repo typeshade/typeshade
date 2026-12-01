@@ -17,7 +17,7 @@ import { compile } from './compile.js';
 import { hostFace } from './host-face.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
@@ -47,7 +47,7 @@ class P { c: Channel; w: f32; }
 function gain(c: Channel): f32 { return c === "g" ? 2. : 1.; }
 export function pick(c: Channel, x: f32): f32 {
   let d: Channel = "g";
-  d = c;
+  if (x > 0.) { d = c; }
   const p = new P();
   p.c = "r";
   if ("b" !== d) { return x * gain(d) * gain("r"); }

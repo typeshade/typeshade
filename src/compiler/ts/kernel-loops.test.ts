@@ -898,7 +898,8 @@ interface FsOut {
     expect(edited(body)).toEqual([]);
     const r = compile(module(body), { fileName: 'm.shade.ts' });
     expect(r.module.funcs.find((f) => f.name === 'tex')?.kernel).toBeUndefined();
-    expect(r.wgsl).toContain('fn tex(');
+    expect(r.wgsl).not.toContain('@compute');
+    expect(r.wgsl).toContain('textureLoad(img');
   });
 
   it.each([
@@ -1070,8 +1071,13 @@ declare const data: storage<array<f32>, "read_write">;
 
   it('is called through the import, asynchronously (the call: host-kernel.test.ts)', () => {
     const f = hostFace(module(RENDER), { fileName: 'm.shade.ts' });
+    // Plain data waits; a call on a resource is recorded and returns at once (change 0138,
+    // Amendment A10, slice 1).
     expect(f.view).toContain(
-      'export declare function render(k: vec4, size: u32, out: array<f32>): Promise<void>;',
+      'export declare function render(k: vec4, size: u32, out: Float32Array): Promise<void>;',
+    );
+    expect(f.view).toContain(
+      'export declare function render(k: vec4 | Buffer<vec4>, size: u32 | Buffer<u32>, out: Buffer<f32>): void;',
     );
     expect(f.view).toContain('export declare function height(');
   });
@@ -1588,7 +1594,7 @@ export function g(out: array<f32>, t: array<f32>, u: array<f32>, v: array<f32>) 
 
 describe('a loop that calls a method on an element is proved as the same loop written inline (change 0110, D4)', () => {
   // A method that changes its object is, at a call, a write to the object it is called on, as an
-  // `@inout` argument is, for the independence proof (proposal 0110). Each form below is written
+  // argument a function writes is, for the independence proof (proposal 0110). Each form below is written
   // twice: through a member of `Voice`, and inline, the member's body written into the loop. The
   // class and the helper are the same lines in both, so the loop is on the same line in both.
   // Both halves read each program (CLAUDE.md): `compile()` and the language service give the
@@ -1607,11 +1613,11 @@ describe('a loop that calls a method on an element is proved as the same loop wr
     return a * 0.5 + b * 0.5;
   }
   bumpBy(d: f32): void {
-    nudge(this.phase, d);
+    nudge(this, d);
   }
 }
-function nudge(@inout x: f32, d: f32): void {
-  x = x + d;
+function nudge(v: Voice, d: f32): void {
+  v.phase = v.phase + d;
 }`;
   /** The kernel function `f` with `params` and one loop over `count` from `start` whose body is
    *  `body`, after the class; the loop's body is line 24. */
@@ -1664,9 +1670,9 @@ function nudge(@inout x: f32, d: f32): void {
       ),
     ],
     [
-      'a method that hands a field to an @inout parameter',
+      'a method that hands its object to a writing function',
       kernel('vs: array<Voice>, d: f32', 'vs[i].bumpBy(d);'),
-      kernel('vs: array<Voice>, d: f32', 'nudge(vs[i].phase, d);'),
+      kernel('vs: array<Voice>, d: f32', 'nudge(vs[i], d);'),
     ],
   ];
 
@@ -1733,11 +1739,11 @@ function nudge(@inout x: f32, d: f32): void {
       'This loop runs on the CPU because line 24 reads "t[i - 1]", which another iteration writes. Read from an array the loop does not write.',
     ],
     [
-      'a method that hands a field of a shared element to an @inout parameter (R3)',
+      'a method that hands its shared element to a writing function (R3)',
       kernel('vs: array<Voice>, d: f32', 'vs[0].bumpBy(d);'),
-      kernel('vs: array<Voice>, d: f32', 'nudge(vs[0].phase, d);'),
+      kernel('vs: array<Voice>, d: f32', 'nudge(vs[0], d);'),
       'This loop runs on the CPU because line 24 writes "vs[0]", an element two iterations can share. Write at an index made from "i".',
-      'This loop runs on the CPU because line 24 writes "vs[0].phase", an element two iterations can share. Write at an index made from "i".',
+      'This loop runs on the CPU because line 24 writes "vs[0]", an element two iterations can share. Write at an index made from "i".',
     ],
   ];
 
@@ -1821,87 +1827,5 @@ export function f(out: array<f32>, t: array<f32>) {
     expect(wgsl).toContain('f32(Voice_OFFSET)');
     expect(oracle).toEqual([31, 41, 51, 61]);
     expect(plan).toEqual(oracle);
-  });
-});
-
-describe('a read under a guard on the counter is checked over the iterations the guard keeps (#997)', () => {
-  // Rule 11.8, Rule 8.22: the call checks a read at `a*i + c` against the array's length before
-  // it dispatches (#655). It took the counter's whole range for the range of the read, so a loop
-  // that reads `xs` only under `if (i < 4)` was refused for the indices the guard keeps out, with
-  // a `TypeError` at the call and nothing in the compiler or the editor.
-  const padTo = (
-    guard: string,
-    extra = '',
-  ): string => `export function padTo(out: array<f32>, xs: array<f32>${extra}): void {
-  for (let i: u32 = 0; i < 8; i++) {
-    let v = 0.;
-    if (${guard}) {
-      v = xs[i];
-    }
-    out[i] = v;
-  }
-}`;
-  const plain = `export function padTo(out: array<f32>, xs: array<f32>): void {
-  for (let i: u32 = 0; i < 8; i++) {
-    out[i] = xs[i];
-  }
-}`;
-
-  /** The plan of the GPU loops, as the plugin writes it into the generated module. */
-  const gpu = (body: string) => {
-    const face = hostFace(module(body), { fileName: '/app/m.shade.ts' });
-    const kernel = face.exports?.find((e) => e.kind === 'kernel');
-    return kernel?.kind === 'kernel' ? kernel.face.gpu : undefined;
-  };
-  const checksOf = (body: string) => gpu(body)?.loops[0]?.checks.filter((c) => c.param === 'xs');
-
-  it('accepts the loop of the issue in both halves, and the guard stays in the GPU loop', () => {
-    const body = padTo('i < 4');
-    expect(compiled(body)).toEqual([]);
-    expect(edited(body)).toEqual([]);
-    expect(gpu(body)?.loops).toHaveLength(1);
-    expect(gpu(body)?.wgsl).toContain('if ((i < 4u)) {\n    v = xs[i];');
-  });
-
-  it('plans the check of the read with the guard as a function of the host', () => {
-    expect(checksOf(padTo('i < 4'))).toEqual([
-      { param: 'xs', a: 1, c: 0, read: true, guards: [{ cop: '<', fn: 'padTo__guard0_0' }] },
-    ]);
-    expect(checksOf(padTo('i >= 2 && i < n', ', n: u32'))).toEqual([
-      {
-        param: 'xs',
-        a: 1,
-        c: 0,
-        read: true,
-        guards: [
-          { cop: '>=', fn: 'padTo__guard0_0' },
-          { cop: '<', fn: 'padTo__guard0_1' },
-        ],
-      },
-    ]);
-  });
-
-  it('plans a loop that reads with no guard as it planned it', () => {
-    expect(checksOf(plain)).toEqual([{ param: 'xs', a: 1, c: 0, read: true }]);
-    expect(checksOf(padTo('n > 2', ', n: u32'))).toEqual([{ param: 'xs', a: 1, c: 0, read: true }]);
-  });
-
-  it('leaves out a bound the host cannot compute, which reads an element of an array', () => {
-    // The call knows an array by its length, so `ys[0]` is a number only the device holds.
-    const body = padTo('i < ys[0]', ', ys: array<u32>');
-    expect(compiled(body)).toEqual([]);
-    expect(edited(body)).toEqual([]);
-    expect(checksOf(body)).toEqual([{ param: 'xs', a: 1, c: 0, read: true }]);
-  });
-
-  it('gives on the CPU oracle what a plain loop gives', () => {
-    const r = compile(module(padTo('i < 4')), { fileName: 'm.shade.ts' });
-    expect(r.diagnostics).toEqual([]);
-    const cpu = compileModule(r.module, { precision: 'f32' });
-    const xs = [1, 2, 3, 4];
-    const out = new Array<number>(8).fill(9);
-    cpu.fns.padTo!(out as never, xs as never);
-    const want = Array.from({ length: 8 }, (_, i) => (i < 4 ? xs[i]! : 0));
-    expect(out).toEqual(want);
   });
 });

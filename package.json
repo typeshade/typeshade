@@ -82,6 +82,7 @@
     "build": "tsc --build --force && bun scripts/emit-shade-dts.ts && tsc -p tsconfig.tests.json && bun scripts/build-info.ts",
     "test": "vitest run",
     "tshc": "bun src/cli/bin.ts",
+    "editor:plugin": "bun scripts/editor-plugin.ts",
     "bench:gl-compute": "bun scripts/gl-compute-bench.ts",
     "bench:stepping": "bun scripts/bench-stepping.ts",
     "bench:scatter": "bun scripts/scatter-scratch.ts",
@@ -95,6 +96,10 @@
     "gate:differential": "bun scripts/gpu-differential.ts",
     "bake:goldens": "UPDATE_EMIT_GOLDENS=1 vitest run examples/emit-goldens.test.ts examples/shade-examples.test.ts examples/shade-twins.test.ts",
     "bake:api-surface": "bun scripts/bake-api-surface.ts",
+    "bake:comment-baseline": "bun scripts/bake-comment-baseline.ts",
+    "comments:remove": "bun scripts/remove-comments.ts",
+    "evidence:convert": "bun scripts/convert-evidence.ts",
+    "bake:file-size-baseline": "bun scripts/bake-file-size-baseline.ts",
     "bake:author-names": "bun scripts/bake-author-names.ts",
     "bake:libm": "bun scripts/bake-libm.ts",
     "bake:coredef": "bun scripts/bake-coredef-textures.ts",
@@ -107,6 +112,9 @@
     "precommit": "bun scripts/precommit.ts",
     "hooks:install": "bun scripts/install-hooks.ts",
     "changes:check": "bun scripts/changes.ts",
+    "move:check": "bun scripts/move-purity.ts",
+    "shape": "bun scripts/code-shape.ts",
+    "move:declarations": "bun scripts/move-declarations.ts",
     "szz": "bun scripts/szz.ts",
     "scope": "bun scripts/scope.ts",
     "scope:backtest": "bun scripts/scope-backtest.ts",
@@ -120,6 +128,7 @@
   "devDependencies": {
     "@types/node": "^25.6.0",
     "@webgpu/types": "0.1.74",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "playwright": "^1.59.1",
     "prettier": "^3.5.3",
@@ -129,7 +138,7 @@
     "vitest": "5.0.5"
   },
   "peerDependencies": {
-    "typescript": ">=5.0.0 <7"
+    "typescript": ">=5.6.3 <7"
   },
   "publishConfig": {
     "access": "public"

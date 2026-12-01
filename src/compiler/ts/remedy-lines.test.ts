@@ -38,35 +38,12 @@
 // to apply either.
 
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileTsSource } from './source-file.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-
-/** The quoted declarations in one message. The closing quote is the one followed by the end of
- *  the sentence, because the line itself contains quotes: `storage<array<f32>, "read_write">`.
- *  Only a COMPLETE declaration is a line to write, which is what the three alternatives of the
- *  opening group say; `Write "${got.name}" as the type.` names a type and no line. */
-const remedyLines = (message: string): string[] =>
-  [...message.matchAll(/[Ww]rite "((?:declare )?(?:const|let) .+?)"(?=\.| to write to it\.)/g)]
-    .map((m) => m[1])
-    .filter((line) => !line.includes('...') && !line.includes('…'));
-
-/** The name a quoted line declares, which is the declaration it replaces. */
-const declaredNameOf = (line: string): string | undefined =>
-  /^(?:declare\s+)?(?:const|let)\s+([A-Za-z_$][\w$]*)/.exec(line)?.[1];
-
-/** The program with `line` written over the declaration of the name it declares. */
-function applyRemedy(program: string, line: string): string {
-  const name = declaredNameOf(line);
-  expect(name, `the remedy "${line}" declares no name`).toBeDefined();
-  const at = new RegExp(`^([ \\t]*)(?:declare\\s+)?(?:const|let)\\s+${name!}\\b.*$`, 'm');
-  expect(at.test(program), `no declaration of "${name!}" in the program to replace`).toBe(true);
-  return program.replace(at, (whole, indent: string) =>
-    whole.trimEnd().endsWith(';') ? `${indent}${line};` : `${indent}${line}`,
-  );
-}
+import { frontEndSources, remedySitesIn } from './remedy-lines/sites.js';
+import { applyRemedy, declaredNameOf, remedyLines } from './remedy-lines/apply.js';
 
 const errorsOf = (source: string): string[] =>
   compileTsSource(source)
@@ -178,75 +155,75 @@ describe('the type a remedy spells is the one an author writes', () => {
   }[] = [
     {
       what: 'a scalar',
-      decl: 'declare const s: storage<f32>',
+      decl: 'declare const s: storage<f32, "read">',
       body: 's = 1.',
       names: 'declare const s: storage<f32, "read_write">',
       hole: constWholeWrite('s'),
     },
     {
       what: 'an f32 vector',
-      decl: 'declare const v: storage<vec2>',
+      decl: 'declare const v: storage<vec2, "read">',
       body: 'v.x = 1.',
       names: 'declare const v: storage<vec2, "read_write">',
     },
     {
       what: 'an integer vector',
-      decl: 'declare const iv: storage<vec4i>',
+      decl: 'declare const iv: storage<vec4i, "read">',
       body: 'iv.x = 1',
       names: 'declare const iv: storage<vec4i, "read_write">',
     },
     {
       what: 'a vector inside an array',
-      decl: 'declare const a: storage<array<vec4>>',
+      decl: 'declare const a: storage<array<vec4>, "read">',
       body: 'a[gid.x] = vec4(1.)',
       names: 'declare const a: storage<array<vec4>, "read_write">',
     },
     {
       what: 'a matrix',
-      decl: 'declare const m: storage<mat2x3>',
+      decl: 'declare const m: storage<mat2x3, "read">',
       body: 'm[0] = vec3(1.)',
       names: 'declare const m: storage<mat2x3, "read_write">',
     },
     {
       what: 'a square matrix, whose alias is the shorthand',
-      decl: 'declare const m4: storage<mat4>',
+      decl: 'declare const m4: storage<mat4, "read">',
       body: 'm4[0] = vec4(1.)',
       names: 'declare const m4: storage<mat4x4, "read_write">',
     },
     {
       what: 'an emulated double',
-      decl: 'declare const d: storage<f64>',
+      decl: 'declare const d: storage<f64, "read">',
       body: 'd = f64(1.)',
       names: 'declare const d: storage<f64, "read_write">',
       hole: constWholeWrite('d'),
     },
     {
       what: 'an emulated-double vector',
-      decl: 'declare const dv: storage<array<vec2f64>>',
+      decl: 'declare const dv: storage<array<vec2f64>, "read">',
       body: 'dv[gid.x] = vec2f64(f64(1.), f64(2.))',
       names: 'declare const dv: storage<array<vec2f64>, "read_write">',
     },
     {
       what: 'a struct',
-      decl: 'declare const p: storage<Params>',
+      decl: 'declare const p: storage<Params, "read">',
       body: 'p.scale = 1.',
       names: 'declare const p: storage<Params, "read_write">',
     },
     {
       what: 'an array of structs',
-      decl: 'declare const ps: storage<array<Params>>',
+      decl: 'declare const ps: storage<array<Params>, "read">',
       body: 'ps[gid.x].scale = 1.',
       names: 'declare const ps: storage<array<Params>, "read_write">',
     },
     {
       what: 'a sized array',
-      decl: 'declare const xs: storage<array<f32, 4>>',
+      decl: 'declare const xs: storage<array<f32, 4>, "read">',
       body: 'xs[0] = 1.',
       names: 'declare const xs: storage<array<f32, 4>, "read_write">',
     },
     {
       what: 'an atomic, which only the compiler refuses (Appendix B, rule 6.2)',
-      decl: 'declare const bins: storage<array<atomic<u32>>>',
+      decl: 'declare const bins: storage<array<atomic<u32>>, "read">',
       body: 'atomicAdd(bins[gid.x], 1)',
       names: 'declare const bins: storage<array<atomic<u32>>, "read_write">',
     },
@@ -282,17 +259,17 @@ describe('every refusal that names a line names one that compiles', () => {
     {
       what: 'a write through a read binding',
       site: 'context.ts writableRemedy, reached from lower/statement.ts',
-      program: write('declare const src: storage<array<f32>>', 'src[gid.x] = 1.'),
+      program: write('declare const src: storage<array<f32>, "read">', 'src[gid.x] = 1.'),
     },
     {
       what: 'a compound write through a read binding',
       site: 'context.ts writableRemedy, reached from lower/statement.ts',
-      program: write('declare const src: storage<array<f32>>', 'src[gid.x] += 1.'),
+      program: write('declare const src: storage<array<f32>, "read">', 'src[gid.x] += 1.'),
     },
     {
       what: 'an increment of a read binding',
       site: 'context.ts writableRemedy, reached from lower/control.ts',
-      program: write('declare const n: storage<u32>', 'n++'),
+      program: write('declare const n: storage<u32, "read">', 'n++'),
       hole: constWholeWrite('n'),
     },
     {
@@ -303,7 +280,7 @@ class Acc {
   total: f32 = 0. as f32;
   add(x: f32): void { this.total = this.total + x; }
 }
-declare const acc: storage<Acc>;
+declare const acc: storage<Acc, "read">;
 @compute([64, 1, 1]) export function k(): void {
   acc.add(1.);
 }
@@ -312,24 +289,24 @@ declare const acc: storage<Acc>;
     {
       what: 'an atomic builtin on a read binding',
       site: 'context.ts writableRemedy, reached from lower/atomics.ts',
-      program: write('declare const bins: storage<array<atomic<u32>>>', 'atomicAdd(bins[0], 1)'),
+      program: write('declare const b: storage<array<atomic<u32>>, "read">', 'atomicAdd(b[0], 1)'),
     },
     {
       what: 'a CALL-form binding written through, which names the call form back',
       site: 'context.ts writableRemedy with the call form recorded by bindings.ts',
-      program: write('const xs = storage<array<f32>>({ binding: 3 })', 'xs[gid.x] = 1.'),
+      program: write('const xs = storage<array<f32>, "read">({ binding: 3 })', 'xs[gid.x] = 1.'),
       names: 'const xs = storage<array<f32>, "read_write">({ binding: 3 })',
     },
     {
       what: 'a CALL-form binding with no options, whose empty argument list is kept',
       site: 'context.ts writableRemedy with the call form recorded by bindings.ts',
-      program: write('const xs = storage<array<f32>>()', 'xs[gid.x] = 1.'),
+      program: write('const xs = storage<array<f32>, "read">()', 'xs[gid.x] = 1.'),
       names: 'const xs = storage<array<f32>, "read_write">()',
     },
     {
       what: 'a CALL-form binding whose slot is positional, which the remedy carries',
       site: 'context.ts writableRemedy with the call form recorded by bindings.ts',
-      program: write('const xs = storage<array<f32>>(1, 2)', 'xs[gid.x] = 1.'),
+      program: write('const xs = storage<array<f32>, "read">(1, 2)', 'xs[gid.x] = 1.'),
       names: 'const xs = storage<array<f32>, "read_write">(1, 2)',
     },
     {
@@ -464,7 +441,7 @@ let gain: uniform<f32>;
   // const xs: …` — a declaration is a line they ADD. Added, it is a second resource of the same
   // name. So the call form is pinned by the line the case above asserts, and by this.
   it('names the call form because the declare form is a second resource beside it', () => {
-    const call = 'const xs = storage<array<f32>>({ binding: 3 })';
+    const call = 'const xs = storage<array<f32>, "read">({ binding: 3 })';
     const decl = 'declare const xs: storage<array<f32>, "read_write">';
     const program = write(call, 'xs[gid.x] = 1.');
     // Added ABOVE the call and added BELOW it, because a reader adds a declaration wherever
@@ -553,7 +530,7 @@ describe('a refusal names no line when it could not make the line good', () => {
     },
     {
       what: 'a matrix with no emulated-double form, recovered',
-      read: 'declare const mnd: storage<mat2x3<f64>>',
+      read: 'declare const mnd: storage<mat2x3<f64>, "read">',
       writable: 'declare const mnd: storage<mat2x3<f64>, "read_write">',
       body: 'mnd[0] = vec3f64(f64(1.), f64(2.), f64(3.))',
       says: ['TS8027 mat2x3<f64> has no emulated-double form'],
@@ -603,19 +580,19 @@ describe('a refusal names no line when it could not make the line good', () => {
   const recovered: readonly { what: string; decl: string; body: string; first: string }[] = [
     {
       what: 'a matrix with no emulated-double form',
-      decl: 'declare const mnd: storage<mat2x3<f64>>',
+      decl: 'declare const mnd: storage<mat2x3<f64>, "read">',
       body: 'mnd = mat2x3(vec3(1.), vec3(2.))',
       first: 'TS8027 mat2x3<f64> has no emulated-double form',
     },
     {
       what: 'a scalar this surface does not have',
-      decl: 'declare const q: storage<f16>',
+      decl: 'declare const q: storage<f16, "read">',
       body: 'q = 1.',
       first: 'TS8002 Unknown type "f16"',
     },
     {
       what: 'a scalar this surface does not have, incremented',
-      decl: 'declare const nn: storage<u64>',
+      decl: 'declare const nn: storage<u64, "read">',
       body: 'nn++',
       first: 'TS8002 Unknown type "u64"',
     },
@@ -637,29 +614,6 @@ describe('a refusal names no line when it could not make the line good', () => {
 // ── Every site that names a line is covered, or says why it cannot be ──
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-
-/** Every non-test source of the front end, read rather than listed so a new file joins by
- *  existing — the same reason `ambient.test.ts` reads the examples directory. */
-function frontEndSources(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return frontEndSources(path);
-    return name.endsWith('.ts') && !name.endsWith('.test.ts') ? [path] : [];
-  });
-}
-
-/** The sentences a file builds that quote something after "write". Comments are stripped first
- *  (a comment that quotes a remedy is not one), and the `` ` + ` `` joins of a message split
- *  across lines are closed up, because a template literal broken at the quote is still one
- *  sentence to the reader. */
-function remedySitesIn(path: string): string[] {
-  const source = readFileSync(path, 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
-    .replace(/`\s*\+\s*`/g, '')
-    .replace(/\s*\n\s*/g, ' ');
-  return [...source.matchAll(/[Ww]rite \\?"[^`]{0,80}/g)].map((m) => m[0]);
-}
 
 describe('every refusal that names a line is pinned above', () => {
   // One row per file that builds such a sentence, with the count, so that a remedy ADDED to a
@@ -685,12 +639,6 @@ describe('every refusal that names a line is pinned above', () => {
       sites: 1,
       lines: 1,
       note: 'the resource that needs declare; the one sentence names a line, except for a resource with no type argument, where it names a `storage<...>` shape and the case above pins that',
-    },
-    {
-      file: 'definite.ts',
-      sites: 2,
-      lines: 0,
-      note: 'names the @out parameter to write (`Write "c" first`, `Write "c" on every path`): a variable to assign, not a line',
     },
     {
       file: 'generic-structs.ts',
@@ -724,16 +672,18 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'lower/statement.ts',
-      sites: 3,
+      sites: 1,
       lines: 0,
-      note: 'the array-pattern refusal names an EXAMPLE read (`const x = v.x`) that name no declaration in the program; the do-while refusal quotes a `while (c) { … }` shape; the other two say a body cannot `write "this"`, which is prose and names nothing to write',
+      note: 'the array-pattern refusal names an EXAMPLE read (`const x = v.x`) that name no declaration in the program; the do-while refusal quotes a `while (c) { … }` shape',
     },
     {
-      file: 'lower/array-methods.ts',
+      file: 'lower/statement/writable.ts',
       sites: 2,
       lines: 0,
-      note: 'quotes a call to write instead, `xs.findIndex((x) => …)`, with the predicate left open, and names a captured variable to write in a forEach or a for loop: an expression and a name, not a declaration (change 0079)',
+      note: 'two refusals say a body cannot `write "this"`, which is prose and names nothing to write',
     },
+    { file: 'lower/array-methods.ts', sites: 1, lines: 0, note: 'a captured name to write (0079)' },
+    { file: 'lower/array-methods/value-refusals.ts', sites: 1, lines: 0, note: 'a findIndex call' },
     {
       file: 'lower/class-access.ts',
       sites: 3,
@@ -742,9 +692,27 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'lower/function.ts',
-      sites: 8,
+      sites: 2,
       lines: 0,
-      note: 'quotes a setter signature, `set x(v: T)`, a member shape with its type left open, for a setter whose value has no type and no getter that returns one; a return type annotation, `: f32`, for a void function that returns a value; `return (` before a newline with a closing `);` after the expression, a paired expression edit rather than a complete declaration to replace (the two `return undefined;` remedies of change 0088 are gone: a bare `return` and a path that falls through are the absent value since change 0099); and, for an optional parameter (change 0093), the parameter shapes `x: T` (twice, on an entry and on a kernel function, with the type left open), `x?: T` or `x: T = d` (one parameter with two fillers), and `x?: T` or a move before the optional one (a required parameter after it), each a parameter to rewrite and no declaration; and, for an argument or an empty argument list on `@vertex` or `@fragment` (`@vertex(1)`, `@vertex()`; change 0130, amendment A1, which adds no site: the empty list is the same sentence with `delete "()"`), the attribute to write, `@vertex`, which replaces the refused attribute and is no `const` or `let` declaration this file can write over one: `stage3.test.ts` writes it over the range the refusal covers, for an argument and for the empty list, and compiles the result in both halves',
+      note: 'quotes a setter signature with its type left open and a return type annotation for a void function returning a value; neither is a complete declaration to replace',
+    },
+    {
+      file: 'lower/function/return-checks.ts',
+      sites: 1,
+      lines: 0,
+      note: 'quotes a paired return-expression edit around a newline; it is no complete declaration to replace',
+    },
+    {
+      file: 'lower/function-signature.ts',
+      sites: 5,
+      lines: 0,
+      note: 'the four optional-parameter remedies quote parameter shapes with types left open or reorder a parameter; the stage-attribute remedy replaces an attribute, not a declaration. These are the five existing signature sites moved from lower/function.ts; stage3.test.ts applies the attribute edits and compiles both halves',
+    },
+    {
+      file: 'lower/expression.ts',
+      sites: 3,
+      lines: 0,
+      note: "names `u32(0xF0000000) >> 28` for a `>>` over a written number only a u32 holds whose u32 and TypeScript readings differ: an expression, not a declaration; `use-inference.test.ts` applies it and holds the result to compile clean in both halves with the u32 value (issue 1261, the owner's decision of 2026-11-11). The second names the edit for a `/` of a tree of written integers whose quotient is no integer (verdict 4 of THE RULE in `lit-coerce.ts`): `f32(1 | 2) / 2`, or `i32(1 << 3) / 3` beside an integer peer; `use-inference.test.ts` applies each and holds it to compile clean in both halves (D-b). The third names the one edit that chooses the division of a tree whose operand no integer type holds, `f32(4294967296)/3`, where the module's edits do not compile together (the owner's decision of 2026-11-12); `use-inference.test.ts` applies it and holds that the refusal is gone and no error is added in both halves.",
     },
     {
       file: 'lower/function-types.ts',
@@ -754,9 +722,21 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'decorated-form.ts',
-      sites: 2,
+      sites: 1,
       lines: 0,
-      note: "names a parameter's or field's attribute type, which is no declaration; `tshc migrate` writes it (a stage attribute is the entry's form since change 0130, and has no sentence here); and, for the refused type form of a qualifier (change 0137), the parameter as the language writes it, `@inout a: f32`, a parameter to rewrite and no declaration",
+      note: "names a parameter's or field's attribute type, which is no declaration; `tshc migrate` writes it (a stage attribute is the entry's form since change 0130, and has no sentence here)",
+    },
+    {
+      file: 'abstract-const.ts',
+      sites: 6,
+      lines: 0,
+      note: "names one edit for a `/` that reaches a constant of no fixed type, built from the source of the `/`: the constant declared with the type the position asks, or the `/` with each value converted; the author chooses which division is meant, so no case pastes it mechanically here; `abstract-const.test.ts` applies each edit and holds the result to compile clean in both halves (change 0134). The second names the edit for a `/` over a bitwise expression of written integers, `f32(1 | 2) / 2` or the declaration with its type for a `/=`; `use-inference.test.ts` applies each and holds it to compile clean in both halves (issue 1261, D-b) The third and fourth name the edit of a value whose u32 bits and TypeScript value differ (the owner's decision of 2026-11-12, D2): `u32(x)` or `i32(x)`, an expression, or the declaration of an assignment's target with its type, `let a: u32 = (3000000000|0)`; the module's check verifies each with the other edits (Amendment A6), and `use-inference.test.ts` and the differential test apply each and hold the result to compile clean in both halves. The fifth is no sentence: the pattern that reads back the edit of a refused `>>` over a written `u32`, `u32(0xF0000000) >> 28`, so that the module's check verifies it with the other edits (F6 of the fourteenth review of #1272); the differential test applies it. The sixth names `f32(…)` around a tree of written integers in a position that takes an `f32` (`Write \"f32(K)\" for the float value.`, E3 of 2026-11-13); the module's check verifies it, and `ts-syntax.test.ts` and `use-inference.test.ts` apply it in both halves",
+    },
+    {
+      file: 'lower/readonly-promise.ts',
+      sites: 1,
+      lines: 1,
+      note: 'a write through a readonly storage binding names its read_write declaration; for a parameter or a field it names the writable type, which is no declaration; readonly-ts-arrays.test.ts pastes the line back and compiles both halves (change 0114, S1)',
     },
     {
       file: 'stage-call.ts',
@@ -813,6 +793,6 @@ export function f(): u32 {
     // The two halves have to add up: the cases above cover the `lines` column, and the rest are
     // accounted for by name. A row that claimed a line was unpasteable while the extractor
     // would have taken it is the drift this arm catches.
-    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(8);
+    expect(expected.reduce((n, row) => n + row.lines, 0)).toBe(9);
   });
 });

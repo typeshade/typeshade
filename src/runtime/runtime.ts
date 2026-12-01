@@ -83,7 +83,7 @@ export interface RuntimeOptions<D extends object = object> {
    *  the portable IR it carries when a load asks for a variant the build did not write
    *  (`load(m, { console: true })`), under the options the manifest was packed under
    *  (`packModule(m, { emit })`). The runtime never imports it itself, so a host that does
-   *  not pass it ships no emitter. */
+   *  not pass it ships no emitter. Normal builds need none for console variants. */
   readonly emit?: (manifest: Pack, options: { readonly console?: boolean }) => Pack;
 }
 
@@ -94,9 +94,9 @@ type RuntimeTier = 'webgpu' | 'webgl2';
 
 /** How `rt.load()` loads a program. */
 export interface LoadOptions {
-  /** Record the entries' `console.*` calls. Default: when the manifest carries the recorded
-   *  variant, which a build that records puts there (`vite dev`). A manifest without it is
-   *  emitted again with it by the runtime's `emit`, when it carries its IR. */
+  /** Record the entries' `console.*` calls. Defaults to the legacy enabled `console` variant
+   *  (`vite dev`); an optional `variants.console` stays disabled until requested. Either needs
+   *  no emitter. Without one, the runtime's `emit` can use retained IR. */
   readonly console?: boolean;
 }
 
@@ -177,7 +177,7 @@ export interface RenderPass {
   readonly raw: object;
   /** Record a draw: `bindings` are the ones the pipeline's entries reach (change 0030). */
   draw<B>(pipeline: RenderPipeline<B>, bindings: NoInfer<B>, geometry: Geometry): void;
-  /** WebGPU setViewport. x and y are whole numbers within the viewport bounds. width and height are whole numbers from 0 to the viewport limit. 0 <= minDepth <= maxDepth <= 1. An omitted `minDepth` is 0, and an omitted `maxDepth` is 1. Default: the whole attachment. A WebGL2 runtime refuses a depth range other than 0 to 1 for a fragment that writes `frag_depth`. To learn that on WebGPU, run the host a second time with `createRuntime({ prefer: ['webgl2'] })`. */
+  /** WebGPU setViewport. x and y are whole numbers within the viewport bounds. width and height are whole numbers from 0 to the viewport limit. 0 <= minDepth <= maxDepth <= 1. An omitted `minDepth` is 0, and an omitted `maxDepth` is 1. Default: the whole attachment. A depth range other than 0 to 1 for a fragment that writes `frag_depth` is not supported yet on the WebGL2 tier (Rule 11.11). To learn that on WebGPU, run the host a second time with `createRuntime({ prefer: ['webgl2'] })`. */
   setViewport(
     x: number,
     y: number,
@@ -340,7 +340,7 @@ export class RuntimeImpl implements Runtime {
           `The program needs the "${f}" feature, which this device lacks; request it, or pass the program in createRuntime({ programs }).`,
         );
     const record = options.console ?? program.console !== undefined;
-    if (record && program.console === undefined) {
+    if (record && program.console === undefined && program.variants?.console === undefined) {
       if (this.#emit === undefined || program.ir === undefined)
         throw new TypeError(
           this.#emit === undefined

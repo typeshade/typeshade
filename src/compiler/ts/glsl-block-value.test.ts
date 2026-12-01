@@ -12,6 +12,7 @@
 // Such a value now takes a twin struct, `U_value`, and a read of the block whole is rebuilt from
 // its members (src/core/backends/glsl-block-values.ts). The block itself is emitted as before.
 //
+//
 // Since change 0103 (Rule 8.28) a helper or a method called on the block itself no longer takes
 // it as a value: the call reads the block by its name through a copy of the callee
 // (src/core/backends/glsl-global-places.ts), so no twin is needed there. The cases below that
@@ -23,7 +24,6 @@
 // What no test read was this shape's GLSL on a driver. The compile gate compiles the registered
 // examples, and none of them hands a uniform to a helper or copies one, so the text below is
 // what these tests pin for both halves, and the measurement is the driver's.
-//
 // Measured on 2026-09-24 through the compile gate's instruments (Chromium's WebGPU and WebGL2 on
 // SwiftShader, each handed a broken shader first), over temporary examples holding these
 // programs (Rule 13.3). Before the fix, Tint accepted every WGSL and WebGL2 refused the fragment
@@ -40,6 +40,7 @@ import { lowerUniformBlockValues } from '../../core/backends/glsl-block-values.j
 import { reflect } from '../../core/reflect.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { checkDocuments } from '../../language-service/check.js';
+import { uninlined } from '../../core/testing/keep-helpers.js';
 
 const VS = `interface VsOut {
   pos: builtin<"position">;
@@ -62,6 +63,8 @@ ${VS}
 ${body}
 }
 `;
+
+const COPY = '  const z: U = { a: 0., b: vec2(0.) };\n  const c: U = v.uv.x > 9. ? u : z;';
 
 const U = `class U {
   a: f32;
@@ -93,18 +96,14 @@ const CASES: readonly (readonly [label: string, source: string, lines: readonly 
 function f(x: U): f32 {
   return x.a + x.b.y;
 }`,
-      '  let c: U = u;\n  return vec4(f(c), v.uv.x, 0., 1.);',
+      `${COPY}\n  return vec4(f(c), v.uv.x, 0., 1.);`,
     ),
-    [
-      'float f(U_value x) {',
-      '  U_value c = U_value(u.a, u.b);',
-      '  _ret = vec4(f(c), uv.x, 0.0, 1.0);',
-    ],
+    ['float f(U_value x) {', '  U_value c = _sel0;', '  _ret = vec4(f(c), uv.x, 0.0, 1.0);'],
   ],
   [
-    'a local the uniform is assigned to',
-    program(U, '  let copy: U;\n  copy = u;\n  return vec4(copy.a, copy.b.y, v.uv.x, 1.);'),
-    ['  U_value copy = U_value(0.0, vec2(0.0));', '  copy = U_value(u.a, u.b);'],
+    'a local that takes the uniform where a condition says',
+    program(U, `${COPY}\n  return vec4(c.a, c.b.y, v.uv.x, 1.);`),
+    ['  U_value c = _sel0;', '    _sel0 = U_value(u.a, u.b);'],
   ],
   [
     'a method called on the uniform',
@@ -118,30 +117,13 @@ function f(x: U): f32 {
 }
 
 declare const u: uniform<U>;`,
-      '  let c: U = u;\n  return vec4(c.sum(), v.uv.x, 0., 1.);',
+      `${COPY}\n  return vec4(c.sum(), v.uv.x, 0., 1.);`,
     ),
     [
       'float U_sum(U_value self_) {',
-      '  U_value c = U_value(u.a, u.b);',
+      '  U_value c = _sel0;',
       '  _ret = vec4(U_sum(c), uv.x, 0.0, 1.0);',
     ],
-  ],
-  [
-    'a method that writes its object, on a local copy',
-    program(
-      `class U {
-  a: f32;
-  b: vec2;
-  bump(): void {
-    this.a = this.a + 1.;
-  }
-}
-
-declare const u: uniform<U>;`,
-      '  let c: U = u;\n  c.bump();\n  return vec4(c.a, c.b.y, v.uv.x, 1.);',
-    ),
-    // The `inout` argument is the local itself, never a rebuilt copy of it.
-    ['void U_bump(inout U_value self_) {', '  U_value c = U_value(u.a, u.b);', '  U_bump(c);'],
   ],
   [
     'a field of another block',
@@ -163,8 +145,8 @@ declare const w: uniform<W>;`,
 describe('a uniform block struct used as a value, on GLSL ES 3.00', () => {
   for (const [label, src, lines] of CASES) {
     describe(label, () => {
-      it('compile(): no diagnostic, and the value takes the twin beside the unchanged block', () => {
-        const r = compile(src);
+      it('uninlined(() => compile()): no diagnostic, and the value takes the twin beside the unchanged block', () => {
+        const r = uninlined(() => compile(src));
         expect(r.diagnostics).toEqual([]);
         expect(r.wgsl).toContain('var<uniform> u: U;');
         const glsl = r.glsl!.fragment;
@@ -190,6 +172,37 @@ describe('a uniform block struct used as a value, on GLSL ES 3.00', () => {
       });
     });
   }
+});
+
+describe('a method that writes its object, called on a name of the block', () => {
+  const src = program(
+    `class U {
+  a: f32;
+  b: vec2;
+  bump(): void {
+    this.a = this.a + 1.;
+  }
+}
+
+declare const u: uniform<U>;`,
+    '  let c: U = u;\n  c.bump();\n  return vec4(c.a, c.b.y, v.uv.x, 1.);',
+  );
+
+  it('is refused by compile() and by the language service', () => {
+    const said = compile(src)
+      .diagnostics.filter((d) => d.category === 'error')
+      .map((d) => d.message);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/"U\.bump" changes its object, and "c" is a read-only resource/);
+    const service = createTypeshadeLanguageService();
+    service.openDocument('a.ts', src);
+    expect(
+      service
+        .getDiagnostics('a.ts')
+        .filter((d) => d.severity === 'error')
+        .map((d) => d.message),
+    ).toEqual(said);
+  });
 });
 
 describe('what does not move', () => {
@@ -222,9 +235,10 @@ describe('what does not move', () => {
 describe('the twin and its name', () => {
   it('is numbered past a name the module already has', () => {
     // `value()` on `U` is the module function `U_value`.
-    const r = compile(
-      program(
-        `class U {
+    const r = uninlined(() =>
+      compile(
+        program(
+          `class U {
   a: f32;
   b: vec2;
   value(): f32 {
@@ -233,14 +247,15 @@ describe('the twin and its name', () => {
 }
 
 declare const u: uniform<U>;`,
-        '  let c: U = u;\n  return vec4(c.value(), v.uv.x, 0., 1.);',
+          `${COPY}\n  return vec4(c.value(), v.uv.x, 0., 1.);`,
+        ),
       ),
     );
     expect(r.diagnostics).toEqual([]);
     const glsl = r.glsl!.fragment.split('\n');
     expect(glsl).toContain('struct U_value_1 {');
     expect(glsl).toContain('float U_value(U_value_1 self_) {');
-    expect(glsl).toContain('  U_value_1 c = U_value_1(u.a, u.b);');
+    expect(glsl).toContain('  U_value_1 c = _sel0;');
     expect(glsl).toContain('  _ret = vec4(U_value(c), uv.x, 0.0, 1.0);');
   });
 
@@ -256,7 +271,7 @@ declare const u: uniform<Pad_>;
 function f(x: Pad_): f32 {
   return x.a;
 }`,
-        '  let c: Pad_ = u;\n  return vec4(f(c), v.uv.x, 0., 1.);',
+        '  const z: Pad_ = { a: 0. };\n  const c: Pad_ = v.uv.x > 9. ? u : z;\n  return vec4(f(c), v.uv.x, 0., 1.);',
       ),
     );
     expect(r.diagnostics).toEqual([]);
@@ -273,16 +288,16 @@ function f(x: U): f32 {
   return x.a + x.b.y;
 }
 
-${VS.replace('return {', 'let c: U = u;\n  return {').replace('uv: vec2(x, y)', 'uv: vec2(x, y * f(c))')}
+${VS.replace('return {', 'const z: U = { a: 0., b: vec2(0.) };\n  const c: U = x > 9. ? u : z;\n  return {').replace('uv: vec2(x, y)', 'uv: vec2(x, y * f(c))')}
 
 @fragment export function fs(v: VsOut): vec4 {
   return vec4(v.uv, u.a, 1.);
 }
 `;
-    const r = compile(src);
+    const r = uninlined(() => compile(src));
     expect(r.diagnostics).toEqual([]);
     expect(r.glsl!.vertex).toContain(TWIN);
-    expect(r.glsl!.vertex).toContain('  U_value c = U_value(u.a, u.b);');
+    expect(r.glsl!.vertex).toContain('  U_value c = _sel0;');
     expect(r.glsl!.vertex).toContain('  uv = vec2(x, (y * f(c)));');
     expect(r.glsl!.fragment).not.toContain('U_value');
   });
@@ -298,9 +313,10 @@ ${VS.replace('return {', 'let c: U = u;\n  return {').replace('uv: vec2(x, y)', 
 
 describe('a call on the block itself reads it by name (Rule 8.28, change 0103)', () => {
   it('a helper and a method called on the block take no twin and rebuild nothing', () => {
-    const r = compile(
-      program(
-        `class U {
+    const r = uninlined(() =>
+      compile(
+        program(
+          `class U {
   a: f32;
   b: vec2;
   sum(): f32 {
@@ -313,7 +329,8 @@ declare const u: uniform<U>;
 function f(x: U): f32 {
   return x.a + x.b.y;
 }`,
-        '  return vec4(f(u), u.sum(), v.uv.x, 1.);',
+          '  return vec4(f(u), u.sum(), v.uv.x, 1.);',
+        ),
       ),
     );
     expect(r.diagnostics).toEqual([]);

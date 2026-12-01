@@ -6,12 +6,13 @@
 //
 // Verifies: Rule 8.5 (docs/language-design.md; traced in reqs/).
 
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { compile } from '../../compiler/ts/compile.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compileModule } from '../oracle.js';
+import { keepHelpers } from '../testing/keep-helpers.js';
+import { exampleSource } from '../../../examples/_example-file.js';
 
 const HEAD = `declare const t: texture_2d<f32>;
 declare const s: sampler;
@@ -142,15 +143,12 @@ describe('the shapes the rewrite reaches', () => {
   });
 
   it('a helper: specialized with the gradients as extra parameters, the original kept', () => {
-    const { wgsl } = reached(
+    const { wgsl } = keepHelpers(reached)(
       frag(
         `  let base: vec4 = vec4(0.);
   if (v.uv.x > 0.5) { base = wide(v.uv); }
   return base + near(v.uv);`,
-        `function wide(uv: vec2): vec4 {
-  const inner: vec2 = uv * 0.5;
-  return textureSample(t, s, inner);
-}
+        `function wide(uv: vec2): vec4 { const inner: vec2 = uv * 0.5; return textureSample(t, s, inner); }
 function near(uv: vec2): vec4 { return textureSample(t, s, uv); }
 `,
       ),
@@ -169,7 +167,7 @@ function near(uv: vec2): vec4 { return textureSample(t, s, uv); }
   });
 
   it('a helper called under a uniform and a non-uniform call site: one copy, for the latter', () => {
-    const { wgsl } = reached(
+    const { wgsl } = keepHelpers(reached)(
       frag(
         `  let base: vec4 = sharp(v.uv);
   if (v.uv.x > 0.5) { base = sharp(v.uv * 2.); }
@@ -395,7 +393,7 @@ declare const s: sampler;
     const cm = compileModule(r.module);
     cm.setBinding('t', 0);
     cm.setBinding('s', 0);
-    expect(() => cm.fns['fs']!([0, 0, 0, 1])).toThrow(/dpdx.*GPU-only/);
+    expect(() => cm.fns['fs']!([0, 0, 0, 1])).toThrow(/dpdx.*not supported yet on the CPU tier/);
   });
 });
 
@@ -403,13 +401,13 @@ describe("the two examples that wrote the filter (change 0132's evidence)", () =
   // Change 0132 deleted the option from both sources. Read as written, both compile with every
   // call reached.
   const without = (id: string): string => {
-    const text = readFileSync(new URL(`../../../examples/${id}.shade.ts`, import.meta.url), 'utf8');
+    const text = exampleSource(id);
     expect(text).not.toContain('diagnostic: [');
     return text.replace(/^"use typeshade";\n/, '');
   };
 
   it('sample-branch: both samples of the branch reached, the uniform one left', () => {
-    const { wgsl, glsl } = reached(without('sample-branch'));
+    const { wgsl, glsl } = keepHelpers(reached)(without('sample-branch'));
     expect(wgsl).not.toContain('diagnostic(');
     expect(wgsl).toMatch(/fn sharp_grad\(/);
     expect(wgsl).toMatch(/fn wide_grad\(/);

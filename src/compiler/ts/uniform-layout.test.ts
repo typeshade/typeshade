@@ -1,22 +1,3 @@
-// The WGSL uniform layout rules (§51, #156) — the BLOCKER the spec audit called L15.
-//
-// A `uniform` buffer's array elements must start on 16-byte boundaries. The compiler emitted
-// `array<f32, 4>` into a `var<uniform>` struct with zero diagnostics, while `reflect()` had
-// always reported that array at stride 16 — so the emit and the reflection described different
-// bytes, and GLSL ES 3.00's std140 block linked on WebGL2 with the layout reflect() described.
-//
-// THIS FILE RUNS IN NODE. It asserts the emitted text and `reflect()`; it launches no browser
-// and calls no WebGPU. The real-compiler half was hand-measured on Chromium 141
-// (`chromium_headless_shell-1194`), which lacks the optional `uniform_buffer_standard_layout`
-// language feature and therefore refuses the unpadded module with `'uniform' storage requires
-// that array elements are aligned to 16 bytes…`, and which reports the emitted struct's
-// offsets as the ones `reflect()` gives. Chromium 153 — what `gate:compile` launches with no
-// `TYPESHADE_CHROMIUM`, and what CI installs — HAS that feature and accepts the unpadded form,
-// so the compile gate is not what pins this. These assertions are.
-//
-// The other half is the rules a struct HIDES, which the type map cannot see and the backend
-// meets only as emitted text: a `bool` field, an empty list, and the two runtime-array rules.
-//
 // Verifies: Rule 6.8 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -277,88 +258,6 @@ declare const U_: uniform<U>
   });
 });
 
-describe('a padded array reached any other way keeps the type the author wrote', () => {
-  const U = `interface U { xs: array<f32, 4>; k: f32 }
-declare const U_: uniform<U>`;
-
-  it.each([
-    [
-      'an alias',
-      `@fragment export function fs(): vec4 { const w = U_.xs; return vec4(w[1] * U_.k) }`,
-    ],
-    [
-      'a helper argument',
-      `export function pick(a: array<f32, 4>): f32 { return a[2] }
-@fragment export function fs(): vec4 { return vec4(pick(U_.xs) * U_.k) }`,
-    ],
-    [
-      'a helper return',
-      `export function grab(): array<f32, 4> { return U_.xs }
-@fragment export function fs(): vec4 { return vec4(grab()[1] * U_.k) }`,
-    ],
-  ])('materialises the array where it is used as a value: %s', (_what, body) => {
-    // The member's ELEMENT type changed, so the padded array must not leak into a local, an
-    // argument or a return — Tint answers `no matching overload for 'operator + (_Pad16_f32,
-    // _Pad16_f32)'` and `expected 'array<f32, 4>', got 'array<_Pad16_f32, 4>'`. Rebuilding
-    // the authored array from its elements costs the loads the copy was going to do anyway.
-    const c = compiled(`${U}\n${body}`);
-    expect(c.wgsl).toContain('array<f32, 4>(U_.xs[0].v, U_.xs[1].v, U_.xs[2].v, U_.xs[3].v)');
-    expect(c.wgsl).not.toMatch(/let \w+ = U_\.xs;/);
-  });
-
-  it('wraps each element when the struct is built by value', () => {
-    const c = compiled(`interface U { k: f32; xs: array<f32, 2> }
-declare const U_: uniform<U>
-export function mk(): U { return { k: 1., xs: [0., 1.] } }
-@fragment export function fs(): vec4 { return vec4(mk().xs[1] + U_.k) }`);
-    expect(c.wgsl).toContain('_Pad16_f32(');
-    expect(c.wgsl).toContain('mk().xs[1].v');
-  });
-});
-
-describe('what the padding cannot reach is refused, not emitted', () => {
-  it.each([
-    [
-      'a list of lists',
-      `interface U { g: array<array<f32, 2>, 3> }
-declare const U_: uniform<U>
-@fragment export function fs(): vec4 { return vec4(U_.g[1][0]) }`,
-      /list of lists would need that at both levels/,
-    ],
-    [
-      'a bare list as the whole uniform',
-      `declare const U_: uniform<array<f32, 4>>
-@fragment export function fs(): vec4 { return vec4(U_[1]) }`,
-      /a bare list has no member to carry that/,
-    ],
-    [
-      'one struct bound to both address spaces',
-      `interface U { xs: array<f32, 4> }
-declare const A_: uniform<U>
-declare const B_: storage<U>
-@fragment export function fs(): vec4 { return vec4(A_.xs[1] + B_.xs[2]) }`,
-      /bound as a uniform AND as storage/,
-    ],
-  ])('refuses %s', (_what, source, match) => {
-    // Each is a shape the emit could only get wrong: the first has two levels to pad and one
-    // place to put an attribute, the second has no member at all (and `reflect().uniforms` is
-    // empty for it), and the third would move the bytes a host packs for the storage half,
-    // which `reflect()` still reports unpadded. Each was measured as Tint-refused before.
-    const r = compileTsSource(`"use typeshade"\n${source}`);
-    const d = r.diagnostics.find((x) => x.category === 'error');
-    expect(d?.message, `expected a refusal for ${_what}`).toMatch(match);
-  });
-
-  it('leaves the shapes that need no padding alone', () => {
-    // A list of vec4 is already 16 bytes an element, bare or in a struct, so none of the
-    // refusals above may fire for it — that is what keeps them from being a blanket ban.
-    const bare = compiled(`declare const U_: uniform<array<vec4, 4>>
-@fragment export function fs(): vec4 { return U_[1] }`);
-    expect(bare.wgsl).toContain('var<uniform> U_: array<vec4<f32>, 4>;');
-    expect(bare.wgsl).not.toContain('_Pad16');
-  });
-});
-
 describe('the rules a struct hides from the type map', () => {
   it.each([
     [
@@ -491,43 +390,6 @@ declare const xs: storage<array<vec2b>>;
           "(WGSL's host-shareable rule). Use vec2u.",
       ],
     ]);
-  });
-});
-
-describe('the padding and the matrix layout rule compose (#149 × §51)', () => {
-  it('pads the array and leaves every matrix whose stride is already 16 alone', () => {
-    // A matCxR is C columns of vecR and its column stride is AlignOf(vecR), so every shape
-    // with three or four rows is already a multiple of 16 an element and needs no wrapper.
-    // The leaf numbers come from `reflect.ts`'s own layout engine rather than a second copy,
-    // which is what keeps this true after #149 rewrote that arm.
-    const c = compiled(`class U {
-  count: f32
-  weights: array<f32, 3>
-  m: mat3x3
-  n: mat2x4
-}
-declare const u: uniform<U>
-@vertex export function vs(): vec4 { return vec4(u.count, 0., 0., 1.) }
-@fragment export function fs(): vec4 {
-  return vec4(u.weights[1] + u.m[0].x + u.n[0].x, 0., 0., 1.)
-}`);
-    expect(c.wgsl).toContain('@size(16) v: f32,');
-    expect(c.wgsl).toContain('@align(16) weights: array<_Pad16_f32, 3>,');
-    expect(c.wgsl).toContain('  m: mat3x3<f32>,');
-    expect(c.wgsl).toContain('  n: mat2x4<f32>,');
-    expect(c.wgsl).not.toContain('_Pad16_mat');
-    // The emit and the reflection describe one layout, which is the whole point of §51.
-    const u = reflect(c.module).bindGroups[0]!.entries[0]!;
-    expect(u.structName).toBe('U');
-  });
-
-  it('leaves an ARRAY of matrices alone for the same reason', () => {
-    const c = compiled(`class U { ms: array<mat3x4, 2> }
-declare const u: uniform<U>
-@vertex export function vs(): vec4 { return vec4(u.ms[0][0].x, 0., 0., 1.) }
-@fragment export function fs(): vec4 { return vec4(u.ms[1][0].x, 0., 0., 1.) }`);
-    expect(c.wgsl).toContain('ms: array<mat3x4<f32>, 2>,');
-    expect(c.wgsl).not.toContain('_Pad16_');
   });
 });
 

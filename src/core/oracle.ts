@@ -1,41 +1,5 @@
-// ═══ Shader DSL — CPU (f64) tree-walk interpreter ═══
-//
-// The tree-walk interpreter over the SAME IR the WGSL backend emits. This is
-// the generated replacement for the hand-maintained projection-wgsl-mirror.ts:
-// it runs the identical operation tree in f64 with Math.* (no fround), so it
-// reproduces the mirror's numbers (AC2-spike (a): ≤1mm vs canonical).
-//
-// The CPU value model + operation library (the builtin / GPU-stub tables, the
-// scalar / vector / matrix op helpers, FIELD_IDX, zeroOf) lives in cpu-runtime.ts
-// — the SINGLE authority this interpreter shares with the perf-critical
-// js-source backend (cpu-codegen.ts / compileModuleJs). Both walk the same IR
-// and call the same op-library, so the `new Function` twin is BIT-IDENTICAL to
-// this tree-walk by construction (differential-gated in cpu-codegen.test.ts).
-//
-// Module-level consts use their cpuValue (full-precision Math.PI / Math.PI/180)
-// so the projection math matches the f64 mirror, while the WGSL backend emits
-// the truncated shader constants — the two-tolerance reality, structural.
-//
-// Vectors are number[] (mutable, by reference so `p.x = …` assigns in place).
-// ─── CAVEAT — this is an f64 ALGEBRA oracle, NOT an f32-precision oracle ───
-//
-// Every value here is a JS f64 evaluated with Math.* and NO `fround`. That makes
-// this backend structurally BLIND to the codebase's worst bug class: f32-precision
-// loss on the GPU. It validates that the IR's ALGEBRA is correct (the right ops in
-// the right order, matching the f64 mirror to ≤1mm), and nothing about what that
-// algebra does once it is rounded to 32-bit floats per-vertex on a real driver.
-//
-// Concretely, it CANNOT catch:
-//   • X-GIS #392 (polygon fill displaced from outline) — fill arm fed f32 abs-degree
-//     positions; the displacement is purely an f32-rounding artifact, invisible in f64.
-//   • X-GIS #360 (globe polar-cap black hole) — tail slot read as f32 garbage; the cull
-//     fires only under f32 truncation, never in this interpreter.
-// A CPU↔CPU pass here is therefore NOT evidence of GPU precision parity. The only
-// real f32 differential is a headless-GPU gate that runs the EXECUTED shader and
-// diffs it against this f64 result under an f32/truncated-const tolerance
-// (today: playground/_shader-math-parity.spec.ts, ~100m, requires a WebGPU adapter).
-// Treat this oracle as the ALGEBRA half of a two-oracle contract; the f32 half lives
-// on the GPU.
+// Why: this oracle is an f64 ALGEBRA oracle, not an f32-precision oracle. Its f32 mode rounds per
+// operation but is not an f32 hardware oracle; the GPU gates hold the f32 half of the contract.
 
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { validate } from './passes/validate.js';
@@ -209,10 +173,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
           e.b.type.cols,
         );
       }
-      // vecR * matCxR — the ROW-vector product (wgsl.txt:9960-9995), which is
-      // `transpose(m) * v`. It used to throw here, on the ground that the front end had no
-      // arm for it; now that `binResultType` types it, the oracle has to evaluate it or the
-      // three backends disagree (#149).
+      // Why: a row vector times a matrix is `transpose(m) * v` (wgsl.txt:9960-9995).
       if (e.bop === '*' && e.a.type.kind === 'vec' && e.b.type.kind === 'mat') {
         return vecMatShaped(av as number[], bv as number[], e.b.type.cols, e.b.type.rows);
       }
@@ -252,7 +213,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
       if (e.declRef === undefined && isAtomicIntrinsic(e.fn)) return evalAtomic(e, env, ctx);
       // An `inout` argument that is a field or an element is resolved ONCE, as an atomic's
       // location is: the callee reads it there, and what the callee leaves in it goes back to
-      // the same place, whatever the call did to an index on the way (Rule 8.25).
+      // Implements: Rule 8.25
       const params = ctx.params.get(e.fn);
       const places: (Place | undefined)[] = [];
       const args = e.args.map((a, i) => {
@@ -323,7 +284,7 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
         if (real !== undefined) return real;
         if (!ctx.gpuStubs) {
           throw new Error(
-            `typeshade/cpu: '${e.fn}' is GPU-only and not computable here — pass compileModule(m, { gpuStubs: true }) to accept placeholder values (X-GIS #763 O3)`,
+            `typeshade/cpu: '${e.fn}' is not supported yet on the CPU tier (Rule 8.24); pass compileModule(m, { gpuStubs: true }) to accept placeholder values (X-GIS #763 O3)`,
           );
         }
         return stub(...args);
@@ -556,12 +517,8 @@ type Signal =
   | { kind: 'discard' };
 const NORMAL: Signal = { kind: 'normal' };
 
-// One flat env per function call (no per-block child scope). This is safe
-// because the ONLY way to reference a binding is the Node returned by
-// b.let()/b.var()/forRange — the TS host already scopes those lexically, so a
-// `var` declared in one branch can't be read from another. (A future
-// "read a binding by name" API would expose the divergence from WGSL block
-// scoping; don't add one without per-block scopes here.)
+// Why: one flat env per call matches WGSL block scoping only while a binding is reached through
+// the Node b.let()/b.var()/forRange returns; a read of a binding by name would diverge from it.
 /** A value about to be STORED under a name — bound to a `let`/`var`, or assigned to an
  *  existing one: copied when it is an aggregate, so the store has the value semantics both
  *  GPU targets give it. A freshly built value would not need the copy, but telling those
@@ -726,10 +683,7 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
         const chosen = hit ? hit.body : s.defaultBody;
         if (chosen) {
           const r = execBody(chosen, env, ctx);
-          // A `break` in a case body exits the SWITCH only (WGSL and GLSL alike), so it
-          // is consumed here. Everything else propagates to the statement that owns it —
-          // `return`, `discard`, and a `continue` aimed at an enclosing loop (X-GIS #2275: it
-          // used to be dropped, so the loop body ran to completion on that iteration).
+          // Why: a `break` in a case body exits the SWITCH only, in WGSL and GLSL alike.
           if (r.kind !== 'normal' && r.kind !== 'break') return r;
         }
         break;

@@ -713,9 +713,10 @@ export function f(out: array<P>, ps: array<P>) {
       'y:i+back',
     ],
     [
-      'a write through a reference a call takes, which reads the element first',
-      `function bump(@inout v: f32): void { v += 1.; }
-export function inc(out: array<f32>) {
+      'a write through an object a call takes, which reads the element first',
+      `class Cell { v: f32; }
+function bump(c: Cell): void { c.v += 1.; }
+export function inc(out: array<Cell>) {
   for (let i: u32 = 0; i < out.length; i++) { bump(out[i]); }
 }`,
       'out:i+back',

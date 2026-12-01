@@ -10,7 +10,7 @@ import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 
 const FS = (body: string) => `"use typeshade"
 @fragment export function fs(uv: location<0, vec2>): vec4 {
@@ -99,7 +99,7 @@ describe('bool vectors: what each form lowers to', () => {
     const r = compile(FS('  return vec4(select(a, b, uv.x < 0.5), 1.)'));
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('select(a, b, (uv.x < 0.5))');
-    expect(r.glsl?.fragment).toContain('((uv.x < 0.5) ? b : a)');
+    expect(r.glsl?.fragment).toContain('mix(a, b, bvec3((uv.x < 0.5)))');
   });
 });
 

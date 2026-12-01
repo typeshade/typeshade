@@ -117,6 +117,7 @@ export interface CodegenRuntime {
   intRem: typeof intRem;
   /** Aggregate copy at a `let` / `var` binding — the SAME helper the interpreter calls. */
   clone: typeof cloneValue;
+  absent: (zero: CpuValue) => CpuValue;
   inout: typeof inoutReturn;
   /** Element-converting vector constructor components — the SAME helpers the interpreter's
    *  `construct` case calls, so the two CPU backends convert identically. */
@@ -136,6 +137,15 @@ export interface CodegenRuntimeOptions {
   readonly gpuStubs?: boolean;
   readonly consoleSink?: ConsoleSink;
   readonly overrides?: Readonly<Record<string, CpuValue>>;
+}
+
+function absentArray(zero: CpuValue): CpuValue {
+  return new Proxy([], {
+    get: (target, key, receiver) =>
+      typeof key === 'string' && /^\d+$/.test(key)
+        ? cloneValue(zero)
+        : Reflect.get(target, key, receiver),
+  }) as unknown as CpuValue;
 }
 
 /** A fresh runtime for one generated module: its own binding, variable and function tables. */
@@ -180,6 +190,7 @@ export function createCodegenRuntime(opts?: CodegenRuntimeOptions): CodegenRunti
       throw barrierOutsideDispatch(fn);
     },
     clone: cloneValue,
+    absent: absentArray,
     inout: inoutReturn,
     cvt: convertComponent,
     cvtVec: convertComponents,
@@ -193,7 +204,7 @@ export function createCodegenRuntime(opts?: CodegenRuntimeOptions): CodegenRunti
       if (real !== undefined) return real;
       if (!(opts?.gpuStubs ?? false))
         throw new Error(
-          `typeshade/cpu: '${name}' is GPU-only and not computable here — pass compileModule(m, { gpuStubs: true }) to accept placeholder values (X-GIS #763 O3)`,
+          `typeshade/cpu: '${name}' is not supported yet on the CPU tier (Rule 8.24); pass compileModule(m, { gpuStubs: true }) to accept placeholder values (X-GIS #763 O3)`,
         );
       return GPU_STUBS[name]!(...args);
     },

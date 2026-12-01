@@ -33,12 +33,12 @@
 //     a `discard` returns nothing, an element read past an array's end is
 //     `undefined`): the helper takes it as a scalar, as the interpreter does, where a
 //     component read would throw. `analyseAbsence` decides which operands those are,
-//     once per module, from the IR alone. The helpers are what they were before #410,
-//     so the few that read such a value as an array (a vector constructor's spread, a
-//     negation, a vector comparison or select, a swizzle) still answer otherwise than
-//     the interpreter does, or throw. And per-component code computes no component
-//     nothing reads, so an error the interpreter raises in one (a field read of an
-//     element past an array's end) is not raised;
+//     once per module, from the IR alone.
+
+// Why: a vector operation on a value the IR types as a vector but the module made missing is
+// left to the runtime helper; a few helpers still differ from the interpreter there, and no
+// error is raised for a component nothing reads.
+
 //   • it keeps the interpreter's evaluation order: an operand with an effect, or
 //     one evaluated before one, is evaluated once, in order, into a temporary,
 //     and its components read afterwards, as the helper reads them (`isPure`);
@@ -108,6 +108,7 @@ import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { fnWrites } from './passes/effects.js';
 import { dispatchCompute, dispatchEach, needsLockstep } from './debug/dispatch.js';
 import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-runtime.js';
+import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
 
 /** Sentinel: a per-fn body used an IR construct the codegen can't emit
  *  bit-identically. Caught by compileModuleJs → that fn falls back to the
@@ -137,34 +138,6 @@ function isArrayValued(t: ShaderType): boolean {
 const isF32 = (t: ShaderType): boolean => t.kind === 'scalar' && t.scalar === 'f32';
 /** An `f32` or a vector of them: what the precision pass rounds (`passes/precision.ts`). */
 const isF32ish = (t: ShaderType): boolean => isF32(t) || (t.kind === 'vec' && t.elem === 'f32');
-
-/** The zero value literal for a `var` with no initializer — mirrors
- *  cpu-runtime `zeroOf` (vec/vec64 → N zeros, mat → N² zeros, struct → every field zeroed
- *  recursively, array → N zeros of its element, bool → false, everything else → 0). The two
- *  must agree exactly: the interpreter and this generator are the two CPU backends, and a
- *  `var` that starts as `0` in one and as `[0, 0, 0]` in the other is the bit-identity
- *  contract broken at the declaration. The array, bool and struct arms all arrived with #8
- *  A10, which gave the source language the init-less declaration that reaches them. */
-function zeroLit(t: ShaderType, structs: ReadonlyMap<string, StructDecl>): string {
-  if (t.kind === 'vec' || t.kind === 'vec64') return `new Array(${t.n}).fill(0)`;
-  // A matrix is a flat column-major component list: cols * rows, not n squared.
-  if (t.kind === 'mat') return `new Array(${t.cols * t.rows}).fill(0)`;
-  // Field by field, exactly as the interpreter's `zeroOf` builds it: the old `{}` left every
-  // field absent, so `let s: S;` then `s.a` read `undefined` here and on the interpreter
-  // alike, where WGSL's `var s: S;` reads 0. Recursion covers a nested struct and an array of
-  // structs. An undeclared struct name keeps `{}`, the same fallback `zeroOf` takes.
-  if (t.kind === 'struct') {
-    const decl = structs.get(t.name);
-    if (decl === undefined) return '{}';
-    const fields = decl.fields.map((f) => `${q(f.name)}: ${zeroLit(f.type, structs)}`);
-    return `{${fields.join(', ')}}`;
-  }
-  if (t.kind === 'array') {
-    return `[${Array.from({ length: t.size ?? 0 }, () => zeroLit(t.elem, structs)).join(', ')}]`;
-  }
-  if (t.kind === 'scalar' && t.scalar === 'bool') return 'false';
-  return '0';
-}
 
 /** Module-scope codegen state shared by every fn. */
 interface ModCtx {
@@ -1201,7 +1174,7 @@ function emitCall(e: Call, S: FnCtx): Js {
   }
   // An `inout` argument that is a field or an element is resolved ONCE into two temporaries,
   // its base and its key: the callee is handed what is there, and what the callee leaves goes
-  // back to the same place, as the interpreter's `storeBack` does (Rule 8.25).
+  // Implements: Rule 8.25
   const params = S.mod.params.get(e.fn);
   const places: (string | undefined)[] = [];
   const args = e.args.map((a, i) => {
@@ -1952,6 +1925,7 @@ export function generateModuleJs(
     ...(constEnv.hoisted.length > 0 ? [`let ${constEnv.hoisted.join(', ')};`] : []),
     ...constDecls,
     ...inoutBuffers,
+    ...unboundBindings(mv, mod.structs),
   ];
   return {
     module: mv,

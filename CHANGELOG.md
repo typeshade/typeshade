@@ -19,6 +19,59 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **A kernel function grows the array it returns with `push`** (change 0114, S5d).
+  `const out: f32[] = []` at the top of an exported kernel function's body, `out.push(v)` in its
+  top-level `for` and `for…of` loops, and `return out` resolve the call to a new `Float32Array`
+  (`Int32Array` for `i32[]`, `Uint32Array` for `u32[]`) of exactly the elements pushed, in the
+  order of a sequential run. The compiler computes the capacity from the loops' trip counts and
+  the pushes in one iteration; the host reserves it before the call. `out.length` in the body
+  reads the number pushed so far. It runs on WebGPU and on the CPU tier, and WebGL2 falls back to
+  the CPU tier. Not supported yet (`TS8099`): a push outside every loop, a push in a loop that is
+  no `for` at the top level, a loop whose trip count the call cannot compute before it runs, an
+  element of a vector or a struct, and a read or a write of an element of the array.
+- **A kernel function makes and returns an array whose length its arguments give** (change 0114,
+  S5, slice 1). `export function render(k: vec4, size: u32): f32[]` with
+  `const out = new Float32Array(size * size)` at the top of its body and `return out` is a kernel
+  function; `await render(k, 512)` resolves to a new `Float32Array` (`Int32Array` for `i32[]`,
+  `Uint32Array` for `u32[]`, with `new Array(n).fill(v)`). The host evaluates the length before
+  the call, throws a `RangeError` for a negative or fractional one, and checks each loop's writes
+  against it as for an array parameter; a length of 0 gives an empty array. It runs on WebGPU and
+  on the CPU tier, and WebGL2 falls back to the CPU tier. Not supported yet (`TS8099`): an element
+  of a vector or a struct, a helper or an entry that makes its result, an array made under a
+  branch or after a loop, a length that reads another operand, `Array.from` with such a length,
+  another `return`, and a use of the array as a value. A call on a resource or inside `fuse()`
+  throws a `TypeError`.
+- **`new Array(N).fill(v)`, `new Float32Array(N)` and `Array.from({ length: N }, f)` build a
+  sized array** (change 0114, S2). With a constant `N` (an integer literal, a module constant or
+  a constant of no fixed type) each is an `array<T, N>`: `N` copies of `v`, `N` zeros of `f32`,
+  or `f(undefined, i)` for each index. A class field takes its size from such an initializer,
+  `weights = new Array(16).fill(0.)`. The editor's hover shows `array<f32, 16>`. `fill` now gives
+  back the array it fills, as ECMAScript does; `xs.fill(v)` as a statement is unchanged, and a use
+  of its value on an array that already exists is `TS8099`, not supported yet. `new Array(N)`
+  with no `fill`, an array of holes, is `TS8099` in place of `TS8035`. A length that is no
+  constant, a length of 0, an integer-written `v` that nothing types, and `Array.from` outside a
+  function's body or with a function that reads `undefined` are `TS8099`, not supported yet
+  (surface §63). `Float32Array` and `Array.from` are author-facing names.
+- **An untyped list takes its element type and its length from its elements** (change 0114,
+  S2). `const a = [1., 2., 3.]` is `array<f32, 3>` in a function body and at module scope, for a
+  `const` and a `let`; it emits what `const a: array<f32, 3> = [1., 2., 3.]` emits, and the
+  editor's hover shows `const a: array<f32, 3>`. `const T = [1., 2.] as const` at module scope is
+  the same sized array, read-only. Elements that do not share one type are refused with the
+  types found (`element 0 is f32 and element 1 is bool`), and so is an integer-written number
+  beside a float (`[1, 2.5]`, decision D2). An empty list is refused, and a list of
+  integer-written numbers alone still asks for its type (surface §18).
+- **`f32[]` and `Array<f32>` are the array with no size** (change 0114, S1). They are accepted
+  where `array<f32>` is: a storage binding's value type (`storage<f32[]>`), the last field of a
+  storage struct, and a kernel function's parameter (`scale(xs: f32[], k: f32)`). They give the
+  emit, the CPU result and the host face of `array<f32>`. Where `array<f32>` is refused, they get
+  the same code and sentence in the compiler and the editor. `xs.length` on one is a `u32` in both
+  halves.
+- **`readonly f32[]` and `ReadonlyArray<f32>` are the array with no size that nothing writes**
+  (change 0114, S1, Amendment A2). They are accepted where `f32[]` is and give its emit, CPU
+  result and host face. A write through one (an element, `+=`, `++`, `push`, `fill` or another
+  mutating method) is `TS8005` in the compiler and the editor, with one sentence that names the
+  writable spelling. The editor's library declares `ReadonlyArray<T>`, a new author-facing name.
+  `readonly array<f32>` stays `TS8002`.
 - **Data decides the device of a call** (change 0138, milestone 3, R3; Amendment A5, default 6).
   `zeros()`, `array()` and `uniform()` make what they make on the device in use
   (`using _ = (await createDevice(…)).use()`), or on the default owner when none is in use, and
@@ -283,6 +336,581 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   and `tshc migrate`, which rewrites it. The release after this one refuses the written type.
 
 ### Changed
+
+- **The WebGL2 compute executor's pass loop runs over a `RunState`, and the runtime bundle budget
+  rises** (internal cleanup, `Change: none`). The twelve mutable locals that the pass callbacks of
+  `runGlCompute` closed over are now fields of `RunState` (`src/core/gl-compute/run-state.ts`),
+  passed to `memory-io.ts`, `record-read.ts`, `invocations.ts`, `draw-pass.ts`,
+  `scatter-pass.ts` and `atomic-resolve.ts`. `src/core/gl-compute.ts` goes from 395 to 131
+  lines. No author-facing name or behaviour changes; GL call order is unchanged. Two numbers of
+  `scripts/bundle-budget.json` (gzip bytes) rise to the measured numbers: `typeshade/runtime`
+  `bytes` 179467 to 179638 (+171) and `split.total` 181351 to 181541 (+190). The owner approved on
+  2026-11-30 ("승인") a rise of at most +206 and +221 over the budget of `main`.
+
+- **A struct array packs without a path string per element, and two bundle budgets rise**
+  (`Change: none`, a performance change of the call layer). `pack` of `src/core/host-entry.ts`
+  builds no `path[i]` or `path.field` string on the path that passes; a refused element is packed
+  once more with its real path, so every refusal keeps its text. A struct array of 1,000,000
+  elements packs in 138.8 ms (was 343). Two numbers of `scripts/bundle-budget.json` (gzip bytes)
+  move to the measured number of `bun scripts/bundle-boundary.ts` on `origin/main` `ddaa52ac`
+  merged with the branch: `typeshade/runtime` `bytes` 179431 to 179467 and `typeshade/fuse`
+  `bytes` 123244 to 123270. No number reaches `scripts/bundle-ceiling.json`. The owner approved
+  the merge of this work, with its budget rise, on 2026-11-30: "여기서 진행된건 모두 머지 승인합니다".
+- The owner approved on 2026-11-30 a rise of the `typeshade/runtime` budget for the internal
+  cleanup that folds single-importer files into their importer (#1718). Measured on the merge with
+  #1727: `typeshade/runtime` `bytes` 179413 to 179431 and its split total 181289 to 181351
+  (`scripts/bundle-budget.json`, gzip bytes, measured on CI).
+
+- **The WebGL2 compute executor splits into parts, and the runtime bundle budget rises**
+  (internal cleanup, `Change: none`). `runGlCompute` moves four parts into
+  `src/core/gl-compute/`: `resources.ts`, `inputs.ts`, `record-store.ts` and `uniform-buffers.ts`.
+  `src/core/gl-compute.ts` goes from 500 to 395 lines. No author-facing name or behaviour
+  changes. The wrapper of four new modules moves two numbers of `scripts/bundle-budget.json`
+  (gzip bytes): `typeshade/runtime` `bytes` 179215 to 179413 and `split.total` 181081 to 181289.
+  Each new number is the measured number of `bun scripts/bundle-boundary.ts`; the other bundles
+  and `split.initial` do not change, and no number reaches `scripts/bundle-ceiling.json`. The owner
+  approved the rise on 2026-11-30: "승인".
+
+- **The manifest and `reflect()` carry `emittedGlsl` on every binding and override** (change 0151,
+  stage 1, Rules 3.4 and 11.10). `emittedGlsl` equals `emitted` where the two targets spell the
+  name alike, and its type is `string`. A WebGL2 host reads `emittedGlsl` and picks nothing:
+  `glslNameOf` and its file are gone. `PACK_SCHEMA` is 3: a runtime refuses a schema-2 manifest, so
+  a host regenerates a stored manifest. Cost to a host: a manifest grows by 0.24% plain and 0.26%
+  gzip over the 121 packable examples (measured by the proposal). A host that reads
+  `emittedGlsl ?? emitted` keeps working on a schema-3 manifest. Baked again:
+  `src/random/face.ts`, `src/algorithms/face.ts` and `src/__api__/surface.md`. Measured bundle
+  budgets move (`scripts/bundle-budget.json`, gzip bytes), measured on this branch merged with
+  `origin/main` at `ce81d83`: `typeshade/runtime` split initial 52237 to 52245. The split total
+  (181073), the single bundle (179133) and `typeshade/emit` stay under their budgets. The records of the draw, handle and kernel loop that read `glsl ?? name`
+  follow in stage 2.
+
+- **The records of the generated host module carry `glsl` only where WebGL2 looks a name up** (change
+  0151, stage 2, amendment A2, Rules 3.4 and 11.10). A binding of a fragment entry always carries
+  `glsl`, written by `fragmentFace`. A binding of a compute entry carries none. `reads[]` and
+  `uniforms[]` of a kernel loop always carry `glsl`. No reader picks `glsl ?? name`:
+  `packBindingOf` takes the GLSL name as an argument, `drawManifestOf` passes `b.glsl` and
+  `callManifestOf` passes `b.name`. No author-facing name, rule, diagnostic code or example changes.
+  `packBindingOf`, `slotOf`, `SUPPLIED`, `WORDS`, `DATA_FORMAT` and `elemOf` move to
+  `src/core/host-pack-binding.ts`. The baked host faces `src/algorithms/face.ts` and
+  `src/random/face.ts` are baked again. Five bundle budgets take the measured size
+  (`scripts/bundle-budget.json`, gzip bytes, `bun scripts/bundle-boundary.ts` on 2026-11-30, on the
+  head merged with `origin/main` at `1605f2a0`). `typeshade/algorithms`: single file 71246 to
+  71317, split initial and split total 70266 to 70341. `typeshade/random`: split initial and split
+  total 51885 to 51889. Each number is under its ceiling in `scripts/bundle-ceiling.json`. The
+  other bundles stay under their budgets.
+
+- **An explicit `select` evaluates its three arguments left to right** (change 0150, Rule 7.9).
+  `select(f, t, c)` is a call: `f`, `t` and `c` are all evaluated, in that order, on every target,
+  whichever value `c` picks. A call that writes in `f` or `t` takes effect in that order; before,
+  a scalar `c` ran only the chosen arm and a vector `c` evaluated `c` first. Cost to authors: a
+  program that relied on one arm running gives a different result and runs both calls. Write
+  `c ? t : f` to run one arm. A `select` with no call that writes in an argument emits the same
+  text as before.
+
+- **Bundle budgets follow the file splits of the structure refactoring.** No behaviour changes.
+  A split adds modules, and the single-file build of a bundle carries a lazy-init wrapper for a
+  module below a dynamic import. Measured budgets (`scripts/bundle-budget.json`, gzip bytes)
+  since `c4a12d3f`: `typeshade/runtime` single file 178698 to 178879, split initial 52043 to
+  52095, split total 180803 to 180857. #1590 and #1578 each passed the check alone, `main`
+  measured more with both, and #1599 sets the three numbers to the measured size.
+  #1565 (a feature) set the single-file number to 179038, and #1606 sets it to 179087 for the
+  moves of #1605. For the moves of #1607: `typeshade/runtime` single file 179087 to 179118 and
+  split total 181044 to 181081; `typeshade/emit` 124657 to 124662 for all three numbers;
+  `typeshade/fuse` single file 123212 to 123237 and split total 123962 to 123969. For the moves
+  of #1658: `typeshade/runtime` single file 179118 to 179148. For the moves of #1694 (which replaced #1689 and #1674):
+  `typeshade/runtime` single file 179148 to 179215; `typeshade/fuse` single file 123237 to 123244,
+  split initial 17763 to 17766 and split total 123969 to 123982.
+  Budget pull requests: #1580, #1599, #1594, #1606. Pull requests of the moves: #1578, #1593, #1605,
+  #1607, #1658, #1694.
+- **The `typescript` peer range starts at the lowest version CI checks** (#922). It reads
+  `>=5.6.3 <7`, where it read `>=5.0.0 <7`. TypeScript 5.0.4 crashed with `Maximum call stack size
+exceeded` while checking `src/core/sot.ts` and `src/core/ir/builder.ts`, and no CI leg ran below
+  5.6.3. Nothing is released yet (`docs/owner-decisions.md` OD-6).
+
+- **The optimizer cleans up more of the emit** (#1360, #1366, #1378, #1381, #1387, #1397, #1407,
+  #1413). The emit need not mirror the source (OD-9), and each pass keeps every result the same.
+  - `splitLocalArrays` (`src/core/passes/opt/sroa.ts`, #1360) splits a local fixed-size array that
+    only literal indices reach into scalars, so `[a, b] = [b, a]` emits no array.
+  - The inliner (#1366) inlines a small helper into its caller. A test that reads the helper
+    itself switches this off with `keepHelpers()` (`src/core/testing/keep-helpers.ts`).
+  - `ifConvert` (`src/core/passes/opt/if-convert.ts`, #1378) turns a small branch of
+    assignments into `select`. The GLSL backend writes a float `select` as `mix` (#1381).
+  - `varToLet` (`src/core/passes/opt/var-to-let.ts`, #1387) writes a variable that nothing
+    writes again as a `let`. A variable with a constant initializer stays a `var`, as Tint asks.
+  - Loop-invariant code motion (#1397) reads a loop bound from an integer module constant.
+  - `structCtor` (`src/core/passes/opt/struct-ctor.ts`, #1407) folds a struct built by field
+    writes into one constructor.
+  - The inliner judges a helper by the body the optimizer leaves (#1413), so a struct
+    constructor helper inlines.
+  - Measured bundle budgets move (`scripts/bundle-budget.json`, gzip bytes), over the eight
+    pull requests: `typeshade/runtime` 171805 to 178407, `typeshade/emit` 117636 to 124529 and
+    `typeshade/fuse` 116231 to 122844: each one carries the passes.
+
+- **D2 reads a `let` read twice and every value a `let` holds** (issue #1299; change 0134,
+  Amendments A2-A6; the owner's decisions of 2026-11-12, D2, and of 2026-11-16). `let a =
+(0xF0000000|0); f32(a + a)` gave 3758096384, where TypeScript gives -536870912; it is now
+  refused, as `f32(a + 1)` is, with the edit `i32(a + a)`. The same holds for `a - a + a`,
+  `let b = 3; a + b`, and such a tree under `max`, a comparison and `/`.
+  - A variable with no written type holds every value stored in it (E1). A store that reads its
+    own variable reads its earlier values (`a = a - K`, `a -= K`, in a loop too). One variable
+    read twice is one value at both reads, so `a - a` stays 0 when `a` is reassigned.
+  - A value the compiler cannot prove is refused, never accepted ("증명 못 하면 거부",
+    2026-11-16): past the values one node keeps, the rounds of a variable's values or the work
+    of the walk, and at a node the walk does not know that a tree can reach. The sentence, which
+    the owner approved on 2026-11-16, is `The compiler cannot prove that the u32 bits and the
+TypeScript value of "a + b" agree, so the "f32()" does not say which value it means.`, with
+    the same edit.
+  - A variable with no written type is no typed peer ("거부: 적은 타입만 인정", 2026-11-16):
+    `let b = vi; f32(a + b)` is refused; `let b: u32 = vi` is accepted as before.
+  - A getter can store between two reads, so `(a + g.v) - a` reads `a` twice. A bit operator over
+    a variable's number only a u32 holds is a root for every number stored in it (`let M =
+0xF0000000; M = 1; M ^ 0xF0000000`). A variable's declaration and its stores are found in
+    the whole file, so a function written above a module `let` stores into it. `as`, `!` and
+    `<T>` carry the origin. A mask of low bits is computed over proven readings
+    (`(a & 0xFF) + 1` compiles), and an unproven value stays unproven under any mask.
+  - An element of a destructuring pattern (`let [a] = [(0xF0000000|0)]`) is no typed value: it is
+    refused where a tree reaches it, and is no typed peer beside one. An element of an object
+    pattern reads a property, so a getter or a field a tree reaches reaches it (`let { v } = s`
+    after `s.v = (0xF0000000|0)`), through a rename and nested patterns too. An annotation the editor's
+    projection wrote into an open document (`: u32` after an untyped getter) is no written type
+    in the program that links it, in an import and in the entry, so the editor and `compile()`
+    give the same refusal with the imported file open or closed.
+  - A node no tree can reach is not walked. The variables that read one another are found
+    together, once per file. Each node and each variable is read once per file, and a long
+    chain of bindings is read from its far end first. The review's chain of 40 bindings with six
+    stores each compiled in 4.4 s and checked in 9.6 s in the editor, and takes 0.5 s each now;
+    plain integer code of four variables with four stores each takes 0.1 s, as on `main`.
+
+- **D2 tracks a field by its declaration, not by its name** (issue #1319; change 0134,
+  Amendments A2-A6; E1; the owner's decisions of 2026-11-16). A typed field `v` of another
+  class hid a store `s.v = (0xF0000000|0)` into an untyped field `v`, and a variable or a
+  parameter with a written struct type (`s: S2`) made the untyped field `s.v` typed: `f32(a + a)`
+  after `let a = s.v` gave 3758096384, where TypeScript gives -536870912. Each is now refused
+  with the approved unproven sentence and the edit `i32(…)`. A field with a written type is
+  typed, whatever other class has a field or a getter of its name, so `f32(s.v + s.v)` and
+  `let { v } = s` of an `i32` field beside a getter `v` that returns a tree compile. Where the
+  declaration cannot be found, the walk reads the field by its name and refuses.
+  - A name is read in its scope (the owner's decision of 2026-11-17, "#1322에서 A1~A4까지"): a
+    type parameter (`function h<Q extends S2>(s: Q)`) names no class, so its fields are read by
+    name, and a mixin's base parameter that shadows a class (`class extends Base` with `Base: TB`) is
+    no class, so an untyped field reached through either is refused. The editor with an import
+    open names the edit `compile()` names: a named edit is checked without the annotations the
+    projection wrote into the import. A call through a field that holds a function
+    (`m = (x: i32) => x`) is typed only where its result is written, so `f32(b.m(ii) / 2)` is
+    refused as a division that does not say which it is.
+  - A field with no written type is always unproven beside a tree or in a position D2 reads
+    (the owner's decisions of 2026-11-17, "거부: let b = vi와 같게" and "단순 규칙: 타입 없는
+    필드는 항상 증명 못 함"), whatever reaches it: a store, an entry's parameter, a uniform,
+    storage or an object literal. `f32(a + s.v)` after `s.v = vi` is refused as
+    `let b = vi; f32(a + b)` is, with the sentence that states no numbers, and so is
+    `f32(s.v + vi)` after `return { v: (0xF0000000|0), w: 0 }`. A read whose member the source
+    does not state is unproven where some untyped field has its name, before any getter's
+    written result. A field with a written `u32` is a typed peer, and an untyped field with no
+    tree in the expression keeps its value (`s.v = 5; f32(s.v / 2)` is 2.5). An element of an
+    object pattern that reads such a field is no typed operand of `/` either: `let { v } = s;
+f32(v / 2)` after `s.v = ii` is refused, as `f32(s.v / 2)` is. A swizzle of a swizzle of a
+    written vector (`vec2u(…).yx.x`) states its type. A field whose initializer is a written conversion or a value type's
+    constructor (`v = u32(0)`, `p = vec2u(0, 0)`) states its type, as an annotation does (the
+    owner's decision of 2026-11-17, "변환식도 적은 타입"); a field of a plain number (`v = 0`)
+    does not.
+
+- **D2 keeps the two readings of a tree-origin integer** (issue #1309; change 0134,
+  Amendment A7, the owner's decision of 2026-11-17, "좁게: 트리에서 나온 정수만"). An integer
+  whose type comes from a bit operator now keeps two readings, its wrapped bits and TypeScript's
+  value, through bindings, accumulators, `+ - * <<` and unary minus. `let a = 1 << 31;
+f32(a + a)` gave 0, where TypeScript gives -4294967296, and the accumulator
+  `s += max(((3000000000|0) ^ (-7|0)), (6^3))` three times gave -410065429 (TypeScript
+  3884901888 as an `f32`). A computed number past i32 that reaches a bit operator through a variable
+  (`const c = 2000000000 + 2000000000; let d = c | 0; f32(d + d)`) starts a tree too. Each D2
+  reader refuses such a value where the two readings differ, with the approved sentence and the
+  edit `i32(…)`. A loop with a constant trip count of at most 24 executions is followed to its
+  end, so `s += (1|2)` four times compiles to 12. Cost: the same loop forty times is refused.
+  An integer typed only by a typed peer (`let s = 0; s += ii`) keeps its typed semantics, a
+  known difference under Rule 1.3.
+
+- **D2 keeps the two readings of an operation beside a typed u32** (issue #1307; change 0134,
+  Amendment A7, the owner's decision of 2026-11-16, "두 값 유지, 다르면 거부"). With
+  `let a = (0xF0000000|0);`, `f32(a + vi)` gave 4026531847, where TypeScript gives -268435449,
+  and `(a + vi) > vi` and `(a + vi) / vi` read the u32 bits too. The result of `+ - * & | ^`
+  beside a typed u32, and `~` of it, now keeps the tree's two readings: a later `f32()`,
+  comparison, `/`, `%` or builtin is refused in both halves with the approved unproven sentence
+  and a verified edit (`f32(i32(a + vi))`, `u32(a + vi) / vi`). `a + vi` alone still compiles.
+  An exported function with no written result that returns such a value is refused too, as D2
+  refuses every exported result whose readings differ.
+
+- **D2 keeps the two readings of a u32 tree's variable through a store and a typed shift amount**
+  (issue #1331; change 0134, Amendments A6 and A7). With `let a: i32 = 31; let c =
+(3000000000|0); c = 9;`, `f32(((c << a) < vi) ? 1 : 0)` gave 0, where TypeScript gives 1. A
+  number stored in a variable that a u32-only tree reaches is now read on its u32 bits, a store
+  the walk cannot read there (`c = vi`) is unproven, and a shift of a tree by an amount of a
+  written type is unproven. Each is refused in both halves with the D2 sentence and a verified
+  edit (`u32(c << a)`). Cost: `f32(((c << a) < vi) ? 1 : 0)` without the store gave the right
+  value 1 and is refused now, since the walk does not know `a`. An exported function with no
+  written result that returns such a shift (`return c << vi`) is refused too, as D2 refuses every
+  exported result whose readings differ.
+
+- **Buffer integration with the compiler refactor** (2026-11-16, change 0138). Host analysis
+  keeps the Buffer overload records; the extracted host view and module generators consume them.
+  TypeNN #27 migrates scalar storage and stale parameter assignment; the downstream gate pins its
+  merged commit `6ee9a603`. Combining the Buffer candidate with main `b334eadd` measures runtime
+  gzip at 171,171 bytes, split initial 52,020 and aggregate 173,626; fuse at 115,529 and split
+  aggregate 116,533. The five exceeded caps record those measurements; floors are unchanged.
+
+- **One `Buffer`, and a kernel on a resource returns resources** (change 0138, Amendments A10,
+  A11 and A12, slice 1; Rules 8.21, 8.22, 8.23, 8.24, 8.29, 11.8, 11.11 and 11.13; surface §26,
+  §64, §65, §67, §69, §71 and §72). Breaking.
+  - `array(xs)` of a `Float32Array`, an `Int32Array`, a `Uint32Array` or a `Float64Array`, and
+    `array(length, element)`, make a `Buffer<f32>`, `Buffer<i32>`, `Buffer<u32>` or `Buffer<f64>`.
+    `Resident` and the deprecated `resident()` are gone. Every `Buffer` has the same members: `length`, `read()`, `set(data)`,
+    `resize(n)`, `at(i)` with `get` and `set`, `needsUpdate`, `dispose()` and
+    `[Symbol.dispose]()`. `write` is `set`, and `destroy` is `dispose`. `read()` of a scalar
+    `Buffer` gives its typed array. A `Buffer<vecN>` reads its components one after another.
+  - `array(xs)` of a `number[]` makes a `Buffer<number>` whose element its first use fixes
+    (Amendment A12, decision 3; OD-7): `scan(array([1, 2, 3]))` into an `array<u32>` makes it a
+    `Buffer<u32>`. A held length, an indirect count, a geometry's indices and vertices and a
+    program runtime's buffer binding fix it too. An `f64` place fixes `f64`, from the numbers as
+    given (the owner's decision of 2026-11-11, recorded in Amendment A13). Where nothing decides,
+    it is `f32`. A read before
+    the first use gives `f32` values, and `set`, `resize` and `at(i).set` keep it open. A refused
+    use fixes nothing, and a later use of another element is a `TypeError` that names the line of
+    the first use. A `Buffer` that the pool of `device.array()` hands out again is open again.
+  - `array()` takes arrays only. A value that is no array is a `TypeError`: keep it with
+    `uniform(Class, init)`, or pass it as plain data. An array of plain objects is a `TypeError`:
+    a `Buffer` of structs is `array(Class, data)`.
+  - A kernel function called on a resource that returns a value returns `Buffer`s at once: one
+    element for a number or a vector, `N` for an `array<T, N>`, and an object of them by field for
+    a struct. A number or vector parameter takes a `Buffer` of one element, so a result is another
+    call's argument.
+    A `bool`, a key, a matrix of `f32`, a `Record`, an `array<S, N>` of structs and a struct of
+    them are held too (Amendment A12, decision 4): a `Buffer<bool>` reads a `boolean[]`, a
+    `Buffer<K>` its member strings, a matrix `Buffer` a `Float32Array` with no padding, a `Record`
+    is an object of `Buffer`s, and an `array<S, N>` is one `Buffer<S>` that reads an `S[]` and is
+    an argument of an `array<S>`. A matrix parameter takes a `Buffer` of the matrix or a
+    `Buffer<f32>` of its components, an `array<matCxR>` takes either and the call pads it, and an
+    `array<K>` takes a `Buffer<K>`. `sum(array(xs))` of `typeshade/algorithms` gives a `Buffer<f32>`:
+    `const [s] = await sum(xs).read()`.
+  - A call on a `Buffer` is a call on a resource: checked at the call, recorded, and not blocking.
+    A `Buffer` that a failed call wrote throws that error at each later call and at its `read()`,
+    until `set(data)` or `resize()`. A call on a resource that writes a plain array waits and
+    gives plain data. A held length's `length` is a `Buffer<u32>`.
+  - The host view types three overloads of a kernel function and of a `@compute` entry: plain
+    data, a call on a resource, and a call on a resource that writes a plain array.
+  - A geometry's `vertices` take a `Buffer<f32>`, `Buffer<i32>` or `Buffer<u32>`, and its
+    `indices` a `Buffer<u32>`. Today's `fuse()` records a call on a scalar `Buffer`, and
+    `scope.scratch()` returns a `Buffer`.
+  - A call with plain data that is given a `Buffer` or a `Uniform` where a parameter takes plain
+    data only names what it got and says to pass plain data (Rule 12.5). For a matrix of `f64` it
+    cites the owner's answer to Q12 (Amendment A13). It said `at [0], got undefined undefined`
+    before.
+  - The caps of `scripts/bundle-budget.json` take the measured gzip bytes: `typeshade/runtime`
+    171,140 (+3,963 over `5711b9ac`), `typeshade/fuse` 115,509 (+1,611), `typeshade/algorithms`
+    70,608 (+5,730) and `typeshade/random` 52,173 (+5,973), for the result `Buffer`s of every kind,
+    the element a first use fixes, the checks of a call on a resource that the generated modules
+    carry (Amendment A12, decision 2; Amendment A13, decision 4), the refusal above, and a
+    refused dispatch or draw of the program runtime that leaves an element open (A12, D2).
+- **A tree of written integers has the value TypeScript computes** (issue 1261; Rules 5.1, 5.3
+  and 5.4, Amendments A2 and A4 of change 0134). `&`, `|`, `^`, `<<`, `>>`, `~`, `+`, `-`, `*`, `%`,
+  `/` and a minus over written integers, integer-written constants of no fixed type and module
+  constants that hold such a tree, with a bit operator among them, are one tree. One fold reads
+  the whole tree, as TypeScript computes it: arithmetic exactly, bit operators on ToInt32 of
+  their operands. Only the outermost operator, the root, decides, and every refusal waits for it.
+  `((1 << 30) * 4) | 0` is 0, `((1 | 2) / 2) | 0` is 1, `(1 | 2) / 2 * 2` is 3 and
+  `(0xF0000000 >> 28) | 0` is -1. Where the root is a bit operator beside a written number only
+  a `u32` holds, it works on `u32` bits where those bits and TypeScript's agree (change 0134
+  item 1; `3000000000 | 1` is the `u32` 3000000001). The value is an `i32` where an `i32` holds
+  it, else a `u32`. `const K = 1; const J = 2; let f = K | J;` emitted `var f: f32 = (K | J);`,
+  which Tint refuses; it is now `var f: i32 = 3;`. A position that declares an integer type takes
+  the value where that type holds it (`let f: u32 = K | J`, `u |= K | J`, `u += 1 | 2`). A
+  module variable reads module constants as constants of no fixed type. `const M = 1 | 2` at
+  module scope is `const M: i32 = 3;`, as `const M = 1 << 1` is `2`: it kept the `f32` 3.0 of
+  `main`, so `ii + M` was refused and `f + M` accepted, while `M / 2` called `M` an integer.
+  **A quotient that is no integer** (`(1 | 2) / 2` is 1.5): a position that states an integer
+  type (a declaration, a parameter, a result, `i32()`, `u32()`, an index) reads it truncated, as
+  Amendment A4 reads a quotient; a comparison reads it exactly. Anywhere else it is refused
+  (D-b), with the `f32()` edit, or beside an integer peer that states no type
+  (`vi + (1 << 3) / 3`, `min((1 << 3) / 3, ii)`) with the integer edit (`u32(1 << 3) / 3`). The
+  edit names the whole tree, so it compiles in one step (`((1 | 2) / 2) / 2` names
+  `(f32(1 | 2) / 2) / 2`). The edit takes its type from where the quotient flows: a declared
+  `let`, a parameter, a result, a vector constructor, a field of an object literal, a typed
+  peer (its written or inferred type), an assignment target, through a bit operator and a chain
+  of `let`s, and to the callers of a function with no result type; else `f32`. An exported
+  function's result is the `f32` the host reads (Amendment A5), in every export form
+  (`export { g as h }` included), so a quotient that flows there is decided by it; a generic function's result is not followed.
+  `let q = (1 | 2) / 2; return q * 2` in an `i32` function names `i32(1 | 2) / 2`,
+  `return h(q)` with `h(a: u32)`
+  names `u32(1 | 2) / 2`, and `a /= 2` names the declaration its uses ask
+  (`let a: u32 = 1 | 2`). A product past `u32` names the value (`((1 << 30) * 4) / 3` names
+  `f32(4294967296) / 3`). A conversion the author wrote on an operand decides the division
+  (`(1 | 2) / i32(2)` and `(1 | 2) / (i32(2) + 1)` are the `i32` division, and `f32(2) + 1` or
+  `a /= f32(2)` keeps the `f32` it states); a builtin carries
+  its arguments' origin, so `(1 | 2) / abs(1 << 1)` stays refused. The compiler makes the edit
+  of every refused `/` of the module at once (a tree, a binding that holds one, and a constant
+  of no fixed type, which Amendment A2 refuses) and names the edits only when the edited program
+  adds no error; at most two edited programs are compiled a module, in each half. Where the
+  edits do not compile together, or one quotient flows to two types, no refusal of the module
+  names an edit, and each names the operands to wrap and the types its positions take
+  (`Write i32(…) or f32(…) around "1 | 2" to choose the division.`); a `/=` names the variable
+  to declare with a type (the owner's decision of 2026-11-12, "name only verified edits"). The
+  owner kept this scope on 2026-11-12 ("이대로"). A divisor proven zero (`/`, `/=`, a constant
+  `Z = 0`) is the one diagnostic, as before.
+  Intermediate values are TypeScript's doubles: a product past their range is Infinity, which
+  ToInt32 at a bit operator reads as 0.
+  **Newly refused** (`TS8003`), each with the edit that compiles:
+  - a value its type does not hold, with the sentence a written number gets:
+    `let a: u32 = (1 | 2) - 5` (-2); `let a: u32 = ~0`, `u ^= ~0` and
+    `let a: u32 = (~3 & 255) << 24`, which name the `u32` with the same bits (`0xffffffff`,
+    `0xfc000000`; the owner's decision of 2026-11-11, "거부 유지"); `let a: i32 = (1 << 30) * 2`,
+    `i += (1 << 30) * 2` and `return (1 << 30) * 2` in an `i32` function, which name
+    `-2147483648` (the owner's decision of 2026-11-11, D-a, "거부"; each was -2147483648 before);
+    `(1 << 30) * 4` as a whole (4294967296; it was 0 before);
+  - `let a = -(1 << 31); ii + a`: `a` is the `u32` 2147483648, and the `+` names the conversion
+    (D-a, kept by the owner's decision of 2026-11-11, "이대로"; it was -2147483648 before);
+  - a `>>` root over a written number only a `u32` holds where its `u32` bits and TypeScript give
+    other values: `0xF0000000 >> 28` (15 and -1) names `u32(0xF0000000) >> 28` (the owner's
+    decision of 2026-11-11, "거부"); inside a larger tree the `>>` computes as TypeScript does;
+  - a quotient that is no integer where no position states an integer type (the owner's decision
+    of 2026-11-11, D-b, "A2대로 거부"): `f32((1 | 2) / 2)`, `let m = ((1 | 2) * 3) / 2`,
+    `let n = ~2 / 2`, `let a = 1 | 2; a / 2` and `const K = 1 << 4; … f32(K / 3)` (5 before) name
+    `f32(1 | 2) / 2` and the like; `(1 | 2) / (1 << 1)` names `f32(1 | 2) / f32(1 << 1)`;
+    `(1 << 3) / 3` (2 before), `let a = 1 << 2; a / 3` (1 before), `vi + (1 << 3) / 3` (5
+    before) and `i32(floor((1 | 2) / 2))` are refused too, and `a /= 2` names
+    `let a: i32 = 1 | 2`. The refusal is the one mistake where the quotient flows;
+  - `3000000000 | -1` (the owner's decision of 2026-11-11, "거부 유지"), `x + (1 | 2)` with
+    `x: f32` (decision 1), `1.0 | 2`, and `f32((K | 1) / 2)`, which named `(K | 1.0)` before;
+  - `const K = 3; let m = K / 2;` at module scope with `vi * K` in a function (1.5 before;
+    Amendment A2);
+  - every operation whose result differs between a tree's `u32` bits and its TypeScript value
+    (the owner's decision of 2026-11-12, D2): `/`, `%`, a comparison, `min`, `max`, `clamp`,
+    `abs`, `sign`, `f32()`, `>>` by an amount that is no written number, `/=`, `%=` and `>>=`,
+    and the result of an exported function, also through a binding, `?:`, `select`, a
+    function's result, a module `let`, arithmetic over a written number and a compound
+    assignment (`let a = 3000000000 | 0; let c = a + 0; c / vi`). The edit is verified with the
+    module's other edits: `u32(…)` beside a `u32`, `i32(…)` (TypeScript's value) where the value
+    flows to an `i32` or into `f32()`, and the declaration of an assignment's target with its
+    type (`let a: u32 = 3000000000 | 0`), which ends the origin. `+ - * & | ^ <<` agree modulo
+    2^32 and compile; beside an `i32` the tree is TypeScript's value;
+  - a compound assignment of a quotient that is no integer (`g *= (5 | 0) / 2`, also to an array
+    element, a field or a component), which truncated it before (14 for TypeScript's 17): it is
+    an operand beside the target, as in `g = g * ((5 | 0) / 2)`;
+  - a `/` over a module `let` of a tree, a call of a function with no result type that returns
+    one, a bit operator over a value that is no fold (`3 / ((c ? 3 : 9) << 2)`), and a `/=` of a
+    variable its uses type by such a value (`let s = 1; s /= ~(1 | 2)`), which divided as
+    integers before;
+  - a `/` over a value that is an integer only by inference, stored back into a variable whose
+    type its uses decide (`let a = 1 | 2; a = a / 2;`, `a /= K` with `const K = 4`), which
+    divided as an integer before (1 and 0);
+  - `(1 | 2) / f32(2)` (1.5 on `main`) is a plain mismatch: the written `f32(2)` decides an
+    `f32` division, and `1 | 2` is an integer;
+  - `f32((K | 0) / 2)` with `const K = 4` (2 on `main`): `K | 0` reads `K` as an integer, and
+    Amendment A2 refuses a `/` over such a constant, as it refuses `const HALF = N / 2` with
+    `const N = 8` (kept by the owner's decision of 2026-11-12, D3).
+
+  `settleConstExprs` (#368) evaluates the `~` intrinsic over an abstract integer, so
+  `u32(~min((9 | 0), 5))` reaches the target as `4294967290u`, not `u32(~5)`, which Tint refused.
+  Measured bundle budgets move (`scripts/bundle-budget.json`, gzip bytes): `typeshade/runtime`
+  167177 to 167208 (split total 169447 to 169476), `typeshade/emit` 117367 to 117380 and
+  `typeshade/fuse` 113898 to 113919 (split total 114521 to 114536): each one carries the pass.
+
+  The origin of an integer by its bit operator, and the two readings of D2, are carried further
+  (the fourteenth review of #1272). A function with no written result whose returns are such
+  integers gives one, through `let`, `abs`, `min`, `sign`, `select` and `?:`, exported or imported
+  (`function gg() { return 6 ^ 3; } let a = gg(); f32(a / 2)` gave 2, TypeScript 2.5; it is
+  refused now). A generic function whose result is its argument gives the argument's origin and
+  readings (`id(3000000000 | 0) / vi` gave 428571428; refused). A plain assignment to a variable
+  with no written type takes the two readings, also inside `for` and `if` and for a module `let`
+  (`let a = 4; a = 3000000000 | 0; a / vi` gave 428571428, TypeScript 4109971968; refused). An
+  exported constant keeps the `f32` its importers read, as an exported function's result does
+  (Amendment A5), so an importer's mismatch is its own and names no edit in another file. A D2
+  refusal over a constant of no fixed type names the constant's declaration with its type; over a
+  constant of another file, or where no form compiles in a module with that one refusal, it names
+  none. The edit of a refused `>>` over a written `u32` and the value forms are verified with the
+  module's other edits, and named only where they compile.
+
+  A refusal that names no edit offers no wrap where the structure shows that the wrap would not
+  choose the division (the owner's decision of 2026-11-13, "그 경우 감싸기 안 제시"): an `f32(…)`
+  wrap whose quotient a bit operator reads, an integer wrap of a divisor whose integer quotient is
+  0, a `u32(…)` wrap whose quotient a unary minus reads, and a constant's sentence over a
+  division that holds a tree. A `?:` with one typed arm offers its wraps (the owner's E2 of
+  2026-11-13: wrapping the other operand chooses the division). It says "Declare the type of
+  the division's operands to choose it." The check of a module's edits compiles an importer with
+  the exported constants of its libraries, so an importer's edit that leaves its own mismatch is
+  not named.
+
+  Newly refused against `main`, with the decision that covers each:
+
+  - `let g = f; g += (5|0)/2` and the same for `-=`, `*=`, `/=` and `%=` (`main` gave 5, 0, 6.25,
+    1 and 0), and `let g = 3; g *= (5|0)/2` (`main` gave 7.5): D-b ("이대로"), a compound
+    assignment states no type for its right side.
+  - An unused `const Q = K / 2` with `const K = 4` (`main` accepted it): D-b and Amendment A2.
+  - `const K = 1 | 2; … f + K` (`main` gave 5.5): decision 1, an integer beside a float.
+  - A module `const K = 1 | 2` or a local tree in a position that takes an `f32` (E3 of
+    2026-11-13, "거부 수용, 목록과 문구 보완"): `return K` in an `f32` function, `let x: f32 = K`,
+    `h(K)` with an `f32` parameter, `sin(K)`, `K * 0.5`, `vec3(K, 0.5, 1.0)`, `vec2(6 ^ 3, 1)`,
+    `vec2(f, 6 ^ 3)` and `max(6 ^ 3, 1.5)`, each of which `main` accepted with `K` an `f32`. The
+    refusal names the tree and gives an edit verified with the module's others:
+    `"K" is an integer by its bit operator, and this position takes an f32. Write "f32(K)" for the float value.`
+    It replaces the type mismatch these positions gave since F7, the vector constructor's element
+    mismatch among them.
+
+  `settleConstExprs` (#368) converts each arm of a `select` of abstract integers on its own under
+  `u32()`, as Tint folds the `select` on a condition it evaluates first: `u32(select(-7, 3, 0 >= KB))`
+  reached the target as written, which Tint refused. Measured bundle budgets move
+  (`scripts/bundle-budget.json`, gzip bytes): `typeshade/runtime` 171177 to 171253 (split total
+  173631 to 173726), `typeshade/emit` 117380 to 117466 and `typeshade/fuse` 115529 to 115599
+  (split total 116533 to 116616): each one carries the pass.
+  - `let a = 3000000000 | 0; min(a, ii)`: now refused under D2 with the edit `i32(a)`, where it was
+    a plain mismatch.
+
+- **The editor's hover names a constant of no fixed type in the language's words, and each read
+  at the type it takes there** (change 0134 item 4; Rules 5.1 and 12.7; decision Q3). At the
+  declaration, `const K = 3` hovers as `const K = 3 (i32, u32, f32 or f64 where it is read)` and
+  `const C = 0.1` as `const C = 0.1 (f32 or f64 where it is read)`, where both hovered as
+  `const K: f32`. At a read the hover is the type the compiler gave that read: `const K: u32` in
+  `vi * K`, `const K: i32` in `xs[K]`, `const C: f64` beside an `f64`, also in a file that
+  imports the constant. A function-local `const`, a member of a namespace and a static field
+  that no code writes read the same way. A read whose lowerings give it two types (a generic
+  function's body) keeps the words. No emitted text and no diagnostic changes.
+- **A module variable, a class field and a function's result take their type from their uses**
+  (change 0134, items 1, 3 and 4, part 4b; Rules 5.1, 8.14 and 8.19, surface §13, §14, §24 and
+  §26; Amendments A1 and A5; `docs/owner-decisions.md` OD-7). A module `let`, a static field that
+  code writes and a class field, with no annotation and initialized by integer-written numbers
+  (`let n = 0`, `hits = 0`, `n = 2 * 3`), take the type their uses give them, as a function's
+  `let` does; where no use decides, each is the `f32` it always was. A function, a method, a
+  getter, a static function, a local or arrow function and a generic function's instance that
+  write no result type and whose first `return` is a written integer or such a value take their
+  result from their calls: `function g() { return 1; }` returns a `u32` where `vi + g()` is its
+  only call. A call that asks another type takes a copy for that type (`g_u32`), with its own
+  locals and local functions; the function keeps the `f32` result under its own name. A function
+  the host calls (an export, an `export { … }` clause, a member of an exported class) keeps the `f32` the host reads, and
+  its file's calls take the copies. A call in a conversion (`u32(g())`) decides nothing. The hover
+  shows `let n: u32`, `(property) C.hits: u32`, `function g(): u32`, and for a function with
+  copies `function g() (u32 or f32 where it is called)` (`(method) C.m() (…)`, `(getter) C.g (…)`,
+  `const f: () => (…)`) at the declaration, the copy's result at each call and
+  `let k (u32 or f32 where "g" is called)` at a local the copies type apart.
+  **Newly accepted**, each refused before: `let n = 0;` with `n += gid.x`; `S.n += vi` on
+  `class S { static n = 0; }`; `class C { m = 0; … this.m += v; }`; `function g() { return 1; }`
+  with `vi + g()`; `function g() { let k = 0; k += 1; return k; }` called as `v + g()` and as
+  `x * g()`; the same for a method, a getter, an arrow function and a generic instance.
+  **Newly refused** (`TS8003`): none against this version's predecessor. A `/` or `/=` whose
+  operands are all integers by inference only, such a variable, field or call among them, is
+  refused with the edit that compiles (`let n = 7; … h(n); f32(n / 2)` names `f32(n) / 2`;
+  `this.n /= 2` names `n: u32 = 7`; `h(g()); g() / 2` names `f32(g()) / 2`). A `/` over a call of a
+  function that some call makes an integer is refused whichever copy it takes:
+  `f32(vi + g()) + f32(g() / 2) + x * g()` is refused, where the `/` would read the `f32` copy.
+  Each such program was refused before for its integer use, so none computed a value. A result
+  whose returns give two types where its calls fixed one is refused with
+  `Function "g" returns u32 where its calls use it and f32 at a "return"; …`, and where that
+  `return` reads a variable the function captures, the sentence names the variable. In a chain of
+  such functions longer than the compiler follows (the module is lowered at most 16 times, one link
+  a lowering, so 17 links), each link no call decided yet keeps the `f32` of its first `return`, a
+  function whose calls asked only `f32` keeps it too, and the one mismatch says which result type
+  to write. A call inside a body whose result another call fixed asks for its own copy, through any
+  number of functions that forward a call (`function q() { return r(); }`).
+  **Values that change:** a module variable, a field or a function result of integer-written
+  numbers whose use is an `f64` is an `f64`, as a function's `let` is since part 4a: `let n =
+16777217;` with `d * n` (`d: f64`) multiplies by 16777217 on a device, where it multiplied by the
+  `f32` 16777216, and the same for `class C { n = 16777217; }` with `d * c.n`, for
+  `function g() { return 16777217; }` with `d * g()` and for a method, a getter or an arrow
+  function. Such a variable or field is emitted as an `f64` (`vec2<f32>`), and arithmetic on it is
+  the emulated double's. The `'f64'` precision oracle read the exact value before too. Write the
+  type (`let n: f32 = 16777217`) to keep the old value.
+- **A function-local `let` of a written number takes its type from its uses** (change 0134,
+  items 1 and 3, part 4a; Rule 5.1, surface §13; `docs/owner-decisions.md` OD-7). An
+  unannotated `let` initialized by integer-written numbers, by a constant of no fixed type that
+  is one, or by `+ - * /` over those, takes the type its uses give it: an operator beside a typed
+  peer, a builtin's typed argument, a constructor argument, an arm of a conditional, a field of
+  an object literal, a bitwise or shift operand, an index, a `switch` selector, an assignment or
+  a compound assignment from a typed value, a `return` in a function with a declared result, an
+  argument of a declared parameter, the uses of a counter that starts at it, and another such
+  value. The values of a module are solved together, so the order of the lines does not matter.
+  Where no use decides, the value is the `f32` it always was. The counter of a `for` that is not
+  counted is such a `let` (Amendment A1); a counted `for` keeps Rule 7.5. A function that writes
+  no result type and returns a value over a function-local constant returns the type that value
+  had: `function g() { const k = 7; h(k); return k; }` returns a `u32`.
+  **Newly accepted**, each refused before: `let n = 0; n += vi;` (a `u32`),
+  `let n = 7; return f32(vi / n);`, `let j = 0; xs[j]`, `let f = 0; f | 4`, and an open `for`
+  whose counter an `f32` uses (`let a = 0; for (let j = 0; ; j++) { a += j; … }`). With
+  pull request #1184's constants, `let y = k;` with `vi + y`, `xs[y]`, `h(y)` and `switch (y)`,
+  `xs[g()]`, and a counter started through `let y = k` or `g()`, compile as they did before #1184.
+  **Newly refused** (`TS8003`): a `/` or `/=` whose operands are all integers by inference,
+  as for a constant: `let k = 7; h(k); return f32(k / 2);` computed 3 and is refused with
+  `Write "let k: u32 = 7" for the integer division.`; `let k = 7; h(k); k /= 2;` too.
+  `vi / k` with a declared `u32` `vi` stays an integer division. A `/` over the counter of an
+  open `for` that no use gives a type is refused too (the owner's decision of 2026-11-11):
+  `for (let j = 0; ; j++) { a += f32(j / 2); if (j > 5) { break; } }` computed 9 and is refused
+  with `Write "f32(j) / 2" for the float division.`; `let j: i32 = 0` keeps the 9.
+  A counted `for` whose start or bound is such a `let` counts in the type the `let`'s other uses
+  give it: `let n = 0; n += vi; for (let j = 0; j < n; j++)` counts in `u32`.
+  **Values that change:** a `let` whose use is an `f64` is an `f64`: with `const K = 16777217;`,
+  `let j = K; return d * j;` (`d: f64`) multiplies by 16777217 where it multiplied by the `f32` 16777216. A function result over a function-local constant has its type from before change
+  0134 again, so the item 2 entry's function-result rows go back: `f32(g() - 8)` is 4294967295
+  and `f32(g() * 1000000000)` is 2705032704, as before item 2.
+- **A `const` of a written number has no fixed type; each read takes the type the written number
+  would take there** (change 0134 item 2; Rules 5.1 and 5.2, surface §12 and §13;
+  `docs/owner-decisions.md` OD-7). It covers a module `const`, a function-local `const` and a
+  static field that no code writes, with no annotation, whose initializer is written numbers or
+  `+ - * /` over written numbers and such constants. `const K = 3; vi * K` is `vi * 3u`, `x * K`
+  is an `f32` product, and `const N = 8; for (let j = 0; j < N; j++)` compiles. The emitted
+  declaration stays `const K: f32 = 3.0;`, and an `f32` read names it. No official release
+  carried the old meaning, so the change takes effect with no warning release (OD-6).
+  **Values that change** in the emitted WGSL and GLSL, and on the CPU oracle in `'f32'`
+  precision, each through a conversion or beside an `f64`, where the constant was rounded to
+  `f32` before:
+  - `const PRIME = 2654435761; vi * u32(PRIME)` multiplied by 2654435840 and multiplies by 2654435761.
+  - `const K = 16777217; vi + u32(K)` added 16777216 and adds 16777217.
+  - `const K = -16777219; i32(K)` read -16777220 and reads -16777219.
+  - `class S { static K = 16777217; }` with `u32(S.K)` read 16777216 and reads 16777217.
+  - `const K = 7; x * (K / 3)` with `x: f64` carried the `f32` quotient 2.3333332538604736 and
+    carries the double of 7 / 3. `const M = K / 3;` beside an `f64` does the same.
+  - `const C = 0.1;` beside an `f64` carried the `f32` value 0.10000000149011612 and carries the
+    double 0.1, as the written `x * 0.1` does.
+  - On the CPU oracle in `'f64'` precision (`compile().eval`), the rule is: a read of a module
+    constant by its name carried the double the author wrote before this change, and a value
+    the front end folded from the constant at compile time carried its `f32` rounding. So the
+    rows above read the same value there, and a value moves exactly where the front end folded
+    such a read: `const C = 0.1; const D: f64 = C;` read 0.10000000149011612 and reads 0.1, and
+    `const K = 4294967295; u32(K)` read 4294967040 and reads 4294967295.
+  - Arithmetic other than `/` over a value that comes from a constant that another line reads as
+    an integer has the written number's value, where it was integer arithmetic before
+    (Amendment A2, "규칙대로 두고 기록"): with `function h(a: u32): u32`,
+    `const k = 7; h(k); f32(k - 8)` was 4294967295 and is -1, and `f32(k * 1000000000)` was
+    2705032704 and is 7000000000. The same holds through a function result:
+    `function g() { const k = 7; h(k); return k; }` with `f32(g() - 8)` was 4294967295 and is -1.
+
+  **Newly refused** (`TS8003`): a `/` or `/=` whose operands have no declared type, one of which
+  carries the origin of a constant of no fixed type that some read makes an integer, in this
+  file or in a file that imports it (Amendment A3, "보수적 추적 규칙"). A value carries that
+  origin through every expression and binding (an operator, a builtin, `as`, `!`, a
+  conditional, a member, a derived constant, a `let` or a pattern binding, a variable that a
+  closure captures, a generic function's parameter, the start of a loop counter, and the result
+  of a function, a method, a getter or a closure that writes no result type) and loses it only
+  at a declared type, a typed constructor (`vec3u(k, 1, 2)`) included (Amendment A4). A float-written literal or constant in either operand makes a
+  float division, which is accepted (`6.283185307179586 / N`, `(N * 0.5) / 2`). A counter
+  whose start carries such a constant keeps the type it had: the `f32` of a module constant,
+  and the `u32` that `h(k)` gives a function-local `k` for `for (let j = k + 1; …)`. With
+  `function h(a: u32): u32`, `const k = 7; h(k); return f32(k / 2);` emitted `3.0`,
+  `const k = 7; const r = h(k); return r + k / 2;` emitted `r + 3u`, and
+  `const k = 7; h(k); return xs[k / 2];` emitted `xs[3u]`. `vi / k` with a declared `u32` `vi`
+  stays an integer division, and `x / N` with a declared `f32` `x` a float one. A conversion to
+  `i32` or `u32` is such a read too: `const K = 7; return f32(u32(K)) + f32(K / 2);` is refused.
+  So is a `/` over a call of `function g() { const k = 7; h(k); return k; }`: `f32(g() / 2)` was
+  3 and is refused, as is the same through a method, a getter, a closure and a `let`. With
+  `function id<T>(a: T): T`, `f32(id(k) / 2)` was 3 and is refused (Amendment A4), and so are
+  `const [a, b] = [k, 1]; f32(a / 2)` and `let w = 3; f32((k + w) / 2)` (refused on `main` as
+  a mismatch). With `const K = 8;`, `let j: u32 = K / 2; let i: u32 = K / 2;` refuses both:
+  each quotient is the other's other read (Amendment A4; the owner's decision of 2026-11-11, "A4대로
+  거부 유지"). The sentence names an edit the compiler has checked: where none compiles, the
+  program holds another mistake, and a mismatch around the `/` stays only where that edit leaves
+  it, so the mistake is one diagnostic (Rule 12.4). Uses that are no division are refused where
+  the written number is refused: with `const k = 7; h(k);`, `f32(~k)`, `f32((k | 1) >> 1)` and
+  `f32((k % 4) >> 1)` compiled (`k` was a `u32`) and are refused, as `~7` and `(7 | 1) >> 1`
+  are; `f32(~(k << 1))` was 4294967281 and is -15, the written number's `i32` value.
+  **Migration:** to keep an `f32` constant, write its type (`const K: f32 = 16777217`). For a
+  refused `/`, make the edit the sentence names: the constant's type where an integer position
+  reads the quotient (`const k: u32 = 7`), or the constant converted elsewhere (`f32(k) / 2`). One more program
+  changes: `f64(K)` on `const K = 1e38` is the written `f64(1e38)`, so `f64(K) * 4.` folds to a
+  double the emulation cannot hold and is refused as the written form is; write
+  `const K: f32 = 1e38` to keep the run-time product.
 
 - **An imported struct keeps its name beside an entry's type alias of that name** (#1194, pull
   request #1200). The linker names a type alias last, since it emits nothing. A program whose
@@ -654,6 +1282,16 @@ c(x: u32)` compiled to `fn c(x: u32)`, which Tint refuses, with no diagnostic. I
   Generated install, typecheck and build scripts synchronize views in order, with shared shader diagnostics before checks and builds.
   Explicit `--allow-empty` lets those hooks run before the first shader. Existing check/sync defaults and manual setup remain supported.
   Dynamic Vite configurations retain the manual path. No runtime initialization side effect, dependency, binding layout or release is added.
+
+- **Console recording is available without emitter setup.** (Proposal 0085.) Normal manifests
+  retain `variants.console` for reachable, recordable entry calls, disabled by default.
+  `rt.load(manifest, { console: true })` selects it without IR or an emitter import.
+  Legacy enabled builds keep `console`; explicit pack/Vite `console: 'never'` strips both.
+  Actual WebGPU execution checks both this runtime and the pre-change schema-2 reader.
+  Measured gzip bytes, with the split of `src/rhi/webgl2.ts` (#1578) in `main`: runtime
+  single 178,698 → 178,813; split initial 52,043 → 52,095, aggregate 180,803 → 180,857.
+  Emit single, initial and aggregate 124,649 → 124,657. Only the exceeded budgets moved to
+  these measurements; all floors and the other closures remain unchanged.
 
 - **Kernel fusion facts are generated by default.** (Proposal 0085, compiler-facts stage;
   Rules 8.22, 8.23 and 11.13; surface §64, §65 and §71.) `typeshade()` and `hostFace()` include
@@ -2151,6 +2789,54 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   `docs/ir-builder.md` describes the builder for engines and tools.
 
 ### Fixed
+
+- **The host view declares a private name as itself, and an instance holds the field under the
+  key `"#n"` (change 0109, Amendment 2; Rule 8.21, surface §26 and §64; #971).** A class that
+  pairs a private field with an accessor or a method of its name, `#n: u32` beside `get n(): u32`,
+  is the ordinary pairing of §26, and `compile()` and the language service took it. The host view
+  declared the field `private n: u32;` beside `get n(): u32;`, which `tsc` read as TS2300, so a host
+  file that imported the module did not type-check. The generated class assigned the field as the
+  own property `n` of the instance, and `new Counter()` threw a `TypeError` against the getter on
+  the prototype; a setter there would have been called instead. The view now declares the field as
+  itself, `#n: u32;`, with its comment, and a host cannot name it. An instance holds the field as
+  its own property under the string key `"#n"`, so `c.n` reaches the accessor. Every conversion of
+  a host value reads and writes that key: the parameter and the result of a helper, a constant, an
+  element of a kernel function's array, a binding of an entry (the uniform of a WebGL2 pass
+  program among them) and an element of a `Resident`. A plain object of the fields has no such
+  key, and the call refuses it with a `TypeError` that names the key and says to build the value
+  with `new`. A field written with the keyword (`private n`) is declared as before, and the
+  emitted WGSL and GLSL do not change. TypeScript reads `#n` in a view for a `target` of ES2015 or
+  later. The manifest is built from the IR alone (Rule 11.10) and still names the field `n`, so
+  the program runtime packs a binding by that name; the record of change 0109 lists what that
+  means for an instance as a binding value of the program runtime. The budgets of
+  `scripts/bundle-budget.json` take the sizes measured with Bun 1.4.4 on this change merged with
+  `ad2c3954` (gzip bytes, budget on `main` to new budget, under each ceiling of
+  `scripts/bundle-ceiling.json`): `typeshade/runtime` 178879 to 179038, split initial 52095 to
+  52237, split total 180857 to 181044; `typeshade/fuse` 123067 to 123212, split initial 17604 to
+  17763, split total 123652 to 123962; `typeshade/algorithms` 71164 to 71246, split initial and
+  total 70143 to 70266; `typeshade/random` 52741 to 52771, split initial and total 51835 to 51885.
+- **An entry binds only what its emitted program reads** (#1337, a regression from #839). Since
+  #839 the default emit specializes a call at module scope, so `shade(uv, false)` loses the
+  branch that reads a texture. The manifest still listed that texture for the entry, from the
+  authored calls, and the entry's WebGL2 draw failed with `its GLSL declares no sampler2D`.
+  `packModule()` and the host face now list an entry's bindings from the module the WGSL writer
+  emits. The CPU tier binds a zero value for a binding its program still reads and the entry no
+  longer lists, so the entry runs there with exactly its listed bindings; an entry whose calls
+  reach a texture stays off the CPU tier. At an emit `level` other than the default, the WebGL2
+  draw skips a texture its GLSL never names.
+  - For host authors: an entry's bindings, the `bindings` argument of its call and the typed
+    manifest's binding types (change 0030) now follow the optimized program, as the owner decided
+    on 2026-11-17 ("최적화 결과 기준"). A binding that only a dropped branch or an unused value
+    read is no longer listed, and passing it is refused with "reaches no binding". The list can
+    differ by emit `level`, and the specializer's module budget can change one entry's list when
+    another entry is added.
+
+  Measured bundle budgets move (`scripts/bundle-budget.json`, gzip bytes): `typeshade/runtime`
+  171589 to 171630, split total 174063 to 174086; `typeshade/emit` 117466 to 117480;
+  `typeshade/fuse` 115949 to 115991, split 17793 to 17794 and total 117013 to 117029;
+  `typeshade/algorithms` 70969 to 71019, split 69889 to 69938; `typeshade/random` 52517 to
+  52567, split 51570 to 51621: each carries the reach walk over the emitted module or the CPU
+  tier's zero values.
 
 - **An integer conversion that starts a `for` counter declares the counter's type** (Rule 7.5).
   A header name with no annotation is an `i32` (or a `u32` beside a `u32` bound) only when its

@@ -20,6 +20,8 @@ downstream:
     what: The skill's host reference gains one sentence on write(part, { offset }) in its Resident bullet. That bullet's clause "nothing is read back until await r.read()" gains the read-back of a partial write. compiler-changes.md records 0048 when the pin moves.
 ---
 
+<!-- doc-refs: skip-file — a record names the paths that the files had before steps 6 and 7 of the S1 series moved them -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |

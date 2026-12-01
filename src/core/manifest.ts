@@ -23,13 +23,13 @@ import {
   type StructDecl,
 } from './ir/nodes.js';
 import { typeKey, type ShaderType } from './ir/types.js';
-import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { sourceSpanOf } from './ir/span.js';
-import { fnReads, fnWrites } from './passes/effects.js';
+import { calleesOf, closureOf, reachOf } from './manifest/reach.js';
+export { calleesOf, closureOf };
 import { texturePairs } from './passes/texture-pairs.js';
 import { wgslBackend } from './backends/wgsl.js';
 import { emitGlslEntries } from './backends/glsl.js';
-import { emitModule as emitWith, type EmitOptions, type ParenMode } from './emit.js';
+import { emitModuleLowered, loweredWithPlugins, type EmitOptions, type ParenMode } from './emit.js';
 import { hostFeaturesFor } from './backend.js';
 import {
   reflect,
@@ -43,7 +43,6 @@ import {
   packLayout,
   type Pack,
   type PackBinding,
-  type PackConsole,
   type PackDataTexture,
   type PackEntry,
   type PackGlCompute,
@@ -51,7 +50,7 @@ import {
   type PackGlVertex,
   type PackIo,
 } from './manifest-types.js';
-import { consoleBuffer } from './passes/console-buffer.js';
+import { consoleBuffer, hasConsoleCall } from './passes/console-buffer.js';
 import { buildGlCompute } from './passes/gl-compute.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { OptLevel } from './passes/opt/index.js';
@@ -80,8 +79,9 @@ export {
 
 /** Everything `packModule()` adds on request. */
 export interface PackOptions {
-  /** Add the recorded variant, `console`: the WGSL that records the `console.*` calls. */
-  readonly console?: boolean;
+  /** Retain reachable console calls as an optional variant. `true` enables it by default;
+   *  `false` leaves it off; `'never'` omits it. */
+  readonly console?: boolean | 'never';
   /** Add the program as portable IR, `ir`, which the load-time emitter (`typeshade/emit`) emits
    *  again without the front end. About three times the WGSL gzipped, so on request only. */
   readonly ir?: boolean;
@@ -162,37 +162,6 @@ export function layoutOf(
   }
 }
 
-// ─── what a function reaches ─────────────────────────────────────────────────────────────────
-
-/** The functions `f` calls, directly. */
-export function calleesOf(f: FuncDecl, declared: ReadonlySet<string>): Set<string> {
-  const out = new Set<string>();
-  for (const s of f.body)
-    eachStmtExpr(s, (e) =>
-      eachExpr(e, (x) => {
-        if (x.op === 'call' && declared.has(x.fn)) out.add(x.fn);
-      }),
-    );
-  return out;
-}
-
-/** `root` and every function it reaches through calls. */
-export function closureOf(
-  root: string,
-  callees: ReadonlyMap<string, ReadonlySet<string>>,
-): Set<string> {
-  const out = new Set<string>([root]);
-  const todo = [root];
-  while (todo.length > 0) {
-    for (const c of callees.get(todo.pop()!) ?? [])
-      if (!out.has(c)) {
-        out.add(c);
-        todo.push(c);
-      }
-  }
-  return out;
-}
-
 /** What the WebGL2 tier draws a fragment entry with: its GLSL ES 3.00 fragment program, the block
  *  name of each uniform binding, the sampler of each texture, and the read-only storage arrays it
  *  reads as data textures; or why it cannot. `bindings` are the ones the entry reaches, the
@@ -211,6 +180,7 @@ export function glDrawOf(
   emit?: EmitOptions,
   dataTextures?: ReadonlySet<string>,
   sources?: GlslSources,
+  texturesMayDrop = false,
 ): PackGlDraw | { none: string } {
   const stage = glStageOf(
     m,
@@ -223,6 +193,7 @@ export function glDrawOf(
     emit,
     dataTextures,
     sources,
+    texturesMayDrop,
   );
   if ('none' in stage) return stage;
   const { source, ...rest } = stage;
@@ -241,6 +212,7 @@ export function glVertexOf(
   emit: EmitOptions | undefined,
   dataTextures: ReadonlySet<string>,
   sources: GlslSources | undefined,
+  texturesMayDrop = false,
 ): PackGlVertex | { none: string } {
   const stage = glStageOf(
     m,
@@ -253,6 +225,7 @@ export function glVertexOf(
     emit,
     dataTextures,
     sources,
+    texturesMayDrop,
   );
   if ('none' in stage) return stage;
   const { source, ...rest } = stage;
@@ -273,11 +246,10 @@ function ownGlsl(
   m: ModuleDecl,
   f: FuncDecl,
   stage: 'vertex' | 'fragment',
-  bindings: readonly DrawBinding[],
   closure: ReadonlySet<string>,
   emit: EmitOptions | undefined,
 ): GlslSources {
-  const own = pruned(m, closure, new Set(bindings.map((b) => b.name)));
+  const own = pruned(m, closure);
   const one = (o: EmitOptions | undefined): string | Error =>
     emitGlslEntries(own, [{ stage, name: f.name }], o).programs[0]!;
   const shipped = one(emit);
@@ -290,13 +262,11 @@ function ownGlsl(
   };
 }
 
-/** `m` with only the functions of `closure` and the bindings of `reached`, and no workgroup
+/** `m` with only the functions of `closure` and the bindings they touch, and no workgroup
  *  memory: the module a vertex or fragment program is emitted from. */
-function pruned(
-  m: ModuleDecl,
-  closure: ReadonlySet<string>,
-  reached: ReadonlySet<string>,
-): ModuleDecl {
+function pruned(m: ModuleDecl, closure: ReadonlySet<string>): ModuleDecl {
+  const reach = reachOf(m);
+  const reached = new Set([...closure].flatMap((g) => [...reach(g).touched]));
   // A pruned module keeps the names of the module it was cut from (Proposal 0070, finding 8).
   return inheritSpellings(
     {
@@ -350,8 +320,7 @@ function glslOfEntries(
     return { ...(glsl !== undefined ? { glsl } : {}), entries };
   }
   const closure = new Set(jobs.flatMap((j) => [...j.closure]));
-  const reached = new Set(jobs.flatMap((j) => j.bindings.map((b) => b.name)));
-  const all = pruned(m, closure, reached);
+  const all = pruned(m, closure);
   const together = emitGlslEntries(all, list.slice(0, jobs.length), emit);
   const plain =
     together.lowered && plugins
@@ -362,7 +331,7 @@ function glslOfEntries(
       j.f.name,
       together.lowered
         ? { shipped: together.programs[i]!, text: plain[i]! }
-        : ownGlsl(m, j.f, j.stage, j.bindings, j.closure, emit),
+        : ownGlsl(m, j.f, j.stage, j.closure, emit),
     ),
   );
   return { ...(glsl !== undefined ? { glsl } : {}), entries };
@@ -380,6 +349,7 @@ function glStageOf(
   emit: EmitOptions | undefined,
   dataTextures: ReadonlySet<string> | undefined,
   sources: GlslSources | undefined,
+  texturesMayDrop: boolean,
 ):
   | {
       readonly source: string;
@@ -388,16 +358,15 @@ function glStageOf(
       readonly data?: readonly string[];
     }
   | { none: string } {
-  // A read-only storage array is a data texture where the reader can upload one (`data`); the
-  // call layer's full-screen draw cannot, and a written one has no GLSL ES 3.00 form at all.
+  // A read-only storage array is a data texture where the reader can upload one (`data`).
   const storage = bindings.find(
     (b) => b.space === 'storage' && !(dataTextures?.has(b.name) ?? false),
   );
   if (storage !== undefined)
     return {
-      none: `it reaches the storage binding "${storage.name}", and GLSL ES 3.00 has no storage buffer`,
+      none: `it reaches the storage binding "${storage.name}", and the WebGL2 tier does not support a storage binding in a draw yet`,
     };
-  const emitted = sources ?? ownGlsl(m, f, stage, bindings, closure, emit);
+  const emitted = sources ?? ownGlsl(m, f, stage, closure, emit);
   const failed = [emitted.shipped, emitted.text].find((v) => v instanceof Error);
   if (failed !== undefined)
     return { none: `the GLSL backend refuses it: ${failed.message.replace(/\.$/, '')}` };
@@ -429,9 +398,11 @@ function glStageOf(
       data.push(b.name);
       declared.add(gl(b.name));
     } else if (b.space === 'texture') {
-      const has = sampled(gl(b.name));
+      const g = gl(b.name);
+      const has = sampled(g);
       // The guard is bound only where the program reads it.
-      if (!has && 'guard' in b) continue;
+      if (!has && ('guard' in b || (texturesMayDrop && !new RegExp(`\\b${g}\\b`).test(text))))
+        continue;
       if (!has) return { none: `its GLSL declares no sampler2D for "${b.name}"` };
       declared.add(gl(b.name));
     }
@@ -450,7 +421,7 @@ function glStageOf(
     const with_ = [...(pairs.get(b.name) ?? [])];
     if (with_.length > 1)
       return {
-        none: `it samples "${b.name}" with ${with_.map((n) => `"${n}"`).join(' and ')}, and GLSL ES 3.00 fuses a texture with one sampler`,
+        none: `it samples "${b.name}" with ${with_.map((n) => `"${n}"`).join(' and ')}, and a texture with more than one sampler is not supported yet on the WebGL2 tier`,
       };
     samplers[b.name] = with_[0] ?? null;
   }
@@ -528,7 +499,7 @@ function packBindings(m: ModuleDecl, bindGroups: readonly BindGroup[]): PackBind
       const base = {
         name,
         emitted,
-        ...(emittedGlsl !== undefined ? { emittedGlsl } : {}),
+        emittedGlsl,
         space,
         group: g,
         binding,
@@ -652,8 +623,13 @@ function emitPlanOf(options: PackOptions): EmitPlan {
 }
 
 /** `m` as WGSL under the plan's options and level. With none it is `emitModule(m)`. */
-const emitWgsl = (m: ModuleDecl, plan: EmitPlan): string =>
-  emitWith(m, wgslBackend, plan.options, plan.level);
+const emitWgsl = (m: ModuleDecl, plan: EmitPlan): string => emittedWgsl(m, plan).code;
+
+const emittedWgsl = (
+  m: ModuleDecl,
+  plan: EmitPlan,
+): { readonly code: string; readonly lowered: ModuleDecl } =>
+  emitModuleLowered(m, wgslBackend, plan.options, plan.level);
 
 /**
  * Everything a host needs to run a compiled module, in one plain object (Rule 11.10): the
@@ -675,19 +651,28 @@ const emitWgsl = (m: ModuleDecl, plan: EmitPlan): string =>
  * program again under them. A plugin is a function, which a manifest cannot record, so `ir` with
  * `plugins` is a `TypeError`.
  */
-// Internal callers may reuse the successful default WGSL emit of this exact module. An
+// Implements: Rule 11.10
 // explicit emit configuration always runs its own pipeline, including validation/plugins.
 export function buildManifest(
   m: ModuleDecl,
   options: PackOptions = {},
   defaultWgsl?: string,
+  defaultLowered?: ModuleDecl,
 ): Pack {
   // The spelling plan of the kernel-free module the writers lower (Proposal 0070): the records of
   // structs and fields read it, as `reflect()` does.
   const spelled = spellingsOf(inheritSpellings(withoutKernels(m), m));
   const plan = emitPlanOf(options);
   const fp64Flavor = plan.options?.fp64Flavor;
-  const wgsl = options.emit === undefined ? (defaultWgsl ?? emitWgsl(m, plan)) : emitWgsl(m, plan);
+  const own =
+    options.emit === undefined && defaultWgsl !== undefined
+      ? {
+          code: defaultWgsl,
+          lowered: defaultLowered ?? loweredWithPlugins(m, wgslBackend, plan.options, plan.level),
+        }
+      : emittedWgsl(m, plan);
+  const wgsl = own.code;
+  const emittedReach = reachOf(own.lowered);
   const structs = new Map(m.structs.map((s) => [s.name, s]));
   // Through `stageOf`, as every stage decision is: a `fn()` handle carries `attrs`, not `stage`.
   const hasVs = m.funcs.some((f) => stageOf(f) === 'vertex');
@@ -699,23 +684,13 @@ export function buildManifest(
   const declared = new Set(m.funcs.map((f) => f.name));
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
   const callees = new Map(m.funcs.map((f) => [f.name, calleesOf(f, declared)]));
-  const reads = fnReads(m);
-  const writes = fnWrites(m);
   const guard = bindings.find((b) => b.injected && b.name === '_fp64');
 
   const reached = (
     f: FuncDecl,
   ): { closure: Set<string>; list: { name: string; writes: boolean }[] } => {
     const closure = closureOf(f.name, callees);
-    const touched = new Set<string>();
-    const written = new Set<string>();
-    for (const g of closure) {
-      for (const n of reads.get(g) ?? []) touched.add(n);
-      for (const n of writes.get(g) ?? []) {
-        touched.add(n);
-        written.add(n);
-      }
-    }
+    const { touched, written } = emittedReach(f.name);
     const list = m.bindings
       .filter((b) => touched.has(b.name))
       .map((b) => ({ name: b.name, writes: written.has(b.name) }));
@@ -779,6 +754,7 @@ export function buildManifest(
   const emitted = glslOfEntries(m, renderJobs, plan.options, hasVs && hasFs);
   const glsl: Pack['glsl'] = emitted.glsl;
   const glsls = emitted.entries;
+  const texturesMayDrop = plan.level !== undefined && plan.level !== 'O2';
   for (const j of renderJobs) {
     const data = new Set(
       j.list
@@ -797,6 +773,7 @@ export function buildManifest(
         plan.options,
         data,
         sources,
+        texturesMayDrop,
       );
     else
       vertices[j.f.name] = glVertexOf(
@@ -809,19 +786,20 @@ export function buildManifest(
         plan.options,
         data,
         sources,
+        texturesMayDrop,
       );
   }
 
-  let recorded: PackConsole | undefined;
-  if (options.console === true) {
-    const r2 = consoleBuffer(m);
+  let recorded: Partial<Pack> = {};
+  const r2 = options.console !== 'never' && hasConsoleCall(m) ? consoleBuffer(m) : undefined;
+  if (r2?.log !== undefined) {
     inheritSpellings(r2.module, m);
-    if (r2.log !== undefined)
-      recorded = {
-        wgsl: emitWgsl(r2.module, plan),
-        log: r2.log,
-        bindings: packBindings(r2.module, reflect(r2.module, { fp64Flavor }).bindGroups),
-      };
+    const console = {
+      wgsl: emitWgsl(r2.module, plan),
+      log: r2.log,
+      bindings: packBindings(r2.module, reflect(r2.module, { fp64Flavor }).bindGroups),
+    };
+    recorded = options.console === true ? { console } : { variants: { console } };
   }
 
   return {
@@ -845,12 +823,12 @@ export function buildManifest(
     overrides: r.overrides.map((o) => ({
       name: o.name,
       emitted: o.emitted,
-      ...(o.emittedGlsl !== undefined ? { emittedGlsl: o.emittedGlsl } : {}),
+      emittedGlsl: o.emittedGlsl,
       type: o.type,
       default: o.default,
     })),
     features: [...hostFeaturesFor(wgslBackend, r.requiredFeatures)],
-    ...(recorded !== undefined ? { console: recorded } : {}),
+    ...recorded,
     ...(Object.keys(draws).length > 0 ||
     Object.keys(vertices).length > 0 ||
     Object.keys(computes).length > 0
@@ -867,9 +845,7 @@ export function buildManifest(
   };
 }
 
-/** A `@compute` entry's pass program for the WebGL2 tier (change 0054), or why it has none, in
- *  the call layer's words (`host-face.ts`, `glTier`). The program runtime runs it and never
- *  builds one (Rule 11.11). */
+// Implements: Rule 11.11
 function glComputeOf(m: ModuleDecl, f: FuncDecl): PackGlCompute | { none: string } {
   try {
     return buildGlCompute(m, f.name);
@@ -880,16 +856,11 @@ function glComputeOf(m: ModuleDecl, f: FuncDecl): PackGlCompute | { none: string
 
 /** A manifest binding as the WebGL2 draw reads it. */
 function toDrawBinding(b: PackBinding): DrawBinding {
-  // A host without a `glsl` looks the uniform up by its authored name (`glsl ?? name`), so `glsl`
-  // is present whenever the GLSL name differs from that name, even when it equals the WGSL one
-  // (Proposal 0070, C8, deviation 4).
-  const glsl = b.emittedGlsl ?? b.emitted;
   const at = {
     name: b.name,
     group: b.group,
     binding: b.binding,
     s: b.type,
-    ...(glsl !== b.name ? { glsl } : {}),
   };
   if (b.injected) return { ...at, space: 'texture', guard: true } as DrawBinding;
   if (b.resource.resourceKind === 'texture') return { ...at, space: 'texture' };

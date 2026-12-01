@@ -108,7 +108,7 @@ const unreachable = (source: string): string =>
 function rewritten(source: string) {
   const c = compiled(source);
   expect(c.wgsl).toMatch(/textureSampleGrad\(|let hoist_d_h\d+ = dpdx\(/);
-  // A module with a read_write storage binding has no GLSL ES 3.00 text (no storage buffers).
+  // A module with a read_write storage binding has no GLSL ES 3.00 text yet (Rule 10.5 defers its lowering).
   if (c.glsl !== undefined) expect(c.glsl.fragment).toMatch(/textureGrad\(|hoist_d_h\d+ = dFdx\(/);
   return c;
 }
@@ -959,9 +959,9 @@ ${helper}
       '',
     ],
     [
-      'an inout parameter',
-      'function edge(@inout x: f32): bool { return x > 0.5; }',
-      'edge(local)',
+      'an object parameter that its function writes',
+      'class Cell { v: f32 = 0.; } function edge(c: Cell): bool { c.v = 1.; return c.v > 0.5; }',
+      'edge(new Cell())',
       '',
     ],
     [

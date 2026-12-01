@@ -67,30 +67,42 @@ and every person reads this file before any other document of this repository.
   change does, with one example before and after, and the options with their costs.
   `CLAUDE.md` (Merging) carries the procedure.
 
-### OD-5. A parameter qualifier is written before the parameter, `@inout` or `@out`; an entry's I/O stays in the type
+### OD-5. An object is passed as JavaScript passes it, with no qualifier; an entry's I/O stays in the type
 
-- Date: 2026-11-09.
-- The owner's words: "inout, in, out 이런건 지금 앞에 따로 쓰는데 왜 타입으로 바꿔야해?". Asked
-  which form holds for a parameter qualifier, the owner chose the form written before the
-  parameter (`@inout a: f32`). Asked the same for an entry's I/O fields, the owner chose to keep
-  the type form (`pos: builtin<"position", vec4>`, `uv: location<0, vec2>`).
+- Date: 2026-11-09 for the entry's I/O. 2026-11-16 for a parameter, which replaces what the entry
+  said on 2026-11-09 (below).
+- The owner's words, 2026-11-16: "ps는 old next 아닌 레퍼런스로 받는 개념이 아닌가? 복사로 받아..?
+  왜? 배열은 기본적으로 포인터아닌가"; "룰 8.8을 바꿔야겠는데요. Object는 모두 레퍼런스 바이 벨류
+  형식으로 가도록? In/out를 없애고 아에 언어 수준에서 자체적으로 포인터를 처리할까요". Shown the
+  seven points of proposal 0142 with a recommended answer for each, the owner answered
+  "진행하세요".
 - What it means:
-  - A parameter that the function writes back to its caller is written `@inout a: f32` or
-    `@out c: f32`. The type form `inout<T>` and `out<T>` of change 0111 D4 is not the
-    language's form. Change 0111 D4 moved the qualifier into the type only so that a plain
-    `tsc` accepts the file, which OD-1 rejects.
-  - `in` is not written: every parameter is passed by value unless it carries `@inout` or
-    `@out`.
+  - A struct, an instance of a class and an array behave as a JavaScript object does: a function
+    that writes its parameter changes the caller's object. A number, a `bool`, a vector and a
+    matrix are values.
+  - The author writes no `@inout` and no `@out`. The compiler finds which parameters a function
+    writes and passes them as the target needs (OD-3, OD-9).
+  - A program never runs with a meaning JavaScript would not give it. A form the compiler does
+    not implement yet is refused, and the diagnostic says so (OD-9).
+  - Proposal 0142 carries the rule text and the stages. Until its first stage is implemented,
+    the compiler still reads `@inout` and `@out`, and `docs/language-design.md` still describes
+    them; that is the proposal's work, and no reason to keep the qualifiers.
   - An entry's built-in values and inter-stage values stay in the type: `builtin<…>` and
     `location<…>`.
-  - Scope, decided 2026-11-09: asked whether OD-5 also requires every inter-stage value to write
-    `location<…>`, the owner chose "생략 허용 (A)". OD-5 chooses the type form over the decorated
-    form. It does not require an attribute where the compiler can supply one: an input or output
-    with no attribute (`uv: vec2`) is allowed, and `location<n, T>` stays for a fixed number or an
-    option.
-  - Change 0130 adds a rule after Rule 1.7 that says a construct that describes a value that
-    flows in or out, a parameter included, is part of its type. For a parameter qualifier this
-    entry holds, and that rule text is fixed in its own pull request.
+  - Scope, decided 2026-11-09: asked whether this entry also requires every inter-stage value to
+    write `location<…>`, the owner chose "생략 허용 (A)". An input or output with no attribute
+    (`uv: vec2`) is allowed, and `location<n, T>` stays for a fixed number or an option.
+- Replaced, 2026-11-09 to 2026-11-16: the owner's words then were "inout, in, out 이런건 지금 앞에
+  따로 쓰는데 왜 타입으로 바꿔야해?", and the entry said that a parameter the function writes back
+  to its caller is written `@inout a: f32` or `@out c: f32` before the parameter, not as a type
+  (`inout<T>`, change 0111 D4), and that every other parameter is a value. The choice of the
+  written form over the type form no longer has a subject: there is no qualifier to place.
+- Cost recorded: a call does not show whether it changes its argument, as in JavaScript. `@out`'s
+  promise "written whole" is gone, so the compiler must infer where an upload can be skipped.
+- A number or a vector that a function gave back through `@inout` or `@out` (`@inout a: f32`) is
+  returned as a value instead, as JavaScript writes it: `[a, b] = order(a, b)`. The agent
+  proposed this on 2026-11-16 as what follows from removing the qualifiers, and reported it to
+  the owner; proposal 0142 records it as its decision 8.
 
 ### OD-6. Nothing is released yet: the bundled builds were tests
 
@@ -139,3 +151,82 @@ and every person reads this file before any other document of this repository.
     2026-11-11: the compiler records the decorator and reports it to a tool, or the compiler
     runs it to change the code. The proposal shows both with their costs against OD-3, and the
     owner decides there.
+
+### OD-9. A TypeShade program need not translate one-to-one into a target language
+
+- Date: 2026-11-16. The owner said this while the agent explained which forms of a reference to
+  an object WGSL can express (proposal 0142, in draft).
+- The owner's words: "제가 얘기하고 싶은건 typeshade로 작성된 코드가 1:1로 다른 언어로 번역될
+  필요가 없다는거예요."; "어차피 컴파일러 수준에서 결정 가능하지 않나? 언어가 불가능인게 아니라
+  구현부가 없어서 현재로써 안되는건 아니고?"; "아니 어차피 컴파일되면 힙이고 뭐고 필요없지
+  않아?". The agent wrote the meaning below and asked whether it was right; the owner answered
+  "네 맞아요".
+- What it means:
+  - TypeShade says what a program means. WGSL, GLSL and the CPU code are what the compiler
+    produces from it.
+  - That a target language has no construct for a form is not a reason for the language to
+    refuse the form. The compiler rewrites it: more than one copy of a function, a struct taken
+    apart, a tag and a branch, or any other code with the same result.
+  - A form is refused for one of two reasons only. The compiler does not implement it yet, and
+    the diagnostic says so. Or no compilation can give it its meaning.
+  - Cost recorded: the emitted code does not have to look like the source, so the size of the
+    emit and the debugging of it are the compiler's work.
+- Addition, 2026-11-17. The owner said this while the agent explained proposal 0114's stage S5
+  (pull request #1351). The owner's words: "언어랑 매칭이 1:1 로 꼭 TS -> WGSL , TS -> GLSL 이렇게
+  가는건 맞는데 무조건 1:1로 매칭될 필요는 없다는거예요 … map 이라던가, set 같은 구현체라던가
+  그런거 얘기하는거예요"; "class 가 무조건 struct 로 변환되어야할 필요도 없고, function 이나, 그런게
+  꼭 무조건 함수 형태로 존재할 필요도 없지요 컴파일단계에서 결정적으로 처리될 수 있는게 있다면 모두
+  생략하고 단순한 const 값으로 사용될 수도 있고요"; "in/out 이 사라졌다고 컴파일된곳에서 ptr 이
+  사용되지 않아야할 이유도 없어요. 컴파일 단계에서 최적화가 일어날 수도 있는데 말이죠". The agent
+  wrote the meaning below and asked whether it was right; the owner answered "네".
+  - A class need not become a struct, and a function need not remain a function. A `Map` or a
+    `Set` is held in whatever form the compiler chooses.
+  - What the compiler can decide at compile time, it may evaluate and replace with a constant,
+    and leave out the rest.
+  - The removal of `@inout` and `@out` from the language (proposal 0142) does not stop the
+    emitted code from using a WGSL pointer. The compiler may use one as an optimization.
+  - The only bound is the program's meaning: the same result, the same values the host sees, and
+    objects as references (OD-5).
+
+### OD-10. TypeShade supports dynamic arrays; the compiler handles their storage
+
+- Date: 2026-11-18. The owner said this while the agent explained how a kernel function could
+  grow the array it returns with `push` (proposal 0114, stage S5).
+- The owner's words: "typeshade에서 동적 배열을 지원하는 방향이 좋을 것 같아서요. 물론 컴파일러가
+  처리해줘야겠지만"; "그렇게 해석해도 되고 컴파일 단계에서 보는 방법도 있을거고 거의 그럴 수
+  있지만, 그렇지 않은 경우는 동적으로 처리할 힙을 구현하는것도 좋죠". The agent wrote the meaning
+  below and asked whether it was right; the owner answered "승인".
+- What it means:
+  - An author writes an array as JavaScript does: it may start empty, grow with `push`, come from
+    `filter` or `map`, and have a length known only when the program runs.
+  - Where the array lives and how much room it takes is the compiler's work (OD-3). The compiler
+    first decides it at compile time where it can, as it mostly can: a capacity it computes from
+    the program, a second pass, or another form with the same result (OD-9).
+  - Where compile time cannot decide it, the compiler uses a heap it manages at run time.
+  - A form the compiler does not implement yet is refused as "not supported yet", never as
+    impossible.
+
+### OD-11. A feature WebGL2 lacks is TypeShade's work to provide, not a reason to drop the tier
+
+- Date: 2026-11-23. The owner said this after agents, in this session and in other sessions,
+  kept writing that a program cannot run on WebGL2 because WebGL2 has no storage buffer, no
+  atomics or no workgroup memory.
+- The owner's words: "WebGL2 에 스토리지 버퍼가 없어도 typeshade에서는 구현되잖아요. 지금 그것도
+  typeshade가 폴백 구현해주는데"; "이런 문제가 계속 나오는데 다른 세션에서도요. 그렇지 않게
+  해결해주세요. WebGPU에서는 있는데 WebGL2에는 없으니 안된다 라는건 잘못된거예요". English: "Even
+  if WebGL2 has no storage buffer, TypeShade implements it; TypeShade provides that fallback now";
+  "This problem keeps coming up, in other sessions too. Fix it so it does not. 'WebGPU has it,
+  WebGL2 does not, so it cannot be done' is wrong."
+- What it means:
+  - "WebGL2 has no X" is a fact about the WebGL2 API. It is never, by itself, a reason that a
+    TypeShade program does not run on the WebGL2 tier. Providing X there is the compiler's and
+    the runtime's work (OD-3), in whatever form gives the same result (OD-9).
+  - TypeShade provides such fallbacks today. A `@compute` entry runs on WebGL2 as its pass
+    program over textures of 32-bit words, with read-write storage, barriers and atomic
+    operations in the phased order of change 0054 (`docs/language-design.md`, Rule 11.8 and
+    Rule 8.24).
+  - Before an agent writes that a tier cannot run something, it reads what the rules say that
+    tier runs, and cites the rule. A guess from the underlying API is not evidence.
+  - Where TypeShade has no fallback yet, the tier refuses the form as "not supported yet", never
+    as impossible (as OD-10 says of arrays). The missing fallback is recorded as open work, not
+    as a limit of the design.

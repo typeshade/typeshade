@@ -128,7 +128,7 @@ describe('private kernel input projection', () => {
       'function inner(p:Item):f32{return f32(p.c);} function read(p:Item):f32{return inner(p);}',
     );
     expect(fields(face)).toEqual(['a', 'c']);
-    expect(face.gpu!.projected!.wgsl).toContain('Item(');
+    expect(face.gpu!.projected!.wgsl).toContain('f32(xs[j].c)');
     expect(face.gpu!.loops).toHaveLength(2);
   });
 
@@ -139,7 +139,6 @@ describe('private kernel input projection', () => {
       '',
     ],
     ['no live field', 'for(let i:u32=0;i<xs.length;i++){out[i]=1.;}', ''],
-    ['whole-value alias', 'for(let i:u32=0;i<xs.length;i++){const x=xs[i];out[i]=x.a;}', ''],
     [
       'helper returns its value',
       'for(let i:u32=0;i<xs.length;i++){out[i]=identity(xs[i]).a;}',
@@ -153,6 +152,12 @@ describe('private kernel input projection', () => {
     ['writes object fields', 'for(let i:u32=0;i<xs.length;i++){xs[i].a=2.;out[i]=xs[i].a;}', ''],
   ])('keeps full AoS for %s', (_name, body, helper) => {
     expect(fields(read(body, helper).face)).toBeUndefined();
+  });
+
+  it('projects through a second name of an element', () => {
+    expect(
+      fields(read('for(let i:u32=0;i<xs.length;i++){const x=xs[i];out[i]=x.a;}', '').face),
+    ).toEqual(['a']);
   });
 
   it.each([undefined, true, false])(

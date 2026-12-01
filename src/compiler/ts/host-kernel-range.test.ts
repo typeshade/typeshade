@@ -24,7 +24,7 @@ import { proveKernels } from '../../core/passes/parallel-loop.js';
 import { lowerKernel } from '../../core/passes/kernel-lower.js';
 import { copy, runKernelPlan } from '../../core/testing/kernel-plan.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
@@ -196,8 +196,9 @@ describe('a trip count the device holds on the CPU tier (change 0094)', () => {
 
   it('does not run a call that would write past the end through a reference (decision S3-5)', () => {
     const source = `"use typeshade";
-function bump(@inout p: f32) { p = p + 1.; }
-export function inc(count: array<u32>, out: array<f32>): u32 {
+class Cell { v: f32; }
+function bump(p: Cell) { p.v = p.v + 1.; }
+export function inc(count: array<u32>, out: array<Cell>): u32 {
   for (let j: u32 = 0; j < count[0]; j++) {
     bump(out[j]);
   }
@@ -205,11 +206,11 @@ export function inc(count: array<u32>, out: array<f32>): u32 {
 }
 `;
     const r = compile(source, { fileName: 'm.shade.ts' });
-    const out = [1, 2];
+    const out = [{ v: 1 }, { v: 2 }];
     // The oracle is the CPU tier's code: the array is a JavaScript array, which a write past its
     // end would grow.
-    expect(compileModule(r.module, { precision: 'f32' }).fns['inc']!([4], out)).toBe(2);
-    expect(out).toEqual([2, 3]);
+    expect(compileModule(r.module, { precision: 'f32' }).fns['inc']!([4], out as never)).toBe(2);
+    expect(out).toEqual([{ v: 2 }, { v: 3 }]);
   });
 
   it('drops a write past the end on every tier, and the length stays the array’s (decision D2)', async () => {
@@ -321,8 +322,9 @@ describe('loops over a device range that still run on the CPU tier, and why (cha
     ],
     [
       'a loop that writes through a reference a call takes',
-      `function bump(@inout p: f32) { p = p + 1.; }
-export function inc(count: array<u32>, out: array<f32>) {
+      `class Cell { v: f32; }
+function bump(p: Cell) { p.v = p.v + 1.; }
+export function inc(count: array<u32>, out: array<Cell>) {
   for (let j: u32 = 0; j < count[0]; j++) {
     bump(out[j]);
   }

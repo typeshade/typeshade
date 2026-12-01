@@ -52,7 +52,7 @@ Install it from npm:
 npm install typeshade
 ```
 
-The tarball ships compiled ESM with type declarations, so `import { compile } from 'typeshade'` needs no TypeScript toolchain. Alongside them it ships the `.ts` sources the declaration maps point at, so "go to definition" lands on real source. The public subpaths are `typeshade`, `typeshade/dev`, `typeshade/debug`, `typeshade/compute`, `typeshade/emit-prod`, `typeshade/vite`, `typeshade/runtime` (the program runtime), `typeshade/emit` (its load-time emitter), `typeshade/fuse` (the scope that runs a chain of kernel calls as one plan), `typeshade/core/ir`, `typeshade/examples` and `typeshade/language-service`; `typeshade/runtime/internal` is what a module the Vite plugin generates imports, and is not API. `typescript` is a peer dependency (`>=5.0.0 <7`) and npm installs it for you: `compile()` is a TypeScript front end, so the main entry needs the parser at run time. TypeScript 7 is excluded deliberately, because its `ts.SyntaxKind` is not the one this compiler reads and the package throws on import against it.
+The tarball ships compiled ESM with type declarations, so `import { compile } from 'typeshade'` needs no TypeScript toolchain. Alongside them it ships the `.ts` sources the declaration maps point at, so "go to definition" lands on real source. The public subpaths are `typeshade`, `typeshade/dev`, `typeshade/debug`, `typeshade/compute`, `typeshade/emit-prod`, `typeshade/vite`, `typeshade/runtime` (the program runtime), `typeshade/emit` (its load-time emitter), `typeshade/fuse` (the scope that runs a chain of kernel calls as one plan), `typeshade/core/ir`, `typeshade/examples` and `typeshade/language-service`; `typeshade/runtime/internal` is what a module the Vite plugin generates imports, and is not API. `typescript` is a peer dependency (`>=5.6.3 <7`) and npm installs it for you: `compile()` is a TypeScript front end, so the main entry needs the parser at run time. TypeScript 7 is excluded deliberately, because its `ts.SyntaxKind` is not the one this compiler reads and the package throws on import against it.
 
 A GitHub source archive has different contents: its CLI and exports point at TypeScript sources,
 and it has no generated `dist/shade.d.ts`. Node refuses to strip types inside `node_modules`,
@@ -110,10 +110,12 @@ Every `"use typeshade"` block in this README, `AUTHORING.md`, `docs/` and `examp
 
 For a complete compute-entry host, see
 [`host-compute/host.ts`](examples/hosts/host-compute/host.ts) and its
-[shader](examples/hosts/host-compute/host-compute.shade.ts). The example covers default calls,
-`entry(bindings, groups, { constants })`, and workgroup selection inside `device.fuse()`.
-Its output is checked on WebGPU, WebGL2 and the CPU tier; the host calculates the group count
-for the selected width and reads its Resident output after the plan.
+[shader](examples/hosts/host-compute/host-compute.shade.ts). `run()` is the default call. The
+extra `runSpecialized()` covers `entry(bindings, groups, { constants })` and workgroup selection
+inside `device.fuse()`, and its report is held to each tier by
+[`check.ts`](examples/hosts/host-compute/check.ts). Its output is checked on WebGPU, WebGL2 and the
+CPU tier; the host calculates the group count
+for the selected width and reads its `Buffer` output after the plan.
 
 ## Checking shaders from the command line
 
@@ -147,7 +149,7 @@ What it inherits from the language service, it inherits whole:
 
 ## Calling a shader's helpers from host code, on the CPU
 
-A host file imports a `.shade.ts` and calls the helper functions it exports. **The call runs on the CPU, not on the GPU:** the module's own code, at `f32` precision, so a host-side height query, a picking test or a unit test computes what the shader computes, with plain values (a `vec2` is `[x, y]`, a struct an object). A `@compute` entry is the part that runs on the GPU: `await entry(bindings, workgroups)` dispatches it on WebGPU and reads what it wrote back into your arrays, and `entry(canvas, bindings)` draws a full-screen fragment entry into a canvas on WebGPU, then WebGL2 ([surface §67](./docs/use-typeshade-surface.md#67-calling-an-entry-point-from-host-code)). A function that loops over an `array<f32>` is a kernel function: `await render(k, 512, img)` runs each loop the compiler proves independent on the GPU, one invocation per iteration, and a loop it cannot prove runs on the CPU with a warning that names the line ([surface §65](./docs/use-typeshade-surface.md#65-a-loop-that-runs-as-a-kernel)).
+A host file imports a `.shade.ts` and calls the helper functions it exports. **The call runs on the CPU, not on the GPU:** the module's own code, at `f32` precision, so a host-side height query, a picking test or a unit test computes what the shader computes, with plain values (a `vec2` is `[x, y]`, a struct an object). A `@compute` entry is the part that runs on the GPU: `await entry(bindings, workgroups)` dispatches it on WebGPU, then on WebGL2 as its pass program, then on the CPU tier (Rule 8.24), and reads what it wrote back into your arrays, and `entry(canvas, bindings)` draws a full-screen fragment entry into a canvas on WebGPU, then WebGL2 ([surface §67](./docs/use-typeshade-surface.md#67-calling-an-entry-point-from-host-code)). A function that loops over an `array<f32>` is a kernel function: `await render(k, 512, img)` runs each loop the compiler proves independent on the GPU, one invocation per iteration, and a loop it cannot prove runs on the CPU with a warning that names the line ([surface §65](./docs/use-typeshade-surface.md#65-a-loop-that-runs-as-a-kernel)).
 
 ```ts
 import { height } from './terrain.shade.ts';
@@ -263,7 +265,7 @@ The site is [typeshade/typeshade.github.io](https://github.com/typeshade/typesha
 
 [`examples/`](./examples) holds runnable shaders and compiler output tests. The `*.shade.ts` files are `"use typeshade"` programs. The registry examples build their IR with the builder of `typeshade/core/ir` ([`docs/ir-builder.md`](./docs/ir-builder.md)), as IR-equality and golden-test machinery, and a twin holds each such example to its `"use typeshade"` file where one exists.
 
-[`examples/hosts/`](./examples/hosts) holds the host examples: each is a `"use typeshade"` module and the `host.ts` that runs it, written as an application writes it. The host imports the module through the Vite plugin and runs it through `typeshade/runtime`: `host-draw` draws a fragment entry into a canvas, `host-compute` dispatches a compute entry, `host-kernel` calls a kernel function, `host-resident` chains kernel calls over `resident()` arrays, `host-helper` calls a helper on the CPU and draws with it on the GPU, `host-program` loads the manifest with `runtime()` and `rt.load()`, `loop-fuse` runs a chain of kernel calls as one dispatch with `fuse()` from `typeshade/fuse`, and `host-set-unique` collects into the host's own `Set` and `Map` from kernel functions (change 0080). Each `run()` resolves to what the host read back. The unit suite holds it to a plain JavaScript reference on the CPU tier, and `bun run gate:journeys` holds it to the same reference on WebGPU and on WebGL2. `typeshade/examples` lists them, with the text of both files, as `hostExamples`, and each one's `tiers`: the tiers its `run()` passed on.
+[`examples/hosts/`](./examples/hosts) holds the host examples: each is a `"use typeshade"` module and the `host.ts` that runs it, written as an application writes it. The host imports the module through the Vite plugin and runs it through `typeshade/runtime`: `host-draw` draws a fragment entry into a canvas, `host-compute` dispatches a compute entry, `host-kernel` calls a kernel function, `host-resident` chains kernel calls over `array()` Buffers, `host-helper` calls a helper on the CPU and draws with it on the GPU, `host-program` loads the manifest with `runtime()` and `rt.load()`, `loop-fuse` runs a chain of kernel calls as one dispatch with `fuse()` from `typeshade/fuse`, and `host-set-unique` collects into the host's own `Set` and `Map` from kernel functions (change 0080). Each `run()` resolves to what the host read back. The unit suite holds it to a plain JavaScript reference on the CPU tier, and `bun run gate:journeys` holds it to the same reference on WebGPU and on WebGL2. `typeshade/examples` lists them, with the text of both files, as `hostExamples`, and each one's `tiers`: the tiers its `run()` passed on.
 
 `createDevice()` from `typeshade/runtime` includes the recorder for `device.fuse()` (change 0085).
 No `import 'typeshade/fuse'` is required for that method. The body runs synchronously;
@@ -322,7 +324,7 @@ Agents must also read [AGENTS.md](./AGENTS.md) and [CLAUDE.md](./CLAUDE.md).
 
 Releases are cut by creating a GitHub release; [`RELEASING.md`](./RELEASING.md) is the checklist and [`.github/workflows/publish.yml`](./.github/workflows/publish.yml) does the work.
 
-The compile gate hands emitted shader code to the real target compilers and browser contexts used by the project. [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs the build, tests and compile gate on pushes and pull requests; a pull request that changes only documents runs the build, the tests and the traceability check.
+The compile gate hands emitted shader code to the real target compilers and browser contexts used by the project. [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs the build, tests and compile gate on pushes to `main` and on pull requests that are ready for review (a draft pull request runs no gate); a pull request that changes only documents runs the build, the tests and the traceability check; a pull request whose range declares `Move: comments` or `Move: pure` and passes `scripts/move-purity.ts` skips the TypeScript 5 and 6 unit suites and the render and perf gates, and a `Move: comments` range also skips the compile gate and the user journeys (`AGENTS.md`, Tests).
 
 ## Contributing
 

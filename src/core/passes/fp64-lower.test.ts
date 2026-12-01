@@ -296,7 +296,7 @@ function half(x: f64): f64 {
     const mul = /df64_mul\((\w+), (\w+), _fp64_g\)/.exec(wgsl);
     expect(mul).not.toBeNull();
     expect(mul![1]).not.toBe(mul![2]);
-    expect(wgsl).toContain('df64_sqr(half(x), _fp64_g)');
+    expect(wgsl).toContain('df64_sqr((x * 0.5), _fp64_g)');
   });
 
   it('a power-of-two literal scales the pair: 2*x, x*2, x*0.5, x/4, x*-2', () => {
@@ -406,13 +406,15 @@ function half(x: f64): f64 {
     // as 'f32'". `vec2<f32>(1e+38, 0.0) * 4.0` is such an expression; df64_mul over the same
     // pair is a call, evaluated at run time, where the overflow is an infinity.
     const { module: m, diagnostics } = compile(`"use typeshade";
-const K = 1e38;
+const K: f32 = 1e38;
 const scale: override<f32> = 3e30;
 class U { c: f64; pad: vec2; }
 declare const u: uniform<U>;
 declare const dst: storage<array<f32>, "read_write">;
 @compute([64, 1, 1]) export function main_k(gid: builtin<"global_invocation_id">): void {
-  const k = 1e38;
+  // Each constant writes its type: an unannotated one has no fixed type (change 0134), so
+  // f64(k) would be the written f64(1e38), which the front end folds with the * 4..
+  const k: f32 = 1e38;
   const t: f64 = u.c + f64(dst[gid.x]);
   dst[1] = f32(f64(k) * 4. + u.c);
   dst[2] = f32(f64(K) * 4. + u.c);
@@ -510,7 +512,7 @@ function purev(x: f32): vec3<f64> {
       // A helper output, a writing call and a pure call are each computed once: df64_v3_mul.
       expect(count('df64_v3_normalize('), 'normalize').toBe(1);
       expect(count('nextv(gid.x)'), 'nextv').toBe(1);
-      expect(count('purev('), 'purev').toBe(1);
+      expect(count('purev(') + count('* 2.0), 3.0)'), 'purev').toBe(1);
       expect(count('df64_v3_add(u, w'), 'u + w').toBe(1);
       // A named vector is read twice and computed never: it scales.
       expect(body).toContain('(u.hi * 2.0)');

@@ -9,7 +9,7 @@
 // list. Every use is a type node, an `extends`, or a `new`, and all three are syntactic.
 //
 // Every spelling below type-checks under `tsc` with the ambient lib as well as compiling here,
-// which is the lesson T8 taught; `examples/generic-class.shade.ts` carries the same surface and
+// which is the lesson T8 taught; `examples/gallery/generic-class/generic-class.shade.ts` carries the same surface and
 // `src/language-service/ambient.test.ts` runs tsc over it. What tsc will NOT take is arithmetic
 // on an unconstrained type parameter, so a generic class here holds, selects, indexes and
 // returns, and the arithmetic happens on what it gives back.
@@ -20,6 +20,7 @@ import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
+import { uninlined } from '../../core/testing/keep-helpers.js';
 
 const errorsOf = (src: string) =>
   compileTsSource(src)
@@ -27,9 +28,8 @@ const errorsOf = (src: string) =>
     .map((d) => `${d.code} ${d.message}`);
 
 const wgslOf = (src: string, level: 'O1' | 'O2' = 'O2'): string => {
-  const r = compile(src);
-  const errors = r.diagnostics.filter((d) => d.category === 'error');
-  expect(errors.map((d) => d.message)).toEqual([]);
+  const r = uninlined(() => compile(src));
+  expect(r.diagnostics.filter((d) => d.category === 'error').map((d) => d.message)).toEqual([]);
   return level === 'O1' ? emitModuleAt(r.module, level) : (r.wgsl ?? '');
 };
 

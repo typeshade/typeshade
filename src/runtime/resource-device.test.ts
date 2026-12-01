@@ -26,7 +26,7 @@ import { kernelQueue } from '../core/resident.js';
 import { deviceCopies, type Buffer, type Uniform } from './resource.js';
 import type { f32, vec3 } from './host-types.js';
 
-const RUNTIME = resolve(__dirname, '../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../runtime/host/runtime.ts');
 const PUBLIC = resolve(__dirname, '../runtime.ts');
 const dirs: string[] = [];
 const devices: Device[] = [];
@@ -217,7 +217,7 @@ describe('a resource belongs to the device in use when it is made (R3)', () => {
     const dev = await cpuDevice();
     using _ = dev.use();
     const make = array as (...a: unknown[]) => unknown;
-    expect(() => make(0, 'f32')).toThrow(/^array\(\): a zeroed Resident takes a length/);
+    expect(() => make(0, 'f32')).toThrow(/^array\(\): a zeroed Buffer takes a length/);
     expect(() => make(Symbol('x'))).toThrow(/^array\(\): /);
   });
 

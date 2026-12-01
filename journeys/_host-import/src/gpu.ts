@@ -13,12 +13,14 @@ import { guarded } from './empty-bindings-guard.shade.ts';
 import { observeDrawShaders } from './draw-shader-observer.ts';
 import { pureAliasDraws } from './pure-alias.ts';
 import { fillRamp, plasma, ramped, tiled } from './draw.shade.ts';
-import { buildInfo, configure, createDevice, createRuntime, resident } from 'typeshade/runtime';
+import { buildInfo, configure, createDevice, createRuntime, array } from 'typeshade/runtime';
 import 'typeshade/fuse';
 import {
   countMod,
   drift,
   histogram,
+  inside,
+  LayoutItem,
   layoutRead,
   layoutMap,
   layoutTotal,
@@ -29,14 +31,26 @@ import {
   fuseMark,
   fuseScale,
   odds,
+  pairSearch,
+  pairTwice,
+  repeatedRuns,
+  byNRuns,
   pushAbove,
   pushPairs,
   render,
+  renderKept,
+  renderMade,
+  scaleMade,
+  shadeMade,
+  driftMade,
+  shareMade,
+  renderPushed,
   scaleNonNegative,
   stamp,
   stats,
   tally,
 } from './loops.shade.ts';
+import { evens } from './growing.shade.ts';
 import { OnePole, run as runFilters } from './filters.shade.ts';
 // Copied in by the journey from journeys/particles and journeys/plasma.
 import { step } from './particles.shade.ts';
@@ -49,13 +63,13 @@ export async function run(): Promise<Record<string, number[]>> {
   const ys = new Float32Array(256);
   await scale({ k: 2.5, xs, ys }, 4); // ys is filled in place
   const sums = new Float32Array(4);
-  await blockSum({ xs, sums, scratch: new Float32Array(256) }, 4); // WebGPU only: a barrier
-  // Resident bindings (Rule 11.8): the map's output stays on the device and is the block sum's
+  await blockSum({ xs, sums, scratch: new Float32Array(256) }, 4); // a barrier: WebGL2 runs it as a pass program (Rule 8.24)
+  // Buffer bindings (Rule 11.8): the map's output stays on the device and is the block sum's
   // input, the two calls only queue, and each handle is read back once.
-  const devYs = resident(new Float32Array(256));
-  const devSums = resident(new Float32Array(4));
+  const devYs = array(new Float32Array(256));
+  const devSums = array(new Float32Array(4));
   scale({ k: 2.5, xs, ys: devYs }, 4);
-  blockSum({ xs: devYs, sums: devSums, scratch: resident(new Float32Array(256)) }, 4);
+  blockSum({ xs: devYs, sums: devSums, scratch: array(new Float32Array(256)) }, 4);
   // Emulated doubles (change 0013's f64 split): `Float64Array`s in and out, and a result an
   // `f32` would round at the seventh digit.
   const dxs = Float64Array.from({ length: 256 }, (_, i) => 1 + i * 1e-9);
@@ -84,7 +98,9 @@ export async function run(): Promise<Record<string, number[]>> {
   let fusedSum: Promise<number> | undefined;
   const plan = await dev.fuse(() => {
     dscale(tripled, src, 3);
-    fusedSum = dsum(tripled);
+    // Inside today's fuse() a call that returns a value returns its promise; the host view types
+    // the call outside fuse(), a Buffer (change 0138, Amendment A10, slice 1; slice 5 joins them).
+    fusedSum = dsum(tripled) as unknown as Promise<number>;
   });
   const doubleIntegerFused = [
     await fusedSum!,
@@ -95,7 +111,7 @@ export async function run(): Promise<Record<string, number[]>> {
   ];
   await dev.dispose();
   // An indirect workgroup count (change 0075): the first entry writes the second call's count
-  // into a Resident, and the second call dispatches it with no read between. WebGPU is required
+  // into a Buffer, and the second call dispatches it with no read between. WebGPU is required
   // for the first run, and the same chain runs again on the CPU tier, which the journey holds it
   // to.
   const onTier = async (tier: 'webgpu' | 'cpu'): Promise<number[]> => {
@@ -270,7 +286,7 @@ export async function draws(): Promise<Record<string, number[] | string>> {
   }
   // A storage array a kernel function wrote on the device and the draw binds as it is (Rule
   // 11.8): the fill only queues, and the draw runs after it. The CPU tier reads the handle's copy.
-  const ramp = resident(new Float32Array(SIZE));
+  const ramp = array(new Float32Array(SIZE));
   fillRamp(ramp);
   for (const kind of [undefined, '2d'] as const) {
     const c = canvas(kind);
@@ -369,11 +385,10 @@ export async function journeys(input: {
   frame: Parameters<typeof fs>[1]['frame'];
 }): Promise<{ particles: number[]; plasma: number[] }> {
   const { sim, frames, frame } = input;
-  // The particles stay on the device across the frames (Rule 11.8): each step only queues, and
-  // the one read is after the last.
-  const dev = resident(input.particles);
-  for (let f = 0; f < frames; f++) step(dev, sim);
-  const particles = await dev.read();
+  // An array of structs of no exported class is plain data (change 0138, Amendment A11, Q4): each
+  // step is a call with plain data, which writes the particles back in place.
+  const particles = input.particles.map((p) => ({ pos: [...p.pos], vel: [...p.vel] }));
+  for (let f = 0; f < frames; f++) await step(particles as never, sim);
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 64;
@@ -406,9 +421,8 @@ export async function loops(): Promise<Record<string, number[] | string>> {
   const layoutOut = new Float32Array(1024);
   const layoutMapped = new Float32Array(1024);
   let layoutSum = 0;
-  const layoutResidentOut = resident(new Float32Array(1024));
+  const layoutResidentOut = array(new Float32Array(1024));
   const layoutDevice = await createDevice({ prefer: ['webgpu'] });
-  const layoutFusedInput = layoutDevice.array(layoutRows);
   const layoutFusedOut = layoutDevice.array(new Float32Array(1024));
   configure({ prefer: ['webgpu'] });
   let layoutInvalid = 0;
@@ -416,10 +430,12 @@ export async function loops(): Promise<Record<string, number[] | string>> {
     await layoutRead(layoutRows, layoutOut);
     await layoutMap(layoutRows, layoutMapped);
     layoutSum = await layoutTotal(layoutRows);
-    await layoutRead(resident(layoutRows), layoutResidentOut);
+    // An array of structs on the device is a Buffer of its class (change 0138, Amendment A11, Q4).
+    layoutRead(array(LayoutItem, layoutRows), layoutResidentOut);
+    // Today's fuse() takes the rows as a host array the call only reads.
     const report = await layoutDevice.fuse((scope) => {
       const intermediate = scope.scratch(1024);
-      layoutMap(layoutFusedInput, intermediate);
+      layoutMap(layoutRows, intermediate);
       fuseMark(intermediate, layoutFusedOut);
     });
     if (report.dispatches !== 1 || report.groups[0]?.fused !== true)
@@ -438,6 +454,128 @@ export async function loops(): Promise<Record<string, number[] | string>> {
   await layoutDevice.dispose();
   const img = new Float32Array(64 * 64);
   await render([1, 0.5, 2, 0.25], 64, img);
+  // A kernel function that makes the array it returns (change 0114, S5), on WebGPU.
+  configure({ prefer: ['webgpu'] });
+  const made = await renderMade([1, 0.5, 2, 0.25], 64).finally(() => configure({}));
+  // The same function called on a resource (change 0114, A1 item 7), on WebGPU: each call returns
+  // a new Buffer at once, the second call takes the first's, and read() brings the values back.
+  configure({ prefer: ['webgpu'] });
+  const madeIn = array(Float32Array.from(made));
+  const doubled = scaleMade(madeIn, 2);
+  const halved = scaleMade(doubled, 0.5);
+  const madeOnResource = await halved.read().finally(() => configure({}));
+  for (const b of [madeIn, doubled, halved]) b.dispose();
+  // A kernel function that grows the array it returns with push (change 0114, S5d), on WebGPU:
+  // every iteration pushes, and then two rows of three push.
+  configure({ prefer: ['webgpu'] });
+  const pushed = await renderPushed([1, 0.5, 2, 0.25], 64).finally(() => configure({}));
+  // The pair search (change 0114, A12 Example 2) on WebGPU, required: a count-only first run,
+  // then the store run, with the CPU tier's answer beside it.
+  const pairXs = Float32Array.from({ length: 400 }, (_, i) => (i * 37) % 101);
+  configure({ prefer: ['webgpu'] });
+  const pairs = await pairSearch(pairXs, 1.5).finally(() => configure({}));
+  configure({ prefer: ['cpu'] });
+  const pairsCpu = await pairSearch(pairXs, 1.5).finally(() => configure({}));
+  // Two pushing nests, a call that pushes nothing, a call of one element, and a mixed call: the
+  // count-only run carries the first nest's total into the second nest's scan.
+  const twiceCases: [number[], number][] = [
+    [[5], 0],
+    [[5], 100],
+    [Array.from({ length: 40 }, (_, i) => (i * 37) % 101), 60],
+  ];
+  const twiceOn = async (tier: 'webgpu' | 'cpu'): Promise<number[]> => {
+    const all: number[] = [];
+    for (const [xs, r] of twiceCases) {
+      configure({ prefer: [tier] });
+      const got = await pairTwice(Float32Array.from(xs), r).finally(() => configure({}));
+      all.push(...got);
+    }
+    return all;
+  };
+  const twiceGpu = await twiceOn('webgpu');
+  const twiceCpu = await twiceOn('cpu');
+  // An inner loop whose bound reads counts[i] (change 0114, A17): a long input with zeros, an
+  // all-zero input, a one-element input, a host-known outer bound, and a counts that is too short.
+  const repeatedCases: [number[], number[]][] = [
+    [
+      Array.from({ length: 300 }, (_, i) => i + 0.5),
+      Array.from({ length: 300 }, (_, i) => (i * 7) % 5),
+    ],
+    [
+      [1.5, 2.5, 3.5],
+      [0, 0, 0],
+    ],
+    [[4.5], [3]],
+  ];
+  const byNCases: [number[], number][] = [
+    [[2, 0, 3, 1], 4],
+    [[2, 0, 3, 1], 2],
+    [[0, 0], 2],
+  ];
+  const repeatedOn = async (tier: 'webgpu' | 'cpu'): Promise<number[]> => {
+    const all: number[] = [];
+    for (const [xs, counts] of repeatedCases) {
+      configure({ prefer: [tier] });
+      const got = await repeatedRuns(Float32Array.from(xs), Uint32Array.from(counts)).finally(() =>
+        configure({}),
+      );
+      all.push(...got);
+    }
+    for (const [counts, n] of byNCases) {
+      configure({ prefer: [tier] });
+      all.push(...(await byNRuns(Uint32Array.from(counts), n).finally(() => configure({}))));
+    }
+    return all;
+  };
+  const repeatedGpu = await repeatedOn('webgpu');
+  const repeatedCpu = await repeatedOn('cpu');
+  configure({ prefer: ['webgpu'] });
+  const repeatedShort = await repeatedRuns(
+    Float32Array.from([1, 2, 3]),
+    Uint32Array.from([1]),
+  ).then(
+    () => 'no error',
+    (e: unknown) => String(e),
+  );
+  configure({});
+  const insideNs = [0, 1, 3, 4, 64];
+  const insideOn = async (tier: 'webgpu' | 'cpu'): Promise<number[]> => {
+    const all: number[] = [];
+    for (const n of insideNs) {
+      configure({ prefer: [tier] });
+      all.push(...(await inside(n).finally(() => configure({}))));
+    }
+    return all;
+  };
+  const insideGpu = await insideOn('webgpu');
+  const insideCpu = await insideOn('cpu');
+  // Route 3: a while that pushes runs on the CPU tier although WebGPU comes first, and a runtime
+  // that lists WebGPU alone refuses it with the face's reason.
+  const evensOn: number[] = [];
+  for (const limit of [0, 1, 9, 64]) {
+    configure({ prefer: ['webgpu', 'cpu'] });
+    evensOn.push(...(await evens(limit).finally(() => configure({}))));
+  }
+  configure({ prefer: ['webgpu'] });
+  const evensReason = await evens(9).then(
+    () => 'no error',
+    (e: unknown) => String(e),
+  );
+  configure({});
+  configure({ prefer: ['webgpu'] });
+  const kept = await renderKept([1, 0.5, 2, 0.25], 64).finally(() => configure({}));
+  // A kernel function that makes an array of vectors and one of structs (change 0114, S5,
+  // slice 2), on WebGPU: a vec3 element is padded to 16 bytes on the device, and comes back as
+  // its three components one after another.
+  configure({ prefer: ['webgpu'] });
+  const shade = await shadeMade([1, 0.5, 2, 0.25], 64).finally(() => configure({}));
+  configure({ prefer: ['webgpu'] });
+  const drifted = await driftMade(100, 0.25).finally(() => configure({}));
+  // A struct fill shares one object (change 0114, A8 item 4), on WebGPU: the elements the run did
+  // not write are one object, so a write on the host to one of them shows in all of them.
+  configure({ prefer: ['webgpu'] });
+  const shared = await shareMade(30).finally(() => configure({}));
+  shared[1]!.pos = [42, 2, 3, 4];
   const ps = Array.from({ length: 100 }, (_, i) => ({
     pos: [i, 10, 0, 1] as [number, number, number, number],
     vel: [1, 0, -1, 0] as [number, number, number, number],
@@ -461,20 +599,21 @@ export async function loops(): Promise<Record<string, number[] | string>> {
   const dsummary = await dstats(dxs, 3).finally(() => configure({}));
   const ints = Int32Array.from({ length: 70000 }, (_, i) => (i % 7) - 3);
   const total = await tally(ints);
-  // Resident arrays (Rule 11.8): uploaded once, kept on the device across the calls, which only
+  // Buffers (Rule 11.8): uploaded once, kept on the device across the calls, which only
   // queue, and read back once.
-  const dev = resident(new Float32Array(64 * 64));
+  const dev = array(new Float32Array(64 * 64));
   render([1, 0.5, 2, 0.25], 64, dev);
-  const devXs = resident(xs);
-  const devScaled = resident(new Float32Array(xs.length));
-  const devSummary = await stats(devXs, devScaled, 0.5);
+  const devXs = array(xs);
+  const devScaled = array(new Float32Array(xs.length));
+  // A value on Buffers is a Buffer of one element (change 0138, Amendment A10, Q-C).
+  const devSummary = await stats(devXs, devScaled, 0.5).read();
   const bins = new Uint32Array(64);
   await histogram(xs, bins, -1000.123, 64 / 2000.246);
   // Lengths that are no multiple of 4, read inside the iterations (#367), on WebGPU: a plain
-  // array, a scatter's bins and a Resident.
+  // array, a scatter's bins and a Buffer.
   const stamped = new Uint32Array(5);
   const counted = new Uint32Array(5);
-  const devStamped = resident(new Uint32Array(7));
+  const devStamped = array(new Uint32Array(7));
   configure({ prefer: ['webgpu'] });
   const residentStamp = await (async () => {
     await stamp(stamped);
@@ -524,7 +663,9 @@ export async function loops(): Promise<Record<string, number[] | string>> {
     const out = fdev.array(new Uint32Array(600).fill(7));
     const zs = fdev.array(pxs.length, 'f32');
     let n = 0;
-    const keep = (): void => void pushAbove(ys, 19.8, out).then((c) => (n = c));
+    // Called only inside fuse(), where the call returns its promise (as `fusedSum` above).
+    const keep = (): void =>
+      void (pushAbove(ys, 19.8, out) as unknown as Promise<number>).then((c) => (n = c));
     if (fused)
       await fdev.fuse(() => {
         void fuseScale(xs, ys, 2);
@@ -556,15 +697,19 @@ export async function loops(): Promise<Record<string, number[] | string>> {
   const glImg = new Float32Array(64 * 64);
   const glSkip = Float32Array.from({ length: 512 }, () => -1);
   const glXs = Float32Array.from({ length: 512 }, (_, i) => Math.sin(i) * 10);
+  let glMade = new Float32Array(0);
   try {
     configure({ prefer: ['webgl2'] });
     await render([1, 0.5, 2, 0.25], 64, glImg);
     await scaleNonNegative(glXs, glSkip, 0.5);
+    // The array a kernel function makes, on WebGL2, required (change 0114, A1 item 8).
+    glMade = await renderMade([1, 0.5, 2, 0.25], 64);
   } finally {
     configure({});
   }
   return {
     glRender: [...glImg],
+    glMade: [...glMade],
     ...scatter,
     layout: [...layoutOut],
     layoutMapped: [...layoutMapped],
@@ -573,6 +718,27 @@ export async function loops(): Promise<Record<string, number[] | string>> {
     layoutChecks: [layoutSum, layoutInvalid, layoutRows[0]!.f7],
     glSkip: [...glSkip],
     render: [...img],
+    renderMade: [...made],
+    scaleMade: [...madeOnResource],
+    renderPushed: [...pushed],
+    renderKept: [...kept],
+    pairSearch: [...pairs],
+    pairSearchCpu: [...pairsCpu],
+    pairTwice: twiceGpu,
+    repeatedRuns: repeatedGpu,
+    repeatedRunsCpu: repeatedCpu,
+    pairTwiceCpu: twiceCpu,
+    inside: insideGpu,
+    insideCpu,
+    evens: evensOn,
+    evensReason,
+    repeatedShort,
+    shadeMade: [...shade],
+    driftMade: drifted.flatMap((p) => [...p.pos, ...p.vel]),
+    shareMade: [
+      ...shared.map((p) => shared.indexOf(p)),
+      ...shared.flatMap((p) => [...p.pos, ...p.vel]),
+    ],
     drift: ps.flatMap((p) => [...p.pos, ...p.vel]),
     odds: [...every],
     stats: [...summary],

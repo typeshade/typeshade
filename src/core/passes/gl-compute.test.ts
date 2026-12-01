@@ -2,7 +2,7 @@
 // on WebGL2 by the GPU differential's compute arm (`scripts/gl-compute-arm.ts`), which holds what
 // it leaves to the CPU model of the executor; here, what the executor reads from the program.
 
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -18,9 +18,11 @@ import { fp64Lower } from './fp64-lower.js';
 import { compileModule } from '../oracle.js';
 import { splitF64 } from '../fp64/df64-lib.js';
 import { PROGRAMS } from '../testing/compute-programs.js';
+import { keepHelpers } from '../testing/keep-helpers.js';
 import { stageOf } from '../ir/index.js';
 import { dispatchCompute } from '../debug/dispatch.js';
 import { runGlModel, storageFloats, storageWords } from '../testing/gl-model.js';
+import { CORPUS_FILES, exampleSource } from '../../../examples/_example-file.js';
 
 describe('buildGlCompute (change 0054)', () => {
   it('stores double low words in their scalar slots and vector planes across log cuts (#1021)', () => {
@@ -159,20 +161,14 @@ function put(i: u32) { b[i] = kb + scratch[63 - i]; }
   it("keeps an author local apart from the pass program's own names", () => {
     // `const w` in this example was hoisted to the name of the pass loop's counter, and the
     // pass program assigned a struct to an int.
-    const src = readFileSync(
-      fileURLToPath(new URL('../../../examples/array-length.shade.ts', import.meta.url)),
-      'utf8',
-    );
+    const src = exampleSource('array-length');
     const g = buildGlCompute(compile(src).module, 'scale_all');
     expect(g.vertex).toMatch(/_phv\d+_w = Weights\(/);
     expect(g.vertex).not.toMatch(/__/);
   });
 
   it('wraps a uniform that is not a struct in a block, and names it', () => {
-    const src = readFileSync(
-      fileURLToPath(new URL('../../../examples/particle-step.shade.ts', import.meta.url)),
-      'utf8',
-    );
+    const src = exampleSource('particle-step');
     const g = buildGlCompute(compile(src).module, 'k');
     expect(g.uniforms.map((u) => [u.name, u.block])).toEqual([['delta', '_PhU_delta']]);
     expect(g.vertex).toContain('uniform _PhU_delta');
@@ -260,32 +256,32 @@ declare const out: storage<array<f32>, "read_write">;
 }
 `).module;
     expect(() => buildGlCompute(twice, 'main')).toThrow(
-      'it samples "photo" with "a" and "b", and GLSL ES 3.00 fuses a texture with one sampler',
+      'it samples "photo" with "a" and "b", and a texture with more than one sampler is not supported yet on the WebGL2 tier',
     );
     for (const [decl, use, type, why] of [
       [
         'declare const img: texture_storage_2d<"rgba8snorm", "write">;',
         'textureStore(img, vec2i(0), vec4f(1.));',
         'texture_storage_2d<rgba8snorm, write>',
-        'whose format WebGL2 cannot render to',
+        'a format that is not supported yet on the WebGL2 tier (Rule 10.5)',
       ],
       [
         'declare const img: texture_1d<f32>;',
         'out[0] = textureLoad(img, 0, 0).x;',
         'texture_1d<f32>',
-        'which GLSL ES 3.00 has no sampler for (Rule 10.5 defers its lowering)',
+        'which is not supported yet on the WebGL2 tier (Rule 10.5)',
       ],
       [
         'declare const img: texture_cube_array<f32>;\ndeclare const smp: sampler;',
         'out[0] = textureSampleLevel(img, smp, vec3f(1.), 0, 0.).x;',
         'texture_cube_array<f32>',
-        'which GLSL ES 3.00 has no sampler for (Rule 10.5 defers its lowering)',
+        'which is not supported yet on the WebGL2 tier (Rule 10.5)',
       ],
       [
         'declare const img: texture_multisampled_2d<f32>;',
         'out[0] = textureLoad(img, vec2i(0), 0).x;',
         'texture_multisampled_2d<f32>',
-        'which GLSL ES 3.00 has no sampler for (Rule 10.5 defers its lowering)',
+        'which is not supported yet on the WebGL2 tier (Rule 10.5)',
       ],
     ] as const) {
       const m = compile(`"use typeshade";
@@ -416,7 +412,7 @@ function put(t: texture_storage_2d<"r32float", "write">, i: i32) {
   it('builds every compute entry of the examples, the storage texture one included', () => {
     const dir = fileURLToPath(new URL('../../../examples/', import.meta.url));
     const built: string[] = [];
-    for (const f of readdirSync(dir).filter((x) => x.endsWith('.shade.ts'))) {
+    for (const f of CORPUS_FILES) {
       const src = readFileSync(join(dir, f), 'utf8');
       if (!src.includes('@compute') && !/\bcompute\(/.test(src)) continue;
       const r = compile(src);
@@ -427,7 +423,7 @@ function put(t: texture_storage_2d<"r32float", "write">, i: i32) {
       }
     }
     expect(built.length).toBeGreaterThanOrEqual(9);
-    expect(built).toContain('storage-texture.shade.ts:paint');
+    expect(built).toContain('gallery/storage-texture/storage-texture.shade.ts:paint');
   });
 });
 
@@ -439,8 +435,7 @@ describe("a function the module declares under a builtin's name, in the pass pro
   const SRC = `"use typeshade";
 declare const out: storage<array<f32>, "read_write">;
 let scratch: workgroup<array<f32, 4>>;
-function fract(x: f32): f32 { return x - floor(x) + 0.5; }
-function clamp(x: f32, lo: f32, hi: f32): f32 { return x + lo + hi; }
+function fract(x: f32): f32 { return x - floor(x) + 0.5; } function clamp(x: f32, lo: f32, hi: f32): f32 { return x + lo + hi; }
 @compute([4]) export function main(i: builtin<"local_invocation_index">) {
   scratch[i] = fract(out[i]) + random(out[i]) * 0.;
   workgroupBarrier();
@@ -451,7 +446,7 @@ function clamp(x: f32, lo: f32, hi: f32): f32 { return x + lo + hi; }
   it('emits each declaration under a name GLSL ES 3.00 does not have, across a barrier', () => {
     const r = compile(SRC);
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    const g = buildGlCompute(r.module, 'main');
+    const g = keepHelpers(buildGlCompute)(r.module, 'main');
     expect(g.vertex).toContain('float fract_(float x) {');
     expect(g.vertex).toContain('float clamp_(float x, float lo, float hi) {');
     expect(g.vertex).not.toMatch(/float (fract|clamp)\(/);
@@ -580,6 +575,6 @@ let tile: workgroup<array<f32, 64>>;
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    expect(() => buildGlCompute(r.module, 'mm')).toThrow('a mat2x2<f64> cannot be kept in state');
+    expect(() => buildGlCompute(r.module, 'mm')).toThrow('a mat2x2<f64> is not supported yet');
   });
 });

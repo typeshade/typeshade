@@ -1,3 +1,6 @@
+import { carriedOf, inferredOfExpr, markInferredRead, softDemands } from '../use-inference.js';
+import { markCarriedRead } from '../abstract-const.js';
+import { noteIntegerContext } from '../abstract-const.js';
 import {
   logicalTypeKey as typeKey,
   absentLiteral,
@@ -15,7 +18,7 @@ import type { TsCompilerDiagnostic } from '../source-file.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
-import { retargetIntLit } from '../lit-coerce.js';
+import { integerQuotientAt, retargetIntLit, retypeKindlessDeclared } from '../lit-coerce.js';
 import { lowerExpression } from './expression.js';
 import {
   continuesOptionalChain,
@@ -114,7 +117,13 @@ function lowerIndexOf(
     }
     return { op: 'index', type: (base.type as { elem: ShaderType }).elem, base, idx };
   }
-  idx = retargetIntLit(idx, node.argumentExpression, i32T);
+  // An index takes either integer type (change 0134): a `/` it reads names the other reads' type.
+  noteIntegerContext(node.argumentExpression, 'i32', true);
+  // An index asks for an integer of no kind of a value its uses decide (change 0134 item 1).
+  // An index states an integer type: a tree of written integers, or a quotient over a binding
+  // that holds one, is read as a declaration of that type reads it (issue 1261, Amendment A4).
+  idx = retypeKindlessDeclared(idx, i32T) ?? integerQuotientAt(idx, i32T, true) ?? idx;
+  idx = softDemands(() => retargetIntLit(idx!, node.argumentExpression, i32T));
   const ik = typeKey(idx.type);
   if (ik !== 'i32' && ik !== 'u32') {
     pushDiag(diagnostics, sourceFile, node, 'Index must be i32 or u32.', TS_CODES.TYPE_MISMATCH);
@@ -177,7 +186,10 @@ function lowerIndexOf(
       return undefined;
     }
   }
-  return { op: 'index', type: elem, base, idx };
+  const list = inferredOfExpr(base);
+  const read: Expr = { op: 'index', type: elem, base, idx };
+  if (list?.list === undefined) return read;
+  return markInferredRead(markCarriedRead(read, node, carriedOf(undefined, list)), node, list);
 }
 
 export function lowerSelect(

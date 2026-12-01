@@ -9,15 +9,15 @@
 // over the optimized module the targets are written from, and every refusal by code and text.
 
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { optimize } from '../../core/passes/opt/optimize.js';
 import { autoVars } from '../../core/passes/opt/index.js';
+import { uninlined } from '../../core/testing/keep-helpers.js';
+import { exampleSource } from '../../../examples/_example-file.js';
 
 /** `body` with an entry that calls `run(2.)`: the GLSL writer emits only what an entry reaches. */
 const RUN = (body: string): string =>
@@ -61,7 +61,7 @@ describe('a variable a local function reads is a parameter every call passes (Ru
   return f(3.);
 }`);
     expect(run(src)).toBe(12);
-    const r = compile(src);
+    const r = uninlined(() => compile(src));
     expect(r.wgsl).toContain('fn run_f(s: f32, x: f32) -> f32 {\n  return (x * s);\n}');
     expect(r.glsl!.fragment).toContain('float run_f(float s, float x) {');
   });
@@ -87,7 +87,7 @@ describe('a variable a local function reads is a parameter every call passes (Ru
   return f(1.) + n;
 }`);
     expect(run(src)).toBe(7);
-    expect(compile(src).wgsl).toContain('fn run_f(k: f32, n: f32) -> f32 {');
+    expect(uninlined(() => compile(src)).wgsl).toContain('fn run_f(k: f32, n: f32) -> f32 {');
   });
 
   it('a const keeping its value, so a loop it bounds is still counted (Rule 7.5)', () => {
@@ -552,7 +552,7 @@ describe('what a local function may not do (Rule 8.17)', () => {
   return k;
 }`),
     );
-    expect(errors[0]).toBe(`${TS_CODES.UNKNOWN_TYPE} T[] is a JS array type. Use array<T, N>.`);
+    expect(errors[0]).toContain(`${TS_CODES.UNKNOWN_TYPE} A list needs a fixed size to fill`);
     expect(errors.join('\n')).not.toContain('not declared yet');
   });
 
@@ -630,12 +630,9 @@ export function run(k: f32): f32 {
   });
 });
 
-describe('examples/closures.shade.ts', () => {
+describe('examples/gallery/closures/closures.shade.ts', () => {
   it('renders the rings, the dabs and the spots on every CPU path', () => {
-    const src = readFileSync(
-      fileURLToPath(new URL('../../../examples/closures.shade.ts', import.meta.url)),
-      'utf8',
-    );
+    const src = exampleSource('closures');
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
     const at = (uv: number[]): number[] => {
@@ -673,8 +670,7 @@ describe('a local function named after a builtin is the one its name means (Rule
     // WGSL's `log(2.)` is 0.693 and its `mix` takes three arguments.
     expect(run(src)).toBe(203);
     const r = compile(src);
-    expect(r.wgsl).toContain('(run_log(k) + run_mix(k, 1.0))');
-    expect(r.glsl!.fragment).toContain('float run_log(float x) {');
+    expect(`${r.wgsl}${r.glsl!.fragment}`).not.toMatch(/\b(log|mix)\(/);
   });
 
   it('an array method is handed it by its name', () => {

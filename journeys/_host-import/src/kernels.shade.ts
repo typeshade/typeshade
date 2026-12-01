@@ -1,9 +1,9 @@
 "use typeshade";
 
 // Three compute entries a host file calls through the import (change 0016): a map, a block sum
-// through a scratch buffer and a barrier, and a report that logs. A barrier has no CPU tier, so
-// `blockSum` answers only where WebGPU ran it; `report`'s console calls print from WebGPU in
-// `vite dev`, and a production build records none.
+// through a scratch buffer and a barrier, and a report that logs. A barrier needs a GPU tier
+// (Rule 8.24), so `blockSum` answers only where one ran it; `report`'s console calls print from
+// WebGPU in `vite dev`, and a production build records none.
 
 declare const k: uniform<f32>;
 declare const xs: storage<array<f32>>;
@@ -41,7 +41,7 @@ export function report(gid: builtin<"global_invocation_id">) {
   console.log("x", gid.x, xs[gid.x]);
 }
 
-// `planGroups` writes the workgroup count of the next call into a Resident, and `markGroups`
+// `planGroups` writes the workgroup count of the next call into a Buffer, and `markGroups`
 // runs over that count (change 0075).
 declare const groups: uniform<u32>;
 declare const counts: storage<array<u32>, "read_write">;

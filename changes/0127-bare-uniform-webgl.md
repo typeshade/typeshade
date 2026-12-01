@@ -16,6 +16,8 @@ downstream:
     what: Replace the BARE_UNIFORM backend-refusal fixture with a remaining refusal, add a successful bare-uniform check, and record 0127 at adoption.
 ---
 
+<!-- doc-refs: skip-file — a record names the paths that the files had before steps 6 and 7 of the S1 series moved them -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                 |

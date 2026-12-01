@@ -1,14 +1,11 @@
-// ═══ A read before an assignment (Rule 7.6, proposal 0043; `@out`, Rule 8.25, proposal 0040) ═══
+// ═══ A read before an assignment (Rule 7.6, proposal 0043) ═══
 //
 // TypeScript reports TS2454 ("Variable 'x' is used before being assigned") where a local declared
 // with no initializer is read on a path that has not assigned it. The compiler accepted those
 // programs, and the targets disagreed on what such a read gives: WGSL and the CPU read zero, and
 // GLSL ES 3.00 an undefined value. This pass refuses them with `TS8075`, by TypeScript's rule, so
-// the compiler and the editor say one thing (Rule 12.7).
-//
-// It cannot take TypeScript's own answer, because of `@out`: TypeScript reads `add(a, b, s)` as a
-// read of `s` and keeps `s` unassigned after it, where an argument an `@out` parameter takes is
-// an assignment. So the flow is walked here, on the source, in TypeScript's terms:
+// the compiler and the editor say one thing (Rule 12.7). The flow is walked here, on the source,
+// in TypeScript's terms:
 //
 //   - a `let` with no initializer starts unassigned; `x = e` assigns `x` after `e`; `x += e`,
 //     `x++`, `x.f = e` and `x[i] = e` read `x` and assign nothing, as TypeScript reads them;
@@ -17,34 +14,29 @@
 //     run, so what only the body assigns is unassigned after a `while` or a `for`;
 //   - `return`, `break`, `continue` and `throw` end a path;
 //   - a read inside a local function or a function written as an argument is not checked, as
-//     TypeScript does not check it, and an assignment there does not count outside it;
-//   - an argument handed to an `@out` parameter of a function of the file assigns the variable.
+//     TypeScript does not check it, and an assignment there does not count outside it.
 //
 // The walk reads no types, so one case is stricter than TypeScript: a `switch` with no `default`
 // whose cases cover every value of a literal type (`switch (c ? 1 : 2) { case 1: … case 2: … }`)
 // joins the path that matches no case, which TypeScript knows cannot run. A shader's `switch`
 // is over an `i32` or a `u32`, which no list of cases covers.
 //
-// The same walk holds an `@out` parameter to its definite writes (Rule 8.25): the body reads it
-// only after writing the whole parameter, and writes it on every path that returns.
+// Change 0142 removed `@out` (a call no longer assigns the caller's local through an argument,
+// and no parameter is held to its definite writes) and `TS8080` with the value reading of an
+// array parameter.
 
 import ts from 'typescript';
 import type { TsCompilerDiagnostic } from './source-file.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
-import { fileFunctionCalled, qualifiersOf } from './lower/references.js';
 import { writesUndefinedUnion } from './optional.js';
 
-/** A variable the walk follows: a local declared with no initializer, or an `@out` parameter. */
 interface Tracked {
   readonly name: string;
-  readonly out: boolean;
 }
 
-/** The variables assigned on every path that reaches a point, or `null` where no path does. */
 type State = ReadonlySet<Tracked> | null;
 
-/** The paths a `break` or a `continue` hands to the statement it leaves. */
 interface Target {
   readonly label: string | undefined;
   readonly loop: boolean;
@@ -70,8 +62,6 @@ const add = (s: State, t: Tracked): State => {
   return out;
 };
 
-/** Refuse each read of a local before it is assigned, and each `@out` parameter read before it
- *  is written or left unwritten on a path that returns, in every function `sourceFile` holds. */
 export function checkDefiniteAssignment(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -88,17 +78,8 @@ export function checkDefiniteAssignment(
     const body = fn.body;
     if (body === undefined) return;
     const scopes: Map<string, Tracked | null>[] = [new Map()];
-    const outs: Tracked[] = [];
-    const shown =
-      fn.name !== undefined && ts.isIdentifier(fn.name) ? fn.name.text : 'this function';
     for (const p of fn.parameters) {
-      if (!ts.isIdentifier(p.name)) continue;
-      const out =
-        ts.isFunctionDeclaration(fn) && qualifiersOf(p).some((q) => q.name === 'out')
-          ? { name: p.name.text, out: true }
-          : null;
-      scopes[0]!.set(p.name.text, out);
-      if (out !== null) outs.push(out);
+      if (ts.isIdentifier(p.name)) scopes[0]!.set(p.name.text, null);
     }
     const targets: Target[] = [];
 
@@ -115,43 +96,24 @@ export function checkDefiniteAssignment(
 
     const read = (id: ts.Identifier, s: State): void => {
       const t = resolve(id.text);
-      if (t === null || s === null || s.has(t)) return;
+      if (t === null || s === null) return;
+      if (s.has(t)) return;
       report(
         id,
-        t.out
-          ? `"${t.name}" is an @out parameter, and is read here before ${shown} writes it: it ` +
-              `holds no value until the function writes it. Write "${t.name}" first, or declare ` +
-              `it @inout (Rule 8.25).`
-          : `"${t.name}" is read here before it is assigned on every path. Assign it before ` +
-              `this read, or declare it with a value (Rule 7.6).`,
+        `"${t.name}" is read here before it is assigned on every path. Assign it before ` +
+          `this read, or declare it with a value (Rule 7.6).`,
       );
     };
 
-    const checkReturn = (at: ts.Node, s: State): void => {
-      if (s === null) return;
-      for (const t of outs) {
-        if (s.has(t)) continue;
-        report(
-          at,
-          `"${shown}" returns here without writing "${t.name}", an @out parameter: the caller's ` +
-            `variable would hold no value. Write "${t.name}" on every path (Rule 8.25).`,
-        );
-      }
-    };
-
-    /** The variable `e` assigns when it stands where a value is written, if one is followed. */
     const assignedBy = (e: ts.Expression): Tracked | null => {
       let x = e;
       while (ts.isParenthesizedExpression(x)) x = x.expression;
       return ts.isIdentifier(x) ? resolve(x.text) : null;
     };
 
-    const isOutArgument = (call: ts.CallExpression, index: number): boolean => {
-      const p = fileFunctionCalled(call, sourceFile)?.parameters[index];
-      return p !== undefined && qualifiersOf(p).some((q) => q.name === 'out');
-    };
+    const expr = (e: ts.Node | undefined, s: State): State => (e === undefined ? s : exprOf(e, s));
 
-    const expr = (e: ts.Node | undefined, s: State): State => {
+    const exprOf = (e: ts.Node | undefined, s: State): State => {
       if (e === undefined || s === null) return s;
       if (ts.isTypeNode(e)) return s;
       if (ts.isIdentifier(e)) {
@@ -207,13 +169,7 @@ export function checkDefiniteAssignment(
       }
       if (ts.isCallExpression(e) || ts.isNewExpression(e)) {
         let after: State = expr(e.expression, s);
-        const assigned: Tracked[] = [];
-        for (const [i, arg] of (e.arguments ?? []).entries()) {
-          const target = ts.isCallExpression(e) && isOutArgument(e, i) ? assignedBy(arg) : null;
-          if (target !== null) assigned.push(target);
-          else after = expr(arg, after);
-        }
-        for (const t of assigned) after = add(after, t);
+        for (const arg of e.arguments ?? []) after = expr(arg, after);
         return after;
       }
       if (ts.isObjectLiteralExpression(e)) {
@@ -226,7 +182,6 @@ export function checkDefiniteAssignment(
         }
         return after;
       }
-      // Every other expression reads its operands in source order.
       let after: State = s;
       ts.forEachChild(e, (child) => {
         if (ts.isToken(child) && !ts.isIdentifier(child)) return;
@@ -240,14 +195,12 @@ export function checkDefiniteAssignment(
       for (const d of list.declarations) {
         if (d.initializer !== undefined) after = expr(d.initializer, after);
         if (ts.isIdentifier(d.name)) {
-          // A `let` of an optional type with no initializer starts absent (Rule 7.10), and
-          // TypeScript reports no TS2454 for a type that contains `undefined`.
           if (
             d.initializer === undefined &&
             (list.flags & ts.NodeFlags.Const) === 0 &&
             !writesUndefinedUnion(d.type)
           ) {
-            define(d.name.text, { name: d.name.text, out: false });
+            define(d.name.text, { name: d.name.text });
           } else define(d.name.text, null);
         } else {
           const each = (n: ts.Node): void => {
@@ -317,8 +270,7 @@ export function checkDefiniteAssignment(
         return join(then, other);
       }
       if (ts.isReturnStatement(st)) {
-        const after = expr(st.expression, s);
-        checkReturn(st, after);
+        expr(st.expression, s);
         return null;
       }
       if (ts.isThrowStatement(st)) {
@@ -342,9 +294,10 @@ export function checkDefiniteAssignment(
       }
       if (ts.isWhileStatement(st)) {
         const head = expr(st.expression, s);
-        return loop(label, () => {
-          stmt(st.statement, head);
-          return { exit: head };
+        return loop(label, (t) => {
+          const end = stmt(st.statement, head);
+          stmt(st.statement, join(head, end));
+          return { exit: joinAll([head, end, ...t.continues]) };
         }).exit;
       }
       if (ts.isDoStatement(st)) {
@@ -352,6 +305,7 @@ export function checkDefiniteAssignment(
         const { exit } = loop(label, (t) => {
           const end = stmt(st.statement, s);
           cond = expr(st.expression, joinAll([end, ...t.continues]));
+          stmt(st.statement, join(s, cond));
           return { exit: cond };
         });
         return exit;
@@ -367,8 +321,9 @@ export function checkDefiniteAssignment(
         const head = st.condition !== undefined ? expr(st.condition, init) : init;
         const { exit } = loop(label, (t) => {
           const end = stmt(st.statement, head);
-          expr(st.incrementor, joinAll([end, ...t.continues]));
-          return { exit: st.condition !== undefined ? head : null };
+          const next = expr(st.incrementor, joinAll([end, ...t.continues]));
+          stmt(st.statement, join(head, next));
+          return { exit: st.condition !== undefined ? joinAll([head, next]) : null };
         });
         scopes.pop();
         return exit;
@@ -381,9 +336,10 @@ export function checkDefiniteAssignment(
             if (ts.isIdentifier(d.name)) define(d.name.text, null);
           }
         }
-        const { exit } = loop(label, () => {
-          stmt(st.statement, head);
-          return { exit: head };
+        const { exit } = loop(label, (t) => {
+          const end = stmt(st.statement, head);
+          stmt(st.statement, join(head, end));
+          return { exit: joinAll([head, end, ...t.continues]) };
         });
         scopes.pop();
         return exit;
@@ -408,17 +364,12 @@ export function checkDefiniteAssignment(
         return joinAll([fall, ...t.breaks, hasDefault ? null : head]);
       }
       if (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) return s;
-      // Every other statement (an empty one, a type, an interface) reads nothing.
       return s;
     };
 
     const start: State = new Set<Tracked>();
-    let end: State;
-    if (ts.isBlock(body)) end = block(body.statements, start);
-    else end = expr(body, start);
-    if (ts.isBlock(body)) {
-      checkReturn(body.getLastToken(sourceFile) ?? body, end);
-    }
+    if (ts.isBlock(body)) block(body.statements, start);
+    else expr(body, start);
   };
 
   const visit = (node: ts.Node): void => {

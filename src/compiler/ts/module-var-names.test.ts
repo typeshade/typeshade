@@ -3,7 +3,7 @@ import { compile } from './compile.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { optimizeAt } from '../../core/passes/opt/optimize.js';
 import { proveKernels } from '../../core/passes/parallel-loop.js';
 import { describeRead } from './kernel-loops.js';
@@ -61,10 +61,10 @@ describe('module variables and parameters occupy distinct IR slots (#1009)', () 
     );
   });
 
-  it('keeps an inout parameter distinct', () => {
+  it('keeps a parameter its function writes distinct', () => {
     check(
       `${voice}
-      function adjust(@inout Voice_count: u32): u32 {
+      function adjust(Voice_count: u32): u32 {
         Voice_count += 2;
         Voice.count += 1;
         return Voice_count + Voice.count;
@@ -74,7 +74,7 @@ describe('module variables and parameters occupy distinct IR slots (#1009)', () 
         const result = adjust(v);
         return result + v;
       }`,
-      22,
+      20,
     );
   });
 

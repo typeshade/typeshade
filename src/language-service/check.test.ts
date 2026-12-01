@@ -3,10 +3,11 @@
 // Verifies: Rule 10.3 (docs/language-design.md; traced in reqs/).
 
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { CORPUS_FILES } from '../../examples/_example-file.js';
 import { SHADE_DTS } from './ambient.js';
 import { checkDocuments, checkOpenDocument, type CheckDocument } from './check.js';
 import { createTypeshadeLanguageService } from './service.js';
@@ -98,11 +99,9 @@ export function f(x: f32): f32 {
   });
 
   it("prints TypeShade's spelling of a GLSL or HLSL name the compiler did not read (#218)", () => {
-    // A list with no type annotation is refused whole, and the names in it are read by no one but
-    // TypeScript, whose report of them was raw: "Did you mean 'mod'?" for `fmod`, which floors where
-    // `fmod` truncates, and no remedy for `lerp`. The command shows the sentence the build prints for
-    // each once the list is typed, on the name, the same way the editor does (Rule 12.7); an agent
-    // that reads the command fixes the annotation and the two names in one round.
+    // TypeScript's own report of these names was raw: "Did you mean 'mod'?" for `fmod`, which
+    // floors where `fmod` truncates, and no remedy for `lerp`. The command shows the sentence the
+    // build prints for each, on the name, the same way the editor does (Rule 12.7).
     const text = `"use typeshade";
 export function f(a: f32, b: f32): f32 {
   const w = [fmod(a, 2.), lerp(a, b, 0.5)];
@@ -113,18 +112,17 @@ export function f(a: f32, b: f32): f32 {
     expect(
       report.diagnostics.map((d) => `${d.line}:${d.column} ${d.source} ${d.code} ${d.message}`),
     ).toEqual([
-      '3:9 typeshade TS8002 "const w" needs an array type annotation to take a list, e.g. const w: array<f32, 2> = [...].',
       '3:14 typeshade TS8004 Unknown function "fmod". HLSL\'s fmod is the % operator, which truncates like fmod; mod() floors.',
       '3:27 typeshade TS8004 Unknown function "lerp". HLSL\'s lerp is mix here.',
     ]);
-    expect(report.errors).toBe(3);
+    expect(report.errors).toBe(2);
     // The same two names in a typed list are the build's own sentences, word for word.
     const typed = text.replace('const w =', 'const w: array<f32, 2> =');
     expect(
       checkDocuments([doc('typed.shade.ts', typed)]).diagnostics.map(
         (d) => `${d.code} ${d.message}`,
       ),
-    ).toEqual(report.diagnostics.slice(1).map((d) => `${d.code} ${d.message}`));
+    ).toEqual(report.diagnostics.map((d) => `${d.code} ${d.message}`));
   });
 
   it("carries the backends' verdict, which the language service never computes (Rule 12.3)", () => {
@@ -178,7 +176,7 @@ declare const img: storage<array<f32>, "read_write">;
     const warned = checkDocuments([doc('textured.shade.ts', textured)]);
     expect(warned.diagnostics.map((d) => `${d.severity} ${d.code}`)).toEqual(['warning TS8015']);
     expect(warned.diagnostics[0]!.message).toContain(
-      'compute entry \'cs\' has no WebGL2 pass program: it reaches the texture_storage_2d<rgba8snorm, write> "t", whose format WebGL2 cannot render to',
+      'compute entry \'cs\' has no WebGL2 pass program: it reaches the texture_storage_2d<rgba8snorm, write> "t", a format that is not supported yet on the WebGL2 tier (Rule 10.5)',
     );
   });
 
@@ -216,14 +214,11 @@ export function f(): f32 {
     // errors, none of them real. The only rows left here are the GLSL shortfalls compile()
     // itself reports as TS8015 warnings.
     const dir = join(PKG_DIR, 'examples');
-    const docs = readdirSync(dir)
-      .filter((f) => f.endsWith('.shade.ts'))
-      .sort()
-      .map((f) => ({
-        path: `examples/${f}`,
-        uri: join(dir, f),
-        text: readFileSync(join(dir, f), 'utf8'),
-      }));
+    const docs = CORPUS_FILES.map((f) => ({
+      path: `examples/${f}`,
+      uri: join(dir, f),
+      text: readFileSync(join(dir, f), 'utf8'),
+    }));
     expect(docs.length, 'read no examples — the reader is broken').toBeGreaterThanOrEqual(60);
     const report = checkDocuments(docs, { readDocument: (uri) => readFileSync(uri, 'utf8') });
     expect(
@@ -235,7 +230,7 @@ export function f(): f32 {
     // of change 0013's proof on purpose.
     for (const d of report.diagnostics)
       expect(`${d.severity} ${d.code}${d.code === 'TS8070' ? ` ${d.file}` : ''}`).toMatch(
-        /^warning (TS8015|TS8070 examples\/loop-on-cpu\.shade\.ts)$/,
+        /^warning (TS8015|TS8070 examples\/gallery\/loop-on-cpu\/loop-on-cpu\.shade\.ts)$/,
       );
     expect(report.diagnostics.filter((d) => d.code === 'TS8070')).toHaveLength(6);
   });

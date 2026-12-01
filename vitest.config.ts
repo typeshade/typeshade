@@ -52,11 +52,33 @@ const shaderModulesUncached: Plugin = {
 // in the same worker has often loaded the mocked module already. `src/fuse.test.ts` mocks
 // `core/gl-context.js` and `core/gl-compute.js`, and in a shuffled order (seed 11) four of its
 // WebGL2-tier tests read the real `glContext` and failed. List such a file in `MOCKS`.
-const MOCKS = ['src/fuse.test.ts', 'src/core/fuse-loading.test.ts'];
+export const MOCKS = [
+  'src/fuse.test.ts',
+  'src/core/fuse-loading.test.ts',
+  'src/core/fuse-record-loading-invariants.test.ts',
+  'src/core/host-entry-program-tiers.test.ts',
+  'src/compiler/ts/host-entry-tiers.test.ts',
+  'src/compiler/ts/host-kernel-made-gl.test.ts',
+  'src/core/host-kernel-counted.test.ts',
+  'src/core/host-kernel-growing.test.ts',
+  'src/compiler/ts/host-face-fallback.test.ts',
+  'src/compiler/ts/host-face-subgroup.test.ts',
+  'src/runtime/gl-compute-host.test.ts',
+  'src/runtime/gl-compute-textures.test.ts',
+  'src/move-declarations-placement.test.ts',
+  'src/language-service/hover-definition-queries.test.ts',
+];
 
 // This file ran slower after other tests in the shared-worker measurements.
 // Give this file a fresh worker; retain module reuse for the rest of the suite.
-const FP64 = ['src/core/fp64/df64-int-property.test.ts'];
+export const FP64 = ['src/core/fp64/df64-int-property.test.ts'];
+
+// These files read the emitted text of a helper function: its name, its signature or its place in
+// the emit. The inliner of `src/core/passes/inline-small.ts` removes such a helper, so the files run
+// with it off (`src/core/testing/no-inlining.ts`). A file that tests behaviour does not belong here.
+export const NO_INLINING = ['src/compiler/ts/declared-builtin-names.test.ts'];
+
+export const NO_INLINING_MOCKS = ['src/fuse.test.ts'];
 
 export default defineConfig({
   plugins: [typeshade(), shaderModulesUncached],
@@ -67,20 +89,53 @@ export default defineConfig({
     testTimeout: 90_000,
     // One event-loop turn after every test, so a run of synchronous tests cannot starve the
     // worker's RPC replies for 60 s (the file says why; #783).
-    setupFiles: ['./src/core/testing/yield-between-tests.ts'],
+    setupFiles: [
+      './src/core/testing/yield-between-tests.ts',
+      './src/core/testing/call-layer-defaults.ts',
+    ],
     projects: [
       {
         extends: true,
         test: {
           name: 'shared',
           include: ['src/**/*.test.ts', 'examples/**/*.test.ts'],
-          exclude: ['**/node_modules/**', ...MOCKS, ...FP64],
+          exclude: ['**/node_modules/**', ...MOCKS, ...FP64, ...NO_INLINING],
           isolate: false,
         },
       },
       {
         extends: true,
-        test: { name: 'mocks', include: MOCKS, isolate: true },
+        test: {
+          name: 'no-inlining',
+          include: NO_INLINING,
+          isolate: false,
+          setupFiles: [
+            './src/core/testing/yield-between-tests.ts',
+            './src/core/testing/call-layer-defaults.ts',
+            './src/core/testing/no-inlining.ts',
+          ],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'no-inlining-mocks',
+          include: NO_INLINING_MOCKS,
+          isolate: true,
+          setupFiles: [
+            './src/core/testing/yield-between-tests.ts',
+            './src/core/testing/call-layer-defaults.ts',
+            './src/core/testing/no-inlining.ts',
+          ],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'mocks',
+          include: MOCKS.filter((f) => !NO_INLINING_MOCKS.includes(f)),
+          isolate: true,
+        },
       },
       {
         extends: true,

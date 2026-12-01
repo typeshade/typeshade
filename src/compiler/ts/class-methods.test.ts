@@ -12,7 +12,7 @@ import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { compileModule } from '../../core/oracle.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
@@ -20,6 +20,7 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { emitGlslModule } from '../../core/backends/glsl.js';
 import { stageOf } from '../../core/ir/index.js';
+import { uninlined } from '../../core/testing/keep-helpers.js';
 
 const RAY = `"use typeshade";
 class Ray {
@@ -75,7 +76,7 @@ const TAIL = `
 
 describe('class members: what each one lowers to', () => {
   it('a method takes the struct first, a static function nothing, the constructor returns it', () => {
-    const r = compile(RAY);
+    const r = uninlined(() => compile(RAY));
     expect(r.diagnostics).toEqual([]);
     // Pin the original method/constructor ABI at O1. O2 may project P and
     // fuse the single-use farther/at chain without changing the ray result.
@@ -110,9 +111,9 @@ describe('class members: what each one lowers to', () => {
     });
     expect(g).toContain('vec3 Ray_at(Ray self_, float t) {');
     expect(g).toContain(
-      'Ray Ray_new(vec3 origin, vec3 dir) {\n  vec3 _cse0 = vec3(0.0, 0.0, 0.0);\n  Ray self_ = Ray(_cse0, _cse0, 0u);\n  self_.hits = 0u;\n  self_.origin = origin;\n  self_.dir = normalize(dir);\n  return self_;\n}',
+      'Ray Ray_new(vec3 origin, vec3 dir) {\n  return Ray(origin, normalize(dir), 0u);\n}',
     );
-    expect(g).toContain('P self_ = P(0.0, vec2(0.0, 0.0));');
+    expect(g).toContain('P P_new() {\n  return P(0.0, vec2(0.0, 0.0));\n}');
     expect(r.glsl!.fragment).toContain('Ray r = Ray_new(vec3(uv, 0.0), vec3(0.0, 0.0, 2.0));');
   });
 
@@ -153,7 +154,7 @@ class M { m: mat4; }
         ...r.module,
         funcs: r.module.funcs.filter((f) => stageOf(f) === undefined),
       }),
-    ).toContain('Q self_ = Q(0.0, uvec2(0u, 0u), false, int[2](0, 0));');
+    ).toContain('Q Q_new() {\n  return Q(0.0, uvec2(0u, 0u), false, int[2](0, 0));\n}');
     expect(r.eval('fs', [])).toEqual([3, 0, 0, 1]);
   });
 
@@ -175,9 +176,8 @@ class C {
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain(
-      'self_.x = C_twice(&self_, a);\n    return self_;\n  }\n  self_.x = a;\n  return self_;',
-    );
+    expect(r.wgsl).toContain('struct C {');
+    expect(r.wgsl!.match(/ret = \w*self_;/g)).toHaveLength(2);
     expect(r.eval('fs', [[3, 0]])).toEqual([6, 0, 0, 1]);
     expect(r.eval('fs', [[0.5, 0]])).toEqual([0.5, 0, 0, 1]);
   });
@@ -228,7 +228,7 @@ interface Tile { map: f32; find: f32 }
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('fn Ray_swizzle(self_: ptr<function, Ray>, k: f32) -> f32 {');
+    expect(r.wgsl).toContain('(_i0_self_.reverse * 3.0), 9.0)');
     expect(r.eval('fs', [])).toEqual([2, 3, 6, 9]);
   });
 });
@@ -565,7 +565,10 @@ class Particle {
 }
 @compute([64, 1, 1]) export function k(gid: builtin<"global_invocation_id">): void {
   ps[gid.x].tick(0.5);
-  let p = ps[gid.x];
+  let p = new Particle();
+  p.pos = ps[gid.x].pos;
+  p.vel = ps[gid.x].vel;
+  p.age = ps[gid.x].age;
   p.step(1.);
   ps[gid.x].vel = vec2(p.speed(), f32(p.age));
 }
@@ -591,7 +594,7 @@ class Particle {
 `;
 
   it('takes its object by reference, and the call is a plain statement', () => {
-    const r = compile(PARTICLES);
+    const r = uninlined(() => compile(PARTICLES));
     expect(r.diagnostics).toEqual([]);
     const w = r.wgsl!;
     // Written once, emitted once per address space its receivers live in: this file calls
@@ -689,7 +692,7 @@ let acc: C = { x: 10. };
     expect(r.eval('fs', [[1, 0]])).toEqual([6, 11, 0, 1]);
   });
 
-  it('refuses a receiver a function cannot write, and a call in expression position', () => {
+  it('takes a second name and a parameter as the receiver; refuses a call in expression position', () => {
     const C = `"use typeshade"\nclass C {\n  x: f32\n  bump(): void { this.x = this.x + 1. }\n}\n`;
     const only = (src: string) => {
       const errors = errorsOf(src);
@@ -702,15 +705,12 @@ let acc: C = { x: 10. };
     expect(
       errorsOf(`${C}function g(): f32 { const c: C = { x: 1. }\n  c.bump()\n  return c.x }${TAIL}`),
     ).toEqual([]);
-    expect(
-      only(
-        `${C}function g(): f32 { let a: C = { x: 1. }\n  const c = a\n  c.bump()\n  return c.x }${TAIL}`,
-      ),
-    ).toBe(
-      `${M} "C.bump" changes its object, and "c" is a const whose value may be one something else holds, which TypeScript would change with it and a copy here would not. Declare it with let to change a copy, or call it on the value itself.`,
-    );
-    expect(only(`${C}function g(c: C): f32 { c.bump()\n  return c.x }${TAIL}`)).toBe(
-      `${M} "C.bump" changes its object, and "c" is a parameter, which a function cannot write; copy it into a let first.`,
+    const alias = `${C}function g(): f32 { let a: C = { x: 1. }\n  const c = a\n  c.bump()\n  return a.x }${TAIL}`;
+    expect(bothHalves(alias)).toEqual([]);
+    expect(compile(alias).eval('g', [])).toBe(2);
+    expect(bothHalves(`${C}function g(c: C): f32 { c.bump()\n  return c.x }${TAIL}`)).toEqual([]);
+    expect(only(`${C}function g(c: vec3): f32 { c.x = 1.\n  return c.x }${TAIL}`)).toMatch(
+      /parameter/,
     );
     // A `new` inside a larger expression has no place to hold the object the method changes.
     // As the whole of a statement it is a chain's root, held in a temporary (Rule 8.10).
@@ -791,7 +791,7 @@ class Random {
     expect(s.result).toEqual(expected);
   });
 
-  it('one that returns a value takes the receivers a void one does, wherever it is called', () => {
+  it('one that returns a value takes the receivers a void one does, a parameter included', () => {
     const Gen = `"use typeshade"\nclass Gen {\n  s: u32\n  next(): u32 {\n    this.s = this.s + 1\n    return this.s\n  }\n}\n`;
     const only = (src: string) => {
       const errors = errorsOf(src);
@@ -799,16 +799,10 @@ class Random {
       return errors[0]!;
     };
     const M = TS_CODES.CLASS_MEMBER;
-    expect(
-      only(
-        `${Gen}function g(): u32 { let r0: Gen = { s: 1 }\n  const r = r0\n  return r.next() }${TAIL}`,
-      ),
-    ).toBe(
-      `${M} "Gen.next" changes its object, and "r" is a const whose value may be one something else holds, which TypeScript would change with it and a copy here would not. Declare it with let to change a copy, or call it on the value itself.`,
-    );
-    expect(only(`${Gen}function g(r: Gen): u32 { return r.next() }${TAIL}`)).toBe(
-      `${M} "Gen.next" changes its object, and "r" is a parameter, which a function cannot write; copy it into a let first.`,
-    );
+    const alias = `${Gen}function g(): u32 { let r0: Gen = { s: 1 }\n  const r = r0\n  return r.next() + r0.s }${TAIL}`;
+    expect(bothHalves(alias)).toEqual([]);
+    expect(compile(alias).eval('g', [])).toBe(4);
+    expect(bothHalves(`${Gen}function g(r: Gen): u32 { return r.next() }${TAIL}`)).toEqual([]);
     expect(only(`${Gen}function g(): u32 { return 1 + new Gen().next() }${TAIL}`)).toBe(
       `${M} "Gen.next" changes its object, and this one is a value that is dropped; keep it in a let and call the method on that.`,
     );

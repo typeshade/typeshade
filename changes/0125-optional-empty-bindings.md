@@ -18,6 +18,8 @@ downstream:
     what: Update host-call guidance and tsserver fixtures for optional empty fragment bindings while preserving required-binding errors; record 0125 after the compiler pin moves.
 ---
 
+<!-- doc-refs: skip-file — a record names the paths that the files had before steps 6 and 7 of the S1 series moved them -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                       |

@@ -242,7 +242,7 @@ Each action names only what an author can already write: a statement moved above
 
 ### Example
 
-`examples/sample-branch.shade.ts` changes how an author writes an example, so the comparison is
+`examples/gallery/sample-branch/sample-branch.shade.ts` changes how an author writes an example, so the comparison is
 shown here (`CLAUDE.md`, Merging).
 
 Before (`main` at `79c76d48`, the entry):
@@ -657,7 +657,7 @@ Required validation evidence (at implementation):
 - The oracle: the outcome of decision 2, tested (either the new exception without `gpuStubs`,
   or the pre-rewrite IR on the oracle).
 - A device comparison beyond `bun run gate:render` (which renders only
-  `examples/rt-renderer-class.shade.ts` on SwiftShader and samples no texture): `sample-branch`
+  `examples/gallery/rt-renderer-class/rt-renderer-class.shade.ts` on SwiftShader and samples no texture): `sample-branch`
   and Namek rendered with the filtered module on `main` and with the rewrite, on at least one
   desktop GPU per vendor the gate has and one mobile GPU, with the per-pixel difference on
   non-straddling quads and the frame time of each. Recorded with device, browser, commit and

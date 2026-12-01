@@ -17,7 +17,7 @@ import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { optimize } from '../../core/passes/opt/optimize.js';
 import { autoVars } from '../../core/passes/opt/index.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
@@ -280,7 +280,7 @@ export function run(k: f32): f32 {
     expect(r.wgsl).toContain(
       'fn array_map_run_f(k: f32, ys: ptr<function, array<f32, 4>>) -> array<f32, 4> {',
     );
-    expect(r.wgsl).toContain('fn apply_run_f(k: f32, ys: ptr<function, array<f32, 4>>) -> f32 {');
+    expect(r.wgsl).toMatch(/array_map_run_f\(\w*k\w*, /);
   });
 });
 
@@ -497,7 +497,7 @@ declare const out: storage<array<f32>, "read_write">;
     );
     expect(
       only(
-        RUN(`declare const data: storage<array<f32>>;
+        RUN(`declare const data: storage<array<f32>, "read">;
 export function run(k: f32): f32 {
   data.fill(k);
   return 0.;
@@ -523,7 +523,7 @@ export function run(k: f32): f32 {
 describe('what an array method refuses, each with the fix (Rule 8.18)', () => {
   it('the other methods of Array.prototype', () => {
     expect(only(XS('return xs.filter((x) => x > k)[0];'))).toBe(
-      `${F.UNSUPPORTED} ".filter" is not one of an array's methods here, which are map, forEach, some, every, reduce, fill, findIndex, findLastIndex, indexOf, lastIndexOf and includes. An array's length is fixed, so a copy or a change of length is a loop: "for (const x of xs) { … }".`,
+      `${F.UNSUPPORTED} ".filter" is not one of an array's methods here, which are map, forEach, some, every, reduce, fill, findIndex, findLastIndex, indexOf, lastIndexOf, includes and slice() with no argument, which copies it. An array's length is fixed, so a change of length is a loop: "for (const x of xs) { … }".`,
     );
     expect(only(XS('const g = xs.map;\n  return 0.;'))).toBe(
       `${F.UNSUPPORTED} ".map" is a method of the array, and a shader has no function values: call it where its value is needed, "xs.map(…)".`,

@@ -2,9 +2,9 @@
 //
 // A read before an assignment (proposal 0043). The compiler refuses a read of a local before it
 // is assigned on every path, by TypeScript's TS2454 rule, and the editor shows the compiler's
-// TS8075 in TypeScript's place. The one difference is `@out`: an argument an `@out` parameter
-// takes assigns the variable (proposal 0040). Every target starts such a local at zero, GLSL ES
-// 3.00 included.
+// TS8075 in TypeScript's place. Change 0142 removed `@out`, the one difference there was: an
+// argument is a read, as TypeScript reads it. Every target starts a local at zero, GLSL ES 3.00
+// included.
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { compile } from './compile.js';
@@ -13,6 +13,8 @@ import { stageOf } from '../../core/ir/index.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { uninlined } from '../../core/testing/keep-helpers.js';
+import { keepVars } from '../../core/testing/keep-vars.js';
 
 const FRAGMENT = `interface VsOut { pos: builtin<"position">; }
 @vertex export function vs(): VsOut { return { pos: vec4(0., 0., 0., 1.) }; }
@@ -55,7 +57,7 @@ function typescriptReads(body: string): string[] {
 }
 
 describe('a read before an assignment is refused as TypeScript refuses it (Rule 7.6)', () => {
-  // Each body is a whole function with no `@out` argument, so the compiler's reports and
+  // Each body is a whole function, so the compiler's reports and
   // TypeScript's must fall on the same reads.
   const corpus: Record<string, string> = {
     'a read with no assignment': `export function run(c: bool): f32 { let s: f32; return s; }`,
@@ -100,41 +102,43 @@ describe('a read before an assignment is refused as TypeScript refuses it (Rule 
     expect(editor.some((d) => d.startsWith('2454'))).toBe(false);
   });
 
-  it('takes an argument an @out parameter takes as an assignment, which TypeScript cannot', () => {
-    const body = `function add(a: f32, b: f32, @out c: f32): void { c = a + b; }
-export function run(): f32 { let s: f32; add(1., 2., s); return s; }`;
-    expect(compilerReads(body)).toEqual([]);
+  it('reads an argument of a call as TypeScript does (change 0142: no @out assigns it)', () => {
+    const body = `function add(a: f32, b: f32, c: f32): f32 { return a + b + c; }
+export function run(): f32 { let s: f32; return add(1., 2., s); }`;
+    expect(compilerReads(body)).toEqual(typescriptReads(body));
+    expect(compilerReads(body)).toHaveLength(1);
     const source = `"use typeshade";\n${body}\n${FRAGMENT}`;
     const service = createTypeshadeLanguageService();
     service.openDocument('o.ts', source);
-    expect(service.getDiagnostics('o.ts')).toEqual([]);
-    const r = compile(source);
-    expect(r.diagnostics).toEqual([]);
-    expect(compileModule(r.module).fns.run!()).toBe(3);
-    expect(compileModuleJs(r.module).fns.run!()).toBe(3);
+    expect(service.getDiagnostics('o.ts').filter((d) => d.code === 'TS8075')).toHaveLength(1);
   });
 
-  it('starts a local with no initializer at zero on GLSL ES 3.00, as on WGSL and the CPU', () => {
-    const r = compile(`"use typeshade";
+  it(
+    'starts a local with no initializer at zero on GLSL ES 3.00, as on WGSL and the CPU',
+    keepVars(() => {
+      const r = compile(`"use typeshade";
 class P { a: f32; b: vec2; }
 export function run(): f32 { let s: f32; s = 1.; let q: P; q = new P(); let v: vec3; v = vec3(1.); return s + q.a + v.x; }
 ${FRAGMENT}`);
-    expect(r.diagnostics).toEqual([]);
-    const glsl = r.glsl!.fragment;
-    expect(glsl).toContain('float s = 0.0;');
-    expect(glsl).toContain('P q = P(0.0, vec2(0.0));');
-    expect(glsl).toContain('vec3 v = vec3(0.0);');
-    expect(r.wgsl).toContain('var s: f32;');
-  });
+      expect(r.diagnostics).toEqual([]);
+      const glsl = r.glsl!.fragment;
+      expect(glsl).toMatch(/float \w*s = 0\.0;/);
+      expect(glsl).toMatch(/P \w*q = P\(0\.0, vec2\(0\.0\)\);/);
+      expect(glsl).toMatch(/vec3 \w*v = vec3\(0\.0\);/);
+      expect(r.wgsl).toMatch(/var \w*s: f32;/);
+    }),
+  );
 
   it('leaves a local bare on GLSL when the next statement writes it on every path first', () => {
     // The `if`/`else` writes `s` before anything reads it, so its zero would never be read: the
     // shape of the slots the compiler hoists (`_sel`, `_seq`), where the zero was a store in a
     // ray march's inner loop. The observable `t` needs its explicit zero on the false path;
     // the unread local can disappear with its stores.
-    const r = compile(`"use typeshade";
+    const r = uninlined(() =>
+      compile(`"use typeshade";
 export function run(c: bool): f32 { let s: f32; if (c) { s = 1.; } else { s = 2.; } let t: f32 = 0.; if (c) { t = 3.; } let unread: f32; if (c) { unread = 7.; } return s + t; }
-${FRAGMENT.replace('run()', 'run(true)')}`);
+${FRAGMENT.replace('run()', 'run(true)')}`),
+    );
     expect(r.diagnostics).toEqual([]);
     // Keep both paths in the helper ABI; the entry specializes run(true) at O2.
     const glsl = emitGlslModule({
@@ -142,7 +146,8 @@ ${FRAGMENT.replace('run()', 'run(true)')}`);
       funcs: r.module.funcs.filter((f) => stageOf(f) === undefined),
     });
     expect(r.glsl!.fragment).toMatch(/float _spec\d+_run\(\)/);
-    expect(glsl).toContain('  float s;\n  if (c) {');
+    expect(glsl).toContain('float s = mix(2.0, 1.0, c);');
+    expect(glsl).not.toContain('float s = 0.0');
     expect(glsl).toContain('float t = 0.0;');
     expect(glsl).not.toMatch(/\bunread\b/);
     const oracle = compileModule(r.module).fns.run!;

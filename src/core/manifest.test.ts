@@ -33,6 +33,7 @@ import { emitGlslStages } from './backends/glsl.js';
 import { emitModule as emitWith, type EmitPlugin } from './emit.js';
 import { consoleBuffer } from './passes/console-buffer.js';
 import { VERSION } from './version.js';
+import { exampleFile, exampleSource } from '../../examples/_example-file.js';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 
@@ -67,7 +68,7 @@ describe('the manifest (Rule 11.10)', () => {
   });
 
   for (const ex of corpus) {
-    it(`${ex.id}: is schema 1, survives JSON, and agrees with reflect() (Rule 6.8)`, () => {
+    it(`${ex.id}: carries PACK_SCHEMA, survives JSON, and agrees with reflect() (Rule 6.8)`, () => {
       const m = ex.module;
       const p = buildManifest(m, { console: true });
       expect(p.schema).toBe(PACK_SCHEMA);
@@ -298,7 +299,7 @@ interface Color {
   });
 
   it("the call layer's layouts are the manifest's", () => {
-    const file = join(ROOT, 'examples', 'gpu-console.shade.ts');
+    const file = exampleFile('gpu-console');
     const source = readFileSync(file, 'utf8');
     const face = hostFace(source, { fileName: file });
     const m = compile(source, { fileName: file }).module;
@@ -316,8 +317,7 @@ interface Color {
   });
 
   it('carries a struct parameter of a vertex entry in its vertex layout', () => {
-    const file = join(ROOT, 'examples', 'hello-vsin.shade.ts');
-    const r = compile(readFileSync(file, 'utf8'), { fileName: file });
+    const r = compile(exampleSource('hello-vsin'), { fileName: exampleFile('hello-vsin') });
     const p = buildManifest(r.module);
     const vs = p.entries.find((e) => e.name === 'vs');
     expect(vs?.vertex).toEqual({
@@ -397,7 +397,7 @@ describe('a manifest packed under emit options (change 0028)', () => {
    *  reads the `_fp64` guard for, each with a `console.*` call: a manifest with the guard and the
    *  recorded variant, whose `_console` buffer the guard is one slot past. One is a compute entry,
    *  and one a full-screen fragment entry, which has a WebGL2 draw that declares the guard. A
-   *  module with a compute entry has no GLSL, so the two are apart. */
+   *  module with only a compute entry has no vertex or fragment GLSL (Rule 11.8), so the two are apart. */
   const F64_KERNEL = compiled(`"use typeshade";
 class Zoom { cx: f64; scale: f64; }
 declare const zoom: uniform<Zoom>;

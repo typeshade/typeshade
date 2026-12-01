@@ -60,6 +60,7 @@ import { SHADE_DTS } from '../../language-service/ambient.js';
 import { compile } from '../../compiler/ts/compile.js';
 import { isCanonicalMathFn, resolveMathFn } from '../../compiler/ts/math-alias.js';
 import { PRE_EMIT_INTRINSICS, isKnownIntrinsic } from '../intrinsics.js';
+import { ECMASCRIPT_LIB_STANDINS } from './ecmascript-lib-standins.js';
 
 // ── The WGSL vocabulary, as baked ──
 
@@ -131,38 +132,6 @@ function wgslSource(name: string): string | undefined {
 
 const MATH_MEMBERS = new Set(Object.getOwnPropertyNames(Math));
 const CONSOLE_MEMBERS = new Set(Object.getOwnPropertyNames(console));
-
-/** The standard-library declarations the ambient file restates because the service compiles the
- *  program with `lib: []` (docs/language-design.md Rule 2.1(b)). Each is spelled exactly as
- *  TypeScript's own lib spells it, which is what makes it an ECMAScript name here and not a
- *  TypeShade invention. `MathObject`, the shape behind the `Math` stand-in, is spelled
- *  `Math` by `lib.es5.d.ts` and is therefore a TypeShade row instead. */
-const ECMASCRIPT_LIB_STANDINS = new Set([
-  'Array',
-  'Boolean',
-  'CallableFunction',
-  'Console',
-  'Function',
-  'IArguments',
-  'Math',
-  'NewableFunction',
-  'Number',
-  'Object',
-  'Pick',
-  'Record',
-  'RegExp',
-  'String',
-  // lib.es2015.iterable.d.ts and lib.es2015.symbol.d.ts: what `[Symbol.iterator]` resolves
-  // through, so `for (const x of xs)` type-checks (Rule 7.5). The compiler refuses `Symbol` as a
-  // value (an unknown name, TS8022), so an author still cannot write it.
-  'Symbol',
-  'SymbolConstructor',
-  'console',
-  // lib.es2015.collection.d.ts: a kernel function's Map and Set parameter (change 0080), with
-  // the members it has there.
-  'Map',
-  'Set',
-]);
 
 /** The two sites that are not a top-level declaration: a member read out of one of the two
  *  stand-in interfaces. `interfaceMembers` names the site, since a member has no declaration
@@ -346,18 +315,6 @@ const TYPESHADE_EXTENSIONS: readonly { name: string; reason: string }[] = [
   // `TAU` reaches the text as an inlined `f32` literal. The six free spellings of a `Math`
   // constant were removed (change 0112): a member carries each of them.
   { name: 'TAU', reason: '2π, which neither WGSL nor ECMAScript `Math` predeclares' },
-
-  // A reference parameter (Rule 8.25, proposal 0040). WGSL spells it as a pointer and GLSL with a
-  // qualifier; the surface writes GLSL's qualifier as a parameter decorator.
-  {
-    name: 'inout',
-    reason: "GLSL's qualifier: a parameter that names the caller's place, WGSL `ptr<AS, T>`",
-  },
-  {
-    name: 'out',
-    reason:
-      "GLSL's qualifier: a parameter that names a place the function writes, WGSL `ptr<AS, T>`",
-  },
 ];
 // LINT.ThenChange(docs/language-design.md:extensions)
 
@@ -566,7 +523,7 @@ function internalLeaks(dts: string, rows: ReadonlyMap<string, unknown>): string[
  *  is `| family | \`name\` | reason |`; no other table in the document is read. */
 function documentedExtensions(markdown: string): { name: string; reason: string }[] {
   const start = markdown.indexOf('**Rule 9.6.**');
-  const stop = markdown.indexOf('Ten families', start);
+  const stop = markdown.indexOf('Nine families', start);
   if (start < 0 || stop < 0) throw new Error('docs/language-design.md has no §9.3 extension table');
   const rows: { name: string; reason: string }[] = [];
   for (const line of markdown.slice(start, stop).split('\n')) {
@@ -622,7 +579,7 @@ describe('the author-facing surface has three sources and no fourth', () => {
     expect(members.filter((name) => !arrayProto.has(name))).toEqual([]);
     const picked = /^type ArrayOps = (.+)$/m.exec(SHADE_DTS)?.[1];
     expect(picked).toBe(
-      "'map' | 'forEach' | 'some' | 'every' | 'reduce' | 'push' | 'fill' | 'findIndex' | 'findLastIndex' | 'indexOf' | 'lastIndexOf' | 'includes'",
+      "'map' | 'forEach' | 'some' | 'every' | 'reduce' | 'push' | 'fill' | 'findIndex' | 'findLastIndex' | 'indexOf' | 'lastIndexOf' | 'includes' | 'slice'",
     );
     const methods = picked!.split(' | ').map((m) => m.slice(1, -1));
     expect(methods.filter((m) => !members.includes(m))).toEqual([]);

@@ -1,7 +1,7 @@
 // Stable diagnostic codes (Phase 10 / 12). Messages stay readable.
 //
 // Numbering: `TS8` + a zero-padded sequential number, assigned in the order a code was added.
-// A gap (8011, 8012, 8053 and 8078 are retired) is never reused. `UNSUPPORTED` (TS8099) is the one deliberate
+// A gap (8011, 8012, 8053, 8078 and 8080 are retired) is never reused. `UNSUPPORTED` (TS8099) is the one deliberate
 // exception to "sequential": it is the catch-all for a diagnostic whose site does not yet
 // deserve its own code, so it stays parked past the sequential range instead of at its head.
 //
@@ -12,7 +12,7 @@
 // from blocks, and the numbers a block did not spend stay unspent. A block's unused codes stay
 // unused, exactly as 8011 does — a gap is never reused.
 //
-// Implements: Rule 3.7 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 3.7, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 export const TS_CODES = {
   MISSING_DIRECTIVE: 'TS8001',
@@ -274,6 +274,10 @@ export const TS_CODES = {
    *  text of its error on `uniform(Class, …)`, `zeros(Class, n)` and `array(Class, data)`, and the
    *  runtime keeps its `TypeError`. */
   HOST_RESERVED_FIELD: 'TS8079',
+  // TS8080 was `VALUE_ARRAY_WRITE_LOST`, the refused write to an array parameter that no `return`
+  // carries back (change 0138, Amendment A15). Change 0142 makes an array parameter the caller's
+  // object, so such a write is the program's meaning and no refusal has a true text. The number
+  // is retired and not reused.
   UNSUPPORTED: 'TS8099',
 } as const;
 

@@ -48,7 +48,7 @@
 // and the plan makes it a zeroed buffer otherwise. Each chain runs at two sizes, the large one
 // past a workgroup of 256 where the chain reduces, and two chains run again at 70,000 iterations,
 // where the partials of a reduction need two levels of folds. The planner of `core/fuse-group.ts`
-// groups the calls from their faces (`lowerFace`, `core/testing/fuse-chain.ts`, which builds a face
+// groups the calls from their faces (`lowerFace`, `testing/fuse-chain.ts`, which builds a face
 // from IR as `fuseRecord` does from a compiled source). A group of several calls is dispatched as
 // the entry `fusedFor` builds, with the scratch arrays the planner contracted held as locals, and
 // every other call as its own lowered plan. A call that reduces is dispatched as the runtime
@@ -199,7 +199,7 @@ import {
   type Outcome as ChainOutcome,
   type PlannedGroup,
   type Sizes,
-} from '../src/core/testing/fuse-chain.js';
+} from '../src/testing/fuse-chain.js';
 import {
   describeCorpus,
   generateChain,
@@ -916,7 +916,7 @@ async function drawInPage(input: { jobs: DrawJob[]; broken?: string }): Promise<
   const renderer = String(
     debug === null ? gl.getParameter(gl.RENDERER) : gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
   );
-  // The runtime's full-screen triangle (`core/host-draw.ts`), at the near plane.
+  // The runtime's full-screen triangle (`runtime/host/draw-manifest.ts`), at the near plane.
   const vertex = `#version 300 es
 void main() {
   vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
@@ -1114,6 +1114,42 @@ export function projected(xs:array<Item>,out:array<f32>)${seed >= 4 ? ':f32' : '
   });
 }
 
+/** Quotients of integers by inference that `i32()` and `u32()` read, over negative operands,
+ *  `-2147483648 / -1` and divisors of zero, which the boundary pool holds (issue 1320). */
+function quotientCorpus(): KernelCorpus[] {
+  const source = `"use typeshade";
+function pass(v: i32) {
+  return v;
+}
+export function quotients(xs: array<i32>, ys: array<i32>, out: array<u32>, outi: array<i32>) {
+  for (let i: u32 = 0; i < xs.length; i++) {
+    let a = pass(xs[i]);
+    let b = pass(ys[i]) % 5;
+    out[i] = u32(a / b);
+    outi[i] = i32(a / b) + i32(a / 3) + i32(a / pass(ys[i] % 3));
+  }
+}
+`;
+  const result = compile(source);
+  const editor = createTypeshadeLanguageService();
+  editor.openDocument('quotients.shade.ts', source);
+  if (result.diagnostics.length || editor.getDiagnostics('quotients.shade.ts').length)
+    throw new Error('gpu-differential: the quotient source disagrees with compiler or editor');
+  const i32Elem: ShaderType = { kind: 'scalar', scalar: 'i32' };
+  return [0, 1].map((seed) => ({
+    module: result.module,
+    seed: 12000 + seed,
+    features: { quotient: 1 },
+    kernel: 'quotients',
+    arrays: [
+      { name: 'xs', elem: i32Elem, role: 'in' },
+      { name: 'ys', elem: i32Elem, role: 'in' },
+      { name: 'out', elem: { kind: 'scalar', scalar: 'u32' }, role: 'out' },
+      { name: 'outi', elem: i32Elem, role: 'out' },
+    ],
+  }));
+}
+
 /** The WebGPU arm: each generated kernel function's plan dispatched on WebGPU. */
 async function webgpuArm(page: Page): Promise<number> {
   const corpus = Array.from({ length: SEEDS }, (_, i) =>
@@ -1161,7 +1197,7 @@ async function webgpuArm(page: Page): Promise<number> {
       }),
     ),
   );
-  corpus.push(...recordCorpus(), ...projectionCorpus());
+  corpus.push(...recordCorpus(), ...projectionCorpus(), ...quotientCorpus());
   let failures = 0;
   // The claim this gate compares bit for bit: the report lists nothing but `order`.
   const listed = new Map<string, number>();

@@ -15,7 +15,7 @@ import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { reflect } from '../../core/reflect.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import { optimizeAt } from '../../core/passes/opt/optimize.js';
@@ -263,7 +263,7 @@ describe('atomics: reflection', () => {
 describe('atomics: what is refused, and what the fix is', () => {
   const HEAD = `"use typeshade"
 declare const bins: storage<array<atomic<u32>>, "read_write">
-declare const ro: storage<array<atomic<u32>>>
+declare const ro: storage<array<atomic<u32>>, "read">
 @compute([64, 1, 1])
 export function k(@builtin("global_invocation_id") gid: vec3u): void {
 `;
@@ -386,7 +386,7 @@ function atomicAdd(a: u32, b: u32): u32 { return a + b; }
 @fragment export function fs(): vec4 { return vec4(f32(atomicAdd(1, 2)), 0., 0., 1.); }
 `);
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    expect(r.wgsl).toContain('fn atomicAdd_(a: u32, b: u32) -> u32 {');
+    expect(r.wgsl).toContain('vec4<f32>(3.0,');
     expect(r.wgsl).not.toContain('&');
   });
 });
@@ -477,7 +477,7 @@ declare const o: storage<array<i32>, "read_write">;
     // A `declare const` binding is read-only, and every atomic builtin needs read_write.
     expect(
       compileTsSource(`"use typeshade";
-declare const lock: storage<atomic<u32>>;
+declare const lock: storage<atomic<u32>, "read">;
 declare const o: storage<array<u32>, "read_write">;
 @compute([1, 1, 1]) export function cs(gid: builtin<"global_invocation_id">): void {
   const r = atomicCompareExchangeWeak(lock, 0, 7);

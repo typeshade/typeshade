@@ -1,5 +1,5 @@
 // The loop-fuse journey (change 0058): `add`, `mul` and `relu`, three kernel functions, called
-// over `Resident` arrays inside one `fuse` scope (`host.mjs`), the two intermediates scratch
+// over `Buffer`s inside one `fuse` scope (`host.mjs`), the two intermediates scratch
 // arrays of the scope. On WebGPU the three calls are one dispatch in one submission, and the
 // scratch arrays are locals of its entry, so no buffer is made for them: the harness checks both
 // against the device itself. On WebGL2 each loop draws, and on the CPU tier nothing is
@@ -66,15 +66,15 @@ function reduction(n, folds) {
       submissions: 1,
       buffers: 3,
     },
-    // On WebGL2 `add` and `mul` draw, and `total` has no program there: it runs on the CPU tier,
-    // and its group says why in the words the call layer gives WebGL2 (change 0118).
+    // On WebGL2 `add` and `mul` draw. `total` reduces, which the WebGL2 tier does not support yet
+    // (Rule 11.8), so it runs on the CPU tier, and its group says why in the words the call layer gives WebGL2 (change 0118).
     webgl2: {
       dispatches: 2,
       groupDispatches: [1, 1, 0],
       why: [
         undefined,
         'WebGL2 runs the calls apart',
-        'total runs on the CPU, it runs on the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for',
+        'total runs on the CPU, it runs on the CPU, loop 1 reduces, which the WebGL2 tier does not support yet (Rule 11.8)',
       ],
       tiers: ['webgl2', 'webgl2', 'cpu'],
     },

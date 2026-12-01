@@ -271,7 +271,7 @@ declare const linear: sampler;
       const program = rt.load(manifest(source(sample(a), sample(b))));
       calls.length = 0;
       await expect(program.render({})).rejects.toThrow(
-        `it samples "photo" with "${a}" and "${b}", and GLSL ES 3.00 fuses a texture with one sampler`,
+        `it samples "photo" with "${a}" and "${b}", and a texture with more than one sampler is not supported yet on the WebGL2 tier`,
       );
       expect(
         calls.some((c) => /^(createShader|createProgram|linkProgram|drawArrays)/.test(c)),
@@ -1090,7 +1090,7 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
     const { calls, program } = await setup(false);
     const takes = 'takes a bias on depth24plus, depth32float and depth24plus-stencil8 only.';
     const clamp =
-      'takes a non-zero clamp only through EXT_polygon_offset_clamp, and this context lacks it.';
+      'a non-zero clamp is not supported yet on the WebGL2 tier without EXT_polygon_offset_clamp (Rule 11.11), and this context lacks it.';
     const refusals: [object, string][] = [
       [
         { depth: { format: 'depth16unorm', bias: { constant: 1 } } },
@@ -1106,11 +1106,11 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
       ],
       [
         { depth: { format: 'depth32float', bias: { clamp: -0.5 } } },
-        `${sets} depth.bias.clamp to -0.5; the WebGL2 tier ${clamp}`,
+        `${sets} depth.bias.clamp to -0.5; ${clamp}`,
       ],
       [
         { depth: { format: 'depth32float', bias: { clamp: 0.5 } } },
-        `${sets} depth.bias.clamp to 0.5; the WebGL2 tier ${clamp}`,
+        `${sets} depth.bias.clamp to 0.5; ${clamp}`,
       ],
     ];
     for (const [state, sentence] of refusals) {
@@ -1388,7 +1388,7 @@ declare const photo: texture_2d<f32>;
   /** A pipeline as the cases of this describe draw it. */
   type Drawable = { draw(t: unknown, b: unknown, g: unknown): void };
   const SAME_PASS =
-    'The WebGL2 tier cannot sample the depth attachment of the pass that writes it; sample it in a later pass.';
+    'Sampling the depth attachment of the pass that writes it is not supported yet on the WebGL2 tier (Rule 11.11); sample it in a later pass.';
   const env = () => {
     const { gl, calls } = fakeGl(4);
     const d = new GlDrawing(webgl2Device(gl));

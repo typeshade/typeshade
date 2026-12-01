@@ -12,8 +12,8 @@
 // public method, getter or setter of a base class of the same file. A member is admissible under
 // the conditions a host call has (Rule 8.20): it is not generic, it takes no function, each
 // parameter and the result have a host value, and it reaches no binding, no workgroup variable and
-// no builtin only a GPU computes. The arm does not decide these conditions itself: for each member
-// it writes a probe module with one exported function that calls the member, and the member is
+// no builtin that a host call does not run yet. The arm does not decide them itself: for each
+// member it writes a probe module with one function that calls the member, and the member is
 // admissible when `hostFace` makes that function callable. Otherwise the probe's reason is the
 // member's reason. A generic member and a member that takes a function have no probe to write, so
 // their reasons are read from the host face of a module that holds one function of each kind. A
@@ -77,10 +77,12 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { GALLERY_DIR } from '../examples/_example-file.js';
 import { fileURLToPath } from 'node:url';
 import { compile } from '../src/compiler/ts/compile.js';
 import { authorTypeText } from '../src/compiler/ts/context.js';
 import { hostFace, type HostExport } from '../src/compiler/ts/host-face.js';
+import { REASON } from '../src/compiler/ts/host-face-shared.js';
 import type { CpuValue } from '../src/core/cpu-runtime.js';
 import { zeroOf } from '../src/core/cpu-runtime.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../src/core/ir/nodes.js';
@@ -92,7 +94,7 @@ import { createTypeshadeLanguageService } from '../src/language-service/service.
 import { hash32, uniform } from '../src/random/index.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const RUNTIME = join(ROOT, 'src/core/host-runtime.ts');
+const RUNTIME = join(ROOT, 'src/runtime/host/runtime.ts');
 const read = (file: string): string | undefined =>
   existsSync(file) ? readFileSync(file, 'utf8') : undefined;
 
@@ -120,7 +122,7 @@ const REACH = [
   'a getter',
   'a setter',
   'a member a base class declares',
-  'a member that hands a field to an @inout parameter',
+  'a member that hands a field to a parameter its function writes',
   'a constructor with arguments',
   'a class built from its initializers',
   'a vector result',
@@ -181,13 +183,21 @@ interface Member {
 const hasModifier = (n: ts.Node, kind: ts.SyntaxKind): boolean =>
   ts.canHaveModifiers(n) && (ts.getModifiers(n) ?? []).some((m) => m.kind === kind);
 
+/** The module of each gallery directory, relative to `examples/` (change 0145, amendment A2). */
+const galleryFiles = (): string[] =>
+  readdirSync(join(ROOT, 'examples', GALLERY_DIR), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => `${GALLERY_DIR}/${d.name}/${d.name}.shade.ts`);
+
 /** Every shader file of the corpus, in order. */
 function corpusFiles(): { dir: string; files: string[] }[] {
   return CORPUS_DIRS.map((dir) => ({
     dir,
-    files: readdirSync(join(ROOT, dir))
-      .filter((f) => f.endsWith('.shade.ts'))
-      .sort()
+    files: [
+      ...readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.shade.ts')),
+      ...(dir === 'examples' ? galleryFiles() : []),
+    ]
+      .sort((a, b) => basename(a).localeCompare(basename(b)))
       .map((f) => join(ROOT, dir, f)),
   }));
 }
@@ -543,12 +553,12 @@ function probe(c: ClassCase, m: Member, f: FuncDecl): string | undefined {
     m.kind === 'static'
       ? `  return ${c.name}.${m.name}(${args});`
       : m.kind === 'getter'
-        ? `  let c = o;\n  return c.${m.name};`
+        ? `  return o.${m.name};`
         : m.kind === 'setter'
-          ? `  let c = o;\n  c.${m.name} = a0;`
+          ? `  o.${m.name} = a0;`
           : result === undefined
-            ? `  let c = o;\n  c.${m.name}(${args});`
-            : `  let c = o;\n  return c.${m.name}(${args});`;
+            ? `  o.${m.name}(${args});`
+            : `  return o.${m.name}(${args});`;
   const file = join(dirname(c.file), `__class_probe_${c.name}_${m.tag}.shade.ts`);
   const source = `"use typeshade";\n${imp.line}\nexport function probe_(${sig}): ${ret} {\n${body}\n}\n`;
   const face = hostFace(source, { fileName: file, readDocument: read, fuse: false });
@@ -559,6 +569,10 @@ function probe(c: ClassCase, m: Member, f: FuncDecl): string | undefined {
     );
   const e = face.exports?.find((x) => x.name === 'probe_');
   if (e === undefined) throw new Error(`the probe of ${c.name}.${m.name} has no export`);
+  // A member that changes its object makes the probe's `o` the caller's object (change 0142), and
+  // a host call of a function passes no object to write yet. That is no refusal of the member: a
+  // host class holds its own object, which the member writes (Rule 8.29).
+  if (e.kind === 'never' && e.reason === REASON.reference('o')) return undefined;
   return e.kind === 'function' ? undefined : e.kind === 'never' ? e.reason : `it is a ${e.kind}`;
 }
 
@@ -812,7 +826,7 @@ function plan(c: ClassCase, reasons: { generic: string; takesFunction: string })
         (g) => !g.startsWith(`${c.name}_`) && funcs.get(g)?.params.some((p) => p.mode === 'inout'),
       )
     )
-      reach.add('a member that hands a field to an @inout parameter');
+      reach.add('a member that hands a field to a parameter its function writes');
     reach.add(
       ctor.length > 0 ? 'a constructor with arguments' : 'a class built from its initializers',
     );
@@ -1225,7 +1239,7 @@ function refusalOf(t: Twin, tag: string, kind: 'entry' | 'kernel', tier: Tier): 
     if (tier === 'webgl2') return e.entry.noGl;
     if (tier === 'cpu')
       return e.entry.barrier !== undefined
-        ? `it reaches ${e.entry.barrier}, and a barrier has no CPU tier`
+        ? `it reaches ${e.entry.barrier}, not supported yet on the CPU tier (Rule 8.24)`
         : e.entry.noCpu;
     return undefined;
   }

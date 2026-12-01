@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { withoutDecoratedForm } from '../core/testing/decorated-form.js';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   analyzeSourceFile,
   createTypeshadeLanguageService,
   createTypeshadeLanguageServiceWith,
 } from './service.js';
 import { compileTsSource } from '../compiler/ts/source-file.js';
+import { exampleSource } from '../../examples/_example-file.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const HELLO = readFileSync(join(HERE, '..', '..', 'examples', 'hello.shade.ts'), 'utf8');
+const HELLO = exampleSource('hello');
 
 describe('document lifecycle', () => {
   it('returns no diagnostics for a document that was never opened', () => {
@@ -381,8 +378,8 @@ describe('getCompiledOutput', () => {
     expect(service.getCompiledOutput('nope.ts', 'wgsl')).toBeUndefined();
   });
 
-  // GLSL ES 3.00 has no compute stage. Its refusal is not news for a module without a render
-  // entry (Rule 12.3); the WGSL output and cached document diagnostics remain available.
+  // The GLSL backend emits render stages only; a @compute entry runs on WebGL2 as its pass program
+  // (Rule 11.8, Rule 8.24). The empty GLSL pane is not news (Rule 12.3); WGSL and diagnostics remain.
   it('leaves a compute-only GLSL pane empty without a backend diagnostic', () => {
     const service = createTypeshadeLanguageService();
     const text =
@@ -478,7 +475,7 @@ describe('getCompiledOutput', () => {
     service.openDocument('/main.ts', main);
     expect(service.getDiagnostics('/main.ts')).toEqual([]);
     const out = service.getCompiledOutput('/main.ts', 'wgsl')!;
-    expect(out.text).toContain('fn pick');
+    expect(out.text).toMatch(/fn fs[\s\S]*f32\(i32\(/);
     expect(out.diagnostics).toEqual([
       {
         uri: '/lib.ts',

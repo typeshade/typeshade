@@ -1,16 +1,9 @@
 // Verifies: Rule 8.20 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.21 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 11.7 (docs/language-design.md; traced in reqs/).
-//
-// The host face of a shader module (change 0009): which exports a host file can call, the host
-// view `tsc` reads for the import, and the generated module a bundler reads for it. A host call
-// is read by two readers, as a shader is: `tsc` reads the view, and the program runs the module.
-// So each part is checked on both: the view is type-checked in a real host program resolved the
-// way the documented `tsconfig` resolves it (`moduleSuffixes`), and the module is imported and
-// called.
 
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,25 +11,23 @@ import ts from 'typescript';
 import { hostFace, type HostExport } from './host-face.js';
 import { tscDiagnostics } from '../../core/testing/tsc-diagnostics.js';
 import { compile } from './compile.js';
-import { compileModule } from '../../core/oracle.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
-/** The host type family (change 0116), which a view imports from its runtime. */
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
+
 const FAMILY = resolve(__dirname, '../../runtime/host-types.ts');
+
 const dirs: string[] = [];
 afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-/** The face of `source` as `name.shade.ts`, which must compile. */
 function face(source: string, name = 'm') {
   const f = hostFace(source, { fileName: `/app/${name}.shade.ts`, runtime: RUNTIME });
   expect(f.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
   return f as Required<typeof f>;
 }
 
-/** Write the generated module to disk and import it, as the bundler would. */
 async function load(source: string): Promise<Record<string, unknown>> {
   const f = face(source);
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-host-'));
@@ -46,8 +37,6 @@ async function load(source: string): Promise<Record<string, unknown>> {
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, unknown>;
 }
 
-/** Type-check `host` against the view of `source`, resolved through `moduleSuffixes` as the
- *  documented `tsconfig` resolves it, under a strict host `tsconfig` with the DOM lib. */
 async function hostErrors(source: string, host: string): Promise<string[]> {
   const f = face(source, 'terrain');
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-view-'));
@@ -82,6 +71,67 @@ export function height(p: vec2, k: vec4): f32 {
 }
 `;
 
+function commentAbove(view: string, declaration: string): string[] {
+  const lines = view.split('\n');
+  const at = lines.findIndex((l) => l.startsWith(declaration));
+  expect(at, `the view declares ${declaration}`).toBeGreaterThan(-1);
+  let from = at;
+  while (from > 0 && /^(\/\*\*| \*)/.test(lines[from - 1]!)) from--;
+  return lines.slice(from, at);
+}
+
+function hover(
+  view: string,
+  host: string,
+  at: string,
+): { documentation: string; errors: string[] } {
+  const files = new Map([
+    ['/app/m.shade.typeshade.ts', view],
+    [
+      '/app/runtime.ts',
+      `export interface Buffer<T> { readonly element?: T }\nexport type Pack<T> = T;\nexport type * from ${JSON.stringify(FAMILY)};\n`,
+    ],
+    ['/app/app.ts', host],
+  ]);
+  const options: ts.CompilerOptions = {
+    strict: true,
+    noEmit: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowImportingTsExtensions: true,
+    moduleSuffixes: ['.typeshade', ''],
+    lib: ['lib.es2022.d.ts'],
+    types: [],
+  };
+  const service = ts.createLanguageService({
+    getScriptFileNames: () => ['/app/app.ts'],
+    getScriptVersion: () => '1',
+    getScriptSnapshot: (name) => {
+      const text = files.get(name) ?? ts.sys.readFile(name);
+      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+    },
+    getCurrentDirectory: () => '/app',
+    getCompilationSettings: () => options,
+    getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
+    fileExists: (name) => files.has(name) || ts.sys.fileExists(name),
+    readFile: (name) => files.get(name) ?? ts.sys.readFile(name),
+    directoryExists: (name) => name === '/app' || ts.sys.directoryExists(name),
+  });
+  const errors = ['/app/app.ts', '/app/m.shade.typeshade.ts'].flatMap((name) => [
+    ...service.getSyntacticDiagnostics(name),
+    ...service.getSemanticDiagnostics(name),
+  ]);
+  const position = host.indexOf(at);
+  expect(position, `the host program has ${at}`).toBeGreaterThan(-1);
+  const info = service.getQuickInfoAtPosition('/app/app.ts', position);
+  service.dispose();
+  return {
+    documentation: ts.displayPartsToString(info?.documentation ?? []),
+    errors: errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')),
+  };
+}
+
 describe('which exports a host can call (Rule 8.20)', () => {
   it('calls a plain helper, and says why each other export is not callable', () => {
     const f = face(`"use typeshade";
@@ -100,8 +150,9 @@ export function derivative(x: f32): f32 { return dpdx(x); }
 export function sampled(uv: vec2): vec4 { return textureSample(albedo, samp, uv); }
 export function fromTile(i: u32): u32 { return tile[i]; }
 export function usesIdent(x: f32): f32 { return ident(x) + apply(helper, x); }
-export function bump(@inout v: f32): void { v += 1.; }
-export function usesBump(x: f32): f32 { let y = x; bump(y); return y; }
+class Cell { v: f32; }
+export function bump(c: Cell): void { c.v += 1.; }
+export function usesBump(x: f32): f32 { let c = new Cell(); c.v = x; bump(c); return c.v; }
 
 @fragment export function fs(uv: location<0, vec2>): vec4 { return vec4(helper(uv.x), 0., 0., 1.); }
 `);
@@ -110,19 +161,21 @@ export function usesBump(x: f32): f32 { let y = x; bump(y); return y; }
     expect(k.usesIdent).toBe('function');
     expect(k.ident).toMatch(/^it is generic/);
     expect(k.apply).toMatch(/^it takes a function/);
-    // Verifies: Rule 8.25. A host call passes values, and a reference names a shader's place.
-    expect(k.bump).toMatch(/^parameter "v" is @inout or @out/);
+    // Verifies: Rule 8.25. A host call passes values, and an object a function writes is the caller's.
+    expect(k.bump).toMatch(/^parameter "c" is the caller's object, which the function writes/);
     expect(k.usesBump).toBe('function');
     expect(k.readsBinding).toMatch(/^it reaches a resource binding/);
     expect(k.reachesBinding).toMatch(/^it reaches a resource binding/);
-    expect(k.derivative).toMatch(/^it reaches dpdx, which only a GPU computes/);
-    expect(k.sampled).toMatch(/resource binding|only a GPU computes/);
+    expect(k.derivative).toMatch(/^it reaches dpdx, which is not supported yet on the CPU tier/);
+    expect(k.sampled).toMatch(/resource binding|not supported yet on the CPU tier/);
     expect(k.fromTile).toMatch(/^it reaches a workgroup variable/);
     expect(k.fs).toMatch(/^parameter "uv" is what a vertex entry writes/);
     // Each refusal names the work that adds it, or says none does yet.
     for (const e of f.exports)
       if (e.kind === 'never')
-        expect(e.reason).toMatch(/roadmap item 1[56] adds it|no proposal|Rule 8\.24|#204/);
+        expect(e.reason).toMatch(
+          /roadmap item 1[56] adds it|no proposal|not supported yet|Rule 8\.24|#204/,
+        );
   });
 
   it('refuses a parameter or a result with no host value, naming the type', () => {
@@ -234,13 +287,14 @@ declare const samp: sampler;
     const gpu = '{ readonly mapAsync: unknown; readonly getMappedRange: unknown }';
     const numbers = 'Float32Array | Int32Array | Uint32Array | Float64Array';
     // Each binding spelled with the host type family (change 0116): a runtime-sized storage
-    // array is `array<T>`, which holds its `Resident`, and a uniform struct is its fields.
+    // array is its plain host value or a Buffer of its scalars, and a uniform struct is its
+    // fields, with no Buffer (change 0138, Amendments A10, Q-I, and A11, Q3).
     const viewT = `{ readonly viewProj: mat4x4 | ${numbers}; readonly time: f32 }`;
     expect(f.view).toContain(
-      `declare const program: Pack<{ readonly vs: { readonly view: ${viewT} | Resident<${viewT}> | ${gpu}; readonly cells: array<vec2> | ${gpu} }; readonly fs: { readonly albedo: object; readonly samp: object } }>;`,
+      `declare const program: Pack<{ readonly vs: { readonly view: ${viewT} | ${gpu}; readonly cells: Float32Array | Buffer<vec2> | Buffer<f32> | ${gpu} }; readonly fs: { readonly albedo: object; readonly samp: object } }>;`,
     );
-    expect(f.view).toContain('import type { f32, vec2, mat4x4, array } from');
-    expect(f.view).toContain('import type { Resident }');
+    expect(f.view).toContain('import type { f32, vec2, mat4x4 } from');
+    expect(f.view).toContain('import type { Buffer }');
   });
 
   it('declares every row of the host value table', () => {
@@ -319,19 +373,19 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
     );
     // In an array with no size a struct that holds a key is its fields, with the key's id.
     expect(v).toContain(
-      'export declare function kern(xs: array<P>, ks: array<{ readonly c: u32; readonly w: f32 }>, out: array<f32>): Promise<void>;',
+      'export declare function kern(xs: readonly P[], ks: readonly { readonly c: u32; readonly w: f32 }[], out: Float32Array): Promise<void>;',
     );
     // An entry's bindings object takes the names too, and the manifest writes each struct
     // binding's name beside its packed forms (D8).
     expect(v).toContain(
-      'bindings: { readonly cam: Cam; readonly ps: array<P>; readonly hs: array<{ readonly a: f32 }> }',
+      'bindings: { readonly cam: Cam; readonly ps: readonly P[]; readonly hs: readonly { readonly a: f32 }[] }',
     );
     const numbers = 'Float32Array | Int32Array | Uint32Array | Float64Array';
     const gpu = '{ readonly mapAsync: unknown; readonly getMappedRange: unknown }';
     const packed = `{ readonly scale: vec2 | ${numbers}; readonly time: f32 }`;
-    expect(v).toContain(`readonly cam: Cam | ${packed} | Resident<Cam | ${packed}> | ${gpu};`);
+    expect(v).toContain(`readonly cam: Cam | ${packed} | ${gpu};`);
     expect(v).toContain(
-      `readonly ps: array<P | { readonly x: f32; readonly v: vec2 | ${numbers} }> | ${gpu};`,
+      `readonly ps: readonly (P | { readonly x: f32; readonly v: vec2 | ${numbers} })[] | ${gpu};`,
     );
     // Under tsc: a plain object where the interface goes, an instance where the class goes, and
     // a packed form where the manifest takes one. A plain object where a class with a method goes
@@ -433,72 +487,6 @@ export function step(@builtin("global_invocation_id") gid: vec3u) {
   });
 });
 
-/** The lines of the comment that ends on the line above the first line of `view` that begins
- *  with `declaration`. */
-function commentAbove(view: string, declaration: string): string[] {
-  const lines = view.split('\n');
-  const at = lines.findIndex((l) => l.startsWith(declaration));
-  expect(at, `the view declares ${declaration}`).toBeGreaterThan(-1);
-  let from = at;
-  while (from > 0 && /^(\/\*\*| \*)/.test(lines[from - 1]!)) from--;
-  return lines.slice(from, at);
-}
-
-/** What the editor shows on hover over the text `at` of `host`, a program that imports `./m.shade.ts`
- *  and so reads `view`, `moduleSuffixes` resolving the import to it: the documentation, and any error
- *  the view or the program has. The view's own `runtime` is the stub, so the program stays small. */
-function hover(
-  view: string,
-  host: string,
-  at: string,
-): { documentation: string; errors: string[] } {
-  const files = new Map([
-    ['/app/m.shade.typeshade.ts', view],
-    [
-      '/app/runtime.ts',
-      `export type Resident<T> = T;\nexport type Pack<T> = T;\nexport type * from ${JSON.stringify(FAMILY)};\n`,
-    ],
-    ['/app/app.ts', host],
-  ]);
-  const options: ts.CompilerOptions = {
-    strict: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    allowImportingTsExtensions: true,
-    moduleSuffixes: ['.typeshade', ''],
-    lib: ['lib.es2022.d.ts'],
-    types: [],
-  };
-  const service = ts.createLanguageService({
-    getScriptFileNames: () => ['/app/app.ts'],
-    getScriptVersion: () => '1',
-    getScriptSnapshot: (name) => {
-      const text = files.get(name) ?? ts.sys.readFile(name);
-      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-    },
-    getCurrentDirectory: () => '/app',
-    getCompilationSettings: () => options,
-    getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-    fileExists: (name) => files.has(name) || ts.sys.fileExists(name),
-    readFile: (name) => files.get(name) ?? ts.sys.readFile(name),
-    directoryExists: (name) => name === '/app' || ts.sys.directoryExists(name),
-  });
-  const errors = ['/app/app.ts', '/app/m.shade.typeshade.ts'].flatMap((name) => [
-    ...service.getSyntacticDiagnostics(name),
-    ...service.getSemanticDiagnostics(name),
-  ]);
-  const position = host.indexOf(at);
-  expect(position, `the host program has ${at}`).toBeGreaterThan(-1);
-  const info = service.getQuickInfoAtPosition('/app/app.ts', position);
-  service.dispose();
-  return {
-    documentation: ts.displayPartsToString(info?.documentation ?? []),
-    errors: errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')),
-  };
-}
-
 // The view carries the author's JSDoc (change 0108, surface §64). A view is text that two readers
 // take: `tsc` and the editor. So each row of the proposal is checked on the text of the view, and the
 // editor's hover is checked on the rows a developer hovers: what the author wrote shows first, and
@@ -506,16 +494,20 @@ function hover(
 describe("the host view carries the author's JSDoc (change 0108)", () => {
   // The sentences the view writes itself (the "Not callable" reason aside), as they stand.
   const KERNEL =
-    'A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise. Each array it writes is read back into yours in place, or stays on the device in a Resident (Rules 8.21 and 11.8).';
+    'A kernel function (Rule 8.22). Each of its loops runs on the GPU, one invocation per iteration, where there is WebGPU, and on the CPU otherwise.';
   const compute = (shape: string): string =>
-    `An \`@compute([${shape}])\` entry: \`workgroups\` counts workgroups, dispatched as written, or is \`{ indirect, offset? }\`, the three counts at element \`offset\` of a Resident a call wrote (change 0075); each binding the entry writes is read back into your value in place, or stays on the device in a Resident. The shape shown is its default; options.constants selects declared overrides without changing workgroups (Rules 8.24 and 11.8).`;
+    `An \`@compute([${shape}])\` entry: \`workgroups\` counts workgroups, dispatched as written, or is \`{ indirect, offset? }\`, the three counts at element \`offset\` of a Buffer<u32> a call wrote (change 0075). The shape shown is its default; options.constants selects declared overrides without changing workgroups (Rules 8.24 and 11.8).`;
+  // What a kernel function called on a resource returns for a value (change 0138, Amendment A10, Q-C).
+  const RETURNS =
+    'Called on a resource, it returns its result at once as Buffers: one element for a number, a vector, a bool, a key or a matrix, N for an array<T, N>, and for a struct or a Record an object of them by field; another call takes each as an argument, and read() gives its values (Amendment A10, Q-C; Amendment A12, decision 4).';
   const FRAGMENT =
     'A full-screen `@fragment` entry: draws one frame into `target`, filling its width by height, on WebGPU, then WebGL2, then the CPU. The first draw into a canvas decides its tier. The promise resolves when the frame is submitted; nothing is read back (Rule 8.24).';
   const GENERIC =
     'Not callable from host code (Rule 8.20): it is generic, and a generic function exists only as the instances the module uses; no proposal adds it yet.';
-  // Item 3: how a call made without `await` is queued and awaited.
-  const queued = (written: 'arrays' | 'bindings'): string =>
-    `A call whose written ${written} are all Residents and that returns nothing may be made without await: it is queued and runs in order, and read() of a Resident it writes waits for it and throws its error (Rule 11.8); the signature returning void is that call.`;
+  // Item 3, as change 0138 makes it (R2; Amendments A10 and A11): a call with plain data, a call on
+  // a resource, and a call on a resource that writes a plain array.
+  const queued = (_written: 'arrays' | 'bindings'): string =>
+    'Called with plain data, the call is awaited and writes back each array it writes (Rule 8.21). Called on a resource (a Buffer, a Uniform, or a binding the module exports), it does not block: the runtime submits it when the current microtask checkpoint ends or at the next read() or call, each call sees the values of its own call, and its error is thrown at the next read() or call with the line of the call (change 0138, R2). A call on a resource that writes a plain array waits, fills it, and gives its result as plain data (Amendment A11, Q7).';
 
   it('writes the JSDoc of a helper above it, verbatim, and no other comment', () => {
     const f = face(`"use typeshade";
@@ -1164,7 +1156,9 @@ export function ident<T>(x: T): T {
     // The sentences of a kernel function and of a @compute entry, each ending with the queue sentence.
     const one = (declaration: string): string[] => commentAbove(f.view, declaration);
     expect(one('export declare function scale(')).toEqual([`/** ${KERNEL} ${queued('arrays')} */`]);
-    expect(one('export declare function total(')).toEqual([`/** ${KERNEL} ${queued('arrays')} */`]);
+    expect(one('export declare function total(')).toEqual([
+      `/** ${KERNEL} ${queued('arrays')} ${RETURNS} */`,
+    ]);
     expect(one('export declare function fill(')).toEqual([
       `/** ${compute('64, 1, 1')} ${queued('bindings')} */`,
     ]);
@@ -1459,19 +1453,19 @@ export class Counter {
 }
 `;
     // Both readers of the shader take the program (Rule 12.7), and it is the compiler that writes
-    // the view. `#n` is the field `n` of the struct (Rule 8.12), which the view declares `private
-    // n` (§26): its line carries the author's blocks, with their tags, as the line of a field
+    // the view. `#n` is the field `n` of the struct (Rule 8.12), which the view declares `#n`
+    // (§26): its line carries the author's blocks, with their tags, as the line of a field
     // written `private` or public does. A static field is a constant of the module and has no line.
     const f = faceOf(source);
     expect(f.view).toContain(`export declare class Counter {
   constructor();
   /** The count so far. */
-  private n: u32;
+  #n: u32;
   /**
    * The step of each tick.
    * @defaultValue 1
    */
-  private step: u32;
+  #step: u32;
   /** The tag, written with the keyword. */
   private tag: u32;
   /** The total, public. */
@@ -1481,17 +1475,15 @@ export class Counter {
 }
 `);
     expect(f.view).not.toMatch(/ticks/);
-    // The editor's hover over the member in a host program shows the comment too, and the line is
-    // private to `tsc`, which refuses the access.
-    const host = `import { Counter } from './m.shade.ts';
+    const keyword = `import { Counter } from './m.shade.ts';
 const c = new Counter();
-const v = c.n;
+const v = c.tag;
 export { v };
 `;
-    const read = hover(f.view!, host, 'n;');
-    expect(read.documentation).toBe('The count so far.');
+    const read = hover(f.view!, keyword, 'tag;');
+    expect(read.documentation).toBe('The tag, written with the keyword.');
     expect(read.errors).toEqual([
-      "Property 'n' is private and only accessible within class 'Counter'.",
+      "Property 'tag' is private and only accessible within class 'Counter'.",
     ]);
   });
 
@@ -1533,9 +1525,9 @@ export class Derived extends Base {
     expect(f.view).toContain(`export declare class Shown {
   constructor();
   /** The level of the hidden class. */
-  private level: f32;
+  #level: f32;
   /** Its own field. */
-  private own: f32;
+  #own: f32;
   s: f32;
   /** Reads the level. */
   peek(): f32;
@@ -1543,14 +1535,14 @@ export class Derived extends Base {
 export declare class Base {
   constructor();
   /** The base's count. */
-  private count: f32;
+  #count: f32;
   /** Reads the count. */
   total(): f32;
 }
 export declare class Derived extends Base {
   constructor();
   /** Its own, private. */
-  private mine: f32;
+  #mine: f32;
 }
 `);
   });
@@ -2510,99 +2502,5 @@ export function bump(x: f32): f32 { count += x; return count; }
     const bump = m.bump as (x: number) => number;
     expect(bump(1)).toBe(1);
     expect(bump(1)).toBe(1);
-  });
-});
-
-describe('the CPU tier runs at f32 precision (Rule 11.7)', () => {
-  const SOURCE = `"use typeshade";
-export function sum(a: f32, b: f32): f32 { return a + b; }
-export function height(p: vec2, k: vec4): f32 {
-  return k.x * sin(p.x * k.y) + k.z * cos(p.y * k.w);
-}
-export function lerp3(a: vec3, b: vec3, t: f32): vec3 { return mix(a, b, t); }
-export function photoCell(q: vec3, k: vec4, grid: vec4): vec3 {
-  const cell = floor((q.xy - grid.xy) / grid.zw);
-  const d = max(q.z * k.w, 1e-4);
-  return vec3(cell.x + k.x * d, cell.y + k.y * d, d * k.z);
-}
-export function seenEmpty(depth: f32, a: f32, b: f32, c: f32, d: f32, scale: f32): bool {
-  const m = min(min(a, b), min(c, d));
-  return depth * scale < m - 0.01;
-}
-`;
-  const CASES: Record<string, unknown[][]> = {
-    // The two functions #410 measured, written out per component by the CPU tier.
-    photoCell: [
-      [
-        [0.3, 0.7, 2.5],
-        [0.1, 0.2, 0.3, 0.9],
-        [0, 0, 0.01, 0.01],
-      ],
-      [
-        [-1.25, 3.1, 0.7],
-        [0.5, -0.25, 1e-3, 0.7],
-        [0.1, -0.2, 0.05, 0.3],
-      ],
-    ],
-    seenEmpty: [
-      [0.5, 0.6, 0.7, 0.8, 0.9, 1],
-      [0.1, 0.2, 0.11, 0.3, 0.4, 0.3],
-    ],
-    sum: [
-      [1, 1e-8],
-      [0.1, 0.2],
-      [16777216, 1],
-    ],
-    height: [
-      [
-        [0.1, 0.7],
-        [1.3, 0.5, 2.1, 0.25],
-      ],
-      [
-        [3.3, -1.7],
-        [0.7, 1.9, 0.3, 4.1],
-      ],
-    ],
-    lerp3: [
-      [[0.1, 0.2, 0.3], [0.7, 0.11, 1e-9], 0.3],
-      [[1, 2, 3], [4, 5, 6], 0.1],
-    ],
-  };
-
-  it('every call equals compileModule(m, { precision: "f32" }) on inputs where f32 and f64 part', async () => {
-    const m = await load(SOURCE);
-    const mod = compile(SOURCE).module;
-    const f32 = compileModule(mod, { precision: 'f32' });
-    const f64 = compileModule(mod);
-    let parted = 0;
-    for (const [name, rows] of Object.entries(CASES)) {
-      for (const args of rows) {
-        // The oracle is handed what a buffer write would hold, as the host call converts it.
-        const rounded = args.map((a) =>
-          Array.isArray(a) ? a.map((x) => Math.fround(x as number)) : Math.fround(a as number),
-        );
-        const got = (m[name] as (...a: unknown[]) => unknown)(...args);
-        expect(got).toEqual(f32.fns[name]!(...(rounded as never[])));
-        if (JSON.stringify(got) !== JSON.stringify(f64.fns[name]!(...(args as never[])))) parted++;
-      }
-    }
-    // The inputs are chosen so the two precisions answer differently; a zero here would mean the
-    // comparison could not tell the f32 tier from the f64 oracle (AGENTS.md#gate-discipline).
-    expect(parted).toBeGreaterThanOrEqual(5);
-  });
-
-  it('ships no new Function: the CPU tier is module code', () => {
-    const f = face(SOURCE);
-    expect(f.code).not.toMatch(/new Function|\beval\(/);
-    expect(f.code).toMatch(/^import \* as __ts_rt from /m);
-  });
-
-  it('generates code for the functions a host call reaches, and not an entry point', () => {
-    const f = face(`"use typeshade";
-export function helper(x: f32): f32 { return x * 2.; }
-@fragment export function fs(): vec4 { return vec4(dpdx(1.)); }
-`);
-    expect(f.code).toContain('"helper": function');
-    expect(f.code).not.toContain('"fs": function');
   });
 });

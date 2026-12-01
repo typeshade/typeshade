@@ -169,9 +169,9 @@ export class Lanes {
       case 'vec64':
         return 2 * t.n;
       case 'mat':
-        // A matrix of doubles has no column a pass could read or rebuild: the emulation carries
-        // only `*` and `transpose` for it (surface §39).
-        if (t.elem === 'f64') throw new GlComputeError(`a ${typeKey(t)} cannot be kept in state`);
+        // The emulation carries only `*` and `transpose` for a matrix of doubles (surface §39).
+        if (t.elem === 'f64')
+          throw new GlComputeError(`a ${typeKey(t)} is not supported yet in state (Rule 11.8)`);
         return t.cols * t.rows;
       case 'struct':
         return this.structs.get(t.name)!.fields.reduce((n, f) => n + this.count(f.type), 0);
@@ -179,7 +179,7 @@ export class Lanes {
         if (t.size === undefined) throw new GlComputeError('a runtime-sized array in state');
         return t.size * this.count(t.elem);
       default:
-        throw new GlComputeError(`a ${t.kind} cannot be kept in state`);
+        throw new GlComputeError(`a ${t.kind} is not supported yet in state (Rule 11.8)`);
     }
   }
 
@@ -194,7 +194,7 @@ export class Lanes {
         if (s === 'f32') return [call('bitcastU32', u32T, [v])];
         if (s === 'bool')
           return [{ op: 'select', type: u32T, cond: v, ifTrue: lit(1), ifFalse: lit(0) }];
-        throw new GlComputeError(`a ${s} cannot be kept in state`);
+        throw new GlComputeError(`a ${s} is not supported yet in state (Rule 11.8)`);
       }
       case 'f64': {
         // `hi` is the nearest `f32`, and `lo` what is left of the double: an `f32` holds it
@@ -230,7 +230,7 @@ export class Lanes {
           this.words(t.elem, index(v, lit(i), t.elem)),
         ).flat();
       default:
-        throw new GlComputeError(`a ${t.kind} cannot be kept in state`);
+        throw new GlComputeError(`a ${t.kind} is not supported yet in state (Rule 11.8)`);
     }
   }
 
@@ -287,7 +287,7 @@ export class Lanes {
           args: Array.from({ length: t.size! }, () => this.value(t.elem, words)),
         };
       default:
-        throw new GlComputeError(`a ${t.kind} cannot be kept in state`);
+        throw new GlComputeError(`a ${t.kind} is not supported yet in state (Rule 11.8)`);
     }
   }
 
@@ -340,7 +340,7 @@ export type GlTexture = NonNullable<PackGlCompute['textures']>[number];
  *  is. GLSL ES 3.00 reads every sampler a fragment stage reads in a vertex stage as well: a 2D,
  *  2D array, 3D or cube texture of any element, a depth texture of those dimensions as the shadow
  *  sampler its comparison sampler fuses into, and the sampler. A 1D, cube array or multisampled
- *  texture has no GLSL ES 3.00 sampler at all (Rule 10.5 defers their lowering). A storage
+ *  texture is not supported yet on the WebGL2 tier (Rule 10.5). A storage
  *  texture is no sampler: `storageTexturesAsRoots` makes it a memory root. */
 function glUnbound(t: ShaderType): string | undefined {
   switch (t.kind) {
@@ -351,7 +351,7 @@ function glUnbound(t: ShaderType): string | undefined {
     case 'depth-texture':
       return t.dim === '2d' || t.dim === '2d-array' || t.dim === 'cube' || t.dim === '3d'
         ? undefined
-        : 'which GLSL ES 3.00 has no sampler for (Rule 10.5 defers its lowering)';
+        : 'which is not supported yet on the WebGL2 tier (Rule 10.5)';
     // A storage texture is a memory root of the pass program (`storageTexturesAsRoots`).
     case 'storage-texture':
       return undefined;
@@ -401,7 +401,7 @@ function sampledTextures(m: ModuleDecl, entry: string): GlTexture[] {
     const with_ = [...(pairs.get(b.name) ?? [])];
     if (with_.length > 1)
       throw new GlComputeError(
-        `it samples "${b.name}" with ${with_.map((n) => `"${n}"`).join(' and ')}, and GLSL ES 3.00 fuses a texture with one sampler`,
+        `it samples "${b.name}" with ${with_.map((n) => `"${n}"`).join(' and ')}, and a texture with more than one sampler is not supported yet on the WebGL2 tier`,
       );
     const t = b.type;
     const dim = t.dim as '2d' | '2d-array' | '3d' | 'cube';
@@ -465,7 +465,7 @@ function storageTexturesAsRoots(
     const t = b.type as Extract<ShaderType, { kind: 'storage-texture' }>;
     if (t.access !== 'read' && t.format === 'rgba8snorm')
       throw new GlComputeError(
-        `it reaches the ${typeKey(t)} "${b.name}", whose format WebGL2 cannot render to`,
+        `it reaches the ${typeKey(t)} "${b.name}", a format that is not supported yet on the WebGL2 tier (Rule 10.5)`,
       );
     const elem = storageTexel(t.format);
     const texelT: ShaderType = { kind: 'vec', n: 4, elem };
@@ -619,7 +619,7 @@ function storageTexturesAsRoots(
             return member(size, 'z', u32T);
           default:
             throw new GlComputeError(
-              `it calls ${String(o['fn'])} on the storage texture "${name}", which the WebGL2 tier does not lower`,
+              `it calls ${String(o['fn'])} on the storage texture "${name}", which is not supported yet on the WebGL2 tier (Rule 11.8)`,
             );
         }
       }) as FuncDecl,

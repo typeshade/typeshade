@@ -10,7 +10,7 @@ export async function entryOverrides(): Promise<number[]> {
   const out: number[] = [];
   configure({ prefer: ['webgpu'] });
   try {
-    // Direct calls cover tails and changing a default without a Resident or a plan.
+    // Direct calls cover tails and changing a default without a Buffer or a plan.
     for (const width of [32, 64, 128]) {
       await overrideCopy({ src, dst }, Math.ceil(src.length / width), {
         constants: { WIDTH: width, GAIN: 3 },
@@ -91,7 +91,8 @@ export async function entryOverrides(): Promise<number[]> {
     try {
       await overrideCopy({ src, dst }, 3, { constants: { WIDTH: 64 } });
     } catch (err) {
-      refused = String(err).includes('WebGL2 supports only the declared default');
+      // The text is the runtime's refusal, matched as is (not supported yet on the WebGL2 tier).
+      refused = String(err).includes('is not supported yet on the WebGL2 tier');
     }
     if (!refused) throw new Error('WebGL2 did not refuse a non-default entry-call shape');
   } finally {

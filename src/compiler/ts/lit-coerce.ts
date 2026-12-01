@@ -5,9 +5,20 @@ import ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f64T, isF64 } from '../../core/ir/types.js';
+import { BUILTIN_IDS } from '../../core/builtin-ids.js';
 import type { TsCompilerDiagnostic } from './source-file.js';
 import { makeDiagnostic } from './diagnostic.js';
+import { noteDemand } from './use-inference.js';
 import { TS_CODES } from './codes.js';
+import {
+  abstractLiteralOf,
+  abstractTreeOf,
+  isIntegerWrittenRead,
+  noteF64Read,
+  noteIntegerContext,
+  noteIntegerRead,
+  noteQuotientRead,
+} from './abstract-const.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../core/passes/opt/expr-utils.js';
 
 export function isIntegerLiteralNode(node: ts.Expression): boolean {
@@ -15,13 +26,9 @@ export function isIntegerLiteralNode(node: ts.Expression): boolean {
   if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
     return isIntegerLiteralNode(node.operand);
   }
-  return ts.isNumericLiteral(node) && isIntegerWritten(node);
+  return (ts.isNumericLiteral(node) && isIntegerWritten(node)) || isIntegerWrittenRead(node);
 }
 
-/** Whether a numeric literal is written as an integer (Rule 5.1): `1`, `0x9e3779b9`, `0b1011`,
- *  `0o17`, `1_000`, but not `1.`, `1.5` or `1e3`. A `0x`, `0b` or `0o` literal is an integer
- *  whatever its digits, so an `e` in one is a hex digit and not an exponent (#182). The source
- *  text decides, not `node.text`, which TypeScript normalizes: `1.0` reads `1` and `1e3` `1000`. */
 export function isIntegerWritten(node: ts.NumericLiteral): boolean {
   const written = node.getText();
   return /^0[xXbBoO]/.test(written) || !/[.eE]/.test(written);
@@ -32,13 +39,6 @@ export function isIntScalar(t: ShaderType): boolean {
   return k === 'i32' || k === 'u32';
 }
 
-/** Whether every leaf of `node` is an integer literal — the literal itself, one behind
- *  parentheses or a unary minus, or the two sides of `+ - * /` over such leaves.
- *
- *  This is what separates "an integer written without a decimal point" from "a number that
- *  happens to fold to a whole one". {@link retargetIntLit} folds BEFORE it retargets, so
- *  without this check `return 2.5 + 0.5` in a `u32` function emitted `return 3u;` — floats
- *  written as floats, silently retyped, which is the opposite of what §13 says the rule is. */
 export function isIntegerLiteralTree(node: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(node)) return isIntegerLiteralTree(node.expression);
   if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
@@ -56,11 +56,6 @@ export function isIntegerLiteralTree(node: ts.Expression): boolean {
   return isIntegerLiteralNode(node);
 }
 
-/** Whether `v` is exactly representable in `target`. The retarget produced the literal by
- *  folding, so nothing downstream would have caught an out-of-range one: `return -1` in a
- *  `u32` function reported a type mismatch before this item and then became a silent `-1`
- *  that only the backend refused. Out of range, the expression is left exactly as it was and
- *  the type check that always covered it fires again. */
 export function fitsTarget(v: number, target: ShaderType): boolean {
   if (!Number.isInteger(v)) return false;
   return typeKey(target) === 'u32'
@@ -68,18 +63,10 @@ export function fitsTarget(v: number, target: ShaderType): boolean {
     : v >= -2147483648 && v <= 2147483647;
 }
 
-/** Folds a literal-only `binop` or a negated literal into one literal, with the arithmetic of
- *  the node's own type. A node typed `f32` (a written number has no other type until a position
- *  gives it one) folds with ECMAScript doubles, so `1 / 2` is `0.5` (decision Q1 of change
- *  0134). A node typed `i32` or `u32` folds as the target computes it (`foldIntLit`): a
- *  scalar cast yields a value of its type, so `u32(7) / 2` truncates to `3` and
- *  `u32(7) - 8` wraps to `4294967295`, as WGSL and GLSL ES 3.00 do. A fold the integer rule
- *  leaves undefined (a divisor of zero, a shift out of range) leaves the node as it is. */
 export function foldNumericLit(expr: Expr): Expr {
   const int = intElemOf(expr.type);
   if (expr.op === 'unop' && expr.a.op === 'lit' && typeof expr.a.value === 'number') {
-    // A negated `u32` has no value of its type to fold to: the node is left for the check
-    // that refuses it, as it was before.
+    // Why: a negated u32 has no u32 value to fold to, and the lowering has already refused it.
     if (int === 'u32') return expr;
     return {
       op: 'lit',
@@ -119,10 +106,512 @@ export function foldNumericLit(expr: Expr): Expr {
   return expr;
 }
 
+const kindlessBitwise = new WeakMap<Expr, Expr>();
+
+const kindlessDivisions = new WeakMap<Expr, object>();
+
+export function noteKindlessDivision(tree: Expr, info: object): void {
+  kindlessDivisions.set(tree, info);
+}
+
+export type KindlessVerdict =
+  | { readonly kind: 'int'; readonly lit: Expr }
+  | { readonly kind: 'outside'; readonly lit: Expr; readonly value: number }
+  | {
+      readonly kind: 'readings';
+      readonly lit: Expr;
+      readonly u32: number;
+      readonly ts: number;
+    }
+  | {
+      readonly kind: 'quotient';
+      readonly lit: Expr;
+      readonly value: number;
+      readonly division: object;
+    };
+
+export function foldKindless(tree: Expr): KindlessVerdict | undefined {
+  if (tree.op === 'binop' && tree.bop === '>>' && writtenU32(tree.a)) {
+    const u = kindlessRoot(tree);
+    const t = kindlessValue(tree);
+    if (u !== undefined && t !== undefined && u >>> 0 !== t >>> 0) {
+      return {
+        kind: 'readings',
+        lit: keep({ op: 'lit', type: u32Scalar, value: u }, tree),
+        u32: u,
+        ts: t,
+      };
+    }
+  }
+  const v = kindlessRoot(tree);
+  if (v === undefined) return undefined;
+  if (!Number.isFinite(v)) {
+    return { kind: 'outside', lit: keep({ op: 'lit', type: i32Scalar, value: v }, tree), value: v };
+  }
+  if (!Number.isInteger(v)) {
+    const division = outermostDivision(tree);
+    if (division === undefined) return undefined;
+    return {
+      kind: 'quotient',
+      lit: keep({ op: 'lit', type: f32Scalar, value: v }, tree),
+      value: v,
+      division,
+    };
+  }
+  for (const type of [i32Scalar, u32Scalar]) {
+    if (fitsTarget(v, type)) return { kind: 'int', lit: keep({ op: 'lit', type, value: v }, tree) };
+  }
+  return { kind: 'outside', lit: keep({ op: 'lit', type: i32Scalar, value: v }, tree), value: v };
+}
+
+function outermostDivision(tree: Expr): object | undefined {
+  const queue: Expr[] = [tree];
+  while (queue.length > 0) {
+    const e = queue.shift()!;
+    const inner = kindlessBitwise.get(e);
+    if (inner !== undefined && inner !== e) {
+      queue.push(inner);
+      continue;
+    }
+    const info = kindlessDivisions.get(e);
+    if (info !== undefined) {
+      const q = kindlessValue(e);
+      if (q !== undefined && !Number.isInteger(q)) return info;
+    }
+    if (e.op === 'binop') queue.push(e.a, e.b);
+    else if (e.op === 'unop') queue.push(e.a);
+    else if (e.op === 'call') queue.push(...e.args);
+  }
+  return undefined;
+}
+
+interface PendingRefusal {
+  readonly diagnostic: TsCompilerDiagnostic;
+  readonly into: TsCompilerDiagnostic[];
+  readonly kind: KindlessVerdict['kind'];
+  readonly value: number;
+  readonly at?: (peer: ShaderType) => TsCompilerDiagnostic;
+}
+
+export interface RefusalCell {
+  diagnostic: TsCompilerDiagnostic | undefined;
+  readonly into: TsCompilerDiagnostic[];
+  readonly kind: KindlessVerdict['kind'];
+  readonly value: number;
+  readonly at?: (peer: ShaderType) => TsCompilerDiagnostic;
+}
+
+const pendingRefusals = new WeakMap<Expr, RefusalCell>();
+
+export function noteKindlessRefusal(lit: Expr, refusal: PendingRefusal): RefusalCell {
+  refusal.into.push(refusal.diagnostic);
+  const cell: RefusalCell = { ...refusal };
+  pendingRefusals.set(lit, cell);
+  return cell;
+}
+
+export function pendingKindlessRefusal(expr: Expr): KindlessVerdict['kind'] | undefined {
+  return pendingRefusals.get(expr)?.kind;
+}
+
+export function replaceRefusal(cell: RefusalCell, diagnostic: TsCompilerDiagnostic): void {
+  if (cell.diagnostic === undefined) return;
+  const i = cell.into.indexOf(cell.diagnostic);
+  if (i >= 0) cell.into[i] = diagnostic;
+  cell.diagnostic = diagnostic;
+}
+
+export function retractKindlessRefusal(expr: Expr): boolean {
+  const cell = pendingRefusals.get(expr);
+  if (cell === undefined) return false;
+  pendingRefusals.delete(expr);
+  if (cell.diagnostic !== undefined) {
+    const i = cell.into.indexOf(cell.diagnostic);
+    if (i >= 0) cell.into.splice(i, 1);
+    cell.diagnostic = undefined;
+  }
+  return true;
+}
+
+function restatePending(expr: Expr, peer: ShaderType): void {
+  const cell = pendingRefusals.get(expr);
+  if (cell?.at === undefined) return;
+  replaceRefusal(cell, cell.at(peer));
+}
+
+export function retractOperandRefusals(tree: Expr): void {
+  const parts: Expr[] =
+    tree.op === 'binop'
+      ? [tree.a, tree.b]
+      : tree.op === 'unop'
+        ? [tree.a]
+        : tree.op === 'call'
+          ? [...tree.args]
+          : [];
+  for (const part of parts) {
+    retractKindlessRefusal(part);
+    if (part.op === 'call' && part.fn === 'u32') retractKindlessRefusal(part.args[0]!);
+  }
+}
+
+const i32Scalar: ShaderType = { kind: 'scalar', scalar: 'i32' };
+const u32Scalar: ShaderType = { kind: 'scalar', scalar: 'u32' };
+const f32Scalar: ShaderType = { kind: 'scalar', scalar: 'f32' };
+
+function keep(lit: Expr, tree: Expr): Expr {
+  kindlessBitwise.set(lit, kindlessBitwise.get(tree) ?? tree);
+  return lit;
+}
+
+function carryPending(from: Expr, to: Expr): Expr {
+  const pending = pendingRefusals.get(from);
+  if (pending !== undefined) {
+    pendingRefusals.set(to, pending);
+    pendingRefusals.delete(from);
+  }
+  return to;
+}
+
+export function isKindlessBitwise(expr: Expr): boolean {
+  return kindlessBitwise.has(expr);
+}
+
+function kindlessIn(expr: Expr, target: ShaderType): number | undefined {
+  const tree = kindlessBitwise.get(expr);
+  return tree === undefined || !isIntScalar(target) ? undefined : kindlessRoot(tree);
+}
+
+function retypeKindless(expr: Expr, target: ShaderType, declared: boolean): Expr | undefined {
+  if (!isKindlessBitwise(expr) || !isIntScalar(target)) return undefined;
+  let v = kindlessIn(expr, target);
+  if (v === undefined) return undefined;
+  const readings = kindlessReadings(expr);
+  if (readings !== undefined && typeKey(target) === 'i32') v = readings.ts;
+  const pending = pendingRefusals.get(expr);
+  if (pending?.kind === 'readings') {
+    return typeKey(expr.type) === typeKey(target)
+      ? undefined
+      : carryPending(expr, keep({ op: 'lit', type: target, value: v >>> 0 }, expr));
+  }
+  if (!Number.isInteger(v)) {
+    const t = Math.trunc(v);
+    if (declared) {
+      retractKindlessRefusal(expr);
+      return fitsTarget(t, target) ? keep({ op: 'lit', type: target, value: t }, expr) : undefined;
+    }
+    restatePending(expr, target);
+    return carryPending(expr, keep({ op: 'lit', type: target, value: t }, expr));
+  }
+  if (typeKey(expr.type) === typeKey(target) && fitsTarget(v, target)) return undefined;
+  if (fitsTarget(v, target)) return keep({ op: 'lit', type: target, value: v }, expr);
+  if (pending?.kind === 'outside' && !declared) {
+    restatePending(expr, target);
+    return carryPending(expr, keep({ op: 'lit', type: target, value: v }, expr));
+  }
+  return undefined;
+}
+
+export function readKindlessExactly(expr: Expr): void {
+  if (pendingRefusals.get(expr)?.kind === 'quotient') retractKindlessRefusal(expr);
+}
+
+export function retypeKindlessDeclared(expr: Expr, target: ShaderType): Expr | undefined {
+  return retypeKindless(expr, target, true);
+}
+
+const BIT_OPS: ReadonlySet<string> = new Set(['&', '|', '^', '<<', '>>']);
+
+function writtenU32(e: Expr): boolean {
+  return (
+    e.op === 'lit' && typeof e.value === 'number' && e.value > 2147483647 && !kindlessBitwise.has(e)
+  );
+}
+
+function kindlessRoot(tree: Expr): number | undefined {
+  if (
+    tree.op === 'call' &&
+    tree.fn === '~' &&
+    tree.args.length === 1 &&
+    writtenU32(tree.args[0]!)
+  ) {
+    return ~(tree.args[0] as { value: number }).value >>> 0;
+  }
+  if (tree.op === 'binop' && BIT_OPS.has(tree.bop) && (writtenU32(tree.a) || writtenU32(tree.b))) {
+    const a = kindlessValue(tree.a);
+    const b = kindlessValue(tree.b);
+    if (a === undefined || b === undefined) return undefined;
+    const [ua, ub] = [a >>> 0, b >>> 0];
+    switch (tree.bop) {
+      case '&':
+        return (ua & ub) >>> 0;
+      case '|':
+        return (ua | ub) >>> 0;
+      case '^':
+        return (ua ^ ub) >>> 0;
+      case '<<':
+        return ub > 31 ? undefined : (ua << ub) >>> 0;
+      default:
+        return ub > 31 ? undefined : ua >>> ub;
+    }
+  }
+  return kindlessValue(tree);
+}
+
+export function kindlessReadings(
+  expr: Expr,
+): { readonly u32: number; readonly ts: number } | undefined {
+  if (!kindlessBitwise.has(expr)) return undefined;
+  const tree = kindlessBitwise.get(expr)!;
+  const u = kindlessRoot(tree);
+  const t = kindlessValue(tree);
+  if (u === undefined || t === undefined || u === t) return undefined;
+  return { u32: u, ts: t };
+}
+
+function kindlessValue(expr: Expr): number | undefined {
+  const inner = kindlessBitwise.get(expr);
+  if (inner !== undefined && inner !== expr) return kindlessValue(inner);
+  if (expr.op === 'lit') {
+    return typeof expr.value === 'number' && Number.isFinite(expr.value) ? expr.value : undefined;
+  }
+  if (expr.op === 'call' && expr.fn === '~' && expr.args.length === 1) {
+    const a = kindlessValue(expr.args[0]!);
+    return a === undefined ? undefined : ~a;
+  }
+  if (expr.op === 'unop') {
+    const a = kindlessValue(expr.a);
+    return a === undefined ? undefined : -a;
+  }
+  if (expr.op === 'call' && expr.fn === 'u32' && expr.args.length === 1) {
+    const a = kindlessValue(expr.args[0]!);
+    return a === undefined ? undefined : a >>> 0;
+  }
+  if (expr.op !== 'binop') return undefined;
+  const a = kindlessValue(expr.a);
+  const b = kindlessValue(expr.b);
+  if (a === undefined || b === undefined) return undefined;
+  switch (expr.bop) {
+    case '+':
+      return a + b;
+    case '-':
+      return a - b;
+    case '*':
+      return a * b;
+    case '/':
+      return b === 0 ? undefined : a / b;
+    case '%':
+      return b === 0 ? undefined : a % b;
+    case '&':
+      return a & b;
+    case '|':
+      return a | b;
+    case '^':
+      return a ^ b;
+    case '<<':
+      return b >>> 0 > 31 ? undefined : a << b;
+    case '>>':
+      return b >>> 0 > 31 ? undefined : a >> b;
+    default:
+      return undefined;
+  }
+}
+
+const kindlessModuleConsts = new WeakMap<ts.SourceFile, Set<string>>();
+
+export function isKindlessModuleConst(sourceFile: ts.SourceFile, name: string): boolean {
+  return kindlessModuleConsts.get(sourceFile)?.has(name) === true;
+}
+
+export function markKindlessLeaf(lit: Expr): Expr {
+  kindlessBitwise.set(lit, lit);
+  return lit;
+}
+
+export function markKindlessModuleConst(sourceFile: ts.SourceFile, name: string): void {
+  let names = kindlessModuleConsts.get(sourceFile);
+  if (names === undefined) kindlessModuleConsts.set(sourceFile, (names = new Set()));
+  names.add(name);
+}
+
+const kindlessBindings = new WeakMap<object, string>();
+
+export function markKindlessBinding(binding: object, declared: string): void {
+  kindlessBindings.set(binding, declared);
+}
+
+const readingsBindings = new WeakMap<object, { readonly u32: number; readonly ts: number }>();
+
+export function readingsOf(
+  expr: Expr,
+  resolve: (name: string) => object | undefined,
+): { readonly u32: number; readonly ts: number } | undefined {
+  const direct = kindlessReadings(expr);
+  if (direct !== undefined) return direct;
+  if (expr.op !== 'varref') return undefined;
+  const b = resolve(expr.name);
+  return b === undefined ? undefined : readingsBindings.get(b);
+}
+
+export function markReadingsWith(
+  binding: object | undefined,
+  readings: { readonly u32: number; readonly ts: number } | undefined,
+): void {
+  if (binding !== undefined && readings !== undefined) readingsBindings.set(binding, readings);
+}
+
+export function markReadingsBinding(
+  binding: object,
+  init: Expr,
+  resolve: (name: string) => object | undefined,
+): void {
+  const readings = readingsOf(init, resolve);
+  if (readings !== undefined) readingsBindings.set(binding, readings);
+}
+
+export function kindlessDeclaration(binding: object | undefined): string | undefined {
+  return binding === undefined ? undefined : kindlessBindings.get(binding);
+}
+
+export function statesType(n: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(n)) return statesType(n.expression);
+  if (ts.isCallExpression(n)) {
+    return ts.isIdentifier(n.expression) && ['i32', 'u32', 'f32'].includes(n.expression.text);
+  }
+  if (ts.isPrefixUnaryExpression(n)) return statesType(n.operand);
+  if (ts.isBinaryExpression(n)) return statesType(n.left) || statesType(n.right);
+  return false;
+}
+
+const STATED_TYPE = /^(f32|f16|f64|i32|u32|bool|vec[234][fiuh]?|mat[234](x[234])?[fh]?|array)$/;
+
+export function kindlessOrigin(
+  expr: Expr,
+  resolve: (name: string) => object | undefined,
+  sourceFile?: ts.SourceFile,
+): 'kindless' | 'written' | 'typed' {
+  if (kindlessBitwise.has(expr)) return 'kindless';
+  if (expr.op === 'lit') return typeof expr.value === 'number' ? 'written' : 'typed';
+  const abstract = abstractLiteralOf(expr);
+  if (
+    abstract !== undefined &&
+    kindlessModuleConsts.get(sourceFile!)?.has((expr as { name?: string }).name ?? '') !== true
+  ) {
+    return abstract.op === 'lit' && typeof abstract.value === 'number' ? 'written' : 'typed';
+  }
+  if (expr.op === 'constref') {
+    return sourceFile !== undefined && kindlessModuleConsts.get(sourceFile)?.has(expr.name) === true
+      ? 'kindless'
+      : 'typed';
+  }
+  if (expr.op === 'varref' || expr.op === 'param') {
+    const b = resolve(expr.name);
+    return b !== undefined && kindlessBindings.has(b) ? 'kindless' : 'typed';
+  }
+  const parts: Expr[] =
+    expr.op === 'unop'
+      ? [expr.a]
+      : expr.op === 'call' && expr.fn === '~' && expr.declRef === undefined
+        ? [...expr.args]
+        : expr.op === 'call' &&
+            expr.declRef === undefined &&
+            BUILTIN_IDS.has(expr.fn) &&
+            !STATED_TYPE.test(expr.fn)
+          ? expr.fn === 'select'
+            ? expr.args.slice(0, -1)
+            : [...expr.args]
+          : expr.op === 'select'
+            ? [expr.ifTrue, expr.ifFalse]
+            : expr.op === 'binop' && (expr.bop === '<<' || expr.bop === '>>')
+              ? [expr.a]
+              : expr.op === 'binop' && ['+', '-', '*', '%', '&', '|', '^'].includes(expr.bop)
+                ? [expr.a, expr.b]
+                : [];
+  if (parts.length === 0) return 'typed';
+  const each = parts.map((e) => kindlessOrigin(e, resolve, sourceFile));
+  if (each.includes('typed')) return 'typed';
+  const bits =
+    (expr.op === 'binop' && ['&', '|', '^', '<<', '>>'].includes(expr.bop)) ||
+    (expr.op === 'call' && expr.fn === '~');
+  return bits || each.includes('kindless') ? 'kindless' : 'written';
+}
+
+const integerQuotients = new WeakMap<
+  Expr,
+  (target: ShaderType, declared: boolean) => Expr | undefined
+>();
+
+export function markIntegerQuotient(
+  float: Expr,
+  at: (target: ShaderType, declared: boolean) => Expr | undefined,
+): Expr {
+  integerQuotients.set(float, at);
+  return float;
+}
+
+export function isIntegerQuotient(expr: Expr): boolean {
+  return integerQuotients.has(expr);
+}
+
+const quotientBindings = new WeakSet<object>();
+
+export function markQuotientBinding(binding: object): void {
+  quotientBindings.add(binding);
+}
+
+export function markQuotientRead(read: Expr, binding: object, node?: ts.Node): Expr {
+  if (quotientBindings.has(binding)) {
+    if (node !== undefined) noteQuotientRead(node);
+    integerQuotients.set(read, (target) => ({
+      op: 'call',
+      type: target,
+      fn: typeKey(target) === 'u32' ? 'u32' : 'i32',
+      args: [read],
+    }));
+  }
+  return read;
+}
+
+export function integerQuotientAt(
+  expr: Expr,
+  target: ShaderType,
+  declared: boolean,
+): Expr | undefined {
+  const at = integerQuotients.get(expr);
+  return at === undefined || !isIntScalar(target) ? undefined : at(target, declared);
+}
+
 export function retargetIntLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
+  noteDemand(expr, peer);
+  const kindless = retypeKindless(expr, peer, false);
+  if (kindless !== undefined) return kindless;
+  if (isIntScalar(peer) && integerQuotients.has(expr)) {
+    const q = integerQuotientAt(expr, peer, false);
+    if (q !== undefined) return q;
+  }
+  if (isIntScalar(peer)) noteIntegerContext(node, typeKey(peer) === 'u32' ? 'u32' : 'i32');
+  const abstract = abstractLiteralOf(expr);
+  if (abstract !== undefined && abstract.op === 'lit' && typeof abstract.value === 'number') {
+    if (!isIntScalar(peer)) return expr;
+    const kind = typeKey(peer) === 'u32' ? 'u32' : 'i32';
+    const tree = abstractTreeOf(node);
+    if (
+      tree === undefined ||
+      !tree.integerWritten ||
+      !Number.isInteger(abstract.value) ||
+      !fitsTarget(abstract.value, peer)
+    )
+      return expr;
+    noteIntegerRead(node, kind);
+    return { op: 'lit', type: peer, value: abstract.value };
+  }
+  return retargetWrittenIntLit(expr, node, peer);
+}
+
+function retargetWrittenIntLit(expr: Expr, node: ts.Expression, peer: ShaderType): Expr {
   const folded = foldNumericLit(expr);
   if (folded.op !== 'lit' || typeof folded.value !== 'number') return folded;
   if (!isIntScalar(peer)) return folded;
+  if (statesType(node)) return folded;
   if (!isIntegerLiteralNode(node) && folded === expr) return folded;
   if (!isIntegerLiteralNode(node) && !Number.isInteger(folded.value)) return folded;
   if (!isIntegerLiteralNode(node) && expr.op !== 'unop' && expr.op !== 'binop') return folded;
@@ -135,51 +624,29 @@ function stripParens(node: ts.Expression): ts.Expression {
   return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node;
 }
 
-/** The f64 arm of {@link retargetIntLitCtx}: a literal WRITTEN as a number, in a position
- *  declared `f64`, becomes an f64 literal carrying the full double. An expression that is not
- *  a literal (a call, a parameter, arithmetic that does not fold) is returned untouched and
- *  keeps whatever mismatch it had. */
 function retargetF64DeclaredLit(expr: Expr, node: ts.Expression): Expr {
   if (ts.isCallExpression(stripParens(node))) return expr;
-  const folded = foldNumericLit(expr);
+  const folded = foldNumericLit(abstractLiteralOf(expr) ?? expr);
   if (folded.op !== 'lit' || typeof folded.value !== 'number') return expr;
   if (typeKey(folded.type) !== 'f32') return expr;
+  noteF64Read(node, f64T);
   return { op: 'lit', type: f64T, value: folded.value };
 }
 
-/** A bare integer literal takes the type the context around it declares (#8 A3).
- *
- *  `return 0` in a function declared `u32`, `g(1)` where `g` takes an i32, `{ id: 0 }` for a
- *  u32 field, `vec3u(1, 2, 3)`, `min(i, 4)` with `i` an i32 — WGSL's abstract integers do
- *  this, and the EDSL does it through `liftAgainst`. Only a context that states an integer
- *  type changes anything: for every other target the expression is returned untouched, so no
- *  program that compiles today is lowered differently. What the `isIntScalar` guard protects
- *  is the IR SHAPE, which is what `fn()` is the oracle for: without it the fold inside
- *  {@link retargetIntLit} would run against an f32 target and rewrite `1 + 1` into a single
- *  `lit 2` at sites that built a `binop` before. `1 + 1`, not `1. + 1.`: the guard is this
- *  function's first statement, so the float-written form does reach it, but with the guard
- *  deleted it is stopped one line later by {@link isIntegerLiteralTree}, which rejects the `.`,
- *  so that form cannot tell whether the guard is there. The emitted TEXT would not move either way — the
- *  emit-level constant folder collapses both — so only an IR assertion can see the difference,
- *  and `int-lit-context.test.ts` carries one, on `1 + 1`.
- *
- *  Only what is WRITTEN as an integer is retargeted ({@link isIntegerLiteralTree}), and only
- *  when the value fits the target, so `return 2.5 + 0.5` and `return -1` in a `u32` function
- *  keep the diagnostics they always had.
- *
- *  A conditional is retargeted through its arms, so `c ? 1 : 2` in a u32 position is a
- *  `select` of two u32 literals rather than a select of two f32 ones. */
-export function retargetIntLitCtx(expr: Expr, node: ts.Expression, target: ShaderType): Expr {
-  // A DECLARED f64 is the one non-integer context that retypes a literal, and for the same
-  // reason the integer contexts do: the type is stated, so the written number means a value
-  // of it. `const k: f64 = 0.1` lowered `0.1` to an f32 and then reported "cannot let/const k
-  // f64 and f32", so the natural spelling of an f64 constant did not compile and the only one
-  // that did was the explicit `f64(0.1)` (#151 F64-03). Both carry the whole double —
-  // `lowerScalarCast` folds the cast's literal argument at full precision — so this is about
-  // the spelling, not the value. Only a literal is retyped; a call says which precision it
-  // means and is left alone, as it is beside an f64 operand.
+export function retargetIntLitCtx(
+  expr: Expr,
+  node: ts.Expression,
+  target: ShaderType,
+  declared = true,
+): Expr {
+  noteDemand(expr, target);
+  if (isIntScalar(target)) noteIntegerContext(node, typeKey(target) === 'u32' ? 'u32' : 'i32');
   if (isF64(target)) return retargetF64DeclaredLit(expr, node);
   if (!isIntScalar(target)) return expr;
+  const kindless = retypeKindless(expr, target, declared);
+  if (kindless !== undefined) return kindless;
+  const quotient = integerQuotientAt(expr, target, declared);
+  if (quotient !== undefined) return quotient;
   const inner = stripParens(node);
   if (!ts.isConditionalExpression(inner) && !isIntegerLiteralTree(inner)) return expr;
   if (expr.op === 'select' && ts.isConditionalExpression(inner)) {
@@ -192,47 +659,20 @@ export function retargetIntLitCtx(expr: Expr, node: ts.Expression, target: Shade
   return retargetIntLit(expr, node, target);
 }
 
-/** The DECLARATION-site retarget: {@link retargetIntLitCtx}, and where that declines, the
- *  acceptance `let`/`const` and the `for` init had before this item existed.
- *
- *  That acceptance was a plain `init.op === 'lit'` retarget to the annotated type, so a literal
- *  WRITTEN as a float but valued as an integer took the declared integer type: `let y: i32 = 0.`
- *  emitted `var y: i32 = 0;`, `let y: u32 = 0.` emitted `0u`, and `let y: i32 = 1e3` emitted
- *  `1000`. {@link retargetIntLitCtx} alone refuses those, because {@link isIntegerLiteralTree}
- *  rejects any text carrying `.` or `e` — which turned three shapes that compiled into TS8003.
- *
- *  So the fallback is exactly the old rule and nothing wider: a single `lit` as lowered, an
- *  integral value, inside the target's range. A non-integral one (`let y: i32 = 1.5`) is left
- *  alone and keeps its mismatch, as it had at emit before, and so is any arithmetic or a
- *  negated float (`2.5 + 0.5`, `-1.`): those lower to a `binop` or a `unop`, which the old
- *  rule never matched either. Only the two DECLARATION sites use this — a
- *  return, an argument and a field never had the acceptance, so there is nothing there to
- *  preserve. */
 export function retargetDeclaredIntLit(expr: Expr, node: ts.Expression, target: ShaderType): Expr {
   const byContext = retargetIntLitCtx(expr, node, target);
-  if (byContext !== expr || !isIntScalar(target)) return byContext;
-  // The lowered expression itself, NOT a folded one: `-1.` lowers to a `unop` and `2. + 3.` to
-  // a `binop`, and neither matched `init.op === 'lit'` before this item, so neither is accepted
-  // now. Folding first widened the rule to ten shapes that had always been a mismatch.
+  if (byContext !== expr || !isIntScalar(target) || isKindlessBitwise(expr)) return byContext;
   if (expr.op !== 'lit' || typeof expr.value !== 'number') return expr;
   if (!fitsTarget(expr.value, target)) return expr;
   return { op: 'lit', type: target, value: expr.value };
 }
 
-/** §13's sentence for an integer literal that does not fit the integer type its position
- *  declares: "The value has to fit." One wording for every declared position, so
- *  `const a: u32 = 4294967296` is not told it mixed a u32 with an f32 when it wrote no f32. */
 export function intLiteralRangeMessage(value: number, target: ShaderType): string {
   const k = typeKey(target);
   const range = k === 'u32' ? '0 to 4294967295' : '-2147483648 to 2147483647';
   return `The value has to fit: ${String(value)} is outside ${k}, which holds ${range} (§13).`;
 }
 
-/** The literal {@link retargetIntLitCtx} declined for its RANGE alone: written as an integer
- *  ({@link isIntegerLiteralTree}), folded to a whole number, in a position declaring `i32` or
- *  `u32`, and outside that type. A conditional is looked through arm by arm, as the retarget
- *  does. Anything else (a float written as a float, a call, a value that fits) is `undefined`
- *  and keeps whatever diagnostic it had. */
 export function outOfRangeIntLit(
   expr: Expr,
   node: ts.Expression,
@@ -246,18 +686,20 @@ export function outOfRangeIntLit(
       outOfRangeIntLit(expr.ifFalse, inner.whenFalse, target)
     );
   }
+  if (isKindlessBitwise(expr)) {
+    const exact = kindlessIn(expr, target);
+    const v = exact === undefined ? undefined : Math.trunc(exact);
+    if (v === undefined || fitsTarget(v, target)) return undefined;
+    retractKindlessRefusal(expr);
+    return { value: v, node: inner };
+  }
   if (!isIntegerLiteralTree(inner)) return undefined;
-  const folded = foldNumericLit(expr);
+  const folded = foldNumericLit(abstractLiteralOf(expr) ?? expr);
   if (folded.op !== 'lit' || typeof folded.value !== 'number') return undefined;
   if (!Number.isInteger(folded.value) || fitsTarget(folded.value, target)) return undefined;
   return { value: folded.value, node: inner };
 }
 
-/** Reports {@link outOfRangeIntLit} with {@link intLiteralRangeMessage} (TS8003, the code the
- *  scalar casts' and the module constants' range checks already use) and returns the
- *  expression retyped to `target`, so the position's own type check does not add the
- *  int/float mismatch the author did not write. `undefined` when there is nothing to report.
- *  Call it right after the retarget, with the same three arguments. */
 export function reportIntLitRange(
   expr: Expr,
   node: ts.Expression,
@@ -271,7 +713,7 @@ export function reportIntLitRange(
     makeDiagnostic(
       sourceFile,
       bad.node,
-      intLiteralRangeMessage(bad.value, target),
+      intLiteralRangeMessage(bad.value, target) + bitsEdit(expr, bad.value, target),
       TS_CODES.TYPE_MISMATCH,
     ),
   );
@@ -280,19 +722,23 @@ export function reportIntLitRange(
     : { op: 'lit', type: target, value: bad.value };
 }
 
-/** The width a shift amount has to fit under, on both targets: WGSL's `i32`/`u32` and GLSL ES
- *  3.00's `int`/`uint` are all 32 bits. */
+function bitsEdit(expr: Expr, value: number, target: ShaderType): string {
+  const tree = kindlessBitwise.get(expr);
+  if (tree === undefined) return '';
+  if (typeKey(target) === 'i32' && value > 2147483647 && value <= 4294967295) {
+    return ` Write the i32 with the same bits, ${String(value | 0)}, or declare a u32.`;
+  }
+  if (typeKey(target) !== 'u32' || value >= 0 || value < -2147483648) return '';
+  const bitwise =
+    (tree.op === 'call' && tree.fn === '~') ||
+    (tree.op === 'binop' && ['&', '|', '^', '<<', '>>'].includes(tree.bop));
+  return bitwise ? ` Write the u32 with the same bits, 0x${(value >>> 0).toString(16)}.` : '';
+}
+
+// Why: WGSL's i32 and u32 and GLSL ES 3.00's int and uint are all 32 bits wide.
 const SHIFT_BITS = 32;
 
-/** The ONE sentence both shift paths raise for an amount outside `0 .. 31` (#71).
- *
- *  Both had their own wording, which said the same thing in different words and let the two
- *  drift; a rule stated twice is a rule that will be changed once. The binary path lowers
- *  `x << 32` and the compound path `y <<= 32`, and what they refuse is the same number for the
- *  same reason: WGSL makes a constant amount that is not smaller than the bit width a
- *  shader-creation error, and GLSL ES 3.00 leaves the result undefined — so `x << 32` is
- *  `x << 0` on one target and anything at all on the other. A RUNTIME amount is not this: WGSL
- *  masks it to the low five bits, so neither path says anything about one. */
+// Why: WGSL refuses a constant shift amount of 32 or more at shader creation, and GLSL ES 3.00 leaves the result undefined.
 export function shiftAmountMessage(amount: number): string {
   return (
     `A shift amount must be between 0 and ${String(SHIFT_BITS - 1)}, got ${String(amount)}: ` +
@@ -300,7 +746,6 @@ export function shiftAmountMessage(amount: number): string {
   );
 }
 
-/** Whether `amount` is outside the range {@link shiftAmountMessage} describes. */
 export function shiftAmountOutOfRange(amount: number): boolean {
   return amount < 0 || amount >= SHIFT_BITS;
 }

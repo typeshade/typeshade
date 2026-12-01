@@ -11,7 +11,7 @@ proposals before it recorded as not run.
 ## What the gate measures
 
 The gate runs a fixed corpus through the runtime, as a host runs it: the Vite plugin's module of
-each shader file, `fuse` scopes over `Resident` arrays, on a WebGPU device in headless Chromium.
+each shader file, `fuse` scopes over `Buffer`s, on a WebGPU device in headless Chromium.
 
 | Case      | Source                                            | What runs                                                                                     |
 | --------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -162,7 +162,7 @@ A kernel function that reduces folds each workgroup's 256 values by the workgrou
 barriers per workgroup, then one dispatch per level of partials (`src/core/kernel-tree.ts`,
 Rule 7.2). WGSL's `subgroups` extension folds a subgroup's lanes in one instruction with no
 barrier. Change 0117 gives an author the subgroup functions to write by hand (surface §77,
-`examples/subgroup-reduce.shade.ts`), and #536 asked for them with this use in view: a subgroup
+`examples/gallery/subgroup-reduce/subgroup-reduce.shade.ts`), and #536 asked for them with this use in view: a subgroup
 fold before `atomicAdd`. A fold the compiler emits on its own is not part of that change, so
 before a proposal spends a design on one, `bun run bench:subgroup-reduce`
 (`scripts/bench-subgroup-reduce.ts`) measures what it would buy on the device it runs on. It is a
@@ -390,6 +390,10 @@ joint-focal WGSL. They change neither the public API nor floating-point operatio
   into the else branch when the true branch first overwrites the entire destination.
   It rejects conditions with effects or destination reads, partial overwrites and
   overwrites whose expression reads the destination.
+- `src/core/passes/opt/var-to-let.ts` runs first in the fixpoint. It moves the first whole write
+  of a `var` into the declaration when the initializer is never read and has no effect. It
+  turns a `var` that nothing writes again into a `let`, so copy propagation and loop-invariant
+  code motion see an immutable value. It leaves a `var` with a constant initializer alone.
 
 In `cacheBundleSchurRows`, three `schurCross` values previously read in each of six
 iterations are loaded once: 18 logical storage reads become 3. Two other three-by-three

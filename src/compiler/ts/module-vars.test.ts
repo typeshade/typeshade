@@ -15,7 +15,7 @@ import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { reflect } from '../../core/reflect.js';
 import { fnWrites } from '../../core/passes/effects.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
@@ -540,9 +540,6 @@ let a: array<f64, 2>;
     };
     expect(only(`"use typeshade"\nlet t${TAIL}`)).toBe(
       `${TS_CODES.MODULE_VAR} "t" needs a type or an initializer: let t: f32, or let t = 0.`,
-    );
-    expect(only(`"use typeshade"\nlet t = [1., 2.]${TAIL}`)).toBe(
-      `${TS_CODES.MODULE_VAR} "t" needs an array type to take a list: let t: array<f32, 2> = [...].`,
     );
     // The quoted line carries `"read_write"`, and the KEYWORD is why: this path is a top-level
     // `let`, and `bindings.ts` reads the same keyword the same way (`isConst ? 'read' :

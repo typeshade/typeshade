@@ -11,7 +11,7 @@ import { compileTsSource } from './source-file.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { BUILTINS, type CpuValue } from '../../core/cpu-runtime.js';
-import { startDebugSession } from '../../core/debug/session.js';
+import { startDebugSession } from '../../debug/session.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const U = `class U { k: u32; s: i32; v: vec2i; m: mat4; w: vec4 }
@@ -230,9 +230,9 @@ describe('builtin breadth: the coarse and fine derivatives', () => {
       'dpdxCoarse(uv.x) + dpdyFine(uv.y)) + fwidthCoarse(uv.x)), fwidthFine(uv).x',
     );
     expect(r.glsl?.fragment).toContain('dFdx(uv.x) + dFdy(uv.y)) + fwidth(uv.x)), fwidth(uv).x');
-    // GPU-only on the CPU, as the plain three are; a stub under gpuStubs, which `eval` turns on.
+    // Not supported yet on the CPU tier, as the plain three are; a stub under gpuStubs, which `eval` turns on.
     expect(() => compileModule(r.module).fns['fs']!([0, 0])).toThrow(
-      "'dpdxCoarse' is GPU-only and not computable here",
+      "'dpdxCoarse' is not supported yet on the CPU tier (Rule 8.24)",
     );
     expect(r.eval('fs', [[0.5, 0.5]])).toEqual([0, 0, 0, 1]);
     expect(
@@ -254,7 +254,7 @@ function reflect(a: vec3, b: vec3): vec3 {
 }
 `);
     expect(r.diagnostics).toEqual([]);
-    expect(r.wgsl).toContain('fn reflect_(a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {');
+    expect(r.wgsl).not.toContain('reflect(');
     expect(r.eval('fs', [])).toEqual([3, 3, 3, 1]);
   });
 });

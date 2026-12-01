@@ -15,6 +15,117 @@ export function render(k: vec4, size: u32, out: array<f32>) {
   }
 }
 
+export function renderMade(k: vec4, size: u32): f32[] {
+  const out = new Float32Array(size * size);
+  for (let i: u32 = 0; i < size * size; i++) {
+    const p = vec2(f32(i % size), f32(i / size)) / f32(size);
+    out[i] = height(p, k);
+  }
+  return out;
+}
+
+export function scaleMade(xs: f32[], s: f32): f32[] {
+  const out = new Float32Array(xs.length);
+  for (let i: u32 = 0; i < xs.length; i++) {
+    out[i] = xs[i] * s;
+  }
+  return out;
+}
+
+export function renderPushed(k: vec4, size: u32): f32[] {
+  const out: f32[] = [];
+  for (let i: u32 = 0; i < size * size; i++) {
+    const p = vec2(f32(i % size), f32(i / size)) / f32(size);
+    out.push(height(p, k));
+  }
+  return out;
+}
+
+// A push in a loop whose start reads the outer counter (change 0114, A12 Example 2): the call
+// counts the pushes in a first run, then stores them in a second.
+export function pairSearch(xs: f32[], r: f32): u32[] {
+  const out: u32[] = [];
+  for (let i: u32 = 0; i < xs.length; i++) {
+    for (let j: u32 = i + 1; j < xs.length; j++) {
+      if (abs(xs[i] - xs[j]) < r) {
+        out.push(i);
+        out.push(j);
+      }
+    }
+  }
+  return out;
+}
+
+// An inner loop whose bound reads an element at the outer counter (change 0114, A17): the call
+// checks `counts` against the indices the loop reads, then counts the pushes and stores them.
+export function repeatedRuns(xs: f32[], counts: u32[]): f32[] {
+  const out: f32[] = [];
+  for (let i: u32 = 0; i < xs.length; i++) {
+    for (let j: u32 = 0; j < counts[i]; j++) {
+      out.push(xs[i]);
+    }
+  }
+  return out;
+}
+
+export function byNRuns(counts: u32[], n: u32): u32[] {
+  const out: u32[] = [];
+  for (let i: u32 = 0; i < n; i++) {
+    for (let j: u32 = 0; j < counts[i]; j++) {
+      out.push(i);
+    }
+  }
+  return out;
+}
+
+// Two nests that push, the second after the first: the count-only run carries the first nest's
+// total into the second nest's scan, and a call may push nothing at all (change 0114, A12).
+export function pairTwice(xs: f32[], r: f32): u32[] {
+  const out: u32[] = [];
+  for (let i: u32 = 0; i < xs.length; i++) {
+    for (let j: u32 = i + 1; j < xs.length; j++) {
+      if (xs[i] + xs[j] < r) {
+        out.push(i);
+      }
+    }
+  }
+  for (let i: u32 = 0; i < xs.length; i++) {
+    for (let j: u32 = i; j < xs.length; j++) {
+      for (let q: u32 = j; q < xs.length; q++) {
+        if (xs[i] + xs[q] < r) {
+          out.push(q);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// A counted for, a branch in it and a counted for under the branch that pushes: Route 2 counts it
+// (made.counted) and WebGPU keeps its plan (change 0114, A12, Route 3 stage S2).
+export function inside(n: u32): u32[] {
+  const out: u32[] = [];
+  for (let i: u32 = 0; i < n; i++) {
+    if (i > 2) {
+      for (let j: u32 = 0; j < i; j++) {
+        out.push(j);
+      }
+    }
+  }
+  return out;
+}
+
+export function renderKept(k: vec4, size: u32): f32[] {
+  const out: f32[] = [];
+  for (let i: u32 = 0; i < size * size; i++) {
+    const p = vec2(f32(i % size), f32(i / size)) / f32(size);
+    if ((i / size) % 3 != 1) {
+      out.push(height(p, k));
+    }
+  }
+  return out;
+}
+
 class Particle {
   pos: vec4;
   vel: vec4;
@@ -26,6 +137,39 @@ export function drift(ps: array<Particle>, dt: f32) {
     ps[i].vel = ps[i].vel + g;
     ps[i].pos = ps[i].pos + ps[i].vel * dt;
   }
+}
+
+export function shadeMade(k: vec4, size: u32): vec3[] {
+  const out = new Array(size * size).fill(vec3(0., 0., 1.));
+  for (let i: u32 = 0; i < size * size; i++) {
+    const p = vec2(f32(i % size), f32(i / size)) / f32(size);
+    out[i] = vec3(height(p, k), f32(i % size), 1.);
+  }
+  return out;
+}
+
+class Spark {
+  pos: vec4;
+  vel: vec4;
+}
+
+export function driftMade(n: u32, dt: f32): Spark[] {
+  const out = new Array(n).fill({ pos: vec4(), vel: vec4() });
+  for (let i: u32 = 0; i < n; i++) {
+    const vel = vec4(1., -9.8 * dt, -1., 0.);
+    out[i] = { pos: vec4(f32(i), 10., 0., 1.) + vel * dt, vel: vel };
+  }
+  return out;
+}
+
+export function shareMade(n: u32): Spark[] {
+  const out = new Array(n).fill({ pos: vec4(1., 2., 3., 4.), vel: vec4() });
+  for (let i: u32 = 0; i < n; i++) {
+    if (i % 3 == 0) {
+      out[i] = { pos: vec4(f32(i), 0., 0., 1.), vel: vec4(0., 1., 0., 0.) };
+    }
+  }
+  return out;
 }
 
 export function odds(out: array<f32>, n: i32) {
@@ -172,15 +316,15 @@ export function fuseMark(xs: array<f32>, zs: array<f32>) {
 }
 
 // Private input projection (change 0082): logical objects retain all eight fields.
-class LayoutItem {
-  f0: f32;
-  f1: f32;
-  f2: f32;
-  f3: f32;
-  f4: f32;
-  f5: f32;
-  f6: f32;
-  f7: f32;
+export class LayoutItem {
+  f0: f32 = 0.;
+  f1: f32 = 0.;
+  f2: f32 = 0.;
+  f3: f32 = 0.;
+  f4: f32 = 0.;
+  f5: f32 = 0.;
+  f6: f32 = 0.;
+  f7: f32 = 0.;
 }
 function layoutPick(p: LayoutItem): f32 { return p.f0; }
 export function layoutRead(xs: array<LayoutItem>, out: array<f32>) {

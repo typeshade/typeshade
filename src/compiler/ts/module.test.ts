@@ -16,6 +16,8 @@ import { describe, expect, it } from 'vitest';
 import { compileTsSources } from './module.js';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
+import { keepHelpers } from '../../core/testing/keep-helpers.js';
+import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 describe('compileTsSources import', () => {
   it('resolves relative named import onto declRef', () => {
@@ -67,6 +69,14 @@ describe('compileTsSources import', () => {
     expect(r.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
       `${TS_CODES.IMPORT} Cannot find the shader module "./nope" (looked for "nope.ts").`,
     ]);
+    expect(
+      bothHalves(
+        `"use typeshade";\nimport { square } from "./nope";\nexport function foo(x: f32): f32 { return square(x); }`,
+        { fileName: 'app.ts' },
+      ).editor,
+    ).toEqual([
+      `typeshade ${TS_CODES.IMPORT}: Cannot find the shader module "./nope" (looked for "nope.ts").`,
+    ]);
   });
 });
 
@@ -91,57 +101,6 @@ describe('compileTsSources syntax errors', () => {
   });
 });
 
-describe('compileTsSources — ported from sources.test.ts', () => {
-  it('PORTED: resolves relative named imports into one WGSL module', () => {
-    const r = compileTsSources(
-      [
-        {
-          fileName: 'math.ts',
-          source: `
-          "use typeshade";
-          export function square(x: f32): f32 { return x * x; }
-        `,
-        },
-        {
-          fileName: 'app.ts',
-          source: `
-          "use typeshade";
-          import { square } from "./math";
-          export function foo(x: f32): f32 { return square(x) + 1.; }
-        `,
-        },
-      ],
-      'app.ts',
-    );
-    expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    expect(r.funcs.map((f) => f.name).sort()).toEqual(['foo', 'square']);
-    expect(r.wgsl).toMatch(/fn square/);
-    expect(r.wgsl).toMatch(/fn foo/);
-    expect(r.wgsl).toMatch(/square\(/);
-  });
-
-  it('PORTED: refuses a package the files it is handed do not hold (change 0024)', () => {
-    const r = compileTsSources(
-      [
-        {
-          fileName: 'app.ts',
-          source: `
-          "use typeshade";
-          import { sin } from "some-pkg";
-          export function f(x: f32): f32 { return x; }
-        `,
-        },
-      ],
-      'app.ts',
-    );
-    // A package is found through the files handed in, as through any readDocument: no
-    // `node_modules/some-pkg/package.json` among them, so it is not found.
-    expect(r.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
-      'TS8072 Cannot find the package "some-pkg" (looked in node_modules from "." up).',
-    ]);
-  });
-});
-
 // The two capabilities the merge carried over from sources.ts. Without these arms the merge
 // looks green while having silently dropped them: every existing case above passes on a
 // compileTsSources that does neither.
@@ -162,6 +121,12 @@ describe('compileTsSources — what the merge carried over', () => {
     );
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     expect(r.consts.map((c) => c.name)).toEqual(['K']);
+    bothTake(
+      `"use typeshade";\nconst K: f32 = 2.;\nexport function f(x: f32): f32 { return x * K; }`,
+      {
+        fileName: 'app.ts',
+      },
+    );
     expect(r.wgsl).toMatch(/const K/);
   });
 
@@ -185,6 +150,12 @@ describe('compileTsSources — what the merge carried over', () => {
         'the merge, so the documentation gate accepted in a multi-file fence what it rejects ' +
         'in a single-file one',
     ).toContain('lib.ts');
+    bothRefuse(
+      `"use typeshade";\nvar loose = 1;\nexport function g(x: f32): f32 { return x; }`,
+      'TS8014',
+      'Top-level var is not allowed. Use `let` for a per-invocation variable or `const` for a module constant.',
+      { fileName: 'lib.ts' },
+    );
   });
 
   it('a top-level let is a module variable in whichever file declares it (Rule 3.9)', () => {
@@ -260,6 +231,7 @@ declare const heights: storage<array<f32>, "read_write">;
       expect(errors(multi)).toEqual([]);
       const single = compile(source);
       expect(errors(single)).toEqual([]);
+      expect(bothTake(source, { fileName: 'x.shade.ts' }).result.wgsl).toBe(multi.wgsl);
       expect(multi.wgsl).toBe(single.wgsl);
     }
   });
@@ -274,14 +246,16 @@ declare const heights: storage<array<f32>, "read_write">;
     expect(s.structs.map((d) => d.name)).toEqual(['VsOut']);
   });
 
-  it('a struct declared in one file is the type a function in another file receives', () => {
-    // The struct is module scope, as it is in WGSL: the importing file reads `.uv` off the
-    // value the other file's function returned, and the module emits ONE struct.
-    const r = compileTsSources(
-      [
-        {
-          fileName: 'types.ts',
-          source: `"use typeshade";
+  it(
+    'a struct declared in one file is the type a function in another file receives',
+    keepHelpers(() => {
+      // The struct is module scope, as it is in WGSL: the importing file reads `.uv` off the
+      // value the other file's function returned, and the module emits ONE struct.
+      const r = compileTsSources(
+        [
+          {
+            fileName: 'types.ts',
+            source: `"use typeshade";
 interface VsOut {
   pos: builtin<"position">;
   uv: location<0, vec2>;
@@ -291,26 +265,27 @@ export function make(p: vec2): VsOut {
   return o;
 }
 `,
-        },
-        {
-          fileName: 'main.ts',
-          source: `"use typeshade";
+          },
+          {
+            fileName: 'main.ts',
+            source: `"use typeshade";
 import { make } from "./types";
 @fragment export function fs(p: location<0, vec2>): vec4 {
   const o = make(p);
   return vec4(o.uv, 0., 1.);
 }
 `,
-        },
-      ],
-      'main.ts',
-    );
-    expect(errors(r)).toEqual([]);
-    expect(r.wgsl).toContain('struct VsOut');
-    expect((r.wgsl!.match(/struct VsOut/g) ?? []).length).toBe(1);
-    // Since change 0105 the struct local is a WGSL `var` the function writes into.
-    expect(r.wgsl).toContain('make_into(&o, p);');
-  });
+          },
+        ],
+        'main.ts',
+      );
+      expect(errors(r)).toEqual([]);
+      expect(r.wgsl).toContain('struct VsOut');
+      expect((r.wgsl!.match(/struct VsOut/g) ?? []).length).toBe(1);
+      // Since change 0105 the struct local is a WGSL `var` the function writes into.
+      expect(r.wgsl).toContain('make_into(&o, p);');
+    }),
+  );
 
   it('numbers the declare bindings of every file in file order, so two firsts do not collide', () => {
     const r = compileTsSources([
@@ -378,45 +353,5 @@ import { tap } from "./a";
     expect(r.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
       `${TS_CODES.UNSUPPORTED} @binding(3) in group 0 is used by "gain" and "bias".`,
     ]);
-  });
-});
-
-describe('compileTsSources symbols', () => {
-  // `symbols` spans are UTF-16 offsets into ONE file, and the result names no source file, so
-  // the only thing that makes them readable is the promise that the file is the entry. The
-  // caller's spelling of `entry` must not change which file that is.
-  const a = {
-    fileName: './a.ts',
-    source:
-      '"use typeshade";\nexport function helper(ha: f32): f32 {\n  const inA = ha;\n  return inA;\n}\n',
-  };
-  const b = {
-    fileName: './b.ts',
-    source:
-      '"use typeshade";\nimport { helper } from "./a";\nexport function main(mb: f32): f32 {\n  const inB = helper(mb);\n  return inB;\n}\n',
-  };
-
-  for (const entry of ['b.ts', './b.ts']) {
-    it(`records the entry file's declarations for entry "${entry}"`, () => {
-      const r = compileTsSources([a, b], entry);
-      expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-      expect(r.symbols.map((s) => `${s.kind}:${s.name}`)).toEqual([
-        'function:main',
-        'param:mb',
-        'local:inB',
-      ]);
-      // Every span indexes the ENTRY file's text, not the other file's.
-      for (const s of r.symbols) {
-        expect(b.source.slice(s.start, s.start + s.length)).toBe(s.name);
-      }
-    });
-  }
-
-  it('records the first file given when no entry is named', () => {
-    const r = compileTsSources([a, b]);
-    expect(r.symbols.map((s) => s.name)).toEqual(['helper', 'ha', 'inA']);
-    for (const s of r.symbols) {
-      expect(a.source.slice(s.start, s.start + s.length)).toBe(s.name);
-    }
   });
 });

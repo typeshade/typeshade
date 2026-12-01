@@ -8,6 +8,7 @@ import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
 import { stripSpans } from '../../core/testing/strip-spans.js';
 import type { Stmt } from '../../core/ir/nodes.js';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
 
 function src(body: string, ret = 'f32', params = ''): string {
   return `"use typeshade";\nexport function f(${params}): ${ret} {\n${body}\n}`;
@@ -28,7 +29,9 @@ function wgslOf(text: string): string {
 function diagnose(text: string): string {
   const r = compileTsSource(text);
   expect(r.diagnostics.length).toBeGreaterThan(0);
-  return r.diagnostics[0]!.message;
+  const first = r.diagnostics[0]!;
+  expect(bothHalves(text).editor).toContain(`typeshade ${first.code}: ${first.message}`);
+  return first.message;
 }
 
 describe('the call form types its elements', () => {
@@ -37,15 +40,15 @@ describe('the call form types its elements', () => {
   // WebGL2 context accepts, while the list `array<i32, 3> = [1, 2, 3]` emitted integers.
   // Surface §18. The call and the list are one program again.
   it('emits integer literals for an i32 or u32 element type, on both targets', () => {
-    expect(wgslOf(src('  const xs = array<i32, 3>(1, 2, 3);\n  return xs[0];', 'i32'))).toContain(
-      'array<i32, 3>(1, 2, 3)',
-    );
-    expect(wgslOf(src('  const xs = array<u32, 2>(1, 2);\n  return xs[0];', 'u32'))).toContain(
-      'array<u32, 2>(1u, 2u)',
-    );
-    expect(wgslOf(src('  const xs = array<i32, 2>(-1, 2);\n  return xs[0];', 'i32'))).toContain(
-      'array<i32, 2>(-1, 2)',
-    );
+    expect(
+      wgslOf(src('  const xs = array<i32, 3>(1, 2, 3);\n  return xs[n];', 'i32', 'n: u32')),
+    ).toContain('array<i32, 3>(1, 2, 3)');
+    expect(
+      wgslOf(src('  const xs = array<u32, 2>(1, 2);\n  return xs[n];', 'u32', 'n: u32')),
+    ).toContain('array<u32, 2>(1u, 2u)');
+    expect(
+      wgslOf(src('  const xs = array<i32, 2>(-1, 2);\n  return xs[n];', 'i32', 'n: u32')),
+    ).toContain('array<i32, 2>(-1, 2)');
     const c = compile(`"use typeshade";
 interface Out {
   color: location<0, vec4>;
@@ -53,7 +56,7 @@ interface Out {
 @fragment export function fs(): Out {
   const xs = array<i32, 3>(1, 2, 3);
   const us = array<u32, 2>(4, 5);
-  return { color: vec4(f32(xs[0]), f32(xs[2]), f32(us[1]), 1.) };
+  return { color: vec4(f32(xs[0]), f32(xs[us[1]]), f32(us[u32(xs[0])]), 1.) };
 }`);
     expect(c.diagnostics).toEqual([]);
     expect(c.wgsl).toContain('array<i32, 3>(1, 2, 3)');
@@ -81,18 +84,22 @@ interface Out {
   it('leaves the inferred form f32, as §13 types an undeclared literal', () => {
     // `array(1, 2, 3)` states no element type, so each literal is the f32 `const x = 1` gives
     // (Rule 5.1); a typed element decides it.
-    expect(wgslOf(src('  const xs = array(1, 2, 3);\n  return xs[0];'))).toContain(
+    expect(wgslOf(src('  const xs = array(1, 2, 3);\n  return xs[n];', 'f32', 'n: u32'))).toContain(
       'array<f32, 3>(1.0, 2.0, 3.0)',
     );
-    expect(wgslOf(src('  const xs = array(i32(1), i32(2));\n  return xs[0];', 'i32'))).toContain(
-      'array<i32, 2>(1, 2)',
-    );
+    expect(
+      wgslOf(src('  const xs = array(i32(1), i32(2));\n  return xs[n];', 'i32', 'n: u32')),
+    ).toContain('array<i32, 2>(1, 2)');
   });
 });
 
 describe('a list initializes a local array', () => {
-  const LIST = src('  const xs: array<f32, 3> = [1., 2., 3.];\n  return xs[0];');
-  const CALL = src('  const xs: array<f32, 3> = array<f32, 3>(1., 2., 3.);\n  return xs[0];');
+  const LIST = src('  const xs: array<f32, 3> = [1., 2., 3.];\n  return xs[n];', 'f32', 'n: u32');
+  const CALL = src(
+    '  const xs: array<f32, 3> = array<f32, 3>(1., 2., 3.);\n  return xs[n];',
+    'f32',
+    'n: u32',
+  );
 
   it('builds exactly what the array<T, N>(...) call builds', () => {
     // Spans stripped: the two spellings are two spellings, so they carry different source
@@ -121,7 +128,7 @@ interface Out {
 }
 @fragment export function fs(): Out {
   const xs: array<f32, 3> = [1., 2., 3.];
-  return { color: vec4(xs[0], xs[1], xs[2], 1.) };
+  return { color: vec4(xs[0], xs[1], xs[u32(xs[0])], 1.) };
 }`);
     expect(c.diagnostics).toEqual([]);
     expect(c.glsl?.fragment).toContain('float[3](1.0, 2.0, 3.0)');
@@ -138,48 +145,58 @@ interface Out {
   it('takes an integer element type', () => {
     // The list is lowered AGAINST the annotation, so it knows what each element must be. The
     // call form now does the same (see 'the call form types its elements' below).
-    expect(wgslOf(src('  const xs: array<i32, 3> = [1, 2, 3];\n  return xs[0];', 'i32'))).toContain(
-      'array<i32, 3>(1, 2, 3)',
-    );
-    expect(wgslOf(src('  const xs: array<u32, 2> = [1, 2];\n  return xs[0];', 'u32'))).toContain(
-      'array<u32, 2>(1u, 2u)',
-    );
-    expect(wgslOf(src('  const xs: array<i32, 2> = [-1, 2];\n  return xs[0];', 'i32'))).toContain(
-      'array<i32, 2>(-1, 2)',
-    );
+    expect(
+      wgslOf(src('  const xs: array<i32, 3> = [1, 2, 3];\n  return xs[n];', 'i32', 'n: u32')),
+    ).toContain('array<i32, 3>(1, 2, 3)');
+    expect(
+      wgslOf(src('  const xs: array<u32, 2> = [1, 2];\n  return xs[n];', 'u32', 'n: u32')),
+    ).toContain('array<u32, 2>(1u, 2u)');
+    expect(
+      wgslOf(src('  const xs: array<i32, 2> = [-1, 2];\n  return xs[n];', 'i32', 'n: u32')),
+    ).toContain('array<i32, 2>(-1, 2)');
   });
 
   it('takes a bool, a vector and an arbitrary expression as elements', () => {
     expect(
-      wgslOf(src('  const xs: array<bool, 2> = [true, false];\n  return xs[0];', 'bool')),
+      wgslOf(src('  const xs: array<bool, 2> = [true, false];\n  return xs[n];', 'bool', 'n: u32')),
     ).toContain('array<bool, 2>(true, false)');
     expect(
       wgslOf(
-        src('  const xs: array<vec2, 2> = [vec2(0., 0.), vec2(1., 1.)];\n  return xs[1];', 'vec2'),
+        src(
+          '  const xs: array<vec2, 2> = [vec2(0., 0.), vec2(1., 1.)];\n  return xs[n];',
+          'vec2',
+          'n: u32',
+        ),
       ),
     ).toContain('array<vec2<f32>, 2>(vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 1.0))');
     expect(
       wgslOf(
-        src('  const xs: array<f32, 2> = [a * 2., a + 1.];\n  return xs[0];', 'f32', 'a: f32'),
+        src(
+          '  const xs: array<f32, 2> = [a * 2., a + 1.];\n  return xs[n];',
+          'f32',
+          'a: f32, n: u32',
+        ),
       ),
     ).toContain('array<f32, 2>((a * 2.0), (a + 1.0))');
   });
 
   it('takes a `let` as readily as a `const`, and the binding stays writable', () => {
-    const wgsl = wgslOf(src('  let xs: array<f32, 2> = [1., 2.];\n  xs[0] = 5.;\n  return xs[0];'));
+    const wgsl = wgslOf(
+      src('  let xs: array<f32, 2> = [1., 2.];\n  xs[0] = 5.;\n  return xs[n];', 'f32', 'n: u32'),
+    );
     expect(wgsl).toContain('var xs: array<f32, 2> = array<f32, 2>(1.0, 2.0);');
     expect(wgsl).toContain('xs[0] = 5.0;');
   });
 });
 
 describe('what a list is refused for', () => {
-  it('needs an annotation to take its type from', () => {
-    expect(diagnose(src('  const xs = [1., 2., 3.];\n  return xs[0];'))).toBe(
-      '"const xs" needs an array type annotation to take a list, e.g. const xs: array<f32, 3> = [...].',
-    );
-    expect(diagnose(src('  let xs = [1., 2.];\n  return xs[0];'))).toBe(
-      '"let xs" needs an array type annotation to take a list, e.g. let xs: array<f32, 2> = [...].',
-    );
+  it('gives a list of integer-written numbers that no use decides the f32 element type', () => {
+    const constant = bothTake(src('  const xs = [1, 2, 3];\n  return xs[0];'));
+    expect(constant.hover('xs =')).toContain('const xs: array<f32, 3>');
+    expect(constant.result.eval('f', [])).toBe(1);
+    const mutable = bothTake(src('  let xs = [1, 2];\n  xs[0] = 5.;\n  return xs[0] + xs[1];'));
+    expect(mutable.hover('xs =')).toContain('let xs: array<f32, 2>');
+    expect(mutable.result.eval('f', [])).toBe(7);
   });
 
   it('needs that annotation to be an array', () => {
@@ -214,12 +231,18 @@ describe('what a list is refused for', () => {
     // One sentence naming the elements to write, and nothing after it: not the count, not a
     // second refusal of the spread from semantic.ts, and not "xs" unknown where it is read
     // (proposal 0008 §3, Rule 12.4).
-    const r = compileTsSource(
-      src('  const xs: array<f32, 2> = [...a];\n  return xs[0];', 'f32', 'a: array<f32, 2>'),
+    const text = src(
+      '  const xs: array<f32, 2> = [...a];\n  return xs[0];',
+      'f32',
+      'a: array<f32, 2>',
+    );
+    const r = compileTsSource(text);
+    expect(bothHalves(text).editor).toEqual(
+      r.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`),
     );
     expect(r.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
       'TS8013 "...a" spreads a list into a list, which a shader array does not do: write its ' +
-        'elements, a[0], a[1].',
+        'elements, a[0], a[1], or a.slice() for a copy of the whole array.',
     ]);
   });
 
@@ -250,12 +273,12 @@ describe('what a list is refused for', () => {
     );
     // And what that rule ACCEPTS stays accepted: a single literal written as a float but
     // valued as a whole number, exactly as §13 accepts `const x: i32 = 1.`
-    expect(wgslOf(src('  const xs: array<i32, 2> = [1., 2.];\n  return xs[0];', 'i32'))).toContain(
-      'array<i32, 2>(1, 2)',
-    );
+    expect(
+      wgslOf(src('  const xs: array<i32, 2> = [1., 2.];\n  return xs[n];', 'i32', 'n: u32')),
+    ).toContain('array<i32, 2>(1, 2)');
   });
 
-  it('refuses an array of arrays, because GLSL ES 3.00 has none', () => {
+  it('refuses an array of arrays, which the compiler does not flatten yet', () => {
     // Measured through the compile gate on both spellings of the same program: the list and
     // `array<array<f32, 2>, 2>(...)` each pass Tint and each fail the WebGL2 context with
     // "arrays of arrays supported in GLSL ES 3.10 and above only". Accepting the list would
@@ -266,7 +289,7 @@ describe('what a list is refused for', () => {
         src('  const xs: array<array<f32, 2>, 2> = [[1., 2.], [3., 4.]];\n  return xs[0][0];'),
       ),
     ).toBe(
-      'array<array<f32, 2>, 2> is an array of arrays, which GLSL ES 3.00 does not have. ' +
+      'array<array<f32, 2>, 2> is an array of arrays, which the compiler does not flatten yet. ' +
         'Flatten it: one array<f32, N> indexed by row * width + column.',
     );
     // A list where the element type does not take one says which type is wanted, rather than
@@ -289,16 +312,14 @@ describe('what a list is refused for', () => {
     `);
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('array<f32, 3>(0.0, 0.5, 1.0)');
-    // Without the annotation there is no type to fill, and the message says so for a module
-    // const in its own words rather than pointing at a local.
-    const bare = compileTsSource(`"use typeshade";
-      const STOPS = [0., 0.5, 1.];
+    const bare = bothTake(`"use typeshade";
+      const STOPS = [0, 5, 1];
       export function f(): f32 {
         return STOPS[1];
       }
     `);
-    expect(bare.diagnostics.map((d) => d.message)).toContain(
-      'Module const "STOPS" needs an array type annotation to take a list, e.g. const STOPS: array<f32, 3> = [...].',
+    expect(bare.result.wgsl).toContain(
+      'const STOPS: array<f32, 3> = array<f32, 3>(0.0, 5.0, 1.0);',
     );
   });
 });

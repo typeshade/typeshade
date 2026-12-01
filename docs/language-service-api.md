@@ -250,6 +250,11 @@ export interface TypeshadeCompiledOutput {
 export interface TypeshadeLanguageServiceHost {
   /** Ambient declarations for the TypeShade globals (`f32`, `vec4`, `uniform<T>`, `@vertex`, ...). Defaults to the bundled `SHADE_DTS` string (§9: not yet a shipped `shade.d.ts` file). */
   readonly ambientLib?: string
+  /** The uri of a file the adapter wrote the ambient declarations to, byte for byte the text the
+   * service holds, conventionally `lib.typeshade.d.ts` (change 0143). Ambient definitions, and the
+   * one declaration a reference finds there, are reported at it; `positionAt`/`offsetAt` read it
+   * as the ambient lib; it is never stored as a document. Unset, ambient locations are dropped. */
+  readonly ambientLibUri?: string
   /** Resolves an import from a document to another document uri, for multi-file units.
    * Default: `resolveSpecifier` (`src/compiler/ts/specifier.ts`), the rule `compile()` follows.
    * A relative specifier's `./` and `../` segments resolve against the containing uri's own
@@ -392,6 +397,11 @@ by an eighth (the last item):
   a compiler error inside the value, because the compiler refuses what TypeScript types
   correctly: a function imported from another shader file is `TS8004` to the single-file
   compiler (#187), and TypeScript's TS2322 about what it returns stands.
+- **A call cycle.** WGSL has no call stack, so the compiler refuses a function, a method or a
+  getter in a call cycle (`TS8031`), a namespaced or a nested function among them. With no
+  written result type, TypeScript adds TS7023 ("implicitly has return type 'any'") on each member
+  of the cycle. It goes when a `TS8031` cycle the compiler refused has the declaration as a
+  member, found by the declaration and not by the name the message shows (#1298).
 - **An operation the compiler refuses.** An operator WGSL has no overload for on its operands'
   kind is the compiler's `TS8003` (Rule 7.1): `a + b` on two class instances, `a * b` on two
   bools, `-a` on a struct. TypeScript's refusal of the same operator (TS2365, TS2447, and
@@ -478,14 +488,14 @@ names the compiler's refusals translate (#218), is exported beside it.
 A test whose subject is TypeScript's own view (the ambient lib, the filters of §6) reads the two
 halves unmerged, through `createTypeshadeLanguageServiceWith(host, analyze, { merge: false })`.
 
-| Method                                                                               | TypeScript Language Service (over the ambient lib)                                                                                            | TypeShade layer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getDiagnostics`                                                                     | syntax and semantic diagnostics, filtered (§6)                                                                                                | `compileTsSource`-style analysis of the front-end only (no emit), with `range` from `node.getStart()`/`node.getEnd()`; stage-3 checks: builtin name allow-list (`WgslBuiltinName`), builtin-to-stage compatibility, `@compute` workgroup shape, missing return annotation as an error                                                                                                                                                                                                                    |
-| `getCompletions`                                                                     | user symbols in scope (functions, struct fields, resources, locals), keywords                                                                 | context items: after `@` the attribute list, inside `builtin<"` and the decorated `@builtin("` the `WgslBuiltinName` list filtered by the enclosing stage, in a type position `SUPPORTED_TYPE_NAMES`, snippets for `vec2/3/4(...)`, entry function templates                                                                                                                                                                                                                                             |
-| `getHover`                                                                           | quick info for a symbol the document's program does not declare (a host-side one), for a member, and the documentation section of every hover | the COMPILER's type for every name the front end declared in this document, read off `CompileTsSourceResult.symbols`, and for a field, a function, a module constant, a module variable, an override and a binding that another file of the document's program declares; documentation table for GPU types, attributes and builtins, shared with the site's reference pages; a resource binding's address space and `@group`/`@binding` slot; the location of a user-defined input or output of an entry |
-| `getDefinition`, `getReferences`, `rename`, `getDocumentSymbols`, `getSignatureHelp` | TypeScript; signature help adds each `@inout` and `@out` qualifier, also for an imported function                                             | symbol kinds re-labelled (`entry`, `resource`, `struct`) using the front-end's collected declarations                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `getSemanticTokens`                                                                  | TypeScript classifications                                                                                                                    | GPU types as `type`+`gpu`, entries as `function`+`entry`, resources, builtin strings inside `builtin<"...">` and the decorated `@builtin(...)`                                                                                                                                                                                                                                                                                                                                                           |
-| `getCompiledOutput`                                                                  | none                                                                                                                                          | `compileTsSource` / GLSL emit, on demand                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Method                                                                               | TypeScript Language Service (over the ambient lib)                                                                                            | TypeShade layer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getDiagnostics`                                                                     | syntax and semantic diagnostics, filtered (§6)                                                                                                | `compileTsSource`-style analysis of the front-end only (no emit), with `range` from `node.getStart()`/`node.getEnd()`; stage-3 checks: builtin name allow-list (`WgslBuiltinName`), builtin-to-stage compatibility, `@compute` workgroup shape, missing return annotation as an error                                                                                                                                                                                                                                                                                                                                                                      |
+| `getCompletions`                                                                     | user symbols in scope (functions, struct fields, resources, locals), keywords                                                                 | context items: after `@` the attribute list, inside `builtin<"` and the decorated `@builtin("` the `WgslBuiltinName` list filtered by the enclosing stage, in a type position `SUPPORTED_TYPE_NAMES`, snippets for `vec2/3/4(...)`, entry function templates                                                                                                                                                                                                                                                                                                                                                                                               |
+| `getHover`                                                                           | quick info for a symbol the document's program does not declare (a host-side one), for a member, and the documentation section of every hover | the COMPILER's type for every name the front end declared in this document, read off `CompileTsSourceResult.symbols`, and for a field, a function, a module constant, a module variable, an override and a binding that another file of the document's program declares; for a constant of no fixed type, its declaration in TypeShade's words and each read at the type the compiler gave that read (change 0134 item 4); documentation table for GPU types, attributes and builtins, shared with the site's reference pages; a resource binding's address space and `@group`/`@binding` slot; the location of a user-defined input or output of an entry |
+| `getDefinition`, `getReferences`, `rename`, `getDocumentSymbols`, `getSignatureHelp` | TypeScript; signature help adds each `@inout` and `@out` qualifier, also for an imported function                                             | symbol kinds re-labelled (`entry`, `resource`, `struct`) using the front-end's collected declarations                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `getSemanticTokens`                                                                  | TypeScript classifications                                                                                                                    | GPU types as `type`+`gpu`, entries as `function`+`entry`, resources, builtin strings inside `builtin<"...">` and the decorated `@builtin(...)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `getCompiledOutput`                                                                  | none                                                                                                                                          | `compileTsSource` / GLSL emit, on demand                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 The type in a hover's first line is the front end's, not TypeScript's. The ambient GPU scalars
 brand `number` optionally (`number & { readonly [f32Tag]?: true }`), so a bare literal is
@@ -530,9 +540,79 @@ and the linker's map (`LinkedProgram.map`) gives the symbol the front end declar
 
 - It serves an imported field, function, module constant, module variable, override and
   binding, read by name, through a re-export or through `import * as`. `HALF` of
-  `export const HALF = 0.5` hovers as `const HALF: f32` in both files, where TypeScript's quick
-  info was `(alias) const HALF: 0.5`.
+  `export const HALF = 0.5` hovers as `const HALF: f32` at a read beside an `f32`, in either
+  file, where TypeScript's quick info was `(alias) const HALF: 0.5`. It is a constant of no
+  fixed type, so it hovers as the next paragraph says.
 - A function shows the `@inout` and `@out` qualifiers of its parameters (Rule 8.25).
+
+A constant of no fixed type (`const K = 3`, Rule 5.1) has no one type: each read takes the type
+the written number takes there. Its symbol carries the type of its emitted `f32` declaration,
+which is the type of an `f32` read only, so the hover reads the compile's own table of these
+constants instead (`abstractConstTableOf`, `src/compiler/ts/symbols.ts`; change 0134 item 4,
+decision Q3). At the declaration, and at an import that names it, the hover is the language's
+own words: `const K = 3 (i32, u32, f32 or f64 where it is read)`, and for a float-written
+constant `const C = 0.1 (f32 or f64 where it is read)`. At a read it is the type the compiler
+gave that read: `const K: u32` in `vi * K`, `const K: f32` in `x * K`, `const K: i32` in
+`xs[K]`, `const C: f64` beside an `f64`. A read in a file that imports the constant takes the
+type that file's program gives it. In the declaring file nothing an importer reads decides, as
+in `compile()` of that file. A function-local `const`, a member of a namespace
+(`const Tone.GAMMA: f32`) and a static field that no code writes (`static Z = 4 (…)` at the
+declaration, `(property) S.Z: u32` at a read) read the same way. A name an import or an export
+binds is marked as an alias at the import, as TypeScript marks every such binding:
+`(alias) const Q = 4 (…)` for `import { K as Q }`, and `(alias) const K = 4 (…)` for
+`import { K }`. The front end records each lowering of a read with the type a retarget or a
+fold gives it (`noteIntegerRead`, `noteF64Read`, `noteCastRead`, and `noteFoldedRead` for a loop
+step and a `switch` label, in `src/compiler/ts/abstract-const.ts`). A lookahead lowering records
+nothing (`peekingReads`), except in a function's body that it reaches, which is lowered once and
+kept (`unpeekedReads`). A read whose lowerings disagree keeps the words: a generic function's body
+lowered at two types, a loop counter's start lowered again at its type on `main`, and a read
+inside another such constant's initializer.
+
+Candidate construction for constant-division remedies lives in
+`src/compiler/ts/remedies/candidates.ts`. The analysis supplies the constant and origin facts.
+`src/compiler/ts/remedies/validate.ts` checks the module's edits together through a compiler callback.
+It removes projected annotations, maps errors back to the original offsets, and owns the bounded
+edited-program cache. The CLI and editor share this validation path. Constant tracking and use
+analysis remain in `src/compiler/ts/abstract-const.ts`.
+
+Source spelling has a separate compilation context in `src/compiler/ts/written-context.ts`.
+It owns linked-file origins, written class names and `authorTypeText`.
+Linked origins and class-name tables keep independent synchronous scopes; each restores its
+previous value after nested compilation or an exception. `src/compiler/ts/context.ts` re-exports
+these helpers for existing lowering callers. The compiler entry point imports the scopes directly.
+
+Function signatures and entry IO are read by `src/compiler/ts/lower/function-signature.ts`.
+`lower/function.ts` coordinates declarations, specialization and body filling, and re-exports the
+existing signature helpers for compatibility. Class and local-function readers use the signature
+module directly. Inferred entry results are checked by the same module after their bodies settle.
+
+The service owns analysis in `DocumentCacheEntry` (`src/language-service/service.ts`), keyed by
+the document and its import dependencies. Diagnostics, symbols, tokens, hover and output share
+that result. `src/language-service/analysis-cache.test.ts` checks reuse and dependency invalidation;
+this refactor does not add another cache or change diagnostic filtering.
+
+After function bodies, inherited-body diagnostics and recursion checks are settled,
+`checkEntryStageUses` in `src/compiler/ts/stage-restrictions.ts` validates entry-stage restrictions.
+It retains separate walks for fragment/vertex restrictions and compute-only resources and barriers.
+The walks preserve their existing order and call-resolution rules. Shared emitted-call-name
+collection lives in `src/compiler/ts/function-call-graph.ts`; inherited-body diagnostics use it too.
+
+A function whose callers decide its result (Rule 8.19, change 0134 part 4b) hovers as the one type
+they gave it, `function g(): u32`. One whose calls ask two or more types, or an exported one whose
+calls ask a type other than the `f32` it keeps for the host, is lowered once for each,
+so its symbol and each local of its body carry a type per copy. The hover reads the compile's own
+table of copies instead (`resultCopiesAt` and `copyCallAt`, `src/compiler/ts/symbols.ts`): at the
+declaration, `function g() (u32 or f32 where it is called)` (for a method
+`(method) C.m() (…)`, for a getter `(getter) C.g (…)`, for an arrow function
+`const f: () => (…)`); at a call, the result of the copy that call takes, `function g(): u32` in
+`vi + g()`; at a local the copies type apart,
+`let k (u32 or f32 where "g" is called)`. A call in a body that is itself copied, which takes two
+copies, keeps the words. A call of a generic function's instance shows the call's type arguments
+and the instance's parameter types, `function m<f32>(a: f32): u32` (`copyCallParamsAt`). A call of such a function, a method or an
+arrow function that an imported file declares, a call through a namespace import included, shows
+the copy the call takes in this document's program (`mapResultCopies`), with the call's type
+arguments where it writes them.
+
 - A binding shows its resource line, with the slot it has in the hovered document's program.
 - The name is the one the hovered document writes. `bp` of `import { bump as bp }` hovers as
   `function bp(@inout v: f32): void`, as signature help shows it, and `k` of
@@ -600,8 +680,9 @@ for a static field, `Tone_map` for a member of a namespace, `Mode_Lit` for a mem
 enum), so it reads as TypeScript's quick info across an import. In the file that declares it,
 a member reads as TypeScript's quick info too, except where the file also declares a name of the
 member's short name: then the hover takes the member's own symbol, and shows the compiler's
-type under the module's name, `function Tone_map(x: f32): f32` and `const Tone_GAMMA: f32` for
-a file that declares a function `map` and a constant `GAMMA` beside `namespace Tone`. A declaration that the front end lowered as instances of different types, a generic
+type under the module's name, `function Tone_map(x: f32): f32` for a file that declares a
+function `map` beside `namespace Tone`. A member that is a constant of no fixed type is no such
+case: it reads as the paragraph above says, in every file. A declaration that the front end lowered as instances of different types, a generic
 function or a field of a generic class with two instances in the program, has no one type: each
 use keeps TypeScript's quick info, which names the instance of that use
 (`twice<vec3>(x: vec3): vec3`), in one file and across an import. A field that the instances
@@ -750,7 +831,7 @@ hand-written declarations (see the Playground audit): TS2304 (`builtin` not foun
   is a method or an accessor, and kept for a missing field.
 - A storage array is writable in the editor exactly as it is in the compiler: `ambient.ts`'s
   `array<T, N>` declares a plain `[index: number]: T`, not a `readonly` one. `out[idx] = value`
-  is the shape every compute kernel ends with (`examples/compute-reduction-twin.shade.ts`), and
+  is the shape every compute kernel ends with (`examples/gallery/compute-reduction-twin/compute-reduction-twin.shade.ts`), and
   the compiler lowers it to a storage store, so the `readonly` this type first carried made
   TS2542 ("Index signature in type 'array<f32, number>' only permits reading") a false positive
   on the Playground's own compute sample. The brand and `length` stay `readonly`: neither is
@@ -1010,8 +1091,14 @@ expression body applies one of those operators (`ERASING_OPERATORS`, so `return 
 `vec3b`), and whose type is one of the same vectors or matrices, or a scalar (`f32`, `i32`,
 `u32`, `f64`), which TypeScript types `number` where the front end has a brand (0015's class B:
 `get period() { return this.r * 2. }`). An arrow function's one bare parameter gets parentheses
-too, `(x): vec2 => x * k`. And a class field with an initializer and no annotation, static or not,
-private or not, whose front-end type is a scalar gets its type after its name: `#width: f32 =
+too, `(x): vec2 => x * k`. The front end does not read an inserted return type as the author's (change 0134,
+`hasNoWrittenResult`): a function declaration, an arrow function or a function expression still
+infers its result, in the order `compile()` lowers it, and a method's or a getter's result still
+carries a constant's origin. A method and a getter infer in the same way, an entry that writes
+no result type infers it as `compile()` does (change 0136), and a class upcast and the
+two-readings refusal at an exported function's `return` read the function as the author wrote it
+(#1295). A class field with an initializer and no annotation, static or not, private or not,
+whose front-end type is a scalar gets its type after its name: `#width: f32 =
 0.05`, `static readonly MIN_WIDTH: f32 = 0.01`, which TypeScript would type `number` and the
 literal `0.01`. A local keeps the vector-and-matrix rule above: hover answers for a local from
 the front end's own record already. An array's `reduce` from a value, `xs.reduce((a, x) => a +
@@ -1027,7 +1114,14 @@ body against it, and the table's TS2322 rule above takes an arrow function's exp
 as the value it returns.
 
 An insertion never spans a line break, so the two texts have the same lines. Only an open
-document is projected; a file pulled in through `readDocument` is read as written. Planning costs
+document is projected; a file pulled in through `readDocument` is read as written. An open
+document that another document imports is linked into that document's program as TypeScript
+holds it, projected. The service records each file's insertion offsets beside its reader
+(`markProjectedReader` in `src/compiler/ts/abstract-const.ts`), and the linked program reads none of the inserted
+annotations as written, in an import and in the importing entry, so `compile()` and the editor
+give the same answer with the import open or closed (#1299). A named edit is checked without
+those annotations, as `compile()` reads the files, so the editor names the same edit with the
+import open (#1319). Planning costs
 one extra front-end pass per document version, skipped when a syntax scan finds no candidate
 declaration and no `&` or `|`. Measured on the three largest examples: 3 to 36 ms, against 52 to 79 ms for the
 whole `getDiagnostics`. `projection.test.ts` pins diagnostics, hover, completion, references,
@@ -1061,6 +1155,15 @@ LSP (VS Code):
   first, incremental later without an API change (the service receives the whole text either
   way).
 - The server holds no TypeShade knowledge. Its size is a measure of drift.
+
+The ambient file, for either adapter (change 0143):
+
+- To let go-to-definition open an ambient name, write the text the service holds (`ambientLib`,
+  else `SHADE_DTS`) to a file and pass its uri as `ambientLibUri`. Write it from the same build
+  as the service, so the ranges the service reports read the same text; the service does not
+  check the file. Write it beside the adapter, not into a workspace a project's `tsconfig` could
+  include.
+- Convert those ranges with the service's own `positionAt`/`offsetAt`, which accept that uri.
 
 Document versions, for either adapter:
 

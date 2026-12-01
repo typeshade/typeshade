@@ -104,7 +104,7 @@ export interface PackGlCompute {
 }
 
 /** The manifest's schema. A reader refuses one it does not know (Rule 11.10). */
-export const PACK_SCHEMA = 2;
+export const PACK_SCHEMA = 3;
 
 // ─── the shape ───────────────────────────────────────────────────────────────────────────────
 
@@ -178,8 +178,8 @@ export interface PackBinding {
   readonly name: string;
   /** The name the emitted text declares it under (Rule 11.10). */
   readonly emitted: string;
-  /** The GLSL spelling, present only when it differs from `emitted` (Proposal 0070, D3). */
-  readonly emittedGlsl?: string;
+  /** The GLSL spelling, always present; equal to `emitted` where the targets agree. */
+  readonly emittedGlsl: string;
   readonly space: string;
   readonly group: number;
   readonly binding: number;
@@ -231,7 +231,7 @@ export interface PackEntry {
   readonly workgroupSizeOverrides?: readonly [string | null, string | null, string | null];
   readonly inputs?: readonly PackIo[];
   readonly outputs?: readonly PackIo[];
-  /** The bindings the entry reaches through its calls, and whether it writes each. */
+  /** The bindings the emitted entry reaches through its calls, and whether it writes each. */
   readonly bindings?: readonly { readonly name: string; readonly writes: boolean }[];
   /** A vertex entry's vertex buffer, tightly packed, with formats. */
   readonly vertex?: GpuVertexLayout;
@@ -243,8 +243,8 @@ export interface PackOverride {
   readonly name: string;
   /** The name the emitted text declares the override under (Rule 11.10). */
   readonly emitted: string;
-  /** The GLSL spelling, present only when it differs from `emitted` (Proposal 0070, D3). */
-  readonly emittedGlsl?: string;
+  /** The GLSL spelling, always present; equal to `emitted` where the targets agree. */
+  readonly emittedGlsl: string;
   readonly type: string;
   readonly default: number | boolean;
 }
@@ -318,7 +318,10 @@ export interface Pack<E extends PackBindings = PackBindings> {
   readonly overrides: readonly PackOverride[];
   /** The `GPUFeatureName`s a device must have to create the program's pipelines. */
   readonly features: readonly string[];
+  /** Recorded variant enabled by default. Retained for legacy recorded builds. */
   readonly console?: PackConsole;
+  /** Available variants, selected explicitly at load time. Their presence enables nothing. */
+  readonly variants?: { readonly console?: PackConsole };
   /** The program as portable IR, when the build asked for it: what `repack()` emits again. Only
    *  the package version that wrote it reads it. */
   readonly ir?: PortableIr;

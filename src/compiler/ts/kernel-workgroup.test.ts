@@ -17,7 +17,7 @@ import { hostFace } from './host-face.js';
 import { TS_CODES } from './codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
-const RUNTIME = resolve(__dirname, '../../core/host-runtime.ts');
+const RUNTIME = resolve(__dirname, '../../runtime/host/runtime.ts');
 
 const module = (body: string): string => `"use typeshade";\n${body}\n`;
 
@@ -72,7 +72,7 @@ describe('a kernel function declares its workgroup size (proposal 0067)', () => 
   it('refuses the call form of change 0111 with one TS8028 in both halves (change 0140)', () => {
     const called = module(
       'export const scale = workgroup_size([128], function scale(out: array<f32>, a: array<f32>, k: f32): void {\n' +
-        '  for (let i: u32 = 0; i < out.length; i++) {\n    out[i] = a[i] * k;\n  }\n});',
+        '  for (let i: u32 = 0; i < out.length; i++) {\n    const v = out[i] + a[i] * k;\n  }\n});',
     );
     const refusal = [
       "error TS8028 a kernel's size is an attribute on the function declaration: write " +

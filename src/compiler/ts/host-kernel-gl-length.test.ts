@@ -10,7 +10,7 @@ import { compile } from './compile.js';
 import { hostFace } from './host-face.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { checkCall } from '../../core/host-kernel.js';
-import { resident } from '../../core/resident.js';
+import { array } from '../../runtime.js';
 
 function face(body: string) {
   const source = `"use typeshade";\n${body}`;
@@ -99,7 +99,8 @@ export function k(out: array<u32>, x: array<u32>): void {
 }`);
     expect(kernel.noWebgl2).toBeUndefined();
     const loop = kernel.gl!.loops[0]!;
-    expect(loop.glsl).toContain('arrayLength_(');
+    expect(loop.glsl).toContain('((i + 1u) + _length0)');
+    expect(loop.glsl).not.toContain('arrayLength');
     expect(loop.uniforms.filter((uniform) => uniform.lengthOf !== undefined)).toEqual([
       expect.objectContaining({ lengthOf: 'x' }),
     ]);
@@ -112,7 +113,7 @@ export function k(out: array<u32>, x: array<u32>): void {
   for (let i: u32 = 0; i < out.length; i++) out[i] = x.length;
 }`);
       const view = new Float32Array(32).subarray(4, element === 'f32' ? 7 : 16);
-      const held = resident(view);
+      const held = array(view);
       try {
         for (const argument of [view, held]) {
           const checked = checkCall(cpu, { ...kernel, gpu: undefined }, 2, [
@@ -122,7 +123,7 @@ export function k(out: array<u32>, x: array<u32>): void {
           expect(checked.values).toEqual([2, 3]);
         }
       } finally {
-        held.destroy();
+        held.dispose();
       }
     }
   });
@@ -139,7 +140,7 @@ export function k(out: array<u32>, x: array<u32>): void {
     expect(() => checkCall(cpu, checked, 2, [new Uint32Array(0), new Float32Array(1)])).toThrow(
       'k(): parameter "out" (array<u32>): got an empty array, which WebGPU cannot bind.',
     );
-    const count = resident(new Uint32Array([1]));
+    const count = array(new Uint32Array([1]));
     try {
       expect(() =>
         checkCall(cpu, checked, 2, [
@@ -150,7 +151,7 @@ export function k(out: array<u32>, x: array<u32>): void {
         'k(): parameter "x" is an array no loop pushes onto, so it takes no { array, length, offset? }. Pass the array itself.',
       );
     } finally {
-      count.destroy();
+      count.dispose();
     }
   });
 
@@ -172,7 +173,9 @@ export function k(out: array<u32>, x: array<u32>): void {
       face(`export function k(a: array<f32>, b: array<f32>): void {
   for (let i: u32 = 0; i < a.length; i++) { a[i] = 1.; b[i] = 2.; }
 }`).noWebgl2,
-    ).toBe('loop 1 writes more than one array, and WebGL2 draws one');
+    ).toBe(
+      'loop 1 writes more than one array, which the WebGL2 tier does not support yet (Rule 11.8)',
+    );
     expect(
       face(`interface Range { value: f32; }
 export function k(out: array<f32>, range: Range): void {
@@ -186,7 +189,9 @@ export function k(out: array<f32>, range: Range): void {
       face(`export function k(out: array<f32>, x: array<f32>): void {
   for (let i: u32 = 0; i < x.length; i++) out.push(x[i]);
 }`).noWebgl2,
-    ).toBe('loop 1 pushes onto an array, which the WebGL2 tier does not run (change 0078)');
+    ).toBe(
+      'loop 1 pushes onto an array, which is not supported yet on the WebGL2 tier (Rule 11.8, change 0078)',
+    );
     expect(
       face(`declare const x: storage<array<f32>>;
 function n(): u32 { return x.length; }

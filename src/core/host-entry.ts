@@ -34,6 +34,11 @@ import { copyLimits, isMinimumLimit } from './device-limits.js';
 import { probeSubgroups } from './subgroup-probe.js';
 import { retainAdapter } from './device-info.js';
 import { printConsole, printDropped } from './console-print.js';
+import { missingField, shaderField } from './host-key.js';
+import { ProjectedInputView, projectionOf } from './host-input-projection.js';
+import { fixedSize, readLane, readNumber } from './host-entry/layout-reads.js';
+
+export { projectInputLayout } from './host-input-projection.js';
 
 // ─── what the generated module carries ───────────────────────────────────────────────────────
 
@@ -44,10 +49,24 @@ export type LayoutNumber = 'f32' | 'i32' | 'u32' | 'f64';
 /** The byte layout of a binding's type, computed at build time from `reflect()`'s rules (std430
  *  for storage, the uniform rules for uniform), so the runtime computes no layout itself. */
 export type Layout =
-  | { readonly k: 's'; readonly t: LayoutNumber }
+  /** `b` marks a `bool` and `m` a key with its members, each one `u32` word: the host-only layout
+   *  of a result `Buffer<S>` whose `S` holds one (change 0138, Amendment A12, Q4 and Q7). The
+   *  words are what the layer packs; only the host's accessors and `read()` decode them. */
+  | {
+      readonly k: 's';
+      readonly t: LayoutNumber;
+      readonly b?: 1;
+      readonly m?: readonly string[];
+    }
   /** An `f64` vector is two planes of `f32` lanes, `hi` at 0 and `lo` at `lo` bytes, as the
    *  WGSL's `DF64VecN` struct lays it out. */
-  | { readonly k: 'v'; readonly n: number; readonly t: LayoutNumber; readonly lo?: number }
+  | {
+      readonly k: 'v';
+      readonly n: number;
+      readonly t: LayoutNumber;
+      readonly lo?: number;
+      readonly b?: 1;
+    }
   /** `cs` is the column stride in bytes; a matrix is f32. */
   | { readonly k: 'm'; readonly c: number; readonly r: number; readonly cs: number }
   /** `n` is null for a runtime-sized array; `st` is the element stride in bytes. */
@@ -71,9 +90,6 @@ export interface EntryBinding {
   readonly rw?: true;
   readonly layout: Layout;
   readonly s: string;
-  /** The GLSL spelling of the binding, present only when it differs from its emitted name (Proposal
-   *  0070, D3). A GLSL host looks the uniform up by `glsl ?? name`. */
-  readonly glsl?: string;
 }
 
 /** A `texture_2d<f32>` or `sampler` binding an entry reaches, or a 2D storage texture a kernel
@@ -89,8 +105,6 @@ export interface HandleBinding {
     readonly access: 'write-only' | 'read-only' | 'read-write';
   };
   readonly s: string;
-  /** The GLSL spelling, present only when it differs from its emitted name (D3). */
-  readonly glsl?: string;
   /** The `_fp64` guard of a module that emulates `f64`: a 1x1 texture whose texel reads 1.0,
    *  which the runtime supplies and the host never passes. */
   readonly guard?: true;
@@ -100,7 +114,9 @@ export interface HandleBinding {
  *  handle. */
 export type DrawBinding = EntryBinding | HandleBinding;
 
-export const isBuffer = (b: DrawBinding): b is EntryBinding =>
+export type FragmentBinding = DrawBinding & { readonly glsl: string };
+
+export const isBuffer = <B extends DrawBinding>(b: B): b is B & EntryBinding =>
   b.space === 'uniform' || b.space === 'storage';
 
 /** Whether `b` is the `_fp64` guard, which the runtime supplies. */
@@ -204,10 +220,14 @@ export interface GeneratedCpu {
 
 /** A refusal inside a value, unwound to the call, which names the entry and the binding. */
 export class Misfit {
+  readonly path: string;
   constructor(
-    readonly path: string,
+    path: string,
     readonly problem: string,
-  ) {}
+    lane?: number,
+  ) {
+    this.path = lane === undefined ? path : `${path}[${lane}]`;
+  }
 }
 
 const RANGE: Record<'i32' | 'u32', readonly [number, number]> = {
@@ -224,12 +244,12 @@ export function describe(v: unknown): string {
   return `${typeof v} ${String(v)}`;
 }
 
-function checkNumber(t: LayoutNumber, v: unknown, path: string): number {
-  if (typeof v !== 'number') throw new Misfit(path, `got ${describe(v)}`);
+function checkNumber(t: LayoutNumber, v: unknown, path: string, lane?: number): number {
+  if (typeof v !== 'number') throw new Misfit(path, `got ${describe(v)}`, lane);
   if (t === 'i32' || t === 'u32') {
     const [lo, hi] = RANGE[t];
     if (!Number.isInteger(v) || v < lo || v > hi)
-      throw new Misfit(path, `got ${v}, which is not a whole number in the ${t} range`);
+      throw new Misfit(path, `got ${v}, which is not a whole number in the ${t} range`, lane);
   }
   return v;
 }
@@ -262,6 +282,14 @@ export function flatWidth(e: Layout): { n: number; t: LayoutNumber } | undefined
   return undefined;
 }
 
+/** The lanes of one matrix element `e` of an array with no size that the `Float32Array` `v`
+ *  holds, its components one after another, column-major with no padding: what a `Buffer<f32>`
+ *  or a `Buffer<matCxR>` gives an `array<matCxR>` (change 0138, Amendment A12, B2-1 and B2-2). A
+ *  call pads each column to the column stride. Undefined for any other element or value. */
+export function matrixFlat(e: Layout, v: unknown): { n: number; t: LayoutNumber } | undefined {
+  return e.k === 'm' && v instanceof Float32Array ? { n: e.c * e.r, t: 'f32' } : undefined;
+}
+
 /** Whether this host stores a number least significant byte first, as WebGPU's buffers do. */
 const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
@@ -282,7 +310,7 @@ export function bulkOf(l: Layout, v: unknown): ArrayBufferView | undefined {
 
 /** How many elements a runtime-sized array's host value holds. */
 export function runtimeCount(l: Layout & { k: 'a' }, v: unknown, path: string): number {
-  const flat = flatWidth(l.e);
+  const flat = flatWidth(l.e) ?? matrixFlat(l.e, v);
   if (flat !== undefined) {
     const Want = TYPED[flat.t];
     if (!(v instanceof Want)) throw new Misfit(path, `got ${describe(v)}, not a ${Want.name}`);
@@ -307,21 +335,6 @@ export function byteSize(l: Layout, v: unknown, path: string): number {
   return fixedSize(l);
 }
 
-function fixedSize(l: Layout): number {
-  switch (l.k) {
-    case 's':
-      return l.t === 'f64' ? 8 : 4;
-    case 'v':
-      return l.t === 'f64' ? (l.lo ?? 0) + l.n * 4 : l.n * 4;
-    case 'm':
-      return l.c * l.cs;
-    case 'a':
-      return (l.n ?? 0) * l.st;
-    case 'o':
-      return l.sz;
-  }
-}
-
 function writeNumber(dv: DataView, at: number, t: LayoutNumber, x: number): void {
   if (t === 'f64') {
     // The split the WGSL's `vec2<f32>(hi, lo)` holds: `hi` the nearest f32, `lo` the rest.
@@ -333,18 +346,14 @@ function writeNumber(dv: DataView, at: number, t: LayoutNumber, x: number): void
   else dv.setUint32(at, x, true);
 }
 
-function readNumber(dv: DataView, at: number, t: LayoutNumber): number {
-  if (t === 'f64') return dv.getFloat32(at, true) + dv.getFloat32(at + 4, true);
-  return t === 'f32'
-    ? dv.getFloat32(at, true)
-    : t === 'i32'
-      ? dv.getInt32(at, true)
-      : dv.getUint32(at, true);
-}
-
 /** Write lane `j` of a scalar or vector `l` at `at`: an `f64` vector's `hi` and `lo` planes are
  *  apart, a scalar's are side by side. */
 function writeLane(dv: DataView, at: number, l: Layout, j: number, x: number): void {
+  // A matrix's lane `j` is row `j % r` of column `j / r`, each column at its stride.
+  if (l.k === 'm') {
+    dv.setFloat32(at + Math.floor(j / l.r) * l.cs + 4 * (j % l.r), x, true);
+    return;
+  }
   if (l.k === 'v' && l.t === 'f64') {
     const hi = Math.fround(x);
     dv.setFloat32(at + 4 * j, hi, true);
@@ -352,10 +361,15 @@ function writeLane(dv: DataView, at: number, l: Layout, j: number, x: number): v
   } else writeNumber(dv, at + 4 * j, (l as { t: LayoutNumber }).t, x);
 }
 
-function readLane(dv: DataView, at: number, l: Layout, j: number): number {
-  if (l.k === 'v' && l.t === 'f64')
-    return dv.getFloat32(at + 4 * j, true) + dv.getFloat32(at + (l.lo ?? 0) + 4 * j, true);
-  return readNumber(dv, at + 4 * j, (l as { t: LayoutNumber }).t);
+function packField(
+  dv: DataView,
+  at: number,
+  [name, off, fl]: Extract<Layout, { k: 'o' }>['f'][number],
+  o: Record<string, unknown>,
+  path: string,
+): void {
+  if (!(name in o)) throw new Misfit(path, missingField(name));
+  pack(dv, at + off, fl, o[name], path);
 }
 
 /** Write host value `v` into `dv` at `at` by layout `l`, checking it. A written scalar binding's
@@ -374,19 +388,12 @@ export function pack(
       writeNumber(dv, at, l.t, x);
       return;
     }
-    case 'v': {
-      const xs = listOf(v, l.n, path);
-      for (let i = 0; i < l.n; i++)
-        writeLane(dv, at, l, i, checkNumber(l.t, xs[i], `${path}[${i}]`));
-      return;
-    }
+    case 'v':
     case 'm': {
-      const xs = listOf(v, l.c * l.r, path);
-      for (let c = 0; c < l.c; c++)
-        for (let r = 0; r < l.r; r++) {
-          const i = c * l.r + r;
-          dv.setFloat32(at + c * l.cs + 4 * r, checkNumber('f32', xs[i], `${path}[${i}]`), true);
-        }
+      const n = l.k === 'v' ? l.n : l.c * l.r;
+      const xs = listOf(v, n, path);
+      for (let i = 0; i < n; i++)
+        writeLane(dv, at, l, i, checkNumber(l.k === 'v' ? l.t : 'f32', xs[i], path, i));
       return;
     }
     case 'a': {
@@ -397,7 +404,7 @@ export function pack(
         );
         return;
       }
-      const flat = l.n === null ? flatWidth(l.e) : undefined;
+      const flat = l.n === null ? (flatWidth(l.e) ?? matrixFlat(l.e, v)) : undefined;
       if (flat !== undefined) {
         const xs = v as ArrayLike<number>;
         const count = xs.length / flat.n;
@@ -407,16 +414,25 @@ export function pack(
         return;
       }
       const xs = l.n === null ? (v as unknown[]) : listOf(v, l.n, path);
-      for (let i = 0; i < xs.length; i++) pack(dv, at + i * l.st, l.e, xs[i], `${path}[${i}]`);
+      let i = 0;
+      try {
+        for (; i < xs.length; i++) pack(dv, at + i * l.st, l.e, xs[i], '');
+      } catch (err) {
+        pack(dv, at + i * l.st, l.e, xs[i], `${path}[${i}]`);
+        throw err;
+      }
       return;
     }
     case 'o': {
       if (typeof v !== 'object' || v === null || Array.isArray(v))
         throw new Misfit(path, `got ${describe(v)}`);
       const o = v as Record<string, unknown>;
-      for (const [name, off, fl] of l.f) {
-        if (!(name in o)) throw new Misfit(`${path}.${name}`, 'the field is missing');
-        pack(dv, at + off, fl, o[name], `${path}.${name}`);
+      let e = l.f[0]!;
+      try {
+        for (e of l.f) packField(dv, at, e, o, '');
+      } catch (err) {
+        packField(dv, at, e, o, `${path}.${e[0]}`);
+        throw err;
       }
       return;
     }
@@ -443,11 +459,7 @@ export function readInto(dv: DataView, at: number, l: Layout, target: unknown): 
     case 'm': {
       const n = l.k === 'v' ? l.n : l.c * l.r;
       const out = writableList(target, n) ?? new Array<number>(n);
-      if (l.k === 'v') for (let i = 0; i < n; i++) out[i] = readLane(dv, at, l, i);
-      else
-        for (let c = 0; c < l.c; c++)
-          for (let r = 0; r < l.r; r++)
-            out[c * l.r + r] = dv.getFloat32(at + c * l.cs + 4 * r, true);
+      for (let i = 0; i < n; i++) out[i] = readLane(dv, at, l, i);
       return out;
     }
     case 'a': {
@@ -458,7 +470,7 @@ export function readInto(dv: DataView, at: number, l: Layout, target: unknown): 
         );
         return target;
       }
-      const flat = l.n === null ? flatWidth(l.e) : undefined;
+      const flat = l.n === null ? (flatWidth(l.e) ?? matrixFlat(l.e, target)) : undefined;
       if (flat !== undefined) {
         const xs = target as { length: number; [i: number]: number };
         const count = xs.length / flat.n;
@@ -574,7 +586,7 @@ export function toCpu(l: Layout, v: unknown, box: boolean): CpuValue {
       return (l.k === 'm' || l.t === 'f32' ? xs.map(Math.fround) : xs) as CpuValue;
     }
     case 'a': {
-      const flat = l.n === null ? flatWidth(l.e) : undefined;
+      const flat = l.n === null ? (flatWidth(l.e) ?? matrixFlat(l.e, v)) : undefined;
       if (flat !== undefined) {
         const xs = v as ArrayLike<number>;
         const count = xs.length / flat.n;
@@ -592,7 +604,7 @@ export function toCpu(l: Layout, v: unknown, box: boolean): CpuValue {
     case 'o': {
       const o = v as Record<string, unknown>;
       const out: Record<string, CpuValue> = {};
-      for (const [name, , fl] of l.f) out[name] = toCpu(fl, o[name], false);
+      for (const [name, , fl] of l.f) out[shaderField(name)] = toCpu(fl, o[name], false);
       return out as unknown as CpuValue;
     }
   }
@@ -616,7 +628,7 @@ export function fromCpu(l: Layout, c: CpuValue, target: unknown, box: boolean): 
       return out;
     }
     case 'a': {
-      const flat = l.n === null ? flatWidth(l.e) : undefined;
+      const flat = l.n === null ? (flatWidth(l.e) ?? matrixFlat(l.e, target)) : undefined;
       const els = c as unknown as CpuValue[];
       if (flat !== undefined) {
         const xs = target as { length: number; [i: number]: number };
@@ -634,7 +646,8 @@ export function fromCpu(l: Layout, c: CpuValue, target: unknown, box: boolean): 
     case 'o': {
       const o = target as Record<string, unknown>;
       const src = c as unknown as Record<string, CpuValue>;
-      for (const [name, , fl] of l.f) o[name] = fromCpu(fl, src[name]!, o[name], false);
+      for (const [name, , fl] of l.f)
+        o[name] = fromCpu(fl, src[shaderField(name)]!, o[name], false);
       return o;
     }
   }
@@ -1426,53 +1439,13 @@ export function checkBindings(
 /** A written storage binding whose type is one scalar is passed boxed. */
 export const boxed = (b: EntryBinding): boolean => b.writes && b.layout.k === 's';
 
-const inputProjections = new WeakMap<Layout, { logical: Layout & { k: 'a' }; offsets: number[] }>();
-
-/** Register a private scalar-field projection. Authored and resident layouts never register. */
-export function projectInputLayout(logical: Layout & { k: 'a' }, physical: Layout): void {
-  if (logical.e.k !== 'o' || physical.k !== 'a' || physical.e.k !== 'o') return;
-  const fields = new Map(physical.e.f.map(([name, offset]) => [name, offset]));
-  const offsets = new Array<number>(logical.st / 4).fill(-1);
-  for (const [name, offset] of logical.e.f) offsets[offset / 4] = fields.get(name) ?? -1;
-  inputProjections.set(physical, { logical, offsets });
-}
-
-/** The logical pack still reads and checks every field; only live writes reach the buffer. */
-// Fix the base signature across TypeScript's non-generic and generic DataView constructors.
-class ProjectedInputView extends (DataView as new (buffer: ArrayBuffer) => DataView) {
-  constructor(
-    bytes: ArrayBuffer,
-    private readonly stride: number,
-    private readonly physicalStride: number,
-    private readonly offsets: readonly number[],
-  ) {
-    super(bytes);
-  }
-  private at(offset: number): number {
-    const field = this.offsets[(offset % this.stride) / 4]!;
-    return field < 0 ? -1 : Math.floor(offset / this.stride) * this.physicalStride + field;
-  }
-  override setFloat32(offset: number, value: number, littleEndian?: boolean): void {
-    const at = this.at(offset);
-    if (at >= 0) super.setFloat32(at, value, littleEndian);
-  }
-  override setInt32(offset: number, value: number, littleEndian?: boolean): void {
-    const at = this.at(offset);
-    if (at >= 0) super.setInt32(at, value, littleEndian);
-  }
-  override setUint32(offset: number, value: number, littleEndian?: boolean): void {
-    const at = this.at(offset);
-    if (at >= 0) super.setUint32(at, value, littleEndian);
-  }
-}
-
 /** A buffer binding's bytes, packed by its layout. A uniform's are padded to a multiple of 16.
  *  A storage binding's are its data and no more: the buffer is made at their size and bound
  *  whole, and WGSL's `arrayLength` is the bound size over the stride, so five `u32`s padded to
  *  32 bytes were an array of 8 to the kernel (#367). Every element size is a multiple of 4, as
  *  a storage binding's size must be, and `byteSize` refuses an empty array. */
 export function packed(b: EntryBinding, v: unknown): ArrayBuffer {
-  const projection = inputProjections.get(b.layout);
+  const projection = projectionOf(b.layout);
   if (projection !== undefined && b.layout.k === 'a') {
     const logicalBytes = byteSize(projection.logical, v, '');
     const bytes = new ArrayBuffer((logicalBytes / projection.logical.st) * b.layout.st);

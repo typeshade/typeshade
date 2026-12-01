@@ -18,7 +18,7 @@
 //
 // The WebGPU half is `typeshade/runtime` (change 0025, Rule 11.11): the page imports the
 // runtime the tarball ships, loads the run's manifest (`packModule`), binds each binding by its
-// name with the journey's host value, and reads the result back through a `Resident` or the
+// name with the journey's host value, and reads the result back through a `Buffer` or the
 // target texture. The console's lines reach the runtime's sink, and the count of them and of the
 // calls that did not fit is what `submit()` resolves to (change 0028). A run may pack its program
 // under emit options (`emit`, change 0028): the level, `parens` and `fp64Flavor` of surface §69,
@@ -347,7 +347,7 @@ for (const id of journeys) {
 
 /** Runs INSIDE the page, on `typeshade/runtime` as the tarball ships it: no WebGPU of its own. */
 async function runOnGpu(job) {
-  const { createRuntime, resident } = await import('/typeshade/runtime.js');
+  const { array, createRuntime } = await import('/typeshade/runtime.js');
   const events = [];
   const rt = await createRuntime({
     ...(job.tier !== undefined ? { prefer: [job.tier] } : {}),
@@ -386,9 +386,9 @@ async function runOnGpu(job) {
     if (job.tier !== undefined && rt.tier !== job.tier)
       throw new Error(`the runtime runs on ${rt.tier}, not ${job.tier}`);
     if (job.kind === 'compute') {
-      // The binding read back is a Resident: it stays on the device across the repeats, and
+      // The binding read back is a Buffer: it stays on the device across the repeats, and
       // `read()` brings it back.
-      const out = resident(bindings[job.read]);
+      const out = array(bindings[job.read]);
       bindings[job.read] = out;
       const pipeline = await program.compute(job.entry, { constants: job.constants });
       const f = rt.frame();
@@ -540,7 +540,7 @@ async function runOnGpu(job) {
             error: gl.getError(),
           };
           // A kernel pass after the render pass still runs, and writes what it should.
-          const out = resident(new Float32Array(1));
+          const out = array(new Float32Array(1));
           const next = rt.frame();
           next.dispatch(await program.compute('bump'), { out }, 1);
           await next.submit();
@@ -933,7 +933,7 @@ for (const job of jobs) {
   // WebGL2 (change 0054): the run again on a runtime of the WebGL2 tier, held to the same
   // reference. A compute run runs the pass program its manifest carries, and a render run links
   // its vertex and fragment programs. A run that records the console is WebGPU's alone, since
-  // the WebGL2 tier does not record. A scissor and a viewport are the pass's own calls on both
+  // recording it is not supported yet on the WebGL2 tier (Rule 11.9). A scissor and a viewport are the pass's own calls on both
   // tiers (proposal 0064, PR-1), so a scissor run runs here too. A program with none says why.
   let gl = '';
   if (run.console === undefined) {
@@ -1221,8 +1221,8 @@ const FUSE_TIERS = {
   }),
   webgl2: (run) => ({
     groups: run.calls.map((c) => [c]),
-    // A call WebGL2 has no program for runs on the CPU tier, and its group says why (change
-    // 0118): `webgl2.why` and `webgl2.tiers`.
+    // A call the WebGL2 tier does not support yet (Rule 11.8) runs on the CPU tier, and its group
+    // says why (change 0118): `webgl2.why` and `webgl2.tiers`.
     why:
       run.webgl2.why ??
       run.calls.map((_, i) => (i === 0 ? undefined : 'WebGL2 runs the calls apart')),
