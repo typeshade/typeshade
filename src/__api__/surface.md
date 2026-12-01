@@ -1017,11 +1017,11 @@ src/core/backends/wgsl.ts#emitFuncsCsed  const  (funcs: readonly FuncDecl[]) => 
 src/core/backends/wgsl.ts#emitModule  const  (m: ModuleDecl, opts?: EmitOptions) => string
 src/core/backends/wgsl.ts#emitModuleAt  const  (m: ModuleDecl, level: OptLevel) => string
 src/core/backends/wgsl.ts#emitStruct  const  (s: StructDecl) => string
-src/core/backends/wgsl.ts#f32Lit  function  (v: number) => string
-src/core/backends/wgsl.ts#intLit  function  (v: number, scalar: "i32" | "u32") => string
 src/core/backends/wgsl.ts#lowerWgsl  const  (m: ModuleDecl, level: OptLevel) => ModuleDecl
 src/core/backends/wgsl.ts#wgslBackend  const  Backend
-src/core/backends/wgsl.ts#wgslType  function  (t: ShaderType) => string
+src/core/backends/wgsl/spelling.ts#f32Lit  function  (v: number) => string
+src/core/backends/wgsl/spelling.ts#intLit  function  (v: number, scalar: "i32" | "u32") => string
+src/core/backends/wgsl/spelling.ts#wgslType  function  (t: ShaderType) => string
 src/core/build-info.ts#TypeShadeBuildInfo  interface  { revision: string; version: string }
 src/core/build-info.ts#buildInfo  const  TypeShadeBuildInfo
 src/core/compute/runner.ts#createComputeRunner  function  (m: ModuleDecl, opts?: ComputeRunnerOptions) => Promise<ComputeRunner>
