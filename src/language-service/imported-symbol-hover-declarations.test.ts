@@ -1,3 +1,5 @@
+// Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
+
 import { describe, it, expect } from 'vitest';
 import { exampleSource } from '../../examples/_example-file.js';
 import {
