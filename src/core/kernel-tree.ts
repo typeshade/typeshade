@@ -20,6 +20,8 @@
 import type { CpuValue } from './cpu-runtime.js';
 import type { ShaderType } from './ir/types.js';
 
+export const F32_MAX = 3.4028234663852886e38;
+
 /** How many values the workgroup tree folds at once: the workgroup size of a reduction. */
 export const KERNEL_TREE = 256;
 
@@ -67,9 +69,6 @@ function blocks(
   }
   return out;
 }
-
-/** The largest finite `f32`, `(2 - 2^-23) * 2^127`. */
-const F32_MAX = 3.4028234663852886e38;
 
 /**
  * The identity of `op` for one component of `scalar`: the value `x op identity` leaves `x`
