@@ -100,7 +100,7 @@ export const TRANSFORM_FEEDBACK_QUERIES_AND_SYNC_ROWS: readonly Row[] = [
     name: '`OVR_multiview2`',
     covers: ['webgl:OVR_multiview2.framebufferTextureMultiviewOVR'],
     evidence:
-      'src/core/backends/glsl.ts#GLSL_CAP_PROFILE.multiview (the multiview row of the GLSL capability profile); docs/language-design.md:1121 (multiview is declarable, §10.1); docs/use-typeshade-surface.md:5916-5917 (multiview is still unspellable from a use typeshade source)',
+      'src/core/backends/glsl/backend.ts#GLSL_CAP_PROFILE.multiview (the multiview row of the GLSL capability profile); docs/language-design.md:1121 (multiview is declarable, §10.1); docs/use-typeshade-surface.md:5916-5917 (multiview is still unspellable from a use typeshade source)',
     note: 'the `multiview` capability emits the directive and renders single-view; no spelling reaches the views',
     webgpu: na('WebGPU has no multiview'),
     webgl2: gap(

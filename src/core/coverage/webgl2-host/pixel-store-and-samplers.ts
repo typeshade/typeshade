@@ -97,7 +97,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
       'webgl:OES_texture_float_linear',
     ],
     evidence:
-      'src/rhi/webgl2.ts#GlState.constructor~"EXT_color_buffer_float" (turns on three of the four); src/core/backends/glsl.ts#GLSL_CAP_PROFILE.floatRenderTarget|GLSL_CAP_PROFILE.float32Blend|GLSL_CAP_PROFILE.float32Filterable; docs/use-typeshade-surface.md:5916-5917 (floatRenderTarget, float32Blend and float32Filterable are still unspellable)',
+      'src/rhi/webgl2.ts#GlState.constructor~"EXT_color_buffer_float" (turns on three of the four); src/core/backends/glsl/backend.ts#GLSL_CAP_PROFILE.floatRenderTarget|GLSL_CAP_PROFILE.float32Blend|GLSL_CAP_PROFILE.float32Filterable; docs/use-typeshade-surface.md:5916-5917 (floatRenderTarget, float32Blend and float32Filterable are still unspellable)',
     note: 'the runtime turns on EXT_color_buffer_float, EXT_color_buffer_half_float and OES_texture_float_linear; the three declarable capabilities (floatRenderTarget, float32Filterable, float32Blend) have no "use typeshade" spelling',
     webgpu: gap(6, 'float32-filterable and float32-blendable are not spellable', 637),
     webgl2: andGap(
