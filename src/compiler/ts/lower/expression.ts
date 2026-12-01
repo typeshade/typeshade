@@ -45,7 +45,7 @@ import {
 import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, dropsRecoveredUse, irNameOf, type LoweringScope } from '../context.js';
-import { LANG_CONST, resolveLangConst, resolveMathConst } from '../math-alias.js';
+import { resolveLangConst, resolveMathConst } from '../math-alias.js';
 import { mathBindingOf } from '../math-binding.js';
 import { removedConstantSentence } from '../removed-names.js';
 import { refusedBySemantics } from '../semantic.js';
@@ -88,17 +88,15 @@ import {
   shiftAmountMessage,
 } from '../lit-coerce.js';
 import { foldF64ModuleConst } from '../module-const-f64.js';
-import { libraryNameSentence, mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
+import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { refuseBareAtomic } from './atomics.js';
-import { builtinCalleeNames } from './expression-call.js';
 import { declarationOf } from './closures.js';
 import { lowerThis } from './class-methods.js';
 import { readModuleConst } from './module-read.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
 import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
-import { notAValueSentence } from './new-target.js';
 import { lowerObjectLiteral, lowerPropertyAccess } from './expression-prop.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { withSpan } from '../span.js';
@@ -107,7 +105,6 @@ import { TS_CODES, type TsCode } from '../codes.js';
 import { refuseIdentityKind, refuseNegationKind, refuseOperatorKind } from './operator-kinds.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { recordLoweredExpression } from '../symbols.js';
-import { namesInScope, unknownNameSentence, type NameScopes } from '../unknown-names.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { f32RangeSentence, refuseConstCall } from './const-call.js';
 import { keyTypeText, keysOf, sameKeys } from '../key-types.js';
@@ -126,6 +123,8 @@ import {
   refuseOptionalUse,
   refuseOptionalWhereInnerWanted,
 } from './optional-values.js';
+import { unknownValueSentence } from '../unknown-sentences.js';
+export { unknownIdentifierSentence } from '../unknown-sentences.js';
 
 const ARITH: Readonly<Record<number, BinOp>> = {
   [ts.SyntaxKind.PlusToken]: '+',
@@ -480,36 +479,6 @@ const RUNTIME_TYPE_TEST: Readonly<Partial<Record<ts.SyntaxKind, string>>> = {
     'fields its type declares, known at compile time, so the answer is already in the type: ' +
     'write the field access.',
 };
-
-let builtinValues: readonly string[] | undefined;
-export const builtinValueNames = (): readonly string[] =>
-  (builtinValues ??= [...Object.keys(LANG_CONST), 'Math', 'console', ...builtinCalleeNames()]);
-
-export const valueScopes = (node: ts.Node): NameScopes => [
-  ...namesInScope(node, 'value'),
-  builtinValueNames(),
-];
-
-export function unknownValueSentence(node: ts.Identifier): string | undefined {
-  const library =
-    declarationOf(node) === undefined ? libraryNameSentence(node.text, 'value') : undefined;
-  if (library !== undefined) return library;
-  const what = notAValueSentence(node, node.getSourceFile());
-  if (what === null) return undefined;
-  return what ?? unknownIdentifierSentence(node, `Unknown identifier "${node.text}".`);
-}
-
-export function unknownIdentifierSentence(node: ts.Identifier, mistake: string): string {
-  const declared = declarationOf(node);
-  if (declared === undefined) return unknownNameSentence(mistake, node.text, valueScopes(node));
-  if (
-    (ts.isVariableDeclaration(declared) || ts.isBindingElement(declared)) &&
-    declared.getStart() > node.getStart()
-  ) {
-    return `"${node.text}" is read before its declaration. Declare it above this line.`;
-  }
-  return mistake;
-}
 
 function lowerIdentifier(
   node: ts.Identifier,

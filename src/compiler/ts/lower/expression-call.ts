@@ -25,15 +25,12 @@ import {
   vec3fT,
   vec3uT,
   vec4fT,
-  vec4iT,
   vec4uT,
   voidT,
 } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import {
-  MATH_FN_ALIAS,
-  MATH_FN_ARITY,
   MATH_MEMBER_NAMES,
   expectedArity,
   isCanonicalMathFn,
@@ -70,8 +67,6 @@ import { isArrayMethod, lowerArrayMethod, otherArrayMethod } from './array-metho
 import { refusesReadonlyMutatorCall } from './readonly-promise.js';
 import { arraySuffix } from './expression-call/array-suffix.js';
 import {
-  ATOMIC_INTRINSICS,
-  BARRIER_INTRINSICS,
   isAtomicIntrinsic,
   isBarrierIntrinsic,
   PACKED_4X8_IDS,
@@ -91,18 +86,19 @@ import { captureArguments, declaresFunction } from './local-functions.js';
 import { declarationOf, functionAround } from './closures.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
-import { namesInScope, unknownNameSentence, type NameScopes } from '../unknown-names.js';
+import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs, mathTakesElem } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound.js';
 import { refuseConstCall } from './const-call.js';
 import { parseSwizzle } from '../swizzle.js';
-import { libraryNameSentence } from '../type-map.js';
 import { stageCallRefusalAt } from '../stage-call.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { markOrderedSelect } from '../sequence/ordered-select.js';
 import { isConsoleMethod } from '../../../core/console.js';
 import { lowerGatherCall } from './expression-call/gather.js';
 import { lowerStorageTextureCall, lowerDepthTextureCall } from './expression-call/storage-depth.js';
+import { BIT_CALLS, TEXTURE_CALLS, BIT_BUILTINS, PACKED_DOTS } from '../builtin-names.js';
+import { unknownFunctionSentence, numberPredicateSentence } from '../unknown-sentences.js';
 
 /** What a `vecN<T>(…)` type argument may name, by the text the author wrote (#150). `f64` is
  *  here because `vec3<f64>` is the long spelling of `vec3f64`, which the surface already has. */
@@ -1583,39 +1579,6 @@ function lowerBoolReduce(
   return { op: 'call', type: boolT, fn: name, args: [arg] };
 }
 
-const BIT_BUILTINS: Readonly<
-  Record<string, { readonly arg: ShaderType; readonly result: ShaderType }>
-> = {
-  pack4x8unorm: { arg: vec4fT, result: u32T },
-  pack4x8snorm: { arg: vec4fT, result: u32T },
-  unpack4x8unorm: { arg: u32T, result: vec4fT },
-  unpack4x8snorm: { arg: u32T, result: vec4fT },
-  pack2x16float: { arg: vec2fT, result: u32T },
-  pack2x16unorm: { arg: vec2fT, result: u32T },
-  pack2x16snorm: { arg: vec2fT, result: u32T },
-  unpack2x16float: { arg: u32T, result: vec2fT },
-  unpack2x16unorm: { arg: u32T, result: vec2fT },
-  unpack2x16snorm: { arg: u32T, result: vec2fT },
-  pack4xU8: { arg: vec4uT, result: u32T },
-  pack4xU8Clamp: { arg: vec4uT, result: u32T },
-  pack4xI8: { arg: vec4iT, result: u32T },
-  pack4xI8Clamp: { arg: vec4iT, result: u32T },
-  unpack4xU8: { arg: u32T, result: vec4uT },
-  unpack4xI8: { arg: u32T, result: vec4iT },
-};
-
-const PACKED_DOTS: Readonly<Record<string, ShaderType>> = {
-  dot4U8Packed: u32T,
-  dot4I8Packed: i32T,
-};
-
-const BIT_CALLS: ReadonlySet<string> = new Set([
-  ...Object.keys(BIT_BUILTINS),
-  ...Object.keys(PACKED_DOTS),
-  'quantizeToF16',
-  'bitcast',
-]);
-
 /** The neutral id `quantizeToF16` takes at each width: GLSL has no such builtin and spells it
  *  as a half-precision round trip, which runs two components at a time. */
 const QUANTIZE_ID: Readonly<Record<number, string>> = {
@@ -1774,22 +1737,6 @@ function arityPlain(
   );
   return false;
 }
-
-const TEXTURE_CALLS = new Set([
-  'textureSample',
-  'textureSampleLevel',
-  'textureLoad',
-  'textureDimensions',
-  'textureNumLayers',
-  'textureStore',
-  'textureSampleCompare',
-  'textureSampleCompareLevel',
-  'textureSampleBias',
-  'textureSampleGrad',
-  'textureGather',
-  'textureGatherCompare',
-  'textureNumSamples',
-]);
 
 /**
  * Lower `textureSample(tex, smp, uv)` and its siblings.
@@ -2430,78 +2377,6 @@ function vectorComponentCount(args: readonly Expr[]): number {
     if (arg.type.kind === 'vec' || arg.type.kind === 'vec64') return count + arg.type.n;
     return count + 1;
   }, 0);
-}
-
-const NAMED_FORMS: readonly string[] = [
-  'array',
-  'fill',
-  'min',
-  'max',
-  'any',
-  'all',
-  'zip',
-  'select',
-  'structuredClone',
-  'workgroupUniformLoad',
-  'random',
-  'mod',
-];
-
-let builtinCallees: readonly string[] | undefined;
-
-export function builtinCalleeNames(): readonly string[] {
-  builtinCallees ??= [
-    ...new Set([
-      ...NAMED_FORMS,
-      ...Object.keys(ATOMIC_INTRINSICS),
-      ...BARRIER_INTRINSICS,
-      ...Object.keys(SCALAR_CAST),
-      ...Object.keys(MAT_CTOR),
-      ...Object.keys(VEC_CTOR),
-      ...TEXTURE_CALLS,
-      ...BIT_CALLS,
-      ...SUBGROUP_INTRINSICS,
-      ...[...Object.keys(MATH_FN_ARITY), ...Object.values(MATH_FN_ALIAS)].filter(
-        (name) => isCanonicalMathFn(name) && removedCallSentence(name) === undefined,
-      ),
-    ]),
-  ];
-  return builtinCallees;
-}
-
-export const calleeScopes = (callee: ts.Node): NameScopes => [
-  ...namesInScope(callee, 'callee'),
-  builtinCalleeNames(),
-];
-
-export function unknownFunctionSentence(callee: ts.Identifier): string {
-  if (callee.text === 'discard') {
-    return `"discard" is a statement, not a function. Write it without the parentheses: "discard;".`;
-  }
-  const predicate = numberPredicateSentence(callee.text);
-  if (predicate !== undefined) return predicate;
-  const library =
-    declarationOf(callee) === undefined ? libraryNameSentence(callee.text, 'callee') : undefined;
-  if (library !== undefined) return library;
-  return unknownNameSentence(
-    `Unknown function "${callee.text}".`,
-    callee.text,
-    calleeScopes(callee),
-    'Declare it in this file, or import it from another shader module.',
-  );
-}
-
-function numberPredicateSentence(name: string, shown = name): string | undefined {
-  if (name !== 'isFinite' && name !== 'isNaN') return undefined;
-  const test =
-    name === 'isFinite'
-      ? '(bitcast<u32>(x) & u32(0x7f800000)) != u32(0x7f800000)'
-      : '(bitcast<u32>(x) & u32(0x7fffffff)) > u32(0x7f800000)';
-  return (
-    `"${shown}" is an ECMAScript number predicate, not a shader function. ` +
-    `For an f32 value x, test its bits with "${test}". ` +
-    `This inspects the stored value; it does not make GPU arithmetic preserve NaNs or infinities.`
-  );
 }
 
 /** Whether a call's argument is a function: written in place, or a function named by its name,

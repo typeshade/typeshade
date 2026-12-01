@@ -32,14 +32,11 @@ import {
 import { declaredValueNamesOf, namesInScope } from './unknown-names.js';
 import { declarationOf } from './lower/closures.js';
 import { newRefusal } from './lower/new-target.js';
-import {
-  builtinValueNames,
-  unknownIdentifierSentence,
-  unknownValueSentence,
-} from './lower/expression.js';
-import { unknownFunctionSentence } from './lower/expression-call.js';
+import { unknownIdentifierSentence, unknownValueSentence } from './unknown-sentences.js';
+import { unknownFunctionSentence } from './unknown-sentences.js';
 import { internalOpOf } from './internal-ops.js';
 import { ARRAY_CONSTRUCTORS, arrayReadAsConstructor } from './lower/array-constructor/form.js';
+import { builtinValueNames } from './builtin-names.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],

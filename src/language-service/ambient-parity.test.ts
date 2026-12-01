@@ -14,7 +14,7 @@ import { compileTsSource } from '../compiler/ts/source-file.js';
 import { MATH_CONST_ALIAS, MATH_MEMBER_NAMES } from '../compiler/ts/math-alias.js';
 import { LIBRARY_TYPE_NAMES, isLibraryTypeName } from '../compiler/ts/type-map.js';
 import { LIBRARY_VALUES, isLibraryValueName } from '../compiler/ts/semantic.js';
-import { builtinValueNames } from '../compiler/ts/lower/expression.js';
+import { builtinValueNames } from '../compiler/ts/builtin-names.js';
 
 const editorRefusal = (source: string): string | null => {
   const service = createTypeshadeLanguageService();

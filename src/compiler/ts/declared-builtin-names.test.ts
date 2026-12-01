@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
-import { builtinCalleeNames } from './lower/expression-call.js';
+import { builtinCalleeNames } from './builtin-names.js';
 import { isValueConstructor } from './lower/constructors.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
