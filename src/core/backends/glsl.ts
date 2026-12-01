@@ -195,9 +195,10 @@ function glslModuleVar(v: ModuleVarDecl, structs?: ReadonlyMap<string, StructDec
   return `${type} ${v.name} = ${init};`;
 }
 
-let localZeroStructs: ReadonlyMap<string, StructDecl> | undefined;
-
-let localsWrittenFirst: ReadonlySet<string> = new Set();
+const localLegalizationState: {
+  zeroStructs: ReadonlyMap<string, StructDecl> | undefined;
+  writtenFirst: ReadonlySet<string>;
+} = { zeroStructs: undefined, writtenFirst: new Set() };
 
 function writtenFirst(funcs: readonly FuncDecl[]): Set<string> {
   const covered = new Set<string>();
@@ -255,7 +256,7 @@ function writtenFirst(funcs: readonly FuncDecl[]): Set<string> {
 
 function localZero(t: ShaderType): string {
   try {
-    return glslZero(t, localZeroStructs);
+    return glslZero(t, localLegalizationState.zeroStructs);
   } catch (e) {
     if (e instanceof UnsupportedFeatureError) return '';
     throw e;
@@ -457,7 +458,7 @@ export const glslEs300Backend: Backend = {
   localLet: (name, type, init) => `${glslType(type)} ${name} = ${init}`,
   // Implements: Rule 7.6
   localVar: (name, type, init) =>
-    `${glslType(type)} ${name} = ${init ?? (localsWrittenFirst.has(name) ? '' : localZero(type))}`.replace(
+    `${glslType(type)} ${name} = ${init ?? (localLegalizationState.writtenFirst.has(name) ? '' : localZero(type))}`.replace(
       / = $/,
       '',
     ),
@@ -1499,8 +1500,8 @@ function assembleGlslParts(
   omitEntries?: boolean,
 ): GlslAssembly {
   const structs = new Map(lowered.structs.map((s) => [s.name, s]));
-  localZeroStructs = structs;
-  localsWrittenFirst = writtenFirst(lowered.funcs);
+  localLegalizationState.zeroStructs = structs;
+  localLegalizationState.writtenFirst = writtenFirst(lowered.funcs);
 
   const entries = lowered.funcs.filter(
     (f) =>
