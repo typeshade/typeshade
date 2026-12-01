@@ -57,8 +57,11 @@ export function bufferSource(
         }.`,
       );
     return () =>
-      d.uploaded(state, field, () => state.host as ArrayBufferView, (size) =>
-        d.rhi.createBuffer({ size, usage: [usage, 'copy-dst'] }),
+      d.uploaded(
+        state,
+        field,
+        () => state.host as ArrayBufferView,
+        (size) => d.rhi.createBuffer({ size, usage: [usage, 'copy-dst'] }),
       );
   }
   if (ArrayBuffer.isView(v)) {
