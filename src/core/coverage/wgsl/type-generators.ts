@@ -206,7 +206,7 @@ export const TYPE_GENERATORS_ROWS: readonly Row[] = [
     name: '`texture_storage_2d`',
     covers: ['wgsl:typeGenerators:texture_storage_2d'],
     evidence:
-      'docs/language-design.md:1533; docs/use-typeshade-surface.md:4152-4154; docs/use-typeshade-surface.md:4191-4192; src/core/passes/gl-compute.ts:312; docs/language-design.md:1153',
+      'docs/language-design.md:1533; docs/use-typeshade-surface.md:4152-4154; docs/use-typeshade-surface.md:4191-4192; src/core/passes/gl-compute.ts#storageTexturesAsRoots; docs/language-design.md:1153',
     webgpu: typed('src/compiler/ts/storage-textures.test.ts'),
     webgl2: andGap(
       typed(

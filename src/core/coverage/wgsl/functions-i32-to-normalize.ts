@@ -6,7 +6,7 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`i32`',
     covers: ['wgsl:builtinFunctions:i32'],
-    evidence: 'src/core/intrinsics.ts:285',
+    evidence: 'src/core/intrinsics.ts#INTRINSICS.i32',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/core/backends/glsl-int-answers.test.ts'),
     webgl2: typed('src/core/backends/glsl-int-answers.test.ts'),
@@ -16,7 +16,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`insertBits`',
     covers: ['wgsl:builtinFunctions:insertBits'],
-    evidence: 'src/core/intrinsics.ts:427; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.insertBits; src/core/builtins/overlay.ts#DERIVATIVES_BITS_PACKING',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -26,7 +27,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`inverseSqrt`',
     covers: ['wgsl:builtinFunctions:inverseSqrt'],
-    evidence: 'src/core/intrinsics.ts:478; src/core/builtins/overlay.ts#MATH~"\'inverseSqrt\'"',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.inverseSqrt; src/core/builtins/overlay.ts#MATH~"\'inverseSqrt\'"',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/core/ir/stdlib-builtins.test.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
@@ -36,7 +38,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`ldexp`',
     covers: ['wgsl:builtinFunctions:ldexp'],
-    evidence: 'src/core/intrinsics.ts:456; src/core/builtins/overlay.ts#MATH~"\'ldexp\'"',
+    evidence:
+      'src/core/intrinsics.ts#INTRINSICS.ldexp; src/core/builtins/overlay.ts#MATH~"\'ldexp\'"',
     note: 'INTRINSICS row with a GLSL spelling',
     webgpu: typed('src/compiler/ts/builtin-breadth.test.ts'),
     webgl2: typed('src/compiler/ts/builtin-breadth.test.ts'),
@@ -46,7 +49,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`length`',
     covers: ['wgsl:builtinFunctions:length'],
-    evidence: 'src/core/intrinsics.ts:1152; src/core/builtins/overlay.ts#MATH~"\'length\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'length\'"; src/core/builtins/overlay.ts#MATH~"\'length\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -56,7 +60,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`log`',
     covers: ['wgsl:builtinFunctions:log'],
-    evidence: 'src/core/intrinsics.ts:1128; src/core/builtins/overlay.ts#MATH~"\'log\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'log\'"; src/core/builtins/overlay.ts#MATH~"\'log\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -66,7 +71,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`log2`',
     covers: ['wgsl:builtinFunctions:log2'],
-    evidence: 'src/core/intrinsics.ts:1129; src/core/builtins/overlay.ts#MATH~"\'log2\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'log2\'"; src/core/builtins/overlay.ts#MATH~"\'log2\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -166,7 +172,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`max`',
     covers: ['wgsl:builtinFunctions:max'],
-    evidence: 'src/core/intrinsics.ts:1146; src/core/builtins/overlay.ts#MATH~"\'max\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'max\'"; src/core/builtins/overlay.ts#MATH~"\'max\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -176,7 +183,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`min`',
     covers: ['wgsl:builtinFunctions:min'],
-    evidence: 'src/core/intrinsics.ts:1145; src/core/builtins/overlay.ts#MATH~"\'min\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'min\'"; src/core/builtins/overlay.ts#MATH~"\'min\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -186,7 +194,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`mix`',
     covers: ['wgsl:builtinFunctions:mix'],
-    evidence: 'src/core/intrinsics.ts:1149; src/core/builtins/overlay.ts#MATH~"\'mix\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'mix\'"; src/core/builtins/overlay.ts#MATH~"\'mix\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
@@ -214,7 +223,8 @@ export const FUNCTIONS_I32_TO_NORMALIZE_ROWS: readonly Row[] = [
     kind: 'WGSL built-in function',
     name: '`normalize`',
     covers: ['wgsl:builtinFunctions:normalize'],
-    evidence: 'src/core/intrinsics.ts:1142; src/core/builtins/overlay.ts#MATH~"\'normalize\'"',
+    evidence:
+      'src/core/intrinsics.ts#PORTABLE_INTRINSICS~"\'normalize\'"; src/core/builtins/overlay.ts#MATH~"\'normalize\'"',
     note: 'the same spelling in WGSL and GLSL ES 3.00; no INTRINSICS entry',
     webgpu: typed('src/core/intrinsic-coverage.test.ts'),
     webgl2: typed('src/core/intrinsic-coverage.test.ts'),
