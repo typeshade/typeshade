@@ -200,12 +200,12 @@ describe('X-GIS #1670 — WebGL2 extension profile surface (fail-before)', () =>
   it('a mis-spelled cap id is a COMPILE error, not a silent no-op', () => {
     module({
       funcs: [],
-      // @ts-expect-error
+      // @ts-expect-error wrong case
       enables: ['floatrendertarget'],
     });
     module({
       funcs: [],
-      // @ts-expect-error
+      // @ts-expect-error wrong hump
       enables: ['multiView'],
     });
   });
@@ -213,17 +213,17 @@ describe('X-GIS #1670 — WebGL2 extension profile surface (fail-before)', () =>
   it('a DERIVED resource cap cannot be declared in enables', () => {
     module({
       funcs: [],
-      // @ts-expect-error
+      // @ts-expect-error derived cap
       enables: ['storageBuffer'],
     });
     module({
       funcs: [],
-      // @ts-expect-error
+      // @ts-expect-error derived cap
       enables: ['compute'],
     });
     module({
       funcs: [],
-      // @ts-expect-error
+      // @ts-expect-error derived cap
       enables: ['msaaTextureLoad'],
     });
   });
