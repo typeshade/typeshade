@@ -2812,6 +2812,11 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
+  A function reached by a back edge, and every helper when one body is raw, got a forward prototype
+  without `inout`, so the prototype and the definition disagreed, which GLSL ES 3.00 refuses. The
+  prototype now spells its parameters as the definition does. No program an author writes reached it.
+
 - **A constant `for` step written as an `f32` on an integer counter is refused (Rule 12.6, Rule 7.1; follow-up of #1760).
   `i += f32(1)` on an `i32` counter, and a step that reads a typed `f32` constant, were retyped to the
   counter's type without a word. Both `compile()` and the editor now report `TS8003`, the sentence of an
