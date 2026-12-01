@@ -337,6 +337,16 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A compound assignment no longer takes a float-written whole literal as an integer** (bug
+  fix, `Change: none`; Rule 5.5, owner decision of 2026-12-01). Rule 5.5 lets a float-written
+  whole literal take an integer type in a declaration only. `j += 1.` on an `i32` was accepted,
+  while `j = 1.` and `j = j + 1.` were refused. The fix covers `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=` and `>>=` on a
+  variable, a field, an array element and a vector component, and the step of a `for` header. An
+  author's program that compiled may now be refused with `TS8003`. Before:
+  `let j: i32 = 0; j += 1.;` and `for (let i: i32 = 0; i < 4; i += 1.)` compiled. After: both are
+  refused with "cannot += i32 and f32"; write `j += 1;` and `i += 1`. `let j: i32 = 1.;` still
+  compiles. A step written `i += (1.5 + 1.5)` is refused the same way.
+
 - **`src/core/backends/wgsl.ts` is split, and four bundle numbers rise** (internal cleanup and
   tool-made moves, `Change: none`; refactor milestone M1, #1745). The banned comments of
   `wgsl.ts` go first; the file still had 429 lines, so `bun scripts/move-declarations.ts` moves
@@ -2801,6 +2811,17 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   `docs/ir-builder.md` describes the builder for engines and tools.
 
 ### Fixed
+
+- **A constant `for` step written as an `f32` on an integer counter is refused (Rule 12.6, Rule 7.1; follow-up of #1760).
+  `i += f32(1)` on an `i32` counter, and a step that reads a typed `f32` constant, were retyped to the
+  counter's type without a word. Both `compile()` and the editor now report `TS8003`, the sentence of an
+  ordinary `+=` of the same two types. A number and a constant of no fixed type are unchanged.
+
+- **A constant `for` step written with another integer type than its counter is refused (Rule 12.6, Rule 7.1; follow-up of #1755).
+  `i += u32(1)` on an `i32` counter, and a step that reads a `u32` constant, were retyped to the
+  counter's type without a word. Both `compile()` and the editor now report `TS8003`, the sentence of an
+  ordinary `+=` of the same two types. A number, a constant of no fixed type and a step written with the
+  counter's own type are unchanged.
 
 - **A `for` step of another scalar type than its counter is refused (Rule 12.6, Rule 7.1; PR #1755).**
   A step that is not a constant (`i += s` with an `i32` counter and a `u32` step) reached the emit

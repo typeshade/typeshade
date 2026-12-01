@@ -67,7 +67,8 @@ export const VERTEX_INPUT_BUFFERS_AND_DRAWS_ROWS: readonly Row[] = [
       'webgl:WebGLRenderingContextBase.bindAttribLocation',
       'webgl:WebGLRenderingContextBase.disableVertexAttribArray',
     ],
-    evidence: 'src/core/backends/glsl.ts:1096, 1153 (each entry value carries a layout location)',
+    evidence:
+      'src/core/backends/glsl.ts#emitGlslEntry~"stage === \'vertex\' ? `layout(location"|emitGlslEntry~"stage === \'fragment\' ? `layout(location" (each entry value carries a layout location)',
     note: 'the writer names each input and output by location, so the runtime binds no attribute by name and disables none; no caller of either key in src/',
     webgpu: na('no WebGPU form: the shader gives each input its @location (Rule 6.8)'),
     webgl2: na(

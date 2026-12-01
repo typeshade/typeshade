@@ -113,7 +113,7 @@ export const RASTERIZER_STATE_ROWS: readonly Row[] = [
     name: '`OES_sample_variables`',
     covers: ['webgl:OES_sample_variables'],
     evidence:
-      'src/compiler/ts/builtin-check.ts:333-334 (sample_index and sample_mask: fragment inputs, table B); src/core/backends/glsl.ts:513-518 (BUILTIN_IN: no sample_index or sample_mask)',
+      'src/compiler/ts/builtin-check.ts:333-334 (sample_index and sample_mask: fragment inputs, table B); src/core/backends/glsl.ts#BUILTIN_IN (BUILTIN_IN: no sample_index or sample_mask)',
     note: 'the extension would lower sample_index and sample_mask',
     webgpu: gap(
       15,

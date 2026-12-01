@@ -4,33 +4,48 @@ import { isScalar, type ShaderType } from '../../../core/ir/types.js';
 import { TS_CODES } from '../codes.js';
 import { fitsTarget, isIntScalar } from '../lit-coerce.js';
 import { numericMismatch } from '../numeric.js';
-import { authorTypeText } from '../context.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
+import { originOf } from '../abstract-const.js';
 import type { TsCompilerDiagnostic } from '../source-file.js';
 import { pushDiag } from './push-diag.js';
+import { writesFloatLiteral } from './written-type.js';
 
 export function refuseStepThatDoesNotFit(
-  at: ts.Node,
-  counter: string,
-  bop: BinOp,
+  at: ts.BinaryExpression,
+  step: { readonly bop: BinOp; readonly by: ts.Expression },
   counterType: ShaderType,
-  step: Expr,
+  rhs: Expr,
   folded: number | undefined,
+  scope: LoweringScope,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  if (folded === undefined) {
-    if (!isScalar(counterType) || !isScalar(step.type) || counterType.scalar === step.type.scalar) {
-      return false;
-    }
+  const { bop } = step;
+  const counter = at.left.getText(sourceFile);
+  const writtenType =
+    originOf(
+      step.by,
+      (callee) => scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined,
+    ) === undefined;
+  const mismatched =
+    isScalar(counterType) &&
+    isScalar(rhs.type) &&
+    counterType.scalar !== rhs.type.scalar &&
+    (folded === undefined ||
+      writtenType ||
+      rhs.type.scalar !== 'f32' ||
+      (isIntScalar(counterType) && Number.isInteger(folded) && writesFloatLiteral(step.by)));
+  if (mismatched) {
     pushDiag(
       diagnostics,
       sourceFile,
       at,
-      numericMismatch(`${bop}=`, counterType, step.type),
+      numericMismatch(`${bop}=`, counterType, rhs.type),
       TS_CODES.TYPE_MISMATCH,
     );
     return true;
   }
+  if (folded === undefined) return false;
   if (!isIntScalar(counterType) || fitsTarget(folded, counterType)) return false;
   pushDiag(
     diagnostics,

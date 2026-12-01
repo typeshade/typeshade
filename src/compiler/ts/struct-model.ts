@@ -1,0 +1,49 @@
+import type ts from 'typescript';
+import type { StructDecl } from '../../core/ir/nodes.js';
+import type { ShaderType } from '../../core/ir/types.js';
+import type { KeywordAccess } from './class-names.js';
+
+export type StructSpelling = 'class' | 'interface' | 'type';
+
+export type CollectedStruct = {
+  readonly decl: StructDecl;
+  readonly packing: 'wgsl';
+  readonly spelling: StructSpelling;
+  readonly members?: ClassMembers;
+  readonly namespace?: true;
+  readonly bases?: readonly string[];
+  readonly binding?: ReadonlyMap<string, ShaderType>;
+  readonly abstract?: true;
+  readonly classNode?: ts.ClassDeclaration;
+  readonly privateFields?: ReadonlyMap<string, PrivateField>;
+  readonly withheld?: ReadonlySet<string>;
+  readonly withheldFunctions?: ReadonlySet<string>;
+  readonly readonlyFields?: ReadonlyMap<string, ts.ClassLikeDeclaration>;
+  readonly restrictedFields?: ReadonlyMap<string, RestrictedField>;
+  readonly staticHolder?: string;
+};
+
+export interface RestrictedField {
+  readonly access: KeywordAccess;
+  readonly owner: ts.ClassLikeDeclaration;
+}
+
+export interface PrivateField {
+  readonly written: string;
+  readonly owner: ts.ClassLikeDeclaration;
+}
+
+export interface FieldInit {
+  readonly name: string;
+  readonly type: ShaderType;
+  readonly init: ts.Expression;
+}
+
+export interface ClassMembers {
+  readonly node: ts.ClassDeclaration;
+  readonly methods: readonly ts.MethodDeclaration[];
+  readonly accessors: readonly ts.AccessorDeclaration[];
+  readonly ctor: ts.ConstructorDeclaration | undefined;
+  readonly fieldInits: readonly FieldInit[];
+  readonly paramProps: readonly string[];
+}

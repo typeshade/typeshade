@@ -14,7 +14,7 @@
 // THE WRITER OWNS THE PREPROCESSOR. The author writes TypeScript, which has no directive, so each
 // directive key is `n/a` on the author's side. The GLSL writer emits the lines it needs: `#version`,
 // `#extension`, `#define`, and `#ifndef` with `#endif` around an override default
-// (src/core/backends/glsl.ts:2300-2329). One host export writes a conditional ladder:
+// (src/core/backends/glsl.ts#assembleGlslParts). One host export writes a conditional ladder:
 // `variantFamily().emitGuarded` (src/core/variant-family.ts) writes `#if`, `#elif`, `#endif` and
 // `defined(X)` for a host that owns the define. Its rows keep the author's cell `n/a` and name the
 // host route in the note. An override is the portable form; the writer lowers it to `#define`.
