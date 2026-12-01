@@ -23,7 +23,7 @@ import {
   type HostExport,
   type MemberCall,
 } from './host-face-contracts.js';
-import { baseClass, header, propName, sameField } from './host-face-shared.js';
+import { baseClass, exportIdentifier, header, propName, sameField } from './host-face-shared.js';
 import { madeView, TYPED_NAME } from './host-face/made.js';
 import { bufferArgument } from './host-view/buffer-argument.js';
 import { hostTypeOf } from './host-types.js';
@@ -463,7 +463,7 @@ export function viewText(
   const resource = resourceTypes(exports);
   const out: string[] = [];
   for (const e of exports) {
-    const doc = docs.get(e.name);
+    const doc = docs.get(exportIdentifier(e.name));
     const above = (sentence?: string): string[] => commentLines(doc?.blocks ?? [], sentence);
     switch (e.kind) {
       case 'function': {
