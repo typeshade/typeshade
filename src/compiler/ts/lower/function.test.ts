@@ -1,5 +1,3 @@
-// Phase 5 unit tests: function lowering
-
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { lowerFunctionDeclaration, lowerSourceFunctions } from './function.js';
@@ -105,8 +103,7 @@ describe('Phase 5 - function lowering', () => {
   });
 
   it('reports a return of the wrong type on that return, not on the name (Rule 12.1)', () => {
-    // The first return is right and the second is not, which the function's name cannot say.
-    // It is also where TypeScript reports the same mistake, so the editor reads it once.
+    // Why: the first return is right and the second is not, which the function's name cannot say.
     const source =
       'function pick(x: f32, v: vec3): vec3 {\n  if (x > 0.) {\n    return v;\n  }\n  return x;\n}';
     const { node, sourceFile } = parseFn(source);
@@ -118,7 +115,6 @@ describe('Phase 5 - function lowering', () => {
   });
 
   it('takes an optional parameter as T | undefined, and rejects one with a default beside it', () => {
-    // `a?: f32` is `a: f32 | undefined` (Rule 7.10, change 0093); `a?: f32 = 1.` has two fillers.
     const ok = parseFn('function fine(a?: f32): f32 { return 0; }');
     const okDiagnostics: TsCompilerDiagnostic[] = [];
     const f = lowerFunctionDeclaration(ok.node, ok.sourceFile, okDiagnostics);

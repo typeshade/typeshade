@@ -117,7 +117,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTexture.dimension`',
     covers: ['GPUTexture.dimension'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/resources.ts:227; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
+      'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/resources.ts#TextureImpl~"o.dimension"; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test passes dimension to rt.texture; TextureOptions.dimension (src/runtime/resources.ts:23, 227): the typed Texture creates a texture of this dimension; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
@@ -159,7 +159,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUTexture.usage`',
     covers: ['GPUTexture.usage'],
-    evidence: 'src/runtime/resources.ts:220-233',
+    evidence: 'src/runtime/resources.ts#TextureImpl~"RhiTextureUsage[]"',
     webgpu: typed(
       'journeys/engine/engine.mjs',
       'fixed by the runtime; storage adds STORAGE_BINDING',
@@ -171,7 +171,8 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUTexture.textureBindingViewDimension`',
     covers: ['GPUTexture.textureBindingViewDimension'],
-    evidence: 'src/runtime/resources.ts:220-233; src/runtime/program.ts:1842',
+    evidence:
+      'src/runtime/resources.ts#TextureOptions; src/runtime/program.ts#ProgramImpl~"{ native: v }"',
     webgpu: andGap(
       raw(
         'GPUTextureView',
@@ -189,7 +190,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTextureView`',
     covers: ['GPUTextureView'],
     evidence:
-      'src/runtime/runtime.ts:105-170; src/runtime/program.ts:1839-1840; src/runtime/runtime.ts#FrameImpl.submit',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"{ native: v }"; src/runtime/runtime.ts#viewOf',
     webgpu: andGap(
       raw('GPUTextureView', 'a view the host made binds and attaches'),
       6,
@@ -203,7 +204,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUUncapturedErrorEvent.error`',
     covers: ['GPUUncapturedErrorEvent.error'],
-    evidence: 'src/runtime/runtime.ts:230-238',
+    evidence: 'src/runtime/runtime.ts#Runtime.device',
     webgpu: andGap(
       raw('Runtime.device', 'rt.device'),
       8,
@@ -217,7 +218,8 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`GPUValidationError`',
     covers: ['GPUValidationError'],
-    evidence: 'src/runtime/runtime.ts:500-511; src/rhi/webgpu.ts:442-445',
+    evidence:
+      'src/runtime/runtime.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.popValidationScope',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test provokes a validation error through Frame.submit(); the name GPUValidationError appears in no test; the runtime rejects with a plain Error (src/runtime/runtime.ts:511)',
@@ -230,7 +232,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`Navigator`',
     covers: ['Navigator'],
-    evidence: 'src/runtime/runtime.ts:639-644',
+    evidence: 'src/runtime/runtime.ts#createRuntime~"gpuOf()"',
     webgpu: typed('src/runtime/runtime.test.ts', 'navigator.gpu through NavigatorGPU.gpu'),
     webgl2: na('navigator.gpu is the WebGPU entry point; WebGL2 has none'),
   },
@@ -239,7 +241,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`WorkerNavigator`',
     covers: ['WorkerNavigator'],
-    evidence: 'src/runtime/runtime.ts:639-644',
+    evidence: 'src/runtime/runtime.ts#createRuntime~"gpuOf()"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test runs the runtime in a worker; navigator.gpu is read through NavigatorGPU.gpu',
