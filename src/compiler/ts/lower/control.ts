@@ -31,7 +31,7 @@ import {
   forUpdateRefusal,
   openLoopError,
 } from '../loop-bound.js';
-import { fitsTarget, isIntegerLiteralTree, isIntegerWritten, isIntScalar } from '../lit-coerce.js';
+import { isIntegerLiteralTree, isIntegerWritten, isIntScalar } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { numericMismatch } from '../numeric.js';
 import { makeDiagnostic } from '../diagnostic.js';
@@ -47,6 +47,7 @@ import {
   lowerStatement,
   lowerStatements,
 } from './statement.js';
+import { refuseStepThatDoesNotFit } from './for-step-fit.js';
 import { refuseParamWrite } from './statement/writable.js';
 import { holdIndexesOnce } from './second-name.js';
 import { defineLoopElement } from './for-of-element.js';
@@ -1207,19 +1208,17 @@ export function lowerUpdate(
       if (isFoldableStepType(binding.type)) {
         const folded = foldConstNumber(rhs, scope);
         if (
-          folded !== undefined &&
-          isIntScalar(binding.type) &&
-          !fitsTarget(folded, binding.type)
-        ) {
-          pushDiag(
-            diagnostics,
-            sourceFile,
+          refuseStepThatDoesNotFit(
             expr,
-            `for step "${left.text} ${bop}= ${String(folded)}" does not fit "${left.text}", ` +
-              `which is ${authorTypeText(binding.type)}: ${String(folded)} ` +
-              `${Number.isInteger(folded) ? 'is outside its range' : 'is not a whole number'}.`,
-            TS_CODES.TYPE_MISMATCH,
-          );
+            left.text,
+            bop,
+            binding.type,
+            rhs,
+            folded,
+            sourceFile,
+            diagnostics,
+          )
+        ) {
           return undefined;
         }
         if (folded !== undefined) {
