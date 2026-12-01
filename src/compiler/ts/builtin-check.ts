@@ -18,7 +18,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { authorTypeText } from './context.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
-import { MAX_CLIP_DISTANCES } from './attribute-types.js';
+import { MAX_CLIP_DISTANCES, MAX_LOCATION, locationRefusal } from './attribute-types.js';
 import { unknownNameSentence } from './unknown-names.js';
 import { isIntegerVarying } from '../../core/passes/varying-interpolate.js';
 import { unreadDecoratorSite, unreadDecoratorRefusal } from './builtin-check/unread-site.js';
@@ -300,7 +300,7 @@ export function readIoAttributes(
       }
       if (name === 'location' && ts.isNumericLiteral(arg)) {
         const value = Number(arg.text);
-        if (Number.isInteger(value) && value >= 0) {
+        if (Number.isInteger(value) && value >= 0 && value <= MAX_LOCATION) {
           location ??= value;
           continue;
         }
@@ -310,7 +310,7 @@ export function readIoAttributes(
     const message =
       name === 'builtin'
         ? '@builtin takes one name as a string: @builtin("position").'
-        : '@location takes one non-negative integer literal: @location(0).';
+        : locationRefusal(arg);
     // A generic declaration can be read more than once, but one attribute is one mistake.
     const diagnostic = makeDiagnostic(
       sourceFile,

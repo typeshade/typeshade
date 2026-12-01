@@ -383,6 +383,14 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   -2147483648 to 2147483647 the same way. The source-mutation differential found the difference
   (`src/testing/source-mutation-differential.test.ts`).
 
+- **A `@location` number above 2147483647 is refused** (bug fix, `Change: none`; Rules 12.6 and
+  13.3). The front end accepted what Tint refuses. Before: `uv: location<4294967296, vec2>`
+  compiled to `@location(4294967296)`, and `1e40` to `@location(1e+40)`. Tint answered `error: value
+4294967296 cannot be represented as 'i32'`. The editor reported no error. After: both halves
+  report `TS8028`, `@location takes one integer literal from 0 to 2147483647: @location(0).` The
+  bound is the same for a vertex input, an inter-stage field and a fragment output. `-1` and `0.5`
+  keep their sentence. A program that Tint accepted still compiles.
+
 - **An `f32` override's default outside the range of `f32` is refused on the declaration** (bug
   fix, `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint refuses. Before:
   `const WG: override<f32> = 1e40;` compiled to `override WG: f32 = 1e+40;`, and Tint answered

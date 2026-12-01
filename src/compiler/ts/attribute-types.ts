@@ -40,6 +40,16 @@ export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
 /** The longest `array<f32, N>` WGSL's built-in value table lets `clip_distances` be. */
 export const MAX_CLIP_DISTANCES = 8;
 
+export const MAX_LOCATION = 2147483647;
+
+export function locationRefusal(argument: ts.Expression | undefined): string {
+  const bounded =
+    argument !== undefined && ts.isNumericLiteral(argument) && Number.isInteger(+argument.text);
+  return bounded && +argument.text > MAX_LOCATION
+    ? `@location takes one integer literal from 0 to ${String(MAX_LOCATION)}: @location(0).`
+    : '@location takes one non-negative integer literal: @location(0).';
+}
+
 /** The options an attribute type's options argument may name, each a decorator of its own. */
 const OPTIONS = ['interpolate', 'invariant', 'blend_src'] as const;
 
