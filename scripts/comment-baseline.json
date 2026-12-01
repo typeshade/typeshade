@@ -317,7 +317,6 @@
   "src/compiler/ts/written-context.ts": 82,
   "src/compiler/ts/zero-divisor.test.ts": 9,
   "src/compute.ts": 22,
-  "src/core/backends/capability-reachability.test.ts": 167,
   "src/core/backends/enable-directives.test.ts": 10,
   "src/core/backends/extension-profile.test.ts": 251,
   "src/core/backends/glsl-bare-uniforms.ts": 5,
