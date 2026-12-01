@@ -29,6 +29,7 @@ import type { GlComputeProgram } from './passes/gl-compute.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import type { CpuValue } from './cpu-runtime.js';
 import { decodeConsole, type ConsoleLog } from './console.js';
+import { mapped } from './gpu-readback.js';
 import type { PackOverride } from './manifest-types.js';
 import { copyLimits, isMinimumLimit } from './device-limits.js';
 import { probeSubgroups } from './subgroup-probe.js';
@@ -479,7 +480,6 @@ const USAGE = {
   INDIRECT: 256,
   QUERY_RESOLVE: 512,
 } as const;
-const MAP_READ = 1;
 
 /** A Resident's buffer serves any binding of the program runtime too (change 0025): storage,
  *  uniform, vertex or index data; and the workgroup counts of an entry call (change 0075, D3). */
@@ -508,24 +508,6 @@ export function zeroedBuffer(d: GpuDevice, size: number): GpuBuffer {
 /** Overwrite a storage buffer with `bytes`. */
 export function uploadTo(d: GpuDevice, buffer: GpuBuffer, bytes: ArrayBuffer): void {
   d.queue.writeBuffer(buffer, 0, bytes);
-}
-
-/** The bytes a copy has put in a staging buffer, once they can be read; the buffer is freed. */
-async function mapped(staging: GpuBuffer): Promise<DataView> {
-  await staging.mapAsync(MAP_READ);
-  const dv = new DataView(staging.getMappedRange().slice(0));
-  staging.unmap();
-  staging.destroy();
-  return dv;
-}
-
-/** What a storage buffer holds, once every submitted command has run. */
-export async function download(d: GpuDevice, buffer: GpuBuffer, size: number): Promise<DataView> {
-  const staging = d.createBuffer({ size, usage: USAGE.MAP_READ | USAGE.COPY_DST });
-  const encoder = d.createCommandEncoder();
-  encoder.copyBufferToBuffer(buffer, 0, staging, 0, size);
-  d.queue.submit([encoder.finish()]);
-  return mapped(staging);
 }
 
 /** Requirements of the default call owner or an independent device owner (Rule 11.8,
@@ -1277,11 +1259,9 @@ export function consoleFor(
     copy: (encoder) => encoder.copyBufferToBuffer(buffer, 0, staging, 0, CONSOLE_BYTES),
     async print() {
       buffer.destroy();
-      await staging.mapAsync(MAP_READ);
-      const words = new Uint32Array(staging.getMappedRange().slice(0));
-      staging.unmap();
-      staging.destroy();
-      const { events, dropped } = decodeConsole(words, log);
+      const { events, dropped } = await mapped(staging, (dv) =>
+        decodeConsole(new Uint32Array(dv.buffer), log),
+      );
       for (const ev of events) printConsole(ev, 'GPU');
       printDropped(name, dropped);
     },
@@ -1601,28 +1581,26 @@ export class DispatchBatch {
         throw refused;
       }
       for (const { b, staging, values } of reads) {
-        const dv = await mapped(staging);
-        staged.delete(staging);
-        if (b.layout.k === 's')
-          (values[b.name] as { [i: number]: number })[0] = readNumber(dv, 0, b.layout.t);
-        else readInto(dv, 0, b.layout, values[b.name]);
+        await mapped(staging, (dv) => {
+          if (b.layout.k === 's')
+            (values[b.name] as { [i: number]: number })[0] = readNumber(dv, 0, b.layout.t);
+          else readInto(dv, 0, b.layout, values[b.name]);
+        });
       }
       for (const [i, staging] of copies.entries()) {
-        const dv = await mapped(staging);
-        staged.delete(staging);
-        wanted[i]!.resolve(dv);
+        wanted[i]!.resolve(await mapped(staging, (dv) => new DataView(dv.buffer.slice(0))));
       }
       if (stamps !== undefined) {
         // A failed mapping leaves the groups of this flush without a time; the flush succeeds.
         const staging = stamps;
         try {
-          const dv = await mapped(staging);
-          staged.delete(staging);
-          for (const [i, { group }] of taken.entries()) {
-            if (group === undefined || gpuTimes!.get(group) === null) continue;
-            const ns = Number(dv.getBigUint64(16 * i + 8, true) - dv.getBigUint64(16 * i, true));
-            gpuTimes!.set(group, (gpuTimes!.get(group) ?? 0) + ns);
-          }
+          await mapped(staging, (dv) => {
+            for (const [i, { group }] of taken.entries()) {
+              if (group === undefined || gpuTimes!.get(group) === null) continue;
+              const ns = Number(dv.getBigUint64(16 * i + 8, true) - dv.getBigUint64(16 * i, true));
+              gpuTimes!.set(group, (gpuTimes!.get(group) ?? 0) + ns);
+            }
+          });
         } catch {
           for (const { group } of timed) gpuTimes!.set(group!, null);
         }

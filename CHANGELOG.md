@@ -337,6 +337,18 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A WebGPU readback reads the mapped range once, and two bundle budgets rise**
+  (`Change: none`, a performance change of the call layer). `src/core/gpu-readback.ts` runs the
+  reader on the mapped range before `unmap()`, instead of copying the range into a new
+  `ArrayBuffer` first, and destroys the staging buffer also when `mapAsync` rejects. An `f32`
+  readback of 1,000,000 elements takes 0.184 ms on the host side (was 1.403). Numbers of
+  `scripts/bundle-budget.json` (gzip bytes) move to the measured number of
+  `bun scripts/bundle-boundary.ts` on `origin/main` `3849f3b3` merged with the branch:
+  `typeshade/algorithms` `bytes`
+  71366 to 71386 and `typeshade/random` `bytes` 52771 to 52772. No number reaches
+  `scripts/bundle-ceiling.json`.
+  The owner approved the merge of this work, with its budget rise, on 2026-11-30: "여기서 진행된건
+  모두 머지 승인합니다".
 - **The program runtime no longer carries the compiler's half of the call layer into a page.**
   `core/host-entry.ts` and `core/resident.ts` lend the parts the runtime uses to new modules
   (`core/host-entry/layout-types.ts`, `layout.ts`, `device-view.ts`, `core/resident/registry.ts`,
