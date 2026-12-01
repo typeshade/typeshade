@@ -47,6 +47,7 @@
 // is checked out. `--hook` is the Claude Code commit hook (below). `--help` prints the options.
 
 import { execFileSync, spawnSync } from 'node:child_process';
+import { messageFileOf } from './hook-target.js';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -390,7 +391,7 @@ function hook(repo: string, submodule: string): number {
   if (!/(^|[;&|\s])git\s+(?:-C\s+\S+\s+)?commit\b/.test(command)) return 0;
   const root = process.cwd();
   let message = command;
-  const file = /(?:-F|--file)[=\s]+(\S+)/.exec(command)?.[1];
+  const file = messageFileOf(command, root);
   if (file && existsSync(file)) message += readFileSync(file, 'utf8');
   const report: string[] = [];
 
