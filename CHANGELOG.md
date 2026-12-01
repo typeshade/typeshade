@@ -337,6 +337,15 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A constant negative index of a runtime-sized array is refused** (bug fix, `Change: none`;
+  Rules 12.6 and 13.3). The front end checked a constant index only against a compile-time bound,
+  so an array with none accepted `-1`, and Tint refused the WGSL with `index -1 out of bounds`.
+  Before: `dst[0] = src[-1];` on `storage<array<f32>>` compiled to `src[-1]`, and so did a write,
+  a compound assignment, `atomicAdd(bins[(-1)], 1)` and an index through `const I = -1`. After:
+  all report `TS8016`, `Index -1 is out of range: an index cannot be negative.` in `compile()` and
+  in the editor. A fixed-size array keeps `Index -1 is out of range for length 4.` `src[0]`,
+  `src[2147483647]` and an `i32` variable index still compile.
+
 - **A WebGPU readback reads the mapped range once, and two bundle budgets rise**
   (`Change: none`, a performance change of the call layer). `src/core/gpu-readback.ts` runs the
   reader on the mapped range before `unmap()`, instead of copying the range into a new
