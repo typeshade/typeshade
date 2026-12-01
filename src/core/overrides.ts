@@ -3,11 +3,13 @@
 
 import { describe } from './host-entry.js';
 import type { Pack, PackEntry, PackOverride } from './manifest-types.js';
-import { F32_MAX } from './kernel-tree.js';
 
 /** The line an entry or a binding is declared on, for a refusal: ` (brick.shade.ts:12)`. */
 export const at = (e: { readonly line?: PackEntry['line'] } | undefined): string =>
   e?.line === undefined ? '' : ` (${e.line.file.split(/[\\/]/).pop()}:${e.line.line})`;
+
+/** The largest magnitude an `f32` holds; WebGPU refuses an override value past it. */
+const F32_MAX = 3.4028234663852886e38;
 
 /** What WebGPU's `constants` takes for `v`, the value given for the override `o`: a number, 0 or 1
  *  for a `bool`. A value the override's type cannot hold is a `TypeError` that says what the type
