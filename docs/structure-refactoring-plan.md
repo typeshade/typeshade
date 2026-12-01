@@ -568,6 +568,12 @@ Done after `edfd09bc`, measured on `main` at `edfd09bc`:
 - A test holds that a failed WebGL2 compute run deletes every object it created (#1726, `34bafd72`).
 - `src/core/gl-compute.ts` went from 500 to 395 lines. Four files in `src/core/gl-compute/` took the parts: `inputs.ts`, `record-store.ts`, `resources.ts` and `uniform-buffers.ts` (#1727, `edfd09bc`). The `typeshade/runtime` budget rose from 179215 to 179413 bytes, and its split total from 181081 to 181289. The owner approved the rise on 2026-11-30: "승인".
 
+Done after `95400b8f`, measured on `main` at `95400b8f`:
+
+- Tests hold five behaviours of the WebGL2 compute run that no test held (#1729, `ff38607c`). They are in `src/core/gl-compute-chunks.test.ts`, `src/core/gl-compute-resolve.test.ts` and `src/core/gl-compute-scatter.test.ts`.
+- `runGlCompute` no longer holds the pass loop as closures over shared locals. The pass loop is named functions over an explicit `RunState` (#1730, `95400b8f`, `src/core/gl-compute/run-state.ts`). `src/core/gl-compute.ts` has 131 lines. This is S3 of the design note that is not in the tree.
+- The `typeshade/runtime` budget rose from 179467 to 179638 bytes, and its split total from 181351 to 181541. It is inside the rise that the owner approved on 2026-11-30: "승인".
+
 Decided and closed:
 
 - `src/core/testing/` stays. 183 files import it.
@@ -576,7 +582,7 @@ Decided and closed:
 
 Open:
 
-- `runGlCompute` holds the pass loop as closures over shared locals. Its range is lines 29 to 391 of `src/core/gl-compute.ts`. The design change is S3 of a design note that is not in the tree.
+- None.
 
 Proposal: each step is its own pull request. Every step needs the step before it, unless a line says otherwise.
 A pull request that holds a moved file is not a pure move (section 6.2.1, item 5). It is an internal cleanup (`CLAUDE.md`, Merging, the item "an internal cleanup", approved by the owner on 2026-11-25: "추천대로"). The session that orchestrates the structure refactoring reads the diff and merges it.
