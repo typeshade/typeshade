@@ -212,6 +212,9 @@ export function checkDocumentsIn(
       queue.push(imported);
     }
   }
+  // Why: the mismatch an imported file raises alone around a refused `/` is the same mistake as
+  // the refusal on the read that makes it one (change 0134, #1186), and `compile()` reports it once
+  // (Rule 12.4). No program reaches this removal in a test.
   for (const d of elsewhere) {
     for (const site of relatedSitesOf(d)) {
       const doc = queue.find((q) => q.uri === site.fileName);
