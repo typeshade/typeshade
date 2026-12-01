@@ -26,6 +26,7 @@ import type {
   DiagnosticSpan,
   DiagnosticFilterContext,
 } from './diagnostics/types.js';
+import { unparenthesized } from './diagnostics/unparenthesized.js';
 
 function isTopLevelFunctionDeclaration(node: ts.Node): node is ts.FunctionDeclaration {
   return (
@@ -453,12 +454,6 @@ function gpuShapeOfExpression(
   if (checker === undefined) return undefined;
   const keys = gpuShapeKeysOfType(checker, checker.getTypeAtLocation(expression), expression);
   return keys.size === 1 ? [...keys][0] : undefined;
-}
-
-function unparenthesized(expression: ts.Expression): ts.Expression {
-  let inner = expression;
-  while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
-  return inner;
 }
 
 const MATRIX_SHAPE_PREFIX = 'matTag:';
