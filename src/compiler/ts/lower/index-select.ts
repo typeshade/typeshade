@@ -173,18 +173,18 @@ function lowerIndexOf(
   }
   if (refuseBareAtomic(elem, node, sourceFile, scope, diagnostics)) return undefined;
   const bound = indexBound(base.type);
-  const i = bound === undefined ? undefined : foldIndexConst(idx, scope);
-  if (bound !== undefined && i !== undefined) {
-    if (!Number.isInteger(i) || i < 0 || i >= bound) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Index ${i} is out of range for length ${bound}.`,
-        TS_CODES.INDEX_OOB,
-      );
-      return undefined;
-    }
+  const i = foldIndexConst(idx, scope);
+  if (i !== undefined && (!Number.isInteger(i) || i < 0 || (bound !== undefined && i >= bound))) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      bound === undefined
+        ? `Index ${i} is out of range: an index cannot be negative.`
+        : `Index ${i} is out of range for length ${bound}.`,
+      TS_CODES.INDEX_OOB,
+    );
+    return undefined;
   }
   const list = inferredOfExpr(base);
   const read: Expr = { op: 'index', type: elem, base, idx };
