@@ -107,6 +107,17 @@ Each rule names the pull request that showed it.
 - A move can change a path that a Doorstop item names, in a `path:` link or in an Enforced-by sentence. The commit hook then refuses the commit until a person reviews the item. A child session may not record stamps. The orchestrating session makes such a move itself. Or the child commits first the part that no item names (#1723, #1725).
 - After a move or a split, run `src/core/spec-conformance/` and the capability-coverage tests. A coverage row cites a symbol by file. A moved symbol leaves the row stale (#1727).
 
+## Lessons of milestones M1 and M2
+
+Each rule names the pull request that showed it.
+
+- A test that builds a `LoweringScope` uses `createLoweringScope`. `new LoweringScope()` has no dispatch and throws when `lower` is read (#1773).
+- Comment removal can remove the text "Rule N.M" that the external reference of a Doorstop item looks for in a test file. After each removal run `python3 scripts/doorstop-check.py -C -e -F`. Add the allowed marker `// Verifies: Rule N.M` where it is needed. A marker line must not push a file over its size baseline (#1746).
+- A file that `src/core/coverage/` cites by line blocks comment removal: `remove-comments` refuses it. Change the citations to symbol anchors first (`bun run bake:capability-coverage`) (#1761).
+- The move tool refuses a declaration that carries banned comments. A new row in `scripts/comment-baseline.json` is a rise even when the sum stays the same. Remove the comments first, with tests for the invariants they state. Then move (#1763).
+- A file listed in `sideEffects` of `package.json` (for example `src/core/ir/builder.ts`) is not split by an internal cleanup. Changing that list is visible to a host (#1753).
+- Measure the bundle on the item merged with the newest integration branch, not on an older base. In #1745 the rise of 20 bytes appeared only on the merged tree (#1745).
+
 ## Before every push
 
 - Check the open pull requests for your file (`mcp__github__list_pull_requests`, then the files of any that might touch it). If another open pull request edits the file, skip to your next file and come back later; if it is still open when everything else is done, stop and list it.

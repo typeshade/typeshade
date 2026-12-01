@@ -357,6 +357,11 @@ The sizes come from the simulation of section 2, step 10. They assume that a mov
 Fact: steps 1 and 2 leave G1 at 46, so they do not shorten the cycle that the JavaScript sees. They shorten the type graph.
 Step 9 is the only step that removes most of the emitted cycle.
 
+Record, 2026-12-01: the row of step 9 above and the first item of section 10 describe the proposal of a port file with a load-order rule.
+The owner decided for a dispatch table instead (decision D19 of the plan, section 6.4). They are kept as the record of the proposal. They do not describe what was built.
+The build is a `LoweringDispatch` that `createLoweringScope` fills and passes to the `LoweringScope` constructor. Helpers call `scope.lower.*`. There is no port file and no load-order rule.
+Measured on `45288b1` with `bun scripts/move-purity.ts --clean-report`: the largest emitted cycle is 11 files. The prediction for step 9 was 9.
+
 Open: the sizes after step 10 are 39 (G0) and 9 (G1). The plan for the rest of the 9-file emitted cycle
 (`abstract-const.ts`, `context.ts`, `type-map.ts` and `use-inference.ts`) is not drawn up.
 
