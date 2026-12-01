@@ -51,6 +51,17 @@ describe('a store that reads its own variable keeps only the pairs that occur (i
     expect(valuesAt(sum(I2, 'a -= 1;', 'return f32(c - a);'))).toEqual(at(1, 1, 1));
   });
 
+  it('takes a literal store of either variable under the other reads of the pair', () => {
+    expect(valuesAt(sum(I2, 'a = 0xF0000001;', 'return f32(a + c);'))).toEqual(
+      at(3758096384, 3758096384, 3758096384),
+    );
+    expect(valuesAt(sum(I2, 'c = 0xF0000001;', 'return f32(a + c);'))).toEqual(
+      at(3758096384, 3758096384, 3758096384),
+    );
+    expect(valuesAt(sum(I2, 'a = 5;\n  c = 5;', 'return f32(a ^ c);'))).toEqual(at(0, 0, 0));
+    expect(valuesAt(sum(I2, 'a = 5;\n  c = 5;', 'return f32(a + c);'))).toEqual(at(10, 10, 10));
+  });
+
   it('keeps refusing a store of the other variable, or a literal that the pair cannot prove', () => {
     bothRefuse(sum(I2, 'c += 1;'), 'TS8003', refusal('a - c', 'i32'));
     bothRefuse(sum(I2, 'a = 0xF0000001;'), 'TS8003', refusal('a - c', 'i32'));
