@@ -6,8 +6,6 @@ import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 
 describe('reduce / min / max / fill / some', () => {
-  // `sum(xs)` was removed (change 0112): `xs.reduce((a, b) => a + b)` adds the same elements in the
-  // same order, and `removed-names.test.ts` holds the refusal of the old spelling.
   it('sums an array with reduce and +', () => {
     const r = compile(`
       "use typeshade";
@@ -59,10 +57,6 @@ describe('reduce / min / max / fill / some', () => {
     }
   });
 
-  // #498: the value takes the element type, as `array<T, N>(…)` gives each element. The test
-  // above read the IR only, on an `f32` element; `fill<u32, 4>(0)` compiled clean and emitted
-  // four `0.0` into an `array<u32, 4>`, which Tint refuses ("cannot convert value of type
-  // 'abstract-float' to type 'u32'"). This one reads the emit and both CPU paths.
   it('types its value to the element, on every target (#498)', () => {
     const r = compile(`"use typeshade";
 @fragment export function fs(): vec4 {
@@ -78,7 +72,6 @@ describe('reduce / min / max / fill / some', () => {
     expect(r.wgsl).toContain('array<i32, 3>(-1, -1, -1)');
     expect(r.wgsl).not.toMatch(/array<u32, 4>\(0\.0/);
     expect(r.glsl?.fragment).toContain('uint[4](0u, 0u, 0u, 0u)');
-    // A vector value fills a vector array: both elements are the one hoisted `vec2(1., 2.)`.
     expect(r.wgsl).toMatch(/array<vec2<f32>, 2>\((_cse\d+), \1\)/);
     expect(r.glsl?.fragment).toMatch(/vec2\[2\]\((_cse\d+), \1\)/);
     for (const make of [compileModule, compileModuleJs])

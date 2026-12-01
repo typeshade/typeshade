@@ -1,14 +1,6 @@
 // Verifies: Rule 8.23 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.25 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 7.6 (docs/language-design.md; traced in reqs/).
-//
-// A kernel function's array parameter, written in place (change 0142, which removed `@out` and its
-// zero fill): the call writes the caller's array, an element the body did not write keeps its value,
-// and an array the body never writes comes back as it went in, as JavaScript does. Read by both
-// halves (`compile()` and the language service), by the face, by the call on the CPU tier with plain
-// arrays and with a `Buffer`, and by the host view under `tsc`. The WebGPU and WebGL2 tiers are
-// read by `journeys/_host-import`, which runs the same kernels on a device (`bun run
-// gate:journeys`).
 
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -200,7 +192,6 @@ describe("the call of a kernel function on the CPU tier writes the caller's arra
     const again = array(new Float32Array(3).fill(9));
     await m.untouched!(again, 1);
     expect([...((await again.read()) as Float32Array)]).toEqual([9, 9, 9]);
-    // A second call starts from what the first left.
     await m.ramp!(buffer, 1);
     expect([...((await buffer.read()) as Float32Array)]).toEqual([9, 12, 15, 18]);
   });
@@ -237,7 +228,6 @@ describe('a held length on an array no loop pushes onto (change 0094, change 014
     const m = await load(SOURCE);
     const list = new Uint32Array(8);
     const length = array(new Uint32Array([0]));
-    // A held length is a Buffer, so the call is one on a resource and throws at the call.
     await expect(
       Promise.resolve().then(() => m.grow!(Float32Array.of(1, 2), { array: list, length })),
     ).rejects.toThrow(

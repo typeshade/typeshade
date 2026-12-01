@@ -1,5 +1,3 @@
-// Phase 5.1: compileTsSource IR should match fn() for the same logic
-
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { Switch, Var, constExpr, fn, overrideConst } from '../../core/ir/builder.js';
@@ -107,8 +105,6 @@ function normalizeExpr(e: Expr): unknown {
     case 'varref':
       return { op: 'varref', type: typeKey(e.type), name: e.name };
     case 'call':
-      // Without this arm the `min(i, 4)` case compared `{ op: 'call' }` to `{ op: 'call' }`
-      // and passed on the merge base, where the literal is still an f32.
       return {
         op: 'call',
         type: typeKey(e.type),
@@ -116,8 +112,6 @@ function normalizeExpr(e: Expr): unknown {
         args: e.args.map(normalizeExpr),
       };
     case 'constref':
-      // Without this arm the "same constref" case compared the tag alone, so a reference to
-      // the wrong constant, or to one of the wrong type, would have passed.
       return { op: 'constref', type: typeKey(e.type), name: e.name };
     case 'construct':
       return { op: 'construct', type: typeKey(e.type), args: e.args.map(normalizeExpr) };
@@ -276,8 +270,6 @@ describe('IR equality: use typeshade vs fn()', () => {
   });
 
   it('a let with no initializer matches EDSL Var(name, type)', () => {
-    // #8 A10. `Var('x', f32T)` is the EDSL's declare-then-assign, and it builds the same
-    // init-less `Stmt.var` the source language now builds.
     const tsResult = compileTsSource(`
       "use typeshade";
       export function f(a: f32): f32 {
@@ -310,10 +302,6 @@ describe('IR equality: use typeshade vs fn()', () => {
 
     const edsl = fn('f', { i: i32T }, i32T, ({ i }, bld) => {
       const y = Var('y', i32T, i);
-      // `u32(2)`, not a bare `2` and not `i32(2)`: the EDSL's own literal lift gives a number
-      // f32 and does not consult the target of an assignOp, while the source language types a
-      // SHIFT amount as u32 whatever the target is, which is WGSL's only scalar overload. The
-      // written-out cast is what makes the two sides the same IR here.
       bld.assignOp(y, '<<', u32(2));
       return y;
     });
@@ -322,8 +310,6 @@ describe('IR equality: use typeshade vs fn()', () => {
   });
 
   it('a switch whose cases end in break matches EDSL Switch().case().default()', () => {
-    // The trailing `break` the source language requires is dropped in lowering, so the two
-    // surfaces build the same case bodies — which is the point of accepting it at all.
     const tsResult = compileTsSource(`
       "use typeshade";
       export function f(x: i32): f32 {
@@ -340,8 +326,6 @@ describe('IR equality: use typeshade vs fn()', () => {
 
     const edsl = fn('f', { x: i32T }, f32T, ({ x }) => {
       const r = Var('r', f32T, f32(0));
-      // `r.assign(...)` rather than the outer builder's: a case body runs inside the switch's
-      // own builder, and the outer handle would push the statement next to the switch.
       Switch(x)
         .case(0, () => {
           r.assign(f32(1));
@@ -359,8 +343,6 @@ describe('IR equality: use typeshade vs fn()', () => {
   });
 
   it('a texture sample matches the EDSL textureSample', () => {
-    // #8 A7. The neutral id is chosen from the texture's own dim on both surfaces, so an
-    // array sample is `textureSampleArray` either way — that is the seam this pins.
     const tsResult = compileTsSource(`
       "use typeshade";
       declare const atlas: texture_2d_array<f32>;
@@ -445,9 +427,6 @@ describe('IR equality: use typeshade vs fn()', () => {
   });
 
   it('atan(y, x) matches the EDSL atan2(y, x), in that order', () => {
-    // Distinct arguments on purpose: atan2(y, x) and atan2(x, y) differ, and a scalar eval of
-    // equal arguments could not tell them apart. This is the one place an argument-order
-    // mistake in the remap would be invisible.
     const tsResult = compileTsSource(`
       "use typeshade";
       export function angle(y: f32, x: f32): f32 {
@@ -534,7 +513,6 @@ describe('IR equality: use typeshade vs fn()', () => {
     expect(tsResult.diagnostics).toEqual([]);
     const edsl = constExpr('UP', vec3fT, vec3(0, 1, 0));
     expect(tsResult.consts[0]).toEqual(edsl);
-    // …and the read is the same constref the EDSL's `.node` is.
     const stmt = tsResult.funcs[0]!.body[0]!;
     if (stmt.s !== 'return' || !stmt.expr) throw new Error('expected a return');
     expect(normalizeExpr(stmt.expr)).toEqual(normalizeExpr(constRef('UP', vec3fT).expr));
@@ -574,8 +552,6 @@ describe('IR equality: use typeshade vs fn()', () => {
   });
 
   it('a list initializer matches the EDSL construct over an array type', () => {
-    // #8 A16. `[1., 2., 3.]` is the same construct the `array<f32, 3>(...)` call builds, which
-    // is the same one the EDSL's `construct(arrayT(f32T, 3), …)` builds.
     const tsResult = compileTsSource(`
       "use typeshade";
       export function head(): f32 {
@@ -593,8 +569,6 @@ describe('IR equality: use typeshade vs fn()', () => {
   });
 
   it('an object literal in a declared return matches the EDSL struct construct', () => {
-    // #8 A11. Two structs share a shape here, so name matching cannot answer and only the
-    // declared return type can — which is what makes the two surfaces build the same node.
     const tsResult = compileTsSource(`
       "use typeshade";
       class P {
@@ -611,9 +585,6 @@ describe('IR equality: use typeshade vs fn()', () => {
     `);
     expect(tsResult.diagnostics).toEqual([]);
 
-    // `structDecl`, not `ioStruct`: the source-side struct here carries no attributes, and the
-    // return type is INFERRED from the construct, which is how the EDSL spells a
-    // struct-returning function (the handle is not a ShaderType token).
     const Q = structDecl('Q', { a: f32T, b: f32T });
     const edsl = fn('mk', {}, () => Q.construct({ a: f32(1), b: f32(2) }));
 

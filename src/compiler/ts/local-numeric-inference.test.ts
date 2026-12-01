@@ -33,8 +33,6 @@ describe('integer locals constrained by declared contexts', () => {
     expect(localType(source, 'n')).toBe('u32');
   });
   it('gives a const no type of its own: the read takes the unsigned type (change 0134)', () => {
-    // A function-local `const` of a written number left this inference: it is a constant of no
-    // fixed type, and each read takes the type the written number would take there.
     const source = `"use typeshade"; function g(n: u32): u32 {return n;} export function run(): u32 {const n=3; return g(n);}`;
     const result = compile(source);
     expect(result.diagnostics).toEqual([]);
@@ -93,8 +91,6 @@ describe('integer locals constrained by declared contexts', () => {
     ).toBe(true);
   });
   it('takes the concrete parameter of a generic declaration, as a written argument does', () => {
-    // Changes 0036 and 0037 read no demand from a generic function. Change 0134 item 1 reads
-    // every place a number reaches: `g<f32>(1)` types the `1` an i32, so `g<f32>(n)` types `n`.
     const source = `"use typeshade"; function g<T>(n:i32):i32 {return n;} export function run():i32 {let n=1; return g<f32>(n);}`;
     expect(compileTsSource(source).diagnostics).toEqual([]);
     expect(localType(source, 'n')).toBe('i32');
@@ -119,9 +115,6 @@ describe('integer locals constrained by declared contexts', () => {
     expect(localType(source, 'n')).toBe('f32');
   });
   it('reads the call the lowering resolves, as a written argument is read', () => {
-    // The declared-use inference of changes 0036 and 0037 does not take the parameter `g` for
-    // the function `g`. The lowering resolves the call `g(n)` to the function, as it resolves
-    // `g(1)`, and change 0134 item 1 gives `n` the type that call gives the written `1`.
     const source = `"use typeshade"; function g(n:i32):i32 {return n;} export function run(g:f32):void {let n=1; g(n);}`;
     const written = source.replace('let n=1; g(n);', 'g(1);');
     expect(compileTsSource(written).diagnostics).toEqual([]);
@@ -294,8 +287,6 @@ export function run():i32 {return new Scene().march().index;}`;
   });
 
   it('infers through a compound assignment beside a typed value (change 0134 item 1)', () => {
-    // Changes 0036 and 0037 read no demand from a compound assignment. Item 1 lifts that:
-    // `n += hit.index` states the type of `n` as a simple assignment does.
     const source = `"use typeshade";class Hit {index:i32=4;} export function run():void {let n=-1;const hit=new Hit();n+=hit.index;hit.index=n+1;}`;
     expect(compileTsSource(source).diagnostics).toEqual([]);
     expect(localType(source, 'n')).toBe('i32');

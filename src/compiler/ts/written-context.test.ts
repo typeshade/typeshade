@@ -108,7 +108,6 @@ describe('source spelling scope lifetimes', () => {
       expect(programFileOf(b)).toBe(1);
       expect(() =>
         withLinkedOrigin(other.origin, () => {
-          // Equal paths and text do not make two source-file objects the same compilation.
           expect(writtenName(b)).toBe('b');
           expect(programFileOf(b)).toBe(0);
           expect(writtenName(other.b)).toBe('libraryValue');

@@ -1,5 +1,3 @@
-// End-to-end: "use typeshade" source -> FuncDecl (Phase 1-5)
-
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
@@ -194,7 +192,6 @@ describe('compileTsSource integration', () => {
         return vec2f64(a, b);
       }
     `);
-    // The f32 component is the mistake, and f64() of it is the remedy (Rule 12.1, Rule 12.5).
     expect(result.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
       `${TS_CODES.TYPE_MISMATCH} vec2f64 takes f64 components; got f32. ` +
         `Widen each f32 component first, e.g. vec2f64(f64(x), f64(y)).`,

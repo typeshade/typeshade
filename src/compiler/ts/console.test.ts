@@ -140,7 +140,6 @@ export function main(x: f32): void {
 });
 
 // Verifies: Rule 11.9 (console.table takes one value, and a matrix is delivered as its columns;
-// changes/0019).
 describe('console.table shows one value as a table (surface §66)', () => {
   const src = (body: string): string => `"use typeshade";
 class P {
@@ -157,8 +156,6 @@ export function main(x: f32): void {
     service.openDocument('a.ts', src(body));
     return service.getDiagnostics('a.ts').map((d) => `${String(d.code)} ${String(d.message)}`);
   };
-  /** The events of one run, on the interpreter (`eval`) and on the generated code, which must
-   *  agree. */
   const events = (body: string): unknown[] => {
     const out: unknown[] = [];
     const r = compile(src(body), {
@@ -186,7 +183,6 @@ export function main(x: f32): void {
         ],
       },
     ]);
-    // Three columns of two rows, as WGSL indexes it (m[j] is column j).
     expect(events('console.table(m);')).toEqual([
       {
         method: 'table',
@@ -199,7 +195,6 @@ export function main(x: f32): void {
         ],
       },
     ]);
-    // console.log keeps the flat, column-major form.
     expect(events('console.log(m);')).toEqual([{ method: 'log', args: [[1, 2, 3, 4, 5, 1.5]] }]);
     expect(events('console.table(x);')).toEqual([{ method: 'table', args: [1.5] }]);
   });

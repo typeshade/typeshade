@@ -1,21 +1,3 @@
-// === #46: `.length` on a runtime-sized array reads the buffer, or says why it cannot ===
-//
-// The bug this pins is the worst-behaved kind in this repository: it compiled with zero
-// diagnostics, emitted valid WGSL, passed Tint, and ran on a real GPU producing NOTHING.
-//
-//   if (gid.x >= u32(src.length)) { return }     // authored
-//   if ((gid.x >= 0u)) { return; }               // emitted, before #50
-//
-// `gid.x >= 0u` is true for every unsigned invocation, so the kernel returned at once and
-// wrote nothing. `base.type.size ?? 0` was the whole of it: a runtime-sized array carries no
-// `size`, and 0 is not a length — it is the absence of one. #50 made the storage shape a hard
-// error; the second half of #46 gives it the read it wanted, `arrayLength(&src)`, a `u32`. The
-// shapes that have no runtime length (a uniform array, a local, a parameter) stay refused with
-// the one fix that works for them.
-//
-// `examples/PORTING.md` predicted this under "Hazards a twin will hit that are not blockers"
-// before anyone hit it, which is why it is worth a test that states the emitted text.
-
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
@@ -45,9 +27,6 @@ describe('#46 — a runtime-sized storage array reads its length from the buffer
   });
 
   it('bounds a for loop, emitted as arrayLength (Rule 7.5, #203)', () => {
-    // Before #50 this emitted `(i < 0)`, a loop body that never ran, with zero diagnostics.
-    // Then the length was a runtime value and the `for` rule refused it; a runtime bound is
-    // now a counted loop, and the length reaches the header as the buffer's own.
     const r = compileTsSource(`"use typeshade";
 declare const src: storage<array<f32>>;
 declare const dst: storage<array<f32>, "read_write">;
@@ -56,7 +35,6 @@ declare const dst: storage<array<f32>, "read_write">;
 }
 `);
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // licm reads the length once, ahead of the loop, since nothing in the body resizes it.
     expect(r.wgsl).toContain('let _licm0 = arrayLength(&src);');
     expect(r.wgsl).toContain('for (var i: u32 = 0u; (i < _licm0); i = (i + 1u)) {');
   });
@@ -75,14 +53,6 @@ declare const dst: storage<array<f32>, "read_write">;
 });
 
 describe('#46 — the message tells each shape the truth about its own fix', () => {
-  // The guard is `base.type.size === undefined`, which is four shapes, not one. `arrayLength`
-  // takes `ptr<storage, array<E>, AM>` and exists for nothing else, so naming it to a local or
-  // a uniform author sends them to an intrinsic Tint would refuse on their program. Those three
-  // were already invalid GPU code before this check; only the advice has to be true.
-  // This suite is about ONE code's message. A program may earn a second, independent
-  // diagnostic — `declare const u: uniform<array<f32>>` is also a runtime-sized array in the
-  // uniform address space, which WGSL refuses outright (`TS8051`, §51) — so the helper picks
-  // the code under test rather than demanding the program have exactly one problem.
   const messageFor = (src: string): string => {
     const errors = compileTsSource(src).diagnostics.filter((d) => d.category === 'error');
     const mine = errors.filter((d) => d.code === TS_CODES.UNSIZED_ARRAY_LENGTH);
@@ -108,8 +78,6 @@ declare const b: storage<Buf>;
   });
 
   it('a local that copies the binding denotes the binding', () => {
-    // `storageRooted` once stopped at the local and told the author to size an array they could
-    // not size. The alias is followed to what it copies.
     const r = compileTsSource(`"use typeshade";
 declare const src: storage<array<f32>>;
 @fragment export function fs(): vec4 {
@@ -122,8 +90,6 @@ declare const src: storage<array<f32>>;
     expect(r.wgsl).toContain('arrayLength(&src)');
   });
 
-  // A local or a parameter that would hold an array with no size is refused where it is
-  // declared (Rule 12.6), before any `.length` on it: the declaration is the thing Tint refuses.
   const declarationRefusal = (src: string): string => {
     const errors = compileTsSource(src).diagnostics.filter((d) => d.category === 'error');
     expect(errors).toHaveLength(1);
@@ -151,7 +117,6 @@ declare const u: uniform<array<f32>>;
     const m = messageFor(src);
     expect(m).toContain('array<f32, 3>');
     expect(m).not.toContain('arrayLength');
-    // The diagnostic underlines the `.length` read, not the whole statement.
     const d = compileTsSource(src).diagnostics.find(
       (x) => x.code === TS_CODES.UNSIZED_ARRAY_LENGTH,
     );
@@ -163,7 +128,6 @@ declare const u: uniform<array<f32>>;
     const m = declarationRefusal(`"use typeshade";
 function n(xs: array<f32>): i32 { return xs.length; }
 `);
-    // The size is one of its two remedies.
     expect(m).toMatch(/^TS8020 .*Give it a size, array<f32, N>/);
     expect(m).not.toContain('arrayLength');
   });
@@ -191,7 +155,6 @@ declare const dst: storage<array<f32, 8>, "read_write">;
 }
 `);
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    // The guard is real here: 8 is the declared length, not a stand-in for a missing one.
     expect(r.wgsl).toContain('>= 8u');
     expect(r.wgsl).not.toContain('arrayLength');
   });

@@ -1,18 +1,3 @@
-// compile() emitted constant expressions Tint refuses (#368). Each program below compiled with
-// no diagnostic, and Tint refused the WGSL it was given for it: a divisor or a shift amount the
-// optimizer made a constant, `clamp` bounds it made constants that cross, and an operation over
-// the author's constants whose value WGSL's constant evaluation will not produce. The tests read
-// the compiler's half only through the optimizer's own folds and the front end's refusals, and
-// no test handed a folded divisor to Tint; the editor's half accepted each program, as it should.
-//
-// Both halves on each source: compile()'s diagnostics and its WGSL at the default level and at
-// O0 and O1; the language service's diagnostics; and the value the CPU oracle computes, which the
-// WGSL now spells. Tint's text for each refused spelling is at the head of
-// `src/core/passes/const-expr.ts`. #370 was found while measuring these: the optimizer folded an
-// integer vector to a zero no target can spell, and compile() failed. #578 is the last block: a
-// float constant that converts to an integer is a constant too, and a conversion that saturates
-// to 0 is a zero divisor.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
@@ -24,22 +9,15 @@ const I32_MIN = -2147483648;
 interface Case {
   readonly name: string;
   readonly type: 'u32' | 'i32';
-  /** Module constants, and statements before the `return`. */
   readonly consts?: string;
   readonly stmts?: string;
   readonly ret: string;
-  /** The `return` line compile() writes. */
   readonly wgsl: string;
-  /** Spellings Tint refused, which no level may write. */
   readonly refused: readonly string[];
-  /** `f(x)` as the oracle computes it. */
   readonly value: (x: number) => number;
 }
 
-/** The module constant of the #578 cases: `V.x` and `V.z` convert to 0 when they are `u32`s, `V.y`
- *  to 3, and `V.w` saturates at the largest `f32` inside the range, 4294967040. */
 const KV = 'const V = vec4(-1., 3., -3., 4294967296.);';
-/** The module constant of the `sign` cases: `S.x` converts to 0 as an `i32`, and `S.y` to -2. */
 const KS = 'const S = vec2(0.5, -2.);';
 
 const CASES: readonly Case[] = [
@@ -245,9 +223,6 @@ describe('compile() emits no constant expression Tint refuses (#368)', () => {
   }
 
   it('the neighbours Tint accepts keep their spelling', () => {
-    // A concrete i32 constant's sum and product wrap, and so do its negation and its
-    // conversion; -1 << 31 and 1u << 31 lose no bit. A float constant that converts to a divisor
-    // past 0, or to a shift amount of 0 or a sum, is no zero divisor and no shift past 31 (#578).
     const kept = [
       ['i32', 'const S: i32 = 2147483647;', 'x + (S + 1)', 'return (x + (S + 1));'],
       ['i32', 'const S: i32 = 3;', 'x + S * 1000000000', 'return (x + (S * 1000000000));'],
@@ -276,8 +251,6 @@ describe('compile() emits no constant expression Tint refuses (#368)', () => {
   });
 
   it('a fragment entry: both targets get the run-time answer', () => {
-    // ANGLE compiled the GLSL this wrote before with `WARNING: '/' : Divide by zero error
-    // during constant folding` and a value of its choosing (measured, Chromium on SwiftShader).
     const source = `"use typeshade";
 class P { k: u32; s: i32; }
 declare const p: uniform<P>;
@@ -306,7 +279,6 @@ describe('a divisor that is a converted float constant (#578)', () => {
   const program = (ret: string, type: 'u32' | 'i32' = 'u32'): string =>
     sourceOf({ name: '', type, ret, wgsl: '', refused: [], value: () => 0 });
 
-  /** Both halves' verdicts on one source: the compiler's errors and the editor's diagnostics. */
   function verdicts(source: string): { compiler: string[]; editor: string[] } {
     const service = createTypeshadeLanguageService();
     service.openDocument('m.shade.ts', source);
@@ -319,10 +291,6 @@ describe('a divisor that is a converted float constant (#578)', () => {
   }
 
   it('a literal that saturates to 0 is refused where the front end sees it, in both halves', () => {
-    // Rule 12.6: `u32(-1.0)` is 0, and Tint refuses the division by it. The front end says so at
-    // the line, with the same code and words in the editor. The reach of that refusal is the
-    // literal and the constants it folds (`lowerScalarCast`); a vector constant's component
-    // reaches the writer, which is what the cases above settle.
     for (const ret of ['x / u32(-1.)', 'x % u32(-1.)', 'x / u32(-3)']) {
       const { compiler, editor } = verdicts(program(ret));
       expect(compiler, ret).toHaveLength(1);

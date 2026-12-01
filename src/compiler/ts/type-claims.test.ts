@@ -1,11 +1,3 @@
-// TypeScript's type-level shapes, and a module const of a struct type (roadmap 0.3 item T7,
-// design #92, §14 and §12). `x as T`, `<T>x`, `x as const`, `x satisfies T` and `x!` are
-// claims about a type rather than conversions: each emits what its operand emits, which is
-// what each does in TypeScript. Measured on `main` before this: every one was "TS8099
-// Unsupported expression", and a module const of a struct type could not resolve the object
-// literal its own annotation named. What is pinned here: the shapes that emit nothing, the one
-// claim that is refused and why, and the annotation deciding a struct at module scope.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -47,7 +39,6 @@ const K = 3. as const
     );
     expect(r.diagnostics).toEqual([]);
     expect(r.wgsl).toContain('const K: f32 = 3.0;');
-    // Nothing of the claims survives into the emit.
     expect(r.wgsl).not.toContain('as');
     expect(r.wgsl).not.toContain('satisfies');
     agree(r, [1.5, 1, 2, 2]);
@@ -70,11 +61,9 @@ declare const u: uniform<P>;
   });
 
   it('a claim of a type the operand does not have is refused, with the conversion to write', () => {
-    // `as` emits nothing, so accepting this would send an f32 under an i32's name.
     expect(errorsOf(file('', `  const k = 0.5 as i32\n  return vec4(f32(k), 0., 0., 1.)`))[0]).toBe(
       `${TS_CODES.TYPE_MISMATCH} "as" states a type, it does not convert: "0.5 as i32" is f32, not i32. Write i32(...) to convert, or drop the "as".`,
     );
-    // A struct the file declares; a name it declares nowhere is an unknown type (Rule 12.1).
     expect(
       errorsOf(
         file(
@@ -83,7 +72,6 @@ declare const u: uniform<P>;
         ),
       )[0],
     ).toContain('is f32, not Nope');
-    // A claim of a type nothing declares claims nothing the program has (Rule 2.1).
     expect(errorsOf(file('', `  const k = 0.5 as Nope\n  return vec4(k, 0., 0., 1.)`))[0]).toBe(
       `${TS_CODES.UNKNOWN_TYPE} Unknown type "Nope". Declare it in this file, or import it from another shader module.`,
     );
@@ -113,7 +101,6 @@ const O: Outer = { i: { a: 2. }, k: 3. }
   });
 
   it('the annotation decides between two structs of one shape', () => {
-    // Field names alone cannot: matchStruct answers nothing when two structs share a shape.
     const r = compile(
       file(
         `class A {

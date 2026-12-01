@@ -55,7 +55,6 @@ describe('inherited static reads keep their written receiver (#987)', () => {
       'b[i + Derived.OFFSET]',
       'c[i + Sibling.OFFSET]',
     ]);
-    // These are three written names for one storage slot, not three declarations.
     const bindings = kind === 'constant' ? r.module.consts : r.module.vars;
     expect(bindings?.filter((b) => b.name.endsWith('_OFFSET')).map((b) => b.name)).toEqual([
       'Base_OFFSET',
@@ -142,7 +141,6 @@ export function fill(out: array<f32>) {
     const kernel = (name: string): KernelFace => {
       const found = face.exports!.find((e) => e.name === name)!;
       if (found.kind !== 'kernel') throw new Error('expected a kernel');
-      // This is how the generated JavaScript transports the facts to the runtime.
       return JSON.parse(JSON.stringify(found.face)) as KernelFace;
     };
     const read = kernel('read');

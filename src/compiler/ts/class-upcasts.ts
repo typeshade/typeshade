@@ -17,7 +17,6 @@ function strip(node: ts.Expression): ts.Expression {
     : node;
 }
 
-/** The source type needed by the mutation proof. Unknown receivers are not evidence of safety. */
 function sourceType(
   input: ts.Expression,
   scope: LoweringScope,
@@ -62,8 +61,6 @@ function sourceType(
     return mapTsTypeToShaderType(node.type, sourceFile, []);
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
     const decl = declarationOf(node.expression);
-    // A result type the editor's projection wrote is not the author's (change 0134): the call
-    // names no type, as `compile()` reads the same text (Rule 12.7).
     if (
       decl !== undefined &&
       ts.isFunctionDeclaration(decl) &&
@@ -91,7 +88,6 @@ function writtenTarget(node: ts.Node): ts.Expression | undefined {
   return undefined;
 }
 
-/** A direct `this.field = value` initializes the fresh receiver, not an escaped argument. */
 function constructorInitialization(node: ts.PropertyAccessExpression): boolean {
   if (strip(node.expression).kind !== ts.SyntaxKind.ThisKeyword) return false;
   for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
@@ -101,8 +97,6 @@ function constructorInitialization(node: ts.PropertyAccessExpression): boolean {
   return false;
 }
 
-/** Reject any observable write to the projected hierarchy after construction, aliases included.
- * Resolve receiver declarations, never their spelling; an unknown receiver may alias the value. */
 function projectedWrites(
   base: string,
   fields: ReadonlySet<string>,
@@ -158,8 +152,6 @@ function projectedWrites(
   return unsafe;
 }
 
-/** All base-visible bodies must be the same source bodies on the concrete class. Reject all
- * receiver mutation and receiver escape, so transitive calls cannot detach identity or writes. */
 function equivalentMethods(base: string, derived: string, scope: LoweringScope): boolean {
   const functions = scope
     .allCallees()
@@ -182,7 +174,6 @@ function equivalentMethods(base: string, derived: string, scope: LoweringScope):
       return false;
   }
   for (const fn of actual) {
-    // A derived-only method may still modify a base field through an alias.
     if (fn.mutates) return false;
     if (fn.node === undefined) continue;
     let escapes = false;
@@ -200,8 +191,6 @@ function equivalentMethods(base: string, derived: string, scope: LoweringScope):
   return true;
 }
 
-/** One contextual conversion authority. The generated function's one parameter guarantees
- * one evaluation of a factory/constructor argument, independently of optimization settings. */
 export function readonlyClassUpcast(
   expr: Expr,
   want: ShaderType | undefined,

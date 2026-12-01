@@ -3,16 +3,6 @@
 // Verifies: Rule 8.9 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 8.13 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 9.5 (docs/language-design.md; traced in reqs/).
-//
-// A shader file imports what another exports (change 0022, surface §68), and the program they
-// make is read twice: by `compile()`, which links it into one module, and by the language
-// service, whose TypeScript half resolves the import as TypeScript does and whose TypeShade half
-// runs the same linker. Each program here is asserted on both halves, on the same files: both
-// accept it, or both refuse it with the same TS8072 sentence on the same import (Rule 12.7,
-// Rule 12.4). Before 0022 every public path compiled one file, and each accepted program below
-// was TS8004 on the call into the other file in `compile()` and in the editor alike. A file may
-// import a package's shader module by the package's name too (change 0024), found in
-// `node_modules` through the `package.json` files the same `readDocument` reads.
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
@@ -25,7 +15,6 @@ import { createTypeshadeLanguageService } from '../../language-service/service.j
 import type { TypeshadeDiagnostic } from '../../language-service/types.js';
 import { keepHelpers } from '../../core/testing/keep-helpers.js';
 
-/** A program: file path to text, the entry first. */
 type Files = Readonly<Record<string, string>>;
 
 const D = '"use typeshade";\n';
@@ -57,7 +46,6 @@ describe('Windows source identity at the linker boundary', () => {
       const linked = linkProgram([{ fileName: native, text: files[main]! }], hooks);
       expect(linked.diagnostics).toEqual([]);
       expect(linked.files.map((f) => f.name)).toEqual([main, lib]);
-      // The root's in-memory text is authoritative; the back-edge must never re-read it.
       expect(reads).toEqual([lib]);
       const result = compile(files[main]!, { fileName: native, ...hooks });
       expect(result.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -68,26 +56,22 @@ describe('Windows source identity at the linker boundary', () => {
 
 const entryOf = (files: Files): string => Object.keys(files)[0]!;
 
-/** `compile()` of the entry, reading the rest of the program from `files`. */
 const compiled = (files: Files) => {
   const entry = entryOf(files);
   return compile(files[entry]!, { fileName: entry, readDocument: (f) => files[f] });
 };
 
-/** The editor's merged list for the entry, the other files read through the host. */
 const edited = (files: Files, uri = entryOf(files)) => {
   const service = createTypeshadeLanguageService({ readDocument: (u) => files[u] });
   service.openDocument(uri, files[uri]!);
   return service.getDiagnostics(uri);
 };
 
-/** The editor's merged list for every file of the program, each opened as its own entry. */
 const editedEach = (files: Files): string[] =>
   Object.keys(files)
     .filter((uri) => uri.endsWith('.shade.ts'))
     .flatMap((uri) => edited(files, uri).map((d) => `${uri} ${d.source} ${d.code} ${d.message}`));
 
-/** The exit status of `tshc check` over the program's files, in the directory `/p`. */
 const checkStatus = (files: Files): number => {
   const host: CliHost = {
     cwd: '/p',
@@ -145,11 +129,8 @@ export function fbm(p: vec2): f32 {
 }
 `;
 
-/** A `package.json`, as `readDocument` returns it. */
 const manifest = (fields: object): string => JSON.stringify(fields);
 
-/** `shade-noise` at `root`, publishing `src/*.shade.ts` under the `typeshade` condition beside
- *  the JavaScript it publishes for hosts, as surface §68's example writes it. */
 const SHADE_NOISE = (root: string, version = '1.2.0'): Files => ({
   [`${root}package.json`]: manifest({
     name: 'shade-noise',
@@ -165,9 +146,6 @@ const SHADE_NOISE = (root: string, version = '1.2.0'): Files => ({
   [`${root}dist/index.js`]: 'export function fbm() {\n  return 0;\n}\n',
 });
 
-/** Programs both halves accept, each with what `eval` of the entry's `f` answers, when it has
- *  one. Each is a row the second table of the proposal measured refused before 0022, or a
- *  package import 0024 measured refused. */
 const ACCEPTED: readonly (readonly [string, Files, (readonly unknown[])?, unknown?])[] = [
   [
     'a function, called from an entry point',
@@ -421,7 +399,6 @@ describe('a program the two halves both accept (Rule 3.9)', () => {
   }
 });
 
-/** Programs both halves refuse, with the one TS8072 each reports on the entry. */
 const REFUSED: readonly (readonly [string, Files, string])[] = [
   [
     'a path that names no file',
@@ -600,8 +577,6 @@ describe('an import the two halves both refuse, with one TS8072 (Rule 3.9, Rule 
       const r = compiled(files);
       const refusals = r.diagnostics.map((d) => `${d.code} ${d.line}:${d.character} ${d.message}`);
       expect(refusals).toEqual([`${TS_CODES.IMPORT} ${sentence}`]);
-      // The editor reports the same sentence on the same span, and TypeScript's report of the
-      // same mistake (TS2307, TS2305, TS2724, TS2459, TS1192) is merged away.
       const editor = edited(files).map(
         (d) => `${d.code} ${d.range.start.line + 1}:${d.range.start.character + 1} ${d.message}`,
       );
@@ -644,7 +619,6 @@ export function f(x: f32): f32 {
     service.openDocument('/p/main.shade.ts', text);
     const at = text.indexOf('scale(x)');
     const position = service.positionAt('/p/main.shade.ts', at + 1);
-    // TypeScript's hover of an imported name: `(alias) scale(x: f32): f32`.
     expect(service.getHover('/p/main.shade.ts', position)?.contents).toContain(
       'scale(x: f32): f32',
     );
@@ -697,7 +671,6 @@ export function f(x: f32): f32 {
 });
 
 describe('one copy of one package version (surface §68)', () => {
-  /** `shade-noise` at `root` and `version`: a binding, and a private helper `fbm` calls. */
   const noiseAt = (root: string, version: string, factor: string): Files => ({
     [`${root}package.json`]: manifest({
       name: 'shade-noise',
@@ -719,8 +692,6 @@ export function octaves(): f32 {
 }
 `,
   });
-  /** An entry that calls `shade-noise` itself and through `shade-warp`, whose own
-   *  `shade-noise` is installed inside it at `version`. */
   const program = (entry: string, version: string, factor: string): Files => ({
     '/p/main.shade.ts': entry,
     '/p/node_modules/shade-warp/package.json': manifest({
@@ -859,8 +830,6 @@ export function f(x: f32): f32 {
   };
 
   it("gives each file's private helper of one name its own function", () => {
-    // Measured before 0022 on the internal multi-file path: no diagnostic, and WGSL with two
-    // `fn hash`, which `validate()` refuses (SD0020, dup-func).
     const r = compiled(TWO);
     expect(errorsOf(TWO)).toEqual([]);
     expect(() => validate(r.module)).not.toThrow();
@@ -879,7 +848,6 @@ export function f(x: f32): f32 {
   });
 
   it('names a renamed declaration in a sentence as its own file writes it', () => {
-    // `g` of the second file is emitted `b_g`; the author wrote `g`, and the sentence is theirs.
     const files = {
       '/p/main.shade.ts': `${D}import { f1 } from "./b.shade.ts";\nfunction g(): f32 {\n  return 1.;\n}\nexport function f(x: f32): f32 {\n  return g() + f1(x);\n}\n`,
       '/p/b.shade.ts': `${D}function g(): f32 {\n  return 2.;\n}\nconst Q: f32 = g();\nexport function f1(x: f32): f32 {\n  return x + Q;\n}\n`,
@@ -912,8 +880,6 @@ describe('the names the host knows are never renamed (Rule 3.2)', () => {
   });
 
   it('refuses two entry points of one name in one module, naming both files', () => {
-    // Only a program handed in as a list keeps another file's entry points (`compileTsSources`);
-    // an import leaves them out (Rule 3.9).
     const r = compileTsSources([
       {
         fileName: 'a.ts',
@@ -941,7 +907,6 @@ describe('per program, not per file (Rules 8.9, 8.13, 9.5)', () => {
     expect(errorsOf(files)).toEqual([]);
     expect(edited(files)).toEqual([]);
     const r = compiled(files);
-    // `twice` at `f32`, which both files call, is one function, and at `vec2` the other.
     expect(r.module.funcs.filter((fn) => fn.name.startsWith('twice'))).toHaveLength(2);
     expect(r.eval('f', [1])).toBe(2 + 2 + 2);
   });
@@ -954,7 +919,6 @@ describe('per program, not per file (Rules 8.9, 8.13, 9.5)', () => {
     expect(errorsOf(files)).toEqual([]);
     expect(edited(files)).toEqual([]);
     const r = compiled(files);
-    // What the entry writes is a variable of the module; what nothing writes stays a constant.
     expect(r.module.vars?.map((v) => v.name)).toEqual(['Counter_n']);
     expect(r.module.consts.map((c) => c.name)).toContain('Counter_K');
     expect(r.eval('f', [7])).toBe(7 + 10);
@@ -997,12 +961,6 @@ describe('what the module holds (Rule 3.9)', () => {
 });
 
 describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #1194)", () => {
-  // `N` in `array<f32, N>` is a value, the override that sizes the array. TypeScript's checker
-  // reads a type's name as a type, so the linker saw no use of `N`: it left the override out of
-  // the module, and the size named nothing (TS8002). The linker now reads the size, and only
-  // the size, as the value its file's module scope holds, which is how the front end reads it.
-  // Each program is read three times on the same files: by `compile()`, by the language
-  // service on every file, and by `tshc check`.
   const SIZE = 'export const N: override<u32> = 2;\n';
   const TILE = 'export let tile: workgroup<array<f32, N>>;\n';
   const MAIN = '@compute([1]) export function main() { tile[0] = tile[1] + 1.; }\n';
@@ -1105,7 +1063,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   }
 
   it('a type of the same name does not stand for the override (the size is the value)', () => {
-    // `type N` and `const N` declare one symbol, whose first declaration is the type.
     const lib = `type N = f32;\n${SIZE}${TILE}`;
     const files: Files = {
       '/p/main.shade.ts': `${D}${IMPORT}${MAIN}`,
@@ -1120,8 +1077,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   it('a parameter named like the override does not hide it from the size (module scope)', () => {
-    // The front end reads a size as the module's override of that name, whatever a function
-    // declares, so the linker does not read "the innermost value" either.
     const g = 'export function g(N: f32): f32 { return N * 2.; }\n';
     const main = '@compute([1]) export function main() { tile[0] = g(tile[1]); }\n';
     const files: Files = {
@@ -1144,8 +1099,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   describe('a type that is not a size names no value (B1 to B3 of the review of #1200)', () => {
-    // A builtin type's name resolves to nothing in the linker's checker, which has no ambient
-    // library. A value of the same name is no use of it.
     it('a parameter named `sampler` of type `sampler` keeps its type beside a binding `sampler`', () => {
       const files: Files = {
         '/p/main.shade.ts': `${D}import { own } from "./lib.shade.ts";\ndeclare const t: texture_2d<f32>;\ndeclare const smp: sampler;\nfunction g(t: texture_2d<f32>, sampler: sampler, uv: vec2): vec4 { return textureSample(t, sampler, uv); }\n@fragment export function fs(): vec4 { return g(t, smp, vec2(0.5)) + own(); }\n`,
@@ -1176,7 +1129,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
         expect(editedEach(files)).toEqual([]);
         expect(checkStatus(files)).toBe(0);
       }
-      // The bind group layout the host sees holds the entry's two bindings and no third.
       expect(compiled(binding).module.bindings.map((b) => b.name)).toEqual(['t', 'smp']);
       expect(compiled(binding).wgsl).not.toContain('sampler_');
       expect(compiled(fn).module.funcs.map((f) => f.name)).toEqual(['g', 'f']);
@@ -1197,7 +1149,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
     });
 
     it('the second argument of a generic that is not `array` names a type', () => {
-      // `P` is an interface and a constant. As `Pair`'s argument it is the interface.
       const files: Files = {
         '/p/main.shade.ts': `${D}import { g } from "./lib.shade.ts";\nexport function f(): f32 { return g(); }\n`,
         '/p/lib.shade.ts': `${D}class Pair<A, B> { a: A; b: B; }\ninterface P { x: f32; }\nconst P: f32 = 2.;\nexport function unused(): f32 { return P; }\nexport function g(): f32 { const q: Pair<f32, P> = { a: 1., b: { x: 2. } }; return q.a + q.b.x; }\n`,
@@ -1209,9 +1160,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
     });
   });
 
-  // The neighbours stay refused, with the code and the sentence of the one-file program
-  // (Rule 12.5), in `compile()`, in the editor on the file that writes the size, and in
-  // `tshc check`.
   const REFUSED_SIZES: readonly (readonly [string, string])[] = [
     ['an override that is not an integer', 'export const N: override<f32> = 2.;\n'],
     ['an override with no default', 'export const N: override<u32>;\n'],
@@ -1236,8 +1184,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   }
 
   it('a constant the module renames is renamed in the size too, and the sentence names it as written (Rule 12.5)', () => {
-    // The entry's `N` takes the name, so the imported constant is emitted as `lib_N`. Its use
-    // as a size follows it, or the size would read the entry's `N`. The refusal names `N`.
     const lib = `const N: u32 = 2;\n${TILE}`;
     for (const mine of ['const N: f32 = 7.;\n', 'const N: override<u32> = 7;\n']) {
       const files: Files = {
@@ -1254,9 +1200,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   describe('a size that names no value of its own file reads no other file (B4)', () => {
-    // One file says TS8002 of a size that names nothing, and so does each program here, in
-    // `compile()` and in the editor on the file that writes the size: the linker writes the size
-    // under a name nothing declares, so another file's override of the name is never read.
     const at = (where: string): string[] => [`${where} TS8002 ${SENTENCE}`];
     it('the entry sizes an array by an override it did not import', () => {
       const files: Files = {
@@ -1284,8 +1227,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
         '/p/main.shade.ts': `${D}${IMPORT}${SIZE}${MAIN}`,
         '/p/lib.shade.ts': `${D}${TILE}`,
       };
-      // `compile()` and the editor on the imported file give the one code (minor (a) of the
-      // second review of #1200).
       expect(errorsOf(files)).toEqual(at('/p/lib.shade.ts:2:39'));
       expect(typeshadeOf(edited(files, '/p/lib.shade.ts'))).toEqual([`TS8002 ${SENTENCE}`]);
       expect(checkStatus(files)).toBe(1);
@@ -1298,7 +1239,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
       expect(errorsOf(files).map((line) => line.split(' ')[1])).toEqual(['TS8072']);
       expect(typeshadeOf(edited(files)).map((line) => line.split(' ')[0])).toEqual(['TS8072']);
       expect(checkStatus(files)).toBe(1);
-      // Another file's override of the name changes nothing: the import is the one mistake.
       const kept: Files = {
         '/p/main.shade.ts': `${D}import { N } from "./nope.shade.ts";\nimport { count } from "./lib.shade.ts";\n${TILE}@compute([1]) export function main() { tile[0] = f32(count()); }\n`,
         '/p/lib.shade.ts': `${D}${SIZE}export function count(): u32 { return N; }\n`,
@@ -1310,8 +1250,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   describe('a type-only import sizes no array (the owner, 2026-11-10)', () => {
-    // `import type` imports no value, and the size is a value. The one-file analogue, a size
-    // that names a type and no override, is TS8002, and so is each program here, as on `main`.
     const one: Files = { '/p/main.shade.ts': `${D}type N = u32;\n${TILE}${MAIN}` };
     const PROGRAMS: readonly (readonly [string, Files, string])[] = [
       [
@@ -1371,9 +1309,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
       expect(checkStatus(files)).toBe(1);
     });
 
-    // `export type * from` leaves no alias symbol in the file that writes it, so the linker
-    // reads each `export *` on the way (M1 of the second review of #1200). TypeScript reads a
-    // name that one path exports as a value and another as a type as a value, and so does this.
     const starFrom = (between: Files, size = 'main'): Files => ({
       '/p/main.shade.ts':
         size === 'main'
@@ -1489,9 +1424,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   it('the program of #1194 reads in two files as it reads in one: TS8099 on its array pattern', () => {
-    // The issue's entry destructures the array, which an array sized by an override does not
-    // allow in one file either (the owner's decision of 2026-11-10). Split in two, it was
-    // TS8002 on the size and no TS8099.
     const body = '@compute([1]) export function main() { const [a] = tile; tile[0] = a; }\n';
     const one: Files = { '/p/main.shade.ts': `${D}${SIZE}${TILE}${body}` };
     const files: Files = {
@@ -1510,8 +1442,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   it("a type alias of the entry's does not take an imported override's name (minor (b))", () => {
-    // A type alias emits nothing, so the linker names it last and renames it, where it took the
-    // name and refused the override with TS8023 before.
     const plain: Files = { '/p/main.shade.ts': `${D}${IMPORT}${MAIN}`, '/p/lib.shade.ts': LIB };
     const programs: readonly Files[] = [
       { '/p/main.shade.ts': `${D}${IMPORT}type N = f32;\n${MAIN}`, '/p/lib.shade.ts': LIB },
@@ -1543,9 +1473,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   it('a cycle through a named re-export gives one verdict wherever the walk enters (N1)', () => {
-    // `c` exports `N` as a type and through `b`, and `b` exports `N` back from `c`. TypeScript
-    // refuses the program (TS2308, TS2303). A way that comes back to a module on the walk
-    // brings no value, so the size is refused from either module.
     const between = (entry: string): Files => ({
       '/p/main.shade.ts': `${D}import { N } from "./${entry}.shade.ts";\n${TILE}${MAIN}`,
       '/p/c.shade.ts': `${D}export type * from "./a.shade.ts";\nexport * from "./b.shade.ts";\n`,
@@ -1561,8 +1488,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   it('a sentence names a type as its file writes it, not as the linker writes it (Rule 12.5)', () => {
-    // F1: a field whose array size names nothing. The linker writes the size `main_N`; the
-    // index of the field still names `array<f32, N>`, as one file does.
     const g = 'export function g(): f32 {\n  return 1.;\n}\n';
     const field =
       'interface S { a: array<f32, N> }\nexport declare const s: storage<S, "read_write">;\n' +
@@ -1583,7 +1508,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
     ]);
     expect(typeshadeOf(edited(files))).toEqual([`TS8002 ${SENTENCE}`, index]);
     expect(checkStatus(files)).toBe(1);
-    // F2: a generic type alias the linker renames, because an imported override takes `N`.
     const generic: Files = {
       '/p/main.shade.ts': `${D}${IMPORT}type N<T> = vec2<T>;\nexport function h(x: N<f32>): f32 { return x.x; }\n${MAIN}`,
       '/p/lib.shade.ts': LIB,
@@ -1595,9 +1519,6 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   it("an entry's type alias leaves an imported struct its own name (N2, the owner, 2026-11-10)", () => {
-    // `main` was the first to name `Light`, so the struct of `lib` was emitted `lib_Light`. A
-    // type alias now names itself last, so the struct keeps `Light`, as in one file. The owner
-    // accepted the change of this host-visible name as an improvement.
     const files: Files = {
       '/p/main.shade.ts': `${D}import { s } from "./lib.shade.ts";\ntype Light = f32;\nexport function h(x: Light): Light { return x; }\n@compute([1]) export function main() { s.a = h(1.); }\n`,
       '/p/lib.shade.ts': `${D}export interface Light { a: f32 }\nexport declare const s: storage<Light, "read_write">;\n`,
@@ -1612,10 +1533,7 @@ describe("an array's size is a use of the value it names (Rule 3.9, Rule 12.7, #
   });
 
   describe('an override two files declare is one diagnostic (Rule 12.4)', () => {
-    // `compile()` alone reads these. The editor and `tshc check` report no TS8023 the linker
-    // raises in an imported file, on `main` too: an open deviation of pull request #1200.
     it("an imported array is sized by its own file's override, never by the entry's", () => {
-      // Before the fix the module left out the imported `N`, and the array took the entry's.
       const files: Files = {
         '/p/main.shade.ts': `${D}${IMPORT}const N: override<u32> = 4;\n@compute([1]) export function main() { tile[0] = f32(N); }\n`,
         '/p/lib.shade.ts': LIB,
@@ -1695,14 +1613,6 @@ describe('a mistake belongs to the file it is in (Rule 3.9)', () => {
   });
 });
 
-// The output pane is the one answer of the editor that emits (`getCompiledOutput`). The list of
-// the document it is asked about is not the program's errors: a mistake in a file the document
-// imports is located in that file (Rule 3.9), so a pane that read only that list printed a shader
-// for a program `compile()` refuses, and said nothing. `case 0: x = 1.` above `case 1: x += 2.;
-// break`, in an imported file, came out as a `switch` with no fall-through, which gives the GPU 1
-// where TypeScript gives 3: #202's refusal (Rule 7.3) never reached the pane. Each program below
-// is read by both halves on the same files, and they refuse it alike, with the same mistake in
-// the same file (Rule 12.7).
 describe('a mistake in an imported file holds back the shader text in both halves (Rule 3.9, #202)', () => {
   const MAIN = `${D}import { pick } from "./lib.shade.ts";\n@fragment export function fs(p: builtin<"position">): vec4 {\n  return vec4(pick(i32(p.x)));\n}\n`;
   const MAIN_URI = '/p/main.shade.ts';
@@ -1712,14 +1622,12 @@ describe('a mistake in an imported file holds back the shader text in both halve
   const TARGETS = ['wgsl', 'glsl-vertex', 'glsl-fragment'] as const;
   const FIXED = '  return f32(k);';
 
-  /** A service that has the entry open and reads the rest of the program through the host. */
   const serviceOf = (program: Files) => {
     const service = createTypeshadeLanguageService({ readDocument: (u) => program[u] });
     service.openDocument(MAIN_URI, program[MAIN_URI]!);
     return service;
   };
 
-  /** The errors of a pane's output as `compile()` words them: `file:line:character code message`. */
   const paneErrors = (diagnostics: readonly TypeshadeDiagnostic[]): string[] =>
     diagnostics
       .filter((d) => d.severity === 'error')
@@ -1728,8 +1636,6 @@ describe('a mistake in an imported file holds back the shader text in both halve
           `${d.uri}:${d.range.start.line + 1}:${d.range.start.character + 1} ${d.code} ${d.message}`,
       );
 
-  /** Each mistake an imported file can hold, with where `compile()` reports it and, but for the
-   *  parse error, whose wording is TypeScript's own, the sentence it words it in (Rule 12.5). */
   const SHAPES: readonly (readonly [string, string, string, string | undefined])[] = [
     [
       'a case that falls through into the next (the issue)',
@@ -1769,7 +1675,6 @@ describe('a mistake in an imported file holds back the shader text in both halve
       text: reference.wgsl,
       diagnostics: [],
     });
-    // The module has a fragment entry only, so its vertex program is the header with no `main`.
     for (const [target, text] of [
       ['glsl-vertex', reference.glsl!.vertex],
       ['glsl-fragment', reference.glsl!.fragment],
@@ -1786,7 +1691,6 @@ describe('a mistake in an imported file holds back the shader text in both halve
   for (const [name, body, where, sentence] of SHAPES) {
     it(name, () => {
       const program = files(body);
-      // compile(): the mistake is the imported file's, and there is no shader text.
       const reference = compiled(program);
       expect(reference.wgsl).toBeUndefined();
       expect(reference.glsl).toBeUndefined();
@@ -1794,11 +1698,8 @@ describe('a mistake in an imported file holds back the shader text in both halve
       expect(errors).toHaveLength(1);
       if (sentence === undefined) expect(errors[0]!.startsWith(`${where} `), errors[0]).toBe(true);
       else expect(errors).toEqual([`${where} ${sentence}`]);
-      // The editor: the document's own list is what is located in it, and so is empty…
       const service = serviceOf(program);
       expect(service.getDiagnostics(MAIN_URI)).toEqual([]);
-      // …while its shader text is empty for every target, with the mistake compile() reports,
-      // in the file it is in.
       for (const target of TARGETS) {
         const out = service.getCompiledOutput(MAIN_URI, target)!;
         expect(out.text, target).toBe('');
@@ -1853,9 +1754,6 @@ describe('a mistake in an imported file holds back the shader text in both halve
   });
 
   it("lists the document's own mistake first and the imported file's after it, each once", () => {
-    // `compile()` links a file after the files it imports, so it lists the import's mistake
-    // first; the editor's list for the document is what is located in it (Rule 3.9), so the
-    // pane gives that list as it stands and then what the front end reports in the imports.
     const program: Files = {
       [MAIN_URI]: `${D}import { pick } from "./lib.shade.ts";\nfunction own(k: i32): f32 {\n  return false;\n}\n@fragment export function fs(p: builtin<"position">): vec4 {\n  return vec4(pick(i32(p.x)) + own(1));\n}\n`,
       [LIB_URI]: lib('  return true;'),
@@ -1871,9 +1769,6 @@ describe('a mistake in an imported file holds back the shader text in both halve
   });
 
   it('places the mistake where the editor shows it on that file, past what the projection wrote in', () => {
-    // `const v = vec2(1., 2.) * 2.` is `number` to TypeScript, so the program the service builds
-    // writes `: vec2` in before the mistake on the same line (`projection.ts`, #162); the range
-    // the pane reports is in the file as written, as the file's own list gives it.
     const body = '  const v = vec2(1., 2.) * 2.; const bad: i32 = 1.5;\n  return v.x;';
     const program = files(body);
     const service = serviceOf(program);

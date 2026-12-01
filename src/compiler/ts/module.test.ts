@@ -1,17 +1,3 @@
-// ═══ compileTsSources — the ONE multi-file entry point ═══
-//
-// There were two of these. `module.ts` took a list of { fileName, source } and is what
-// `compiler/ts/index.ts` exports; `sources.ts` took a Record keyed by filename with an
-// `{ entry }` option, ran the statement-level semantic check and collected module constants,
-// and was reached by its own test and by the documentation gate. Design doc §11 listed the
-// pair as an open question ("compileTsSources exists in two incompatible forms").
-//
-// They are one now, on the list signature, with the two things only `sources.ts` did folded
-// in — so the merge adds capability rather than dropping it. The cases below marked PORTED
-// came from `sources.test.ts` and are kept because they cover behaviour the surviving test
-// file did not: a non-relative import, and the shape of the whole emitted module rather than
-// one call site.
-
 import { describe, expect, it } from 'vitest';
 import { compileTsSources } from './module.js';
 import { compile } from './compile.js';
@@ -101,9 +87,6 @@ describe('compileTsSources syntax errors', () => {
   });
 });
 
-// The two capabilities the merge carried over from sources.ts. Without these arms the merge
-// looks green while having silently dropped them: every existing case above passes on a
-// compileTsSources that does neither.
 describe('compileTsSources — what the merge carried over', () => {
   it('collects module constants from the entry file and emits them', () => {
     const r = compileTsSources(
@@ -134,8 +117,6 @@ describe('compileTsSources — what the merge carried over', () => {
     const r = compileTsSources([
       {
         fileName: 'lib.ts',
-        // A top-level `var` is refused in every file (§24 made a top-level `let` a module
-        // variable, so it is no longer the example).
         source: `"use typeshade";\nvar loose = 1;\nexport function g(x: f32): f32 { return x; }`,
       },
       {
@@ -167,8 +148,6 @@ describe('compileTsSources — what the merge carried over', () => {
       fileName: 'app.ts',
       source: `"use typeshade";\nimport { g } from "./lib";\nexport function f(x: f32): f32 { return g(x); }`,
     };
-    // A file's module scope is its own whether or not it is the entry: the variable was
-    // collected from the entry alone before 0022, and refused in any other file.
     for (const entry of ['lib.ts', 'app.ts']) {
       const r = compileTsSources([lib, app], entry);
       expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
@@ -222,10 +201,6 @@ declare const heights: storage<array<f32>, "read_write">;
     r.diagnostics.filter((d) => d.category === 'error').map((d) => d.message);
 
   it('compiles the three programs the issue measured, to the WGSL compile() emits', () => {
-    // Each compiled clean through compile() and was refused here: TS8022 "does not match a
-    // known struct", then "Unknown identifier" for the struct local, the texture and the
-    // storage array. The multi-file path lowered functions and constants and collected nothing
-    // else.
     for (const source of [STRUCT, TEXTURE, STORAGE]) {
       const multi = compileTsSources([{ fileName: 'x.shade.ts', source }], 'x.shade.ts');
       expect(errors(multi)).toEqual([]);
@@ -249,8 +224,6 @@ declare const heights: storage<array<f32>, "read_write">;
   it(
     'a struct declared in one file is the type a function in another file receives',
     keepHelpers(() => {
-      // The struct is module scope, as it is in WGSL: the importing file reads `.uv` off the
-      // value the other file's function returned, and the module emits ONE struct.
       const r = compileTsSources(
         [
           {
@@ -282,7 +255,6 @@ import { make } from "./types";
       expect(errors(r)).toEqual([]);
       expect(r.wgsl).toContain('struct VsOut');
       expect((r.wgsl!.match(/struct VsOut/g) ?? []).length).toBe(1);
-      // Since change 0105 the struct local is a WGSL `var` the function writes into.
       expect(r.wgsl).toContain('make_into(&o, p);');
     }),
   );
@@ -329,8 +301,6 @@ import { tap } from "./a";
         source: `"use typeshade"\n${cls}export function fb(p: P): f32 { return p.x }\n`,
       },
     ]);
-    // Each file's `P` is its own, as TypeScript scopes it. The entry's keeps its name, and the
-    // other file's is emitted under its file's stem.
     expect(errors(r)).toEqual([]);
     expect(r.wgsl).toContain('struct P {');
     expect(r.wgsl).toContain('struct b_P {');
@@ -349,7 +319,6 @@ import { tap } from "./a";
         source: `"use typeshade"\nconst bias = uniform<f32>({ group: 0, binding: 3 })\nexport function gb(): f32 { return bias }\n`,
       },
     ]);
-    // The one-file check, which the program's single linked source goes through.
     expect(r.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
       `${TS_CODES.UNSUPPORTED} @binding(3) in group 0 is used by "gain" and "bias".`,
     ]);

@@ -56,9 +56,6 @@ describe('uniform / storage', () => {
     expect(r.bindings[0]).toMatchObject({ name: 'xs', space: 'storage', access: 'read' });
   });
 
-  // The option is gone, and it must not be dropped silently: the whole point of moving the mode
-  // into the type is that an author who asks for a writable buffer gets one. The remedy names
-  // the mode they asked for, with the option removed from the object they wrote.
   it('refuses the retired { access } option and names the type-argument spelling', () => {
     const r = refused(`
       "use typeshade";
@@ -70,14 +67,9 @@ describe('uniform / storage', () => {
       "TS8099 The { access } option is gone: a storage binding's access mode is its second " +
         'type argument. Write "const ys = storage<array<f32, 4>, \"read_write\">({ binding: 3 })".',
     ]);
-    // Reported and ignored: the mode comes from the type argument, which says nothing here.
     expect(r.bindings[0]).toMatchObject({ name: 'ys', binding: 3, access: 'read' });
   });
 
-  // A UNIFORM has no access mode, so the storage sentence was false about it twice over: it
-  // opened "a storage binding's access mode is its second type argument" about a binding that
-  // has none, and the line it named was a two-type-argument `uniform<...>`, which the same
-  // commit refuses with TS8002. The uniform arm has its own sentence.
   it('refuses the retired { access } option on a uniform with its own sentence', () => {
     const r = refused(`
       "use typeshade";
@@ -92,9 +84,6 @@ describe('uniform / storage', () => {
     expect(r.bindings[0]).toMatchObject({ name: 'cam', space: 'uniform', access: undefined });
   });
 
-  // The word is VALIDATED before it is named. Echoing the author's own word back made the
-  // remedy quote a line the same file refuses: `{ access: "write" }` was answered with
-  // `storage<..., "write">`, which is TS8002 the moment it is written.
   it("names read_write, not the author's word, when the word is not one of the two", () => {
     const r = refused(`
       "use typeshade";
@@ -107,8 +96,6 @@ describe('uniform / storage', () => {
     );
   });
 
-  // Widened from a uniform-only guard: a storage binding written `let` is refused with the same
-  // sentence shape, and the storage arm names the type argument rather than the keyword.
   it('refuses a call-form binding declared let, for both kinds', () => {
     const storageForm = refused(`
       "use typeshade";

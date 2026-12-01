@@ -1,8 +1,3 @@
-// Module-level vector and array constants in "use typeshade" (#8 A9): `const UP = vec3(0.,
-// 1., 0.)`. A scalar module constant is carried by the ConstDecl wgslValue/cpuValue pair; a
-// non-scalar one is carried by ConstDecl.valueExpr, the field the EDSL's constExpr fills, so
-// both writers emit the expression and the CPU backend evaluates it.
-
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
@@ -29,7 +24,6 @@ function diagnose(source: string): string {
   return diagnoseFull(source).message;
 }
 
-/** The first diagnostic whole, for an assertion that wants the code as well as the text. */
 function diagnoseFull(source: string): { code: string | undefined; message: string } {
   const r = editorAgrees(`"use typeshade";\n${source}`);
   expect(r.diagnostics.length).toBeGreaterThan(0);
@@ -181,8 +175,6 @@ describe('an array module constant', () => {
 
 describe('what a module constant still is not', () => {
   it('rejects a value that is not constant', () => {
-    // A derivative is the one builtin a constant may not call: it has no value outside a
-    // fragment invocation. (`sin(1.)` in that position is a constant since issue #73.)
     expect(
       diagnose(`
         const V = vec3(fwidth(1.), 0., 0.)
@@ -199,9 +191,6 @@ describe('what a module constant still is not', () => {
   });
 
   it('reports being non-constant, not being the wrong type, for a scalar', () => {
-    // The two checks used to run the other way round, so a scalar with a non-constant value
-    // was told "f32 is neither a foldable scalar nor a whole vector or array" — untrue of f32,
-    // and the type was never the problem.
     expect(
       diagnose(`
         const K: f32 = dpdx(1.)
@@ -213,10 +202,6 @@ describe('what a module constant still is not', () => {
   });
 
   it('rejects a division by a divisor it can prove is zero', () => {
-    // The scalar path gets this from foldConstNumber returning undefined for `/ 0`. This path
-    // only asked whether the operands were foldable, so the whole declaration compiled clean,
-    // Tint refused the WGSL, and GLSL and the CPU disagreed about the value. Since #68 the
-    // division itself is refused where it is lowered, so the sentence names the divisor.
     for (const src of [
       'const ZERO: f32 = 0.\nconst Y = vec3(1. / ZERO, 0., 0.)',
       'const Y = vec3(1. / 0., 0., 0.)',
@@ -232,7 +217,6 @@ describe('what a module constant still is not', () => {
         `),
       ).toContain('Division by zero');
     }
-    // A divisor that is merely not foldable is not proven anything, and a real one still works.
     const c = compile(`
       "use typeshade";
       const Y = vec3(1. / 4., 0., 0.);
@@ -245,10 +229,6 @@ describe('what a module constant still is not', () => {
   });
 
   it('follows a reference to an earlier VECTOR const to find the zero', () => {
-    // The hole the first zero-divisor fix left, and of the same shape: a non-scalar const's
-    // value lives in `valueExpr` and its binding carries no constValue, so `foldConstNumber`
-    // on a reference to one answered undefined and the divisor looked unprovable. Every one of
-    // these compiled clean and Tint refused the WGSL.
     for (const src of [
       'const Z = vec3(1., 0., 1.)\nconst A = vec3(1., 2., 3.)\nconst Y = A / Z',
       'const Z = vec3(1., 0., 1.)\nconst A = vec3(1., 2., 3.)\nconst Y = A % Z',
@@ -264,7 +244,6 @@ describe('what a module constant still is not', () => {
         `),
       ).toContain('Division by zero');
     }
-    // …and a reference whose components are all non-zero still divides, through a hop as well.
     for (const src of [
       'const Z = vec3(1., 2., 1.)\nconst A = vec3(2., 4., 6.)\nconst Y = A / Z',
       'const Z = vec3(1., 2., 1.)\nconst W = Z\nconst A = vec3(2., 4., 6.)\nconst Y = A / W',
@@ -304,10 +283,6 @@ describe('what a module constant still is not', () => {
   });
 
   it('rejects a write to it', () => {
-    // Asserted as the code plus the part of the sentence that identifies the name and the
-    // reason. The tail was a hedge ("read-only resource or const") while a binding and a
-    // module const shared one BindingKind; #18 has since given a binding its own, and the
-    // message now says WHICH — asserted here, since that is the wording a reader will see.
     const d = diagnoseFull(`
       const UP = vec3(0., 1., 0.)
       export function f(): vec3 {
@@ -336,9 +311,6 @@ describe('what a module constant still is not', () => {
   });
 });
 
-// Issue #73 — a module constant may call a math builtin over constant operands. The call is
-// emitted as written, so the GPU computes it (a builtin call over constants is a constant
-// expression in WGSL and in GLSL ES 3.00), while the front end knows the value.
 describe('a module constant that calls a math builtin', () => {
   const SRC = `const K: f32 = sin(1.)
 const HALF: f32 = sin(1.) * 0.5 + cos(0.)
@@ -388,7 +360,6 @@ export function f(): f32 {
   });
 
   it('does not fold a transcendental into a JavaScript value', () => {
-    // sin(1.0) stays a call in the emit; only the front end's own copy of the value is folded.
     const r = compile(
       '"use typeshade";\nconst K: f32 = sin(1.)\nexport function f(): f32 { return K }',
     );

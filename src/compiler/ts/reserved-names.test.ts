@@ -1,38 +1,3 @@
-// A name a target reserves, reported where it is written (#103). Before this, the author got a
-// line number in text they never wrote:
-//
-//   glsl: fragment: ERROR: 0:16: 'half' : Illegal use of reserved word
-//
-// Every expectation below was measured on the compilers that receive the emit, through the
-// compile gate's own instrument (Chromium: Tint for WGSL, a real WebGL2 context for GLSL):
-//
-//   WGSL on Tint      var discard: f32   REFUSED  expected identifier for variable declaration
-//                     var as: f32        REFUSED  'as' is a reserved keyword
-//                     var filter: f32    REFUSED  'filter' is a reserved keyword
-//                     var __x: f32       REFUSED  identifiers must not start with two or more underscores
-//                     struct S { half }  accepted — WGSL does not reserve `half`
-//                     const half: f32    accepted
-//   GLSL ES 3.00      struct { vec2 half }   REFUSED  'half' : Illegal use of reserved word
-//   on ANGLE          float filter           REFUSED  'filter' : Illegal use of reserved word
-//                     float image2D          REFUSED  'image2D' : Illegal use of reserved word
-//                     float sample           REFUSED  'sample' : Illegal use of reserved word
-//                     float input            REFUSED  'input' : Illegal use of reserved word
-//                     float buffer           accepted — an ES 3.10 keyword, free at 300
-//                     float shared           accepted — the same
-//                     float packed           accepted — reserved in ES 1.00, free at 300
-//                     float gl_Scale         REFUSED  'gl_' : reserved built-in name
-//                     float a__b             REFUSED  identifiers containing two consecutive
-//                                                     underscores (__) are reserved …
-//
-// `buffer`, `shared` and `packed` are why `GLSL_ES300_RESERVED` is read off ANGLE's
-// version-gated lexer rather than off a later spec: refusing them would refuse programs that
-// compile. The last two rows are that section's SHAPE rules, which have no word list.
-//
-// SINCE CHANGE 0070 none of these is a refusal. Each writer gives a name its target reserves a
-// fresh spelling on that target (`half` becomes `half_` in the GLSL, `Self` becomes `Self_` in the
-// WGSL), and the record names it beside the authored name, so the host still binds by the name
-// written. The measurements above are why each spelling is needed.
-//
 // Verifies: Rule 3.2, Rule 3.3, Rule 3.4, Rule 12.3 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -153,8 +118,6 @@ interface V {
 `;
     expect(warningsOf(src)).toEqual([]);
     expect(errorsOf(src)).toEqual([]);
-    // `half` stays in the WGSL, and both stages carry the same GLSL spelling, which GLSL links
-    // the varying by (Proposal 0070, C6).
     const r = compile(src);
     expect(r.wgsl).toContain('half');
     expect(r.glsl?.vertex).toContain('out vec2 half_;');
@@ -164,8 +127,6 @@ interface V {
   it.each([['interface S { half: f32, rest: f32 }'], ['type S = { half: f32, rest: f32 }']])(
     'compiles a struct spelled %s too',
     (decl) => {
-      // A class, an interface and a type alias are three spellings of one struct, and the
-      // writers spell all three the same way.
       const src = `"use typeshade"
 ${decl}
 declare const cam: uniform<S>
@@ -234,20 +195,6 @@ export function g(as: f32): f32 { return as; }
 });
 
 describe('a name WGSL cannot spell: a $ anywhere in it (Rule 3.2, #376)', () => {
-  // WGSL's identifiers are XID_Start, XID_Continue and `_`. Before #376 a `$` name was emitted as
-  // written, with no diagnostic, and the module failed in text the author never saw. Measured on
-  // Tint (Chromium, `createShaderModule` and `getCompilationInfo`):
-  //
-  //   fn scale$() {}             REFUSED  invalid character found
-  //   fn $a() {}                 REFUSED  invalid character found
-  //   let k$ = 1.0;              REFUSED  invalid character found
-  //   fn f(x$: f32) {}           REFUSED  invalid character found
-  //   struct P { v$: f32 }       REFUSED  invalid character found
-  //   var<private> g$: f32;      REFUSED  invalid character found
-  //   fn scale_() {}             accepted
-  //   fn _a() {}                 accepted
-  //   fn café() {}               accepted
-  //   fn a1() {}                 accepted
   const PROGRAM = `"use typeshade";
 class P$ { v$: f32; }
 declare const out$: storage<array<f32>, "read_write">;
@@ -331,8 +278,6 @@ namespace thread { export const local: f32 = 1.; }
   });
 
   it('leaves a flattened name that is NOT reserved alone', () => {
-    // A class `S` with a static `half` is `S_half`, which neither target reserves. The written
-    // name alone would have refused it — which is the reason the check reads the emitted one.
     const r = compile(`"use typeshade";
 class S { static half: f32 = 0.5; }
 @fragment export function fs(): vec4 { return vec4(S.half, 0., 0., 1.); }
@@ -344,10 +289,6 @@ class S { static half: f32 = 0.5; }
 
 describe('the GLSL rename never lands on a name already in scope (#103)', () => {
   it('numbers the suffix instead of colliding with a module const', () => {
-    // `float` is renamed for GLSL; the old suffix loop knew only the function's own names, so
-    // it produced a second `float_` beside the module const of that name and the GLSL answered
-    // 4 where WGSL and the CPU oracle answered 12 — compiling cleanly, with no diagnostic. The
-    // enlarged word list is what made this reachable for the type names.
     const r = compile(`"use typeshade";
 const float_: f32 = 10.;
 @fragment export function fs(uv: location<0, vec2>): vec4 {
@@ -359,14 +300,10 @@ const float_: f32 = 10.;
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     expect(r.glsl?.fragment).toContain('float float_1 = (uv.x * 2.0);');
     expect(r.glsl?.fragment).toContain('(float_1 + float_)');
-    // 0.5 * 2 + 1 + 10, the answer all three backends now agree on.
     expect(r.eval('fs', [[0.5, 0]])).toEqual([12, 0, 0, 1]);
   });
 
   it('never spells a rename with two underscores, which ANGLE reserves', () => {
-    // Measured: `float__` is "identifiers containing two consecutive underscores (__) are
-    // reserved as possible future keywords", so repeating the underscore walked out of one
-    // rule of §3.6 into another.
     const r = compile(`"use typeshade";
 const float_: f32 = 1.;
 const float_1: f32 = 2.;
@@ -390,7 +327,6 @@ export function main(x: f32): f32 { return x * 2.; }
       expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
       expect(r.glsl?.fragment).toContain('float main_(float x)');
       expect(r.glsl?.fragment).toContain('main_(uv.x)');
-      // One `void main()`, the stage entry, and nothing else called that.
       expect(r.glsl?.fragment?.match(/\bmain\s*\(/g)).toEqual(['main(']);
     }),
   );

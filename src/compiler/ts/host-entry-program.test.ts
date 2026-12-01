@@ -1,12 +1,3 @@
-// The call layer's entry call runs as a program-runtime pipeline and pass (change 0120, D2,
-// milestone M4): outside a `fuse` scope, an entry call loads a `Program` of a manifest made from
-// the entry's record and records one compute pass through the program runtime of its tier. A
-// call that repeats its shapes takes its buffers from the runtime's pool and its bind groups from
-// the runtime's cache, so after the first call it creates no object on the device (Rule 11.11,
-// "a frame that repeats its shapes creates no GPU object"). Node has no WebGPU and no WebGL2, so
-// this holds the CPU tier, which runs the same `RuntimeImpl` over the CPU backend; the WebGPU
-// tier shares that runtime, its pool and its cache.
-
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,7 +26,6 @@ async function load(source: string): Promise<Record<string, unknown>> {
   return (await import(/* @vite-ignore */ pathToFileURL(file).href)) as Record<string, unknown>;
 }
 
-// A uniform, a storage array it reads, and two it writes, one of vectors.
 const SCALE = `"use typeshade";
 declare const k: uniform<f32>;
 declare const xs: storage<array<f32>>;
@@ -51,7 +41,6 @@ declare const pts: storage<array<vec2>, "read_write">;
 }
 `;
 
-/** The methods of the CPU backend that make an object on the device. */
 const MAKERS = [
   'createBuffer',
   'createTexture',
@@ -77,8 +66,6 @@ describe('the entry call as a program-runtime pipeline and pass (change 0120, M4
     const ys = new Float32Array(10);
     const pts = new Float32Array(20);
     await scale({ k: 3, xs, ys, pts }, 2);
-    // The positive control: the spies see what the first call of a new module makes. The pool's
-    // buffers (4 at most) may be ones an earlier file in this worker left in the pool.
     const first = counts();
     expect(first.createShaderModule).toBe(1);
     expect(first.createComputePipeline).toBe(1);
@@ -89,20 +76,13 @@ describe('the entry call as a program-runtime pipeline and pass (change 0120, M4
     for (let i = 0; i < 4; i++) {
       const again = { ys: new Float32Array(10), pts: new Float32Array(20) };
       await scale({ k: 3, xs, ...again }, 2);
-      // The same answer each time.
       expect([...again.ys]).toEqual([...ys]);
       expect([...again.pts]).toEqual([...xs].flatMap((x, i) => [i, x]));
     }
     expect(counts()).toEqual(Object.fromEntries(MAKERS.map((k) => [k, 0])));
   });
 
-  // #1133: the test above passed alone and failed after an earlier file in the same worker had left
-  // more buffers of the call's shape in the pool than the call takes. The pool handed them out
-  // first in, first out, so each repeat took a set turned round from the last, and the cache made
-  // a bind group over each new set. This test makes that pool state itself, in any order.
   it('creates no object on the device for a call that repeats its shapes, when the pool holds more of its shapes than it takes', async () => {
-    // An entry of four storage arrays: on the CPU tier, four buffers of the shape SCALE's three
-    // storage bindings take, which go back to the pool after its call.
     const wide = await load(`"use typeshade";
 declare const a: storage<array<f32>, "read_write">;
 declare const b: storage<array<f32>, "read_write">;
@@ -155,8 +135,6 @@ declare const ys: storage<array<f64>, "read_write">;
     const xs = Float64Array.of(0.1, 1 / 3, Math.PI, 1e-300);
     const ys = new Float64Array(4);
     await (m.twice as (b: unknown, w: unknown) => Promise<void>)({ xs, ys }, 1);
-    // A double, as the CPU tier computes an f64: no pair of f32s lies between, which would hold
-    // 1e-300 as 0 and the others to about 48 bits.
     expect([...ys]).toEqual([...xs].map((x) => x * 2));
   });
 });

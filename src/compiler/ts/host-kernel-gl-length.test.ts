@@ -1,9 +1,4 @@
 // Verifies: Rule 8.23, Rule 11.8, Rule 12.7, Rule 13.3.
-// #689: accepted 0072 records these array-length reads as a compiler gap, not a tier limit.
-// Native measurement: scripts/kernel-length-cases.ts, Chromium 156.0.8078.4 with
-// ANGLE/SwiftShader, 2026-11-07. Baseline f826ece5 refused all 10 WebGL2 calls with
-// "arrayLength has no GLSL ES 3.00 spelling"; 20 WebGPU/CPU controls passed.
-// The fix passes all 30 readbacks, including changed input lengths on all three tiers.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { compile } from './compile.js';

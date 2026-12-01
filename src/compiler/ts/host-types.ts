@@ -1,4 +1,3 @@
-// Convert shader types into host value layouts, shared by analysis and declaration generation.
 import type { HostType } from '../../core/host-values.js';
 import type { Layout } from '../../core/host-entry.js';
 import { layoutOf } from '../../core/manifest.js';
@@ -7,8 +6,6 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { authorTypeText } from './context.js';
 import { keyTypeText, keysOf, recordKeyText, recordOf } from './key-types.js';
 import { optionalInner } from './optional.js';
-
-// ─── reasons (Rule 8.20) ─────────────────────────────────────────────────────────────────────
 
 const GPU_HALF = 'an entry takes it as a binding instead (Rule 8.24)';
 
@@ -34,9 +31,6 @@ export function kernelArrayLayout(
   return layoutOf(t, 'std430', structs, authorTypeText);
 }
 
-// ─── host types (Rule 8.21) ────────────────────────────────────────────────────────────────────
-
-/** The host type of `t`, or why it has none. */
 export function hostTypeOf(
   t: ShaderType,
   structs: ReadonlyMap<string, StructDecl>,
@@ -44,7 +38,6 @@ export function hostTypeOf(
   switch (t.kind) {
     case 'scalar': {
       if (t.scalar === 'bool') return { k: 'bool', s: 'bool' };
-      // A key type is its members on the host (change 0081, Rule 8.21).
       const keys = keysOf(t);
       if (keys !== undefined) return { k: 'key', m: keys, s: keyTypeText(keys) };
       return { k: 'num', t: t.scalar, s: t.scalar };
@@ -71,14 +64,12 @@ export function hostTypeOf(
         return { none: `a runtime-sized array has no host value yet; ${ITEM_15}` };
       const e = hostTypeOf(t.elem, structs);
       if ('none' in e) return e;
-      // A Record is an object of its keys on the host (change 0081, Rule 8.21).
       const rec = recordOf(t);
       if (rec !== undefined)
         return { k: 'rec', m: rec.keys, e, s: `Record<${recordKeyText(rec)}, ${e.s}>` };
       return { k: 'arr', n: t.size, e, s: `array<${e.s}, ${t.size}>` };
     }
     case 'struct': {
-      // An optional value has no host value in this change (Rule 8.21, change 0088, D4).
       if (optionalInner(t) !== undefined)
         return {
           none: `an optional value, ${authorTypeText(t)}, has no host value yet (Rule 8.21)`,

@@ -1,20 +1,3 @@
-// Cube and 3D textures, bias and gradient sampling (roadmap 0.4 item 12, the portable half).
-//
-// A cube texture is six faces looked up by a DIRECTION; a 3D texture is a volume addressed by
-// a `vec3` coordinate. Both are core in both targets — WGSL `texture_cube` / `texture_3d`, GLSL
-// ES 3.00 `samplerCube` / `sampler3D` — so neither needs a capability, and a module carrying one
-// emits both halves. The coordinate's width rides on the IR type, so the read ids are the ones a
-// 2d texture already has; what is new is that the front end checks the width against the dim,
-// and says so in the author's file before either target refuses the generated code.
-//
-// `textureSampleBias` and `textureSampleGrad` are the two sampling forms this surface lacked.
-// Measured on Tint and on a WebGL2 driver: a bias needs the implicit derivatives and is
-// fragment-only on BOTH (Tint: "built-in cannot be used by compute pipeline stage"; the driver:
-// "no matching overloaded function" for `texture(s, uv, bias)` in a vertex stage); explicit
-// gradients are legal in any stage on both. `textureLod` has no `samplerCubeShadow` overload,
-// the same gap the 2d array shadow has, so level 0 on a depth cube is `textureGrad` with zero
-// gradients — three wide, because the gradients have the coordinate's width.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { reflect } from '../../core/reflect.js';
@@ -55,8 +38,6 @@ describe('the two new dims, on both targets', () => {
   });
 
   it('declares a precision for sampler3D, which GLSL gives no default, and none for samplerCube, which it does', () => {
-    // GLSL ES 3.00 §4.5.4 predeclares a default precision for `sampler2D` and `samplerCube`
-    // only; every other sampler type needs its own line or a real driver refuses the shader.
     const { glsl } = both(
       fragment(`  return textureSample(env, smp, dir) + textureSample(lut, smp, dir)`),
     );
@@ -126,10 +107,8 @@ describe('the reads, by direction and by vec3 coordinate', () => {
   const sc = textureDimensions(env)
   return vec4(f32(s3.z), f32(sc.x), 0., 1.)`),
     );
-    // The 3d size is its own id on GLSL, since the 2d wrapper's uvec2() would drop the depth.
     expect(wgsl).toContain('textureDimensions(lut)');
     expect(glsl).toContain('uvec3(textureSize(lut, 0))');
-    // A cube's size is the size of one face, two wide on both targets: the 2d id.
     expect(wgsl).toContain('textureDimensions(env)');
     expect(glsl).toContain('uvec2(textureSize(env, 0))');
   });
@@ -188,8 +167,6 @@ declare const out: storage<array<vec4>, "read_write">
 }
 `;
   it('refuses textureSampleBias in a compute entry, as both targets do', () => {
-    // A bias shifts the IMPLICIT level of detail, which needs the derivatives only a fragment
-    // quad has; Tint and a WebGL2 driver both refuse it outside a fragment stage.
     expect(errorsOf(compute('textureSampleBias(env, smp, dir, 1.)'))).toEqual([
       '"textureSampleBias" is only valid in a fragment shader; "cs" is a compute entry.',
     ]);
@@ -231,10 +208,6 @@ describe('the coordinate has the width the dim decides, and this says so first',
   });
 
   it('refuses a coordinate of the right width and the wrong element kind (the editor adds typescript 2769, which compile() does not)', () => {
-    // The width was all that was checked, so `textureSample(atlas, smp, vec2i(0, 0))` emitted
-    // `textureSample(atlas, smp, vec2<i32>(0, 0))` and `textureLoad(atlas, vec2(0., 0.), 0)` a
-    // float fetch coordinate — both "no matching call" on Tint. A sampled read is by
-    // normalised f32 coordinate, a texel fetch by whole texel (wgsl.txt:24435, 24129).
     expect(errorsPlus2769(fragment(`  return textureSample(atlas, smp, vec2i(0, 0))`))).toEqual([
       'textureSample on a texture_2d<f32> takes an f32 coordinate; got vec2i.',
     ]);
@@ -244,17 +217,10 @@ describe('the coordinate has the width the dim decides, and this says so first',
     expect(errorsPlus2769(fragment(`  return textureSample(env, smp, vec3i(0, 0, 1))`))).toEqual([
       'textureSample on a texture_cube<f32> takes an f32 coordinate; got vec3i.',
     ]);
-    // A u32 fetch coordinate is the other integer WGSL takes, and stays as written.
     expect(errorsOf(fragment(`  return textureLoad(atlas, vec2u(u32(0), u32(0)), 0)`))).toEqual([]);
   });
 });
 
-// The scalar arguments of a texture read (#145). `intArg` retargeted a whole-number LITERAL and
-// returned everything else unchanged, so a variable of the wrong type reached the backend: an
-// `i32` level emitted `textureSampleLevel(t, s, p.xy, 2)` and an `f32` layer emitted
-// `textureSampleLevel(t, s, p.xy, 1.0, 0.0)`, each of which Tint refuses with "no matching call"
-// while GLSL ES 3.00 silently rounds. WGSL types `level`, `bias` and `depth_ref` `f32`
-// (wgsl.txt:25081, 24615, 24734) and a layer, mip level and sample index an integer (24155).
 describe('the scalar arguments are checked, not just the literals', () => {
   it('refuses an integer variable as level, bias and depth_ref, naming f32', () => {
     expect(
@@ -280,14 +246,12 @@ declare const shadowSmp: sampler_comparison`,
         ),
       ),
     ).toEqual(['textureSampleCompare depth_ref must be an f32; got i32. Write f32(r).']);
-    // A u32 is no better than an i32: WGSL has exactly the f32 overload.
     expect(
       errorsOf(
         fragment(`  const l: u32 = u32(2)
   return textureSampleLevel(atlas, smp, p.xy, l)`),
       ),
     ).toEqual(['textureSampleLevel level must be an f32; got u32. Write f32(l).']);
-    // The f32 the call takes stays as written, and a whole-number literal is still retargeted.
     expect(
       errorsOf(
         fragment(`  const l: f32 = 2.
@@ -323,11 +287,6 @@ declare const ms: texture_multisampled_2d<f32>`,
   });
 
   it('answers an explicit cast like any other expression, rather than deleting it', () => {
-    // A BARE number is the call's to type — it has none of its own on this surface — so
-    // `textureSampleLevel(t, s, uv, 0)` emits `0.0` and `textureLoad(t, c, 0)` emits the
-    // integer. `i32(0)` is not bare: it says what it is. Retargeting on the FOLDED value
-    // treated the two alike and silently emitted `0.0` for the cast, while refusing the same
-    // mistake spelled `const l: i32 = 0` — one author told to write a cast, another's deleted.
     expect(errorsOf(fragment(`  return textureSampleLevel(atlas, smp, p.xy, i32(0))`))).toEqual([
       'textureSampleLevel level must be an f32; got i32. Write f32(i32(0)).',
     ]);
@@ -337,21 +296,11 @@ declare const ms: texture_multisampled_2d<f32>`,
     expect(errorsOf(fragment(`  return textureLoad(atlas, vec2i(0, 0), f32(1))`))).toEqual([
       'textureLoad mip level must be an i32 or a u32; got f32. Write u32(f32(1)).',
     ]);
-    // The bare forms are untouched, which is the whole point of the distinction.
     expect(errorsOf(fragment(`  return textureSampleLevel(atlas, smp, p.xy, 0)`))).toEqual([]);
     expect(errorsOf(fragment(`  return textureLoad(atlas, vec2i(0, 0), 0)`))).toEqual([]);
   });
 
   it('refuses an emulated double in a float slot, where it used to be narrowed', () => {
-    // `floatArg` folded first and accepted any numeric literal, so `f64(1e300)` became an
-    // f32-typed literal carrying the full double and emitted
-    // `textureSampleLevel(atlas, smp, p.xy, 1e+300)` — "cannot be represented as 'f32'" on
-    // Tint. An f64 in a float slot is now answered like an f64 anywhere else.
-    //
-    // For an out-of-f32-range LITERAL the answer now comes one step earlier still, from §52's
-    // range check at the literal itself, and it is the better of the two: the slot message
-    // would advise `f32(f64(1e300))`, which is infinity. The value still never reaches the
-    // emit, which is what this row exists to hold.
     expect(errorsOf(fragment(`  return textureSampleLevel(atlas, smp, p.xy, f64(1e300))`))).toEqual(
       [
         '1e+300 is outside the range of f32 (about ±3.4e38), and there is no wider type here for it to take.',
@@ -363,9 +312,6 @@ declare const ms: texture_multisampled_2d<f32>`,
   });
 
   it('refuses an emulated double as a coordinate, naming the element and not the width (the editor adds typescript 2769, which compile() does not)', () => {
-    // A `vec2f64` has the width a 2d texture wants; what is wrong with it is the element. The
-    // width gate used to reject it first and say "takes a vec2 coordinate; got vec2<f64>",
-    // which names a width that is right.
     expect(
       errorsPlus2769(
         fragment(`  const c = vec2f64(f64(0.), f64(0.))
@@ -375,8 +321,6 @@ declare const ms: texture_multisampled_2d<f32>`,
   });
 
   it('cuts a long argument short rather than smearing the message', () => {
-    // The span already points at the argument; the "Write f32(...)" half is a reminder of the
-    // shape, not a transcript.
     expect(
       errorsOf(
         fragment(
@@ -390,22 +334,13 @@ declare const ms: texture_multisampled_2d<f32>`,
   });
 
   it('reports every shape under TS8041, code and sentence pinned together (the editor adds typescript 2769, which compile() does not)', () => {
-    // The tests above read `.message` alone, so the CODE was only ever asserted through the
-    // language service's `from:` labels — nothing here would have caught a site that pushed the
-    // right sentence under the wrong code, or a renumber. The code is part of the contract: it
-    // is what an editor filters on and what `codes.ts` promises never to reuse.
-    //
-    // One case per `TS_CODES.TEXTURE_ARGUMENT` site in `lowerTextureCall`, so a site that drifts
-    // off the code fails here rather than in a consumer's rule file.
     const coded = (src: string) => codedErrorsOf(src).map((line) => line.replace(': ', ' '));
     const codedPlus2769Spaced = (src: string) =>
       codedPlus2769(src).map((line) => line.replace(': ', ' '));
 
-    // 1. The coordinate's WIDTH against the texture's dim.
     expect(codedPlus2769Spaced(fragment(`  return textureSample(env, smp, p.xy)`))).toEqual([
       'TS8041 textureSample on a texture_cube<f32> takes a vec3 direction; got vec2.',
     ]);
-    // 2. The coordinate's ELEMENT kind: normalised reads are f32, a texel fetch is an integer.
     expect(
       codedPlus2769Spaced(fragment(`  return textureSample(atlas, smp, vec2i(0, 0))`)),
     ).toEqual(['TS8041 textureSample on a texture_2d<f32> takes an f32 coordinate; got vec2i.']);
@@ -413,21 +348,18 @@ declare const ms: texture_multisampled_2d<f32>`,
       'TS8041 textureLoad on a texture_2d<f32> takes an integer coordinate, an i32 or a u32; ' +
         'got vec2.',
     ]);
-    // 3. An f32 scalar slot — level, bias, depth_ref.
     expect(
       coded(
         fragment(`  const l: i32 = 2
   return textureSampleLevel(atlas, smp, p.xy, l)`),
       ),
     ).toEqual(['TS8041 textureSampleLevel level must be an f32; got i32. Write f32(l).']);
-    // 4. An INTEGER scalar slot given a value with a float type of its own.
     expect(
       coded(
         fragment(`  const a: f32 = 1.
   return textureSampleLevel(pages, smp, p.xy, a, 0.)`),
       ),
     ).toEqual(['TS8041 textureSampleLevel layer must be an i32 or a u32; got f32. Write i32(a).']);
-    // 5. A literal in an integer slot that cannot be an index.
     expect(coded(fragment(`  return textureSampleLevel(pages, smp, p.xy, -1, 0.)`))).toEqual([
       'TS8041 A texture layer must be a whole number of 0 or more, got -1. WGSL rejects ' +
         'a fractional or negative one and GLSL ES 3.00 silently rounds it, so the two targets ' +
@@ -438,8 +370,6 @@ declare const ms: texture_multisampled_2d<f32>`,
 
 describe('an integer cube is declared, and only textureGather reads it', () => {
   it('refuses textureSample on it, naming the read that applies', () => {
-    // A cube has no texel fetch on either target and sampling is float-only, so the one read an
-    // integer cube has is a gather (roadmap 0.4 item 12, the WGSL-only half).
     const errors = errorsOf(
       fragment(
         `  return vec4(textureSample(ids, smp, dir))`,
@@ -469,8 +399,6 @@ declare const shadowSmp: sampler_comparison`;
   });
 
   it('spells level 0 as textureGrad with zero vec3 gradients on GLSL', () => {
-    // `textureLod` has no `samplerCubeShadow` overload in GLSL ES 3.00 (measured, the same gap
-    // the 2d array shadow has); a zero gradient is level 0, three wide here.
     const { wgsl, glsl } = both(
       fragment(`  return vec4(textureSampleCompareLevel(pointShadow, shadowSmp, dir, 0.5))`, D),
     );
@@ -552,24 +480,7 @@ declare const shadowSmp: sampler_comparison`,
   });
 });
 
-// P0-6 of the spec audit's tests critique (#155), CLOSED by #145 and kept as the record of the
-// rule. `wgsl.txt:25081`, `:24615`, `:24734` type `level`, `bias` and `depth_ref` as `f32`;
-// `intArg` (`lower/expression-call.ts`) used to retype a LITERAL and early-return on anything
-// else, so a non-constant `i32` was emitted unchanged and Tint refused the module. The front
-// end now refuses it first, as TS8041, and names the `f32(...)` the author should write.
-//
-// THE VALUE COMES FROM A UNIFORM ON PURPOSE, and still does now that the rows are positive.
-// Written as `const l: i32 = 2` the front end folds it to the literal `2`, and a WGSL integer
-// literal is an abstract-int that converts to `f32` by itself — measured on Tint on 2026-09-21,
-// which ACCEPTS that program. A row reading its value from a `const` would therefore pass
-// against a compiler that had never learned the rule, which is the whole point of the uniform.
-//
-// ALSO PINNED IN `src/language-service/ambient.test.ts`, from the other side: there the same
-// programs are asked whether the EDITOR reports them, which is a different layer.
 describe('the scalar arguments have the type the spec gives them', () => {
-  // `dref`, not `ref`: a uniform field name reaches the emitted WGSL verbatim, and `ref` is a
-  // WGSL reserved keyword — Tint would refuse the module for THAT, before ever reaching the
-  // overload check these rows are about, and the refusal quoted below would be a fiction.
   const SCALAR_DECLS = `interface U {
   lvl: i32;
   bias: i32;
@@ -594,9 +505,6 @@ ${body}
     '  return vec4(textureSampleCompare(shadowMap, cmp, p.xy, u.dref), 0., 0., 1.)',
   );
 
-  // Each row names the slot, the type it got, and the exact remedy — the message is the whole
-  // value of refusing in the front end rather than letting Tint say
-  // "no matching call to 'textureSampleLevel(texture_2d<f32>, sampler, vec2<f32>, i32)'".
   it('refuses an integer variable as a level, naming f32 and the remedy', () => {
     expect(errorsOf(LEVEL)).toEqual([
       'textureSampleLevel level must be an f32; got i32. Write f32(u.lvl).',
@@ -616,9 +524,6 @@ ${body}
     ]);
   });
 
-  // The remedy the message names has to WORK, or the refusal sends the author in a circle.
-  // This is the half a refusal test alone cannot cover: it proves the rule is a type rule and
-  // not a ban on a uniform-sourced argument.
   it('takes the f32() the refusal asks for, on all three slots', () => {
     const fixed = scalar(`  const a = textureSampleLevel(atlas, smp, p.xy, f32(u.lvl))
   const b = textureSampleBias(atlas, smp, p.xy, f32(u.bias))
@@ -629,11 +534,6 @@ ${body}
   });
 });
 
-// The level query and the unsigned coordinate (#147). Both were measured before they were
-// written: `textureDimensions(t, 0)` and `textureLoad(t, vec2u(0, 0), 0u)` are accepted by
-// Tint, `uvec2(textureSize(t, int(0)))` compiles on a WebGL2 driver — and
-// `texelFetch(t, uvec2(0u, 0u), 0)` is "no matching overloaded function found" there, which is
-// what the compiler was emitting.
 describe('a texture is asked about a level, and fetched by either integer', () => {
   it('takes an explicit level on textureDimensions, on both targets', () => {
     const { wgsl, glsl } = both(
@@ -641,9 +541,7 @@ describe('a texture is asked about a level, and fetched by either integer', () =
   return vec4(f32(d.x), 0., 0., 1.)`),
     );
     expect(wgsl).toContain('textureDimensions(atlas, 0u)');
-    // The GLSL column already spelled the 2-argument form; only the front end refused it.
     expect(glsl).toContain('uvec2(textureSize(atlas, int(0u)))');
-    // The level-less form is untouched.
     const plain = both(
       fragment(`  const d = textureDimensions(atlas)
   return vec4(f32(d.x), 0., 0., 1.)`),
@@ -679,17 +577,12 @@ describe('a texture is asked about a level, and fetched by either integer', () =
   });
 
   it('takes an unsigned coordinate and a u32 variable as layer and level', () => {
-    // WGSL's texel coordinate is "i32, or u32"; GLSL's texelFetch takes the signed one only,
-    // so an unsigned coordinate is wrapped in the signed constructor of the texture's width.
-    // The level is a `u32` const, which the folder replaces with its value — what matters
-    // here is that an unsigned COORDINATE reaches both targets in a form each one takes.
     const { wgsl, glsl } = both(
       fragment(`  const c = vec2u(u32(1), u32(2))
   return textureLoad(atlas, c, u32(0))`),
     );
     expect(wgsl).toContain('textureLoad(atlas, c, 0u)');
     expect(glsl).toContain('texelFetch(atlas, ivec2(c), int(0u))');
-    // The SIGNED coordinate keeps the spelling every existing program already emits.
     const signed = both(fragment(`  return textureLoad(atlas, vec2i(1, 2), 0)`));
     expect(signed.glsl).toContain('texelFetch(atlas, ivec2(1, 2), int(0u))');
     expect(signed.glsl).not.toContain('ivec2(ivec2(');

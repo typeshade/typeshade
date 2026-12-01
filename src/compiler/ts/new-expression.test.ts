@@ -1,10 +1,3 @@
-// `new` on a class the file declares (#86, and the DX note on it). A shader has no heap, and
-// for a while the diagnostic said so first: "`new` allocates a JS object. Use struct types and
-// vec constructors, or a class the file declares." A reader met that on the first `new` they
-// wrote and concluded `new` was out, which it is not. This file pins the opposite: every
-// ordinary `new` on a declared class compiles, and each thing that is refused says its own
-// reason rather than blaming the allocation.
-
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
@@ -50,10 +43,8 @@ describe('a class the file declares is built with new', () => {
         ),
       );
       expect(withCtor.diagnostics).toEqual([]);
-      // The constructor builds into the local through a pointer (change 0105).
       expect(withCtor.wgsl).toContain('var p: P;\n  P_new_into(&p, 1.0, 2.0);');
       agree(withCtor, [1, 2, 0, 1]);
-      // No constructor: TypeScript's implicit one, which takes nothing and zeroes the fields.
       const without = compile(
         file(
           `class P {\n  x: f32\n  y: f32\n}\n`,
@@ -114,14 +105,10 @@ function take(v: V): f32 {
 describe('what a new is refused on says its own reason', () => {
   const TAIL = `\n@fragment export function fs(): vec4 {\n  return vec4(1.)\n}\n`;
 
-  /** One body that builds something with `new` and returns without reading it. */
   const built = (head: string, target: string) =>
     `"use typeshade"\n${head}function g(): f32 {\n  const d = ${target}\n  return 1.\n}${TAIL}`;
 
   it('a name nothing declares is an unknown name, said once (Rule 2.1)', () => {
-    // It was TS8013 "…is not one of them. "new" on anything else allocates a JS object, which a
-    // shader has no heap for." and, for a name on the host list, TS8012 as well. `new P(1., 2.)`
-    // on the file's own class is `P_new(1.0, 2.0)` and allocates nothing either.
     for (const [target, name] of [
       ['new Date()', 'Date'],
       ['new Promise()', 'Promise'],
@@ -132,12 +119,9 @@ describe('what a new is refused on says its own reason', () => {
         `${TS_CODES.UNKNOWN_NAME} Unknown identifier "${name}".`,
       ]);
     }
-    // `Map` and `Set` are declared by the library as a kernel function's parameter (change 0080),
-    // so a new of one is a type read as a value.
     expect(errorsOf(built('', 'new Map()'))).toEqual([
       `${TS_CODES.CLASS_MEMBER} "Map" is a type, not a value: the library declares it for TypeScript's own use.`,
     ]);
-    // A namespace's class is reached through the namespace outside it, as TypeScript reads it.
     expect(
       errorsOf(built('namespace N {\n  export class P {\n    x: f32 = 1.\n  }\n}\n', 'new P()')),
     ).toEqual([`${TS_CODES.UNKNOWN_NAME} Unknown identifier "P".`]);
@@ -147,8 +131,6 @@ describe('what a new is refused on says its own reason', () => {
   });
 
   it('names a class it is spelled like, and never a value, which a new cannot build', () => {
-    // `new Pos()` beside a parameter `pos` was told 'Did you mean "pos"?', and `new pos()` is
-    // '"pos" is a value, not a class.'
     expect(
       errorsOf(
         `"use typeshade"\nfunction g(pos: f32): f32 {\n  const q = new Pos()\n  return pos\n}${TAIL}`,
@@ -205,7 +187,6 @@ describe('what a new is refused on says its own reason', () => {
   });
 
   it('each remedy it names compiles', () => {
-    // The spelling each sentence offers, written in its place (Rule 12.1).
     for (const [head, target] of [
       ['', 'vec3f(1., 2., 3.)'],
       ['', 'f32(1)'],
@@ -297,9 +278,6 @@ class Q extends S {
 });
 
 describe('a namespace class and a parenthesized class are built as a top-level one is', () => {
-  // Measured on main: `new N.P()` on a class with no written constructor was TS8035 '"N_P" has
-  // no constructor here' (the constructor was registered under `P`, never `N_P`), and
-  // `new (C)()` was refused as '"(C)" is not one of them' although TypeScript takes it.
   it('new N.P(), and a bare new P() inside the namespace', () => {
     const src = file(
       `namespace N {
@@ -371,8 +349,6 @@ namespace N {
   });
 
   it('a constructor refused where it is written is not refused again at the new', () => {
-    // Each was the declaration's sentence and then TS8035 '"C" has no constructor here', a
-    // second diagnostic about one mistake (Rule 12.4).
     expect(
       errorsOf(
         file(
@@ -408,8 +384,6 @@ describe('each thing a new is refused on is named for what it is (Rule 8.13, Rul
   ) => expect(errorsOf(built(head, target)), target).toEqual([`${code} ${message}`]);
 
   it('a WGSL type with no constructor is a type, not a value', () => {
-    // Each was TS8022 'Unknown identifier "sampler"', although the file can write the type; the
-    // editor says TS2693, "only refers to a type".
     for (const [target, name] of [
       ['new sampler()', 'sampler'],
       ['new texture_2d<f32>()', 'texture_2d'],
@@ -420,8 +394,6 @@ describe('each thing a new is refused on is named for what it is (Rule 8.13, Rul
   });
 
   it('a type the library declares for TypeScript is a type, not a value', () => {
-    // Each was TS8013 "…is not one of them. "new" on anything else allocates a JS object", beside
-    // TS8012 "is a host/JS API"; TypeScript says TS2693, "only refers to a type".
     const type = (name: string) =>
       `"${name}" is a type, not a value: the library declares it for TypeScript's own use.`;
     one('', 'new Array()', type('Array'));
@@ -431,7 +403,6 @@ describe('each thing a new is refused on is named for what it is (Rule 8.13, Rul
 
   it('a name the ambient library gives is what it is: a constant, a function, a member', () => {
     one('', 'new TAU()', '"TAU" is a value, not a class.');
-    // A name change 0112 removed says what replaces it, as a call or a read of it does.
     one('', 'new PI()', 'PI was removed: write Math.PI.', TS_CODES.UNKNOWN_NAME);
     one('', 'new Math.PI()', '"Math.PI" is a value, not a class.');
     one(
@@ -446,8 +417,6 @@ describe('each thing a new is refused on is named for what it is (Rule 8.13, Rul
     );
     one('', 'new Math.Foo()', '"Math" has no member "Foo".', TS_CODES.UNKNOWN_NAME);
     one('', 'new console.foo()', '"console" has no member "foo".', TS_CODES.UNKNOWN_NAME);
-    // The remedies compile: `Math.sin(1.)` where the `new` stood, and `console.log(1.)`, which
-    // returns nothing, on its own line.
     expect(errorsOf(built('', 'Math.sin(1.)'))).toEqual([]);
     expect(errorsOf(file('', '  console.log(1.)\n  return vec4(1.)'))).toEqual([]);
   });
@@ -505,8 +474,6 @@ describe('each thing a new is refused on is named for what it is (Rule 8.13, Rul
   });
 
   it('once, in a generic body lowered for two type arguments and in one no call lowers', () => {
-    // Each was said once per instance, the same sentence at the same span, and not at all in a
-    // body no call reached (Rule 12.4).
     const generic = (calls: string) =>
       `"use typeshade"\nfunction mk<T>(x: T): f32 {\n  const d = new vec3f(1.)\n  const e = new Date()\n  return 1.\n}\n` +
       `@fragment export function fs(): vec4 {\n  return vec4(${calls})\n}\n`;
@@ -519,8 +486,6 @@ describe('each thing a new is refused on is named for what it is (Rule 8.13, Rul
   });
 
   it('names a namespace class as written in a copied constructor and in a generic one', () => {
-    // Both named the emitted struct: '"new N_P" takes a function for "g"' and
-    // '(N_P_f32, N_P_i32)'.
     expect(
       errorsOf(
         file(
@@ -545,9 +510,6 @@ describe('each thing a new is refused on is named for what it is (Rule 8.13, Rul
 });
 
 describe('a new of a class with a constructor, through the list form of a program', () => {
-  // A multi-file program lowered no class function before change 0022, so a class with a written
-  // constructor had no `P_new`, and a `new` of it was refused ("has no constructor here"). The
-  // list form links its files as `compile()` does (Rule 3.9), and builds the class the same way.
   const LIB = `"use typeshade";\nclass P {\n  a: f32;\n  constructor(a: f32) {\n    this.a = a;\n  }\n}\n`;
 
   it(
@@ -572,7 +534,6 @@ describe('a module-scope value, and every read and write of it, says one sentenc
     `${TS_CODES.MODULE_VAR} "${name}" needs a constant initializer (a literal, a module const, arithmetic or a math builtin over those); "${init}" is not one. Assign it inside the entry.`;
 
   it('a static initializer that calls through this', () => {
-    // It was '"S" has no static function "f"' and '"S" has no static field "K"', both untrue.
     expect(
       errorsOf(
         `"use typeshade"\nclass S {\n  a: f32 = 0.\n  static f(): f32 {\n    return 2.\n  }\n  static K: f32 = this.f()\n}\n${fs('  return vec4(S.K)')}`,
@@ -583,7 +544,6 @@ describe('a module-scope value, and every read and write of it, says one sentenc
   });
 
   it('a write to a refused module let or written static', () => {
-    // Each write was TS8022 'Cannot assign to unknown name "K"', or "S", which the file declares.
     expect(
       errorsOf(
         `"use typeshade"\n${head}let K: f32 = g()\n${fs('  K = 2.\n  K += 1.\n  K++\n  return vec4(K)')}`,
@@ -597,7 +557,6 @@ describe('a module-scope value, and every read and write of it, says one sentenc
   });
 
   it('a module let built from a refused constant or a refused let', () => {
-    // Each was the declaration's sentence, then TS8022 at the let's initializer and at its use.
     expect(
       errorsOf(
         `"use typeshade"\n${head}const K: f32 = g()\nlet L: f32 = K\n${fs('  return vec4(L)')}`,
@@ -613,7 +572,6 @@ describe('a module-scope value, and every read and write of it, says one sentenc
   });
 
   it('a static field that is not constant is named as written, and a read adds nothing', () => {
-    // Both named the emitted `S_K`, and a read added '"S" has no static field "K"'.
     expect(
       errorsOf(
         `"use typeshade"\nclass S {\n  static K: f32 = dpdx(1.)\n}\n${fs('  return vec4(S.K)')}`,
@@ -652,10 +610,6 @@ describe('a new finds what TypeScript finds, and names it as the file writes it'
   const said = (src: string) => errorsOf(src);
 
   it('a class another block of the namespace does not export is not its short name there', () => {
-    // TypeScript merges what a block exports. The first block's `P` is not exported, so in the
-    // second block `P` is the top-level class (7), in the `new` and in the annotation alike;
-    // the second block built `N_P` (1), and a parameter `p: P` there refused the top-level `P`
-    // handed to it as a type mismatch.
     const head =
       `class P {\n  a: f32 = 7.\n}\nnamespace N {\n  class P {\n    a: f32 = 1.\n  }\n` +
       `  export function g(): f32 {\n    return new P().a\n  }\n}\n`;
@@ -675,8 +629,6 @@ describe('a new finds what TypeScript finds, and names it as the file writes it'
     );
     expect(passed.diagnostics).toEqual([]);
     agree(passed, [7, 7, 7, 7]);
-    // With nothing else of the name, it is unknown there, as the editor says (TS2304); exported,
-    // it is the namespace's.
     const other = (exported: string) =>
       file(
         `namespace N {\n  ${exported}class P {\n    a: f32 = 1.\n  }\n}\nnamespace N {\n  export function f(): f32 {\n    return new P().a\n  }\n}\n`,
@@ -689,8 +641,6 @@ describe('a new finds what TypeScript finds, and names it as the file writes it'
   });
 
   it('a generic instance by the type arguments the file writes, never by its emitted name', () => {
-    // They were `Pair<N_Q>`, `Pair<Box_f32>` and `new Pair<Box_f32>`, the structs the module
-    // emits.
     const box = `class Box<T> {\n  v: T\n  constructor(v: T) {\n    this.v = v\n  }\n}\n`;
     const pair = `class Pair<T> {\n  a: T\n  constructor(a: T) {\n    this.a = a\n  }\n}\n`;
     const ambiguous = (instances: string) =>
@@ -724,8 +674,6 @@ describe('a new finds what TypeScript finds, and names it as the file writes it'
   });
 
   it('Math and console are objects, and a type alias of a WGSL type names its constructor', () => {
-    // `new Math()` was 'Unknown identifier "Math"', although `Math.sin` resolves; `new S()` on
-    // `type S = vec3` was told to write an object literal, which a vector has no fields for.
     const at = (head: string, target: string) =>
       said(`"use typeshade"\n${head}function g(): f32 {\n  const d = ${target}\n  return 1.\n}\n`);
     expect(at('', 'new Math()')).toEqual([
@@ -747,10 +695,6 @@ describe('a new finds what TypeScript finds, and names it as the file writes it'
   });
 
   it('a value that holds a class adds nothing to the refusal of its declaration', () => {
-    // Each said '"A" is a value, not a class.' beside the declaration's own refusal, and a value
-    // that holds a class is no value that is not one. The refusal says what `B` is: it said
-    // 'Unknown identifier "B"' of a class the file declares. A module constant is folded before
-    // any function exists, so "new B()" there would be refused too, and is not offered.
     for (const [head, first] of [
       [
         `class B {\n  a: f32 = 1.\n}\nconst A = B\n`,
@@ -766,10 +710,6 @@ describe('a new finds what TypeScript finds, and names it as the file writes it'
   });
 
   it('a name another file declares is what that file makes it', () => {
-    // `new g()` on an imported function was told to build a class, in a body and in a module
-    // constant, and said nothing in a file that is not the entry, whose constants were never
-    // lowered. A program is linked into one source now (Rule 3.9), so every file's constants
-    // are lowered, and an imported class is built as the file that declares it builds it.
     const LIB = {
       fileName: 'lib.ts',
       source: `"use typeshade";\nexport function g(): f32 {\n  return 1.;\n}\nexport class P {\n  a: f32 = 1.;\n}\n`,
@@ -807,8 +747,6 @@ describe('a new finds what TypeScript finds, and names it as the file writes it'
     expect(
       multi([main(`export function f(): f32 {\n  const p = new P();\n  return p.a;\n}\n`)]),
     ).toEqual([]);
-    // A compile that reads no other file refuses the import, and the `new` of what it would
-    // have bound says nothing more (Rule 12.4), in a body a call lowers or not.
     for (const fn of ['export function f(): f32', 'function mk<T>(x: T): f32']) {
       expect(
         said(
@@ -822,8 +760,6 @@ describe('a new finds what TypeScript finds, and names it as the file writes it'
   });
 
   it('an import that resolves to no file is the one refusal, and the local a new builds adds nothing', () => {
-    // A `new` on it was dropped in silence, and each read of `o` said 'Unknown identifier "o"',
-    // although `o` is declared. `./lib.js`, the usual ESM spelling, named no file here then.
     const LIB = {
       fileName: 'lib.ts',
       source: `"use typeshade";\nexport class P {\n  a: f32 = 1.;\n}\n`,
@@ -839,7 +775,6 @@ describe('a new finds what TypeScript finds, and names it as the file writes it'
     expect(said('./nothere')).toEqual([
       `${TS_CODES.IMPORT} Cannot find the shader module "./nothere" (looked for "nothere.ts").`,
     ]);
-    // `./lib.js` is read as `./lib.ts`, the spelling `tsc` accepts for it (Rule 3.9).
     expect(said('./lib.js')).toEqual([]);
   });
 });

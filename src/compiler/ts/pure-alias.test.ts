@@ -1,5 +1,4 @@
 // Verifies: Rule 3.9 (docs/language-design.md; traced in reqs/).
-// Change 0126: only a requested pure root retains its terminal target whole.
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { compile } from './compile.js';
@@ -103,7 +102,6 @@ describe('the retention boundary', () => {
     const result = compile(files[file]!, { fileName: file, readDocument: (name) => files[name] });
     expect(result.module.bindings).toEqual([]);
     expect(result.module.funcs.map((f) => f.name)).not.toContain('uncalled');
-    // Attribute semantics and the existing type-star behavior are not changed here.
     if (_name === 'empty-statement') {
       const service = createTypeshadeLanguageService({ readDocument: (name) => files[name] });
       service.openDocument(file, files[file]!);
@@ -116,9 +114,7 @@ describe('the retention boundary', () => {
       const service = createTypeshadeLanguageService({ readDocument: (name) => files[name] });
       service.openDocument(file, files[file]!);
       expect(result.diagnostics).toEqual([]);
-      // Existing editor limitation; the alias change grants no attribute support.
       const expected: [number, string][] = [[2318, "Cannot find global type 'ImportAttributes'."]];
-      // TypeScript 6 additionally refuses legacy `assert`; `with` keeps the same diagnostics.
       if (_name === 'assertions' && ts.versionMajorMinor.startsWith('6.'))
         expected.push([
           2880,
@@ -337,7 +333,6 @@ export function answer(x: f32): f32 { return min(x) + helper(x); }`,
         expect(result.diagnostics).toEqual(direct.diagnostics);
         expect(result.wgsl).toBeUndefined();
         expect(service.getDiagnostics(file)).toEqual([]);
-        // Invalid authored defaults still do not enter the alias's named export map.
         expect(
           linkProgram([{ fileName: file, text: files[file]! }], options).exports.map(
             (entry) => entry.name,

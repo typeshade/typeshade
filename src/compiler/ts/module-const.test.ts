@@ -19,10 +19,6 @@ describe('module const', () => {
     expect(r.wgsl).toMatch(/const LIMIT/);
   });
 
-  // #13 — the existing arm above asserts the const EXISTS in the WGSL; it never asserted how
-  // the value was SPELLED, and the spelling was wrong for every type but f32. `emitConst`
-  // formatted with the float writer regardless of `ConstDecl.type`, so this compiled with no
-  // diagnostic and emitted `const WINDOW: u32 = 8.0;` — rejected by Tint.
   it('spells an integer, bool and f32 module const for its declared type', () => {
     const r = compileTsSource(`
       "use typeshade";
@@ -39,7 +35,6 @@ describe('module const', () => {
     expect(r.wgsl).toContain('const KB: bool = true;');
   });
 
-  // The issue's own repro, whole: a compute kernel whose window size is a module const.
   it('emits a usable integer const as a loop bound and a multiplier (the #13 repro)', () => {
     const r = compileTsSource(`
       "use typeshade";
@@ -54,14 +49,9 @@ describe('module const', () => {
     `);
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     expect(r.wgsl).toContain('const WINDOW: u32 = 8u;');
-    // The float spelling is the whole bug — assert it is gone, not merely that 8u appears.
     expect(r.wgsl).not.toContain('8.0');
   });
 
-  // #13 follow-up. Routing `emitConst` through `intLit` means an out-of-range integer const
-  // would THROW from inside `emitModule`, where the caller cannot attribute it to a line —
-  // and the front end's emit path turns that into no diagnostic at all and a truncated
-  // module. Diagnosed at lowering instead, so `wgsl` stays undefined and the reader sees why.
   it.each([
     ['u32', '5000000000', 'outside [0, 4294967295]'],
     ['u32', '-1', 'outside [0, 4294967295]'],
@@ -79,9 +69,6 @@ describe('module const', () => {
     expect(r.wgsl).toBeUndefined();
   });
 
-  // #64 — the bool arm was not moved with the integer ones, so `const K: bool = 2` reached the
-  // writers' fail-closed bool literal arm and came back as a wrapped SD0017 (TS8015) anchored
-  // on the file's `"use typeshade"` directive, a line that says nothing about the declaration.
   it.each([
     ['2', '2'],
     ['-1', '-1'],
@@ -97,7 +84,6 @@ export function f(): bool { return K; }
       `Module const "K" is bool, but ${shown} is neither true nor false. Write true, false, 1 or 0.`,
     );
     expect(errs[0]?.code).toBe(TS_CODES.TYPE_MISMATCH);
-    // On the declaration, the way the integer arms report, not on the directive.
     expect(src.slice(errs[0]!.start, errs[0]!.start + errs[0]!.length)).toBe(`K: bool = ${value}`);
     expect(r.wgsl).toBeUndefined();
   });
@@ -119,7 +105,6 @@ export function f(): bool { return K; }
   });
 
   it('rejects a fractional integer module const instead of truncating it', () => {
-    // It used to become 1 through `Math.trunc`, with nothing said.
     const r = compileTsSource(`
       "use typeshade";
       const K: i32 = 1.5;

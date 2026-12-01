@@ -1,16 +1,3 @@
-// Two `pow` refusals said something false (#616). The free name `pow` was removed (change 0112),
-// and `Math.pow` and `**` reach the same builtin, so the rows read through them.
-//
-//   1. `Math.pow(x, n)` with an `f32` `x` and an `i32` `n` offered "Cast one side: f32(x) or
-//      i32(x)". `pow` has no integer form in WGSL or GLSL ES 3.00, so the author who took the
-//      second cast wrote `Math.pow(i32(x), n)` and got the next TS8036. A builtin with no integer
-//      form now offers the one cast that fixes the call, on the argument as written: `f32(n)`.
-//   2. `x ** 2` on an `i32` said that WGSL defines `pow` "for f32 only". WGSL defines it for
-//      AbstractFloat, f32 and f16 (§17.5.46). The sentence now says what TypeShade takes.
-//
-// Both halves read each source (Rule 12.5: the text is the contract), and each remedy a sentence
-// names is compiled, in both halves, to show that it is one.
-//
 // Verifies: Rule 12.5 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -33,7 +20,6 @@ const editorOf = (src: string): string[] => {
   return service.getDiagnostics('a.ts').map((d) => `${String(d.code)} ${d.message}`);
 };
 
-/** Both halves give exactly `expected`. */
 const both = (src: string, expected: readonly string[]): void => {
   expect(compilerOf(src), 'compile()').toEqual(expected);
   expect(editorOf(src), 'the editor').toEqual(expected);
