@@ -122,7 +122,8 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBufferBinding.offset`',
     covers: ['GPUBufferBinding.offset'],
-    evidence: 'src/runtime/program.ts#ProgramImpl~"{ buffer: v.buffer }"',
+    evidence:
+      'src/runtime/program.ts#ProgramImpl~"return v.size === undefined ? { buffer: v.buffer }"',
     webgpu: gap(7, 'whole-buffer binding only', 638),
     webgl2: gap(7, 'whole-buffer binding only', 638),
   },
@@ -131,7 +132,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     kind: 'WebGPU dictionary member',
     name: '`GPUBufferBinding.size`',
     covers: ['GPUBufferBinding.size'],
-    evidence: 'src/runtime/program.ts#ProgramImpl~"size: bytes.byteLength"',
+    evidence: 'src/runtime/program.ts#ProgramImpl~"{ buffer: v.buffer, size: v.size }"',
     webgpu: gap(7, 'whole-buffer binding only', 638),
     webgl2: gap(7, 'whole-buffer binding only', 638),
   },

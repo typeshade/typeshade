@@ -103,7 +103,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassColorAttachment.storeOp`',
     covers: ['GPURenderPassColorAttachment.storeOp'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"storeOp: c.store" (FrameImpl.pass); src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"const store = (c.store" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.color (PassTargets); src/runtime/runtime.ts#DepthAttachment (DepthAttachment)',
+      'src/runtime/runtime.ts#PassTargets.color|FrameImpl.pass~"storeOp: c.store" (FrameImpl.pass); src/runtime/program.ts#passOf~"const store = (c.store" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit)',
     webgpu: typed(
       'journeys/pass-attachments',
       'PassTargets.color store; also src/runtime/runtime.test.ts',
@@ -149,7 +149,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.depthStoreOp`',
     covers: ['GPURenderPassDepthStencilAttachment.depthStoreOp'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"depthStencilAttachmentOf(depthView.view, d)" (FrameImpl.pass); src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"((spec.store as" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.color (PassTargets); src/runtime/runtime.ts#DepthAttachment (DepthAttachment)',
+      'src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"((spec.store as" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#DepthAspect~"depthStoreOp" (DepthAspect)',
     webgpu: typed(
       'journeys/pass-attachments',
       'DepthAttachment.store; also src/runtime/runtime.test.ts',
@@ -165,7 +165,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.depthReadOnly`',
     covers: ['GPURenderPassDepthStencilAttachment.depthReadOnly'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"depthReadOnly: d?.depth.readOnly" (FrameImpl.pass); src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"const readOnly = spec.readOnly === true" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/gl-draw.ts#GlPass.depthReadOnly|GlPass.readsOwnDepth; src/runtime/runtime.ts#PassTargets.color (PassTargets); src/runtime/runtime.ts#DepthAttachment (DepthAttachment)',
+      'src/runtime/program.ts#depthStencilAttachmentOf~"depthReadOnly: true" (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"const readOnly = spec.readOnly === true" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/gl-draw.ts#GlPass.depthReadOnly|GlPass.readsOwnDepth; src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#DepthAspect~"depthReadOnly" (DepthAspect)',
     webgpu: typed(
       'journeys/pass-attachments',
       'DepthAttachment.readOnly; also src/runtime/runtime.test.ts',
@@ -186,7 +186,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.stencilClearValue`',
     covers: ['GPURenderPassDepthStencilAttachment.stencilClearValue'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"depthStencilAttachmentOf(depthView.view, d)" (FrameImpl.pass); src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"clear: stencilReadOnly ? 0" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.color (PassTargets); src/runtime/runtime.ts#DepthAttachment~"stencil" (DepthAttachment)',
+      'src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"clear: stencilReadOnly ? 0" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#StencilAspect~"stencilClearValue" (StencilAspect)',
     webgpu: typed(
       'journeys/pass-attachments',
       'DepthAttachment.stencil.clear; also src/runtime/runtime.test.ts',
@@ -202,7 +202,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.stencilLoadOp`',
     covers: ['GPURenderPassDepthStencilAttachment.stencilLoadOp'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"depthStencilAttachmentOf(depthView.view, d)" (FrameImpl.pass); src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"((s.load as" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.color (PassTargets); src/runtime/runtime.ts#DepthAttachment~"stencil" (DepthAttachment)',
+      'src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"((s.load as" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#StencilAspect~"stencilLoadOp" (StencilAspect)',
     webgpu: typed(
       'journeys/pass-attachments',
       'DepthAttachment.stencil.load; also src/runtime/runtime.test.ts',
@@ -218,7 +218,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.stencilStoreOp`',
     covers: ['GPURenderPassDepthStencilAttachment.stencilStoreOp'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"depthStencilAttachmentOf(depthView.view, d)" (FrameImpl.pass); src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"((s.store as" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.color (PassTargets); src/runtime/runtime.ts#DepthAttachment~"stencil" (DepthAttachment)',
+      'src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"((s.store as" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#StencilAspect~"stencilStoreOp" (StencilAspect)',
     webgpu: typed(
       'journeys/pass-attachments',
       'DepthAttachment.stencil.store; also src/runtime/runtime.test.ts',
@@ -234,7 +234,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.stencilReadOnly`',
     covers: ['GPURenderPassDepthStencilAttachment.stencilReadOnly'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"stencilReadOnly: d?.stencil?.readOnly" (FrameImpl.pass); src/runtime/program.ts#depthStencilAttachmentOf (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"const stencilReadOnly = (s.readOnly" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/gl-draw.ts#GlPass.stencilReadOnly|GlPass.readsOwnDepth; src/runtime/runtime.ts#PassTargets.color (PassTargets); src/runtime/runtime.ts#DepthAttachment~"stencil" (DepthAttachment)',
+      'src/runtime/program.ts#depthStencilAttachmentOf~"stencilReadOnly: true" (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"const stencilReadOnly = (s.readOnly" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/gl-draw.ts#GlPass.stencilReadOnly|GlPass.readsOwnDepth; src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#StencilAspect~"stencilReadOnly" (StencilAspect)',
     webgpu: typed(
       'journeys/pass-attachments',
       'DepthAttachment.stencil.readOnly; also src/runtime/runtime.test.ts',
