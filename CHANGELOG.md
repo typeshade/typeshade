@@ -337,6 +337,24 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A list above 4294967295 bytes, and a list of 65536 elements or more outside storage, are
+  refused** (bug fix, `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint
+  refuses. Before: `let p: array<f32, 65536>;` compiled, and so did the same list in a
+  `workgroup<…>`, a `uniform<…>`, a module constant, a local constant, a result type, or a struct
+  that sits there (a class constructor gives its struct back as a result). Tint answered
+  `array count (65536) must be less than 65536`. A list in `storage<…>` above 4294967295 bytes,
+  such as `array<f32, 1073741824>`, compiled too, and so did a struct above that size. Tint
+  answered `array byte size (0x100000000) must not exceed 0xffffffff bytes`. The editor reported
+  no error. After: both halves report `TS8002`. The sentences are
+  `array<f32, 65536> has 65536 elements, and a list outside storage holds at most 65535: larger lists are not supported yet outside storage<…>.`,
+  the same with `S holds array<f32, 65536>, which has …` for a struct,
+  `array<f32, 1073741824> takes 4294967296 bytes, and a list takes at most 4294967295.` and
+  `S takes 4294967296 bytes, and a struct takes at most 4294967295.` The limits are Tint's.
+  A list of 65535 elements, a list in `storage<…>`, a field of a struct that only storage holds,
+  a list whose length an override gives and a parameter keep compiling. A program that Tint
+  accepted still compiles, except a function that returns a list of 65536 elements or more out of
+  storage and that the optimizer inlines.
+
 - **The largest finite `f32` is defined once, and one bundle budget rises** (internal cleanup,
   `Change: none`). `3.4028234663852886e38` had five definitions under three names:
   `MAX_F32` of `src/compiler/ts/lower/expression.ts` and of `src/compiler/ts/loop-bound/const-proofs.ts`,

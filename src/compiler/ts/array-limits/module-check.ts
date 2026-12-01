@@ -35,7 +35,7 @@ export function arrayLimitDiagnostics(
   });
 
   const checkPosition = (type: ShaderType, at: Where, outsideStorage: boolean): void => {
-    const bytes = firstOverBytes(type);
+    const bytes = firstOverBytes(type, structs);
     if (bytes !== undefined) return report(at, bytes.sentence);
     const count = outsideStorage ? firstOverCount(type, structs) : undefined;
     if (count !== undefined) report(at, countSentence(count));
