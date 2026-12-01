@@ -1,17 +1,3 @@
-// ═══ GLSL ES 3.00 backend — std140 UBO + entry-IO lowering (Phase 4) ═══
-//
-// The Phase-0 reflection engine (wgslLayout std140) feeds the GLSL UBO offsets;
-// this suite proves the GLSL writer turns a uniform-struct + @vertex + @fragment
-// module into a std140 block + in/out varyings + a synthesised main(), with the
-// block field order matching the engine's offsets. A SYNTHETIC ModuleDecl is
-// built here (NOT a runtime shader import) so the gate stays inside the package.
-//
-// GATE achieved here: std140-OFFSET-CORRECT STRING-SHAPE (valid `#version 300 es`,
-// the std140 block whose declared field order reproduces the wgslLayout offsets,
-// the in/out varyings, the gl_* builtin glue, a single main() per stage). The
-// REAL-WebGL2 `gl.compileShader` gate is the sibling Playwright spec
-// (playground/e2e/_glsl-compile-gate.spec.ts), which compiles these same strings.
-//
 // Verifies: Rule 10.3 (docs/language-design.md; traced in reqs/).
 
 import { describe, it, expect } from 'vitest';
@@ -70,7 +56,6 @@ import {
   uniformStruct,
 } from 'typeshade/core/ir';
 
-// ── a synthetic vertex+fragment module with a std140 uniform struct ──
 const Uniforms: StructDecl = {
   name: 'Uniforms',
   fields: [
@@ -99,7 +84,6 @@ const FsOut: StructDecl = {
   fields: [{ name: 'color', type: vec4fT, attr: '@location(0)' }],
 };
 
-// minimal typed IR-node builders for the synthetic bodies (no authoring layer needed)
 const param = (name: string, type: ShaderType): Expr => ({ op: 'param', type, name });
 const varref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
 const fld = (base: Expr, field: string, type: ShaderType): Expr => ({
@@ -126,9 +110,6 @@ const module: ModuleDecl = {
         {
           s: 'assign',
           target: fld(varref('o', structT('VsOut')), 'position', vec4fT),
-          // z reads `u.fade` so the VERTEX stage references the UBO — per-stage
-          // emit scope drops bindings a stage never touches, and the std140
-          // block assertions below are against the vertex emit.
           expr: v4(
             fld(fld(param('inp', structT('VsIn')), 'pos', vec2fT), 'x', f32T),
             fld(fld(param('inp', structT('VsIn')), 'pos', vec2fT), 'y', f32T),
@@ -176,17 +157,13 @@ describe('glsl-es300 — std140 UBO from the reflection engine', () => {
     expect(glsl.startsWith('#version 300 es')).toBe(true);
     expect(glsl).toContain('precision highp float;');
 
-    // The std140 block: tag = struct name, instance = binding name.
     expect(glsl).toMatch(/layout\(std140\) uniform Uniforms \{[\s\S]*\} u;/);
-    // Fields declared in order — std140 default packing reproduces these offsets.
     const block = glsl.slice(glsl.indexOf('layout(std140)'), glsl.indexOf('} u;'));
     expect(block.indexOf('mat4 mvp;')).toBeGreaterThan(-1);
     expect(block.indexOf('vec4 viewport;')).toBeGreaterThan(block.indexOf('mat4 mvp;'));
     expect(block.indexOf('float fade;')).toBeGreaterThan(block.indexOf('vec4 viewport;'));
     expect(block.indexOf('vec3 origin;')).toBeGreaterThan(block.indexOf('float fade;'));
 
-    // The contract the GLSL block's std140 default packing reproduces (the engine is the
-    // offset SoT the host packs against): mvp@0 viewport@64 fade@80 origin@96.
     const L = wgslLayout(Uniforms, 'std140');
     expect(Object.fromEntries(L.fields.map((f) => [f.name, f.offset]))).toEqual({
       mvp: 0,
@@ -194,12 +171,11 @@ describe('glsl-es300 — std140 UBO from the reflection engine', () => {
       fade: 80,
       origin: 96,
     });
-    expect(L.size).toBe(112); // origin (vec3 @96, size 12) → padded to 16-multiple = 112
+    expect(L.size).toBe(112);
   });
 
   it('does NOT re-declare a uniform struct as a plain GLSL struct (name collision)', () => {
     const glsl = emitGlslModule(module, 'vertex');
-    // `Uniforms` must appear ONLY as the UBO block tag, never as `struct Uniforms {`.
     expect(glsl).not.toContain('struct Uniforms {');
   });
 });
@@ -207,32 +183,19 @@ describe('glsl-es300 — std140 UBO from the reflection engine', () => {
 describe('glsl-es300 — @vertex / @fragment entry-IO lowering', () => {
   it('flattens vertex @location inputs to `layout(location) in` attributes and the return to plain `out` varyings', () => {
     const vs = emitGlslModule(module, 'vertex');
-    // vertex attributes carry a location qualifier (valid for vertex INPUTS in ES 3.00).
     expect(vs).toMatch(/layout\(location = 0\) in vec2 a_pos;/);
     expect(vs).toMatch(/layout\(location = 1\) in vec2 a_uv;/);
-    // an inter-stage OUT varying must NOT carry layout(location) in ES 3.00 (links by name).
     expect(vs).toMatch(/^out vec2 uv;$/m);
     expect(vs).not.toMatch(/layout\(location = \d+\) out/);
-    // @builtin(position) → gl_Position (vertex output), not a varying. The body assembles
-    // its output with `var o` + field assigns, which X-GIS #1867's structCtor collapses to the
-    // constructor the scatter then reads field-by-field — so the builtin is written from
-    // the field's own expression, with no aggregate in between.
-    // …and the input struct is substituted away too, so the whole entry is two lines.
     expect(vs).toMatch(/^ {2}gl_Position = vec4\(a_pos\.x, a_pos\.y, u\.fade, 1\.0\);$/m);
     expect(vs).toMatch(/^ {2}uv = a_uv;$/m);
     expect(vs).not.toMatch(/out vec4 position;/);
-    // A single-exit entry body is spelled INSIDE main() (X-GIS #1858) — no `_impl` fn and no
-    // call to one, and since this body's exit is a plain variable the scatter reads it
-    // where it already is, rather than copying it into an `_out` nothing else reads.
     expect(vs).not.toContain('_impl');
     expect((vs.match(/void main\(\) \{/g) ?? []).length).toBe(1);
     expect(vs).not.toContain('_out');
   });
 
   it('maps a readable @builtin(position) fragment input to gl_FragCoord (not gl_Position)', () => {
-    // The shared fixture's fragment never READS the position field, and since X-GIS #1867 the
-    // gather no longer copies a field nothing reads — so the claim needs a body that
-    // actually reads it, or the gate is about a line that is simply absent.
     const readsPos: ModuleDecl = {
       ...module,
       funcs: module.funcs.map((fn) =>
@@ -254,17 +217,11 @@ describe('glsl-es300 — @vertex / @fragment entry-IO lowering', () => {
       ),
     };
     const fs = emitGlslModule(readsPos, 'fragment');
-    // Read where it is used (X-GIS #1867 substitutes a field-read-only param away) rather than
-    // copied into a gather struct. The claim is unchanged: a readable @builtin(position)
-    // FRAGMENT input is gl_FragCoord, never gl_Position.
     expect(fs).toContain('color = gl_FragCoord;');
     expect(fs).not.toContain('gl_Position');
     const fsShared = emitGlslModule(module, 'fragment');
-    // a fragment INPUT varying must NOT carry layout(location) (links by name to the vertex out `uv`).
     expect(fsShared).toMatch(/^in vec2 uv;$/m);
-    // a fragment OUTPUT (draw buffer) DOES carry a location qualifier in ES 3.00.
     expect(fsShared).toMatch(/layout\(location = 0\) out vec4 color;/);
-    // …and the draw buffer is written from the exit's ctor argument directly (X-GIS #1867).
     expect(fsShared).toContain('color = vec4(uv.x, uv.y, 0.0, 1.0);');
     expect((fsShared.match(/void main\(\) \{/g) ?? []).length).toBe(1);
   });
@@ -282,26 +239,15 @@ describe('glsl-es300 — @vertex / @fragment entry-IO lowering', () => {
   it('emits exactly one main() per stage (GLSL ES is single-entry per compilation unit)', () => {
     expect((emitGlslModule(module, 'vertex').match(/void main\(\)/g) ?? []).length).toBe(1);
     expect((emitGlslModule(module, 'fragment').match(/void main\(\)/g) ?? []).length).toBe(1);
-    // whole-module (no stage) emits BOTH main()s — a string-shape artifact, not a unit.
     expect((emitGlslModule(module).match(/void main\(\)/g) ?? []).length).toBe(2);
   });
 });
 
 describe('glsl-es300 — reserved-word identifier sanitisation', () => {
-  // A GLSL ES reserved word (`input`, `in`, `out`, …) is a legal WGSL identifier but a
-  // GLSL compile error. The backend renames any param/local-var that collides (and every
-  // reference) so a real shader whose entry param is named `input` (raster) / `in`
-  // (overdraw) links. Struct fields + binding names are left alone.
   const ReservedIn: StructDecl = {
     name: 'ReservedIn',
     fields: [{ name: 'uv', type: vec2fT, attr: '@location(0)' }],
   };
-  // A helper that takes the IO struct WHOLE. Load-bearing for this whole suite since
-  // X-GIS #1867: an entry param read only field-wise is substituted away entirely — its
-  // identifier never reaches the emit — so a rename gate on it would pass vacuously and
-  // the derived sampler probe below would report a miss for EVERY spelling. Handing the
-  // struct to a helper is what keeps a real param in the output, and it is the shape real
-  // shaders use (`compute_line_color(LineOut)` in map/src/shaders/dsl/line.ts).
   const keepWhole = (): FuncDecl => ({
     name: 'keep_whole',
     params: [{ name: 'v', type: structT('ReservedIn') }],
@@ -325,7 +271,6 @@ describe('glsl-es300 — reserved-word identifier sanitisation', () => {
         params: [{ name: 'input', type: structT('ReservedIn') }], // `input` is GLSL-reserved
         ret: structT('FsOut'),
         body: [
-          // a local var named `sample` (also reserved) initialised from the reserved param.
           {
             s: 'let',
             name: 'sample',
@@ -351,10 +296,8 @@ describe('glsl-es300 — reserved-word identifier sanitisation', () => {
 
   it('renames a reserved-word entry param + every reference consistently', () => {
     const fs = emitGlslModule(reservedMod, 'fragment');
-    // the reserved param `input` is renamed (to `input_`) at the decl AND every reference.
     expect(fs).toMatch(/\binput_\b/);
-    expect(fs).not.toMatch(/\binput\b(?!_)/); // no bare reserved `input` left
-    // the renamed param survives into main()'s gather AND the call site that reads it
+    expect(fs).not.toMatch(/\binput\b(?!_)/);
     expect(fs).toContain('ReservedIn input_;');
     expect(fs).toContain('keep_whole(input_)');
   });
@@ -367,23 +310,10 @@ describe('glsl-es300 — reserved-word identifier sanitisation', () => {
 
   it('does NOT touch struct field names (the std140 / varying-linkage contract)', () => {
     const fs = emitGlslModule(reservedMod, 'fragment');
-    expect(fs).toMatch(/\.uv\b/); // the `uv` field is still accessed as `.uv`, not renamed
+    expect(fs).toMatch(/\.uv\b/);
   });
 
-  // X-GIS #1703 — the reserved set and glslType() are two lists of the SAME language's type
-  // spellings, and nothing tied them together. The set carried only the ES-1.00-era
-  // float trio (sampler2D/3D/Cube), so `sampler2DArray` (X-GIS #1651) and every integer
-  // sampler were DECLARABLE by the backend while absent from it — a DSL local named
-  // `usampler2D` emitted `float usampler2D = …`, which no unit test saw and every
-  // driver rejects.
-  //
-  // The spelling is DERIVED from the emit, never restated here: that is what makes a
-  // NEW texture shape fail this gate instead of quietly reopening the gap. Add a dim or
-  // an element and it joins the loop automatically.
   it('every sampler type the backend can DECLARE is also a reserved word', () => {
-    // The spelling the backend gives a texture type. Emitted WITHOUT a stage, so the
-    // binding needs no reader to be declared — this asks glslType() the question
-    // directly, rather than restating its answer.
     const spellingOf = (type: ShaderType): string | undefined =>
       emitGlslModule({
         consts: [],
@@ -391,13 +321,6 @@ describe('glsl-es300 — reserved-word identifier sanitisation', () => {
         bindings: [{ group: 0, binding: 0, name: 'probe_tex', space: 'uniform', type }],
         funcs: [],
       }).match(/uniform (\w+) probe_tex;/)?.[1];
-    // A fragment whose entry PARAM is named `name` — the sanitiser must rename it iff
-    // `name` is reserved. A param, not a local: a single-use `let` is copy-propagated
-    // away by the optimizer, so the identifier would vanish rather than be renamed and
-    // the probe would report a reserved-word miss for every spelling, including the ones
-    // already in the set. For the SAME reason it is handed WHOLE to `keep_whole`: a
-    // field-read-only param is substituted away by X-GIS #1867, which vanishes it just as
-    // thoroughly as copy-propagation would.
     const paramNamed = (name: string): ModuleDecl => ({
       consts: [],
       structs: [ReservedIn, FsOut],
@@ -487,8 +410,8 @@ describe('glsl-es300 — GLSL ES integer rules (u32 switch labels, flat varyings
     };
     const glsl = emitGlslModule(mod);
     expect(glsl).toMatch(/switch \(k\)/);
-    expect(glsl).toMatch(/case 1u:/); // u32 scrutinee → u-suffixed label
-    expect(glsl).not.toMatch(/case 1:/); // a bare int label is a GLSL ES type-mismatch error
+    expect(glsl).toMatch(/case 1u:/);
+    expect(glsl).not.toMatch(/case 1:/);
   });
 
   it('an integer inter-stage varying is `flat` (vertex-OUT + fragment-IN), an int vertex attribute is NOT', () => {
@@ -531,14 +454,14 @@ describe('glsl-es300 — GLSL ES integer rules (u32 switch labels, flat varyings
       ],
     };
     const vs = emitGlslModule(vmod, 'vertex');
-    expect(vs).toMatch(/flat out uint tag;/); // integer vertex-OUT varying → flat
-    expect(vs).toMatch(/layout\(location = 0\) in uint a_idx;/); // integer vertex attribute → NOT flat
-    expect(vs).not.toMatch(/flat (?:layout|in)/); // no flat on the attribute
+    expect(vs).toMatch(/flat out uint tag;/);
+    expect(vs).toMatch(/layout\(location = 0\) in uint a_idx;/);
+    expect(vs).not.toMatch(/flat (?:layout|in)/);
   });
 });
 
 describe('glsl-es300 — storage → data-texture emulation (default-on)', () => {
-  const arrF32 = { kind: 'array', elem: f32T } as ShaderType; // runtime-sized storage array<f32>
+  const arrF32 = { kind: 'array', elem: f32T } as ShaderType;
   const storageMod: ModuleDecl = {
     consts: [],
     structs: [FsOut],
@@ -557,7 +480,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
             expr: {
               op: 'construct',
               type: structT('FsOut'),
-              // data[2] read → its value as the red channel.
               args: [
                 v4(
                   {
@@ -580,22 +502,14 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
 
   it('the storage lowering turns a storage array<f32> into a sampler2D + texelFetch (no SSBO)', () => {
     const fs = emitGlslModule(storageMod, 'fragment');
-    expect(fs).toContain('uniform sampler2D data;'); // storage binding → data texture
-    // data[i] → 2D-tiled fetch. Since X-GIS #1878 the tiling lives in a HELPER the writer emits
-    // rather than inline at each site, so the claim needs both halves — the math, and the
-    // call that reaches it. Asserting only the call would pass on a helper doing anything.
+    expect(fs).toContain('uniform sampler2D data;');
     expect(fs).toContain(
       'float _sfetch(sampler2D t, int i) {\n  int w = textureSize(t, 0).x;\n  return texelFetch(t, ivec2(i % w, i / w), 0).r;\n}',
     );
     expect(fs).toMatch(/_sfetch\(data, /);
-    expect(fs).not.toContain('data['); // no raw array indexing survives
+    expect(fs).not.toContain('data[');
   });
 
-  // X-GIS #1647/#1649/#1681 — WebGL2 having no SSBO is a PLATFORM fact, not a caller choice, so
-  // the lowering is default-on for any module carrying a storage binding. The
-  // `emulateStorage` opt-in that used to force it is GONE from GlslEmitOptions (X-GIS #1681 A1);
-  // the byte-identity test that pinned "setting it changes nothing" died with the flag,
-  // and this default-on pin is the surviving half of that contract.
   it('a storage module emits by DEFAULT (no opts) and spells the data-texture fetch', () => {
     expect(() => emitGlslModule(storageMod, 'fragment')).not.toThrow();
     const fs = emitGlslModule(storageMod, 'fragment');
@@ -603,8 +517,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
     expect(fs).toContain('_sfetch(data,');
   });
 
-  // X-GIS #823 — the retained-icon tint buffer shape: a top-level array<vec4<f32>> element
-  // reads its 4 consecutive std430 lanes (i*4 .. i*4+3) recombined with a vec4 ctor.
   it('the storage lowering turns a storage array<vec4f> into 4 texelFetch lanes + a vec4 ctor', () => {
     const arrVec4 = { kind: 'array', elem: vec4fT } as ShaderType;
     const vecMod: ModuleDecl = {
@@ -640,17 +552,13 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
       ],
     };
     const fs = emitGlslModule(vecMod, 'fragment');
-    expect(fs).toContain('uniform sampler2D tint;'); // storage binding → data texture
-    // element 3 → base lane 3u*4u, lanes +1/+2/+3, recombined into a vec4.
+    expect(fs).toContain('uniform sampler2D tint;');
     expect(fs).toMatch(/vec4\(/);
     const fetches = fs.match(/_sfetch\(tint,/g) ?? [];
     expect(fetches.length).toBe(4);
-    expect(fs).not.toContain('tint['); // no raw array indexing survives
+    expect(fs).not.toContain('tint[');
   });
 
-  // ── the RESIDUAL shapes: still fail closed, now on the DEFAULT path (X-GIS #1647) ──
-  // Each message must NAME the offending binding/field — these throws are user-facing
-  // now that no opt-in stands between a consumer and this lowering.
   const residualMod = (
     binding: ModuleDecl['bindings'][number],
     structs: StructDecl[] = [],
@@ -695,17 +603,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
     expect(() => emitGlslModule(m, 'fragment')).toThrow(/'blob'[\s\S]*array<f32>/);
   });
 
-  // ── X-GIS #1703 — the two shapes that USED to be the residual now lower, typed ──
-  //
-  // The choice under test is the data texture's ELEMENT, not the index math (that is
-  // shared with the f32 path and pinned above). An integer array must land on
-  // usampler2D / isampler2D — reusing the R32F sampler2D and bitcasting would compile,
-  // emit plausible-looking GLSL, and lose small values on any driver that exercises its
-  // GLSL ES 3.00 §2.1.1 right to flush denormals (`1u` is the f32 denormal 1.4e-45).
-  // That is why these assert the SAMPLER TYPE, not merely that a texelFetch appeared.
-  // The fetched value is CONSUMED by the returned colour, never left in a dangling
-  // `let` — an unread element would be dead code, and DCE would delete the very
-  // texelFetch these tests assert on (an assertion that passes because nothing ran).
   const intStorageMod = (name: string, elem: ShaderType): ModuleDecl => {
     const arrT = { kind: 'array', elem } as ShaderType;
     const read: Expr = {
@@ -744,19 +641,12 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
   it('a top-level array<u32> lowers to a usampler2D data texture (X-GIS #1703)', () => {
     const fs = emitGlslModule(intStorageMod('idx_data', u32T), 'fragment');
     expect(fs).toContain('uniform usampler2D idx_data;');
-    // …and the §4.5.4 precision line without which it would not compile at all
     expect(fs).toContain('precision highp usampler2D;');
-    // same 2D-tiled index math as the f32 path — the element moved, the tiling did not.
-    // The sampler type now rides the HELPER SIGNATURE (X-GIS #1878), which is where a wrong
-    // element would show: a usampler2D array fetched through the f32 helper would not
-    // compile, so this pins the typed helper AND the call that reaches it.
     expect(fs).toContain('uint _sfetchU(usampler2D t, int i) {');
     expect(fs).toContain('return texelFetch(t, ivec2(i % w, i / w), 0).r;');
     expect(fs).toMatch(/_sfetchU\(idx_data, /);
-    expect(fs).not.toContain('float _sfetch(sampler2D'); // the f32 helper is not emitted
-    expect(fs).not.toContain('idx_data['); // no raw array indexing survives
-    // the negative that makes this test mean something: NO float sampler, and no
-    // bitcast recovering the value through one
+    expect(fs).not.toContain('float _sfetch(sampler2D');
+    expect(fs).not.toContain('idx_data[');
     expect(fs).not.toContain('uniform sampler2D idx_data;');
     expect(fs).not.toContain('floatBitsToUint');
   });
@@ -770,9 +660,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
     expect(fs).not.toContain('uniform sampler2D sign_data;');
   });
 
-  // #484 — an integer VECTOR array reads its std430 lanes from the same typed texture its scalar
-  // array uses. `array<vec4u>` failed closed here before, and an R32F route would lose a small
-  // integer for the reason above, so these pin the sampler, the stride and the absence of a bitcast.
   const intVecStorageMod = (name: string, elem: 'u32' | 'i32', n: 2 | 3 | 4): ModuleDecl => {
     const vecT = { kind: 'vec', n, elem } as ShaderType;
     const scalarT = elem === 'u32' ? u32T : i32T;
@@ -826,8 +713,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
       const fs = emitGlslModule(intVecStorageMod('words', elem, n), 'fragment');
       expect(fs).toContain(`uniform ${sampler} words;`);
       expect(fs).toContain(`precision highp ${sampler};`);
-      // element 3 is the n consecutive lanes from 3 * stride (std430: vec2 is 2 lanes, vec3 and
-      // vec4 are 4), each through the typed helper; the constant index folds the lane numbers
       const lanes = Array.from(
         { length: n },
         (_, k) => `${helper}(words, int(${3 * stride + k}u))`,
@@ -840,10 +725,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
   );
 
   it('an UNSUPPORTED element still fails closed, and the message now lists the integer shapes', () => {
-    // The residual did not disappear — it shrank. A shape outside the supported set
-    // must still throw by NAME, and the listing a caller is pointed at has to mention
-    // the two shapes that just became legal, or it sends them to a workaround they no
-    // longer need.
     const arrBool = { kind: 'array', elem: { kind: 'scalar', scalar: 'bool' } } as ShaderType;
     const m = residualMod(storageOf('flag_data', arrBool));
     expect(() => emitGlslModule(m, 'fragment')).toThrow(UnsupportedFeatureError);
@@ -881,7 +762,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
         },
       ],
     );
-    // It used to fail closed; a struct with an integer field is now an R32UI texture.
     const fs = emitGlslModule(m, 'fragment');
     expect(fs).not.toContain('uniform sampler2D flags;');
   });
@@ -893,8 +773,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
       storageOf('segs', arrSeg),
       [Seg],
       [
-        // A copy that is written afterwards, so it stays a copy (change 0104 reads a local
-        // that is never written from its place, field by field) and reads the element whole.
         {
           s: 'var',
           name: 'e',
@@ -918,8 +796,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
   });
 
   it('a mat / vec<u32> struct field fails closed ON ACCESS, naming the field', () => {
-    // Pins the doc claim (glsl.ts header / AGENTS.md): these lanes throw LAZILY at the
-    // first read — an unread one passes — unlike the i32 field's declaration-time throw.
     const Motion: StructDecl = {
       name: 'Motion',
       fields: [
@@ -967,10 +843,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
   });
 
   it('a read_write storage binding fails closed at declaration (the emulation is gather-only)', () => {
-    // Without this gate a storage WRITE would not even fail at the driver: autoVars
-    // materialises the assigned element into a local var, so the store silently becomes
-    // a dead local write while the WGSL twin performs a real SSBO store — a silent
-    // cross-backend divergence, both green (X-GIS #1648 review).
     const arr = { kind: 'array', elem: f32T } as ShaderType;
     const m = residualMod(
       { ...storageOf('accum', arr), access: 'read_write' },
@@ -993,9 +865,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
   });
 
   it('a @compute module without {emulateCompute} keeps the compute caps error (not a storage-shape one)', () => {
-    // The default storage lowering must NOT run first here — it would replace the
-    // "missing capabilities: compute" diagnosis with an unsupported-element error
-    // pointing away from the actual fix, the missing {emulateCompute} opt-in (X-GIS #1648 review).
     const m: ModuleDecl = {
       consts: [],
       structs: [],
@@ -1025,21 +894,6 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
   });
 });
 
-// ── X-GIS #1878 — the fetch is a CALL, and the writer owes its definition ──
-//
-// The storage lowering's GLSL spelling used to expand the tiled-index math inline at every
-// site, substituting the sampler three times and the index twice. That expansion happens in
-// the WRITER, after cse/cseLocal/gvn/licm have finished walking the IR, so no optimizer pass
-// could ever see the repetition — `textureSize(t, 0).x` reached the baked corpus 998 times,
-// exactly twice per fetch site. It now spells `_sfetch(t, i)` and the writer emits the
-// definition, which is what these gates hold in place.
-//
-// Two mechanisms, cut separately below (§12 — one cut only ever proves one message):
-//   • the definition is emitted for the calls actually collected — cutting it to
-//     "always emit" reddens `emits NO helper`, cutting it to "never" reddens the pairing;
-//   • the definition is keyed PER INTRINSIC ID — cutting it to "emit all three whenever
-//     any storage fetch exists" reddens `only the sampler types actually fetched`, and
-//     nothing else, because the f32-only fixtures above stay green either way.
 describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () => {
   const arrOf = (elem: ShaderType): ShaderType => ({ kind: 'array', elem }) as ShaderType;
   const storageOf = (name: string, type: ShaderType): ModuleDecl['bindings'][number] => ({
@@ -1050,9 +904,6 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
     access: 'read',
     type,
   });
-  /** A fragment module reading `<name>[idx]` from each listed storage array into the red
-   *  channel — consumed, never left in a dangling `let`, so DCE cannot delete the fetch
-   *  the assertion is about. */
   const readMod = (
     reads: readonly { name: string; elem: ShaderType; idx: Expr }[],
   ): ModuleDecl => ({
@@ -1102,9 +953,6 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
   const u32lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
 
   it('emits NO helper when nothing fetches — the definition follows the CALLS, not the target', () => {
-    // The storage-free module is the whole point of keying off collected calls: every GLSL
-    // unit would otherwise carry a function it never calls, which is the dead weight this
-    // change removed, reintroduced at a different address.
     const fs = emitGlslModule(
       {
         consts: [],
@@ -1136,8 +984,6 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
   });
 
   it('emits only the sampler types actually fetched', () => {
-    // f32 + u32 in one module: two helpers, and the i32 one must NOT ride along. Asserting
-    // only "the two are present" would pass on emit-all-three, so the negative carries this.
     const fs = emitGlslModule(
       readMod([
         { name: 'data', elem: f32T, idx: u32lit(2) },
@@ -1151,9 +997,6 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
   });
 
   it('defines every helper it calls', () => {
-    // The compile-error class this replaces: a spelling that names a function the unit never
-    // defines. Checked as a closed set rather than per-name so a fourth id cannot be added
-    // to INTRINSIC_HELPERS with a spelling and no emission.
     const fs = emitGlslModule(
       readMod([
         { name: 'data', elem: f32T, idx: u32lit(2) },
@@ -1169,9 +1012,6 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
   });
 
   it('binds the texture width ONCE per helper, not twice per fetch site', () => {
-    // The regression this exists to catch: reinstating the inline template. Three fetch
-    // sites against one sampler must still leave exactly one `textureSize` — the helper's —
-    // and each site must spell its index expression once, not twice.
     const idx: Expr = {
       op: 'binop',
       type: u32T,
@@ -1188,21 +1028,10 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
       'fragment',
     );
     expect([...fs.matchAll(/textureSize/g)]).toHaveLength(1);
-    expect([...fs.matchAll(/_sfetch\(/g)]).toHaveLength(4); // 1 definition + 3 call sites
+    expect([...fs.matchAll(/_sfetch\(/g)]).toHaveLength(4);
   });
 
   it('casts the index AT THE CALL, so a non-integer index still compiles', () => {
-    // Paid for by a real WebGL2 run (_webgl2-render-gate): the first cut of X-GIS #1878 gave the
-    // helper a `uint i` parameter, reasoning that every lane the storage lowering builds is
-    // u32T. True of the lanes — but the writer is handed whatever Expr the CALLER indexed
-    // with, and `data[uv.x * 3.0]` is a float. GLSL ES 3.00 §4.1.10 has no implicit
-    // float→integer conversion, so the driver rejected it: "'_sfetch' : no matching
-    // overloaded function found". tsc, 12k unit tests and every compile gate were green,
-    // because all of them fed a uint. This feeds the shape that broke it.
-    //
-    // The cast belongs at the call, not inside the helper, and `int` is the parameter type
-    // rather than `uint` for the negative case too: `int(-1.5)` is -1, which is what the
-    // old inline template produced, where `uint(-1.5)` is undefined.
     const fs = emitGlslModule(
       readMod([
         {
@@ -1218,8 +1047,6 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
   });
 
   it('the table\u2019s `fn` is the name the spelling actually calls', () => {
-    // INTRINSIC_HELPERS exposes `fn` so a consumer can assert the pairing instead of
-    // re-deriving it from the definition text; that is only true if the two agree.
     for (const [id, h] of Object.entries(INTRINSIC_HELPERS)) {
       expect(spellIntrinsic('glsl', id, ['t', 'i'])).toBe(`${h.fn}(t, int(i))`);
       expect(h.def).toContain(`${h.fn}(`);
@@ -1228,9 +1055,6 @@ describe('glsl-es300 — storage fetch spells a helper call (X-GIS #1878)', () =
 });
 
 describe('glsl-es300 — fail-closed on out-of-scope features', () => {
-  // A storage binding is NOT in this list any more (X-GIS #1647): it lowers to a data texture
-  // by default. Its residual fail-closed shapes are pinned by the emulation suite above,
-  // and the raw caps gate (assertCaps on glslEs300Backend) by passes/required-caps.test.ts.
   it('an unmapped builtin fails closed rather than emitting a bad gl_* name', () => {
     const badOut: StructDecl = {
       name: 'BadOut',
@@ -1262,12 +1086,6 @@ describe('glsl-es300 — fail-closed on out-of-scope features', () => {
     expect(() => emitGlslModule(badMod, 'vertex')).toThrow(UnsupportedFeatureError);
   });
 
-  // X-GIS #1672 — the point_size SYMMETRY pin. This writer already rejected it (no
-  // gl_PointSize entry in BUILTIN_OUT); the WGSL writer used to spell it verbatim and
-  // let naga find it. Both rejections now live one grep apart — the WGSL twin is
-  // backends/wgsl-absent-builtins.test.ts. The mechanisms stay SEPARATE on purpose:
-  // GLSL's set is implicit in its own BUILTIN_IN/BUILTIN_OUT tables (these messages are
-  // pinned), WGSL's is the explicit `Backend.absentBuiltins` set the shared pre-pass reads.
   it('@builtin(point_size) fails closed here too, with the gl_* mapping message', () => {
     const PointOut = ioStruct('PointOut', {
       clip_pos: builtin('position', vec4fT),
@@ -1293,11 +1111,6 @@ describe('glsl-es300 — fail-closed on out-of-scope features', () => {
 });
 
 describe('glsl-es300 — per-stage emit scope (stage reachability)', () => {
-  // The user-visible bug this pins: f64 used ONLY in the fragment stage left
-  // the whole df64 helper set + the `_fp64` guard sampler (+ the UBO) in the
-  // VERTEX GLSL. Each stage's emit is now scoped to what its entries
-  // transitively reach. Authored through the real surface so the fp64Lower
-  // injection path is the one under test.
   const U = uniformStruct(
     'ScopeU',
     { group: 0, binding: 0, as: 'su' },
@@ -1331,7 +1144,7 @@ describe('glsl-es300 — per-stage emit scope (stage reachability)', () => {
     const vs = emitGlslModule(scopeMod, 'vertex');
     expect(vs).not.toContain('df64_');
     expect(vs).not.toContain('_fp64');
-    expect(vs).not.toContain('ScopeU'); // the UBO is referenced only by the fragment
+    expect(vs).not.toContain('ScopeU');
   });
 
   it('fragment GLSL still carries the df64 helpers, the _fp64 guard, and the UBO', () => {
@@ -1366,14 +1179,6 @@ describe('glsl-es300 — per-stage emit scope (stage reachability)', () => {
   });
 });
 
-// ── textureSampleLevel (X-GIS #1650) — the explicit-LOD sample, pinned on BOTH backends ──
-//
-// The two spellings of the SAME module are asserted side by side (the WGSL twin lives
-// here rather than in a sibling file so a divergence shows up in one diff): WGSL keeps
-// the standalone sampler argument, GLSL fuses tex+sampler into one sampler2D and drops
-// BOTH the sampler argument and the standalone sampler BINDING. Pinned in the vertex
-// stage too — an explicit LOD needs no derivatives, which is the whole point of the
-// intrinsic (textureSample is fragment-only).
 describe('glsl-es300 / wgsl — textureSampleLevel explicit-LOD sample', () => {
   const LodOut = ioStruct('LodOut', { pos: builtin('position', vec4fT), uv: location(0, vec2fT) });
   const lodTex = resource('lod_tex', texture2dfT, { group: 0, binding: 0 });
@@ -1383,7 +1188,6 @@ describe('glsl-es300 / wgsl — textureSampleLevel explicit-LOD sample', () => {
     { uv: location(0, vec2fT) },
     ({ uv }) => {
       const o = LodOut.var('out');
-      // displace the vertex along z by a texel read at an explicit LOD
       o.pos.assign(vec4(uv.x, uv.y, textureSampleLevel(lodTex.node, lodSmp.node, uv, 1).x, 1));
       o.uv.assign(uv);
       return o;
@@ -1409,27 +1213,17 @@ describe('glsl-es300 / wgsl — textureSampleLevel explicit-LOD sample', () => {
     const fsG = emitGlslModule(lodMod, 'fragment');
     expect(fsG).toContain('textureLod(lod_tex, uv, 1.0)');
     expect(fsG).toContain('uniform sampler2D lod_tex;');
-    expect(fsG).not.toContain('lod_smp'); // fused into the combined sampler2D
+    expect(fsG).not.toContain('lod_smp');
   });
 
   it('the VERTEX stage emits the same explicit-LOD sample (no derivatives needed)', () => {
     const vsG = emitGlslModule(lodMod, 'vertex');
-    // The coordinate is the entry's `uv` PARAM. In the vertex stage the out varying is
-    // `uv` too, so the merged main() reads it through a renamed gather local (X-GIS #1858) —
-    // match the LOD call's shape, which is what this gate is about, not that name.
     expect(vsG).toMatch(/textureLod\(lod_tex, \w+, 1\.0\)/);
     expect(vsG).toContain('uniform sampler2D lod_tex;');
     expect(vsG).not.toContain('lod_smp');
   });
 });
 
-// ── 2d-array textures (X-GIS #1651) — sampler2DArray on BOTH backends ──
-//
-// The array forms carry DISTINCT neutral ids (textureSampleArray /
-// textureSampleLevelArray / textureLoadArray) because the two targets RESTRUCTURE the
-// arguments rather than merely adding one: WGSL appends the layer as its own argument,
-// GLSL folds it into the coordinate's third component. Both spellings of the SAME
-// module are asserted side by side so a divergence shows up in one diff.
 describe('glsl-es300 / wgsl — 2d-array texture reads (X-GIS #1651)', () => {
   const ArrOut = ioStruct('ArrOut', { pos: builtin('position', vec4fT), uv: location(0, vec2fT) });
   const arrTex = resource('arr_tex', texture2dArrayfT, { group: 0, binding: 0 });
@@ -1439,7 +1233,6 @@ describe('glsl-es300 / wgsl — 2d-array texture reads (X-GIS #1651)', () => {
     { uv: location(0, vec2fT) },
     ({ uv }) => {
       const o = ArrOut.var('out');
-      // vertex-stage ARRAY read — legal only with an explicit LOD (no derivatives).
       o.pos.assign(vec4(uv.x, uv.y, textureSampleLevel(arrTex.node, arrSmp.node, uv, 1, 0).x, 1));
       o.uv.assign(uv);
       return o;
@@ -1454,8 +1247,6 @@ describe('glsl-es300 / wgsl — 2d-array texture reads (X-GIS #1651)', () => {
   );
   const arrMod = dslModule({ uses: [ArrOut, arrTex, arrSmp], funcs: [arrVs, arrFs] });
 
-  // Fixtures for the two precision-header negatives below: a vertex stage that
-  // touches NO texture, and a fragment stage sampling a PLAIN 2d texture.
   const plainVs = fn(
     'arr_plain_vs',
     { uv: location(0, vec2fT) },
@@ -1484,15 +1275,8 @@ describe('glsl-es300 / wgsl — 2d-array texture reads (X-GIS #1651)', () => {
   });
 
   it('declares `precision highp sampler2DArray;` — and ONLY when the stage has one', () => {
-    // GLSL ES 3.00 §4.5.4 predeclares default precisions for sampler2D / samplerCube
-    // ONLY: an unqualified `uniform sampler2DArray` is a COMPILE error, and
-    // `precision highp float;` does not cover it. Both stages declare the atlas here.
     expect(emitGlslModule(arrMod, 'fragment')).toContain('precision highp sampler2DArray;');
     expect(emitGlslModule(arrMod, 'vertex')).toContain('precision highp sampler2DArray;');
-    // The negative holds a PLAIN 2d texture — so a dim check degenerating to
-    // `kind === 'texture'` goes red here, which a textureless module (or the emit
-    // goldens, none of which bind a texture) could never catch. The stray line
-    // would even be legal GLSL, so no driver gate catches it either.
     const plainMod = dslModule({ uses: [ArrOut, tex2d, smp2d], funcs: [plainVs, fs2d] });
     const plainFsG = emitGlslModule(plainMod, 'fragment');
     expect(plainFsG).toContain('uniform sampler2D prec_tex;');
@@ -1500,24 +1284,19 @@ describe('glsl-es300 / wgsl — 2d-array texture reads (X-GIS #1651)', () => {
   });
 
   it('the precision line is PER-STAGE: array reaching only the fragment stage keeps the vertex header clean', () => {
-    // Keyed on the STAGE's binding scope, not the module's: the vertex stage of
-    // this module never touches arr_tex, so its header (and its uniforms) must
-    // stay byte-identical to the no-array baseline — stage-scoped emit invariant.
     const m = dslModule({ uses: [ArrOut, arrTex, arrSmp], funcs: [plainVs, arrFs] });
     expect(emitGlslModule(m, 'fragment')).toContain('precision highp sampler2DArray;');
     const vsG = emitGlslModule(m, 'vertex');
     expect(vsG).not.toContain('sampler2DArray');
-    expect(vsG).not.toContain('arr_tex'); // the binding itself is stage-scoped out too
+    expect(vsG).not.toContain('arr_tex');
   });
 
   it('GLSL declares a sampler2DArray and folds the layer into a vec3 coordinate', () => {
     const fsG = emitGlslModule(arrMod, 'fragment');
     expect(fsG).toContain('uniform sampler2DArray arr_tex;');
     expect(fsG).toContain('texture(arr_tex, vec3(uv, float(1)))');
-    expect(fsG).not.toContain('arr_smp'); // fused into the combined sampler
+    expect(fsG).not.toContain('arr_smp');
     const vsG = emitGlslModule(arrMod, 'vertex');
-    // …the coordinate identifier is the renamed gather local (X-GIS #1858 — the vertex out
-    // varying is `uv` as well); the vec3 FOLD is what this asserts.
     expect(vsG).toMatch(/textureLod\(arr_tex, vec3\(\w+, float\(1\)\), 0\.0\)/);
     expect(vsG).toContain('uniform sampler2DArray arr_tex;');
   });
@@ -1535,17 +1314,12 @@ describe('glsl-es300 / wgsl — 2d-array texture reads (X-GIS #1651)', () => {
     const m = dslModule({ uses: [ArrOut, arrTex, arrSmp], funcs: [arrVs, loadFs] });
     const fsG = emitGlslModule(m, 'fragment');
     expect(fsG).toContain('texelFetch(arr_tex, ivec3(ivec2(0, 0), int(1)), int(0u))');
-    // WGSL textureDimensions returns vec2<u32> for arrays too — GLSL's ivec3
-    // textureSize truncates into the uvec2() constructor (GLSL ES 3.00 §5.4.2).
     expect(fsG).toContain('uvec2(textureSize(arr_tex, 0))');
     const w = emitModule(m);
     expect(w).toContain('textureLoad(arr_tex, vec2<i32>(0, 0), 1, 0u)');
   });
 
   it('textureNumLayers (X-GIS #1658) reads the .z textureDimensions drops', () => {
-    // The two targets are structurally different here — WGSL has a dedicated builtin,
-    // GLSL ES 3.00 has none and takes the THIRD component of its ivec3 textureSize
-    // (lod 0: the layer count is lod-invariant). Both spellings pinned side by side.
     const layersFs = fn(
       'arr_layers_fs',
       { inp: ArrOut },
@@ -1558,12 +1332,6 @@ describe('glsl-es300 / wgsl — 2d-array texture reads (X-GIS #1651)', () => {
   });
 });
 
-// ── integer sampled textures (X-GIS #1703) — u/isampler on GLSL, texture_2d<u32> on WGSL ──
-//
-// The element axis needs NO new neutral id: texelFetch / textureSize / the .z layer
-// read are already generic over the sampler type, so only the DECLARED type and the
-// RESULT type move. Both spellings of the same module are asserted side by side, same
-// as the X-GIS #1651 block above, so a divergence lands in one diff.
 describe('glsl-es300 / wgsl — integer texture reads (X-GIS #1703)', () => {
   const IntOut = ioStruct('IntOut', { pos: builtin('position', vec4fT), uv: location(0, vec2fT) });
   const uTex = resource('u_ids', texture2duT, { group: 0, binding: 0 });
@@ -1599,7 +1367,6 @@ describe('glsl-es300 / wgsl — integer texture reads (X-GIS #1703)', () => {
     expect(w).toContain('var u_ids: texture_2d<u32>;');
     expect(w).toContain('var i_deltas: texture_2d<i32>;');
     expect(w).toContain('var u_atlas: texture_2d_array<u32>;');
-    // The read spelling is the SAME builtin as the f32 one — only the type moved.
     expect(w).toContain('textureLoad(u_ids, vec2<i32>(0, 0), 0u)');
     expect(w).toContain('textureLoad(u_atlas, vec2<i32>(2, 0), 1, 0u)');
   });
@@ -1610,17 +1377,10 @@ describe('glsl-es300 / wgsl — integer texture reads (X-GIS #1703)', () => {
     expect(fsG).toContain('uniform isampler2D i_deltas;');
     expect(fsG).toContain('uniform usampler2DArray u_atlas;');
     expect(fsG).toContain('texelFetch(u_ids, ivec2(0, 0), int(0u))');
-    // the array form still folds the layer into the ivec3 coordinate (X-GIS #1651)
     expect(fsG).toContain('texelFetch(u_atlas, ivec3(ivec2(2, 0), int(1)), int(0u))');
   });
 
   it('every non-sampler2D type gets its own precision line, deduped and sorted', () => {
-    // GLSL ES 3.00 §4.5.4 predeclares defaults for sampler2D / samplerCube ONLY, so each
-    // integer sampler type needs its own line exactly as sampler2DArray does (X-GIS #1651) —
-    // and WITHOUT one the shader does not compile at all. Asserted as a contiguous
-    // literal block, not three toContain()s: order and adjacency are what make the
-    // header deterministic, and three independent substring checks would pass on a
-    // header that emitted them scattered or duplicated.
     expect(emitGlslModule(intMod, 'fragment')).toContain(
       'precision highp int;\n' +
         'precision highp isampler2D;\n' +
@@ -1630,57 +1390,22 @@ describe('glsl-es300 / wgsl — integer texture reads (X-GIS #1703)', () => {
   });
 
   it('the precision lines stay keyed to the STAGE, and a float-only module emits none', () => {
-    // Same negative shape as X-GIS #1651's: the vertex stage here touches no texture, so a
-    // check that degenerated to `kind === 'texture'` (module-wide instead of
-    // stage-scoped) goes red. A stray precision line is legal GLSL, so no driver
-    // catches this — only the assertion does.
     const vsG = emitGlslModule(intMod, 'vertex');
-    expect(vsG).not.toContain('sampler'); // neither the types nor the bindings
+    expect(vsG).not.toContain('sampler');
     expect(vsG).toContain('precision highp int;\n\n');
   });
 
   it('an integer texture is a LOAD-ONLY resource — no sampler binding is emitted for it', () => {
-    // The type system already refuses textureSample on these keys (dx-sweep pins it);
-    // this is the emit-side witness that nothing synthesises a companion sampler, which
-    // on WebGPU would be an invalid bind-group layout (a filtering sampler cannot pair
-    // with a uint-sampleType texture).
     const fsG = emitGlslModule(intMod, 'fragment');
     expect(fsG).not.toContain('texture(u_ids');
     expect(emitModule(intMod)).not.toContain(': sampler;');
   });
 });
 
-// ── X-GIS #1673 default FLOAT precision — a build-time emit knob, float line ONLY ──
-//
-// Mobile GPUs pay bandwidth/power for highp where mediump suffices, so the GLSL backend
-// takes a build-time `floatPrecision` emit option. Two properties carry the whole
-// feature, and both are byte-level:
-//
-//   1. `'highp'` (the default) is BYTE-NEUTRAL — an emit that omits the option is
-//      identical to every emit produced before the option existed.
-//   2. `'mediump'` moves EXACTLY ONE TOKEN. `precision highp int;` is load-bearing
-//      (storage-emulation index math, bitcast lanes) and the X-GIS #1651
-//      `precision highp sampler2DArray;` line is a separate GLSL ES 3.00 §4.5.4
-//      requirement — sweeping either into the knob turns a bandwidth optimisation into
-//      a correctness bug.
-//
-// The headers below are written out as LITERAL blocks rather than generated from the
-// template the emitter uses: a `toContain('precision mediump float;')` would be blind to
-// the int line changing, a line disappearing, or the blank separator moving — which is
-// precisely the failure this pin exists for.
-//
-// Numeric mediump BEHAVIOR is deliberately NOT gated anywhere: the CI rasterizer
-// advertises mediump as 10-bit but computes it at f32 (census in
-// playground/e2e/_glsl-compile-gate.spec.ts), so a pixel gate could not distinguish the
-// two emits — an assertion that fails identically either way (§12). Header shape here,
-// compile validity in the Playwright gate, real-device behavior an explicit skip.
 describe('glsl-es300 — GlslEmitOptions.floatPrecision (X-GIS #1673)', () => {
   const HIGHP_HEADER = '#version 300 es\nprecision highp float;\nprecision highp int;\n\n';
   const MEDIUMP_HEADER = '#version 300 es\nprecision mediump float;\nprecision highp int;\n\n';
 
-  // `.slice(0, n)` + toBe, never `.startsWith(...)` + toBe(true): a boolean assertion
-  // reports only "expected false to be true" and leaves the reader to find WHICH header
-  // line moved, which is the one thing this suite exists to say out loud.
   const header = (glsl: string, expected: string): string => glsl.slice(0, expected.length);
 
   it('DEFAULT (option absent) emits the pre-#1673 header byte-for-byte, in BOTH stages', () => {
@@ -1689,8 +1414,6 @@ describe('glsl-es300 — GlslEmitOptions.floatPrecision (X-GIS #1673)', () => {
   });
 
   it("explicit {floatPrecision:'highp'} is byte-identical to omitting it entirely", () => {
-    // WHOLE-STRING equality, not just the header: an option leaking into any other part
-    // of the emit path (a plugin bag, a literal, a qualifier) shows up right here.
     for (const stage of ['vertex', 'fragment'] as const)
       expect(emitGlslModule(module, stage, { floatPrecision: 'highp' })).toBe(
         emitGlslModule(module, stage),
@@ -1701,22 +1424,13 @@ describe('glsl-es300 — GlslEmitOptions.floatPrecision (X-GIS #1673)', () => {
     for (const stage of ['vertex', 'fragment'] as const) {
       const base = emitGlslModule(module, stage);
       const med = emitGlslModule(module, stage, { floatPrecision: 'mediump' });
-      // The LOAD-BEARING int line first, and by name: a knob that over-reached into it
-      // must produce a message that says `int`, not a bare header-block diff.
       expect(med).toContain('\nprecision highp int;\n');
       expect(med).not.toContain('precision mediump int;');
       expect(header(med, MEDIUMP_HEADER)).toBe(MEDIUMP_HEADER);
-      // ...and that ONE line is the only difference in the entire emit: putting the
-      // token back reproduces the default bytes. A knob that also touched a body
-      // qualifier or a literal would fail here even with the header pin green.
       expect(med.replace('precision mediump float;', 'precision highp float;')).toBe(base);
     }
   });
 
-  // The X-GIS #1651 line is a DIFFERENT requirement from the float default: GLSL ES 3.00
-  // §4.5.4 predeclares a default precision for sampler2D / samplerCube only, so a
-  // sampler2DArray needs its own qualifier or the shader does not compile at all.
-  // It stays highp under the knob.
   const PArrOut = ioStruct('PrecArrOut', {
     pos: builtin('position', vec4fT),
     uv: location(0, vec2fT),
@@ -1757,21 +1471,7 @@ describe('glsl-es300 — GlslEmitOptions.floatPrecision (X-GIS #1673)', () => {
   });
 });
 
-// ═══ P1-21 of #155 — one precision line per sampler type GLSL ES 3.00 does not predeclare ═══
-//
-// GLSL ES 3.00 predeclares a default precision for `sampler2D` and `samplerCube` only
-// (`glsl-es-300.txt:2193-2201`); every other sampler type a fragment shader declares needs a
-// `precision highp <type>;` line or the driver refuses the program. The emitter derives the
-// list from the module's bindings and filters those two out.
-//
-// Nine of the thirteen were pinned, one at a time, by whichever suite happened to declare that
-// texture; `isampler3D` and `isampler2DArray` had none, and the ABSENCE for the two
-// predeclared types was asserted nowhere — so "emit a line for every sampler" and "emit one
-// for none" would both have passed. This arm is the whole table, and it derives each spelling
-// from the emit rather than restating it, so a new dim or element kind joins by itself.
 describe('every spellable sampler type gets exactly the precision line GLSL ES 3.00 lacks', () => {
-  /** GLSL ES 3.00 predeclares a default precision for exactly these two, so a line for either
-   *  is a redeclaration the emitter must not write. */
   const PREDECLARED = new Set(['sampler2D', 'samplerCube']);
 
   const bindingOnly = (type: ShaderType, count = 1): ModuleDecl =>
@@ -1800,8 +1500,6 @@ describe('every spellable sampler type gets exactly the precision line GLSL ES 3
   ];
 
   it('declares fifteen distinct sampler spellings, of which thirteen need a line', () => {
-    // The floor: if `SAMPLER_TYPES` or the spelling reader came back empty the arms below
-    // would pass over nothing.
     const spellings = SAMPLER_TYPES.map(
       (t) => /uniform (\w+) probe_tex0;/.exec(emitGlslModule(bindingOnly(t), 'fragment'))?.[1],
     );
