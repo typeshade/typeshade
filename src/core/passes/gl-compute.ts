@@ -56,6 +56,8 @@ import { lowerMemoryWords, referenced, type WordPlan } from './memory-words.js';
 import { reachFrom } from './stage-bindings.js';
 import { texturePairs } from './texture-pairs.js';
 import { splitF64 } from '../fp64/df64-lib.js';
+import { assign, bin, call, cmp, index, lit, member, ref } from './gl-compute/ir-shorthand.js';
+import { logAccessFunctions } from './gl-compute/log-access.js';
 
 /** The width of every texture the executor makes: memory, state and output wrap into rows. */
 export const GL_COMPUTE_WIDTH = 2048;
@@ -95,37 +97,6 @@ export type GlRequest = PackGlCompute['requests'][number];
 export type GlComputeProgram = PackGlCompute;
 
 export class GlComputeError extends Error {}
-
-const lit = (v: number, t: ShaderType = u32T): Expr => ({ op: 'lit', type: t, value: v });
-const ref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
-const bin = (
-  bop: '+' | '-' | '*' | '/' | '%' | '<<' | '|' | '&',
-  a: Expr,
-  b: Expr,
-  t: ShaderType = u32T,
-): Expr => ({
-  op: 'binop',
-  type: t,
-  bop,
-  a,
-  b,
-});
-const call = (fn: string, type: ShaderType, args: Expr[]): Expr => ({ op: 'call', type, fn, args });
-const member = (base: Expr, field: string, type: ShaderType): Expr => ({
-  op: 'member',
-  type,
-  base,
-  field,
-});
-const index = (base: Expr, idx: Expr, type: ShaderType): Expr => ({ op: 'index', type, base, idx });
-const assign = (target: Expr, expr: Expr): Stmt => ({ s: 'assign', target, expr });
-const cmp = (cop: '<' | '>=' | '==' | '!=', a: Expr, b: Expr): Expr => ({
-  op: 'compare',
-  type: boolT,
-  cop,
-  a,
-  b,
-});
 
 const texU32: ShaderType = { kind: 'texture', dim: '2d-array', elem: 'u32' } as ShaderType;
 
@@ -733,88 +704,6 @@ export function buildGlCompute(
     { name: WG, space: 'private' as const, type: u32T },
   ];
 
-  // `_phLoad(root, word)` and `_phStore(root, word, bits)`.
-  const physical = (word: Expr, r: number): Expr =>
-    plan.roots[r]!.space === 'workgroup'
-      ? bin('+', word, bin('*', ref(WG, u32T), lit(plan.roots[r]!.fixed)))
-      : word;
-  const key = (r: number, w: Expr): Expr => bin('|', bin('<<', lit(r), lit(28)), w);
-  const rootP = ref('root', u32T);
-  const wordP = ref('word', u32T);
-  const loadBody: Stmt[] = [
-    {
-      s: 'switch',
-      scrut: rootP,
-      cases: plan.roots.map((_, r) => {
-        const P = ref(`p${String(r)}`, u32T);
-        const K = ref(`k${String(r)}`, u32T);
-        const I = ref(`i${String(r)}`, u32T);
-        return {
-          values: [r],
-          body: [
-            { s: 'let', name: `p${String(r)}`, expr: physical(wordP, r) },
-            { s: 'let', name: `k${String(r)}`, expr: key(r, P) },
-            {
-              s: 'for',
-              init: { s: 'var', name: `i${String(r)}`, type: u32T, init: ref(LN, u32T) },
-              cond: cmp('>=', I, lit(1)),
-              update: assign(I, bin('-', I, lit(1))),
-              body: [
-                {
-                  s: 'if',
-                  arms: [
-                    {
-                      cond: cmp('==', index(ref(LA, logT), bin('-', I, lit(1)), u32T), K),
-                      body: [
-                        { s: 'return', expr: index(ref(LV, logT), bin('-', I, lit(1)), u32T) },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-            { s: 'return', expr: fetch(memTex[r]!, P) },
-          ],
-        } as { values: number[]; body: Stmt[] };
-      }),
-      defaultBody: [],
-    },
-    { s: 'return', expr: lit(0) },
-  ];
-  const loadFn: FuncDecl = {
-    name: '_phLoad',
-    params: [
-      { name: 'root', type: u32T },
-      { name: 'word', type: u32T },
-    ],
-    ret: u32T,
-    body: loadBody,
-  };
-  const storeFn: FuncDecl = {
-    name: '_phStore',
-    params: [
-      { name: 'root', type: u32T },
-      { name: 'word', type: u32T },
-      { name: 'bits', type: u32T },
-    ],
-    ret: { kind: 'void' },
-    body: [
-      {
-        s: 'switch',
-        scrut: rootP,
-        cases: plan.roots.map((_, r) => ({
-          values: [r],
-          body: [
-            assign(index(ref(LA, logT), ref(LN, u32T), u32T), key(r, physical(wordP, r))),
-            assign(index(ref(LV, logT), ref(LN, u32T), u32T), ref('bits', u32T)),
-          ],
-        })),
-        defaultBody: [],
-      },
-      assign(ref(LN, u32T), bin('+', ref(LN, u32T), lit(1))),
-    ],
-  };
-
   // The phase function, no longer an entry.
   const run: FuncDecl = {
     name: '_phx_run',
@@ -1104,7 +993,17 @@ export function buildGlCompute(
       })),
     ],
     vars: [...(pm.vars ?? []).filter((v) => v.space === 'private'), ...extraPrivates],
-    funcs: [...pm.funcs.filter((f) => f.name !== entry), run, loadFn, storeFn, main],
+    funcs: [
+      ...pm.funcs.filter((f) => f.name !== entry),
+      run,
+      ...logAccessFunctions(
+        plan.roots,
+        { keys: ref(LA, logT), values: ref(LV, logT), count: ref(LN, u32T) },
+        ref(WG, u32T),
+        (r, word) => fetch(memTex[r]!, word),
+      ),
+      main,
+    ],
   };
   // Each sampled texture is named `_phx_tex<k>` in the pass program, as the memory roots are
   // named `_phx_mem<r>`: the executor binds a sampler by that name, so the GLSL spelling of the
