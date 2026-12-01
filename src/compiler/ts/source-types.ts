@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
-import { bare, fileFunction, writesAnObject } from './object-reference.js';
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
+import { bare, fileFunction, writesAnObject } from './object-reference/places.js';
 
 export function membersNamed(name: string, sourceFile: ts.SourceFile): readonly ts.Node[] {
   let byName = MEMBERS.get(sourceFile);

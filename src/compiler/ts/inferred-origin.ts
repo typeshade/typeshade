@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { logicalTypeKey as typeKey } from './optional.js';
-import type { AbstractConst, Carried } from './abstract-const.js';
+import type { AbstractConst, Carried } from './abstract-const/types.js';
 import { isOpenCounter, type InferredValue } from './use-inference.js';
 
 const origins = new WeakMap<object, { key: string; carried: Carried }>();

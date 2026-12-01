@@ -3,7 +3,6 @@
 // Implements: Rule 7.4 (docs/language-design.md; traced in reqs/).
 
 import {
-  carriedOf,
   decidedType,
   inferenceConflict,
   inferredOfExpr,
@@ -29,8 +28,6 @@ import {
   originOf,
   withReadTypes,
   noteIntegerRead,
-  type Carried,
-  type AbstractConst,
   declarationWithType,
   kindlessSource,
   assignedReadings,
@@ -39,6 +36,7 @@ import {
   refuseTwoReadings,
   twoReadingsOf,
 } from '../abstract-const.js';
+import type { Carried, AbstractConst } from '../abstract-const/types.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { takesIntLiteral, writtenIntegerTree, writtenTypeOf } from './written-type.js';
 import { listValueOf } from './expression-array/list-values.js';
@@ -149,6 +147,7 @@ import { unwrapParens } from './statement/roots.js';
 import { truncate } from './statement/truncate.js';
 import { lowerLValue } from './statement/lvalue.js';
 import { isComposite } from './statement/composite.js';
+import { carriedOf } from '../inferred-origin.js';
 
 /** The value an assignment to `left` writes, when its uses have not decided its type yet: a
  *  name, or a field or a static field (`this.n`, `S.n`) whose lowered `target` reads one. */

@@ -20,6 +20,7 @@ import {
   type GpuDevice,
   type Workgroups,
 } from '../../core/host-entry.js';
+import { readMapped, type MappableBuffer } from '../../core/gpu-readback.js';
 import { type Pack } from '../../core/manifest-types.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
 import type { IncomingReads } from '../../core/host-failure.js';
@@ -213,8 +214,9 @@ async function onGpuProgram(
     const refused = await error;
     if (refused !== null) throw new Error(`${e.name}(): WebGPU refused the call: ${refused}`);
     for (const { b, staging, size } of staged) {
-      const bytes = await rhi.readBuffer(staging);
-      readBack(b, new DataView(bytes, 0, size), checked.values);
+      await readMapped(rhi.toNative(staging) as MappableBuffer, (bytes) =>
+        readBack(b, new DataView(bytes, 0, size), checked.values),
+      );
     }
     await printed?.();
   })();

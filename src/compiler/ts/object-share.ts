@@ -1,14 +1,7 @@
 // Implements: Rule 8.8, Rule 8.25 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
-import {
-  ARRAY_MUTATORS,
-  bare,
-  fileFunction,
-  methodWritesThis,
-  namesOfOneObject,
-  rootOf,
-} from './object-reference.js';
+import { methodWritesThis, namesOfOneObject } from './object-reference.js';
 import { takesThePlace } from './object-reference/written.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { aliasedCall, isObjectType, newObject } from './new-object.js';
@@ -32,6 +25,7 @@ import {
   ASSIGNS,
   ownerOf,
 } from './object-share/uses.js';
+import { ARRAY_MUTATORS, bare, fileFunction, rootOf } from './object-reference/places.js';
 
 export interface SharedObject {
   readonly node: ts.Node;

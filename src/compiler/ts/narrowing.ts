@@ -1,7 +1,7 @@
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
-import { referenceOf } from './lower/references.js';
+import { referenceOf } from './object-reference/written.js';
 import { isUndefinedLiteral, optionalTestOperand, writesUndefinedUnion } from './optional.js';
 
 export type Narrowing = 'absent' | number | { readonly sources: readonly (ts.Expression | null)[] };

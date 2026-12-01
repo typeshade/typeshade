@@ -5,7 +5,7 @@ import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { instanceName, typeParameterNames } from './generics.js';
 import { mapTsTypeToShaderType } from './type-map.js';
-import { authorTypeText } from './context.js';
+import { authorTypeText } from './written-context.js';
 
 export interface StructInstance {
   readonly name: string;

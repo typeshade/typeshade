@@ -1,14 +1,9 @@
 import ts from 'typescript';
-import {
-  bare,
-  fileFunction,
-  methodWritesThis,
-  writeTargets,
-  writesAnObject,
-} from '../object-reference.js';
+import { methodWritesThis } from '../object-reference.js';
 import { objectWrites, takesThePlace } from '../object-reference/written.js';
 import { Reader, eachOwn, loopsAround, within } from '../source-types.js';
 import { Fn, stepsOf, accessorReceiver, eachRunBy } from './uses.js';
+import { bare, fileFunction, writeTargets, writesAnObject } from '../object-reference/places.js';
 
 export interface ReassignedObject {
   readonly node: ts.Node;

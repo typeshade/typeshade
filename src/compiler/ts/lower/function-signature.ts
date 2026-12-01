@@ -34,7 +34,7 @@ import { mapTsTypeToShaderType, withCollections } from '../type-map.js';
 import { refuseAtomicDeclaration } from './atomics.js';
 import { functionTypeOf } from './function-types.js';
 import { recordParamDefaults } from './param-defaults.js';
-import { referenceOf } from './references.js';
+import { referenceOf } from '../object-reference/written.js';
 import { refuseRuntimeArraySignature } from './runtime-array.js';
 import { madeCandidate, refuseResultArray, type MadeResult } from './made-array/candidate.js';
 import { markMadeResult } from './made-array/lower.js';

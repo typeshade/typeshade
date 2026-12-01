@@ -26,15 +26,8 @@ import {
 } from '../context.js';
 import { diagnosticAtSpan, makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { referenceOf } from '../object-reference/written.js';
 import { checkPlaceWritable } from './statement/writable.js';
-import { isWrittenObjectParameter } from '../object-reference/written.js';
-
-export function referenceOf(
-  p: ts.ParameterDeclaration,
-  sourceFile: ts.SourceFile = p.getSourceFile(),
-): 'inout' | undefined {
-  return isWrittenObjectParameter(p, sourceFile) ? 'inout' : undefined;
-}
 
 /** The function of the file a call written `callee(...)` or `N.callee(...)` names, read off the
  *  source before any body is lowered, or `undefined` for anything else. */

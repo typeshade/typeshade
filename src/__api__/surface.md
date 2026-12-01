@@ -1001,12 +1001,12 @@ src/core/backend.ts#CapabilityRow  interface  { capability: Capability; declarab
 src/core/backend.ts#UnsupportedFeatureError  class  { cause?: unknown; code: string; hint?: string; loc?: SourceLoc; message: string; name: string; stack?: string }
 src/core/backend.ts#capabilityMatrix  function  (backends: readonly Backend[]) => readonly CapabilityRow[]
 src/core/backend.ts#hostFeaturesFor  function  (be: Backend, caps: readonly Capability[]) => readonly string[]
-src/core/backends/glsl.ts#GlslEmitOptions  interface  { emulateCompute?: boolean; floatPrecision?: "highp" | "mediump"; fp64Flavor?: Fp64Flavor; overrideValues?: Readonly<Record<string, number | boolean>>; parens?: ParenMode; plugins?: readonly EmitPlugin[] }
 src/core/backends/glsl.ts#emitGlslFragment  function  (m: ModuleDecl, stage?: "vertex" | "fragment", opts?: GlslEmitOptions & { entryPoints?: boolean; }) => EmitFragment
 src/core/backends/glsl.ts#emitGlslModule  function  (m: ModuleDecl, stage?: "vertex" | "fragment", opts?: GlslEmitOptions) => string
 src/core/backends/glsl.ts#emitGlslStages  function  (m: ModuleDecl, opts?: GlslEmitOptions & { vertexEntry?: string; fragmentEntry?: string; }) => { vertex: string; fragment: string; }
-src/core/backends/glsl.ts#glslEs300Backend  const  Backend
-src/core/backends/glsl.ts#lowerComputeToFragment  function  (m: ModuleDecl) => ModuleDecl
+src/core/backends/glsl/backend.ts#glslEs300Backend  const  Backend
+src/core/backends/glsl/compute-lowering.ts#lowerComputeToFragment  function  (m: ModuleDecl) => ModuleDecl
+src/core/backends/glsl/options.ts#GlslEmitOptions  interface  { emulateCompute?: boolean; floatPrecision?: "highp" | "mediump"; fp64Flavor?: Fp64Flavor; overrideValues?: Readonly<Record<string, number | boolean>>; parens?: ParenMode; plugins?: readonly EmitPlugin[] }
 src/core/backends/wgsl.ts#emitBinding  const  (b: BindingDecl) => string
 src/core/backends/wgsl.ts#emitConst  const  (c: ConstDecl) => string
 src/core/backends/wgsl.ts#emitExpr  const  (e: Expr) => string

@@ -1,9 +1,9 @@
 // Candidate construction consumes analysis facts; it never compiles an edit.
 
 import ts from 'typescript';
-import type { AbstractConst, Carried } from '../abstract-const.js';
-import { sameFile, writtenText } from '../context.js';
+import type { AbstractConst, Carried } from '../abstract-const/types.js';
 import type { DivisionEdit } from './contracts.js';
+import { sameFile, writtenText } from '../written-context.js';
 
 /** The edits a refusal of `division` can name, the preferred one first. An integer position
  *  asks the constant declared with its type, or each value with the origin converted to it; a

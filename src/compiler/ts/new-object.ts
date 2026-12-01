@@ -2,10 +2,16 @@
 
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
-import { bare, fileFunction, rootOf, writeTargets, writesAnObject } from './object-reference.js';
 import { optionalInner } from './optional.js';
 import { isArrayConstructorExpression } from './lower/array-constructor/form.js';
 import { Reader, eachOwn, elementType, isPropertyName, membersNamed } from './source-types.js';
+import {
+  bare,
+  fileFunction,
+  rootOf,
+  writeTargets,
+  writesAnObject,
+} from './object-reference/places.js';
 
 export function isNewObject(
   e: ts.Expression,

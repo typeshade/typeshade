@@ -1,12 +1,10 @@
 import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
-import { carriedOf, markInferredRead } from '../use-inference.js';
+import { markInferredRead } from '../use-inference.js';
 import { inferredFieldOf } from '../structs.js';
 import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
-import { f32T, i32T, structT } from '../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { f32T, i32T, structT, type ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText, irNameOf, writtenText, type LoweringScope } from '../context.js';
 import { kernelStaticReadNames } from '../kernel-loops.js';
 import {
@@ -21,13 +19,15 @@ import {
   checkFieldAccess,
   checkPrivateStatic,
   checkStaticFieldAccess,
-  inheritedPrivateStaticField,
   lowerAccessorRead,
   lowerSuperAccessorRead,
-  staticFieldRead,
-  staticOwnerOf,
   visibleField,
 } from './class-access.js';
+import {
+  inheritedPrivateStaticField,
+  staticFieldRead,
+  staticOwnerOf,
+} from './static-field-access.js';
 import { parseSwizzle } from '../swizzle.js';
 import { declaredTypeNamesOf, isLibraryTypeName } from '../type-map.js';
 import { numericMismatch } from '../numeric.js';
@@ -45,17 +45,14 @@ import { absentOf, isOmittableField, optionalInner } from '../optional.js';
 import { refuseBareAtomic } from './atomics.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { isArrayMethod, otherArrayMethod } from './array-methods.js';
-import { makeDiagnostic } from '../diagnostic.js';
+import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
 import { staticFieldRefused } from '../refused-names.js';
 import { lowerCollectionSize } from './collections.js';
-import { rootedIn } from './expression-prop/rooted.js';
+import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
-
-export function storageRooted(e: Expr, scope: LoweringScope): boolean {
-  return rootedIn(e, scope, ['storage']);
-}
+import { carriedOf } from '../inferred-origin.js';
 
 export function arrayLengthOf(
   base: Expr,

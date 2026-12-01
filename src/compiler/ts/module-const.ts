@@ -60,12 +60,12 @@ import {
   writtenStaticFields,
 } from './class-names.js';
 import {
-  staticConstName,
   declaredCallIn,
   writtenModuleName,
   isFoldableValueExpr,
   isTopLevelConst,
 } from './module-names.js';
+import { staticConstName } from './static-const-name.js';
 
 const constantShown = (
   decl: ts.VariableDeclaration | ts.PropertyDeclaration,

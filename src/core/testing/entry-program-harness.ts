@@ -97,6 +97,7 @@ export function fakeGpu(options: FakeOptions = {}) {
   const pipelines: string[] = [];
   const textures: FakeTexture[] = [];
   const bound: { buffer: FakeBuffer; size: number | undefined }[][] = [];
+  const mappedRanges: ArrayBuffer[] = [];
   let bindGroupFailures = options.bindGroupFailsOnce === undefined ? 0 : 1;
   const device = {
     features: new Set<string>(),
@@ -151,11 +152,19 @@ export function fakeGpu(options: FakeOptions = {}) {
         destroys: 0,
       };
       made.push(record);
+      let range: ArrayBuffer | undefined;
       return {
         record,
         mapAsync: async () => undefined,
-        getMappedRange: () => record.bytes,
-        unmap: () => undefined,
+        getMappedRange: () => {
+          range = record.bytes.slice(0);
+          mappedRanges.push(range);
+          return range;
+        },
+        unmap: () => {
+          if (range !== undefined) structuredClone(range, { transfer: [range] });
+          range = undefined;
+        },
         destroy: () => {
           record.destroys++;
         },
@@ -224,6 +233,7 @@ export function fakeGpu(options: FakeOptions = {}) {
     pipelines,
     textures,
     bound,
+    mappedRanges,
   };
 }
 

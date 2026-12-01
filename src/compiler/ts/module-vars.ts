@@ -34,12 +34,8 @@ import { isOverrideType } from './overrides.js';
 import { inferredModuleValue } from './module-vars/inferred-value.js';
 import { lowerModuleLetList } from './module-vars/untyped-list.js';
 import { listValueOf } from './lower/expression-array/list-values.js';
-import {
-  declaredCallIn,
-  isFoldableConstExpr,
-  staticConstName,
-  writtenModuleName,
-} from './module-names.js';
+import { declaredCallIn, isFoldableConstExpr, writtenModuleName } from './module-names.js';
+import { staticConstName } from './static-const-name.js';
 import { eachNamespaceStatement } from './namespaces.js';
 import {
   emittedMemberName,
