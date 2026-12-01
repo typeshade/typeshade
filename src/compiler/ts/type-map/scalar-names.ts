@@ -1,3 +1,5 @@
+// Implements: Rule 4.8 (docs/language-design.md; traced in reqs/).
+
 import type { ShaderType } from '../../../core/ir/types.js';
 import {
   boolT,
