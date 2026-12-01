@@ -692,7 +692,7 @@ A written `!` on such a local is accepted and changes nothing in the check, whic
 
 - Rationale: the two targets differed here, WGSL and the CPU reading zero and GLSL ES 3.00 an undefined value, and the editor already refused the read with TypeScript's TS2454 while the compiler accepted it; the refusal makes the two halves one (Rule 12.7), and the zero keeps the targets equal for any read an analysis misses.
 - Derives from: change `0043` in `changes/`; change `0111` (D8, replaced by change `0130`, D3); [`var` Declarations](https://gpuweb.github.io/gpuweb/wgsl/#var-decls) (zero-initialization); surface §14 and §70.
-- Enforced by: `TS8075 UNASSIGNED_READ` in `src/compiler/ts/definite.ts`; the zero initializer of `localVar` in `src/core/backends/glsl.ts`; pinned by `src/compiler/ts/definite-assignment.test.ts`, which holds `TS8075` to TypeScript's TS2454 reads, and `src/compiler/ts/attribute-types.test.ts`, which refuses a read of a local before it is assigned.
+- Enforced by: `TS8075 UNASSIGNED_READ` in `src/compiler/ts/definite.ts`; the zero initializer of `localVar` in `src/core/backends/glsl/backend.ts`; pinned by `src/compiler/ts/definite-assignment.test.ts`, which holds `TS8075` to TypeScript's TS2454 reads, and `src/compiler/ts/attribute-types.test.ts`, which refuses a read of a local before it is assigned.
 
 **Rule 7.7.** `discard` must be written as a bare statement, the identifier alone (`discard`), and may stand in a fragment entry and in a helper no vertex or compute entry can reach.
 The check closes over the call graph, and `discard()` is not a call the surface has.

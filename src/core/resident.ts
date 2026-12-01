@@ -54,11 +54,22 @@ import type { CallOwner } from './owner.js';
 import { checkLimitValues } from './device-limits.js';
 import { automaticFp64Flavor } from './device-info.js';
 import { fuseSlot } from './fuse-scope.js';
-import { afterCheckpoint, flushSubmission, throwFailure } from './submission.js';
+import { kernelQueue, throwFailure } from './submission.js';
 import { readFence } from './gl-fence.js';
 import { warnDeprecated } from './deprecation.js';
 import { TIERS, tierNames, type Tier } from './tiers.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
+import { states, residentState } from './resident/registry.js';
+import { ZEROED_CTOR, fitsInteger } from './resident/kind-decision.js';
+export { kernelQueue } from './submission.js';
+export {
+  isOpenHere,
+  tentatively,
+  layoutKind,
+  geometryKind,
+  decide,
+} from './resident/kind-decision.js';
+export { residentState, adopt } from './resident/registry.js';
 
 declare const residentBrand: unique symbol;
 
@@ -432,22 +443,9 @@ export class ZeroedState extends ResidentArrayState {
   }
 }
 
-const states = new WeakMap<object, ResidentArrayState>();
-
-/** The runtime's state of a {@link Resident}, or undefined for any other value. */
-export function residentState(v: unknown): ResidentArrayState | undefined {
-  return typeof v === 'object' && v !== null ? states.get(v) : undefined;
-}
-
 // A call with plain data names a `Buffer` of scalars it refuses (Rule 12.5), through the probes
 // that `toShader` in `host-values.ts` reads.
 resourceProbes.push((v) => (residentState(v) !== undefined ? 'Buffer' : undefined));
-
-/** Make `handle` stand for `state`, as `array()` does for the handle it returns. The other
- *  handles are the scratch arrays of a `fuse` scope (change 0058), which `typeshade/fuse` makes. */
-export function adopt(handle: object, state: ResidentArrayState): void {
-  states.set(handle, state);
-}
 
 /** Where a value sits in the value being copied: its key in the object above it, up to the root. */
 interface Place {
@@ -665,130 +663,6 @@ export function plainNumbers(value: unknown, at = 'array()'): number[] | undefin
   return [...(value as number[])];
 }
 
-/** The fixes of open elements that the check of the call in hand made, which a refusal undoes
- *  (Amendment A12, D2); undefined outside such a check. */
-let tentative: (() => void)[] | undefined;
-
-/** The `Buffer`s whose element the check of the call in hand fixed, which its refusal opens again
- *  (Amendment A12, D2). */
-const fixedHere = new Set<ResidentArrayState>();
-
-/** Whether no use has fixed the element of `state` yet, besides the check of the call in hand,
- *  which a refusal undoes (Amendment A12, D2). A refusal names such a `Buffer` as one whose
- *  element is not fixed. Not API. */
-export function isOpenHere(state: ResidentArrayState): boolean {
-  return state.open !== undefined || fixedHere.has(state);
-}
-
-/** Run `check`, the check of a call at the call: an open element it fixes stays fixed when the
- *  call is taken, and is open again when `check` throws, since a refused use fixes nothing
- *  (change 0138, Amendment A12, D2). Not API. */
-export function tentatively<T>(check: () => T): T {
-  const outer = tentative;
-  const undo: (() => void)[] = [];
-  tentative = undo;
-  try {
-    const r = check();
-    tentative = outer;
-    if (outer === undefined) fixedHere.clear();
-    else outer.push(...undo);
-    return r;
-  } catch (e) {
-    tentative = outer;
-    for (const u of undo.reverse()) u();
-    throw e;
-  }
-}
-
-/** The element of a parameter's layout that a use fixes on an open `Buffer`: the scalar of a
- *  number or a vector, and `f32` for a matrix (Amendment A12, decision 3, and D1); undefined for
- *  a struct, which takes no `Buffer` of numbers. */
-export function layoutKind(l: Layout): string | undefined {
-  if (l.k === 's' || l.k === 'v') return l.t;
-  if (l.k === 'm') return 'f32';
-  if (l.k === 'a') return layoutKind(l.e);
-  return undefined;
-}
-
-/** The element a geometry's `field` fixes on an open `Buffer` (change 0138, Amendment A12, D3):
- *  `u32` for indices; for vertices the scalar every vertex attribute's format has (`float32…` an
- *  `f32`, `uint32…` a `u32`, `sint32…` an `i32`), and undefined where they differ, which leaves
- *  the element open and `f32`. Not API. */
-export function geometryKind(
-  field: 'vertices' | 'indices',
-  attributes: readonly { readonly format: string }[] | undefined,
-): string | undefined {
-  if (field === 'indices') return 'u32';
-  const kinds = new Set(
-    (attributes ?? []).map((a) =>
-      a.format.startsWith('float32')
-        ? 'f32'
-        : a.format.startsWith('uint32')
-          ? 'u32'
-          : a.format.startsWith('sint32')
-            ? 'i32'
-            : '',
-    ),
-  );
-  return kinds.size === 1 ? [...kinds][0] : undefined;
-}
-
-/**
- * The use `at`, which takes `state` where an element `kind` is taken, fixes the element of an open
- * `Buffer` (change 0138, Amendment A12, decision 3): each number is checked as a plain argument
- * of that type is, and the host copy holds them as `kind` from now on. Inside
- * {@link tentatively}, a refusal of the call undoes the fix (D2). A `Buffer` a use fixed before is
- * refused for another element `kind` (Q10). An `f64` place fixes `f64`, from the numbers as given,
- * which keep their full precision (the owner's decision of 2026-11-11, recorded in Amendment A13).
- * A `kind` that no `Buffer<number>` takes (none) leaves it open, and the check of the call
- * refuses it. Not API.
- * @throws `TypeError` that names the index of a number `kind` does not hold, and for a fixed
- *   element of another kind, naming that element and the line of its first use.
- */
-export function decide(
-  state: ResidentArrayState | undefined,
-  kind: string | undefined,
-  at: string,
-  site?: string | (() => string | undefined),
-): void {
-  if (state === undefined) return;
-  if (kind !== 'f32' && kind !== 'i32' && kind !== 'u32' && kind !== 'f64') return;
-  const fixed = state.fixed;
-  if (fixed !== undefined && fixed.kind !== kind)
-    throw new TypeError(
-      `${at} takes a Buffer of ${kind}; this Buffer's element is ${fixed.kind}, which its first use fixed${fixed.site === undefined ? '' : ` at ${fixed.site}`} (change 0138, Amendment A12, Q10). Make another Buffer, or pass a typed array to array() to state the element.`,
-    );
-  const numbers = state.open;
-  if (numbers === undefined) return;
-  numbers.forEach((n, i) => {
-    if ((kind === 'i32' || kind === 'u32') && !fitsInteger(kind, n))
-      throw new TypeError(
-        `${at} (${kind}): element ${i} is ${n}, which is not a whole number in the ${kind} range.`,
-      );
-  });
-  const typed = new OPEN_CTOR[kind](numbers);
-  const box =
-    state.nextBox !== undefined && state.next === state.nextBox.v ? state.nextBox : undefined;
-  const was = { host: state.host, next: state.next, boxed: box?.v };
-  if (box !== undefined) {
-    box.v = typed;
-    state.next = typed;
-  } else state.host = typed;
-  state.open = undefined;
-  state.fixed = { kind, site: typeof site === 'function' ? site() : site };
-  if (tentative !== undefined) fixedHere.add(state);
-  tentative?.push(() => {
-    fixedHere.delete(state);
-    state.host = was.host;
-    state.next = was.next;
-    if (box !== undefined) box.v = was.boxed!;
-    state.open = numbers;
-    state.fixed = undefined;
-    // A device copy the refused call made holds the fixed element: the next use uploads again.
-    state.fresh = 'host';
-  });
-}
-
 /** How a refused argument of `array()` reads in its message. */
 function argumentKind(v: unknown): string {
   if (Array.isArray(v)) return 'an array';
@@ -826,11 +700,6 @@ export function typedKind(state: ResidentArrayState): TypedCtor {
   if (state instanceof ZeroedState) return ZEROED_CTOR[state.element];
   return Float32Array;
 }
-
-const ZEROED_CTOR = { f32: Float32Array, i32: Int32Array, u32: Uint32Array } as const;
-
-/** The typed array each element an open `Buffer` can take holds. */
-const OPEN_CTOR = { ...ZEROED_CTOR, f64: Float64Array } as const;
 
 /** The element of a typed array kind, as an error names it. */
 const KIND_NAME = new Map<TypedCtor, string>([
@@ -937,12 +806,6 @@ function wordsOf(
       `${at}: takes a whole number of ${components}-component elements; got ${words.length} values.`,
     );
   return new Uint32Array(words);
-}
-
-/** Whether `n` is a whole number in the range of `kind`. */
-function fitsInteger(kind: 'i32' | 'u32', n: number): boolean {
-  if (!Number.isInteger(n)) return false;
-  return kind === 'i32' ? n >= -0x80000000 && n <= 0x7fffffff : n >= 0 && n <= 0xffffffff;
 }
 
 /** What a device does when a handle it made is read, set or disposed: it counts the bytes and
@@ -1209,82 +1072,6 @@ export function renew(state: ResidentArrayState): void {
   state.open = undefined;
   state.fixed = undefined;
 }
-
-// ─── the order of calls ──────────────────────────────────────────────────────────────────────
-
-/** The kernel calls and entry calls in the order they were made: each runs when the one before
- *  has settled.
- *
- *  A call on a resource (change 0138, R2) is recorded with {@link kernelQueue.record}: it is held
- *  apart, and joins the order when the current microtask checkpoint ends, or sooner when anything
- *  else uses the order (a call with plain data only, a `read()`, a draw), which submits every
- *  call recorded before it first (Amendment A5, Q4 and defaults 2, 4 and 9). */
-export const kernelQueue = {
-  last: Promise.resolve() as Promise<unknown>,
-  /** How many calls are queued and not yet settled. */
-  pending: 0,
-  /** The calls recorded and not yet submitted, in the order they were made. */
-  held: [] as (() => void)[],
-  /** Whether a submission at the end of the checkpoint is waiting. */
-  scheduled: false,
-  /** Run `f` after every call made before it. */
-  run<T>(f: () => Promise<T>): Promise<T> {
-    fuseSlot.active?.refuse('the kernel queue', 'a call that joins it');
-    this.submit();
-    return this.enqueue(f);
-  },
-  /** Put `f` at the end of the order. */
-  enqueue<T>(f: () => Promise<T>): Promise<T> {
-    this.pending++;
-    const p = this.last.then(f);
-    this.last = p
-      .catch(() => undefined)
-      .finally(() => {
-        this.pending--;
-      });
-    return p;
-  },
-  /**
-   * Record `f`, a call on a resource (change 0138, R2): it runs after every call made before it,
-   * once the calls recorded are submitted. The submission comes when the current microtask
-   * checkpoint ends, or at the next use of the order, whichever is first.
-   */
-  record<T>(f: () => Promise<T>): Promise<T> {
-    fuseSlot.active?.refuse('the kernel queue', 'a call that joins it');
-    return new Promise<T>((resolve, reject) => {
-      this.held.push(() => {
-        this.enqueue(f).then(resolve, reject);
-      });
-      if (!this.scheduled) {
-        this.scheduled = true;
-        afterCheckpoint(() => {
-          this.scheduled = false;
-          this.submit();
-        });
-      }
-    });
-  },
-  /** Submit every call recorded and not yet submitted, in order. The end of the submission
-   *  flushes each WebGL2 context its calls used (Amendment A5, default 6). */
-  submit(): void {
-    if (this.held.length === 0) return;
-    for (const join of this.held.splice(0)) join();
-    void this.enqueue(async () => flushSubmission());
-  },
-  /** Run `f` now when no call is queued, and after the calls queued before it otherwise. */
-  whenIdle(f: () => void): void {
-    fuseSlot.active?.refuse('the kernel queue', 'a call that waits on it');
-    this.submit();
-    if (this.pending === 0) f();
-    else void this.enqueue(async () => f());
-  },
-  /** Settle once every call made so far has. */
-  idle(): Promise<unknown> {
-    fuseSlot.active?.refuse('the kernel queue', 'a call that waits on it');
-    this.submit();
-    return this.last;
-  },
-};
 
 // ─── the tiers ───────────────────────────────────────────────────────────────────────────────
 

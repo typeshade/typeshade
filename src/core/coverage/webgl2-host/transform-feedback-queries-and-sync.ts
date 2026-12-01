@@ -31,7 +31,7 @@ export const TRANSFORM_FEEDBACK_QUERIES_AND_SYNC_ROWS: readonly Row[] = [
     name: 'Timer queries: `EXT_disjoint_timer_query_webgl2` (timestamps, `TIME_ELAPSED`)',
     covers: ['webgl:EXT_disjoint_timer_query_webgl2'],
     evidence:
-      'src/rhi/webgl2.ts#GlRenderPass (the pass makes no query call); src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit (the frame runs its draws after submit returns); src/core/resident.ts:267-278 (kernelQueue.run)',
+      'src/rhi/webgl2.ts#GlRenderPass (the pass makes no query call); src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit (the frame runs its draws after submit returns); src/core/resident.ts#kernelQueue.run (kernelQueue.run)',
     note: 'timestamps are not spellable on either tier; the query methods that a timer query also uses are in the occlusion row',
     webgpu: andGap(
       raw('Runtime.device', 'a host GPUQuerySet of type timestamp, made on the runtime device'),
@@ -58,7 +58,7 @@ export const TRANSFORM_FEEDBACK_QUERIES_AND_SYNC_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextBase.getQueryParameter',
     ],
     evidence:
-      'src/rhi/webgl2.ts#GlRenderPass (the pass makes no query call); src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit (the frame runs its draws after submit returns); src/core/resident.ts:267-278 (kernelQueue.run)',
+      'src/rhi/webgl2.ts#GlRenderPass (the pass makes no query call); src/runtime/gl.ts#GlFrameImpl.record|GlFrameImpl.submit (the frame runs its draws after submit returns); src/core/resident.ts#kernelQueue.run (kernelQueue.run)',
     note: 'no typed occlusion query on either tier; the same methods carry the timer queries of the row above; issue 542 tracks timestamps only',
     webgpu: andGap(
       raw(
@@ -100,7 +100,7 @@ export const TRANSFORM_FEEDBACK_QUERIES_AND_SYNC_ROWS: readonly Row[] = [
     name: '`OVR_multiview2`',
     covers: ['webgl:OVR_multiview2.framebufferTextureMultiviewOVR'],
     evidence:
-      'src/core/backends/glsl.ts#GLSL_CAP_PROFILE.multiview (the multiview row of the GLSL capability profile); docs/language-design.md:1121 (multiview is declarable, §10.1); docs/use-typeshade-surface.md:5916-5917 (multiview is still unspellable from a use typeshade source)',
+      'src/core/backends/glsl/backend.ts#GLSL_CAP_PROFILE.multiview (the multiview row of the GLSL capability profile); docs/language-design.md:1121 (multiview is declarable, §10.1); docs/use-typeshade-surface.md:5916-5917 (multiview is still unspellable from a use typeshade source)',
     note: 'the `multiview` capability emits the directive and renders single-view; no spelling reaches the views',
     webgpu: na('WebGPU has no multiview'),
     webgl2: gap(

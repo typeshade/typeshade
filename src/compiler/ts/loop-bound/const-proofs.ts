@@ -98,7 +98,7 @@ function show(v: number): string {
   return String(Number(v.toPrecision(6)));
 }
 
-const MAX_F32 = 3.4028234663852886e38;
+export const MAX_F32 = 3.4028234663852886e38;
 
 export function constF32OutOfRange(e: Expr, scope: LoweringScope): number | undefined {
   if (!isF32Valued(e.type)) return undefined;

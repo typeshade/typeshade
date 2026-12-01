@@ -18,6 +18,7 @@ import { authorTypeText } from './context.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
+import { MAX_F32 } from './loop-bound/const-proofs.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 
@@ -188,6 +189,30 @@ function defaultValue(
     if (k === 'u32' && v < 0) {
       diagnostics.push(
         diag(sourceFile, init, `override "${name}" is u32; its default cannot be negative.`),
+      );
+      return undefined;
+    }
+    if (k === 'u32' || k === 'i32') {
+      const lo = k === 'i32' ? -2147483648 : 0;
+      const hi = k === 'i32' ? 2147483647 : 4294967295;
+      if (v < lo || v > hi) {
+        diagnostics.push(
+          diag(
+            sourceFile,
+            init,
+            `override "${name}" is ${k}; its default must be inside ${lo} to ${hi}.`,
+          ),
+        );
+        return undefined;
+      }
+    }
+    if (k === 'f32' && !(Math.abs(v) <= MAX_F32)) {
+      diagnostics.push(
+        diag(
+          sourceFile,
+          init,
+          `override "${name}" is f32; its default must be inside the range of f32.`,
+        ),
       );
       return undefined;
     }

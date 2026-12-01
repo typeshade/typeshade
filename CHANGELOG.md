@@ -337,6 +337,40 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **The program runtime no longer carries the compiler's half of the call layer into a page.**
+  `core/host-entry.ts` and `core/resident.ts` lend the parts the runtime uses to new modules
+  (`core/host-entry/layout-types.ts`, `layout.ts`, `device-view.ts`, `core/resident/registry.ts`,
+  `kind-decision.ts`); both files re-export every moved name, so no import path, name or type
+  changes. A page that loads the runtime eagerly and the compiler lazily (Vite/Rollup) now ships an
+  eager chunk of 73,885 bytes raw and 25,308 gzipped, down from 109,693 and 36,964; the runtime alone
+  is 68,249 and 23,155. `scripts/bundle-boundary.ts` gains an eager-runtime check that fails when a
+  compiler-only module over 1,000 bytes lands in that chunk, or the chunk exceeds the runtime alone
+  by more than 6,000 raw bytes. The owner approved the rise of three single-file budgets on
+  2026-12-01 ("승인"), each to the measured size and under its ceiling in
+  `scripts/bundle-ceiling.json`: `typeshade/runtime` 179651 to 179685, `typeshade/fuse` 123272 to
+  123324, `typeshade/algorithms` 71317 to 71366 gzip bytes. Each new module adds a wrapper in Bun's
+  single-file output.
+
+- **An integer override's default outside its 32-bit range is refused on the declaration** (bug
+  fix, `Change: none`; Rules 12.5 and 12.7). `docs/use-typeshade-surface.md` says that an `i32` or
+  `u32` override's default is a whole number inside its 32-bit range, checked on the declaration.
+  The front end checked the whole number and the sign, not the range. `compile()` then failed in
+  the writers with `TS8015` ("Backend emit failed … literal cannot be spelled by the target"), and
+  the editor reported no error. Before: `const N: override<u32> = 4294967296;` gave `TS8015` in
+  `compile()` and nothing in the editor. After: both report `TS8014`,
+  `override "N" is u32; its default must be inside 0 to 4294967295.` An `i32` default is held to
+  -2147483648 to 2147483647 the same way. The source-mutation differential found the difference
+  (`src/testing/source-mutation-differential.test.ts`).
+
+- **An `f32` override's default outside the range of `f32` is refused on the declaration** (bug
+  fix, `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint refuses. Before:
+  `const WG: override<f32> = 1e40;` compiled to `override WG: f32 = 1e+40;`, and Tint answered
+  `error: value 1e40 cannot be represented as 'f32'`. The editor reported no error. After: both
+  halves report `TS8014`, `override "WG" is f32; its default must be inside the range of f32.` The
+  bound is the one that a constant `f32` literal already has (3.4028234663852886e38), so `3.4e38`
+  still compiles and `3.5e38` is refused, as Tint does. A program that Tint accepted still
+  compiles.
+
 - **A compound assignment no longer takes a float-written whole literal as an integer** (bug
   fix, `Change: none`; Rule 5.5, owner decision of 2026-12-01). Rule 5.5 lets a float-written
   whole literal take an integer type in a declaration only. `j += 1.` on an `i32` was accepted,

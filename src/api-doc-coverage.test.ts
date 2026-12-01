@@ -129,7 +129,7 @@ const INTERNAL: Readonly<Record<string, string>> = {
     "vector and matrix numbers — a second copy of the matrix arm is exactly what #149's " +
     'measurement of the nine shapes would have drifted against. `wgslLayout` is the published ' +
     'entry, and it answers the question a consumer has: the layout of a whole struct.',
-  'src/core/backends/glsl.ts#lowerComputeToFragment':
+  'src/core/backends/glsl/compute-lowering.ts#lowerComputeToFragment':
     'the supported entry is the emulateCompute emit option; calling the pass directly yields ' +
     'a half-lowered module. Un-export tracked by X-GIS #1697.',
   'src/core/backends/wgsl.ts#emitBinding':

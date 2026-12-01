@@ -7,11 +7,11 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     name: '`GPUDeviceLostInfo.reason`',
     covers: ['GPUDeviceLostInfo.reason'],
     evidence:
-      'src/runtime/runtime.ts#SubmitResult|Runtime.info; src/core/host-entry.ts:704; src/runtime/runtime.ts#checkDeviceLimits',
+      'src/runtime/runtime.ts#SubmitResult|Runtime.info; src/core/host-entry.ts#GpuDevice.lost; src/runtime/runtime.ts#checkDeviceLimits',
     webgpu: andGap(
       raw(
         'Runtime.device',
-        'the host reads the loss record through rt.device.lost; the call layer ignores its value (src/core/host-entry.ts:704)',
+        'the host reads the loss record through rt.device.lost; the call layer ignores its value (src/core/host-entry.ts#GpuDevice.lost)',
       ),
       8,
       'no typed surface reports the loss reason to the host; the call layer requests a new device once one is lost (src/runtime/runtime.ts:769)',
@@ -26,11 +26,12 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDeviceLostInfo.message`',
     covers: ['GPUDeviceLostInfo.message'],
-    evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info; src/core/host-entry.ts:704',
+    evidence:
+      'src/runtime/runtime.ts#SubmitResult|Runtime.info; src/core/host-entry.ts#GpuDevice.lost',
     webgpu: andGap(
       raw(
         'Runtime.device',
-        'the host reads the loss record through rt.device.lost; the call layer ignores its value (src/core/host-entry.ts:704)',
+        'the host reads the loss record through rt.device.lost; the call layer ignores its value (src/core/host-entry.ts#GpuDevice.lost)',
       ),
       8,
       'no typed surface reports the loss record to the host',

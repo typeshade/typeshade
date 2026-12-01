@@ -1,4 +1,4 @@
-import type { Layout, LayoutNumber } from '../host-entry.js';
+import type { Layout, LayoutNumber } from './layout-types.js';
 
 export function fixedSize(l: Layout): number {
   switch (l.k) {
