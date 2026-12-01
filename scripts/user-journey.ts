@@ -723,6 +723,11 @@ async function hostExamples(
   });
   // `hosts/_reference.ts` imports `../_compare.ts` (change 0145), which sits beside `hosts/`.
   cpSync(join(REPO, 'examples', '_compare.ts'), join(app, '_compare.ts'));
+  // `hosts/_drive.ts` takes each `run()`'s arguments from `../run-calls.ts`, which also reads the
+  // learning path's inputs from `../path/_reference.ts`.
+  cpSync(join(REPO, 'examples', 'run-calls.ts'), join(app, 'run-calls.ts'));
+  mkdirSync(join(app, 'path'), { recursive: true });
+  cpSync(join(REPO, 'examples', 'path', '_reference.ts'), join(app, 'path', '_reference.ts'));
   writeFileSync(
     join(app, 'vite.hosts.config.ts'),
     [
