@@ -891,7 +891,7 @@ reads too.
 A dropped diagnostic is not an unreported mistake. The compiler front end's own `TYPE_MISMATCH`
 (`TS8003`) is the authority on which shapes combine, so `vec3(1.) + vec2(1.)` is reported once,
 by the compiler, where leaving TypeScript's TS2365 in place would underline it twice.
-`diagnostics.test.ts` pins both halves: every arithmetic shape above produces no
+`diagnostics-vector-arithmetic.test.ts` and `diagnostics.test.ts` pin both halves: every arithmetic shape above produces no
 TypeScript-sourced diagnostic, and `v * "x"`, `1 * "x"` and `let n: f32 = v` still do.
 
 **A name declared from such an operation.** `const lit = albedo * d` declares `lit` as the
