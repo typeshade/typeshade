@@ -10,7 +10,7 @@ import { irNameOf, type Binding, type LoweringScope } from '../context.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { withSpan } from '../span.js';
-import { staticConstName } from '../module-const.js';
+import { staticConstName } from '../module-names.js';
 import {
   accessorFnName,
   emittedMemberName,

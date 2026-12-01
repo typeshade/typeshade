@@ -48,7 +48,7 @@ import { structNames, viewText, type Naming, type ViewTypes } from './host-view.
 import { collectionKeyOf, keyTypeText, keysOf } from './key-types.js';
 import { pushedParams } from './lower/kernel-push.js';
 import { classFace } from './host-face/class-face.js';
-import { staticConstName } from './module-const.js';
+import { staticConstName } from './module-names.js';
 import { compileTsProgram } from './source-file.js';
 import { emittedStructDecls } from './structs.js';
 import type { FaceCtx } from './host-face/context.js';
