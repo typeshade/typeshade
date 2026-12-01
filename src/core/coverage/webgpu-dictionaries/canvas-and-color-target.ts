@@ -180,7 +180,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUColorTargetState.blend`',
     covers: ['GPUColorTargetState.blend'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/rhi/webgl2.ts#drawStateOf~"first?.blend"; src/runtime/gl-draw.ts#checkState~"first?.blend"|GlRenderPrograms~"plan.targets"',
+      'src/runtime/program.ts#TargetState; src/rhi/webgl2.ts#drawStateOf~"first?.blend"; src/runtime/gl-draw.ts#checkState~"first?.blend"|GlRenderPrograms~"plan.targets"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a target blend on WebGPU; RenderState.targets',
@@ -198,7 +198,7 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
     name: '`GPUColorTargetState.writeMask`',
     covers: ['GPUColorTargetState.writeMask'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/rhi/webgl2.ts#drawStateOf~"writeMask ?? 15"|drawStateOf~"(mask & 1)"|setState~"colorMask"; src/runtime/gl-draw.ts#checkState~"writeMask"',
+      'src/runtime/program.ts#TargetState; src/rhi/webgl2.ts#drawStateOf~"writeMask ?? 15"|drawStateOf~"(mask & 1)"|setState~"colorMask"; src/runtime/gl-draw.ts#checkState~"writeMask"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a write mask on WebGPU; RenderState.targets',
