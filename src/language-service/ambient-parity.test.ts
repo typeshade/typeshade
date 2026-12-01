@@ -1,21 +1,5 @@
 // Verifies: Rule 12.7 (docs/language-design.md; traced in reqs/).
 
-// The editor and the compiler agree, in BOTH directions (#157).
-//
-// The ambient library is a second implementation of the surface's type rules, written in
-// TypeScript's vocabulary instead of the compiler's, and two implementations drift. A rule the
-// ambient lib states more narrowly than the compiler is a FALSE POSITIVE: red squiggles on a
-// program that compiles, which is the worse of the two failures because it stops an author who
-// was right. A rule it states more widely is a false negative: the editor is silent and the
-// compiler refuses a moment later.
-//
-// So this file asserts the AGREEMENT rather than either verdict. Each row is a program; the
-// test asks tsc through the language service and the compiler through `compileTsSource`, and
-// requires that both accept it or both refuse it. It deliberately does not say WHICH, because
-// the rows where they agree to refuse are as much the subject as the rows where they agree to
-// accept — and a row that flips from "both refuse" to "both accept" is a feature, not a
-// regression this test should hide.
-
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
@@ -51,15 +35,10 @@ ${body}
 }
 `;
 
-/** A helper with one optional parameter `v`, called from the fragment entry (change 0088). */
 const OPT = (body: string): string =>
   FS(`function run(v: f32 | undefined): f32 { ${body} }`, '  return vec4(run(uv.x), 0., 0., 1.)');
 
-/** A row is `[name, program, 'both accept' | 'both refuse']`. The expectation is written out
- *  rather than inferred so a row that changes verdict has to be edited deliberately. */
 const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
-  // `array<T, N>()`, WGSL's zero value of an array (change 0047, #495): both halves take it,
-  // and both refuse a count that is not N.
   [
     'array zero value',
     FS(
@@ -73,8 +52,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     FS('', '  const s = array<u32, 32>(1, 2);\n  return vec4(f32(s[0]), 0., 0., 1.)'),
     'refuse',
   ],
-  // `bitcast`'s vector overload (change 0044, #478): both halves take each width, and both
-  // refuse a vector of the other width. The editor showed TS2344 on the accepted form before.
   [
     'bitcast to vec4u',
     FS('', '  const w = bitcast<vec4u>(vec4(uv, 0., 1.))\n  return bitcast<vec4>(w)'),
@@ -93,9 +70,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     FS('', '  const b = bitcast<vec3u>(vec4(uv, 0., 1.))\n  return vec4(f32(b.x), 0., 0., 1.)'),
     'refuse',
   ],
-  // `select` over every type WGSL gives it (wgsl.txt:21338-21352), not the numeric ones alone.
-  // The compiler always lowered all of these; the ambient `T extends Numeric` was the narrow
-  // one, so a bool select was red in the editor and green a moment later.
   [
     'select of bools',
     FS(
@@ -120,8 +94,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     ),
     'accept',
   ],
-  // The vector compositions (wgsl.txt:20889/20987). Only the vector-FIRST forms were declared,
-  // so anything with a vector after a scalar was red in the editor and green in the compiler.
   ['vec3(x, v2)', FS('', '  const w = vec3(uv.x, uv)\n  return vec4(w, 1.)'), 'accept'],
   ['vec3(v2, x)', FS('', '  const w = vec3(uv, uv.x)\n  return vec4(w, 1.)'), 'accept'],
   ['vec4(x, v2, w)', FS('', '  const w = vec4(uv.x, uv, uv.y)\n  return w'), 'accept'],
@@ -133,8 +105,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     FS('', '  const w = vec3u(u32(1), vec2u(2, 3))\n  return vec4(f32(w.x) * 0., 0., 0., 1.)'),
     'accept',
   ],
-  // A cast takes a bool (wgsl.txt:20207). The compiler lowered it; the editor said "Argument of
-  // type 'boolean' is not assignable to parameter of type 'number'".
   ['f32(bool)', FS('', '  const k = f32(true)\n  return vec4(k, 0., 0., 1.)'), 'accept'],
   ['i32(bool)', FS('', '  const k = i32(true)\n  return vec4(f32(k) * 0., 0., 0., 1.)'), 'accept'],
   ['u32(bool)', FS('', '  const k = u32(true)\n  return vec4(f32(k) * 0., 0., 0., 1.)'), 'accept'],
@@ -143,8 +113,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     FS('', '  const k = bool(1.)\n  return vec4(k ? 1. : 0., 0., 0., 1.)'),
     'accept',
   ],
-  // The rows where they agree to REFUSE. Each was listed as a disagreement in the audit and is
-  // one no longer; they are here so a future widening of either layer alone shows up.
   [
     'normalize of a scalar',
     FS('', '  const n = normalize(uv.x)\n  return vec4(n, 0., 0., 1.)'),
@@ -188,10 +156,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     ),
     'refuse',
   ],
-  // A binding declared with an INTERFACE works; a type literal is refused by both layers. The
-  // audit asks for the literal to be accepted, which needs the compiler to synthesise an
-  // anonymous struct — a feature, not a parity fix. Pinned as it stands so the day it changes
-  // is a deliberate edit, and so the two layers are known to move together when it does.
   [
     'binding declared with an interface',
     FS('interface P { m: mat4 }\ndeclare const U: uniform<P>', '  return U.m * vec4(uv, 0., 1.)'),
@@ -202,12 +166,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     FS('declare const U: uniform<{ m: mat4 }>', '  return U.m * vec4(uv, 0., 1.)'),
     'refuse',
   ],
-  // A gather is typed by the TEXTURE's element, on the array forms as much as the plain ones.
-  // Both array overloads declared the element parameter and returned a bare `vec4` anyway, so
-  // the editor reported "Argument of type 'vec4' is not assignable to parameter of type 'vec4u'"
-  // on a program the compiler lowers — the exact false positive this file exists to catch. The
-  // whole vector has to be passed somewhere a `vec4u` is required: the scalar brands are
-  // mutually assignable, so `gather(...).x` into a `u32` does not tell the two apart.
   [
     'gather on a non-array integer texture, whole vector',
     FS(
@@ -232,11 +190,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     ),
     'accept',
   ],
-  // The rest of the integer gathers (#175), so that every shape has a row for both kinds: the
-  // cube with a `u32` element, and all four shapes with an `i32` one, where `Vec4OfElem` takes
-  // its other arm. The determinism report dropped each of these while both halves took every
-  // one of them, and the report is `compile()`'s alone, so this is where the editor's half of
-  // the same programs is read (`determinism.test.ts` reads it beside the report).
   [
     'gather on a cube u32 texture, whole vector',
     FS(
@@ -277,8 +230,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     ),
     'accept',
   ],
-  // `fill<T, N>(v)` types its value to the element (#498): both halves take a bare `0` for a
-  // `u32` array, and both refuse an `f32` value there.
   [
     'fill of a u32 array with 0',
     FS('', '  const s = fill<u32, 4>(0);\n  return vec4(f32(s[0]), 0., 0., 1.)'),
@@ -299,10 +250,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     FS('', '  const w = fill<vec2, 2>(vec3(1., 2., 3.));\n  return vec4(w[1], 0., 1.)'),
     'refuse',
   ],
-  // An optional value, `T | undefined` (change 0088, Rule 7.10). The compiler follows
-  // TypeScript's narrowing of a local or a parameter, so each form TypeScript narrows is a
-  // program both halves accept; an un-narrowed read is the compiler's TS8003 in TypeScript's
-  // TS18048 place (Rule 12.7), and each refused position is TS8002 in both.
   [
     'optional: === undefined in an if',
     OPT('if (v === undefined) { return -1.; } return v * 2.;'),
@@ -371,7 +318,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     ),
     'refuse',
   ],
-  // Change 0093: a struct field, an array element, a member path and an optional parameter.
   [
     'optional: a member path narrowed by a test',
     FS(
@@ -502,7 +448,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     FS('function f(x: f32 | null): f32 { return 0.; }', '  return vec4(uv, 0., 1.)'),
     'accept',
   ], // Change 0136: every `for` TypeScript accepts compiles but one proved never to end, and an
-  // entry's result is inferred where its body says it.
   [
     'for (;;) with a break',
     FS(
@@ -542,10 +487,6 @@ const ROWS: readonly (readonly [string, string, 'accept' | 'refuse'])[] = [
     `"use typeshade"\ninterface P { a: location<0, vec4> }\ninterface Q { a: location<0, vec4> }\n@fragment export function fs(uv: location<0, vec2>) {\n  return { a: vec4(uv, 0., 1.) };\n}\n`,
     'refuse',
   ],
-  // Change 0135: a built-in value takes its type from WGSL, and a user-defined input or output
-  // its location from the compiler. `builtin-type-form.test.ts` and `entry-locations.test.ts`
-  // read the diagnostics, the hover and the emit of each; these rows hold the two verdicts
-  // together. The `TS8028` warning on a written type is no row here: a warning is no refusal.
   [
     'builtin<"vertex_index"> with no type',
     `"use typeshade"\n@vertex export function vs(vi: builtin<"vertex_index">): vec4 {\n  const i: u32 = vi\n  return vec4(f32(i), 0., 0., 1.)\n}\n`,
@@ -613,10 +554,6 @@ describe('the ambient library declares what the compiler lowers, no wider and no
     });
   }
 
-  // The compositions that were left UNDECLARED, with the call that declaring them used to
-  // break (#157): a second two-argument `vec4` overload cost TypeScript the contextual type
-  // `mix` inferred through. The projection writes the erased vector's type in now, so all
-  // three are accepted by both halves, and so is the identity the converting forms skipped.
   for (const [name, source] of [
     ['vec4(x, v3)', FS('', '  const v = vec3(uv, 1.)\n  const w = vec4(uv.x, v)\n  return w')],
     ['vec4(v2, v2)', FS('', '  const w = vec4(uv, uv)\n  return w')],
@@ -641,10 +578,6 @@ describe('the ambient library declares what the compiler lowers, no wider and no
 });
 
 describe('every type the library declares is a name the compiler knows is declared', () => {
-  // A type name nothing declares is `TS8002` wherever it is written (Rule 2.1, proposal 0008),
-  // and the compiler reads "nothing" through `isLibraryTypeName`. A type the library declares
-  // and the compiler does not know would be refused in a constraint the editor takes, such as
-  // the mixin's `<TBase extends AnyClass>` (surface §29).
   const declared = (): string[] => {
     const sf = ts.createSourceFile('shade.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
     const out: string[] = [];
@@ -672,11 +605,6 @@ describe('every type the library declares is a name the compiler knows is declar
 });
 
 describe('every value the library declares is a name the compiler knows is declared', () => {
-  // A value or a callee nothing declares is said once the file is lowered, in a body no call
-  // lowers too (Rule 2.1, proposal 0008), and the compiler reads "nothing" through
-  // `isLibraryValueName`. A value the library declares and the compiler does not know would be
-  // refused where the editor takes it. The brands its types are written with (`vecTag`, a
-  // `unique symbol`) are no name an author reads, and a read of one stays the lowering's to say.
   const declared = (): string[] => {
     const sf = ts.createSourceFile('shade.d.ts', SHADE_DTS, ts.ScriptTarget.Latest, true);
     const out: string[] = [];
@@ -703,32 +631,6 @@ describe('every value the library declares is a name the compiler knows is decla
   });
 });
 
-// ═══ `Math`: the object the editor reads is the table the compiler resolves (#186) ═══
-//
-// `Math.cbrt(x)` compiled, and the editor said "Property 'cbrt' does not exist on type
-// 'MathObject'". The compiler resolves `Math.log10`, `log1p`, `expm1`, `cbrt` and `hypot` through
-// `MATH_EXPAND_ALIAS` and `Math.atan(y, x)` through `atan2` (Rule 9.2's recorded exception), and
-// `MathObject` was a list of names written out beside those tables: the 27 aliases and none of
-// the five expansions, and `atan` with one arity, so six spellings were red in the editor over a
-// program that compiled. Rule 12.7 has the declarations derived from the compiler's tables, and
-// this is the assertion that keeps them so. It asks the two halves the same question of every
-// member the compiler names and every member the library declares, at every count of arguments,
-// so a member added to one side and not the other is a row that fails, and no row is a name
-// somebody remembered to list.
-//
-// The editor's half is TypeScript's own, read with the two halves unmerged. The merged list
-// carries the compiler's diagnostics too, so a call the library got wrong would be hidden
-// whenever the compiler said the same thing, and a call only the library refuses is the failure
-// this exists to see.
-//
-// What it does not read is an argument that is not an `f32`. The compiler takes a vector for the
-// members that lower to a WGSL builtin (`Math.sin(v)` on a `vec3`), and the library declares
-// `number`, so TypeScript reports TS2345 there: a disagreement of its own, open, and not one the
-// names and counts below can see.
-
-/** What `interface MathObject` declares in a copy of the library, read with the parser: the
- *  members that are calls (a method, once however many overloads it has) and the members that are
- *  values (a `readonly` property). */
 function mathObjectMembers(dts: string): { readonly calls: string[]; readonly values: string[] } {
   const sf = ts.createSourceFile('shade.d.ts', dts, ts.ScriptTarget.Latest, true);
   const calls = new Set<string>();
@@ -743,14 +645,11 @@ function mathObjectMembers(dts: string): { readonly calls: string[]; readonly va
   return { calls: [...calls].sort(), values: [...values].sort() };
 }
 
-/** The compiler's own table (`MATH_MEMBER_NAMES`, what a misspelled `Math.` member is measured
- *  against), split into the constants it bakes and the calls it lowers. */
 const COMPILER_VALUES: readonly string[] = Object.keys(MATH_CONST_ALIAS).sort();
 const COMPILER_CALLS: readonly string[] = MATH_MEMBER_NAMES.filter(
   (n) => !COMPILER_VALUES.includes(n),
 ).sort();
 
-/** Every name one side has and the other lacks, as the author would meet it. */
 function mathNameDrift(dts: string): string[] {
   const declared = mathObjectMembers(dts);
   const drift: string[] = [];
@@ -772,9 +671,6 @@ function mathNameDrift(dts: string): string[] {
   return drift;
 }
 
-/** The counts of arguments the sweep writes a call with. No `Math` member takes more than three
- *  (`hypot`, whose third is optional), so four is the first count every one of them refuses, and
- *  none is the count `Math.random()` is written with. */
 const ARITIES = [0, 1, 2, 3, 4] as const;
 const PARAMETERS = ['x', 'y', 'z', 'w'] as const;
 
@@ -785,8 +681,6 @@ const callSource = (name: string, arity: number): string =>
 const valueSource = (name: string): string =>
   `"use typeshade"\nexport function f(): f32 {\n  return Math.${name}\n}\n`;
 
-/** TypeScript's own view of a program: the ambient library over the file, the two halves
- *  unmerged, and its errors alone. `null` when it has none. */
 const unmerged = createTypeshadeLanguageServiceWith({}, analyzeSourceFile, { merge: false });
 let opened = 0;
 const typescriptRefusal = (source: string): string | null => {
@@ -800,8 +694,6 @@ const typescriptRefusal = (source: string): string | null => {
   return first === undefined ? null : `TS${String(first.code)}: ${first.message.split('\n')[0]!}`;
 };
 
-/** The counts of arguments at which TypeScript and the compiler give `Math.<name>(...)`
- *  different verdicts, with what each said. */
 const disagreements = (
   name: string,
 ): { arity: number; typescript: string | null; compiler: string | null }[] =>
@@ -812,10 +704,6 @@ const disagreements = (
     return (typescript === null) === (compiler === null) ? [] : [{ arity, typescript, compiler }];
   });
 
-/** The one member whose halves disagree, and the issue that owns the disagreement: the library
- *  declares `random(): number` and the compiler takes one seed, so `Math.random(x)` compiles and
- *  is TS2554 in the editor, and `Math.random()` is accepted by TypeScript and refused by the
- *  compiler (TS8019), which leaves no spelling of it that works (#181). */
 const KNOWN_DISAGREEMENT: Readonly<Record<string, string>> = { random: '#181' };
 
 describe("the Math object the ambient library declares is the compiler's table (#186)", () => {
@@ -834,8 +722,6 @@ describe("the Math object the ambient library declares is the compiler's table (
   });
 
   it('sees a name one side lacks, in either direction, in a doctored copy of the library', () => {
-    // The instrument, before a zero is believed: each copy differs from the library in one
-    // member, and the check has to say which.
     const withoutCall = SHADE_DTS.replace(/^ {2}sin\(.*\n/m, '');
     expect(withoutCall).not.toBe(SHADE_DTS);
     expect(mathNameDrift(withoutCall)).toEqual([
@@ -856,8 +742,6 @@ describe("the Math object the ambient library declares is the compiler's table (
     ]);
   });
 
-  // One row per name either side has, so a member declared and not compiled is a row as much as
-  // one compiled and not declared.
   const swept = [...new Set([...COMPILER_CALLS, ...declared.calls])]
     .filter((name) => !(name in KNOWN_DISAGREEMENT))
     .sort();
@@ -876,19 +760,12 @@ describe("the Math object the ambient library declares is the compiler's table (
   }
 
   it('Math.random is the one exclusion, and it is still needed (#181)', () => {
-    // Its two halves disagree at none and at one argument, which is what the sweep above would
-    // report. The day they agree at every count this is red, and the line to write is to delete
-    // the exclusion so the sweep reads `random` as it reads the rest.
     expect(
       disagreements('random').map((d) => d.arity),
       "Math.random's halves agree now, or differ at other counts: delete its KNOWN_DISAGREEMENT entry (#181)",
     ).toEqual([0, 1]);
   });
 
-  // A constant is read, and TypeScript's half says nothing of a call of one (TS2349 is dropped
-  // for the compiler's own sentence, `"Math.PI" is a constant, not a function`), so what the
-  // library has to get right is that each is declared as a value, which the name check above
-  // reads, and that the read compiles.
   for (const name of COMPILER_VALUES) {
     it(`Math.${name}: a value both halves read`, () => {
       const source = valueSource(name);
@@ -933,8 +810,6 @@ export function read(): f64 { return Math.${name}; }
       const constants = new Map(result.module.consts.map((c) => [c.name, c.cpuValue]));
       expect(constants.get('DIRECT')).toBe(2 * value);
       for (const id of ['PATTERN', 'CAST']) expect(constants.get(id)).toBe(value);
-      // A member copied into a module constant is an earlier f32 value, whereas the
-      // destructured Math binding remains a literal alias (changes 0113 and 0123).
       for (const id of ['MEMBER', 'NARROW']) expect(constants.get(id)).toBe(Math.fround(value));
       expect(result.eval('read')).toBe(value);
     },
@@ -942,11 +817,6 @@ export function read(): f64 { return Math.${name}; }
 });
 
 describe('a Math member the compiler expands, and atan(y, x), is written one way in both halves (#186)', () => {
-  // Each row is one program read twice, by `compile()` and by the language service: the compiler
-  // takes it, the editor has nothing to say about it, TypeScript's own share of that included,
-  // and a hover on the member names the signature the compiler's arity gives it (Rules 9.2, 9.4
-  // and 12.7). The signature is what the library declares, so a hover that reads `(x: number)`
-  // for `hypot` would be the library and the compiler disagreeing about how many arguments it takes.
   const programOf = (expression: string): string =>
     `"use typeshade"\nexport function f(x: f32, y: f32, z: f32): f32 {\n  return ${expression}\n}\n`;
   const errorsOf = (source: string): string[] =>
@@ -954,7 +824,6 @@ describe('a Math member the compiler expands, and atan(y, x), is written one way
       .diagnostics.filter((d) => d.category === 'error')
       .map((d) => `${d.code} ${d.message}`);
 
-  /** `[the expression, the member it calls, the signature the editor hovers, a phrase of its documentation]` */
   const EXPRESSIONS: readonly (readonly [string, string, string, string])[] = [
     ['Math.log10(x)', 'log10', 'log10(x: number): number', 'base-10 logarithm'],
     ['Math.log1p(x)', 'log1p', 'log1p(x: number): number', 'natural logarithm of (1 plus'],
@@ -990,11 +859,8 @@ describe('a Math member the compiler expands, and atan(y, x), is written one way
   for (const [expression, member, signature, phrase] of EXPRESSIONS) {
     it(`${expression}: compiled, nothing in the editor, and ${member} hovers as ${signature}`, () => {
       const source = programOf(expression);
-      // The compiler's half.
       expect(errorsOf(source)).toEqual([]);
       expect(compile(source).wgsl).toBeDefined();
-      // The editor's half: everything it shows, and TypeScript's own share of it, and what
-      // `tshc check` reports, which reads the same service (Rule 12.7 names both).
       const editor = createTypeshadeLanguageService();
       const uri = '/math/expanded.shade.ts';
       editor.openDocument(uri, source);
@@ -1012,9 +878,6 @@ describe('a Math member the compiler expands, and atan(y, x), is written one way
     });
   }
 
-  // A count the compiler refuses is one sentence in the editor, the compiler's, with TypeScript's
-  // own "Expected 2-3 arguments" folded into it (Rule 12.4), and the sentence is pinned with its
-  // code (Rule 12.5).
   const WRONG_COUNT: readonly (readonly [string, string])[] = [
     ['Math.log10()', 'TS8003 log10 expects 1 argument.'],
     ['Math.log1p(x, y)', 'TS8003 log1p expects 1 argument.'],
@@ -1041,12 +904,6 @@ describe('a Math member the compiler expands, and atan(y, x), is written one way
 });
 
 describe("a builtin's scalar overload returns ScalarOf, and the type it gives is the compiler's (change 0063)", () => {
-  // The generated scalar overloads return `ScalarOf<P0, …>` in place of a conditional chain
-  // written into each one. The declaration's text changes and no type may move: each row is one
-  // program read twice. The compiler takes the call where the function returns the type the
-  // row names, and refuses it, naming that type, where the function returns another; the
-  // editor has nothing to say and hovers the call with the same result type (Rule 12.7). A call
-  // of literals alone is WGSL's abstract numeric, which the editor spells `number`.
   const programOf = (ret: string, expression: string): string =>
     `"use typeshade"\nexport function f(a: f32, b: f32, i: i32, u: u32, d: f64, c: bool): ${ret} {\n  return ${expression}\n}\n`;
   const errorsOf = (source: string): string[] =>
@@ -1054,7 +911,6 @@ describe("a builtin's scalar overload returns ScalarOf, and the type it gives is
       .diagnostics.filter((x) => x.category === 'error')
       .map((x) => `${x.code} ${x.message}`);
 
-  /** `[the call, the result the compiler gives, the result the editor hovers, a type it is not]` */
   const CALLS: readonly (readonly [string, string, string, string])[] = [
     ['atan2(a, b)', 'f32', 'f32', 'u32'],
     ['atan2(2., 3.)', 'f32', 'number', ''],
@@ -1071,14 +927,12 @@ describe("a builtin's scalar overload returns ScalarOf, and the type it gives is
   for (const [expression, compiled, hovered, other] of CALLS) {
     it(`${expression}: ${compiled} to the compiler, ${hovered} in the editor's hover`, () => {
       const source = programOf(compiled, expression);
-      // The compiler's half.
       expect(errorsOf(source)).toEqual([]);
       expect(compile(source).wgsl).toContain(expression.slice(0, expression.indexOf('(')));
       if (other !== '')
         expect(errorsOf(programOf(other, expression))).toEqual([
           `TS8003 Function "f" return type mismatch: declared ${other}, got ${compiled}.`,
         ]);
-      // The editor's half: no diagnostic, and the call's instance returns the same type.
       const editor = createTypeshadeLanguageService();
       const uri = '/scalar-of/call.shade.ts';
       editor.openDocument(uri, source);
