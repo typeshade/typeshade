@@ -93,7 +93,7 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
     name: '`readonly_and_readwrite_storage_textures`',
     covers: ['wgsl:languageExtensions:readonly_and_readwrite_storage_textures'],
     evidence:
-      'src/core/passes/required-caps.ts#requiredLanguageFeatures; src/core/passes/gl-compute.ts:312; docs/language-design.md:1153',
+      'src/core/passes/required-caps.ts#requiredLanguageFeatures; src/core/passes/gl-compute.ts#storageTexturesAsRoots; docs/language-design.md:1153',
     webgpu: andGap(
       typed('src/compiler/ts/storage-textures.test.ts', 'requires emitted'),
       6,
