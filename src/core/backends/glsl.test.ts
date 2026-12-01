@@ -953,6 +953,19 @@ describe('glsl-es300 — storage → data-texture emulation (default-on)', () =>
     expect(() => emitGlslModule(m, 'fragment')).toThrow(/'vel'[\s\S]*not supported/);
   });
 
+  it('a mat / vec<u32> struct field that no body reads does not fail closed', () => {
+    const Motion: StructDecl = {
+      name: 'Motion',
+      fields: [
+        { name: 'w', type: f32T },
+        { name: 'vel', type: { kind: 'vec', elem: 'u32', n: 2 } as ShaderType },
+      ],
+    };
+    const arrMotion = { kind: 'array', elem: structT('Motion') } as ShaderType;
+    const m = residualMod(storageOf('motions', arrMotion), [Motion]);
+    expect(() => emitGlslModule(m, 'fragment')).not.toThrow();
+  });
+
   it('a read_write storage binding fails closed at declaration (the emulation is gather-only)', () => {
     // Without this gate a storage WRITE would not even fail at the driver: autoVars
     // materialises the assigned element into a local var, so the store silently becomes
@@ -1258,8 +1271,7 @@ describe('glsl-es300 — fail-closed on out-of-scope features', () => {
   it('@builtin(point_size) fails closed here too, with the gl_* mapping message', () => {
     const PointOut = ioStruct('PointOut', {
       clip_pos: builtin('position', vec4fT),
-      // @ts-expect-error — 'point_size' is not a WGSL builtin (WgslBuiltinName);
-      // kept deliberately so the GLSL writer's emit-time rejection stays pinned.
+      // @ts-expect-error — Why: 'point_size' is not a WgslBuiltinName, and this test pins the emit-time rejection.
       psize: builtin('point_size', f32T),
     });
     const pointMod = dslModule({
