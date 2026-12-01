@@ -20,8 +20,8 @@ import type {
 } from '../rhi/rhi.js';
 import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
+import { BufferPool } from './program/buffer-pool.js';
 import {
-  BufferPool,
   blendConstantOf,
   checkManifest,
   depthStencilAttachmentOf,

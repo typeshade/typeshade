@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { packModule } from '../../compiler/ts/pack.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { createRuntime } from '../runtime.js';
+import { cpuDevice } from '../../rhi/cpu.js';
+import { BufferPool } from './buffer-pool.js';
 import { poolDevice, type FakeBuffer } from './testing/pool-device.js';
 
 const LOGS = `"use typeshade";
@@ -150,5 +152,16 @@ describe('the free buffers of the pool', () => {
     await draw(65 * MIB);
     expect(vertexBuffers().at(-1)!.destroyed).toBe(true);
     expect(vertexBuffers().filter((b) => !b.destroyed)).toEqual(live);
+  });
+});
+
+describe('a submit the device rejects', () => {
+  it('gives its buffers back to the pool', async () => {
+    const pool = new BufferPool(cpuDevice());
+    const taken = pool.take(16, ['storage']);
+    const rejected = Promise.reject(new Error('the code threw'));
+    pool.release(rejected);
+    await expect(rejected).rejects.toThrow('the code threw');
+    expect(pool.take(16, ['storage'])).toBe(taken);
   });
 });
