@@ -1,4 +1,3 @@
-// #321 misc#5: an output pane follows the compiler's backend diagnostic policy.
 // Verifies: Rule 12.3, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
@@ -170,8 +169,6 @@ declare const acc: storage<array<atomic<u32>, 1>, "read_write">;
   });
 
   it('still emits a portable compute IR module with no render entry', () => {
-    // The portable flag is an IR declaration, not a TypeShade source spelling. Supply it
-    // through the service's analysis seam and compare the actual portable GLSL writer.
     const text = source(`declare const count: uniform<vec4u>;
 declare const result: storage<array<u32>, "read_write">;
 @compute([1]) export function cs(gid: builtin<"global_invocation_id">): void {

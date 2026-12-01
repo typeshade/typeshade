@@ -1,12 +1,3 @@
-// === Regression coverage for TypeshadeHost's default resolveImport/multi-file resolution ===
-//
-// Bug: `joinPath` used to split the whole concatenated `${dir}${specifier}` string on `/` and
-// drop every empty segment, which ate a uri authority — `file:///main.ts` + `./lib.ts` produced
-// `file:/lib.ts` (two slashes lost) and `/main.ts` + `./lib.ts` produced `lib.ts` (the leading
-// slash lost) — so a multi-file import never actually resolved to the uri the adapter opened
-// the imported document under, for either shape. A `.js` specifier (the extension this
-// repository's own source uses) was also never rewritten to `.ts`.
-
 import { describe, expect, it } from 'vitest';
 import {
   analyzeSourceFile,
@@ -122,12 +113,6 @@ describe('default resolveImport / multi-file resolution', () => {
   });
 });
 
-// Regression: getScriptVersion returned the adapter's version verbatim for an open document and
-// a fixed '1' for a file read through readDocument, so a text change under a repeated or
-// omitted version (open at 1, update with no version: the store's own counter starts at 1 too)
-// left TypeScript reusing the old SourceFile, and an imported file opened in the editor at
-// version 1 collided with the imported copy's '1'. The import-aware cache key in service.ts is
-// built from the same versions, so it inherited every one of these.
 describe('script versions follow the text (design doc §7)', () => {
   const B_OK = '"use typeshade";\nexport function k(): f32 {\n  return 1.\n}\n';
   const B_BOOL = '"use typeshade";\nexport function k(): bool {\n  return true\n}\n';
@@ -139,9 +124,6 @@ describe('script versions follow the text (design doc §7)', () => {
       .getDiagnostics(uri)
       .filter((d) => d.source === 'typescript')
       .map((d) => d.code);
-  // TypeScript's half, read before the merge: the compiler reports `return true` in an `f32`
-  // function on the same `return`, and the merged list keeps its sentence in place of TS2322.
-  // What these tests are about is whether TypeScript itself saw the new text.
   const unmerged = () =>
     createTypeshadeLanguageServiceWith({}, analyzeSourceFile, { merge: false });
 
@@ -192,7 +174,6 @@ describe('script versions follow the text (design doc §7)', () => {
     expect(tsErrors(service, '/a.ts')).toContain(2322);
     disk = B_BOOL;
     service.closeDocument('/b.ts');
-    // The saved file is what the importer sees now, not the first text ever read from disk.
     expect(tsErrors(service, '/a.ts')).toContain(2322);
     disk = B_OK;
     service.openDocument('/b.ts', B_OK, 3);

@@ -31,7 +31,7 @@ import { misfit } from './function-types.js';
 import { isAsyncOrGenerator } from '../semantic.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
-import type { FunctionShape } from './function-shape.js';
+import type { FunctionShape } from './function-types.js';
 
 function push(
   diagnostics: TsCompilerDiagnostic[],

@@ -8,7 +8,7 @@ import { captureArguments, namesLocalFunction } from '../local-functions.js';
 import { constructorCallbackMessage, isValueConstructor } from '../constructors.js';
 import { misfit } from '../function-types.js';
 import { push } from '../array-methods.js';
-import type { FunctionShape } from '../function-shape.js';
+import type { FunctionShape } from '../function-types.js';
 
 export function namedFunction(
   x: ts.Identifier,

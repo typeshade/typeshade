@@ -1,18 +1,9 @@
-// The conformance suite of the render hardware interface (change 0120, M2), held to itself: it
-// reaches every member of the interface or says where that member is held instead, its comparison
-// can fail, and the compile gate runs it on both GPU backends. The runs themselves need a device:
-// `bun run gate:compile` runs the suite on WebGPU and on WebGL2 in headless Chromium
-// (`scripts/rhi-conformance-arm.ts`), with a perturbed device as its instrument, and `cpu.test.ts`
-// runs it on the CPU backend (M3).
-
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CONFORMANCE, NOT_REACHED, differences } from './rhi-conformance.js';
 
-/** The source of a file, by its path from this directory. */
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-/** The members of the interface `name` of `rhi.ts`: each method and property it declares. */
 function membersOf(name: string): string[] {
   const source = read('./rhi.ts');
   const start = source.indexOf(`export interface ${name} {`);
@@ -21,7 +12,6 @@ function membersOf(name: string): string[] {
   return [...body.matchAll(/^ {2}(?:readonly )?([a-zA-Z]+)[?<(:]/gm)].map((m) => m[1]!);
 }
 
-/** The commands a case can call: the device's operations and the encoder's and passes' calls. */
 const CALLS = [
   ...membersOf('RhiDevice').filter((m) => !['backend', 'caps', 'native'].includes(m)),
   ...membersOf('RhiCommandEncoder'),
@@ -31,7 +21,6 @@ const CALLS = [
 
 describe('the RHI conformance suite', () => {
   it('reads the members of the interface (the instrument sees them)', () => {
-    // A known floor: the reader is broken, not the interface, when it finds fewer.
     expect(CALLS).toEqual(
       expect.arrayContaining(['createBuffer', 'drawIndexed', 'dispatchWorkgroups']),
     );

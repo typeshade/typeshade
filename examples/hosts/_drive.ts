@@ -17,6 +17,7 @@ import { run as fused } from './loop-fuse/host.js';
 import { run as stringKeys } from './string-keys-record/host.js';
 import { run as collect } from './host-set-unique/host.js';
 import { exposure } from './host-kernel/host-kernel.shade.ts';
+import { argsOf } from '../run-calls.js';
 import { INPUTS, type Drive, type Outputs, type Surface } from './_reference.js';
 
 // The call layer's `configure`, from the same copy of the runtime the hosts import: the gate's page
@@ -33,43 +34,53 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
   'host-draw': async (surface) => {
     const { size, times } = INPUTS.draw;
     const canvas = surface.canvas(size, size);
-    for (const time of times) await draw(canvas, time);
+    for (const frame of times.keys())
+      await draw(...argsOf<typeof draw>('host-draw', canvas, frame));
     return { pixels: await surface.pixels(canvas) };
   },
-  'string-keys-record': async () => {
-    const { pixels, selected } = await stringKeys();
+  'string-keys-record': async (surface) => {
+    const { pixels, selected } = await stringKeys(
+      ...argsOf<typeof stringKeys>('string-keys-record', surface.canvas(1, 1)),
+    );
     return { pixels: [...pixels], selected: [selected] };
   },
-  'host-compute': async () => {
-    const { values: ys } = await compute(INPUTS.compute.n);
+  'host-compute': async (surface) => {
+    const { values: ys } = await compute(
+      ...argsOf<typeof compute>('host-compute', surface.canvas(1, 1)),
+    );
     const { direct, values, report } = await runSpecialized(INPUTS.compute.n);
     reports['entry-overrides'] = report;
     return { ys: [...ys], direct: [...direct], planned: [...values] };
   },
-  'host-kernel': async () => {
-    const { pixels, peak } = await kernel(INPUTS.kernel.n);
+  'host-kernel': async (surface) => {
+    const { pixels, peak } = await kernel(
+      ...argsOf<typeof kernel>('host-kernel', surface.canvas(1, 1)),
+    );
     return { pixels: [...pixels], peak: [peak] };
   },
-  'host-resident': async () => {
-    const { values, total } = await residentChain(INPUTS.resident.n, INPUTS.resident.steps);
+  'host-resident': async (surface) => {
+    const { values, total } = await residentChain(
+      ...argsOf<typeof residentChain>('host-resident', surface.canvas(1, 1)),
+    );
     return { values: [...values], total: [total] };
   },
   'host-helper': async (surface) => {
-    const { size, cursor } = INPUTS.helper;
-    const canvas = surface.canvas(size, size);
-    const height = await helper(canvas, cursor);
+    const canvas = surface.canvas(INPUTS.helper.size, INPUTS.helper.size);
+    const height = await helper(...argsOf<typeof helper>('host-helper', canvas));
     return { height: [height], pixels: await surface.pixels(canvas) };
   },
-  'loop-fuse': async () => {
-    const { chain, split, reduce } = await fused();
+  'loop-fuse': async (surface) => {
+    const { chain, split, reduce } = await fused(
+      ...argsOf<typeof fused>('loop-fuse', surface.canvas(1, 1)),
+    );
     reports['chain'] = chain.report;
     reports['split'] = split.report;
     reports['reduce'] = reduce.report;
     return { chain: [...chain.values], split: [...split.values], reduce: [reduce.sum] };
   },
-  'host-set-unique': async () => {
+  'host-set-unique': async (surface) => {
     const { seen, count, last, found, present, channels, names, nameMarks } = await collect(
-      INPUTS.collect.n,
+      ...argsOf<typeof collect>('host-set-unique', surface.canvas(1, 1)),
     );
     return {
       seen: [...seen],
@@ -88,9 +99,10 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
       nameMarks: [...nameMarks],
     };
   },
-  'host-program': async () => {
-    const { size, times } = INPUTS.program;
-    const { image } = await program(size, size, times);
+  'host-program': async (surface) => {
+    const { image } = await program(
+      ...argsOf<typeof program>('host-program', surface.canvas(1, 1)),
+    );
     return { pixels: [...image.rgba] };
   },
 };

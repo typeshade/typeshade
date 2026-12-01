@@ -45,7 +45,7 @@ import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
-import type { FunctionShape } from './function-shape.js';
+import type { FunctionShape } from './function-types.js';
 
 const SCALAR_ZERO: Readonly<Record<string, Expr | undefined>> = {
   f32: { op: 'lit', type: f32T, value: 0 },

@@ -13,7 +13,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { captureArguments, namesLocalFunction } from './local-functions.js';
 import { nameListSpread } from '../semantic.js';
-import type { FunctionShape } from './function-shape.js';
+import type { FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { typeArrayElement, zeroOfArrayElement } from './expression-array/element.js';
 import { madeDeclarationAt } from './made-array/lower.js';

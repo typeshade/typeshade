@@ -1,17 +1,6 @@
-// Every spelling §10 of docs/use-typeshade-surface.md documents must resolve in the ambient
-// lib (#8 A6). The compiler accepts all of them; a name the editor cannot see red-squiggles
-// valid source, which is the false POSITIVE the design doc's §6 forbids — the opposite of the
-// false negatives it deliberately tolerates.
-//
-// The generated tables in ambient.ts derive a signature from an arity alone, so four of these
-// have to be written by hand: `select`'s third argument is a bool, `atan` has two arities,
-// `bool` takes a bool as well as a number, and `discard` is a statement rather than a call.
-
 import { describe, expect, it } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
 
-/** The TypeScript diagnostics the service reports for one program — TypeShade's own are not
- *  the subject here, only whether the editor's type layer can see the vocabulary. */
 function tsDiagnostics(body: string): string[] {
   const service = createTypeshadeLanguageService();
   service.openDocument('a.ts', `"use typeshade";\n${body}`);

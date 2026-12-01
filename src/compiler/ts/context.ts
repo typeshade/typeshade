@@ -12,7 +12,7 @@ import type { FuncDecl, Stmt, StructDecl, StructField } from '../../core/ir/node
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import type { CollectedStruct, PrivateField, RestrictedField } from './struct-model.js';
 import { recordDeclaration, type DeclaredSymbol, type DeclaredSymbolSink } from './symbols.js';
-import type { FunctionShape } from './lower/function-shape.js';
+import type { FunctionShape } from './lower/function-types.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
 
 export {

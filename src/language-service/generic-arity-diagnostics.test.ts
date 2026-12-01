@@ -1,4 +1,3 @@
-// #321 classes#14: a refused generic call has one type-argument count diagnostic.
 // Verifies: Rule 12.4, Rule 12.5, Rule 12.7 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';

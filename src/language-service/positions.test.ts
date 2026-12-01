@@ -28,8 +28,6 @@ describe('nodeAtPosition (the one shared stand-in for ts.getTokenAtPosition)', (
     const sourceFile = parse(SOURCE);
     const inComment = SOURCE.indexOf('comment');
     const node = nodeAtPosition(sourceFile, inComment);
-    // The comment is the function declaration's leading trivia, which `getStart()` excludes, so
-    // the innermost node whose own span covers the offset is the file itself.
     expect(node).toBe(sourceFile);
   });
 

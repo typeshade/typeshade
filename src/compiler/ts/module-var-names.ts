@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { ModuleVarDecl } from '../../core/ir/nodes.js';
 import { emittedMemberName, staticFieldDeclarations, writtenMemberName } from './class-names.js';
-import { staticConstName } from './module-const.js';
+import { staticConstName } from './module-names.js';
 
 const sourceNames = new WeakMap<ModuleVarDecl, string>();
 
