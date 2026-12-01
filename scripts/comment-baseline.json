@@ -497,7 +497,6 @@
   "src/core/ir/match-enum.test.ts": 3,
   "src/core/ir/module-assembly.test.ts": 18,
   "src/core/ir/mutable-node.test.ts": 6,
-  "src/core/ir/node.ts": 279,
   "src/core/ir/not.test.ts": 8,
   "src/core/ir/notation.test.ts": 3,
   "src/core/ir/opt-barrier.test.ts": 6,
