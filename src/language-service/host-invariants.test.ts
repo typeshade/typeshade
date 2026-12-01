@@ -71,6 +71,51 @@ describe('TypeshadeHost script versions', () => {
   });
 });
 
+describe('TypeshadeHost imported files', () => {
+  it('take a script version imported.<revision> that moves when the disk text changes', () => {
+    let disk = text(2);
+    const host = new TypeshadeHost({ readDocument: (uri) => (uri === '/b.ts' ? disk : undefined) });
+    host.openDocument('/a.ts', IMPORTER, 1);
+    const resolve = (): void => {
+      host.resolveModuleNameLiterals([{ text: './b.js' } as never], '/a.ts');
+    };
+    resolve();
+    const first = host.getScriptVersion('/b.ts');
+    expect(first).toMatch(/^imported\.\d+$/);
+    resolve();
+    expect(host.getScriptVersion('/b.ts')).toBe(first);
+    disk = text(3);
+    host.openDocument('/b.ts', disk, 1);
+    host.closeDocument('/b.ts');
+    resolve();
+    const second = host.getScriptVersion('/b.ts');
+    expect(second).toMatch(/^imported\.\d+$/);
+    expect(second).not.toBe(first);
+    expect(host.getDocumentText('/b.ts')).toBe(disk);
+  });
+
+  it('give two paths to one package name, version and file the same package identity', () => {
+    const manifest = (version: string): string =>
+      JSON.stringify({ name: 'lib', version, main: 'x.ts' });
+    const files: Record<string, string> = {
+      '/p/a/node_modules/lib/package.json': manifest('1.0.0'),
+      '/p/a/node_modules/lib/x.ts': text(1),
+      '/p/b/node_modules/lib/package.json': manifest('1.0.0'),
+      '/p/b/node_modules/lib/x.ts': text(1),
+      '/p/c/node_modules/lib/package.json': manifest('2.0.0'),
+      '/p/c/node_modules/lib/x.ts': text(1),
+    };
+    const host = new TypeshadeHost({ readDocument: (uri) => files[uri] });
+    const packageIdOf = (from: string): unknown =>
+      host.resolveModuleNameLiterals([{ text: 'lib/x.js' } as never], from)[0]!.resolvedModule
+        ?.packageId;
+    const first = packageIdOf('/p/a/main.ts');
+    expect(first).toEqual({ name: 'lib', subModuleName: 'x.ts', version: '1.0.0' });
+    expect(packageIdOf('/p/b/main.ts')).toEqual(first);
+    expect(packageIdOf('/p/c/main.ts')).not.toEqual(first);
+  });
+});
+
 describe('TypeshadeHost ambient lib and document store', () => {
   it('serves the ambient lib first and never stores it as a document', () => {
     const host = new TypeshadeHost({ ambientLibUri: '/lib.typeshade.d.ts' });
