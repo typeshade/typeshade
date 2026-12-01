@@ -1,11 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import {
-  LINE_LIMIT,
-  lineCount,
-  oversizeFiles,
-  readSizeBaseline,
-} from '../scripts/file-size-policy.js';
+import { LINE_LIMIT, lineCount, oversizeFiles, readSizeBaseline } from './file-size-policy.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 

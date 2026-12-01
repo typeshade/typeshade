@@ -6,7 +6,7 @@
 // here (AGENTS.md#gate-discipline: the instrument must see what it is known to see).
 
 import { describe, expect, it } from 'vitest';
-import { classify } from '../scripts/typescript-tests.js';
+import { classify } from './typescript-tests.js';
 
 const kinds = new Map(classify().map((t) => [t.file, t.reason?.kind]));
 
@@ -35,7 +35,7 @@ describe('the TypeScript legs run the tests that can load TypeScript', () => {
   });
 
   it('reads every test file vitest runs, itself included', () => {
-    expect(kinds.has('src/typescript-tests.test.ts')).toBe(true);
+    expect(kinds.has('scripts/typescript-tests.test.ts')).toBe(true);
     expect(kinds.size).toBeGreaterThan(300);
   });
 });

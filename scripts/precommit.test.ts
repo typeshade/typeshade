@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { runStagedChecks } from '../scripts/precommit.js';
+import { runStagedChecks } from './precommit.js';
 
 const dirs: string[] = [];
 afterAll(() => {

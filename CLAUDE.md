@@ -246,7 +246,7 @@ goes stale, so the code carries the knowledge instead.
   1%에 들어갑니다. 그런것만 있으면 돼요". It states what no name, test or assert can: where a
   method comes from, or what a target or a specification forces. Begin it with `Why:`. The check
   spares it, and fails when these comments take more than 1% of the lines of `src/`.
-- `src/comment-policy.test.ts` fails a file that has more comment lines than
+- `scripts/comment-policy.test.ts` fails a file that has more comment lines than
   `scripts/comment-baseline.json` records. Never raise a number there.
 - An existing comment goes in a pull request for its directory. Before a comment that states an
   invariant goes, a test or an assert holds the invariant. Then run
@@ -258,7 +258,7 @@ The owner's rule, given on 2026-11-17: "한 파일당 주석 포흠 400줄이 �
 잡고 싶은데". A long file hides its parts, and a directory named for a module shows them.
 
 - A file of `src/` has at most 400 lines, comments included.
-- `src/file-size-policy.test.ts` fails a new file above the limit, and a file of
+- `scripts/file-size-policy.test.ts` fails a new file above the limit, and a file of
   `scripts/file-size-baseline.json` that grew. Never raise a number there.
 - To add code to a file of the baseline, first move one responsibility out of it, into a file
   of its own in a directory named for the module. Then run `bun run bake:file-size-baseline`.
@@ -325,7 +325,7 @@ through the owner's account can too, so the rule is written here:
     one that counts. The owner approved this on 2026-11-24: "승인".
   - an internal cleanup: a pull request that changes the shape of code in `src/`, changes nothing
     that an author or a host can read, and is not a pure move. An example is a contract type that
-    moves down to `src/core/` to remove a `KNOWN` edge of `src/layer-policy.test.ts`. The owner
+    moves down to `src/core/` to remove a `KNOWN` edge of `scripts/code-shape/layer-policy.test.ts`. The owner
     approved this on 2026-11-25: "추천대로". All of these conditions hold:
     - Tests hold the behaviour that the cleanup touches. A test that is missing comes first, in
       a commit of its own, and it passes before the cleanup and after it.

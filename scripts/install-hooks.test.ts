@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { installHooks } from '../scripts/install-hooks.js';
+import { installHooks } from './install-hooks.js';
 
 const temporary: string[] = [];
 afterEach(() => {

@@ -10,11 +10,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as impact from '../scripts/doc-impact.js';
+import * as impact from './doc-impact.js';
 import { SHADE_FILES } from '../examples/_example-file.js';
 import { hostExamples } from '../examples/hosts/index.js';
-import { ROOT } from '../scripts/doc-refs.js';
-import { definedRules } from '../scripts/doc-refs.js';
+import { ROOT } from './doc-refs.js';
+import { definedRules } from './doc-refs.js';
 import {
   COMPILER_FIRST_AFTER,
   COMPILER_FIRST_HEADING,
@@ -37,7 +37,7 @@ import {
   touchedBy,
   type Proposal,
   type Touched,
-} from '../scripts/changes.js';
+} from './changes.js';
 
 const surfaceDoc = readFileSync(join(ROOT, 'docs/use-typeshade-surface.md'), 'utf8');
 const sections = new Set([...surfaceDoc.matchAll(/^## (\d+)\. /gm)].map((m) => Number(m[1])));

@@ -1,5 +1,6 @@
 import { posix, relative, sep } from 'node:path';
 import ts from 'typescript';
+import { LAYER_POLICY_PATH } from './layer-policy.js';
 import type { ShapeContext } from './types.js';
 
 export interface SkipRule {
@@ -138,7 +139,7 @@ export function createContext(options: ContextOptions): ShapeContext {
   const root = toPosix(options.root);
   const names = ts.sys.readDirectory(posix.join(root, 'src'), ['.ts']);
   const program = ts.createProgram({
-    rootNames: names,
+    rootNames: [...names, posix.join(root, LAYER_POLICY_PATH)],
     options: repoCompilerOptions(root),
   });
   return assemble(root, program, options.files);

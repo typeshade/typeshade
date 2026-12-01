@@ -1,8 +1,8 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { ALPHA, BETA, exported, tree } from './core/testing/move-purity-fixtures.js';
-import { checkMove, formatReport } from '../scripts/move-purity.js';
-import { fileComments } from '../scripts/move-purity/comments.js';
+import { ALPHA, BETA, exported, tree } from '../src/core/testing/move-purity-fixtures.js';
+import { checkMove, formatReport } from './move-purity.js';
+import { fileComments } from './move-purity/comments.js';
 
 const comments = (text: string): string[] =>
   fileComments(ts.createSourceFile('src/a.ts', text, ts.ScriptTarget.Latest, true), 'src/a.ts').map(

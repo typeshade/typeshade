@@ -7,7 +7,7 @@ import {
   countAllComments,
   publicDefinitions,
   readBaseline,
-} from '../scripts/comment-policy.js';
+} from './comment-policy.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 

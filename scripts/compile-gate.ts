@@ -35,7 +35,7 @@
 // depth cleared to 0; a second pass that loads colour and depth; and a mesh whose vertices the
 // shader pulls from a storage buffer. Colour and depth are read back and held to a picture
 // computed in plain JavaScript. Its instrument is the same frames drawn with `compare: 'less'`,
-// which must differ from that picture. `src/render-case.test.ts` holds the picture and the
+// which must differ from that picture. `scripts/render-case.test.ts` holds the picture and the
 // comparison, and both halves' reading of the three programs, without a device.
 //
 // THE PASSES LEG (change 0026). An example drawn in several passes has a program per pass, and

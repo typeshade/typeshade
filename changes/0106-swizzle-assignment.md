@@ -251,7 +251,7 @@ written. No writer or CPU tier changed (D1, D2). Rules 7.1 (a sentence) and 7.2 
   one (item 1).
 - Locally on `826d6491` (2026-11-02, Bun 1.4.4, Node 22.23.4): `bun run build`, `lint`,
   `format:check`, `gate:boundary` pass; `bun run test` 11,902 passed, 9 failed in
-  `src/affected-tests.test.ts` and `src/doc-test-selection.test.ts`, which fail on `main` in the
+  `scripts/affected-tests.test.ts` and `scripts/doc-test-selection.test.ts`, which fail on `main` in the
   same container; `bun run bake:goldens` changed no golden (on `3ebce995`). The compile gate did
   not run locally (the pinned Playwright's browser build is absent there).
 - CI run 41433364479 on `826d6491`: all 26 checks green, among them the unit shards on the pinned

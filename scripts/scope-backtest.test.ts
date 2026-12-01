@@ -36,22 +36,17 @@ import {
   type Case,
   type CaseResult,
   type GraphDeps,
-} from '../scripts/scope/backtest.js';
+} from './scope/backtest.js';
 import {
   buildPack,
   DEFAULT_LIMIT,
   DEFAULT_WEIGHTS,
   type Pack,
   type RankedFile,
-} from '../scripts/scope/pack.js';
-import { OWN_NUMBERING_SINCE, type HistoryCommit } from '../scripts/scope/history.js';
-import type { Layer } from '../scripts/scope/layers.js';
-import {
-  appendCases,
-  closedIssuesFromReply,
-  parseArgs,
-  runOptionsFrom,
-} from '../scripts/scope-backtest.js';
+} from './scope/pack.js';
+import { OWN_NUMBERING_SINCE, type HistoryCommit } from './scope/history.js';
+import type { Layer } from './scope/layers.js';
+import { appendCases, closedIssuesFromReply, parseArgs, runOptionsFrom } from './scope-backtest.js';
 
 const BASE_ENV = {
   GIT_AUTHOR_NAME: 't',

@@ -13,7 +13,7 @@
 // centre is on an edge (the slanted edges were chosen so none is), and a frame is compared
 // pixel for pixel, not within a tolerance of coverage.
 //
-// `src/render-case.test.ts` holds what needs no device: the pictures, the comparison, and both
+// `scripts/render-case.test.ts` holds what needs no device: the pictures, the comparison, and both
 // halves' reading of the three programs.
 
 import type { Pack } from '../src/runtime.js';

@@ -77,7 +77,7 @@ Step C — move the declarations (`Move: pure`).
    5. Run every gate.
    6. Have the orchestrating session run the checker of `main` on each move commit and merge the pull request.
 
-   Reason: `src/file-size-policy.test.ts` holds each file of the baseline to its exact size. CI checks the whole range as soon as one commit declares `Move: pure`.
+   Reason: `scripts/file-size-policy.test.ts` holds each file of the baseline to its exact size. CI checks the whole range as soon as one commit declares `Move: pure`.
 
 3. One commit per moved group, each with `Change: none, declarations move between files without behaviour change` and `Move: pure`; after each, `bun scripts/move-purity.ts --base HEAD~1 --head HEAD --require` prints "pure". The pull request title starts with `Move:`.
 4. A declaration that signal 5 (OWNERSHIP) names gets no file of its own. It stays where it is.
@@ -89,7 +89,7 @@ Step C — move the declarations (`Move: pure`).
    2. Do not cut it in step C to reach a number. `CLAUDE.md`, File size: "Do not split a responsibility only to reach the number".
 6. A part with one importer goes into "Design problems found". Add one line on why it is a concept of its own.
 7. A file that one function fills is reported. Do not cut it.
-8. Never re-key a `KNOWN` edge of `src/layer-policy.test.ts`. Do one of two things:
+8. Never re-key a `KNOWN` edge of `scripts/code-shape/layer-policy.test.ts`. Do one of two things:
    1. Remove the violation. Move the contract type down to `src/core/`.
    2. Leave the edge for S1.
 9. A `Move:` range may change nothing else: no test, no document sentence, no other file. If `src/AGENTS.md` or another document describes the file's inside and is now inexact, fix it in a later documentation-only pull request (`Change: none, documentation only`).
@@ -114,7 +114,7 @@ Each rule names the pull request that showed it.
 - `bun run precommit --message-file <file>` for each commit; if it lists review items, read each location and add a truthful `Docs-Impact:` line. Never write that line without reading.
 - `bunx tsc --noEmit -p tsconfig.json`, `bunx tsc -p tsconfig.tests.json --noEmit`, `bun run lint`, `bun run format:check`, `bun run docs:refs`. `tsconfig.json` does not include the test files. `bun run build` runs the second command, so a type error in a test fails every job that builds; #1584 was red for that on 2026-11-24.
 - `bun scripts/bundle-boundary.ts` before step C is pushed. A split of a file that a bundle contains can raise the gzip size of that bundle (`docs/structure-refactoring-plan.md`, decision D14). If the check prints FAIL for a budget, follow "The bundle budget" below.
-- Tests: let the shell expand the glob — `bunx vitest run src/*.test.ts <the directory of your file> src/core/spec-conformance`. A quoted glob such as `'src/*-policy.test.ts'` selects NOTHING here. Three root test files fail in this container on a clean `main` and pass in CI: `src/affected-tests.test.ts`, `src/doc-test-selection.test.ts`, and `src/publish-manifest.test.ts` when there is no build output. Any other failure is yours.
+- Tests: let the shell expand the glob — `bunx vitest run src/*.test.ts <the directory of your file> src/core/spec-conformance`. A quoted glob such as `'src/*-policy.test.ts'` selects NOTHING here. Three root test files fail in this container on a clean `main` and pass in CI: `scripts/affected-tests.test.ts`, `scripts/doc-test-selection.test.ts`, and `scripts/publish-manifest.test.ts` when there is no build output. Any other failure is yours.
 - Traps that broke CI before: in no tracked `.ts` file, fixtures included, write a literal traceability marker (the word Verifies or Implements, a colon, then "Rule N.M" — build such a string from parts) unless you mean to register it; a relative import specifier that climbs out of the package; a non-existent repository-looking path with an extension. A file that a rule of `docs/language-design.md` names in its "Enforced by" line must contain the text `Rule N.M` (`src/reqs.test.ts`); when the moves will leave only re-exports in it, step A puts the marker `// Implements: Rule N.M` in place of one of its comment lines, so the file does not grow. An evidence citation in `src/core/coverage/**` is a symbol anchor (`path#Symbol`), never `path:line`; if a moved declaration is cited there, the anchor follows it only through a re-export — run `bun run bake:capability-coverage` and, if it reports a defect, stop that move (a `Move:` range may not edit the coverage rows) and report.
 - Never raise a number in `scripts/comment-baseline.json` or `scripts/file-size-baseline.json`. Never skip, disable or weaken a test. Never push to `main`.
 

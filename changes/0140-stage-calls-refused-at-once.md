@@ -387,7 +387,7 @@ estimated.
 - `npx tsc -p tsconfig.json --noEmit` and `npx tsc -p tsconfig.tests.json --noEmit`: pass.
 - `bun run lint` and `bun run format:check`: pass.
 - `bun run build`, then `npx vitest run` (the whole unit suite): 13606 passed, 9 failed in 2
-  files, `src/affected-tests.test.ts` (5) and `src/doc-test-selection.test.ts` (4). Both fail in
+  files, `scripts/affected-tests.test.ts` (5) and `scripts/doc-test-selection.test.ts` (4). Both fail in
   this container on `main` as well (environmental).
 - `src/compiler/ts/stage-call.test.ts`: 35 passed. Each test reads `compile()` and the language
   service on the same source, with the code, the text and the text the range covers.
