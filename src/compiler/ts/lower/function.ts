@@ -123,7 +123,7 @@ import {
   parseSignature,
   settleInferredEntryResult,
 } from './function-signature.js';
-import { functionParams, functionTypeOf, shapeOf } from './function-types.js';
+import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
 import {
@@ -161,7 +161,6 @@ import { arrayLengthParameters, typeArgumentsFor } from './function/type-argumen
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
-import type { FunctionShape } from './function-types.js';
 import { classFunctionOf, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
 export { FRAGMENT_ONLY_CALLS, FRAGMENT_OR_COMPUTE_CALLS } from '../stage-restrictions.js';

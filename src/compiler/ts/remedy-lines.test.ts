@@ -686,9 +686,15 @@ describe('every refusal that names a line is pinned above', () => {
     { file: 'lower/array-methods/value-refusals.ts', sites: 1, lines: 0, note: 'a findIndex call' },
     {
       file: 'lower/class-access.ts',
-      sites: 3,
+      sites: 2,
       lines: 0,
       note: 'quotes the member access to write instead (`Base.x`, `this.x`), an expression and not a declaration',
+    },
+    {
+      file: 'lower/static-field-access.ts',
+      sites: 1,
+      lines: 0,
+      note: 'quotes the member access to write instead (`Base.x`), an expression and not a declaration',
     },
     {
       file: 'lower/function.ts',
