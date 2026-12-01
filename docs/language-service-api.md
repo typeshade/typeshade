@@ -993,7 +993,7 @@ factor whose vector brand the arithmetic already erased, `mix(a, b, c * 2.)` wit
 which types as `number`, matches the declared overload outright, and never reaches the TS2769
 rule to be judged. The `i32`, `u32` and erased-vector forms are the compiler's `TS8036` now, which
 the service reports like any compiler diagnostic; the `f64` form belongs to the fp64 pass and is
-still caught only at emit, as `SD0041`. `ambient.test.ts` pins each.
+still caught only at emit, as `SD0041`. `ambient-vector-math.test.ts` pins each.
 
 Two more gaps the ambient lib cannot close by itself, because both are about names the lib was
 never going to declare: a misspelled attribute (`@vertx`) has no ambient declaration to resolve

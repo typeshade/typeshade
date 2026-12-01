@@ -65,7 +65,7 @@ type uniform<T> = ReadView<T>
  * \`var<storage, read_write>\`. The declaration keyword does not carry it, because a \`const\`
  * array in TypeScript forbids rebinding and permits \`arr[0] = 1\`, so \`declare let\` never meant
  * read_write to a reader. \`read_write\` hands back \`T\` itself, which is why \`out[gid.x] = 1.\`
- * in a compute kernel reports no TS2542 (ambient.test.ts, "a storage array is writable in the
+ * in a compute kernel reports no TS2542 (ambient-storage-access.test.ts, "a storage array is writable in the
  * editor, as it is in the compiler"). */
 type storage<T, A extends StorageBufferAccess = 'read_write'> = A extends 'read_write' ? T : ReadView<T>
 /** THE SLOT THE CALL FORM MAY NAME. \`bindings.ts\` reads a bare number as the binding, two
