@@ -36,6 +36,7 @@ import { STRICT_MODE_CODES, CALL_CODES } from './diagnostics/code-sets.js';
 import { subjectOf } from './diagnostics/subject.js';
 import { initializerBehind, isKnockOn } from './diagnostics/failed-calls.js';
 import { sameMistakeSpans } from './diagnostics/same-mistake-spans.js';
+import type { SameMistake } from './diagnostics/same-mistake-type.js';
 export {
   STRICT_MODE_CODES,
   CALL_CODES,
@@ -55,12 +56,6 @@ export {
   isLostBrandMember,
   isNullableImplicitReturn,
 } from './diagnostics/filter-predicates.js';
-
-interface SameMistake {
-  readonly typescript: number;
-  readonly typeshade: ReadonlySet<string>;
-  readonly reason: string;
-}
 
 const SAME_MISTAKE_FIRST: readonly SameMistake[] = [
   {
