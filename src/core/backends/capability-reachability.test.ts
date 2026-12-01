@@ -676,6 +676,23 @@ describe('capability reachability (X-GIS #1681 A3)', () => {
     ).toEqual([]);
   });
 
+  it('emits the probe module on both backends', () => {
+    expect(emitModule(fragProbe())).toContain('@fragment');
+    expect(emitGlslModule(fragProbe(), 'fragment')).toContain('void main');
+  });
+
+  it('gives every allowlisted capability a directive on some backend row', () => {
+    const directiveFree = (Object.keys(UNREACHABLE_ALLOWLIST) as Capability[])
+      .filter(
+        (cap) =>
+          ![glslEs300Backend, wgslBackend].some(
+            (be) => be.capProfile[cap]?.directive !== undefined,
+          ),
+      )
+      .sort();
+    expect(directiveFree).toEqual([]);
+  });
+
   // ── The allowlist entries must be reasons, not placeholders ──
   it('every allowlist entry states a reason and cites an issue', () => {
     expect(
@@ -936,6 +953,17 @@ describe('every capability has a "use typeshade" source witness (S3)', () => {
       'This capability now compiles from source — move it to SOURCE_WITNESSES in the same ' +
         'commit, so the host learns it needs the device feature.',
     ).toEqual([]);
+  });
+
+  it('gives a host-only witness a NO_SOURCE_WITNESS entry with no probe', () => {
+    const wrong = (Object.keys(WITNESSES) as Capability[])
+      .filter((cap) => WITNESSES[cap].kind === 'hostOnly')
+      .filter((cap) => {
+        const entry = NO_SOURCE_WITNESS[cap];
+        return entry === undefined || entry.probe !== undefined;
+      })
+      .sort();
+    expect(wrong).toEqual([]);
   });
 
   it('states a reason that cites an issue, a roadmap row or the host-only rule', () => {
