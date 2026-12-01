@@ -1,3 +1,4 @@
+// Implements: Rule 8.25 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
 import { isNewObject } from '../new-object.js';
@@ -191,7 +192,7 @@ function rootIdentifier(place: ts.Expression): ts.Identifier | undefined {
 }
 
 function partIn(place: Expr): ShaderType | undefined {
-  for (let at = place; ; ) {
+  for (let at = place; ;) {
     if (at.op !== 'member' && at.op !== 'index') return undefined;
     const kind = at.base.type.kind;
     if (kind === 'vec' || kind === 'vec64') return at.base.type;
@@ -200,7 +201,7 @@ function partIn(place: Expr): ShaderType | undefined {
 }
 
 function rootOf(e: Expr): string | undefined {
-  for (let at = e; ; ) {
+  for (let at = e; ;) {
     if (at.op === 'varref' || at.op === 'param') return at.name;
     if (at.op === 'member' || at.op === 'index') {
       at = at.base;

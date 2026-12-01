@@ -1,3 +1,4 @@
+// Implements: Rule 8.18 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
