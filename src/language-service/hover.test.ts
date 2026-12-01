@@ -1,5 +1,4 @@
 // Verifies: Rule 12.7
-
 import { describe, expect, it } from 'vitest';
 import { createTypeshadeLanguageService } from './service.js';
 import { TS_CODES } from '../compiler/ts/codes.js';
@@ -27,7 +26,6 @@ import {
   voidT,
   type ShaderType,
 } from '../core/ir/types.js';
-
 describe('getHover', () => {
   it('documents a GPU type name in a type position', () => {
     const service = createTypeshadeLanguageService();

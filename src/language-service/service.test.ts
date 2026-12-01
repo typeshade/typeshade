@@ -1,5 +1,4 @@
 // Verifies: Rule 6.7, Rule 7.1
-
 import { describe, expect, it } from 'vitest';
 import { withoutDecoratedForm } from '../core/testing/decorated-form.js';
 import {
@@ -11,7 +10,6 @@ import { compileTsSource } from '../compiler/ts/source-file.js';
 import { exampleSource } from '../../examples/_example-file.js';
 
 const HELLO = exampleSource('hello');
-
 describe('document lifecycle', () => {
   it('returns no diagnostics for a document that was never opened', () => {
     const service = createTypeshadeLanguageService();
