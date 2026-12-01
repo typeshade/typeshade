@@ -9,8 +9,7 @@ import {
   createTypeshadeLanguageServiceWith,
 } from '../../language-service/service.js';
 import { TS_CODES } from './codes.js';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { CLASS_MEMBER_REFUSED_TEXT } from './class-member-refusals.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { startDebugSession } from '../../debug/session.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
@@ -2061,21 +2060,15 @@ export function f(): f32 { let a: A = { x: 1. }; a.y = 2.; return a.x }`,
   });
 
   it('does not list a shape that compiles among the refused ones', () => {
-    const CODES_TS = fileURLToPath(new URL('./codes.ts', import.meta.url));
-    const src = readFileSync(CODES_TS, 'utf8');
-    const doc = src.slice(
-      src.lastIndexOf('/**', src.indexOf("CLASS_MEMBER: 'TS8035'")),
-      src.indexOf("CLASS_MEMBER: 'TS8035'"),
-    );
-    const refused = doc.slice(doc.indexOf('What is refused'));
-    expect(doc).toContain('What is refused');
+    const refused = CLASS_MEMBER_REFUSED_TEXT;
+    expect(refused).toContain('What is refused');
     for (const phrase of [
       'a static field',
       'a getter or setter',
       'an overload',
       'assigns to `this`',
     ]) {
-      expect(refused.replace(/\s*\*\s*/g, ' ')).not.toContain(phrase);
+      expect(refused).not.toContain(phrase);
     }
   });
 });
