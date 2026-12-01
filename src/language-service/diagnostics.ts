@@ -30,7 +30,6 @@ import { repeatsRefusedListUses } from './diagnostics/refused-list.js';
 import { severityOfTs, severityOfTypeshade } from './diagnostics/severity.js';
 import type { DiagnosticFilterContext } from './diagnostics/types.js';
 import { unparenthesized } from './diagnostics/unparenthesized.js';
-import { argumentAt, calleeCallAt } from './diagnostics/call-sites.js';
 import { ruleCodeOf } from './diagnostics/rule-code.js';
 import { isFiltered } from './diagnostics/ts-filters.js';
 import {
@@ -39,9 +38,9 @@ import {
   MEMBER_CODES,
   DUPLICATE_CODES,
   UNIMPLEMENTED_CODES,
-  UNTYPED_CODES,
 } from './diagnostics/code-sets.js';
 import { subjectOf } from './diagnostics/subject.js';
+import { callOf, initializerBehind, isKnockOn } from './diagnostics/failed-calls.js';
 export {
   STRICT_MODE_CODES,
   CALL_CODES,
@@ -604,13 +603,6 @@ function sameClassDeclaration(
   return undefined;
 }
 
-function callOf(
-  context: DiagnosticFilterContext,
-  span: TypeshadeTextSpan,
-): ts.CallExpression | undefined {
-  return argumentAt(context, span)?.call ?? calleeCallAt(context, span);
-}
-
 function newCovering(
   context: DiagnosticFilterContext,
   span: TypeshadeTextSpan,
@@ -737,89 +729,6 @@ function sameModuleVariableMistake(
     type.typeName.text === 'workgroup' &&
     matches(parent, error.span)
   );
-}
-
-function failedAt(
-  context: DiagnosticFilterContext,
-  node: ts.Node,
-  failures: readonly TypeshadeDiagnostic[],
-): boolean {
-  const span = spanOfNode(node, context.sourceFile);
-  return failures.some(
-    (failure) =>
-      typeof failure.code === 'number' &&
-      UNTYPED_CODES.has(failure.code) &&
-      failure.span.start === span.start &&
-      failure.span.length === span.length,
-  );
-}
-
-function initializerBehind(
-  context: DiagnosticFilterContext,
-  name: ts.Identifier,
-): ts.Expression | undefined {
-  const declaration = context.checker?.getSymbolAtLocation(name)?.valueDeclaration;
-  return declaration !== undefined &&
-    ts.isVariableDeclaration(declaration) &&
-    declaration.type === undefined
-    ? declaration.initializer
-    : undefined;
-}
-
-function overloaded(context: DiagnosticFilterContext, call: ts.CallExpression): boolean {
-  const callee = context.checker?.getTypeAtLocation(call.expression);
-  return callee !== undefined && callee.getCallSignatures().length > 1;
-}
-
-function typedFromFailure(
-  context: DiagnosticFilterContext,
-  value: ts.Expression,
-  failures: readonly TypeshadeDiagnostic[],
-  seen: Set<ts.Node> = new Set(),
-): boolean {
-  const inner = unparenthesized(value);
-  if (seen.has(inner)) return false;
-  seen.add(inner);
-  const from = (e: ts.Expression): boolean => typedFromFailure(context, e, failures, seen);
-  if (failedAt(context, inner, failures)) return true;
-  if (ts.isIdentifier(inner)) {
-    const initializer = initializerBehind(context, inner);
-    return initializer !== undefined && from(initializer);
-  }
-  if (ts.isPropertyAccessExpression(inner)) {
-    return failedAt(context, inner.name, failures) || from(inner.expression);
-  }
-  if (ts.isElementAccessExpression(inner)) return from(inner.expression);
-  if (ts.isCallExpression(inner)) {
-    return (
-      failures.some(
-        (failure) =>
-          typeof failure.code === 'number' &&
-          CALL_CODES.has(failure.code) &&
-          callOf(context, failure.span) === inner,
-      ) ||
-      from(inner.expression) ||
-      (overloaded(context, inner) && inner.arguments.some(from))
-    );
-  }
-  if (ts.isBinaryExpression(inner) && ERASING_OPERATORS.has(inner.operatorToken.kind)) {
-    return from(inner.left) || from(inner.right);
-  }
-  if (ts.isPrefixUnaryExpression(inner) && ERASING_UNARY_OPERATORS.has(inner.operator)) {
-    return from(inner.operand);
-  }
-  return false;
-}
-
-function isKnockOn(
-  context: DiagnosticFilterContext,
-  diagnostic: TypeshadeDiagnostic,
-  typescript: readonly TypeshadeDiagnostic[],
-): boolean {
-  const subject = subjectOf(context, diagnostic);
-  if (subject === undefined) return false;
-  const failures = typescript.filter((other) => other !== diagnostic && other.severity === 'error');
-  return typedFromFailure(context, subject, failures);
 }
 
 interface Refusals {
