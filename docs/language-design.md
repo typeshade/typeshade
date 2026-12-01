@@ -1711,7 +1711,7 @@ For a name the compiler cannot find (a value, a callee, a type, a field, a membe
 `TS8099` is the catch-all for a site that does not yet deserve its own code, and a refusal that has a reason must leave it.
 
 - Rationale: a stable code is what a test, an issue, and a language service filter key on.
-- Derives from: the head comment of `src/compiler/ts/codes.ts`; surface §28 (roadmap 0.3 item T10, "in place of `TS8099 Unsupported expression`").
+- Derives from: `CODE_GAPS` of `src/compiler/ts/code-gaps.ts`; surface §28 (roadmap 0.3 item T10, "in place of `TS8099 Unsupported expression`").
 - Enforced by: review against Rule 3.7.
 
 **Rule 12.3.** Severity must follow the target's role: a program WGSL refuses must be an error; a shortfall of GLSL ES 3.00 on a module with a render entry must be a warning that leaves `wgsl` in place; a compute-only module's GLSL shortfall must be no diagnostic at all.
@@ -1749,7 +1749,7 @@ An object parameter that its function writes is its written type to the editor's
 A read of an optional value that nothing narrowed is the compiler's to report (`TS8003`, Rule 7.10), in TypeScript's TS18048, TS2532, TS2538, TS2322 or TS2345 place, and the editor shows the compiler's sentence there and drops TypeScript's; the compiler's narrowing must not refuse what TypeScript's narrowing accepts, except the recorded forms of Rule 7.2, and an optional's hover is `f32 | undefined`, as TypeScript spells it (change 0088).
 
 - Rationale: an editor that accepts what the compiler refuses, or the reverse, is a second surface.
-- Derives from: the head of `src/language-service/ambient.ts`; #157 for the remaining gaps; Tint's `core.def` and proposal 0017 for the builtins, and for the abstract numeric the literal types TypeScript gives `0.` and `0` alike.
+- Derives from: the imports from the compiler of the files of `src/language-service/ambient/`; #157 for the remaining gaps; Tint's `core.def` and proposal 0017 for the builtins, and for the abstract numeric the literal types TypeScript gives `0.` and `0` alike.
 - Enforced by:
   - `src/language-service/ambient.test.ts` (among it `accepts an unsigned coordinate on textureLoad and textureStore`, the `vec2u` coordinate WGSL and the compiler take, and every example with no diagnostic) and `surface-names.test.ts`;
   - `src/language-service/editor-parity.test.ts`, over every swizzle of every vector type and the vector index;
