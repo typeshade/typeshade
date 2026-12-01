@@ -82,11 +82,11 @@ Known: one ambient declaration change and its tests; two documentation edits. Un
 
 ### Independent review record
 
-Not yet reviewed. A reviewer who did not write this proposal records the reviewer, the date, the revision and each finding here before the owner decides.
+Reviewer: the orchestrating session (did not write this text), 2026-12-01, revision 39dddec8. Read the whole proposal against the reported measurements, Rule 2.1(a), surface §1 and §44, Appendix A and `docs/owner-decisions.md` (OD-3). Findings: none; the owner's word and its question are recorded as given. Not re-measured by the reviewer: the `bothHalves` results were measured by the author.
 
 ### Approval and plan record
 
-The owner decided reading A on 2026-12-01 ("승인", given to a question that recommended A), as the orchestrating session reported. Merging this file with `status: accepted` is the acceptance (`changes/README.md`, The lifecycle). The approved scope is the one in What changes. The implementation is a second pull request with `Change: 0155`. No duration or cost estimate is established. The independent review record above is empty: no reviewer other than the author has read this text.
+The owner decided reading A on 2026-12-01 ("승인", given to a question that recommended A), as the orchestrating session reported. Merging this file with `status: accepted` is the acceptance (`changes/README.md`, The lifecycle). The approved scope is the one in What changes. The implementation is a second pull request with `Change: 0155`. No duration or cost estimate is established.
 
 ### Configuration and validation record
 
