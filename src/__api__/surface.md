@@ -1544,9 +1544,9 @@ src/language-service.ts#TypeshadeLanguageServiceOptions  interface  { fileName?:
 src/language-service.ts#TypeshadePosition  interface  { character: number; line: number }
 src/language-service.ts#TypeshadeRange  interface  { end: TypeshadePosition; start: TypeshadePosition }
 src/language-service.ts#TypeshadeTextSpan  interface  { length: number; start: number }
-src/language-service/ambient.ts#ATTRIBUTE_NAMES  const  readonly string[]
 src/language-service/ambient.ts#SHADE_DTS  const  string
-src/language-service/ambient.ts#WGSL_BUILTIN_NAMES  const  readonly string[]
+src/language-service/ambient/attributes.ts#ATTRIBUTE_NAMES  const  readonly string[]
+src/language-service/ambient/attributes.ts#WGSL_BUILTIN_NAMES  const  readonly string[]
 src/language-service/check.ts#CheckDiagnostic  interface  { code: string; column: number; endColumn: number; endLine: number; file: string; length: number; line: number; message: string; offset: number; severity: "error" | "info" | "warning"; source: "typescript" | "typeshade" }
 src/language-service/check.ts#CheckDocument  interface  { path: string; text: string; uri: string }
 src/language-service/check.ts#CheckOptions  interface  { deprecations?: boolean; readDocument?: (uri: string) => string }
