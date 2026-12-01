@@ -166,8 +166,6 @@
   "src/debug/config.test.ts": 920,
   "src/debug/watch.test.ts": 433,
   "src/fuse.test.ts": 7088,
-  "src/language-service/projection.test.ts": 478,
-  "src/language-service/service.test.ts": 640,
   "src/random-chain.test.ts": 813,
   "src/rhi/rhi-conformance.ts": 1329,
   "src/rhi/webgl2.ts": 538,
