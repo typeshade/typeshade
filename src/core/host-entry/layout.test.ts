@@ -121,3 +121,30 @@ describe('readInto writes a vector into the list the caller holds', () => {
     expect(frozen).toEqual([0, 0]);
   });
 });
+
+describe('pack of a scalar the entry writes', () => {
+  const scalar: Layout = { k: 's', t: 'i32' };
+
+  it('takes the number from a typed array of length 1 and writes it', () => {
+    const dv = new DataView(new ArrayBuffer(4));
+    pack(dv, 0, scalar, new Int32Array([-7]), 'n', true);
+    expect(dv.getInt32(0, true)).toBe(-7);
+  });
+
+  it('refuses a plain number, a typed array of another class and one of another length', () => {
+    const dv = new DataView(new ArrayBuffer(4));
+    for (const value of [3, new Float32Array([3]), new Int32Array(2)])
+      expect(refusal(() => pack(dv, 0, scalar, value, 'n', true)).problem).toMatch(
+        /a scalar the entry writes is passed as a Int32Array of length 1/,
+      );
+  });
+
+  it('takes a plain number when the binding is only read', () => {
+    const dv = new DataView(new ArrayBuffer(4));
+    pack(dv, 0, scalar, 12, 'n');
+    expect(dv.getInt32(0, true)).toBe(12);
+    expect(refusal(() => pack(dv, 0, scalar, 1.5, 'n')).problem).toBe(
+      'got 1.5, which is not a whole number in the i32 range',
+    );
+  });
+});
