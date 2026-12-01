@@ -1260,7 +1260,7 @@ export function consoleFor(
     async print() {
       buffer.destroy();
       const { events, dropped } = await mapped(staging, (dv) =>
-        decodeConsole(new Uint32Array(dv.buffer, dv.byteOffset, dv.byteLength / 4), log),
+        decodeConsole(new Uint32Array(dv.buffer), log),
       );
       for (const ev of events) printConsole(ev, 'GPU');
       printDropped(name, dropped);

@@ -23,8 +23,10 @@ export async function readMapped<T>(
 
 export async function mapped<T>(staging: GpuBuffer, read: (dv: DataView) => T): Promise<T> {
   try {
-    return await readMapped(staging, (bytes) => read(new DataView(bytes)));
+    await staging.mapAsync(MAP_READ);
+    return read(new DataView(staging.getMappedRange()));
   } finally {
+    staging.unmap();
     staging.destroy();
   }
 }
