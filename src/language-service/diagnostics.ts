@@ -45,6 +45,7 @@ import {
   isGpuArithmeticArgument,
   isGpuArithmeticOverloadCall,
 } from './diagnostics/gpu-arithmetic.js';
+import { MISSING_MEMBERS_CODES, ruleCodeOf } from './diagnostics/rule-code.js';
 
 function isTopLevelFunctionDeclaration(node: ts.Node): node is ts.FunctionDeclaration {
   return (
@@ -128,11 +129,6 @@ function isArraySizeValueTypeArgument(
     arrayType.typeArguments?.[1] === node.parent
   );
 }
-
-const MISSING_MEMBERS_CODES: ReadonlySet<number> = new Set([2739, 2740, 2741]);
-
-const ruleCodeOf = (code: number | string): number | string =>
-  typeof code === 'number' && MISSING_MEMBERS_CODES.has(code) ? 2322 : code;
 
 function isFieldLiteralOfClass(
   context: DiagnosticFilterContext,
