@@ -2790,6 +2790,12 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **A `for` step of another scalar type than its counter is refused (Rule 12.6, Rule 7.1; PR #1755).**
+  A step that is not a constant (`i += s` with an `i32` counter and a `u32` step) reached the emit
+  in both `compile()` and the editor, and Tint refused the WGSL. Both now report `TS8003`, the
+  sentence an ordinary `+=` of the same two types gives. A constant step and a step of the counter's
+  own type are unchanged.
+
 - **The host view declares a private name as itself, and an instance holds the field under the
   key `"#n"` (change 0109, Amendment 2; Rule 8.21, surface §26 and §64; #971).** A class that
   pairs a private field with an accessor or a method of its name, `#n: u32` beside `get n(): u32`,
