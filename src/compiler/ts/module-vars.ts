@@ -39,7 +39,7 @@ import {
   isFoldableConstExpr,
   staticConstName,
   writtenModuleName,
-} from './module-const.js';
+} from './module-names.js';
 import { eachNamespaceStatement } from './namespaces.js';
 import {
   emittedMemberName,

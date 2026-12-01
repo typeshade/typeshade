@@ -1,9 +1,3 @@
-// === Language service types (design doc §3) ===
-//
-// The names mirror LSP so an LSP adapter is a field-for-field pass-through, and Monaco's own
-// one-based coordinates are a `+1` the Monaco adapter applies at its own boundary — nothing
-// in this package or its types is one-based.
-
 /** A zero-based editor position: `line` and `character` (a UTF-16 code unit offset) both start
  * at 0, following the Language Server Protocol convention. A Monaco adapter adds 1 to each of
  * these before displaying or accepting a position, since Monaco's own API is one-based. */

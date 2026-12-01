@@ -1,31 +1,3 @@
-// === `tshc check`: the whole answer about a set of `"use typeshade"` files, host-free ===
-//
-// One call that says whether a file compiles, in the words an editor would show for it. It is
-// the union of two answers that already exist:
-//
-// - the language service's merged list (TypeScript over the ambient lib, with the false
-//   positives `language-service/diagnostics.ts` filters, plus the TypeShade front end), so a
-//   command-line check and the editor never disagree about a line (Rule 12.7); and
-// - `compile()`'s own list, for what the service never runs: the backends. The service
-//   analyses with `emit: false`, so a WGSL emitter that throws (a `TS8015` error) or a GLSL
-//   shortfall on a render module (a `TS8015` warning, Rule 12.3) reaches no editor, and a
-//   check that stopped at the service would call a file clean that `compile()` refuses.
-//
-// Plain `tsc` over the same files is the thing this replaces. Configured as the README
-// describes, it reports TS1206 on every entry point and TS2362/TS2363/TS2365/TS2322/TS2345/
-// TS2769 on vector arithmetic the compiler accepts (542 errors over the 71 examples, none of
-// them real), because a `tsc` run loads no language-service plugin. A person learns to skip
-// them; a coding agent treats a compiler's output as the truth and "fixes" correct code.
-//
-// Nothing here touches a filesystem or a process: the caller hands in the documents and gets
-// data back (`src/cli/run.ts` is the command, `src/cli/bin.ts` the Node host), which is what
-// lets the whole check be tested in memory and keeps `src/` free of host types.
-//
-// ONE CHECK. It is exported from `typeshade/language-service` so that a tool which keeps its
-// own service, the MCP server in typeshade/vscode-typeshade among them, calls
-// `checkOpenDocument` rather than assembling the same list again: two copies of it are two
-// answers about one file as soon as either changes (Rule 12.7).
-
 import { isAbstractDivisionRefusal } from '../compiler/ts/abstract-const.js';
 import { compile } from '../compiler/ts/compile.js';
 import { relatedSitesOf } from '../compiler/ts/diagnostic.js';
@@ -99,7 +71,6 @@ export interface CheckReport {
   readonly warnings: number;
 }
 
-/** Lines and columns of `offset` in `text`, one-based. */
 function lineColumnAt(text: string, offset: number): { line: number; column: number } {
   let line = 1;
   let lineStart = 0;
@@ -168,9 +139,6 @@ export function checkOpenDocument(
   return checkOpen(service, doc, options);
 }
 
-/** {@link checkOpenDocument}; `elsewhere` receives each refusal of `doc`'s program of a `/`
- *  that stands in a file `doc` imports (a `/` over a constant that `doc` reads as an integer,
- *  change 0134). The refusal stands on `doc`'s read, with the `/` as its related site (#1186). */
 function checkOpen(
   service: TypeshadeLanguageService,
   doc: CheckDocument,
@@ -181,18 +149,6 @@ function checkOpen(
     .getDiagnostics(doc.uri)
     .filter((d) => d.uri === doc.uri)
     .map((d) => fromService(doc, d));
-  // The compiler's own run adds what the service does not compute, and nothing else: the
-  // backends' verdict (`TS8015`, which an analysis with `emit: false` never reaches) and the
-  // opt-in deprecation warnings of Rule 13.10, of which there is none today (change 0134
-  // retired `TS8053`, so `deprecations` is passed on and adds nothing). Every other front-end diagnostic is already in the
-  // service's list, which keeps the compiler's report where TypeScript and the compiler report
-  // one mistake (`mergeDiagnostics`, Rule 12.4: an unknown name is the compiler's `TS8004` or
-  // `TS8022` with its "Did you mean", and TypeScript's `TS2552` beside it is dropped), or was
-  // left out of it on purpose: a parse error is TypeScript's own `TS1005`-style row in place of
-  // the compiler's `TS8030` copy of it.
-  // Under the document's uri, with the service's own reader, so an import resolves to the
-  // program the service analyses (Rule 3.9); what is located in an imported file is that
-  // file's to report.
   const compiled = compile(doc.text, {
     fileName: doc.uri,
     ...importHooksOf(service),
@@ -244,9 +200,9 @@ export function checkDocumentsIn(
   const diagnostics: CheckDiagnostic[] = [];
   const queue = [...docs];
   const queued = new Set(docs.map((d) => d.uri));
-  // A refusal of a `/` in an imported file stands on the read in the importing file that makes
-  // it one (change 0134, #1186). The `/` is its related site, and the mismatch the imported file
-  // raises alone around that `/` is the same mistake: `compile()` reports it once (Rule 12.4).
+  // Why: the mismatch an imported file raises alone around a refused `/` is the same mistake as
+  // the refusal on the read that makes it one (change 0134, #1186), and `compile()` reports it once
+  // (Rule 12.4). No program reaches this removal in a test.
   const elsewhere: TsCompilerDiagnostic[] = [];
   for (let i = 0; i < queue.length; i++) {
     const doc = queue[i]!;
@@ -285,9 +241,6 @@ export function checkDocumentsIn(
   };
 }
 
-/** The shader modules `doc` imports, directly or through another, read through `readDocument`
- *  and resolved by the rule the service applies, each named for the report the way `doc` is:
- *  relative to the directory `doc.path` is relative to, when the file is under it. */
 function importedDocuments(
   doc: CheckDocument,
   readDocument: CheckOptions['readDocument'],
