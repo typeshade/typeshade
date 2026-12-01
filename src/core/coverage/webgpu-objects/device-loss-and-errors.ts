@@ -45,7 +45,8 @@ export const DEVICE_LOSS_AND_ERRORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUDevice.popErrorScope()`',
     covers: ['GPUDevice.popErrorScope'],
-    evidence: 'src/runtime/runtime.ts:508; src/rhi/webgpu.ts:442-445',
+    evidence:
+      'src/runtime/runtime.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.popValidationScope',
     webgpu: gap(
       15,
       "typed in code; no test reads it on this target (Rule 11.18): no test provokes an invalid frame, so 'The frame did not validate' is raised in no test; Frame.submit() reads the scope; the out-of-memory and internal filters have no typed spelling; the runtime pushes only a validation scope (src/runtime/runtime.ts:453)",

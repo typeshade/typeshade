@@ -138,3 +138,12 @@ describe('syntax errors', () => {
     expect(c.glsl?.vertex ?? '').not.toMatch(/\bf\(/);
   });
 });
+
+describe('the span of a diagnostic with no node and no statement', () => {
+  it('is the empty span at the start of the file', () => {
+    const { diagnostics } = compileTsSource('');
+    expect(diagnostics.length).toBeGreaterThan(0);
+    const first = diagnostics[0]!;
+    expect([first.start, first.length, first.line, first.character]).toEqual([0, 0, 1, 1]);
+  });
+});
