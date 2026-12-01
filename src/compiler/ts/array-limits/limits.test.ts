@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrayT, f32T, vec4fT } from '../../../core/ir/types.js';
+import { Sizer } from './sizer.js';
 import { arrayBytes, firstOverBytes, firstOverCount, structBytesSentence } from './limits.js';
 
 describe('the byte size of a list', () => {
@@ -43,6 +44,6 @@ describe('the element count of a list outside storage', () => {
 
 describe('the byte size of a struct', () => {
   it('is unknown for a struct that the module does not declare', () => {
-    expect(structBytesSentence('Missing', new Map())).toBe(undefined);
+    expect(structBytesSentence('Missing', new Sizer())).toBe(undefined);
   });
 });

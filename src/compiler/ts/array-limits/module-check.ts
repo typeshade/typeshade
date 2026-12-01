@@ -5,13 +5,8 @@ import type { SourceSpan } from '../../../core/ir/span.js';
 import { TS_CODES } from '../codes.js';
 import { diagnosticAtSpan, makeSpanDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import type { DeclaredSymbol } from '../symbols.js';
-import {
-  countSentence,
-  firstOverBytes,
-  firstOverCount,
-  structBytesSentence,
-  type Structs,
-} from './limits.js';
+import { countSentence, firstOverBytes, firstOverCount, structBytesSentence } from './limits.js';
+import { Sizer, type Structs } from './sizer.js';
 
 type Where = { readonly span?: SourceSpan; readonly symbol?: DeclaredSymbol };
 
@@ -21,6 +16,7 @@ export function arrayLimitDiagnostics(
   symbols: readonly DeclaredSymbol[],
 ): TsCompilerDiagnostic[] {
   const structs: Structs = new Map(m.structs.map((s) => [s.name, s]));
+  const sizer = new Sizer(structs);
   const out: TsCompilerDiagnostic[] = [];
   const report = (at: Where, message: string): void => {
     const code = TS_CODES.UNKNOWN_TYPE;
@@ -35,7 +31,7 @@ export function arrayLimitDiagnostics(
   });
 
   const checkPosition = (type: ShaderType, at: Where, outsideStorage: boolean): void => {
-    const bytes = firstOverBytes(type, structs);
+    const bytes = firstOverBytes(type, sizer);
     if (bytes !== undefined) return report(at, bytes.sentence);
     const count = outsideStorage ? firstOverCount(type, structs) : undefined;
     if (count !== undefined) report(at, countSentence(count));
@@ -44,12 +40,12 @@ export function arrayLimitDiagnostics(
   for (const s of m.structs) {
     let refused = false;
     for (const f of s.fields) {
-      const bytes = firstOverBytes(f.type, structs);
+      const bytes = firstOverBytes(f.type, sizer);
       if (bytes === undefined) continue;
       refused = true;
       report(symbolOf(f.name, 'field', s.name), bytes.sentence);
     }
-    const sentence = refused ? undefined : structBytesSentence(s.name, structs);
+    const sentence = refused ? undefined : structBytesSentence(s.name, sizer);
     if (sentence !== undefined) report(symbolOf(s.name, 'struct'), sentence);
   }
   for (const b of m.bindings)
