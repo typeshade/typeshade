@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { emitConst, emitModule, emitStruct, wgslBackend, wgslType } from './wgsl.js';
-import { f32T, fn, module, u32T, f64T, vec3f64T, mat2f64T, boolT } from '../ir/index.js';
-import type { ConstDecl, ModuleDecl, ShaderType, StructDecl } from '../ir/index.js';
+import { emitConst, emitFuncs, emitModule, emitStruct, wgslBackend, wgslType } from './wgsl.js';
+import { f32T, fn, module, u32T, f64T, vec3f64T, mat2f64T, boolT, vec3fT } from '../ir/index.js';
+import type { ConstDecl, FuncDecl, ModuleDecl, ShaderType, StructDecl } from '../ir/index.js';
 
 const code = (run: () => unknown): string | undefined => {
   try {
@@ -98,5 +98,21 @@ describe('the directive header', () => {
   it('writes nothing for a module that needs nothing', () => {
     expect(wgslBackend.modulePreamble!(module({ funcs: [noop] }))).toBe('');
     expect(emitModule(module({ funcs: [noop] }))).not.toMatch(/^(enable|requires|diagnostic)/m);
+  });
+});
+
+describe('a non-scalar constant with no valueExpr', () => {
+  it('is refused with SD0017', () => {
+    const c: ConstDecl = { name: 'K', type: vec3fT, wgslValue: 1, cpuValue: 1 };
+    expect(code(() => emitConst(c))).toBe('SD0017');
+  });
+});
+
+describe('a kernel function', () => {
+  it('is not emitted', () => {
+    const kernel = { ...noop, name: 'hostSide', kernel: true } as FuncDecl;
+    const wgsl = emitFuncs([kernel, fn('kept', { x: f32T }, f32T, (p, b) => b.ret(p.x))]);
+    expect(wgsl).not.toContain('hostSide');
+    expect(wgsl).toContain('fn kept(');
   });
 });
