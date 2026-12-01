@@ -187,7 +187,7 @@
   "src/compiler/ts/lower/expression-array.ts": 65,
   "src/compiler/ts/lower/expression-call.ts": 364,
   "src/compiler/ts/lower/expression.test.ts": 3,
-  "src/compiler/ts/lower/expression.ts": 434,
+  "src/compiler/ts/lower/expression.ts": 431,
   "src/compiler/ts/lower/function-args.ts": 43,
   "src/compiler/ts/lower/function-types.ts": 35,
   "src/compiler/ts/lower/function.test.ts": 4,

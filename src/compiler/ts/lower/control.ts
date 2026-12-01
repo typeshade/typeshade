@@ -37,15 +37,8 @@ import { numericMismatch } from '../numeric.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
 import { reportIntLitRange, retargetDeclaredIntLit } from '../lit-coerce.js';
-import { lowerExpression, unknownIdentifierSentence } from './expression.js';
+import { unknownIdentifierSentence } from '../unknown-sentences.js';
 import { arrayLengthOf } from './expression-prop.js';
-import {
-  lowerDeclarationList,
-  lowerExpressionAsStatement,
-  lowerStatement,
-  lowerStatements,
-} from './statement.js';
-import { lowerLValue } from './statement/lvalue.js';
 import { refuseStepThatDoesNotFit } from './for-step-fit.js';
 import { refuseParamWrite } from './statement/writable.js';
 import { holdIndexesOnce } from './second-name.js';
@@ -172,7 +165,7 @@ function lowerForLoop(
           decl.initializer !== undefined &&
           ((): boolean => {
             const t = peekingReads(() =>
-              lowerExpression(decl.initializer!, sourceFile, scope, []),
+              scope.lower.expression(decl.initializer!, sourceFile, scope, []),
             )?.type;
             return t !== undefined && (t.kind === 'struct' || t.kind === 'array');
           })();
@@ -192,7 +185,7 @@ function lowerForLoop(
           if (single) counter = one;
         } else {
           const before = diagnostics.length;
-          const list = lowerDeclarationList(
+          const list = scope.lower.declarationList(
             init,
             single ? init : decl,
             sourceFile,
@@ -225,7 +218,7 @@ function lowerForLoop(
         return undefined;
       }
       const lowered = scope.withHoisting(false, () =>
-        lowerExpression(node.condition!, sourceFile, scope, diagnostics),
+        scope.lower.expression(node.condition!, sourceFile, scope, diagnostics),
       );
       if (!lowered) return undefined;
       if (typeKey(lowered.type) !== 'bool') {
@@ -341,7 +334,7 @@ function lowerHeaderClause(
 ): Stmt[] | undefined {
   const mark = scope.hoistMark();
   const lowered = scope.withHoisting(true, () =>
-    lowerExpressionAsStatement(clause, clause, sourceFile, scope, diagnostics),
+    scope.lower.expressionAsStatement(clause, clause, sourceFile, scope, diagnostics),
   );
   const hoisted = scope.takeHoisted(mark);
   if (lowered === undefined) return undefined;
@@ -500,7 +493,7 @@ function lowerHeaderCounter(
   const annotated = decl.type
     ? mapTsTypeToShaderType(decl.type, sourceFile, diagnostics)
     : undefined;
-  let init = lowerExpression(written, sourceFile, scope, diagnostics);
+  let init = scope.lower.expression(written, sourceFile, scope, diagnostics);
   if (!init) return undefined;
   let start: ts.Expression = written;
   while (ts.isParenthesizedExpression(start)) start = start.expression;
@@ -508,7 +501,7 @@ function lowerHeaderCounter(
   const boundExpr =
     bound === undefined
       ? undefined
-      : peekingReads(() => lowerExpression(bound, sourceFile, scope, []));
+      : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
   const boundType = boundExpr?.type;
   // A written integer bound makes a float-written start an `i32` counter. A constant of no
   // fixed type is no such bound: it takes the counter's type, as it did when it was an `f32`
@@ -535,7 +528,9 @@ function lowerHeaderCounter(
     // A start that lowers there lowers with no error; a refused one gives `undefined`. What it
     // would say again goes to a scratch list.
     const scratch: TsCompilerDiagnostic[] = [];
-    const again = withReadTypes(onMain, () => lowerExpression(written, sourceFile, scope, scratch));
+    const again = withReadTypes(onMain, () =>
+      scope.lower.expression(written, sourceFile, scope, scratch),
+    );
     if (again !== undefined) init = again;
   }
   // An integer conversion is a value of its type, not a value written as an integer (Rule
@@ -655,7 +650,7 @@ export function lowerWhile(
     return undefined;
   }
   const cond = scope.withHoisting(false, () =>
-    lowerExpression(node.expression, sourceFile, scope, diagnostics),
+    scope.lower.expression(node.expression, sourceFile, scope, diagnostics),
   );
   if (!cond) return undefined;
   const written = node.expression.getText(sourceFile);
@@ -781,7 +776,7 @@ export function lowerForOf(
     );
     return undefined;
   }
-  const array = lowerExpression(node.expression, sourceFile, scope, diagnostics);
+  const array = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
   if (!array) return undefined;
   if (array.type.kind !== 'array') {
     pushDiag(
@@ -1113,7 +1108,7 @@ export function lowerUpdate(
         targetExpr,
       );
     } else {
-      target = lowerLValue(targetExpr, sourceFile, scope, diagnostics);
+      target = scope.lower.lvalue(targetExpr, sourceFile, scope, diagnostics);
       if (target && refuseReadonlyWrite(target, targetExpr, sourceFile, scope, diagnostics)) {
         return undefined;
       }
@@ -1180,13 +1175,13 @@ export function lowerUpdate(
       }
       let rhs: Expr | undefined;
       if (step.sum === undefined) {
-        rhs = lowerExpression(step.by, sourceFile, scope, diagnostics);
+        rhs = scope.lower.expression(step.by, sourceFile, scope, diagnostics);
         if (!rhs) return undefined;
       } else {
         // `i = i + c` is typed as the same assignment in a body is (Rule 7.1): `i + 2.` on an
         // i32 counter is `TS8003` in both. Lowering `c` alone and retyping it below took any
         // number as the step, and dropped an `f32(2)` or a `u32(1)` the author wrote.
-        const sum = lowerExpression(step.sum, sourceFile, scope, diagnostics);
+        const sum = scope.lower.expression(step.sum, sourceFile, scope, diagnostics);
         if (!sum) return undefined;
         if (sum.op !== 'binop') return refuse();
         rhs = step.first ? sum.a : sum.b;
@@ -1360,8 +1355,9 @@ function lowerBody(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt[] {
-  if (ts.isBlock(node)) return lowerStatements(node.statements, sourceFile, scope, diagnostics);
-  const one = lowerStatement(node, sourceFile, scope, diagnostics);
+  if (ts.isBlock(node))
+    return scope.lower.statements(node.statements, sourceFile, scope, diagnostics);
+  const one = scope.lower.statement(node, sourceFile, scope, diagnostics);
   if (!one) return [];
   return Array.isArray(one) ? one : [one];
 }

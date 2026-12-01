@@ -34,7 +34,7 @@ import { numericMismatch } from '../numeric.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { recordKeyText, recordOf, type RecordKeys } from '../key-types.js';
 import { foldConstValue } from '../loop-bound.js';
-import { lowerExpression, placeOf } from './expression.js';
+import { placeOf } from './place-of.js';
 import {
   continuesOptionalChain,
   lowerOptionalChain,
@@ -51,32 +51,7 @@ import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unkn
 import { staticFieldRefused } from '../refused-names.js';
 import { lowerCollectionSize } from './collections.js';
 import { rootedIn } from './expression-prop/rooted.js';
-
-const JS_ARRAY_METHODS = new Set([
-  'map',
-  'filter',
-  'reduce',
-  'forEach',
-  'find',
-  'some',
-  'every',
-  'flat',
-  'flatMap',
-  'slice',
-  'concat',
-  'includes',
-  'indexOf',
-  'join',
-  'push',
-  'pop',
-  'shift',
-  'unshift',
-  'splice',
-  'sort',
-  'reverse',
-]);
-
-export { JS_ARRAY_METHODS };
+import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 
 export function storageRooted(e: Expr, scope: LoweringScope): boolean {
   return rootedIn(e, scope, ['storage']);
@@ -247,7 +222,7 @@ function lowerPropertyAccessOf(
       return undefined;
     }
   }
-  const base = lowerExpression(obj, sourceFile, scope, diagnostics);
+  const base = scope.lower.expression(obj, sourceFile, scope, diagnostics);
   if (refuseOptionalUse(base, obj, sourceFile, diagnostics)) return undefined;
   if (!base) return undefined;
   const size = lowerCollectionSize(node, base, sourceFile, diagnostics);
@@ -447,7 +422,8 @@ export function lowerObjectLiteral(
       continue;
     }
     if (withheld(p)) continue;
-    const expr = lowerExpression(p.value, sourceFile, scope, diagnostics, fieldType.get(p.name));
+    const hint = fieldType.get(p.name);
+    const expr = scope.lower.expression(p.value, sourceFile, scope, diagnostics, hint);
     if (!expr) return undefined;
     given.push({ name: p.name, expr, node: p.value });
   }
@@ -523,7 +499,7 @@ function lowerSpreadInto(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): LiteralProp[] | undefined {
-  const value = lowerExpression(prop.expression, sourceFile, scope, diagnostics);
+  const value = scope.lower.expression(prop.expression, sourceFile, scope, diagnostics);
   if (!value) return undefined;
   if (value.type.kind !== 'struct') {
     pushDiag(
@@ -629,7 +605,7 @@ function lowerRecordLiteral(
       ts.isPropertyAssignment(prop) &&
       ts.isComputedPropertyName(prop.name)
     ) {
-      const expr = lowerExpression(prop.name.expression, sourceFile, scope, diagnostics);
+      const expr = scope.lower.expression(prop.name.expression, sourceFile, scope, diagnostics);
       if (expr === undefined) return undefined;
       const value = foldConstValue(expr, scope);
       if (typeof value === 'number' && Number.isInteger(value)) name = String(value);
@@ -684,7 +660,7 @@ function lowerRecordLiteral(
   const args: Expr[] = [];
   for (const k of rec.keys) {
     const v = values.get(k)!;
-    const lowered = lowerExpression(v, sourceFile, scope, diagnostics, elem);
+    const lowered = scope.lower.expression(v, sourceFile, scope, diagnostics, elem);
     if (!lowered) return undefined;
     const fixed = retargetIntLitCtx(lowered, v, elem);
     if (typeKey(fixed.type) !== typeKey(elem)) {

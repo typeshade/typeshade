@@ -30,8 +30,7 @@ import {
 import { optionalHelper } from '../optional/helpers.js';
 import { narrowingAt } from '../narrowing.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
-import { lowerExpression, placeOf } from './expression.js';
-import { lowerLValue } from './statement/lvalue.js';
+import { placeOf } from './place-of.js';
 
 const pushDiag = (
   diagnostics: TsCompilerDiagnostic[],
@@ -109,7 +108,7 @@ export function optionalPathOf(
   const b = optionalBindingOf(node, scope);
   if (b !== undefined) return { type: b.type, text: node.getText(sourceFile) };
   if (!isMemberPath(node)) return undefined;
-  const value = peekingReads(() => lowerExpression(node, sourceFile, scope, []));
+  const value = peekingReads(() => scope.lower.expression(node, sourceFile, scope, []));
   if (value === undefined || !isOptional(value.type)) return undefined;
   return { type: value.type, text: node.getText(sourceFile) };
 }
@@ -292,7 +291,7 @@ export function lowerOptionalOperand(
 ): Expr | undefined {
   const b = optionalBindingOf(node, scope);
   if (b !== undefined) return rawRead(b);
-  return lowerExpression(node, sourceFile, scope, diagnostics);
+  return scope.lower.expression(node, sourceFile, scope, diagnostics);
 }
 
 function once(
@@ -546,7 +545,7 @@ export function lowerNullish(
   if (left === undefined) return undefined;
   const inner = optionalInner(left.type);
   if (inner === undefined) {
-    lowerExpression(node.right, sourceFile, scope, [], left.type);
+    scope.lower.expression(node.right, sourceFile, scope, [], left.type);
     return left;
   }
   const v = once(left, node.left, sourceFile, scope, diagnostics);
@@ -566,8 +565,8 @@ export function lowerNullish(
       'present'
       ? rawRead(rightName)
       : isMemberPath(node.right)
-        ? lowerExpression(node.right, sourceFile, scope, diagnostics)
-        : lowerExpression(node.right, sourceFile, scope, diagnostics, rightCtx);
+        ? scope.lower.expression(node.right, sourceFile, scope, diagnostics)
+        : scope.lower.expression(node.right, sourceFile, scope, diagnostics, rightCtx);
   const rightSetup = scope.takeHoisted(rightMark);
   if (right === undefined) return undefined;
   right = retargetIntLitCtx(right, node.right, inner);
@@ -598,7 +597,7 @@ export function lowerNullishAssign(
   const b = optionalBindingOf(node.left, scope);
   if (b === undefined) {
     const place = isMemberPath(node.left)
-      ? lowerLValue(node.left, sourceFile, scope, diagnostics)
+      ? scope.lower.lvalue(node.left, sourceFile, scope, diagnostics)
       : lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
     if (place === undefined) return undefined;
     const inner = optionalInner(place.type);
@@ -613,7 +612,7 @@ export function lowerNullishAssign(
       return undefined;
     }
     const mark = scope.hoistMark();
-    const value = lowerExpression(node.right, sourceFile, scope, diagnostics, place.type);
+    const value = scope.lower.expression(node.right, sourceFile, scope, diagnostics, place.type);
     const setup = scope.takeHoisted(mark);
     if (value === undefined) return undefined;
     if (typeKey(value.type) !== typeKey(place.type)) {
@@ -646,7 +645,7 @@ export function lowerNullishAssign(
     return undefined;
   }
   const mark = scope.hoistMark();
-  const right = lowerExpression(node.right, sourceFile, scope, diagnostics, b.type);
+  const right = scope.lower.expression(node.right, sourceFile, scope, diagnostics, b.type);
   const setup = scope.takeHoisted(mark);
   if (right === undefined) return undefined;
   if (typeKey(right.type) !== typeKey(b.type)) {

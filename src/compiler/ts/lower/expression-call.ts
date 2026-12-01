@@ -53,7 +53,7 @@ import { spanOf } from '../span.js';
 import { internalOpOf, lowerInternalOp } from '../internal-ops.js';
 import { lowerExpression } from './expression.js';
 import { refuseOptionalCall, refuseOptionalUse } from './optional-values.js';
-import { JS_ARRAY_METHODS } from './expression-prop.js';
+import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { lowerAtomicCall } from './atomics.js';
 import { lowerCollectionCall } from './collections.js';
 import { lowerWorkgroupUniformLoad } from './barriers.js';

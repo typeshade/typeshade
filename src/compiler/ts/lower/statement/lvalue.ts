@@ -25,7 +25,7 @@ import {
 } from '../class-access.js';
 import { heldRefusal } from '../pending-shares.js';
 import { isVec } from '../../../../core/ir/types.js';
-import { lowerExpression, unknownIdentifierSentence } from '../expression.js';
+import { unknownIdentifierSentence } from '../../unknown-sentences.js';
 import { pushDiag } from '../push-diag.js';
 import { recordOf } from '../../key-types.js';
 import ts from 'typescript';
@@ -67,14 +67,14 @@ export function lowerLValue(
   }
   if (ts.isElementAccessExpression(node)) {
     if (!checkRootNamed(node, sourceFile, scope, diagnostics)) return undefined;
-    const baseExpr = lowerExpression(node.expression, sourceFile, scope, diagnostics);
+    const baseExpr = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
     if (
       baseExpr !== undefined &&
       refuseVec64LaneWrite(baseExpr.type, 'an indexed lane', node, sourceFile, diagnostics)
     ) {
       return undefined;
     }
-    const idx = lowerExpression(node, sourceFile, scope, diagnostics);
+    const idx = scope.lower.expression(node, sourceFile, scope, diagnostics);
     if (!idx) return undefined;
     if (idx.op !== 'index') {
       pushDiag(
@@ -164,7 +164,7 @@ function lowerMemberLValue(
   multiSwizzle = false,
 ): Expr | undefined {
   if (!checkRootNamed(node.expression, sourceFile, scope, diagnostics, true)) return undefined;
-  const target = lowerExpression(node, sourceFile, scope, diagnostics);
+  const target = scope.lower.expression(node, sourceFile, scope, diagnostics);
   if (!target) return undefined;
   const getter = getterInChain(target);
   if (getter !== undefined) {
