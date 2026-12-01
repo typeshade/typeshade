@@ -752,7 +752,8 @@ async function hook(): Promise<number> {
   const redirected = await judgeOtherTree(command, input);
   if (redirected !== null) return redirected;
   let message = command;
-  const file = /(?:-F|--file)[=\s]+(\S+)/.exec(command)?.[1];
+  const { messageFileOf } = await import('./hook-target.js');
+  const file = messageFileOf(command, input?.cwd ?? process.cwd());
   if (file && existsSync(file)) message += readFileSync(file, 'utf8');
   const all = /\scommit\b[^|;&]*\s(-a|--all|-\w*a\w*)\b/.test(command);
   // A merge in progress is judged by what it adds beyond its parents, as the Git hooks judge it

@@ -1,5 +1,3 @@
-// Phase 3 tests: expression lowering TS AST -> TypeShade Expr
-
 import { describe, expect, it } from 'vitest';
 import { lowerExpression } from './expression.js';
 import type { LoweringScope } from '../context.js';
@@ -197,8 +195,6 @@ describe('Phase 3 - expression lowering', () => {
   it('rejects call to unknown free function foo()', () => {
     const { expr, diagnostics } = lower('foo(a)', withParams);
     expect(expr).toBeUndefined();
-    // Rule 12.1 / 12.5: the second sentence names the remedy, not the plan phase that once
-    // added calls ("Function calls (Phase 6) need a visible callee.").
     expect(diagnostics[0]!.code).toBe('TS8004');
     expect(diagnostics[0]!.message).toBe(
       'Unknown function "foo". Declare it in this file, or import it from another shader module.',

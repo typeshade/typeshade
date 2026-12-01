@@ -27,7 +27,7 @@
     }
   },
   "typeshade/algorithms": {
-    "bytes": 71366,
+    "bytes": 71386,
     "floor": 19000,
     "split": {
       "initial": 70341,
@@ -36,7 +36,7 @@
     }
   },
   "typeshade/random": {
-    "bytes": 52771,
+    "bytes": 52772,
     "floor": 11500,
     "split": {
       "initial": 51889,

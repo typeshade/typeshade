@@ -46,7 +46,6 @@ export function lowerIndex(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  // `o?.[i]` reads an element of a present `o` (Rule 7.10, change 0088).
   if (node.questionDotToken !== undefined || continuesOptionalChain(node.expression)) {
     return lowerOptionalChain(node, sourceFile, scope, diagnostics, () =>
       lowerIndexOf(node, sourceFile, scope, diagnostics),
@@ -64,10 +63,7 @@ function lowerIndexOf(
   const base = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
   if (!base || !node.argumentExpression) return undefined;
   if (refuseOptionalUse(base, node.expression, sourceFile, diagnostics)) return undefined;
-  // A Record is indexed by a value of its key type, a member written as a string included,
-  // and by nothing else (change 0081).
   const rec = recordOf(base.type);
-  // A number there is refused on the whole access, where TypeScript reports TS7053.
   if (rec !== undefined && rec.numeric !== true && ts.isNumericLiteral(node.argumentExpression)) {
     pushDiag(
       diagnostics,
@@ -79,7 +75,6 @@ function lowerIndexOf(
     );
     return undefined;
   }
-  // Numeric object keys have the same spelling as their member values in TypeScript.
   const arg = node.argumentExpression;
   let idx: Expr | undefined =
     rec?.numeric === true && ts.isStringLiteral(arg) && rec.keys.includes(arg.text)
@@ -117,11 +112,7 @@ function lowerIndexOf(
     }
     return { op: 'index', type: (base.type as { elem: ShaderType }).elem, base, idx };
   }
-  // An index takes either integer type (change 0134): a `/` it reads names the other reads' type.
   noteIntegerContext(node.argumentExpression, 'i32', true);
-  // An index asks for an integer of no kind of a value its uses decide (change 0134 item 1).
-  // An index states an integer type: a tree of written integers, or a quotient over a binding
-  // that holds one, is read as a declaration of that type reads it (issue 1261, Amendment A4).
   idx = retypeKindlessDeclared(idx, i32T) ?? integerQuotientAt(idx, i32T, true) ?? idx;
   idx = softDemands(() => retargetIntLit(idx!, node.argumentExpression, i32T));
   const ik = typeKey(idx.type);
@@ -129,11 +120,6 @@ function lowerIndexOf(
     pushDiag(diagnostics, sourceFile, node, 'Index must be i32 or u32.', TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
-  // An emulated-double vector has no runtime component addressing: it is a pair of hi/lo
-  // PLANES after the fp64 pass, so lane i is a swizzle of both planes (`laneSwizzle`) and a
-  // dynamic index would have to swizzle by a value, which neither target spells. A constant
-  // index is exactly a swizzle, so it lowers to the `member` the pass already handles; a
-  // dynamic one is refused with the spelling that works (#151 F64-04).
   if (base.type.kind === 'vec64') {
     if (idx.op !== 'lit' || typeof idx.value !== 'number' || !Number.isInteger(idx.value)) {
       pushDiag(
@@ -205,10 +191,6 @@ export function lowerSelect(
     return undefined;
   }
   const cond = scope.lower.expression(node.condition, sourceFile, scope, diagnostics);
-  // Both arms sit in the ternary's own position, so both take its context (#8 A11). A
-  // `return c ? { … } : { … }` in a function declared `A` is two object literals in a
-  // declared position, not two literals in none; without this each fell through to the
-  // unique-struct fallback and was refused twice over.
   const trueSetup: Stmt[] = [];
   const falseSetup: Stmt[] = [];
   const capture = (setup: Stmt[], work: () => Expr | undefined): Expr | undefined => {
@@ -277,17 +259,6 @@ export function lowerSelect(
   return scope.selectWithSetup(cond, ifTrue, ifFalse, trueSetup, falseSetup);
 }
 
-/** The products one of whose operands is a matrix, typed per wgsl.txt:9960-9995 — the same
- *  table `binResultType` applies in the fn() EDSL, which is why the shapes are spelled once
- *  here and the result types agree with it by inspection:
- *
- *    matKxR * matCxK -> matCxR     the shared dimension cancels
- *    matCxR * vecC   -> vecR       the vector is a column
- *    vecR   * matCxR -> vecC       the vector is a row
- *    m * s, s * m    -> m          component-wise scaling, either side
- *
- *  A pair whose dimensions do not meet returns undefined and falls through to the ordinary
- *  numeric mismatch, which names both types. */
 export function matVecMul(left: Expr, right: Expr): Expr | undefined {
   const lt = left.type;
   const rt = right.type;
@@ -301,17 +272,9 @@ export function matVecMul(left: Expr, right: Expr): Expr | undefined {
   if (lt.kind === 'vec' && rt.kind === 'mat' && lt.elem === rt.elem && rt.rows === lt.n) {
     return mul({ kind: 'vec', n: rt.cols, elem: lt.elem });
   }
-  // The emulated-double forms the fp64 pass has a body for: square against square, and
-  // square against a vec64 of the same width.
   if (lt.kind === 'mat' && lt.elem === 'f64' && rt.kind === 'vec64' && lt.cols === rt.n) {
     return mul(rt);
   }
-  // Component-wise scaling by a scalar of the matrix's own element kind, either side.
-  // Component-wise scaling by a scalar of the matrix's own element kind, either side. NOT
-  // offered for the emulated-double matrices: `binResultType` refuses a scalar beside a
-  // mat64 and the fp64 pass has a body only for matmul, matvec and transpose, so admitting
-  // `s * m64` here emitted `(s * m)` on a DF64Mat3, which Tint answers with "no matching
-  // overload for operator * (vec2<f32>, DF64Mat3)" (#149 review).
   if (lt.kind === 'mat' && lt.elem === 'f32' && rt.kind === 'scalar' && rt.scalar === 'f32')
     return mul(lt);
   if (lt.kind === 'scalar' && lt.scalar === 'f32' && rt.kind === 'mat' && rt.elem === 'f32')
@@ -322,9 +285,6 @@ export function matVecMul(left: Expr, right: Expr): Expr | undefined {
 function indexElem(t: ShaderType): ShaderType | undefined {
   if (t.kind === 'array') return t.elem;
   if (t.kind === 'vec') return { kind: 'scalar', scalar: t.elem };
-  // Both targets are column-major, so `m[j]` is COLUMN j, which has `rows` components —
-  // not `cols`. The two agree only on a square matrix, which is why this was invisible
-  // while mat4x4 was the only float matrix.
   if (t.kind === 'mat' && t.elem === 'f32') return { kind: 'vec', n: t.rows, elem: 'f32' };
   return undefined;
 }
@@ -332,7 +292,6 @@ function indexElem(t: ShaderType): ShaderType | undefined {
 function indexBound(t: ShaderType): number | undefined {
   if (t.kind === 'array') return t.size;
   if (t.kind === 'vec') return t.n;
-  // The number of COLUMNS is how many indices a matrix has.
   if (t.kind === 'mat') return t.cols;
   return undefined;
 }
