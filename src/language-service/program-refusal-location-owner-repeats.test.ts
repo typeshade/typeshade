@@ -13,14 +13,13 @@ import {
   compilerSays,
   opened,
   editorSays,
-  check,
-  bothSay,
   VS,
   FS_IN,
   NO_LOCATION,
   SAME,
   refused,
 } from './program-refusal-location-fixtures.js';
+import { check, bothSay } from '../cli/program-refusal-location-fixtures.js';
 
 describe('the file that owns an error reports it, and no file above it (#1186)', () => {
   const D = '/p/d.shade.ts';

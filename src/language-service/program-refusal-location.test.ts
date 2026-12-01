@@ -12,7 +12,6 @@ import {
   compilerSays,
   opened,
   editorSays,
-  bothSay,
   VS,
   FS_IN,
   REFUSES,
@@ -23,6 +22,7 @@ import {
   NO_IDENTITY,
   refused,
 } from './program-refusal-location-fixtures.js';
+import { bothSay } from '../cli/program-refusal-location-fixtures.js';
 
 describe('a program reports a refusal of an imported declaration at its own use (#1186)', () => {
   it('a field with no location: once, in the program that refuses it, at the parameter', () => {

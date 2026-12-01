@@ -7,12 +7,11 @@ import {
   compilerSays,
   opened,
   editorSays,
-  check,
-  bothSay,
   VS,
   NO_LOCATION,
   refused,
 } from './program-refusal-location-fixtures.js';
+import { check, bothSay } from '../cli/program-refusal-location-fixtures.js';
 
 describe('what does not move (#1186)', () => {
   it('a program of one file keeps the diagnostic on the field, with no related site', () => {

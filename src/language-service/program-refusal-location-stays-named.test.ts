@@ -7,12 +7,11 @@ import {
   compilerSays,
   opened,
   editorSays,
-  check,
-  bothSay,
   VS,
   SAME,
   USES,
 } from './program-refusal-location-fixtures.js';
+import { check, bothSay } from '../cli/program-refusal-location-fixtures.js';
 
 describe('what does not move (#1186)', () => {
   const LIB = '/p/lib.shade.ts';

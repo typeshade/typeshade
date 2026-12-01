@@ -8,14 +8,13 @@ import {
   compilerSays,
   opened,
   editorSays,
-  check,
-  bothSay,
   VS,
   FS_IN,
   REFUSES,
   ACCEPTS,
   NO_LOCATION,
 } from './program-refusal-location-fixtures.js';
+import { check, bothSay } from '../cli/program-refusal-location-fixtures.js';
 
 describe("TypeScript's never error stays where the compiler refused nothing (#1186)", () => {
   const typescriptSays = (files: Files): string[] =>
