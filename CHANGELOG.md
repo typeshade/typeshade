@@ -2933,6 +2933,15 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **A refused array length no longer makes `compile()` or the editor build one node per element** (bug fix).
+  An array of 65536 or more elements outside storage is refused with `TS8002`, but the zero
+  value of a class field, a local `array<f32, N>()`, a `new Array(N).fill(v)` and an optional
+  array was built first, one element at a time. Before: a class field of 5000000 elements took
+  6.4 s and 271 MB of heap before its refusal, a local 5.4 s and a `fill` 7.6 s, and the editor
+  hung while an author typed a long length. After: each takes 0.06 to 0.22 s and 28 to 39 MB at
+  5000000, and 100000000 takes the same. The refusal is the same sentence. A length of 65535 or
+  less emits as before.
+
 - **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
   A function reached by a back edge, and every helper when one body is raw, got a forward prototype
   without `inout`, so the prototype and the definition disagreed, which GLSL ES 3.00 refuses. The

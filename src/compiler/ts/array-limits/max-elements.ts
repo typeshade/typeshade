@@ -1,0 +1,1 @@
+export const MAX_ELEMENTS_OUTSIDE_STORAGE = 65535;

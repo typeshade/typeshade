@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
+import { elementsOrStandIn } from '../../array-limits/stand-in.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -87,7 +88,7 @@ export function zeroOfArrayElement(type: ShaderType, scope: LoweringScope): Expr
       if (type.size === undefined) return undefined;
       const elem = zeroOfArrayElement(type.elem, scope);
       if (!elem) return undefined;
-      return { op: 'construct', type, args: Array.from({ length: type.size }, () => elem) };
+      return elementsOrStandIn(type, elem);
     }
     case 'struct': {
       const decl = scope.structByName(type.name);

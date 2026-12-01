@@ -1,9 +1,10 @@
 import type { ShaderType } from '../../../core/ir/index.js';
 import { authorTypeText } from '../written-context.js';
+import { MAX_ELEMENTS_OUTSIDE_STORAGE } from './max-elements.js';
 import { Sizer, type Structs } from './sizer.js';
 
 export const MAX_BYTES = 4294967295;
-export const MAX_ELEMENTS_OUTSIDE_STORAGE = 65535;
+export { MAX_ELEMENTS_OUTSIDE_STORAGE };
 
 export type ArrayShape = Extract<ShaderType, { kind: 'array' }>;
 

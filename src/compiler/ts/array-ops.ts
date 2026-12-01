@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { i32T } from '../../core/ir/types.js';
+import { elementsOrStandIn } from './array-limits/stand-in.js';
 import { authorTypeText } from './context.js';
 
 export function arraySize(t: ShaderType): number | undefined {
@@ -62,9 +63,5 @@ export function unrollZip(
 }
 
 export function fillArray(elem: ShaderType, n: number, v: Expr): Expr {
-  return {
-    op: 'construct',
-    type: { kind: 'array', elem, size: n },
-    args: Array.from({ length: n }, () => v),
-  };
+  return elementsOrStandIn({ kind: 'array', elem, size: n }, v);
 }
