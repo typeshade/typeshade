@@ -34,7 +34,7 @@ import {
   isCollidedFunction,
   methodFnName,
   superFieldKey,
-} from './class-methods.js';
+} from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import { lowerExpression } from './expression.js';
 import type { ClassFunction } from './class-methods/model.js';

@@ -11,7 +11,7 @@ import {
   writableRemedy,
   writeRules,
 } from '../../context.js';
-import { classFunctionOf } from '../class-methods.js';
+import { classFunctionOf } from '../class-methods/model.js';
 import { inheritedStaticWrite, staticConstantWrite } from '../class-access.js';
 import { unknownIdentifierSentence } from '../expression.js';
 import { TS_CODES } from '../../codes.js';

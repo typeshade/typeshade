@@ -16,7 +16,7 @@ import {
   resolveMathFn,
 } from '../math-alias.js';
 import { emittedMemberName, isPrivateName } from '../class-names.js';
-import { classFunctionOf, methodFnName } from './class-methods.js';
+import { classFunctionOf, methodFnName } from './class-methods/model.js';
 import {
   checkFieldAccess,
   checkPrivateStatic,

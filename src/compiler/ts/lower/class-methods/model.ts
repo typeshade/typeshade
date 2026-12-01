@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import ts from 'typescript';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { CollectedStruct, FieldInit } from '../../struct-model.js';
@@ -40,3 +40,42 @@ export interface ClassFunction {
   readonly valueFromGetter?: true;
   readonly takesFunctions?: ReadonlySet<number>;
 }
+
+export const methodFnName = (struct: string, member: string): string => `${struct}_${member}`;
+
+export const ctorFnName = (struct: string): string => `${struct}_new`;
+
+export const superFnName = (struct: string, base: string, member: string): string =>
+  `${struct}_super_${base}_${member}`;
+
+export const registry = new WeakMap<FuncDecl, ClassFunction>();
+
+export const collided = new WeakSet<FuncDecl>();
+
+export const isCollidedFunction = (decl: FuncDecl): boolean => collided.has(decl);
+
+export const classFunctionOf = (decl: FuncDecl): ClassFunction | undefined => registry.get(decl);
+
+export function registerClassCopy(copy: FuncDecl, cf: ClassFunction, writes: boolean): void {
+  const receiver: Receiver | undefined =
+    cf.receiver === undefined || cf.receiver.mode === 'ctor'
+      ? cf.receiver
+      : { ...cf.receiver, mode: writes ? 'inout' : 'param' };
+  const made: ClassFunction = { ...cf, stub: copy, mutates: writes, receiver };
+  delete (made as { takesFunctions?: unknown }).takesFunctions;
+  registry.set(copy, made);
+}
+
+export function unparen(e: ts.Expression): ts.Expression {
+  return ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
+}
+
+export const MISSING_HALF = '';
+
+export const superFieldKey = (member: string): string => `field ${member}`;
+
+export const NO_SUPER =
+  '"super" names the class above the one whose body it is written in; a top-level function has none.';
+
+export const declaringClassOf = (cf: ClassFunction): ts.ClassLikeDeclaration | undefined =>
+  cf.node !== undefined && ts.isClassLike(cf.node.parent) ? cf.node.parent : undefined;

@@ -10,8 +10,9 @@ import { lowerLValue } from '../statement.js';
 import { captureArguments } from '../local-functions.js';
 import { heldRefusal } from '../pending-shares.js';
 import { checkFunctionAccess, checkPrivateAccess, memberFunctionOf } from '../class-access.js';
-import { pushDiag, unparen, declaringClassOf } from '../class-methods.js';
+import { pushDiag } from './push-diag.js';
 import type { ClassFunction } from './model.js';
+import { unparen, declaringClassOf } from './model.js';
 
 export function lowerCopyCall(
   node: ts.CallExpression | ts.NewExpression,

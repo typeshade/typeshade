@@ -110,14 +110,7 @@ import {
   setHomeTag,
   useInferenceActive,
 } from '../use-inference.js';
-import {
-  classFunctionOf,
-  collectClassFunctions,
-  ctorParts,
-  ctorPrologue,
-  registerClassCopy,
-  selfRef,
-} from './class-methods.js';
+import { collectClassFunctions, ctorParts, ctorPrologue, selfRef } from './class-methods.js';
 import { closureUse, declarationOf } from './closures.js';
 import { valueExprBinding } from './expression-array/list-values.js';
 import { lowerExpression } from './expression.js';
@@ -168,6 +161,7 @@ import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import type { FunctionShape } from './function-shape.js';
+import { classFunctionOf, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
 export { FRAGMENT_ONLY_CALLS, FRAGMENT_OR_COMPUTE_CALLS } from '../stage-restrictions.js';
 export {
