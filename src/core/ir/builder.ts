@@ -608,9 +608,8 @@ function makeCallFactory<R extends ShaderType>(
       typeof a0 === 'object' &&
       !Array.isArray(a0)
     ) {
-      // Principled cast: the preceding typeof / isNodeValue / Array.isArray guards prove
-      // a0 is a plain named-args record here; TS can't recover that through the `unwrap`
-      // map (args is pinned to NodeLike[]) without widening the public call signature.
+      // Why: the typeof / isNodeValue / Array.isArray guards prove a0 is a named-args record, but
+      // TS cannot see that through the `unwrap` map, whose args are pinned to NodeLike[].
       const obj = a0 as unknown as Record<string, NodeLike>;
       // A raw number in the object form lifts to the DECLARED param type — the
       // caller named the parameter, so its type is known (unlike the positional
