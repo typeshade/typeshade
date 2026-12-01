@@ -25,8 +25,7 @@ import { ruleCodeOf } from './diagnostics/rule-code.js';
 import { isFiltered } from './diagnostics/ts-filters.js';
 import { isKnockOn } from './diagnostics/failed-calls.js';
 import { sameMistakeSpans } from './diagnostics/same-mistake-spans.js';
-import { SAME_MISTAKE_FIRST } from './diagnostics/same-mistake-first.js';
-import { SAME_MISTAKE_SECOND } from './diagnostics/same-mistake-second.js';
+import { SAME_MISTAKE } from './diagnostics/same-mistake.js';
 import {
   isAboutRefusedStageCall,
   isInRefusedDecorator,
@@ -121,9 +120,7 @@ export function mergeDiagnostics(
     ) {
       return false;
     }
-    const pair = [...SAME_MISTAKE_FIRST, ...SAME_MISTAKE_SECOND].find(
-      (p) => p.typescript === ruleCodeOf(diagnostic.code),
-    );
+    const pair = SAME_MISTAKE.find((p) => p.typescript === ruleCodeOf(diagnostic.code));
     if (pair === undefined) return true;
     return !compilerErrors.some(
       (error) =>
