@@ -2846,6 +2846,12 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **The program runtime's buffer pool keeps at most 64 MiB of free buffers** (bug fix, part of
+  #1794). Past that, it destroys the buffers returned longest ago, and it destroys a buffer larger
+  than that when it comes back. Before, sizes that changed at every call kept one buffer for each size
+  until `destroy()`. The pool and the device's array pool now share one policy. The amount is an
+  internal constant, not an option.
+
 - **The program runtime's buffer pool hands each owner back what that owner took** (bug fix, part of
   #1794). A frame, an encoder of the host and each call of the call layer own their pooled buffers and
   their console buffers. A submit returns its own buffers only, after its reads have settled. Before,

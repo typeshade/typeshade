@@ -1,5 +1,6 @@
 import type { ConsoleLog } from '../../core/console.js';
 import type { RhiBuffer, RhiBufferUsage, RhiDevice } from '../../rhi/rhi.js';
+import { DEFAULT_POOL_BYTES, FreePool } from '../free-pool.js';
 
 export interface ConsoleRecord {
   readonly log: ConsoleLog;
@@ -65,7 +66,9 @@ export class BufferLease {
 }
 
 export class BufferPool {
-  readonly #free = new Map<string, RhiBuffer[]>();
+  readonly #free = new FreePool<RhiBuffer>(DEFAULT_POOL_BYTES, (buffer) =>
+    this.device.destroyBuffer(buffer),
+  );
   readonly #held = new Set<RhiBuffer>();
   readonly #recorders = new WeakMap<object, BufferLease>();
   readonly unattributed = new BufferLease(this);
@@ -114,7 +117,7 @@ export class BufferPool {
   ): { readonly buffer: RhiBuffer; readonly key: string; readonly order: number } {
     const rounded = Math.max(16, Math.ceil(size / 16) * 16);
     const key = `${[...usage].sort().join('|')}:${rounded}`;
-    const buffer = this.#free.get(key)?.pop() ?? this.device.createBuffer({ size: rounded, usage });
+    const buffer = this.#free.takeNewest(key) ?? this.device.createBuffer({ size: rounded, usage });
     this.#held.add(buffer);
     return { buffer, key, order: ++this.#order };
   }
@@ -124,15 +127,12 @@ export class BufferPool {
   }
 
   checkIn(key: string, buffer: RhiBuffer): void {
-    let list = this.#free.get(key);
-    if (list === undefined) this.#free.set(key, (list = []));
-    list.push(buffer);
+    this.#free.put(key, buffer, buffer.size);
   }
 
   destroy(): void {
-    for (const list of this.#free.values()) for (const b of list) this.device.destroyBuffer(b);
+    for (const b of this.#free.drain()) this.device.destroyBuffer(b);
     for (const b of this.#held) this.device.destroyBuffer(b);
-    this.#free.clear();
     this.#held.clear();
   }
 }

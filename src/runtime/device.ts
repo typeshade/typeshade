@@ -44,6 +44,7 @@ import {
 } from './resource.js';
 import { webgpuDevice } from '../rhi/webgpu.js';
 import { fitChunk, learnRate, type ChunkRate } from './chunk.js';
+import { DEFAULT_POOL_BYTES, FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
 
 export type { ChunkRate } from './chunk.js';
@@ -266,10 +267,8 @@ interface Slot {
   readonly element: PooledElement | undefined;
   readonly length: number;
   readonly bytes: number;
-  pooled: boolean;
 }
 
-const DEFAULT_POOL_BYTES = 64 * 1024 * 1024;
 const DEFAULT_TIME_BUDGET_MS = 250;
 const MOST_TIME_BUDGET_MS = 60000;
 
@@ -297,12 +296,9 @@ class DeviceImpl implements Device {
   readonly owner: CallOwner;
   readonly #gpu: GpuDevice | null;
   readonly #own: boolean;
-  readonly #poolBytes: number;
   readonly #live = new Map<ResidentArrayState, Slot>();
-  readonly #free = new Map<string, Slot[]>();
-  readonly #order = new Set<Slot>();
+  readonly #free: FreePool<Slot>;
   readonly #scratch = new WeakMap<ZeroedState, Slot>();
-  #pooledBytes = 0;
   #liveBytes = 0;
   #allocations = 0;
   #reuses = 0;
@@ -333,7 +329,7 @@ class DeviceImpl implements Device {
     this.skipped = Object.freeze(skipped.map((s) => Object.freeze({ ...s })));
     this.#gpu = gpu;
     this.#own = own;
-    this.#poolBytes = poolBytes;
+    this.#free = new FreePool(poolBytes, (slot) => this.#drop(slot));
     this.label = `Device #${++count}`;
     this.limits = gpu === null ? Object.freeze({}) : reportOf(gpu).limits;
     this.lost =
@@ -367,7 +363,7 @@ class DeviceImpl implements Device {
     return Object.freeze({
       live: this.#live.size,
       liveBytes: this.#liveBytes,
-      pooledBytes: this.#pooledBytes,
+      pooledBytes: this.#free.bytes,
       allocations: this.#allocations,
       variants: Object.freeze(Object.fromEntries(this.#variants)),
       reuses: this.#reuses,
@@ -404,7 +400,7 @@ class DeviceImpl implements Device {
     const key = el === undefined ? undefined : `${el}:${length}`;
     const bytes = el === undefined ? 0 : length * BYTES[el];
     if (!zeroed && el !== undefined) this.#uploadBytes += bytes;
-    const pooled = key === undefined ? undefined : this.#take(key);
+    const pooled = key === undefined ? undefined : this.#free.takeOldest(key, () => true);
     if (pooled !== undefined) {
       disposeState(probeState);
       this.#reuses++;
@@ -418,7 +414,6 @@ class DeviceImpl implements Device {
       element: el,
       length,
       bytes,
-      pooled: false,
     };
     probeState.ownedBy = this.owner;
     this.#live.set(probeState, slot);
@@ -471,21 +466,9 @@ class DeviceImpl implements Device {
   }
 
   #release(slot: Slot): void {
-    if (slot.pooled) return;
-    if (slot.key === undefined || slot.bytes > this.#poolBytes || slot.bytes === 0) {
-      this.#drop(slot);
-      return;
-    }
-    slot.pooled = true;
-    const list = this.#free.get(slot.key);
-    if (list === undefined) this.#free.set(slot.key, [slot]);
-    else list.push(slot);
-    this.#order.add(slot);
-    this.#pooledBytes += slot.bytes;
-    for (const oldest of this.#order) {
-      if (this.#pooledBytes <= this.#poolBytes) break;
-      this.#drop(oldest);
-    }
+    if (this.#free.has(slot)) return;
+    if (slot.key === undefined || slot.bytes === 0) this.#drop(slot);
+    else this.#free.put(slot.key, slot, slot.bytes);
   }
 
   get chunkRates(): Readonly<Record<string, ChunkRate>> {
@@ -571,9 +554,7 @@ class DeviceImpl implements Device {
       await forgetOwner(this.owner);
       for (const slot of this.#live.values()) disposeState(slot.state);
       this.#live.clear();
-      this.#free.clear();
-      this.#order.clear();
-      this.#pooledBytes = 0;
+      this.#free.drain();
       this.#liveBytes = 0;
       for (const t of this.#textures) t.destroy();
       this.#textures.clear();
@@ -608,7 +589,6 @@ class DeviceImpl implements Device {
       element: el,
       length,
       bytes: el === undefined ? 0 : length * BYTES[el],
-      pooled: false,
     };
     state.ownedBy = this.owner;
     this.#live.set(state, slot);
@@ -617,23 +597,11 @@ class DeviceImpl implements Device {
     return this.#handleOf(slot);
   }
 
-  #take(key: string, fits: (slot: Slot) => boolean = () => true): Slot | undefined {
-    const list = this.#free.get(key);
-    const at = list?.findIndex(fits) ?? -1;
-    if (at < 0) return undefined;
-    const slot = list!.splice(at, 1)[0]!;
-    if (list!.length === 0) this.#free.delete(key);
-    this.#order.delete(slot);
-    this.#pooledBytes -= slot.bytes;
-    slot.pooled = false;
-    return slot;
-  }
-
   #scratchBuffer(state: ZeroedState, d: GpuDevice, layout: Layout): void {
     if (this.#scratch.has(state) || d !== this.#gpu) return;
     const key = `${state.element}:${state.length}`;
     const bytes = state.length * 4;
-    let slot = this.#take(
+    let slot = this.#free.takeOldest(
       key,
       (s) => s.state.gpu === undefined || (s.state.gpu.d === d && s.state.gpu.size === bytes),
     );
@@ -646,7 +614,6 @@ class DeviceImpl implements Device {
         element: state.element,
         length: state.length,
         bytes,
-        pooled: false,
       };
       this.#live.set(held, slot);
       this.#liveBytes += bytes;
@@ -709,17 +676,7 @@ class DeviceImpl implements Device {
   }
 
   #forget(slot: Slot): void {
-    if (slot.pooled) {
-      slot.pooled = false;
-      this.#order.delete(slot);
-      this.#pooledBytes -= slot.bytes;
-      const list = this.#free.get(slot.key!);
-      if (list !== undefined) {
-        const at = list.indexOf(slot);
-        if (at >= 0) list.splice(at, 1);
-        if (list.length === 0) this.#free.delete(slot.key!);
-      }
-    }
+    this.#free.remove(slot);
     this.#live.delete(slot.state);
     this.#liveBytes -= slot.bytes;
   }
