@@ -1586,12 +1586,9 @@ export class DispatchBatch {
             (values[b.name] as { [i: number]: number })[0] = readNumber(dv, 0, b.layout.t);
           else readInto(dv, 0, b.layout, values[b.name]);
         });
-        staged.delete(staging);
       }
       for (const [i, staging] of copies.entries()) {
-        const dv = await mapped(staging, (view) => new DataView(view.buffer.slice(0)));
-        staged.delete(staging);
-        wanted[i]!.resolve(dv);
+        wanted[i]!.resolve(await mapped(staging, (dv) => new DataView(dv.buffer.slice(0))));
       }
       if (stamps !== undefined) {
         // A failed mapping leaves the groups of this flush without a time; the flush succeeds.
@@ -1604,7 +1601,6 @@ export class DispatchBatch {
               gpuTimes!.set(group, (gpuTimes!.get(group) ?? 0) + ns);
             }
           });
-          staged.delete(staging);
         } catch {
           for (const { group } of timed) gpuTimes!.set(group!, null);
         }
