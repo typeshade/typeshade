@@ -1,13 +1,3 @@
-// ═══ The function a call hands to a parameter of function type (Rule 8.18) ═══
-//
-// A call of `apply(f: (x: f32) => f32, x: f32)` hands `f` over as a function the file declares,
-// named (`apply(sq, 2.)`, `apply(scale, 2.)` for a local one, `apply(g, x)` inside a function that
-// itself took `g`), or as an arrow function written in the call (`apply((x) => x * k, 2.)`),
-// which is lifted out as a local function of the body the call is in. Either way the argument is
-// a function of the module, and which one is known where the call is written. Anything else, a
-// `?:` between two functions or a function a call returns, would choose one at run time, and a
-// shader has no function value to choose with.
-
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
@@ -43,23 +33,17 @@ function push(
   diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
-/** `e` without the parentheses around it. */
 function bare(e: ts.Expression): ts.Expression {
   let x = e;
   while (ts.isParenthesizedExpression(x)) x = x.expression;
   return x;
 }
 
-/** The function `decl` (a local function, or a parameter of function type) names where `scope`
- *  is: found by its name, which is how a call of it resolves too. */
 function functionOfDeclaration(decl: ts.Node, scope: LoweringScope): FuncDecl | undefined {
   const name = (decl as { name?: ts.Node }).name;
   return name !== undefined && ts.isIdentifier(name) ? scope.resolveCallee(name.text) : undefined;
 }
 
-/** What a function written at `node`, in the body `scope` lowers, captures (Rule 8.17): the
- *  variables of the functions around it that it reads, `this` when it is an arrow function that
- *  reads it inside a method, and whatever the functions it names capture in turn. */
 export function capturesOfArgument(
   node: ts.ArrowFunction | ts.FunctionExpression,
   scope: LoweringScope,
@@ -82,14 +66,6 @@ export function capturesOfArgument(
   return keys;
 }
 
-/** The function an arrow function or a function expression written as an argument stands for,
- *  lifted out of the body `scope` lowers (Rule 8.18); undefined, having said why, when it cannot
- *  be. A variable it reads, itself or through a local function it names, that the body declared
- *  above it and that holds no value because a refusal stands in its declaration or in one its
- *  initializer reads (`variableRefused`), lifts nothing and says nothing more: that refusal is
- *  the one diagnostic of the one mistake (Rule 12.4, #967), and `LoweringScope.liftArgument`
- *  would add that the variable "is not declared yet", which points away from it. A variable
- *  declared below it is still not declared yet there, whatever its declaration says. */
 export function liftWritten(
   node: ts.ArrowFunction | ts.FunctionExpression,
   shape: FunctionShape,
@@ -110,9 +86,6 @@ export function liftWritten(
   return scope.liftArgument(node, shape, hint, sourceFile, diagnostics);
 }
 
-/** The function the call `node` hands to its parameter `index`, `param` of `owner`, whose type
- *  is `shape`: one the file declares, by its name, or an arrow function written in the call,
- *  lifted out of the calling body. Undefined, having said why, for anything else. */
 export function functionArgument(
   node: ts.CallExpression,
   index: number,
@@ -143,9 +116,6 @@ export function functionArgument(
   if (ts.isIdentifier(x)) {
     const decl = scope.resolveCallee(x.text);
     if (decl !== undefined) {
-      // A call of a value constructor's name builds the value whatever the file declares (Rule
-      // 9.5), and a callback follows the call. A local function or a parameter of the name is
-      // the body's own, and is handed over.
       if (isValueConstructor(x.text) && !namesLocalFunction(x)) {
         push(
           diagnostics,
@@ -167,8 +137,6 @@ export function functionArgument(
         );
         return undefined;
       }
-      // What it captures is read where the call runs it (Rule 8.17), and what it returns, when
-      // it writes no return type, is its body's to say (Rule 8.19).
       if (captureArguments(decl, x.text, x, sourceFile, scope, diagnostics) === undefined) {
         return undefined;
       }
@@ -188,7 +156,6 @@ export function functionArgument(
       }
       return decl;
     }
-    // A declaration that was refused already said why.
     if (scope.declarationRefused(x.text)) return undefined;
     const message = scope.isGenericFunction(x.text)
       ? `"${x.text}" is generic, and which of its instances to hand over as "${pname}" of ` +
@@ -215,11 +182,6 @@ export function functionArgument(
   return undefined;
 }
 
-/** The parameters and return type of a function written as an argument: its own where it writes
- *  them, the parameter's type's where it does not, as TypeScript types it from where it is
- *  written, and one it leaves off at the end taken with no name, since every call passes it.
- *  `written` is the declaration of each of its own parameters, or undefined for one it left off.
- *  Undefined, having said why, when a type it writes disagrees with the parameter's type. */
 export function argumentSignature(
   node: ts.ArrowFunction | ts.FunctionExpression,
   shape: FunctionShape,
@@ -228,7 +190,6 @@ export function argumentSignature(
 ):
   | {
       readonly params: FuncDecl['params'][number][];
-      /** Undefined when neither the function nor the parameter's type says: its body does. */
       readonly ret: ShaderType | undefined;
       readonly written: readonly (ts.ParameterDeclaration | undefined)[];
     }
@@ -237,7 +198,6 @@ export function argumentSignature(
     push(diagnostics, sourceFile, at, message, code);
     return undefined;
   };
-  // An async function or a generator was refused where it is written, once (semantic.ts).
   if (isAsyncOrGenerator(node)) return undefined;
   if (node.typeParameters !== undefined) {
     return refuse(
@@ -276,8 +236,6 @@ export function argumentSignature(
       );
     }
     let type = want;
-    // `x?: f32` on the arrow is `x: f32 | undefined` (change 0093, decision D6); with no type
-    // written, `x?` takes the type the parameter passes, which carries the `undefined`.
     if (p.type !== undefined) {
       const mapped = optionalDeclaredType(
         mapTsTypeToShaderType(p.type, sourceFile, diagnostics),
@@ -306,8 +264,6 @@ export function argumentSignature(
     else {
       const mapped = mapTsTypeToShaderType(node.type, sourceFile, diagnostics);
       if (mapped === undefined) return undefined;
-      // One that writes `T` fits a parameter whose result is `T | undefined`: its result is
-      // wrapped as present where it is called (Rule 8.18, change 0088).
       if (
         shape.ret !== undefined &&
         typeKey(shape.ret) !== 'void' &&

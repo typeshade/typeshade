@@ -49,7 +49,7 @@
   "src/compiler/ts/lower/class-access.ts": 816,
   "src/compiler/ts/lower/class-methods.ts": 1728,
   "src/compiler/ts/lower/control.ts": 1363,
-  "src/compiler/ts/lower/expression-array.ts": 504,
+  "src/compiler/ts/lower/expression-array.ts": 439,
   "src/compiler/ts/lower/expression-call.ts": 2102,
   "src/compiler/ts/lower/expression-misc.ts": 456,
   "src/compiler/ts/lower/expression-prop.ts": 677,
