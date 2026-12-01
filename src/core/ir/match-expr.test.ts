@@ -1,18 +1,3 @@
-// ═══ matchExpr IR primitive — Phase 2.5 US-001 ═══
-//
-// Covers the AC2 enumeration from the polygon-shader-dsl-phase-2-5 plan:
-//   1. i32 scrutinee → Stmt.switch + var-slot emit
-//   2. u32 scrutinee → u32 case labels
-//   3. f32 scrutinee → i32() cast on the switch scrut
-//   4. >=10-arm match → Stmt.switch lowering (the matchExpr perf gate)
-//   5. cpu eval round-trip picks correct case + default
-//   6. lowering choice is deterministic and observable
-//   7. tsc rejects case-type mismatch (`@ts-expect-error` probe)
-//   8. matchExpr inside Stmt.for body → hoist scoped to loop body
-//   9. matchExpr inside Stmt.if arm → hoist scoped to arm body
-//  10. nested matchExpr depth-2 → both lowered, deepest first
-//  11. emitModule defensive throw if matchExpr leaks past the lowerer
-
 import { describe, it, expect } from 'vitest';
 import { matchExpr, f32, i32, u32, vec4, type Node } from './node.js';
 import type { Expr, Stmt, FuncDecl, ModuleDecl } from './nodes.js';
@@ -20,9 +5,6 @@ import { f32T, i32T, u32T, vec4fT } from './types.js';
 import { emitModule } from '../backends/wgsl.js';
 import { lowerModule } from '../passes/match-lower.js';
 import { compileModule } from '../oracle.js';
-
-// ── Helpers — build IR fragments without the Builder (so tests stay
-// explicit about the Stmt/Expr shape each one asserts). ────────────────
 
 const scrutI32: Expr = { op: 'param', type: i32T, name: 's' };
 const scrutU32: Expr = { op: 'param', type: u32T, name: 's' };
@@ -47,8 +29,6 @@ function moduleFromBody(
   return { consts: [], structs: [], bindings: [], funcs: [fn] };
 }
 
-// ── Lowering shape assertions (observable + deterministic) ─────────────
-
 describe('matchExpr — IR construction', () => {
   it('builds an Expr with op=matchExpr, type from default, deterministic case ordering', () => {
     const e = matchExpr(
@@ -72,16 +52,11 @@ describe('matchExpr — IR construction', () => {
 
   it('throws on case type mismatch vs default (runtime)', () => {
     expect(() => {
-      // i32 case value with a vec4f default — incompatible Node types.
       matchExpr(i32(0) as Node<'i32'>, [[0, vec4(1, 0, 0, 1) as unknown as Node<'i32'>]], i32(99));
     }).toThrow(/\[SD0011\]: matchExpr case type does not match/);
   });
 
   it('tsc rejects case type mismatch when R is pinned (compile-time gate)', () => {
-    // Pin R='i32' explicitly so a vec4f case value mismatches the generic
-    // bound — exercises the AC2 compile-time-rejection probe. The call is
-    // wrapped in expect().toThrow() because the runtime cross-check fires
-    // before the @ts-expect-error directive could ever go un-asserted.
     expect(() => {
       matchExpr<'u32', 'i32'>(
         u32(0) as Node<'u32'>,
@@ -103,17 +78,11 @@ describe('matchExpr — lowerModule pre-emit pass (i32 / u32 scrutinee)', () => 
       ],
       i32(99),
     );
-    // matchExpr lives inside a `return` Stmt's expr.
     const mod = moduleFromBody('t_i32', i32T, i32T, [
-      // The matchExpr Expr is wrapped by an outer `return`. We replace
-      // the matchExpr Expr with what the user authored.
-      // To exercise the lowering, also replace scrutinee with `scrutI32`
-      // (which references the fn param `s`).
       { s: 'return', expr: replaceScrutinee(e.expr, scrutI32) },
     ]);
     const lowered = lowerModule(mod);
     const body = lowered.funcs[0]!.body;
-    // 3 Stmts: var slot, switch, return _mr_0
     expect(body.length).toBe(3);
     expect(body[0]!.s).toBe('var');
     if (body[0]!.s === 'var') {
@@ -122,7 +91,6 @@ describe('matchExpr — lowerModule pre-emit pass (i32 / u32 scrutinee)', () => 
     }
     expect(body[1]!.s).toBe('switch');
     if (body[1]!.s === 'switch') {
-      // i32 scrutinee passes through unchanged (no i32() cast).
       expect(body[1]!.scrut.op).toBe('param');
       expect(body[1]!.cases.length).toBe(2);
       const armBody = body[1]!.cases[0]!.body;
@@ -203,7 +171,6 @@ describe('matchExpr — perf gate (>=10 arms always uses Stmt.switch)', () => {
     if (body[1]!.s === 'switch') {
       expect(body[1]!.cases.length).toBe(10);
     }
-    // The emitted WGSL must NOT use a nested select() chain for the dispatch.
     const wgsl = emitModule(mod);
     expect(wgsl).not.toMatch(/select\s*\(/);
   });
@@ -279,7 +246,6 @@ describe('matchExpr — CPU eval round-trip', () => {
 describe('matchExpr — walk semantics (hoist scope)', () => {
   it('matchExpr inside a Stmt.for body → hoist scoped to the loop body, NOT outside', () => {
     const e = matchExpr(u32(0) as Node<'u32'>, [[0, i32(10)]], i32(99));
-    // Build a manual for: for (var i: u32 = 0u; i < 4u; i = i + 1u) { return matchExpr(...) }
     const iVar: Stmt = {
       s: 'var',
       name: 'i',
@@ -314,12 +280,10 @@ describe('matchExpr — walk semantics (hoist scope)', () => {
     const mod = moduleFromBody('t_for', u32T, i32T, [forStmt, returnStmt(i32(0).expr)]);
     const lowered = lowerModule(mod);
     const fnBody = lowered.funcs[0]!.body;
-    // OUTER body MUST still be [for-stmt, return-0] — no hoist bubbled out.
     expect(fnBody.length).toBe(2);
     expect(fnBody[0]!.s).toBe('for');
     expect(fnBody[1]!.s).toBe('return');
     if (fnBody[0]!.s === 'for') {
-      // INNER for body: [var _mr_0, switch, return _mr_0]
       const inner = fnBody[0]!.body;
       expect(inner.length).toBe(3);
       expect(inner[0]!.s).toBe('var');
@@ -354,11 +318,7 @@ describe('matchExpr — walk semantics (hoist scope)', () => {
   });
 
   it('nested matchExpr depth-2 → deepest lowered first, outer references first slot', () => {
-    // Inner matchExpr: emits to _mr_0 slot (case body inside outer's case body).
     const inner = matchExpr(u32(0) as Node<'u32'>, [[10, i32(100)]], i32(999));
-    // Outer matchExpr uses inner as the value of its first case.
-    // We have to construct this manually because matchExpr() validates the
-    // Node type — both must produce i32, which they do.
     const outer = matchExpr(
       u32(0) as Node<'u32'>,
       [[0, new MockNodeFromExpr<'i32'>(inner.expr, i32T).asNode()]],
@@ -369,7 +329,6 @@ describe('matchExpr — walk semantics (hoist scope)', () => {
     ]);
     const lowered = lowerModule(mod);
     const body = lowered.funcs[0]!.body;
-    // Body shape: [var _mr_0, switch_inner, var _mr_1, switch_outer, return _mr_1]
     expect(body.length).toBe(5);
     expect(body[0]!.s).toBe('var');
     expect(body[1]!.s).toBe('switch');
@@ -378,8 +337,6 @@ describe('matchExpr — walk semantics (hoist scope)', () => {
     expect(body[4]!.s).toBe('return');
     if (body[0]!.s === 'var') expect(body[0]!.name).toBe('_mr_0');
     if (body[2]!.s === 'var') expect(body[2]!.name).toBe('_mr_1');
-    // Outer switch's case 0 body assigns the INNER slot reference (varref _mr_0)
-    // to the outer slot (_mr_1) — proves inside-out lowering.
     if (body[3]!.s === 'switch') {
       const innerCaseAssign = body[3]!.cases[0]!.body[0]!;
       expect(innerCaseAssign.s).toBe('assign');
@@ -393,10 +350,6 @@ describe('matchExpr — walk semantics (hoist scope)', () => {
 
 describe('matchExpr — lowering invariants', () => {
   it('lowerModule leaves no matchExpr Expr anywhere in the rewritten fn bodies', () => {
-    // Outer + nested matchExpr stack the way the compiler's real palette /
-    // categorical chains would. If the pre-emit pass missed one, the
-    // emit-side defensive throw in emitExpr would fire — but we assert the
-    // invariant up front by walking the lowered IR.
     const inner = matchExpr(u32(0) as Node<'u32'>, [[10, i32(100)]], i32(999));
     const outer = matchExpr(
       u32(0) as Node<'u32'>,
@@ -446,7 +399,6 @@ function countMatchExprs(m: ModuleDecl): number {
         e.cases.forEach(([, v]) => visitExpr(v));
         visitExpr(e.default);
         break;
-      // leaves
       case 'lit':
       case 'constref':
       case 'param':
@@ -498,20 +450,11 @@ function countMatchExprs(m: ModuleDecl): number {
   return n;
 }
 
-// ── Local helpers ─────────────────────────────────────────────────────
-
-// Swap a matchExpr's scrutinee with a different Expr (used so the tests can
-// reference an authored param/varref instead of the `u32(0)` literal we used
-// when constructing the matchExpr for the test fixture).
 function replaceScrutinee(e: Expr, scrut: Expr): Expr {
   if (e.op !== 'matchExpr') return e;
   return { ...e, scrutinee: scrut };
 }
 
-// Adapter that lets us pass an arbitrary Expr through matchExpr's type
-// constructor — needed because the public matchExpr() requires a Node<R>,
-// not a raw Expr, and we're feeding it an already-built matchExpr Expr to
-// exercise nested lowering. Kept local to this test file.
 class MockNodeFromExpr<K extends string> {
   constructor(
     private readonly e: Expr,
