@@ -182,12 +182,7 @@ function glslType(t: ShaderType): string {
       throw new UnsupportedFeatureError(
         `glsl-es300: atomic<${t.elem}> is not supported yet in a GLSL ES 3.00 stage (Rule 10.5); a @compute entry that reaches no texture runs it on WebGL2 as its pass program (Rule 11.8)`,
       );
-    // A storage texture is image load/store, which arrived in GLSL ES 3.10; ES 3.00 has neither
-    // the `image2D` type nor a format layout qualifier for one. Measured on a WebGL2 driver, not
-    // read off the spec: `layout(rgba8) uniform writeonly image2D` is "invalid layout qualifier:
-    // not supported", and asking for `GL_ARB_shader_image_load_store` is "extension is not
-    // supported". A module carrying one is refused by the storageTexture capability first, and
-    // this arm fails closed for a hand-built module that reaches it another way.
+    // Why: image load/store is ES 3.10; a WebGL2 driver refuses `layout(rgba8) uniform writeonly image2D` as an invalid layout qualifier, measured.
     case 'storage-texture':
       throw new UnsupportedFeatureError(
         `glsl-es300: ${typeKey(t)} is not supported yet by the GLSL backend (Rule 10.5); GLSL ES 3.00 has no image load/store (it is ES 3.10)`,
@@ -215,9 +210,7 @@ function glslType(t: ShaderType): string {
           return `${p}samplerCube`;
         case '3d':
           return `${p}sampler3D`;
-        // GLSL ES 3.00 has neither: `sampler1D` is a reserved word and `samplerCubeArray` needs
-        // an extension a WebGL2 driver refuses (measured). The `texture1d` / `textureCubeArray`
-        // capabilities fail the module closed before emit; this arm is for a hand-built module.
+        // Why: sampler1D is a reserved word in ES 3.00 and samplerCubeArray needs an extension that a WebGL2 driver refuses, measured.
         case '1d':
         case 'cube-array':
           throw new UnsupportedFeatureError(
@@ -518,11 +511,8 @@ function topoSortFuncs(
 // builtin writes TO one, and `position` differs by direction — a vertex shader WRITES
 // gl_Position, a fragment shader READS clip-space position as gl_FragCoord (gl_Position
 // is write-only in the vertex stage, unreadable in the fragment stage).
-// NB on the fragment-input `position` mapping: gl_FragCoord's window-space origin is
-// BOTTOM-left while WGSL's fragment `position` is TOP-left framebuffer space — a
-// consumer that reads `.y` off this builtin needs a per-target flip (or must derive
-// its quantity y-symmetrically) before the two backends agree pixel-for-pixel.
 const BUILTIN_IN: Readonly<Record<string, string>> = {
+  // Why: gl_FragCoord's origin is bottom-left and WGSL's fragment position is top-left, so a read of `.y` differs between the targets.
   position: 'gl_FragCoord', // a readable @builtin(position) is a fragment input → gl_FragCoord
   vertex_index: 'gl_VertexID',
   instance_index: 'gl_InstanceID',
@@ -695,11 +685,7 @@ export const glslEs300Backend: Backend = {
   caseLabel: (value, scrutType) =>
     scrutType.kind === 'scalar' && scrutType.scalar === 'u32' ? `${value}u` : `${value}`,
   switchHead: (scrut) => `switch (${scrut}) {`,
-  // GLSL ES 3.00's `%` is INTEGER-only — a float `%` (legal WGSL trunc-mod, and what
-  // the `.mod` METHOD emits) used to be spelled verbatim and die at the driver. Spell
-  // WGSL's trunc-mod inline instead: `a - b·trunc(a/b)` — deliberately NOT GLSL
-  // `mod()`, which is FLOOR-mod and disagrees on negative operands. Matches the CPU
-  // oracle's JS `%` (also trunc-mod), so all three backends now agree.
+  // Why: GLSL `mod()` is floor-mod and disagrees with WGSL's truncating `%` on a negative operand; ES 3.00's `%` is integer-only.
   floatMod: (a, b) => `(${a} - ${b} * trunc(${a} / ${b}))`,
   // WGSL's answer for every input of an integer `/`, `%` and shift and of a float's conversion
   // to an integer, where GLSL ES 3.00 gives some no result (Rule 11.12, glsl-int.ts).
@@ -769,10 +755,7 @@ export const glslEs300Backend: Backend = {
       `glsl-es300: uniform struct binding '${b.name}' — std140 UBO is assembled by emitGlslModule (needs the struct map)`,
     );
   },
-  // GLSL ES 3.00 has the qualifier the IR's mode names: `inout T name`, copy-in/copy-out, and
-  // it takes any l-value argument — an array element included, measured on ANGLE. No pointer,
-  // so this backend declares no `reference` and no `dereference`: the argument and every use
-  // inside the body are written plainly, and the shared walk leaves both alone.
+  // Why: ES 3.00 takes any l-value as an `inout` argument, an array element included (measured on ANGLE), and has no pointer.
   paramDecl: (p) => `${p.mode === 'inout' ? 'inout ' : ''}${glslType(p.type)} ${p.name}`,
   emitFunc: (f, parens) => {
     // Entry funcs are lowered to varyings + main() by emitGlslModule; a stray entry
@@ -1529,17 +1512,7 @@ function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
       f32Names.add(b.name);
       continue;
     }
-    // X-GIS #1703 — the residual this pass used to fail closed on. A top-level array<u32> /
-    // array<i32> becomes a TYPED data texture (R32UI / R32I read through usampler2D /
-    // isampler2D), so element i arrives bit-exact.
-    //
-    // NOT the other scheme the old error message floated (carry the lanes through the
-    // existing R32F texture, recover with floatBitsToUint): GLSL ES 3.00 §2.1.1 lets an
-    // implementation flush ANY denormal to zero, and small integers ARE denormal f32
-    // bit patterns — `1u` is 1.4e-45. That route survives on every driver measured so
-    // far and is legal to break anywhere else, which is not a foundation for an
-    // exact-integer array. (A struct with a u32 or i32 field reads from R32UI too since
-    // change 0046, its float lanes through uintBitsToFloat.)
+    // Why: ES 3.00 §2.1.1 lets an implementation flush any denormal to zero, and small integers are denormal f32 bit patterns, so integer lanes do not go through the R32F texture.
     if (elem.kind === 'scalar' && (elem.scalar === 'u32' || elem.scalar === 'i32')) {
       intStorage.set(b.name, elem.scalar);
       continue;
@@ -1600,15 +1573,7 @@ function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
     ...structStorage.keys(),
     ...intStorage.keys(),
   ]);
-  // The data texture BACKING each lowered binding. The f32 shapes keep the R32F
-  // sampler2D they have always had (their emitted bytes do not move); an integer array
-  // takes the matching typed texture (X-GIS #1703).
-  //
-  // This is the half of the contract the emitted source cannot state: whoever allocates
-  // the data texture must give it an internal format matching the sampler declared here
-  // — R32F for sampler2D, R32UI for usampler2D, R32I for isampler2D. A mismatch does not
-  // raise; the texture is merely INCOMPLETE and every texelFetch silently returns 0.
-  // reflect()'s textureElem reports which one is owed.
+  // Why: a data texture whose internal format does not match its sampler type (R32F, R32UI, R32I) is incomplete, and every texelFetch returns 0 with no error.
   const dataTexT = (name: string): ShaderType => {
     if (structStorage.get(name)?.integer) return texture2duT; // change 0046
     const e = intStorage.get(name);
@@ -2403,20 +2368,7 @@ function assembleGlslParts(
   ];
   const parts: string[] = [];
 
-  // X-GIS #923 — specialization constants. GLSL ES 3.00 has no `override`, so the portable
-  // equivalent is the PREPROCESSOR, emitted HERE (after the `#version`/precision
-  // preamble — `#version` MUST lead the source, so a host `#define` can NOT be
-  // prepended). Each override becomes a `#define` whose default is guarded by `#ifndef`,
-  // so the module compiles standalone. A host specializes a variant by RE-EMITTING with
-  // `opts.overrideValues` (the GLSL twin of WGSL `createRenderPipeline({ constants })`):
-  // a pinned name emits a hard `#define NAME <value>` — value spelled through the
-  // backend `literal()`, so a u32 keeps its `u` suffix and an f32 its `.0` (a raw
-  // JS-stringified int would break `NAME > 1u` on a uint override) — while an un-pinned
-  // name keeps its `#ifndef` default. A branch guarded by the macro (`if (NAME > 1.0)`)
-  // is dead-code-eliminated by the GLSL COMPILER per program — the runtime-`if` form
-  // (not `#if`) because the GLSL preprocessor's `#if` evaluates INTEGER constant
-  // expressions only and cannot handle a float/bool override. The value manifest is
-  // recoverable from reflect().overrides, so a host derives each permutation mechanically.
+  // Why: the GLSL preprocessor's `#if` evaluates integer constant expressions only, so an override is a `#define` that a runtime `if` reads and the compiler folds.
   if (lowered.overrides?.length)
     parts.push(
       lowered.overrides
