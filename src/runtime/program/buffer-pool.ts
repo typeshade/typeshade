@@ -16,6 +16,7 @@ export interface Recording {
 interface Taken {
   readonly key: string;
   readonly order: number;
+  readonly bytes: number;
   console?: ConsoleRecord;
 }
 
@@ -24,8 +25,8 @@ export class BufferLease {
   constructor(private readonly pool: BufferPool) {}
 
   take(size: number, usage: readonly RhiBufferUsage[]): RhiBuffer {
-    const { buffer, key, order } = this.pool.checkOut(size, usage);
-    this.#taken.set(buffer, { key, order });
+    const { buffer, key, order, bytes } = this.pool.checkOut(size, usage);
+    this.#taken.set(buffer, { key, order, bytes });
     return buffer;
   }
 
@@ -50,12 +51,21 @@ export class BufferLease {
       }
   }
 
+  submitting<T>(submit: () => T): T {
+    try {
+      return submit();
+    } catch (err) {
+      this.release(Promise.resolve());
+      throw err;
+    }
+  }
+
   release(done: Promise<unknown>): void {
     const taken = this.#inOrder().reverse();
     this.#taken = new Map();
     for (const [buffer] of taken) this.pool.leaving(buffer);
     const back = (): void => {
-      for (const [buffer, { key }] of taken) this.pool.checkIn(key, buffer);
+      for (const [buffer, { key, bytes }] of taken) this.pool.checkIn(key, buffer, bytes);
     };
     void done.then(back, back);
   }
@@ -114,20 +124,25 @@ export class BufferPool {
   checkOut(
     size: number,
     usage: readonly RhiBufferUsage[],
-  ): { readonly buffer: RhiBuffer; readonly key: string; readonly order: number } {
+  ): {
+    readonly buffer: RhiBuffer;
+    readonly key: string;
+    readonly order: number;
+    readonly bytes: number;
+  } {
     const rounded = Math.max(16, Math.ceil(size / 16) * 16);
     const key = `${[...usage].sort().join('|')}:${rounded}`;
     const buffer = this.#free.takeNewest(key) ?? this.device.createBuffer({ size: rounded, usage });
     this.#held.add(buffer);
-    return { buffer, key, order: ++this.#order };
+    return { buffer, key, order: ++this.#order, bytes: rounded };
   }
 
   leaving(buffer: RhiBuffer): void {
     this.#held.delete(buffer);
   }
 
-  checkIn(key: string, buffer: RhiBuffer): void {
-    this.#free.put(key, buffer, buffer.size);
+  checkIn(key: string, buffer: RhiBuffer, bytes: number): void {
+    this.#free.put(key, buffer, bytes);
   }
 
   destroy(): void {

@@ -415,7 +415,7 @@ export class RuntimeImpl implements Runtime {
     const read = this.takeConsole(given[given.length - 1]!, lease);
     // The queue is given the commands before anything is awaited: a texture read started after
     // this call reads what it submitted (surface section 69).
-    const done = this.rhi.submit(given);
+    const done = lease.submitting(() => this.rhi.submit(given));
     const reading = read === undefined ? Promise.resolve([]) : read();
     lease.release(Promise.allSettled([done, reading]));
     const rows = await reading;
@@ -499,7 +499,7 @@ class FrameImpl implements Frame {
     const read = this.rt.takeConsole(this.#enc, this.#lease);
     // The queue is given the commands before anything is awaited: a texture read started after
     // this call reads the frame (surface section 69).
-    const done = this.rt.rhi.submit([this.#enc]);
+    const done = this.#lease.submitting(() => this.rt.rhi.submit([this.#enc]));
     const error = this.rt.rhi.popValidationScope();
     const reading = this.#validated(error, done).then(() => read?.() ?? []);
     this.#lease.release(Promise.allSettled([done, reading]));
