@@ -167,7 +167,6 @@
   "src/debug/watch.test.ts": 433,
   "src/fuse.test.ts": 7088,
   "src/language-service/ambient-parity.test.ts": 965,
-  "src/language-service/diagnostics.test.ts": 1299,
   "src/language-service/entry-location-hover-imports.test.ts": 772,
   "src/language-service/entry-location-hover.test.ts": 410,
   "src/language-service/hover.test.ts": 793,
