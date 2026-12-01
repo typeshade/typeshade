@@ -19,9 +19,9 @@ import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { mapTsTypeToShaderType } from './type-map.js';
-import { writesAnObject } from './object-reference.js';
 import { typeKey } from '../../core/ir/types.js';
 import { WGSL_BUILTIN_TYPES, type FixedTypeBuiltinName } from '../../core/sot.js';
+import { writesAnObject } from './object-reference/places.js';
 
 /** The stage attributes on a function declaration: the language's form of an entry's stage and
  *  of a kernel function's size (Rules 8.1 and 8.22, change 0130). */
