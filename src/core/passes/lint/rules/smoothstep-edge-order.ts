@@ -28,7 +28,7 @@ export const smoothstepEdgeOrder: LintRule = {
       const e1 = litOf(e.args[1]!);
       if (e0 !== undefined && e1 !== undefined && e0 >= e1) {
         ctx.report(
-          `smoothstep(${e0}, ${e1}, …) in fn '${fn.name}' — edge0 >= edge1 is undefined in GLSL ES`,
+          `smoothstep(${e0}, ${e1}, …) in fn '${fn.name}' — edge0 > edge1 is undefined in GLSL ES; equal edges give 1 above the edge and 0 elsewhere`,
           {
             fn: fn.name,
             node: e,
