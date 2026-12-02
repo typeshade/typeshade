@@ -42,7 +42,7 @@ import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
 import { lowerSourceFunctions } from './lower/function.js';
-import { dropDeadStorageWriters, settleInference } from './storage-access.js';
+import { settleInference, settleLoweredStorageAccess } from './storage-access.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, carryRefusals, reportUndeclaredValues } from './semantic.js';
 import { collectModuleConsts } from './module-const.js';
@@ -346,7 +346,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
     ),
   );
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
-  dropDeadStorageWriters(sourceFile, funcs, bindings);
+  settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...optionalHelpersOf(funcs));
   const optionals = usedOptionalDecls([
     ...typesOfFunctions(funcs),
