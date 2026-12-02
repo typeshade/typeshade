@@ -3,7 +3,6 @@
 import ts from 'typescript';
 import { sharedObjects } from '../object-share.js';
 import { reassignedObjects } from '../object-share/reassigned.js';
-import { isBarrierIntrinsic } from '../../../core/intrinsics.js';
 import type {
   BindingDecl,
   Expr,
@@ -161,6 +160,7 @@ import {
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
+import { callsVoidFunction } from './calls-void-function.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { classFunctionOf, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
@@ -1105,6 +1105,8 @@ export function lowerSourceFunctions(
       if (keys.length > 0) file.captures.set(emitted, keys);
       instances.set(key, stub);
       callees.set(emitted, stub);
+      defaulted.push({ stub, prefix: generic.prefix });
+      lowerAll(diagnostics, true);
       writtenAs.set(emitted, name);
       making.push(name);
       const saidBefore = diags.length;
@@ -2100,20 +2102,6 @@ function inferredArrowValue(
     return lowered.op === 'call' ? [withSpan({ s: 'call', expr: lowered }, sourceFile, expr)] : [];
   }
   return [withSpan({ s: 'return', expr: lowered }, sourceFile, expr)];
-}
-
-function callsVoidFunction(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const callee = skipParens(call.expression);
-  if (!ts.isIdentifier(callee)) return false;
-  const decl = scope.resolveCallee(callee.text);
-  if (decl === undefined) return isBarrierIntrinsic(callee.text);
-  if (!scope.calleeReady(decl, call, sourceFile, diagnostics)) return false;
-  return typeKey(decl.ret) === 'void';
 }
 
 function lowerArrowValue(

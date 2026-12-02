@@ -5,7 +5,6 @@ export const isImplicitParameter = (p: ts.ParameterDeclaration): boolean =>
   ts.isIdentifier(p.name) &&
   p.dotDotDotToken === undefined &&
   p.questionToken === undefined &&
-  p.initializer === undefined &&
   (p.type === undefined || p.type.kind === ts.SyntaxKind.NumberKeyword);
 
 export const implicitParameterName = (p: ts.ParameterDeclaration): string =>
@@ -40,4 +39,5 @@ export function widthsOfImplicitParameters(
   const peers = [...new Set([...typed.values()].map(typeKey))];
   const peer = peers.length === 1 ? [...typed.values()][0]! : f32T;
   for (const name of flexible) out.set(name, peer);
+  for (const name of implicitParameterNames(decl)) if (!out.has(name)) out.set(name, f32T);
 }

@@ -123,3 +123,25 @@ describe('the CPU oracle runs each copy of a parameter inferred from the calls',
     }
   });
 });
+
+describe('a parameter with a default and no annotation is inferred, not refused', () => {
+  it('takes f32 from the default where no call passes it, and the width of a call that does', () => {
+    const h = bothTake(
+      program(
+        'function bump(v, k = 2) { return v * k; }\n' +
+          'export function f(x: f32, i: i32): f32 { return bump(x) + f32(bump(i, 3)); }',
+      ),
+    );
+    expect(functionsOf(h.result.wgsl)).toEqual(
+      expect.arrayContaining([
+        'bump_f32_f32(v: f32, k: f32) -> f32',
+        'bump_i32_i32(v: i32, k: i32) -> i32',
+      ]),
+    );
+  });
+
+  it('is f32 on an exported function', () => {
+    const h = bothTake(program('export function bump(v, k = 2): f32 { return v * k; }'));
+    expect(h.result.wgsl).toContain('fn bump(v: f32, k: f32) -> f32');
+  });
+});
