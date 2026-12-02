@@ -98,7 +98,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       const n = t.kind === 'vec' ? t.n : t.kind === 'mat' ? t.cols * t.rows : 0;
       const from = e.args.length === 1 ? e.args[0]!.type : undefined;
       if (int !== undefined && from?.kind === 'vec' && from.elem === 'f32' && from.n === n)
-        return convertedVector(e.args[0]!, int, env);
+        return converted(e.args[0]!, int, env);
       const parts: number[] = [];
       for (const a of e.args) {
         if (elemOf(a.type) !== t.elem) return undefined;
@@ -155,7 +155,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       if ((e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1 && e.type.kind === 'scalar') {
         const arg = e.args[0]!;
         if (arg.type.kind === 'scalar' && arg.type.scalar === 'f32')
-          return truncated(arg, int, env);
+          return converted(arg, int, env);
       }
       const args: Components[] = [];
       for (const a of e.args) {
@@ -203,22 +203,9 @@ function floatToInt(v: number, int: 'i32' | 'u32', literal: boolean): number | u
   return held(Math.fround(v), hi) === t ? t : undefined;
 }
 
-function truncated(arg: Expr, int: 'i32' | 'u32', env: Env): Components | undefined {
-  const v = constValue(arg, env);
-  if (v === undefined || v.length !== 1) return undefined;
-  const literal = arg.op === 'lit' || (arg.op === 'unop' && arg.a.op === 'lit');
-  const t = floatToInt(v[0]!, int, literal);
-  return t === undefined ? undefined : [t];
-}
-
-function convertedVector(arg: Expr, int: 'i32' | 'u32', env: Env): Components | undefined {
-  const v = constValue(arg, env);
-  if (v === undefined) return undefined;
-  const out: number[] = [];
-  for (const x of v) {
-    const t = floatToInt(x, int, false);
-    if (t === undefined) return undefined;
-    out.push(t);
-  }
-  return out;
+function converted(arg: Expr, int: 'i32' | 'u32', env: Env): Components | undefined {
+  const literal =
+    arg.type.kind === 'scalar' && (arg.op === 'lit' || (arg.op === 'unop' && arg.a.op === 'lit'));
+  const out = constValue(arg, env)?.map((x) => floatToInt(x, int, literal));
+  return out?.includes(undefined) ? undefined : (out as number[]);
 }
