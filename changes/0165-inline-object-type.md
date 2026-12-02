@@ -1,7 +1,7 @@
 ---
 id: '0165'
 title: An object type literal can stand wherever a type stands, and the compiler makes one anonymous struct for each shape
-status: draft
+status: accepted
 rules:
   - '4.2'
   - '6.9'
@@ -26,7 +26,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                     |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0165, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                  |
+| Identity and status           | Proposal 0165, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                               |
 | Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and checked the facts below on 2026-12-02. The direction is the owner's, recorded as OD-12 on `main` (merge `d1b8d3b1`). The owner has not yet read this text. |
 | Applicability / Effectivity   | The type mapper (`src/compiler/ts/type-map/`, `unsupported-syntax.ts`), struct synthesis in the front end, both emitters (WGSL and GLSL), the language service's hover and the host view (`src/compiler/ts/host-view.ts`). No release version is assigned. |
 | Review baseline               | `origin/main` at `0245f26e` (merge of pull request #1890). Every fact below was checked in a worktree of that commit.                                                                                                                                      |
@@ -250,8 +250,12 @@ lists the three spellings, so the front matter now lists '6.9'.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's decision on the pull request,
-the finalized impact declarations, the independent review and the agreed milestones.
+- **Decision.** The owner approved the proposal on 2026-12-02 with the word "승인". The owner gave it after being shown the before and after example and the results of the independent review. The orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm` relayed the word to this author. This author did not read the owner's own message.
+- **Independent review.** No blocking finding at the reviewed heads: `94b976ea` for the second review, and the earlier head for the first (Independent review record).
+- **Approved scope.** The front matter of this record: rules, surface sections, examples and downstream work as declared. The approved revision is the one that contains this paragraph and is merged with `status: accepted`. Its commit is not named here, since a document does not name the commit that contains it.
+- **Responsibilities and milestones.** Unassigned. No schedule is agreed. No estimate of time or cost is established.
+- **Validation required.** The list in the Configuration and validation record below.
+- **Merge.** The pull request is merged by the owner's go-ahead or by the review the repository requires. This record does not merge it.
 
 ### Configuration and validation record
 
