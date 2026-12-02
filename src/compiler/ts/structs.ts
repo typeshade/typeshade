@@ -839,7 +839,10 @@ function mayOverride(mine: OverrideKind, theirs: OverrideKind, abstract: boolean
   return abstract && mine === 'field' && theirs === 'accessor';
 }
 
-function checkOverrideKinds(sourceFile: ts.SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
+export function checkOverrideKinds(
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
   const ownerOf = (d: ts.ClassElement | ts.ParameterDeclaration): string => {
     const cls = ts.isParameter(d) ? d.parent.parent : d.parent;
     return ts.isClassLike(cls) && cls.name !== undefined ? cls.name.text : '';
@@ -936,7 +939,7 @@ const bodiesOf = (
       isStaticMember(m) === isStaticMember(member),
   );
 
-function abstractRefusal(
+export function abstractRefusal(
   member: ts.ClassElement,
   name: string,
 ): { message: string; withhold: boolean } | undefined {
@@ -981,7 +984,9 @@ function abstractRefusal(
   };
 }
 
-function memberShapeSentences(cls: ts.ClassLikeDeclaration): { at: ts.Node; message: string }[] {
+export function memberShapeSentences(
+  cls: ts.ClassLikeDeclaration,
+): { at: ts.Node; message: string }[] {
   const owner = writtenOwner(cls);
   const out: { at: ts.Node; message: string }[] = [];
   const withBody = new Set<string>();
@@ -1035,7 +1040,7 @@ function memberShapeSentences(cls: ts.ClassLikeDeclaration): { at: ts.Node; mess
   return out;
 }
 
-function withUnimplementedAbstracts(
+export function withUnimplementedAbstracts(
   structs: readonly CollectedStruct[],
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
