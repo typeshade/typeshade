@@ -53,12 +53,12 @@ downstream:
 | Form                                                             | Refusal                                                                                                        | Remedy                                   |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | A cycle whose depth depends on a run-time value (a storage read) | `TS8031`, new sentence: `No depth bound is proved for "f" -> "f": the depth depends on "n", read at run time.` | Write a loop, or clamp `n` to a constant |
-| A cycle with a proved bound above the limit of the stack (Q2)    | `TS8031`: the bound and the limit                                                                              | Write a loop                             |
+| A cycle with a proved bound above the limit of the stack         | `TS8031`: the bound and the limit                                                                              | Write a loop                             |
 | A cycle through a function value (proposal 0162)                 | as the cycle of each function of its set                                                                       | as above                                 |
 
 **Open (Q1).** When the compiler cannot prove a bound, the author could state one, so that the program compiles with a stack of the stated size. That adds an author-facing name or a form TypeScript does not know (Rule 1.7). This draft adds none. The owner decides whether a later proposal adds one.
 
-**Open (Q2).** The limit of an explicit stack (the largest `D` the compiler accepts) is not set here. The owner decides it, or the implementation measures it per target (private memory in WGSL and GLSL ES 3.00 is small).
+**Compiler's choice (not an owner question).** The limit of an explicit stack is the compiler's work (OD-3, OD-11). The compiler measures it for each target (private memory in WGSL and GLSL ES 3.00 is small). A cycle above the limit is refused as not supported yet, never as impossible, and the sentence names the bound and the limit.
 
 ## Why
 
@@ -75,7 +75,7 @@ downstream:
 This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
 
 - OD-9: a rewrite with the same result is allowed.
-- OD-12 (PR #1887): a form TypeScript accepts is not refused for the compiler's convenience.
+- OD-12 (PR #1887, merged as `d1b8d3b1`): a form TypeScript accepts is not refused for the compiler's convenience.
 - OD-3: the proof and the rewrite are the compiler's work.
 - OD-11: a missing target feature is provided by the compiler, never "impossible"; a recursion without a proved bound is refused as "not proved", not as impossible.
 - OD-7, OD-8 are not touched.
@@ -98,7 +98,7 @@ The compiler cannot accept a cycle without a rule: Rule 8.4 refuses every cycle.
 - **Known.** A new analysis (the measure and the base case), an inliner step, a stack rewrite, the extension of the call-cycle check, three backends and the editor's use of the proof.
 - **Estimate** (basis: the register's size class; no measurement): large, two or more weeks. The power of the proof (which measures it recognises) is **unknown** and sets the size.
 - **Compatibility.** No program that compiles today changes.
-- **Decisions before acceptance:** Q1, Q2.
+- **Decisions before acceptance:** Q1 (author-visible: whether an author may state a bound).
 
 ### Independent review record
 
