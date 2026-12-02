@@ -5,6 +5,7 @@ import { emitGlslStages } from '../../core/backends/glsl.js';
 import { stageOf } from '../../core/ir/nodes.js';
 import { buildGlCompute } from '../../core/passes/gl-compute.js';
 import { isPortableComputeEntry } from '../../core/passes/portable-kernel.js';
+import { collectCheckSites } from '../../core/check-sites.js';
 import { determinismReport, type DeterminismEntry } from '../../core/passes/determinism.js';
 import { compileTsSource } from './source-file.js';
 import { backendDiagnostic } from './diagnostic.js';
@@ -73,6 +74,17 @@ export interface CompileResult {
    * {@link determinismReport}.
    */
   readonly determinism: readonly DeterminismEntry[];
+  /**
+   * The checked operations of the program (change 0161): one entry for each unproved `a as B`,
+   * with the source file and the one-based line of the operation. A call that fails a check
+   * reports its site's file and line. The list is empty for a program with no checked operation.
+   */
+  readonly sites: readonly {
+    readonly site: number;
+    readonly file: string;
+    readonly line: number;
+    readonly operation: string;
+  }[];
   /**
    * Run one function of the module on the CPU oracle: `eval('fs')` calls the fragment entry
    * with no arguments, `eval('add', [1, 2])` a helper with two. When `diagnostics` has an
@@ -253,6 +265,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     wgsl,
     glsl,
     determinism: determinismReport(module),
+    sites: collectCheckSites(module.funcs),
     ...(wgsl !== undefined && consoleLog !== undefined ? { console: consoleLog } : {}),
     eval: (name, args = []) => {
       const err = firstError();

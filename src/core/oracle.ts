@@ -1,6 +1,7 @@
 // Why: this oracle is an f64 ALGEBRA oracle, not an f32-precision oracle. Its f32 mode rounds per
 // operation but is not an f32 hardware oracle; the GPU gates hold the f32 half of the contract.
 
+import { checkOrThrow } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { validate } from './passes/validate.js';
 import { autoVars } from './passes/opt/index.js';
@@ -46,6 +47,7 @@ import {
   matMulShaped,
 } from './cpu-runtime.js';
 import { barrierOutsideDispatch, isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
+import { NORMAL, type Signal } from './oracle/signal.js';
 import { fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
 import { dispatchCompute, type WorkgroupCount } from './debug/dispatch.js';
@@ -509,14 +511,6 @@ function setLValue(target: Expr, value: CpuValue, env: Map<string, CpuValue>, ct
   throw new Error(`typeshade/cpu: bad assignment target ${target.op}`);
 }
 
-type Signal =
-  | { kind: 'normal' }
-  | { kind: 'return'; value: CpuValue | undefined }
-  | { kind: 'break' }
-  | { kind: 'continue' }
-  | { kind: 'discard' };
-const NORMAL: Signal = { kind: 'normal' };
-
 // Why: one flat env per call matches WGSL block scoping only while a binding is reached through
 // the Node b.let()/b.var()/forRange returns; a read of a binding by name would diverge from it.
 /** A value about to be STORED under a name — bound to a `let`/`var`, or assigned to an
@@ -637,6 +631,9 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
         return { kind: 'continue' };
       case 'discard':
         return { kind: 'discard' };
+      case 'check':
+        checkOrThrow(s, evalExpr(s.fail, env, ctx), s.detail && evalExpr(s.detail.tag, env, ctx));
+        break;
       case 'call':
         // Evaluated for its effect (a binding write inside the callee); the value is dropped.
         evalExpr(s.expr, env, ctx);

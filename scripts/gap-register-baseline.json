@@ -251,8 +251,8 @@
   },
   "B-7": {
     "status": "open",
-    "compiler": ["typeshade TS8099"],
-    "editor": ["typeshade TS8099"]
+    "compiler": ["typeshade TS8015"],
+    "editor": []
   },
   "B-3": {
     "status": "open",

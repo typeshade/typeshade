@@ -45,7 +45,7 @@ const discardableFunctions = new WeakMap<FnWrites, ReadonlySet<string>>();
 function bodyDiscards(body: readonly Stmt[]): boolean {
   let found = false;
   const scan = (s: Stmt): void => {
-    if (s.s === 'discard') found = true;
+    if (s.s === 'discard' || s.s === 'check') found = true;
     eachStmtExpr(s, () => {}, scan);
   };
   for (const s of body) scan(s);

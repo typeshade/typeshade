@@ -62,6 +62,7 @@
 // `unsafe-eval` host) throws so the caller can fall the whole module back to the
 // interpreter.
 
+import { checkSource } from './check-message.js';
 import type {
   Expr,
   Stmt,
@@ -109,6 +110,7 @@ import { fnWrites } from './passes/effects.js';
 import { dispatchCompute, dispatchEach, needsLockstep } from './debug/dispatch.js';
 import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-runtime.js';
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
+import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 
 /** Sentinel: a per-fn body used an IR construct the codegen can't emit
  *  bit-identically. Caught by compileModuleJs → that fn falls back to the
@@ -564,43 +566,6 @@ interface Absence {
   /** Whether the parameter or local `name` of `fn`, or a module variable or binding of that
    *  name, may hold one. */
   holds(fn: string, name: string): boolean;
-}
-
-/** Whether a `discard`, or a `return` with no value, is anywhere in `body`: the function returns
- *  nothing there. */
-function returnsNothing(body: readonly Stmt[]): boolean {
-  let found = false;
-  const walk = (s: Stmt): void => {
-    if (s.s === 'discard' || (s.s === 'return' && s.expr === undefined)) found = true;
-    eachStmtExpr(s, () => undefined, walk);
-  };
-  body.forEach(walk);
-  return found;
-}
-
-/** Whether every path through `body` ends in a `return` or a `discard`. The core rule
- *  `all-paths-return` reads the last statement of a body alone, so a `return` after a `break`
- *  passes it, and is not counted here. */
-function alwaysReturns(body: readonly Stmt[]): boolean {
-  for (const s of body) {
-    if (s.s === 'return' || s.s === 'discard') return true;
-    if (s.s === 'break' || s.s === 'continue') return false;
-    if (
-      s.s === 'if' &&
-      s.elseBody !== undefined &&
-      s.arms.every((arm) => alwaysReturns(arm.body)) &&
-      alwaysReturns(s.elseBody)
-    )
-      return true;
-    if (
-      s.s === 'switch' &&
-      s.defaultBody !== undefined &&
-      s.cases.every((c) => alwaysReturns(c.body)) &&
-      alwaysReturns(s.defaultBody)
-    )
-      return true;
-  }
-  return false;
 }
 
 /** The variable an assignment to `target` writes into: `v` for `v`, `v.x`, `v[i].pos`. */
@@ -1508,6 +1473,8 @@ function emitStmt(s: Stmt, S: FnCtx): string {
     case 'discard':
       // The interpreter's discard signal propagates out of the fn as `undefined`.
       return `return undefined;`;
+    case 'check':
+      return checkSource(s, (e) => emitExpr(e, S));
     case 'call':
       // Evaluated for its effect; the value is dropped, as the GPU drops it.
       return `${emitExpr(s.expr, S)};`;

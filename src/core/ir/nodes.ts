@@ -1,9 +1,11 @@
+import type { CheckStmt } from './nodes/check-stmt.js';
 import type { ShaderType } from './types.js';
 import type { SourceSpan } from './span.js';
 import type { DeclarableCapability } from './nodes/capabilities.js';
 import type { BinOp, CmpOp, LogOp } from './nodes/operators.js';
 import type { StructDecl } from './nodes/struct-decl.js';
 import type { OverrideDecl, BindingDecl, ExternVarDecl } from './nodes/host-interface-decls.js';
+import type { ModuleVarDecl } from './nodes/module-var-decl.js';
 import type { DiagnosticDirective, WorkgroupShape } from './nodes/entry-and-directive.js';
 export type {
   DiagnosticDirective,
@@ -17,6 +19,7 @@ export type {
   ExternVarDecl,
 } from './nodes/host-interface-decls.js';
 export type { StructField, StructDecl } from './nodes/struct-decl.js';
+export type { ModuleVarDecl } from './nodes/module-var-decl.js';
 export type { BinOp, CmpOp, LogOp } from './nodes/operators.js';
 export { ALL_CAPABILITIES } from './nodes/capabilities.js';
 export type { Capability, DeclarableCapability } from './nodes/capabilities.js';
@@ -265,6 +268,7 @@ export type Stmt =
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
       readonly span?: SourceSpan;
     }
+  | CheckStmt
   | { readonly s: 'break'; readonly span?: SourceSpan }
   | { readonly s: 'continue'; readonly span?: SourceSpan }
   | { readonly s: 'discard'; readonly span?: SourceSpan }
@@ -366,24 +370,6 @@ export interface ConstDecl {
    *  it may not read a binding, a parameter, or a runtime input. Ordinary `f32` scalars
    *  keep using the `wgslValue`/`cpuValue` pair. */
   readonly valueExpr?: Expr;
-}
-
-/** One entry of {@link ModuleDecl.vars}: a module-scope variable that is not a resource
- *  (roadmap 0.2 item 5, #82). `workgroup` is WGSL's `var<workgroup>`, memory one workgroup's
- *  invocations share, zero at the start of each workgroup and never initialised. `private` is
- *  WGSL's `var<private>`, a value each invocation owns for its lifetime, `init` or zero at its
- *  start. Neither has a group, a binding or a byte layout, so {@link reflect} reports nothing
- *  for one; a host never binds it.
- *
- *  Exported from `typeshade`, `typeshade/core/ir`.
- */
-export interface ModuleVarDecl {
-  readonly name: string;
-  readonly space: 'workgroup' | 'private';
-  readonly type: ShaderType;
-  /** The initial value, a constant expression over literals and module consts. Only a
-   *  `private` variable carries one; WGSL forbids an initializer on `workgroup` memory. */
-  readonly init?: Expr;
 }
 
 /** Non-enumerable marker key on a {@link FuncDecl}: the name the declaration was last

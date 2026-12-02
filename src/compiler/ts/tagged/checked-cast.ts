@@ -1,0 +1,78 @@
+import type ts from 'typescript';
+import type { Expr } from '../../../core/ir/nodes.js';
+import { boolT, u32T } from '../../../core/ir/types.js';
+import type { LoweringScope } from '../context.js';
+import { spanOf } from '../span.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { lowerFromTagged } from './convert.js';
+import { isUnprovedDowncast } from './narrow.js';
+import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
+
+const lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
+
+const sitesOf = new WeakMap<object, Map<string, number>>();
+
+function siteIndex(scope: LoweringScope, key: string): number {
+  const table = sitesOf.get(scope.classOrigins()) ?? new Map<string, number>();
+  sitesOf.set(scope.classOrigins(), table);
+  const known = table.get(key);
+  if (known !== undefined) return known;
+  table.set(key, table.size);
+  return table.size - 1;
+}
+
+export function lowerCheckedCast(
+  value: Expr,
+  base: string,
+  cls: string,
+  node: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+): Expr | undefined {
+  const names = hierarchyOf(base, scope.classOrigins());
+  const accepted = names
+    .map((n, i) => (n === cls || scope.extendsStruct(n, cls) ? i : -1))
+    .filter((i) => i >= 0);
+  const from = value.type;
+  const param: Expr = { op: 'param', name: 'value', type: from };
+  const inside = lowerFromTagged(param, base, cls, scope);
+  if (inside === undefined) return undefined;
+  const tag: Expr = { op: 'member', type: u32T, field: TAG_FIELD, base: param };
+  const fail = accepted
+    .map<Expr>((i) => ({ op: 'compare', type: boolT, cop: '!=', a: tag, b: lit(i) }))
+    .reduce((a, b) => ({ op: 'logical', type: boolT, lop: '&&', a, b }));
+  const span = spanOf(sourceFile, node);
+  const site = siteIndex(scope, `${sourceFile.fileName}:${span.start}`);
+  const helper = scope.buildFunction(
+    `tag-checked:${base}:${cls}:${site}`,
+    `${base}_as_${cls}`,
+    `${base} as ${cls}`,
+    [],
+    (name) => ({
+      name,
+      params: [{ name: 'value', type: from }],
+      ret: inside.type,
+      body: [
+        { s: 'check', fail, code: 2, site, detail: { tag, classes: names, expected: cls }, span },
+        { s: 'return', expr: inside },
+      ],
+    }),
+  );
+  return helper === undefined
+    ? undefined
+    : { op: 'call', type: inside.type, fn: helper.name, declRef: helper, args: [value] };
+}
+
+export function lowerClaimedDowncast(
+  keyword: 'as' | 'satisfies',
+  lowered: Expr,
+  claimed: ShaderType,
+  node: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+): Expr | undefined {
+  if (keyword !== 'as' || claimed.kind !== 'struct' || lowered.type.kind !== 'struct')
+    return undefined;
+  if (!isUnprovedDowncast(lowered, claimed.name, sourceFile, scope)) return undefined;
+  return lowerCheckedCast(lowered, lowered.type.name, claimed.name, node, sourceFile, scope);
+}

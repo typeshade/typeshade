@@ -158,6 +158,10 @@ export function eachStmtExpr(s: Stmt, visit: (e: Expr) => void, onStmt?: (s: Stm
       for (const c of s.cases) for (const b of c.body) S(b);
       if (s.defaultBody) for (const b of s.defaultBody) S(b);
       break;
+    case 'check':
+      visit(s.fail);
+      if (s.detail !== undefined) visit(s.detail.tag);
+      break;
     default:
       break; // break / continue / discard / placeholder / raw — no Expr to walk
   }
@@ -204,6 +208,12 @@ export function mapStmtExpr(s: Stmt, f: (e: Expr) => Expr, onStmt?: (s: Stmt) =>
         scrut: f(s.scrut),
         cases: s.cases.map((c) => ({ values: c.values, body: c.body.map(S) })),
         defaultBody: s.defaultBody?.map(S),
+      };
+    case 'check':
+      return {
+        ...s,
+        fail: f(s.fail),
+        ...(s.detail === undefined ? {} : { detail: { ...s.detail, tag: f(s.detail.tag) } }),
       };
     default:
       return s; // break / continue / discard / placeholder / raw — no Expr to rewrite

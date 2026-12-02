@@ -104,23 +104,6 @@ export function isUnprovedDowncast(
   );
 }
 
-export function unprovedCastSentence(
-  value: Expr,
-  claimed: ShaderType,
-  typeText: string,
-  castText: string,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-): string | undefined {
-  if (claimed.kind !== 'struct' || !isUnprovedDowncast(value, claimed.name, sourceFile, scope))
-    return undefined;
-  return (
-    `"${castText}" reads the tag of a ${authorTypeText(value.type)} that no "instanceof" test ` +
-    `proved; a failed cast needs the run-time error flag, which is not supported yet. Test the ` +
-    `value with "instanceof ${typeText}" first.`
-  );
-}
-
 export function narrowedIdentifier(
   node: ts.Identifier,
   sourceFile: ts.SourceFile,
@@ -137,29 +120,18 @@ export function pushClaimMismatch(
   typeNode: ts.TypeNode,
   keyword: 'as' | 'satisfies',
   lowered: Expr,
-  claimed: ShaderType,
   sourceFile: ts.SourceFile,
-  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   const typeText = typeNode.getText(sourceFile);
-  const unproved = unprovedCastSentence(
-    lowered,
-    claimed,
-    typeText,
-    node.getText(sourceFile),
-    sourceFile,
-    scope,
-  );
   pushDiag(
     diagnostics,
     sourceFile,
     node,
-    unproved ??
-      `"${keyword}" states a type, it does not convert: "${node.getText(sourceFile)}" is ` +
-        `${authorTypeText(lowered.type)}, not ${typeText}. Write ${typeText}(...) to convert, ` +
-        `or drop the "${keyword}".`,
-    unproved === undefined ? TS_CODES.TYPE_MISMATCH : TS_CODES.UNSUPPORTED,
+    `"${keyword}" states a type, it does not convert: "${node.getText(sourceFile)}" is ` +
+      `${authorTypeText(lowered.type)}, not ${typeText}. Write ${typeText}(...) to convert, ` +
+      `or drop the "${keyword}".`,
+    TS_CODES.TYPE_MISMATCH,
   );
 }
 

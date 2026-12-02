@@ -3,6 +3,7 @@ import { type ShaderType, typeKey } from '../ir/types.js';
 import { isKnownIntrinsic } from '../intrinsics.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { F32, bin, call, lit, neg, zero } from './grad/expr-constructors.js';
+import { containsBreak } from './grad/control-flow.js';
 import { refuse, shown } from './grad/refusal.js';
 import { RULES, collectNames, isDiffType, retarget, rootOf } from './grad/tangent-types.js';
 
@@ -593,6 +594,7 @@ class Reverse {
       }
       case 'for':
         return this.loop(s);
+      case 'check':
       case 'raw':
       case 'placeholder':
         throw refuse(`"${this.f.name}" contains a ${s.s} statement, which grad cannot read`);
@@ -1573,16 +1575,6 @@ function forChildren(e: Expr, f: (c: Expr) => void): void {
     default:
       return;
   }
-}
-
-function containsBreak(body: readonly Stmt[]): boolean {
-  return body.some(
-    (s) =>
-      s.s === 'break' ||
-      (s.s === 'if' &&
-        (s.arms.some((a) => containsBreak(a.body)) ||
-          (s.elseBody !== undefined && containsBreak(s.elseBody)))),
-  );
 }
 
 function collectWrittenParams(

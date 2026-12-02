@@ -257,6 +257,8 @@ function walkStmtExprs(s: Stmt, visit: (e: Expr) => Expr): Stmt {
     }
     case 'switch':
       return { ...s, scrut: visit(s.scrut) };
+    case 'check':
+      return { ...s, fail: visit(s.fail) };
     case 'break':
     case 'continue':
     case 'discard':
