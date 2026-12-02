@@ -70,24 +70,17 @@ export interface DeterminismEntry {
   readonly note?: string;
 }
 
-function ulp(bound: string): DeterminismAccuracy {
-  return { kind: 'ulp', bound };
-}
-function absolute(bound: string): DeterminismAccuracy {
-  return { kind: 'absolute', bound };
-}
-function inherited(from: string, note?: string): DeterminismAccuracy {
-  return note === undefined
+const ulp = (bound: string): DeterminismAccuracy => ({ kind: 'ulp', bound });
+const absolute = (bound: string): DeterminismAccuracy => ({ kind: 'absolute', bound });
+const inherited = (from: string, note?: string): DeterminismAccuracy =>
+  note === undefined
     ? { kind: 'inherited', bound: `inherited from ${from}` }
     : { kind: 'inherited', bound: `inherited from ${from}`, note };
-}
-function target(bound: string, note: string): DeterminismAccuracy {
-  return {
-    kind: 'target',
-    bound,
-    note,
-  };
-}
+const target = (bound: string, note: string): DeterminismAccuracy => ({
+  kind: 'target',
+  bound,
+  note,
+});
 const UNBOUNDED: DeterminismAccuracy = {
   kind: 'unbounded',
   bound: 'no bound: the spec asks only for a pragmatically useful result',
