@@ -728,6 +728,12 @@ async function hostExamples(
   cpSync(join(REPO, 'examples', 'run-calls.ts'), join(app, 'run-calls.ts'));
   mkdirSync(join(app, 'path'), { recursive: true });
   cpSync(join(REPO, 'examples', 'path', '_reference.ts'), join(app, 'path', '_reference.ts'));
+  // `path/_reference.ts` reads the photograph of step 13 from `./image-blur/photo.ts`.
+  mkdirSync(join(app, 'path', 'image-blur'), { recursive: true });
+  cpSync(
+    join(REPO, 'examples', 'path', 'image-blur', 'photo.ts'),
+    join(app, 'path', 'image-blur', 'photo.ts'),
+  );
   writeFileSync(
     join(app, 'vite.hosts.config.ts'),
     [
