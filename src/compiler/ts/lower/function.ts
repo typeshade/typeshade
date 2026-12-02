@@ -110,6 +110,8 @@ import {
   setHomeTag,
   useInferenceActive,
 } from '../use-inference.js';
+import { hiddenCaptures } from './function/hidden-captures.js';
+import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions, ctorParts, ctorPrologue, selfRef } from './class-methods.js';
 import { closureUse, declarationOf } from './closures.js';
@@ -271,6 +273,7 @@ export function lowerSourceFunctions(
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
   const generics = new Map<string, { node: ts.FunctionDeclaration; prefix: string }>();
+  const hostCopies = new Map<string, FuncDecl>();
   const ready: { node: ts.FunctionDeclaration; stub: FuncDecl; prefix: string }[] = [];
   for (const { node: stmt, irName, prefix } of decls) {
     if (
@@ -359,6 +362,11 @@ export function lowerSourceFunctions(
       continue;
     }
     callees.set(stub.name, stub);
+    if (hasCallerCopies(stmt, stub)) {
+      generics.set(stub.name, { node: stmt, prefix });
+      fns.generics.add(stub.name);
+      hostCopies.set(stub.name, stub);
+    }
     if (prefix !== '') recordNamespaceFunction(stub, stmt);
     ready.push({ node: stmt, stub, prefix });
   }
@@ -1030,6 +1038,8 @@ export function lowerSourceFunctions(
     }
     const bound = typeArgumentsFor(generic.node, order, node, argTypes, sf, diags, named);
     if (bound === undefined) return undefined;
+    const host = hostCopies.get(name);
+    if (host !== undefined && isHostCopy(generic.node, host, bound)) return host;
     return withTypeArguments(bound, (): FuncDecl | undefined => {
       const targets: { param: ts.ParameterDeclaration; fn: FuncDecl }[] = [];
       for (const i of [...fnAt].sort((a, b) => a - b)) {
@@ -1072,35 +1082,7 @@ export function lowerSourceFunctions(
         return undefined;
       }
       recordTemplateInstance(stub, generic.node);
-      const keys: CaptureKey[] = [];
-      for (const t of targets) {
-        for (const k of file.captures.get(t.fn.name) ?? []) {
-          if (keys.includes(k)) continue;
-          if (k === THIS_CAPTURE) keys.unshift(k);
-          else keys.push(k);
-        }
-      }
-      const taken = new Set(stub.params.map((p) => p.name));
-      taken.add('self_');
-      const captures: CaptureBinding[] = [];
-      const hidden = keys.map((k): FuncDecl['params'][number] => {
-        const held =
-          scope.bindingOfDeclaration(k) ?? (k === THIS_CAPTURE ? scope.resolve('this') : undefined);
-        const type = held?.type ?? voidT;
-        let pname = 'self_';
-        if (k !== THIS_CAPTURE) {
-          const base = capturedName(k);
-          pname = base;
-          for (let n = 1; taken.has(pname); n++) pname = `${base}_${String(n)}`;
-          taken.add(pname);
-        }
-        captures.push({
-          key: k,
-          byName: false,
-          binding: { kind: 'param', name: pname, type, mutable: true },
-        });
-        return { name: pname, type };
-      });
+      const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
       (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
       if (keys.length > 0) file.captures.set(emitted, keys);
       instances.set(key, stub);
