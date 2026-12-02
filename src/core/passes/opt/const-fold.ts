@@ -1,3 +1,5 @@
+// Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 // ═══ Shader DSL — constant folding pass (Optimization context) ═══
 //
 // Collapses literal-operand scalar arithmetic to a single literal. Runs
@@ -68,6 +70,8 @@ function foldIntToF32(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
   return { op: 'lit', type: e.type, value: arg.value };
 }
 
+const heldByF32 = (v: number): boolean => Number.isFinite(Math.fround(v));
+
 function foldNode(e: Expr): Expr {
   if (e.op === 'call') {
     const converted = foldIntConvert(e) ?? foldIntToF32(e);
@@ -86,7 +90,7 @@ function foldNode(e: Expr): Expr {
     // transcendental ones are not among them), computed by the function the oracle applies.
     const f = EXACT_BUILTINS[e.fn as keyof typeof EXACT_BUILTINS] as (...args: number[]) => number;
     const v = f(...e.args.map((a) => (a as { value: number }).value));
-    if (typeof v === 'number' && Number.isFinite(v)) {
+    if (typeof v === 'number' && heldByF32(v)) {
       const int = intElemOf(e.type);
       return { op: 'lit', type: e.type, value: int === undefined ? v : wrapInt(v, int) };
     }
@@ -122,16 +126,13 @@ function foldNode(e: Expr): Expr {
       default:
         v = undefined; // % / & | ^ << >> — float: left alone (see foldIntLit for integers)
     }
-    if (v !== undefined) return { op: 'lit', type: e.type, value: v };
+    return v !== undefined && heldByF32(v) ? { op: 'lit', type: e.type, value: v } : e;
   }
   if (e.op === 'unop' && e.a.op === 'lit' && typeof e.a.value === 'number') {
     const int = intElemOf(e.type);
     // -INT_MIN wraps back to INT_MIN, and -(u32) is the two's-complement negation.
-    return {
-      op: 'lit',
-      type: e.type,
-      value: int === undefined ? -e.a.value : wrapInt(-e.a.value, int),
-    };
+    const value = int === undefined ? -e.a.value : wrapInt(-e.a.value, int);
+    return heldByF32(value) ? { op: 'lit', type: e.type, value } : e;
   }
   // compare(lit, lit) -> bool lit. == / != fround f32 operands (matching the
   // oracle, oracle.ts:208); ordering stays f64 (the stricter mirror for thresholds).
