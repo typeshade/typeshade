@@ -1,16 +1,8 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
-import {
-  isUndecidedRead,
-  markInferredRead,
-  noteDemand,
-  quietDemands,
-  softDemands,
-} from '../use-inference.js';
+import { markInferredRead, noteDemand, softDemands } from '../use-inference.js';
 import {
   carriedByCall,
   abstractLiteralOf,
-  isAbstractRead,
-  isIntegerWrittenRead,
   markAbstractRead,
   markCarriedRead,
   noteAbstractDivision,
@@ -46,21 +38,10 @@ import { resolveLangConst, resolveMathConst } from '../math-alias.js';
 import { mathBindingOf } from '../math-binding.js';
 import { removedConstantSentence } from '../removed-names.js';
 import { refusedBySemantics } from '../semantic.js';
-import {
-  constF32OutOfRange,
-  constShiftAmountOutOfRange,
-  foldConstComponents,
-  foldConstNumber,
-} from '../loop-bound.js';
-import {
-  broadcastResultType,
-  f64WidenResultType,
-  numericMismatch,
-  retargetLit,
-} from '../numeric.js';
+import { constShiftAmountOutOfRange, foldConstNumber } from '../loop-bound.js';
+import { broadcastResultType, f64WidenResultType, numericMismatch } from '../numeric.js';
 import {
   foldNumericLit,
-  isIntegerLiteralTree,
   isKindlessBitwise,
   isKindlessModuleConst,
   kindlessOrigin,
@@ -72,14 +53,12 @@ import {
   markKindlessLeaf,
   noteKindlessDivision,
   retractKindlessRefusal,
-  integerQuotientAt,
   isIntegerQuotient,
   readKindlessExactly,
   markQuotientRead,
   retargetIntLitCtx,
   shiftAmountMessage,
 } from '../lit-coerce.js';
-import { foldF64ModuleConst } from '../module-const-f64.js';
 import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
@@ -98,7 +77,7 @@ import { refuseIdentityKind, refuseNegationKind, refuseOperatorKind } from './op
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
-import { f32RangeSentence, refuseConstCall } from './const-call.js';
+import { refuseConstCall } from './const-call.js';
 import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
 import {
@@ -141,6 +120,16 @@ import {
   keyMismatchSentence,
 } from './expression/key-operands.js';
 import { foldKindlessOrRefuse, type KindlessDivision } from './expression/kindless-division.js';
+import {
+  pair,
+  writtenIntegerOperand,
+  bitOperandLeaf,
+  integerOperand,
+  noKindOperand,
+  divisorIsZero,
+  refuseF32OutOfRange,
+} from './expression/operand-reads.js';
+export { pair, divisorIsZero } from './expression/operand-reads.js';
 export { keyMismatchSentence } from './expression/key-operands.js';
 export { exprType } from './expression/operand-shapes.js';
 export { skipParens } from './expression/parentheses.js';
@@ -631,95 +620,6 @@ function lowerPrefixUnary(
     };
   }
   pushDiag(diagnostics, sourceFile, node, 'Unsupported unary operator.', TS_CODES.UNSUPPORTED);
-  return undefined;
-}
-
-export function pair(
-  left: Expr,
-  right: Expr,
-  lNode: ts.Expression,
-  rNode: ts.Expression,
-): [Expr, Expr] {
-  return [
-    lendsNoType(rNode)
-      ? quietDemands(() => retargetLit(left, lNode, right.type))
-      : retargetLit(left, lNode, right.type),
-    lendsNoType(lNode)
-      ? quietDemands(() => retargetLit(right, rNode, left.type))
-      : retargetLit(right, rNode, left.type),
-  ];
-}
-
-function writtenIntegerOperand(node: ts.Expression): boolean {
-  if (isIntegerLiteralTree(node) || isIntegerWrittenRead(node)) return true;
-  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
-  if (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.MinusToken) {
-    return writtenIntegerOperand(inner.operand);
-  }
-  const k = ts.isBinaryExpression(inner) ? inner.operatorToken.kind : undefined;
-  return (
-    ts.isBinaryExpression(inner) &&
-    (k === ts.SyntaxKind.PercentToken ||
-      k === ts.SyntaxKind.PlusToken ||
-      k === ts.SyntaxKind.MinusToken ||
-      k === ts.SyntaxKind.AsteriskToken) &&
-    writtenIntegerOperand(inner.left) &&
-    writtenIntegerOperand(inner.right)
-  );
-}
-
-function bitOperandLeaf(expr: Expr, node: ts.Expression, scope: LoweringScope): Expr {
-  if (isKindlessBitwise(expr) || !writtenIntegerOperand(node)) return expr;
-  const inner = skipParens(node);
-  if (ts.isNumericLiteral(inner) || isIntegerWrittenRead(inner)) return expr;
-  if (ts.isPrefixUnaryExpression(inner) && ts.isNumericLiteral(skipParens(inner.operand))) {
-    return expr;
-  }
-  const lit = foldNumericLit(abstractLiteralOf(expr) ?? expr);
-  const v =
-    lit.op === 'lit' && typeof lit.value === 'number' ? lit.value : foldConstNumber(expr, scope);
-  return v !== undefined && Number.isInteger(v)
-    ? markKindlessLeaf({ op: 'lit', type: i32T, value: v })
-    : expr;
-}
-
-function integerOperand(expr: Expr, node: ts.Expression): Expr {
-  void node;
-  return integerQuotientAt(expr, i32T, true) ?? expr;
-}
-
-function noKindOperand(expr: Expr, node: ts.Expression): boolean {
-  return (
-    isKindlessBitwise(expr) || (intElem(expr.type) === undefined && writtenIntegerOperand(node))
-  );
-}
-
-function lendsNoType(node: ts.Expression): boolean {
-  return isIntegerLiteralTree(node) || isAbstractRead(node) || isUndecidedRead(node);
-}
-
-export function divisorIsZero(e: Expr, scope: LoweringScope): boolean {
-  if (scope.preservesConstantF32()) return foldF64ModuleConst(e, scope) === 0;
-  const parts = foldConstComponents(e, scope);
-  return parts !== undefined && parts.some((v) => v === 0);
-}
-
-function refuseF32OutOfRange(
-  e: Expr,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const v = constF32OutOfRange(e, scope);
-  if (v === undefined) return e;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    f32RangeSentence(node.getText(sourceFile), v),
-    TS_CODES.TYPE_MISMATCH,
-  );
   return undefined;
 }
 
