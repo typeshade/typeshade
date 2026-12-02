@@ -27,8 +27,9 @@ repository is an official release yet: the `typeshade` package on npm holds only
   entry call in a `fuse` scope runs in a submission of its own. A kernel function, a WebGL2
   compute entry, a vertex entry and a manifest of such a program are not supported yet. Two bundle
   budgets rise, inside the ceilings of `scripts/bundle-ceiling.json`: `typeshade/emit` bytes,
-  split initial and split total from 125645 to 125768 (ceiling 125895), and `typeshade/fuse` split
-  total from 124694 to 124695 (ceiling 124888).
+  split initial and split total from 125811 to 125862 (ceiling 125895), and `typeshade/fuse` split
+  total from 124858 to 124859 (ceiling 124888). The numbers are those of `origin/main` at
+  `79bb187a` plus the measured rise of this change.
 
 - **An object type literal stands wherever a type stands** (change 0165, Rule 4.2). A parameter, a
   result, a local, a field, an array element, a type argument and the argument of `uniform<…>` or

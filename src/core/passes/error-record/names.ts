@@ -1,9 +1,12 @@
+export const ERROR_WORD = '_err_word';
+export const ERROR_OUT = '_err_out';
+
 export const ERROR_NAMES = {
   binding: '_err',
   struct: '_Err',
   stop: '_err_stop',
-  word: '_err_word',
-  out: '_err_out',
+  word: ERROR_WORD,
+  out: ERROR_OUT,
 } as const;
 
 export const ERROR_CODE_SHIFT = 16777216;
