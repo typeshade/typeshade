@@ -46,6 +46,7 @@ import { webgpuDevice } from '../rhi/webgpu.js';
 import { fitChunk, learnRate, type ChunkRate } from './chunk.js';
 import { DEFAULT_POOL_BYTES, FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
+import { isWebGl2 } from './runtime.js';
 
 export type { ChunkRate } from './chunk.js';
 
@@ -724,11 +725,6 @@ function chunkOf(
   if (typeof units !== 'number' || !Number.isSafeInteger(units) || units < 1)
     throw new TypeError(`${at}: chunk.units takes a whole number of 1 or more.`);
   return { key: key as string, units };
-}
-
-function isWebGl2(d: object): boolean {
-  const c = d as { getParameter?: unknown; createTransformFeedback?: unknown };
-  return typeof c.getParameter === 'function' && typeof c.createTransformFeedback === 'function';
 }
 
 ownerInUse.of = () => {
