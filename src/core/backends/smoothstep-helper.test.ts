@@ -68,7 +68,8 @@ describe('smoothstepEqualEdges decides each call from what it can prove (Rule 11
 
   it('emits one helper for each operand type, however many calls use it', () => {
     const p: Expr = { op: 'param', type: f32T, name: 'lo' };
-    const body = [ret({ ...call(p, p, x1), args: [p, call(p, p, x1), x1] })];
+    const inner = call(p, p, x1);
+    const body = [ret(call(p, inner, x1))];
     expect(namesOf(smoothstepEqualEdges(module(body))).filter((n) => n.startsWith('_s'))).toEqual([
       '_smoothstep_f32',
     ]);
@@ -76,7 +77,7 @@ describe('smoothstepEqualEdges decides each call from what it can prove (Rule 11
 
   it('reads a module constant as a constant edge', () => {
     const consts: ModuleDecl['consts'] = [
-      { name: 'K', type: f32T, wgslValue: 0.5, valueExpr: lit(0.5) },
+      { name: 'K', type: f32T, wgslValue: 0.5, cpuValue: 0.5, valueExpr: lit(0.5) },
     ];
     const k: Expr = { op: 'constref', type: f32T, name: 'K' };
     expect(returned(smoothstepEqualEdges(module([ret(call(k, k, x1))], consts))).op).toBe(

@@ -355,6 +355,22 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **`smoothstep` with equal edges has one value: 1 where `x` is above the edge, 0 elsewhere** (change
+  0156, step 3 of 4, draft; Rule 11.27, decisions D4, D5, D13 to D16). Before: `smoothstep(lo, hi, x)`
+  with `lo == hi` was NaN at `x == lo` on the oracle, and Tint refused the constant form (`smoothstep
+called with 'low' (0.25) equal to 'high' (0.25)`), also through a helper. After: edges that are
+  constant and equal in every component write `f32(x > lo)` and no `smoothstep`; constant edges that
+  differ keep the bare call; any other call goes through `_smoothstep_f32`, `_smoothstep_vec2`,
+  `_smoothstep_vec3` or `_smoothstep_vec4`, written once for each operand type (WGSL `select`, GLSL
+  ES 3.00 ternary for a scalar and `mix` with a `bvec` for a vector). A module constant and a local
+  that the optimizer bound to a constant count as constant edges. The oracle gives the same value.
+  The 0.25 / 0.25 call, `band(0.25, 0.25, uv.x)`, was a Tint refusal and is now `f32((uv.x > 0.25))`.
+  The bundle check is red by the measured amount: no budget or ceiling number is raised in this
+  draft. Gzip bytes over the baseline at `6b22e9e0`: `typeshade/runtime` `bytes` +608, `split.total`
+  +595; `typeshade/emit` +532; `typeshade/fuse` `bytes` +592, `split.total` +591;
+  `typeshade/algorithms` `bytes` +8; `typeshade/random` `bytes` +7. The rise of `runtime` is above its
+  ceiling.
+
 - **A constant operand that Tint evaluates when it creates the shader is bound to a `let`** (change
   0156, step 2 of 4; Rule 11.27; #1876). Before: a constant passed through a helper (`root(-1.)`
   with `root(a) = sqrt(a)`, `new R(-1.).root()`, `mul(3e38, 10.)`) reached the WGSL as

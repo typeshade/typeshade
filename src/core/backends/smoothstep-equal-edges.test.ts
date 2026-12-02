@@ -68,7 +68,9 @@ describe('smoothstep with equal edges has one value on every target (Rule 11.27)
   it('edges equal in one component send the whole vector call through the helper', () => {
     const call = 'vec4(bandv(vec2(0., 0.5), vec2(1., 0.5), uv), 0., 1.)';
     expect(wgslOf(call)).toContain('fn _smoothstep_vec2(');
-    expect(wgslOf(call)).toContain('select(smoothstep(lo, hi, x), vec2<f32>((x > lo)), (lo == hi))');
+    expect(wgslOf(call)).toContain(
+      'select(smoothstep(lo, hi, x), vec2<f32>((x > lo)), (lo == hi))',
+    );
     expect(glslOf(call)).toContain('vec2 _smoothstep_vec2(vec2 lo, vec2 hi, vec2 x)');
     expect(glslOf(call)).toContain('smoothstep(lo, hi, x)');
   });
