@@ -312,5 +312,10 @@
   "G-43": {
     "status": "open",
     "unprobed": "A host call is not a program that compile() or the language service reads; change 0164 point 5 stages it."
+  },
+  "G-44": {
+    "status": "open",
+    "compiler": ["typeshade TS8003"],
+    "editor": ["typeshade TS8003"]
   }
 }

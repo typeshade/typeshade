@@ -39,6 +39,12 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
     decls: 'function f(p: { w: f32, h: f32 }): f32 { return p.w; }',
     body: 'const x = f({ w: 1., h: 2. });',
   },
+  {
+    id: 'G-44',
+    decls:
+      'type A = { x: f32 };\ntype B = { x: f32 };\ndeclare const b: uniform<B>;\nfunction f(p: A): f32 { return p.x; }',
+    body: 'const r = f(b);',
+  },
   { id: 'G-02', decls: 'type A = S & { y: f32 }; function f(p: A): f32 { return p.y; }', body: '' },
   { id: 'G-03', decls: 'function f(p: Readonly<S>): f32 { return p.w; }', body: 'const x = f(s);' },
   {
