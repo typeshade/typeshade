@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { configure } from './resident.js';
+import { array } from '../runtime.js';
+import { fuse } from '../fuse.js';
 import { fakeGpu, loadEntries } from './testing/entry-program-harness.js';
 import { hostFace } from '../compiler/ts/host-face.js';
 
@@ -86,5 +88,29 @@ describe('the run-time error record of a WebGPU entry call (change 0161)', () =>
     const { gpu, m } = await load(() => undefined);
     await m.plain({ out: Float32Array.of(0, 0, 0, 0) }, 1);
     expect(gpu.made.filter((b) => (b.usage & 128) !== 0)).toHaveLength(1);
+  });
+});
+
+describe('the run-time error record of a checked entry call in a fuse scope (change 0161)', () => {
+  it('rejects the scope with the TypeError of the failed check', async () => {
+    const { m } = await load(raise((2 << 24) | 0));
+    const out = array(Float32Array.of(0, 0, 0, 0));
+    await expect(
+      fuse(() => {
+        void m.pick({ out }, 1);
+      }),
+    ).rejects.toThrow(
+      new TypeError('The run-time check "as Square" failed at /app/m.shade.ts:16 (site 0).'),
+    );
+  });
+
+  it('resolves the scope when the record stays zero', async () => {
+    const { m } = await load(() => undefined);
+    const out = array(Float32Array.of(0, 0, 0, 0));
+    await expect(
+      fuse(() => {
+        void m.pick({ out }, 1);
+      }),
+    ).resolves.toBeDefined();
   });
 });
