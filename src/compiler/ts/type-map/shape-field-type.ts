@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { libraryFieldType } from './library-field-type.js';
 
 export type ShapeResolver = {
   readonly literalName: (literal: ts.TypeLiteralNode) => string;
@@ -41,8 +42,12 @@ export function resolvedFieldType(
     const target = node.typeArguments === undefined ? aliasesOf(sourceFile).get(name) : undefined;
     if (target !== undefined && !seen.has(name))
       return resolvedFieldType(target, sourceFile, shapes, new Set([...seen, name]));
+    const args = (node.typeArguments ?? []).map((a) =>
+      resolvedFieldType(a, sourceFile, shapes, seen),
+    );
+    const library = libraryFieldType(name, args);
+    if (library !== undefined) return library;
     if (node.typeArguments === undefined) return name;
-    const args = node.typeArguments.map((a) => resolvedFieldType(a, sourceFile, shapes, seen));
     return `${name}<${args.join(',')}>`;
   }
   return node.getText(sourceFile).replace(/\s+/g, '');
