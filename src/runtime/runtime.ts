@@ -15,26 +15,19 @@ import type {
   RhiBuffer,
   RhiCommandEncoder,
   RhiDevice,
-  RhiRenderPass,
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
+import { FramePass, passHost } from './runtime/frame-pass.js';
+import { BufferPool } from './program/buffer-pool.js';
 import {
-  BufferPool,
-  blendConstantOf,
   checkManifest,
   depthStencilAttachmentOf,
   passOf,
   ProgramImpl,
-  scissorOf,
-  stencilReferenceOf,
-  viewportOf,
   type ComputePipeline,
   type Geometry,
-  type PassFit,
-  type PassHost,
-  type PassState,
   type Program,
   type RenderPipeline,
 } from './program.js';
@@ -450,8 +443,9 @@ export class RuntimeImpl implements Runtime {
     // The queue is given the commands before anything is awaited: a texture read started after
     // this call reads what it submitted (surface section 69).
     const done = this.rhi.submit(given);
-    this.pool.release(done);
-    const rows = read === undefined ? [] : await read();
+    const reading = read?.();
+    this.pool.release(reading === undefined ? done : Promise.allSettled([done, reading]));
+    const rows = reading === undefined ? [] : await reading;
     await done;
     return { console: rows };
   }
@@ -526,17 +520,23 @@ class FrameImpl implements Frame {
     // this call reads the frame (surface section 69).
     const done = this.rt.rhi.submit([this.#enc]);
     const error = this.rt.rhi.popValidationScope();
-    this.rt.pool.release(done);
-    const e = await error;
-    if (e !== null) {
-      // On the CPU backend the error is what the frame's code threw: the frame rejects with it,
-      // as a CPU-tier call does (change 0120, M4).
-      if (this.rt.rhi.backend === 'cpu') await done;
-      throw new Error(`The frame did not validate: ${e}`);
+    let readSettled!: () => void;
+    const read$ = new Promise<void>((resolve) => (readSettled = resolve));
+    this.rt.pool.release(read === undefined ? done : Promise.allSettled([done, read$]));
+    try {
+      const e = await error;
+      if (e !== null) {
+        // On the CPU backend the error is what the frame's code threw: the frame rejects with it,
+        // as a CPU-tier call does (change 0120, M4).
+        if (this.rt.rhi.backend === 'cpu') await done;
+        throw new Error(`The frame did not validate: ${e}`);
+      }
+      const rows = read === undefined ? [] : await read();
+      await done;
+      return { console: rows };
+    } finally {
+      readSettled();
     }
-    const rows = read === undefined ? [] : await read();
-    await done;
-    return { console: rows };
   }
 }
 
@@ -556,58 +556,6 @@ function viewOf(
   const host = rhi.fromNative('texture', t);
   if (host !== undefined) return { view: rhi.createView(host) };
   return { view: rhi.fromNative('view', t)! };
-}
-
-/** The host of `passOf` on the RHI: a runtime texture, a canvas context, and a texture's format. */
-const passHost = (rhi: RhiDevice): PassHost => ({
-  isTexture: (t) => t instanceof TextureImpl,
-  isCanvas: (t) => rhi.fromNative('canvas', t) !== undefined,
-  formatOf: (t) => (t as { format?: string }).format,
-});
-
-/** The pass a frame records into on WebGPU: its encoder's pass, with the calls that check their
- *  arguments (proposal 0064) and the state a draw needs to restore the pass value. A draw records
- *  into `rhiPass`; `raw` is its native encoder. */
-class FramePass implements RenderPass {
-  readonly passState: PassState;
-  constructor(
-    readonly rhiPass: RhiRenderPass,
-    readonly raw: object,
-    private readonly limit: number,
-    private readonly size: { readonly width: number; readonly height: number } | undefined,
-    fit: PassFit,
-  ) {
-    this.passState = { ...fit, blend: [0, 0, 0, 0], blendDeclared: false, stencilReference: 0 };
-  }
-
-  draw<B>(pipeline: RenderPipeline<B>, bindings: NoInfer<B>, geometry: Geometry): void {
-    pipeline.draw(this, bindings, geometry);
-  }
-  setViewport(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    minDepth?: number,
-    maxDepth?: number,
-  ): void {
-    const v = viewportOf(x, y, width, height, minDepth, maxDepth, this.limit);
-    this.rhiPass.setViewport(...v.rect, v.minDepth, v.maxDepth);
-  }
-  setScissorRect(x: number, y: number, width: number, height: number): void {
-    this.rhiPass.setScissorRect(...scissorOf(x, y, width, height, this.size));
-  }
-  setBlendConstant(color: ArrayLike<number>): void {
-    const c = blendConstantOf(color);
-    this.rhiPass.setBlendConstant(c);
-    this.passState.blend = c;
-    this.passState.blendDeclared = false;
-  }
-  setStencilReference(reference: number): void {
-    const r = stencilReferenceOf(reference);
-    this.rhiPass.setStencilReference(r);
-    this.passState.stencilReference = r;
-  }
 }
 
 /** Whether `d` is a WebGL2 context: a `GPUDevice` has neither method. */
