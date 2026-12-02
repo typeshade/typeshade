@@ -1,3 +1,4 @@
+import { refuseCheckedManifest } from '../../core/passes/error-record/refuse.js';
 import type { ModuleDecl } from '../../core/ir/nodes.js';
 import { buildManifest, type Pack, type PackOptions } from '../../core/manifest.js';
 
@@ -45,6 +46,7 @@ export { PACK_SCHEMA } from '../../core/manifest.js';
  *
  *  @throws `TypeError` for a word an emit option does not take, and for `ir` with `emit.plugins`. */
 export function packModule(m: ModuleDecl, options: PackOptions = {}): Pack {
+  refuseCheckedManifest(m, 'packModule');
   return buildManifest(m, options);
 }
 

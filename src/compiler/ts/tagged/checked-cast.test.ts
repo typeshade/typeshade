@@ -3,6 +3,7 @@ import { bothHalves } from '../../../testing/both-halves.js';
 import { collectCheckSites } from '../../../core/check-sites.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
+import { packModule } from '../pack.js';
 
 const shapes = `abstract class Shape {
   r: f32 = 1;
@@ -55,5 +56,20 @@ describe('an unproved downcast reads the tag', () => {
   it('gives a program with no checked operation an empty site table', () => {
     const both = bothHalves(program('return vec4(1.);'));
     expect(collectCheckSites(both.result.module.funcs)).toEqual([]);
+  });
+});
+
+describe('a manifest of a program with an unproved downcast', () => {
+  it('is refused by packModule as not supported yet, and the editor takes the program', () => {
+    const both = bothHalves(cast('new Disc()'));
+    expect(both.editor).toEqual([]);
+    expect(() => packModule(both.result.module)).toThrow(
+      /packModule\(\): a program with an unproved "as" cast is not supported yet in a manifest/,
+    );
+  });
+
+  it('packs a program with no checked operation', () => {
+    const both = bothHalves(program('return vec4(1.);'));
+    expect(packModule(both.result.module).wgsl).toContain('fn fs');
   });
 });
