@@ -3,33 +3,25 @@
 import { hasNoWrittenResult } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
-import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
+import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
-import { boolT, f32T, i32T, structT, u32T, voidT } from '../../../core/ir/types.js';
+import { structT, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct, FieldInit } from '../struct-model.js';
-import {
-  authorTypeText,
-  classOfStruct,
-  irNameOf,
-  type LoweringScope,
-  type SuperCtor,
-} from '../context.js';
+import { authorTypeText, classOfStruct, type SuperCtor } from '../context.js';
 import { qualifiedParts } from '../namespaces.js';
 import { pushTypeArguments } from '../generics.js';
-import {
-  ambiguousNew,
-  isGenericClass,
-  newInstanceName,
-  writtenInstanceArgs,
-} from '../generic-structs.js';
-import { newRefusal, newTargetOf, thisObjectNewMessage } from './new-target.js';
-import { TS_CODES } from '../codes.js';
-import { spanOf, withSpan } from '../span.js';
-import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
-import { numericMismatch } from '../numeric.js';
-import { lowerUserCall } from './expression-misc.js';
+import { isGenericClass, newInstanceName, writtenInstanceArgs } from '../generic-structs.js';
+import { newTargetOf } from './new-target.js';
+import { spanOf } from '../span.js';
+export {
+  zeroExprOf,
+  ctorPrologue,
+  ctorParts,
+  lowerThis,
+  lowerNew,
+} from './class-methods/construct.js';
 import { parseParams, parseReturnType } from './function-signature.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { functionParams } from './function-types.js';
@@ -44,24 +36,22 @@ import {
   staticThisClass,
   writtenMemberName,
 } from '../class-names.js';
-import { mapTsTypeToShaderType, writesUndeclaredType } from '../type-map.js';
+import { mapTsTypeToShaderType } from '../type-map.js';
 import { writesThroughArgument } from './references.js';
 import { ownParts } from '../object-reference.js';
-import { lowerCopyCall } from './class-methods/mutating.js';
-import type { Receiver, MemberFunction, ClassFunction } from './class-methods/model.js';
+import type { MemberFunction, ClassFunction } from './class-methods/model.js';
 import {
   methodFnName,
   ctorFnName,
   superFnName,
   registry,
   collided,
-  classFunctionOf,
   MISSING_HALF,
   superFieldKey,
   unparen,
 } from './class-methods/model.js';
 import { pushDiag } from './class-methods/push-diag.js';
-import { accessorHalf, selfRef, memberFunctionsOf } from './class-methods/member-lookup.js';
+import { accessorHalf, memberFunctionsOf } from './class-methods/member-lookup.js';
 export { abstractBuilderText, lowerClassCall } from './class-methods/call.js';
 export { accessorHalf, selfRef } from './class-methods/member-lookup.js';
 
@@ -1099,242 +1089,4 @@ export function collectClassFunctions(
     }
   }
   return out;
-}
-
-export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undefined {
-  switch (type.kind) {
-    case 'scalar': {
-      const k = typeKey(type);
-      if (k === 'bool') return { op: 'lit', type: boolT, value: false };
-      if (k === 'f32') return { op: 'lit', type: f32T, value: 0 };
-      if (k === 'i32') return { op: 'lit', type: i32T, value: 0 };
-      if (k === 'u32') return { op: 'lit', type: u32T, value: 0 };
-      return undefined;
-    }
-    case 'vec': {
-      const elemT = type.elem === 'f32' ? f32T : type.elem === 'i32' ? i32T : u32T;
-      const elem: Expr = { op: 'lit', type: elemT, value: 0 };
-      return { op: 'construct', type, args: Array.from({ length: type.n }, () => elem) };
-    }
-    case 'array': {
-      if (type.size === undefined) return undefined;
-      const elem = zeroExprOf(type.elem, scope);
-      if (!elem) return undefined;
-      return { op: 'construct', type, args: Array.from({ length: type.size }, () => elem) };
-    }
-    case 'struct': {
-      const decl = scope.structByName(type.name);
-      if (!decl) return undefined;
-      const args: Expr[] = [];
-      for (const f of decl.fields) {
-        const z = zeroExprOf(f.type, scope);
-        if (!z) return undefined;
-        args.push(z);
-      }
-      return { op: 'construct', type, args };
-    }
-    default:
-      return undefined;
-  }
-}
-
-export function ctorPrologue(
-  receiver: Receiver,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] {
-  const parts = ctorParts(receiver, scope, sourceFile, diagnostics);
-  return [...parts.prologue, ...parts.afterSuper, ...parts.afterBody];
-}
-
-export function ctorParts(
-  receiver: Receiver,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): { prologue: Stmt[]; afterSuper: Stmt[]; afterBody: Stmt[] } {
-  const prologue = ctorStart(receiver, scope, sourceFile, diagnostics);
-  if (receiver.mode === 'inout') return { prologue, afterSuper: [], afterBody: [] };
-  const after = receiver.afterSuper;
-  return {
-    prologue,
-    afterSuper:
-      after === undefined
-        ? []
-        : [
-            ...paramPropAssigns(after.paramProps, receiver.type, scope),
-            ...initAssigns(after.fieldInits, receiver.type, scope, sourceFile, diagnostics),
-          ],
-    afterBody: initAssigns(receiver.afterBody ?? [], receiver.type, scope, sourceFile, diagnostics),
-  };
-}
-
-function paramPropAssigns(
-  props: readonly { readonly name: string; readonly type: ShaderType }[],
-  type: ShaderType,
-  scope: LoweringScope,
-): Stmt[] {
-  return props.map((p) => ({
-    s: 'assign',
-    target: { op: 'member', type: p.type, base: selfRef(type, scope), field: p.name },
-    expr: { op: 'param', type: p.type, name: p.name },
-  }));
-}
-
-function initAssigns(
-  inits: readonly FieldInit[],
-  type: ShaderType,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] {
-  const out: Stmt[] = [];
-  for (const f of inits) {
-    if (type.kind === 'struct' && scope.isWithheld(type.name, f.name)) continue;
-    const lowered = scope.lower.expression(f.init, sourceFile, scope, diagnostics, f.type);
-    if (!lowered) continue;
-    const retargeted = retargetIntLitCtx(lowered, f.init, f.type);
-    const init =
-      reportIntLitRange(retargeted, f.init, f.type, sourceFile, diagnostics) ?? retargeted;
-    if (typeKey(init.type) !== typeKey(f.type)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        f.init,
-        numericMismatch('assign', f.type, init.type),
-        TS_CODES.TYPE_MISMATCH,
-      );
-      continue;
-    }
-    out.push({
-      s: 'assign',
-      target: { op: 'member', type: f.type, base: selfRef(type, scope), field: f.name },
-      expr: init,
-    });
-  }
-  return out;
-}
-
-function ctorStart(
-  receiver: Receiver,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] {
-  const self = scope.define(
-    { kind: 'local', name: 'this', type: receiver.type, mutable: true, irName: 'self_' },
-    false,
-    receiver.mode === 'inout',
-  );
-  if (receiver.mode === 'inout') return [];
-  const zero = zeroExprOf(receiver.type, scope);
-  const out: Stmt[] = [
-    zero
-      ? { s: 'var', name: irNameOf(self), type: receiver.type, init: zero }
-      : { s: 'var', name: irNameOf(self), type: receiver.type },
-  ];
-  out.push(
-    ...initAssigns(receiver.fieldInits, receiver.type, scope, sourceFile, diagnostics),
-    ...paramPropAssigns(receiver.paramProps ?? [], receiver.type, scope),
-    ...initAssigns(receiver.ownInits ?? [], receiver.type, scope, sourceFile, diagnostics),
-  );
-  return out;
-}
-
-export function lowerThis(
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const b = scope.resolve('this');
-  if (!b) {
-    const cls = scope.staticClass();
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      cls !== undefined
-        ? `In a static member, "this" is the class "${cls}", which is not a value. Name one of ` +
-            `its statics through it, "this.K" or "this.f()".`
-        : '"this" names a method\'s object; a static function and a top-level function have none.',
-    );
-    return undefined;
-  }
-  return b.kind === 'param'
-    ? { op: 'param', type: b.type, name: irNameOf(b) }
-    : { op: 'varref', type: b.type, name: irNameOf(b) };
-}
-
-const noConstructorMessage = (shown: string): string =>
-  `"${shown}" has no constructor here; build it as an object literal, { field: value }.`;
-
-export function lowerNew(
-  node: ts.NewExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  let flat: string;
-  let shown: string;
-  let dotted: string;
-  if (unparen(node.expression).kind === ts.SyntaxKind.ThisKeyword) {
-    const cls = scope.resolve('this') === undefined ? scope.staticClass() : undefined;
-    if (newRefusal(node, sourceFile) !== undefined) return undefined;
-    if (cls === undefined) {
-      pushDiag(diagnostics, sourceFile, node, thisObjectNewMessage(node));
-      return undefined;
-    }
-    flat = cls;
-    shown = cls;
-    dotted = cls;
-  } else {
-    const target = newTargetOf(node, sourceFile);
-    if (target.kind !== 'class') return undefined;
-    flat = target.flat;
-    shown = unparen(node.expression).getText(sourceFile);
-    dotted = target.dotted;
-  }
-  const instance = newInstanceName(node, flat, sourceFile);
-  if (instance === undefined) {
-    if (node.typeArguments?.some((t) => writesUndeclaredType(t, sourceFile))) return undefined;
-    const why = ambiguousNew(dotted, sourceFile);
-    if (why !== undefined) {
-      pushDiag(diagnostics, sourceFile, node, why);
-      return undefined;
-    }
-  }
-  const name = instance ?? scope.qualifiedStruct(flat);
-  const struct = name === undefined ? undefined : scope.structByName(name);
-  if (name === undefined || struct === undefined) return undefined;
-  const decl = scope.resolveCallee(ctorFnName(name));
-  const cf = decl === undefined ? undefined : classFunctionOf(decl);
-  if (decl === undefined || cf?.kind !== 'ctor') {
-    if (
-      !scope.isAbstractStruct(name) &&
-      decl === undefined &&
-      !scope.declarationRefused(ctorFnName(name))
-    ) {
-      pushDiag(diagnostics, sourceFile, node, noConstructorMessage(shown));
-    }
-    return undefined;
-  }
-  if (cf.node === undefined && (node.arguments?.length ?? 0) > 0) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `"${shown}" declares no constructor, so "new ${shown}()" takes no arguments, as it does in ` +
-        `TypeScript. Declare a constructor to pass values, or write the fields: ` +
-        `{ ${struct.fields.map((f) => `${f.name}: ...`).join(', ')} }.`,
-      TS_CODES.ARITY_MISMATCH,
-    );
-    return undefined;
-  }
-  const call =
-    cf.takesFunctions !== undefined
-      ? lowerCopyCall(node, cf, undefined, undefined, false, sourceFile, scope, diagnostics)
-      : lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown: `new ${shown}` });
-  return call?.op === 'call' ? withSpan(call, sourceFile, node) : call;
 }
