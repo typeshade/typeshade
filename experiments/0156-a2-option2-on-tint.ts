@@ -17,6 +17,8 @@ const FORMS: readonly (readonly [string, string, string?])[] = [
   ['A2 g', 'g(4.)', 'function g(a: f32): f32 { return acos(sqrt(a)); }'],
   ['A2 w', 'w(1.)', 'function w(a: f32): f32 { return sin(a) * 2.; }'],
   ['A2 v', 'v(0.)', 'function v(a: f32): f32 { return sqrt(cos(a)); }'],
+  ['residual binop overflow', 'ov(1.)', 'function ov(a: f32): f32 { return (cos(a) + 3.) * 3e38 * 10.; }'],
+  ['residual div0', 'dz(1.)', 'function dz(a: f32): f32 { return 1. / (sin(0.) * a); }'],
   ['residual direct', 'sqrt(sin(0.) - 2.)'],
   ['residual vec', 'sqrt(vec2(sin(0.) - 2., 1.)).y', 'function vv(a: f32): f32 { return sqrt(vec2(sin(a) - 2., 1.)).y; }'],
   ['residual vec helper', 'vv(0.)', 'function vv(a: f32): f32 { return sqrt(vec2(sin(a) - 2., 1.)).y; }'],

@@ -49,15 +49,17 @@ function isConstShape(e: Expr): boolean {
   }
 }
 
-function floatResult(e: Expr): boolean {
-  const t = e.type;
-  const elem = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
-  return elem === 'f32' || elem === 'f16';
-}
+const CHECKED_CALLS = new Set(
+  'pow,sqrt,inverseSqrt,log,log2,acos,asin,acosh,atanh,smoothstep,normalize,exp,exp2,cosh,sinh,ldexp,degrees,extractBits,insertBits,bitcastF32'.split(
+    ',',
+  ),
+);
 
 export function checkedOperand(e: Expr, env: Env): Expr | undefined {
   const known = checkedKnown(e, env);
   if (known !== undefined || e.op !== 'call' || e.declRef !== undefined) return known;
-  if (!floatResult(e) || e.args.length === 0 || !e.args.every(isConstShape)) return undefined;
-  return constValue(e, env) === undefined ? e.args[e.args.length - 1] : undefined;
+  if (!CHECKED_CALLS.has(e.fn) && !NO_PROOF.has(e.fn)) return undefined;
+  return [...e.args]
+    .reverse()
+    .find((a) => isConstShape(a) && a.op !== 'lit' && constValue(a, env) === undefined);
 }
