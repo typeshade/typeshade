@@ -72,16 +72,18 @@ export function compareOperator(kind: ts.SyntaxKind): CmpOp | undefined {
 export function runtimeTypeTestSentence(kind: ts.SyntaxKind): string | undefined {
   switch (kind) {
     case ts.SyntaxKind.InstanceOfKeyword:
-      return;
-      '"instanceof" asks what a value is at run time. A struct on the GPU is its fields and ' +
+      return (
+        '"instanceof" asks what a value is at run time. A struct on the GPU is its fields and ' +
         'nothing else — no type tag to read — and every call this file emits is resolved at ' +
         'compile time, so a base-typed value is its base. Give the struct a field saying which ' +
-        'kind it holds, and branch on that.';
+        'kind it holds, and branch on that.'
+      );
     case ts.SyntaxKind.InKeyword:
-      return;
-      '"in" asks which fields a value has at run time. A struct on the GPU has exactly the ' +
+      return (
+        '"in" asks which fields a value has at run time. A struct on the GPU has exactly the ' +
         'fields its type declares, known at compile time, so the answer is already in the type: ' +
-        'write the field access.';
+        'write the field access.'
+      );
     default:
       return undefined;
   }
