@@ -1842,6 +1842,70 @@ that a literal initializes, and as uniforms (the run-time value). The framebuffe
 | (d) Rule 11.27 has its first sentence only. The sentence on `smoothstep` with equal edges waits for step 3. The rationale's words "so the form is not refused" are fully true only after step 4, since the front end still refuses a class D call written in the entry (`TS8003`).                                                                                                                                                                                                                                                                                                                             | Open until steps 3 and 4.                                                                                                                                     |
 | (e) An all-constant call that the evaluator does not know is not read as a constant, so it is not bound. Measured on Tint at the head: `h(0.)` with `h(a) = sqrt(sin(a) - 2.)` emits `sqrt((sin(0.0) - 2.0))` and Tint refuses it (`sqrt must be called with a value >= 0`). `g(4.)` with `g(a) = acos(sqrt(a))` emits `acos(sqrt(4.0))` and Tint refuses it (`acos must be called with a value in the range [-1 .. 1] (inclusive)`).                                                                                                                                                                          | Open. A known limit, not fixed in step 2. P1 is not met for such a call. Next action: the orchestrating session decides between an amendment and a follow-up. |
 
+#### Decision D21 and deviation (g): the measured prototype (2026-12-02)
+
+**Configuration.** Date 2026-12-02. Base: `origin/main` at `6b22e9e082c3595831dc7439bcf4c1c4d13d38f3`.
+Bun 1.4.4. Chromium: Chrome for Testing 158.0.8127.36 (`/opt/pw-browsers/chromium`, launch settings
+of `scripts/gate-browser.ts`). This pull request is a draft. It raises no number of
+`scripts/bundle-budget.json` or `scripts/bundle-ceiling.json`. `bun scripts/bundle-boundary.ts` is red
+by the measured amount below.
+
+**Delivered (fact).**
+
+- `constValue` reads a float call and a float operator over constants when the environment has a
+  `round` function. Two environments exist: `Number` (the exact value) and `Math.fround` (the `f32`
+  value). `checkedOperand` binds when either environment gives a component that `f32` cannot hold
+  (`1 / Math.fround(v) === 0`).
+- NaN is a constant that the pass has no value for. Infinity is a value that the target refuses. A
+  float operator whose result is NaN while no operand is NaN is refused, as before.
+- A call with a domain (`OUTSIDE_DOMAIN`) or in `R1` (`exp`, `exp2`, `pow`, `cosh`, `sinh`, `ldexp`,
+  `degrees`) is refused when an argument has no value (addition (i)). A call with no function and no
+  domain gives no value and is not bound. `round` is left without a value, since WGSL rounds ties to
+  even. `normalize` is refused when every component is zero in either mode, else it has no value.
+- A call whose function has the name of an own property of `Math` uses that function. No builtin of
+  the IR has the name of another function of `Math` (checked against `random`, `hypot`, `fround`,
+  `cbrt`, `log10`, `log1p`, `expm1`, `imul`, `clz32`).
+- Deviation (g): `checkedOperand` binds `bitcastF32`, `bitcastVec2F32`, `bitcastVec3F32` and
+  `bitcastVec4F32` when the bits of any component have the exponent field `255`. The owner approved
+  this on 2026-12-02, as the orchestrating session relayed it: "승인" to the request "벡터의 bitcast도
+  무한대나 NaN의 성분이 있으면 묶습니다".
+- The integer paths of `const-value.ts` and `const-expr.ts` keep their behaviour. Two pure changes
+  save bytes: one conversion function of a float to an integer, and a shorter `settleNode` and
+  `settleRight`.
+
+**Measured (fact; gzip bytes; `bun scripts/bundle-boundary.ts` at the head of this pull request).**
+
+| Bundle                 | Bytes  | Budget | Ceiling | Split initial | Budget | Split total | Budget | Ceiling |
+| ---------------------- | ------ | ------ | ------- | ------------- | ------ | ----------- | ------ | ------- |
+| `typeshade/runtime`    | 180743 | 180637 | 180637  | 52293         | 52335  | 182425      | 182309 | 182611  |
+| `typeshade/emit`       | 125684 | 125563 | 125895  | 125684        | 125563 | 125684      | 125563 | 125895  |
+| `typeshade/fuse`       | 124310 | 124180 | 124297  | 17771         | 17770  | 124815      | 124694 | 124888  |
+| `typeshade/algorithms` | 71376  | 71386  | 71875   | 70323         | 70341  | 70323       | 70341  | 70844   |
+| `typeshade/random`     | 52782  | 52782  | 53268   | 51819         | 51889  | 51819       | 51889  | 52353   |
+
+- Over the budget: `runtime` `bytes` by 106 and `split.total` by 116; `emit` `bytes`,
+  `split.initial` and `split.total` by 121; `fuse` `bytes` by 130, `split.initial` by 1 and
+  `split.total` by 121. Over the ceiling: `runtime` `bytes` by 106 and `fuse` `bytes` by 13.
+- Option 1 of A2.4 measured 594 bytes over the ceiling. This design measures 106 over the ceiling of
+  `runtime` and 13 over the ceiling of `fuse`.
+- Goldens: `bun run bake:goldens` and `bun scripts/bake-common-modules.ts` change 0 files.
+
+**Deviations found (fact; each is open).**
+
+- The pass binds a call that has a domain, or is in `R1`, when an argument has no value and the
+  call holds a constant. `sqrt(inverseSqrt(1.0) - 2.0)` is bound and Tint refuses the unbound form.
+  The same form with an in-domain result (`sqrt(inverseSqrt(0.25))`) is also bound, and Tint accepts
+  both. This is the letter of addition (i).
+- An operator over a builtin with no value is not bound (the manner of option 2b). Tint refuses
+  `1.0 / (inverseSqrt(1.0) - 1.0)` and `1.0 / (radians(1.0) * 0.0)`: `'1.0 / 0.0' cannot be
+represented as 'abstract-float'`. The emitted text is unchanged.
+- An integer builtin with no value as `e2` of `ldexp` is not bound: `ldexp(1.0, extractBits(200, 0u,
+32u))` is refused by Tint (`value 1.6069380442589903e+60 cannot be represented as 'f32'`).
+- Cases that no text of D17 or D21 covers: none found.
+
+Disposition of each: open. Next action: the owner decides whether the three residual forms are
+inside D21.
+
 ## Open items and out of scope
 
 Open:
