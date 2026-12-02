@@ -54,6 +54,18 @@ const UNCOVERED: Readonly<Record<string, string>> = {
   'hosts/string-keys-record': NOT_PROBED,
   'path/sum-array':
     'a kernel function has no entry; examples/path-examples.test.ts holds its oracle sum',
+  ...Object.fromEntries(
+    [
+      'kernel-push',
+      'kernel-set-unique',
+      'kernel-array-methods',
+      'loop-kernel',
+      'loop-reduction',
+    ].map((id) => [
+      `gallery/${id}`,
+      'a kernel function has no entry; examples/gallery-hosts.test.ts holds its JavaScript reference',
+    ]),
+  ),
 };
 
 const key = (r: Runnable): string => `${r.group}/${r.id}`;
