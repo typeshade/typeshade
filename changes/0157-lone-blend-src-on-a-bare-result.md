@@ -1,7 +1,7 @@
 ---
 id: '0157'
 title: A blend_src option on a bare fragment result is refused in both halves, as it is on a struct field with no partner
-status: accepted
+status: implemented
 rules: []
 surface:
   - 3
