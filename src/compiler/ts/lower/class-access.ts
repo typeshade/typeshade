@@ -1,33 +1,19 @@
 import { markInferredRead } from '../use-inference.js';
 import { userCallExpr } from './caller-decided.js';
-
 import { markAbstractRead, peekingReads } from '../abstract-const.js';
 import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';
-import { TS_CODES, type TsCode } from '../codes.js';
-import { makeDiagnostic } from '../diagnostic.js';
+import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
-import {
-  accessorFnName,
-  emittedMemberName,
-  isPrivateName,
-  classExtends,
-  keywordAccessOf,
-  keywordAccessVia,
-  memberDeclarationInChain,
-  privateOwner,
-  staticFieldDeclarations,
-  type KeywordAccess,
-} from '../class-names.js';
+import { accessorFnName, emittedMemberName, isPrivateName, privateOwner } from '../class-names.js';
 import {
   MISSING_HALF,
   NO_SUPER,
   classFunctionOf,
   isCollidedFunction,
-  methodFnName,
   superFieldKey,
 } from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
@@ -42,207 +28,25 @@ import {
   unparen,
 } from './static-field-access.js';
 import type { ClassFunction } from './class-methods/model.js';
-
-function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode = TS_CODES.CLASS_MEMBER,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
-}
-
-const declaringClass = (cf: ClassFunction): ts.ClassLikeDeclaration | undefined =>
-  cf.node !== undefined && ts.isClassLike(cf.node.parent) ? cf.node.parent : undefined;
-
-const classLabel = (cls: ts.ClassLikeDeclaration | undefined, fallback: string): string =>
-  cls?.name?.text ?? fallback;
-
-export function checkPrivateAccess(
-  written: string,
-  owner: ts.ClassLikeDeclaration | undefined,
-  ownerShown: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (!isPrivateName(written)) return true;
-  const lexical = privateOwner(at, written);
-  if (lexical !== undefined && (owner === undefined || lexical.cls === owner)) return true;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    at,
-    `"${written}" is private to "${classLabel(owner, ownerShown)}", and this code is outside ` +
-      `its class body. Reach it through a member "${classLabel(owner, ownerShown)}" declares ` +
-      `without the "#".`,
-  );
-  return false;
-}
-
-export function checkKeywordAccess(
-  found: KeywordAccess | undefined,
-  foundOwner: ts.ClassLikeDeclaration | undefined,
-  member: string,
-  receiver: string | undefined,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  isStatic = false,
-): boolean {
-  let access = found;
-  let owner = foundOwner;
-  if (access === undefined || owner === undefined) return true;
-  const lexical = ts.findAncestor(at, ts.isClassLike);
-  if (lexical !== undefined && lexical !== owner && classExtends(owner, lexical) === true) {
-    const seen = memberDeclarationInChain(lexical, member, isStatic);
-    if (seen !== undefined) {
-      access = keywordAccessOf(seen);
-      owner = ts.findAncestor(seen, ts.isClassLike);
-      if (access === undefined || owner === undefined) return true;
-    }
-  }
-  const ownerName = classLabel(owner, 'its class');
-  const shown = `${ownerName}.${member}`;
-  const via = keywordAccessVia(access, owner, at);
-  if (via === undefined) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      at,
-      access === 'private'
-        ? `"${shown}" is private, so only the body of "${ownerName}" may name it. Reach it ` +
-            `through a public member of "${ownerName}".`
-        : `"${shown}" is protected, so only "${ownerName}" and the classes that extend it may ` +
-            `name it. Reach it through a public member of "${ownerName}".`,
-    );
-    return false;
-  }
-  if (access !== 'protected' || via === 'granted' || via === owner || receiver === undefined) {
-    return true;
-  }
-  const viaName = via.name?.text;
-  if (
-    viaName === undefined ||
-    scope.structByName(viaName) === undefined ||
-    receiver === viaName ||
-    scope.extendsStruct(receiver, viaName)
-  ) {
-    return true;
-  }
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    at,
-    `"${shown}" is protected, and "${viaName}" may name it only on a "${viaName}"; this object ` +
-      `is a "${receiver}". Reach it through a public member of "${ownerName}".`,
-  );
-  return false;
-}
-
-export function checkFunctionAccess(
-  cf: ClassFunction,
-  receiver: string | undefined,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (cf.node === undefined || cf.member === undefined) return true;
-  return checkKeywordAccess(
-    keywordAccessOf(cf.node),
-    declaringClass(cf),
-    cf.member,
-    receiver,
-    at,
-    sourceFile,
-    scope,
-    diagnostics,
-    cf.kind === 'static',
-  );
-}
-
-export function checkFieldAccess(
-  struct: string,
-  written: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (isPrivateName(written)) return true;
-  const r = scope.restrictedField(struct, emittedMemberName(written));
-  if (r === undefined) return true;
-  return checkKeywordAccess(r.access, r.owner, written, struct, at, sourceFile, scope, diagnostics);
-}
-
-export function checkStaticFieldAccess(
-  declaredOn: string,
-  written: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const decl = staticFieldDeclarations(sourceFile).get(`${declaredOn}.${written}`);
-  if (decl === undefined) return true;
-  return checkKeywordAccess(
-    keywordAccessOf(decl),
-    ts.isClassLike(decl.parent) ? decl.parent : undefined,
-    written,
-    undefined,
-    at,
-    sourceFile,
-    scope,
-    diagnostics,
-    true,
-  );
-}
-
-export function memberFunctionOf(
-  struct: string,
-  written: string,
-  role: 'method' | 'get' | 'set',
-  scope: LoweringScope,
-): { decl: FuncDecl; cf: ClassFunction } | undefined {
-  const fn =
-    role === 'method'
-      ? methodFnName(struct, emittedMemberName(written))
-      : accessorFnName(struct, role, written);
-  const decl = scope.resolveCallee(fn);
-  const cf = decl === undefined ? undefined : classFunctionOf(decl);
-  if (decl === undefined || cf === undefined) return undefined;
-  if (cf.member !== written || (cf.accessor ?? 'method') !== role) return undefined;
-  return { decl, cf };
-}
-
-function privateFieldReadable(
-  struct: string,
-  written: string,
-  at: ts.Node,
-  scope: LoweringScope,
-): boolean {
-  const field = scope.privateField(struct, emittedMemberName(written));
-  if (field === undefined || field.written !== written) return false;
-  return privateOwner(at, written)?.cls === field.owner;
-}
-
-export function visibleField(
-  struct: string,
-  written: string,
-  at: ts.Node,
-  scope: LoweringScope,
-): ShaderType | undefined {
-  const emitted = emittedMemberName(written);
-  const type = scope.fieldType(struct, emitted);
-  if (type === undefined) return undefined;
-  if (isPrivateName(written)) {
-    return privateFieldReadable(struct, written, at, scope) ? type : undefined;
-  }
-  return scope.privateField(struct, emitted) === undefined ? type : undefined;
-}
+import {
+  checkFunctionAccess,
+  checkPrivateAccess,
+  checkStaticFieldAccess,
+  classLabel,
+  declaringClass,
+  memberFunctionOf,
+  pushDiag,
+  visibleField,
+} from './class-access/checks.js';
+export {
+  checkPrivateAccess,
+  checkKeywordAccess,
+  checkFunctionAccess,
+  checkFieldAccess,
+  checkStaticFieldAccess,
+  memberFunctionOf,
+  visibleField,
+} from './class-access/checks.js';
 
 const callOf = (
   decl: FuncDecl,
