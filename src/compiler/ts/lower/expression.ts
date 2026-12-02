@@ -1679,7 +1679,11 @@ function keysDisagree(want: ShaderType | undefined, got: ShaderType): boolean {
   return kw === undefined || kg === undefined || !sameKeys(kw, kg);
 }
 
-function keyMismatchSentence(text: string, want: ShaderType, got: ShaderType | undefined): string {
+export function keyMismatchSentence(
+  text: string,
+  want: ShaderType,
+  got: ShaderType | undefined,
+): string {
   const kw = keysOf(want);
   const kg = got === undefined ? undefined : keysOf(got);
   const gotText =
