@@ -48,9 +48,13 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
       ...(await doubleArray(...argsOf<typeof doubleArray>('double-array', surface.canvas(1, 1)))),
     ],
   }),
-  'image-blur': async (surface) => ({
-    values: [...(await imageBlur(...argsOf<typeof imageBlur>('image-blur', surface.canvas(1, 1))))],
-  }),
+  'image-blur': (surface) =>
+    drawn(
+      surface,
+      (canvas) => imageBlur(...argsOf<typeof imageBlur>('image-blur', canvas)),
+      INPUTS.blur.width * 2,
+      INPUTS.blur.height,
+    ),
   'parallel-sum': async (surface) => ({
     values: [
       await parallelSum(...argsOf<typeof parallelSum>('parallel-sum', surface.canvas(1, 1))),
@@ -66,8 +70,10 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
 async function drawn(
   surface: Surface,
   draw: (canvas: HTMLCanvasElement | OffscreenCanvas) => Promise<void>,
+  width: number = INPUTS.size,
+  height: number = INPUTS.size,
 ): Promise<Outputs> {
-  const canvas = surface.canvas(INPUTS.size, INPUTS.size);
+  const canvas = surface.canvas(width, height);
   await draw(canvas);
   return { pixels: await surface.pixels(canvas) };
 }
