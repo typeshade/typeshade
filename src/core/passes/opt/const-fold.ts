@@ -68,6 +68,11 @@ function foldIntToF32(e: Extract<Expr, { op: 'call' }>): Expr | undefined {
   return { op: 'lit', type: e.type, value: arg.value };
 }
 
+function heldByF32(t: Expr['type'], v: number): boolean {
+  const float = t.kind === 'scalar' ? t.scalar === 'f32' : t.kind === 'vec' && t.elem === 'f32';
+  return !float || Number.isFinite(Math.fround(v));
+}
+
 function foldNode(e: Expr): Expr {
   if (e.op === 'call') {
     const converted = foldIntConvert(e) ?? foldIntToF32(e);
@@ -86,7 +91,7 @@ function foldNode(e: Expr): Expr {
     // transcendental ones are not among them), computed by the function the oracle applies.
     const f = EXACT_BUILTINS[e.fn as keyof typeof EXACT_BUILTINS] as (...args: number[]) => number;
     const v = f(...e.args.map((a) => (a as { value: number }).value));
-    if (typeof v === 'number' && Number.isFinite(v)) {
+    if (typeof v === 'number' && Number.isFinite(v) && heldByF32(e.type, v)) {
       const int = intElemOf(e.type);
       return { op: 'lit', type: e.type, value: int === undefined ? v : wrapInt(v, int) };
     }
@@ -122,10 +127,12 @@ function foldNode(e: Expr): Expr {
       default:
         v = undefined; // % / & | ^ << >> — float: left alone (see foldIntLit for integers)
     }
-    if (v !== undefined) return { op: 'lit', type: e.type, value: v };
+    if (v !== undefined && heldByF32(e.type, v)) return { op: 'lit', type: e.type, value: v };
+    return e;
   }
   if (e.op === 'unop' && e.a.op === 'lit' && typeof e.a.value === 'number') {
     const int = intElemOf(e.type);
+    if (int === undefined && !heldByF32(e.type, -e.a.value)) return e;
     // -INT_MIN wraps back to INT_MIN, and -(u32) is the two's-complement negation.
     return {
       op: 'lit',
