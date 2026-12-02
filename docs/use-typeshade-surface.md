@@ -184,6 +184,21 @@ type Camera = {
 a type alias over an object type, and an interface all produce one `StructDecl`; the compiler
 accepts all three.
 
+An object type literal stands wherever a type stands, with no alias (change 0165):
+
+```ts
+function area(s: { width: f32; height: f32 }): f32 { return s.width * s.height; }
+function box(): { a: f32; b: f32 } { return { a: 1, b: 2 }; }
+const local: { a: f32; b: f32 } = box();
+declare const frame: uniform<{ size: vec2; time: f32 }>;
+```
+
+The compiler makes one struct for each set of field names and types. The order of the fields does
+not matter, and a literal and a named struct of the same fields are one struct, so a write through
+a parameter written as a literal reaches the caller's value. The emitted struct has a name that the
+compiler chooses from the field set. A method signature and an index signature stay refused
+(`TS8010`).
+
 A type alias over anything else is another name for its target, which is what it means in
 TypeScript (roadmap 0.3 item T2):
 
@@ -201,7 +216,7 @@ than a recursion. A builtin name wins over an alias of the same name, so `type v
 does not make `vec3` a scalar. A generic alias has no one target type and keeps its refusal;
 generics are roadmap 0.3 item T9.
 
-A struct is the members written in it, whichever of the three spellings declared it: a call
+A struct is the members written in it, whichever spelling declared it (an object type literal among them): a call
 signature, an index signature and an optional (`a?: f32`) member are each rejected, since a
 WGSL struct has no form for them and silently dropping one would change the buffer layout the
 host fills. An interface that declares a method is not a struct but a contract, which a class
@@ -6809,18 +6824,16 @@ forms skipped. A measurement over every constructor and conversion row of Tint's
 whose types are scalars and vectors (92 instances) found these three shapes and nothing else;
 `coredef-overloads.test.ts` now holds every one of those instances to both halves.
 
-### A binding still needs a named type
+### A binding takes an object type literal
 
 ```ts
 interface P { m: mat4 }
 declare const U: uniform<P>; // fine
-declare const V: uniform<{ m: mat4 }>; // TS8002: Unsupported type syntax "{ m: mat4 }". An object type needs a name…
+declare const V: uniform<{ m: mat4 }>; // fine: one anonymous struct (change 0165)
 ```
 
-Both layers refuse the literal, so nothing disagrees — but the refusal is a gap rather than a
-rule. Accepting it means synthesising an anonymous struct: a name, a place in the module's
-structs, a layout. That is a compiler feature and not an editor-parity fix, and it is pinned
-here as it stands so both layers move together the day it lands.
+Both layers take the literal. The compiler synthesises one anonymous struct for each field set, and
+a binding holds it with the layout of a named struct.
 
 ### The type the editor gives an expression
 
@@ -8384,6 +8397,10 @@ export function fs(p: builtin<"position">): vec4 {
   return vec4(normal(p.xy * 0.01, vec4(1., 0.5, 2., 0.25)) * 0.5 + 0.5, 1.);
 }
 ```
+
+A parameter written as an object type literal is a host value of the same form as an alias of it:
+`function area(s: { width: f32; height: f32 }): f32` takes `{ width: 2, height: 3 }` from the host
+(change 0165).
 
 That module is `terrain.shade.ts`. A host file calls it like any other module:
 

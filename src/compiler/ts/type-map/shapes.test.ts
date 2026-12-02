@@ -1,3 +1,5 @@
+// Verifies: Rule 4.2 (docs/language-design.md; traced in reqs/).
+
 import { describe, expect, it } from 'vitest';
 import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
