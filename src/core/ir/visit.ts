@@ -160,7 +160,7 @@ export function eachStmtExpr(s: Stmt, visit: (e: Expr) => void, onStmt?: (s: Stm
       break;
     case 'check':
       visit(s.fail);
-      if (s.detail !== undefined) visit(s.detail.tag);
+      visit(s.tag);
       break;
     default:
       break; // break / continue / discard / placeholder / raw — no Expr to walk
@@ -213,7 +213,7 @@ export function mapStmtExpr(s: Stmt, f: (e: Expr) => Expr, onStmt?: (s: Stmt) =>
       return {
         ...s,
         fail: f(s.fail),
-        ...(s.detail === undefined ? {} : { detail: { ...s.detail, tag: f(s.detail.tag) } }),
+        tag: f(s.tag),
       };
     default:
       return s; // break / continue / discard / placeholder / raw — no Expr to rewrite

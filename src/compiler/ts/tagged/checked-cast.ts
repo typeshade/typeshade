@@ -53,7 +53,7 @@ export function lowerCheckedCast(
       params: [{ name: 'value', type: from }],
       ret: inside.type,
       body: [
-        { s: 'check', fail, code: 2, site, detail: { tag, classes: names, expected: cls }, span },
+        { s: 'check', fail, code: 2, site, tag, classes: names, expected: cls, span },
         { s: 'return', expr: inside },
       ],
     }),

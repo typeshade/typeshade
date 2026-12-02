@@ -498,7 +498,7 @@ export function* execBody(
       case 'discard':
         return { kind: 'discard' };
       case 'check': {
-        const tag = s.detail && (yield* evalExpr(s.detail.tag, env, ctx));
+        const tag = yield* evalExpr(s.tag, env, ctx);
         checkOrThrow(s, yield* evalExpr(s.fail, env, ctx), tag);
         break;
       }

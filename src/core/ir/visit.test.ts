@@ -55,6 +55,18 @@ const FIXTURE: Record<Stmt['s'], { stmt: Stmt; slots: number }> = {
     },
     slots: 3,
   },
+  check: {
+    stmt: {
+      s: 'check',
+      fail: cond,
+      code: 2,
+      site: 0,
+      tag: lit(0),
+      classes: ['A'],
+      expected: 'B',
+    },
+    slots: 2,
+  },
   break: { stmt: { s: 'break' }, slots: 0 },
   continue: { stmt: { s: 'continue' }, slots: 0 },
   discard: { stmt: { s: 'discard' }, slots: 0 },

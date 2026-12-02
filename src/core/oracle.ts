@@ -632,7 +632,7 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
       case 'discard':
         return { kind: 'discard' };
       case 'check':
-        checkOrThrow(s, evalExpr(s.fail, env, ctx), s.detail && evalExpr(s.detail.tag, env, ctx));
+        checkOrThrow(s, evalExpr(s.fail, env, ctx), evalExpr(s.tag, env, ctx));
         break;
       case 'call':
         // Evaluated for its effect (a binding write inside the callee); the value is dropped.

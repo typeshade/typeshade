@@ -6,10 +6,8 @@ export type CheckStmt = {
   readonly fail: Expr;
   readonly code: 1 | 2;
   readonly site: number;
-  readonly detail?: {
-    readonly tag: Expr;
-    readonly classes: readonly string[];
-    readonly expected: string;
-  };
+  readonly tag: Expr;
+  readonly classes: readonly string[];
+  readonly expected: string;
   readonly span?: SourceSpan;
 };

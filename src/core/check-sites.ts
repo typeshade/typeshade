@@ -16,7 +16,7 @@ export function collectCheckSites(funcs: readonly FuncDecl[]): readonly CheckSit
         site: s.site,
         file: s.span.file,
         line: s.span.line + 1,
-        operation: s.detail === undefined ? 'check' : `as ${s.detail.expected}`,
+        operation: `as ${s.expected}`,
       });
     eachStmtExpr(s, () => {}, scan);
   };
