@@ -1,0 +1,47 @@
+import { optionalBindingOf, rawRead } from './bindings.js';
+import type ts from 'typescript';
+import type { Expr } from '../../../../core/ir/nodes.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import type { LoweringScope } from '../../context.js';
+import { TS_CODES } from '../../codes.js';
+import { pushDiag } from './diagnostic.js';
+
+export function lowerOptionalOperand(
+  node: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const b = optionalBindingOf(node, scope);
+  if (b !== undefined) return rawRead(b);
+  return scope.lower.expression(node, sourceFile, scope, diagnostics);
+}
+
+export function once(
+  value: Expr,
+  node: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  if (readsOnce(value)) return value;
+  if (scope.canHoist()) return scope.hoistTemp('_opt', value);
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    `"${node.getText(sourceFile)}" is read twice here, for its flag and its value, and runs ` +
+      `once: take it in a const on a line of its own first, or, in a loop's condition, in a ` +
+      `local the body assigns.`,
+    TS_CODES.UNSUPPORTED,
+  );
+  return undefined;
+}
+
+export const readsOnce = (e: Expr): boolean =>
+  e.op === 'varref' ||
+  e.op === 'param' ||
+  e.op === 'constref' ||
+  e.op === 'lit' ||
+  (e.op === 'member' && readsOnce(e.base)) ||
+  (e.op === 'index' && readsOnce(e.base) && readsOnce(e.idx));

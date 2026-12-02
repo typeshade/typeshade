@@ -47,6 +47,8 @@ import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
 import { noteValueType } from './optional-values/value-types.js';
 import { unnarrowedReadSentence, anOf } from './optional-values/sentences.js';
+import { lowerOptionalOperand, once, readsOnce } from './optional-values/operands.js';
+export { lowerOptionalOperand } from './optional-values/operands.js';
 export { unnarrowedReadSentence } from './optional-values/sentences.js';
 export {
   captureValueTypes,
@@ -144,46 +146,6 @@ export function lowerUndefinedValue(
   );
   return undefined;
 }
-
-export function lowerOptionalOperand(
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const b = optionalBindingOf(node, scope);
-  if (b !== undefined) return rawRead(b);
-  return scope.lower.expression(node, sourceFile, scope, diagnostics);
-}
-
-function once(
-  value: Expr,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  if (readsOnce(value)) return value;
-  if (scope.canHoist()) return scope.hoistTemp('_opt', value);
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `"${node.getText(sourceFile)}" is read twice here, for its flag and its value, and runs ` +
-      `once: take it in a const on a line of its own first, or, in a loop's condition, in a ` +
-      `local the body assigns.`,
-    TS_CODES.UNSUPPORTED,
-  );
-  return undefined;
-}
-
-const readsOnce = (e: Expr): boolean =>
-  e.op === 'varref' ||
-  e.op === 'param' ||
-  e.op === 'constref' ||
-  e.op === 'lit' ||
-  (e.op === 'member' && readsOnce(e.base)) ||
-  (e.op === 'index' && readsOnce(e.base) && readsOnce(e.idx));
 
 const isEqualityOp = (k: ts.SyntaxKind): boolean =>
   k === ts.SyntaxKind.EqualsEqualsEqualsToken ||
