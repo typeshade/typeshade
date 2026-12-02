@@ -4,6 +4,7 @@ import { stageOf } from '../../ir/index.js';
 import { checkUnsupported } from '../../check-message.js';
 import { reachFrom } from '../stage-bindings.js';
 import { ERROR_NAMES } from './names.js';
+import { fragmentOutput } from './fragment-output.js';
 import {
   failingFunctions,
   hasCheck,
@@ -29,13 +30,25 @@ export function errorRecordGlsl(m: ModuleDecl, target: string): ModuleDecl {
   if (reaching.length === 0) return m;
   if (reaching.some((f) => stageOf(f) !== 'fragment')) throw checkUnsupported(target);
   const structs = new Map(m.structs.map((s) => [s.name, s]));
-  const entryNames = new Set(reaching.map((f) => f.name));
-  const funcs = m.funcs.map((f): FuncDecl => {
-    const body = entryNames.has(f.name) ? stopAfterFailures(f, failing, structs) : f.body;
-    return { ...f, body: rewriteChecks(body, raiseWord) };
+  const taken = new Set(m.funcs.map((f) => f.name));
+  const wrapped = reaching.map((f) =>
+    fragmentOutput(
+      f,
+      rewriteChecks(stopAfterFailures(f, failing, structs), raiseWord),
+      structs,
+      taken,
+    ),
+  );
+  const byName = new Map(reaching.map((f, i) => [f.name, wrapped[i]!]));
+  const funcs = m.funcs.flatMap((f): FuncDecl[] => {
+    const w = byName.get(f.name);
+    return w !== undefined
+      ? [w.helper, w.entry]
+      : [{ ...f, body: rewriteChecks(f.body, raiseWord) }];
   });
   return {
     ...m,
+    structs: [...m.structs, ...wrapped.map((w) => w.struct)],
     vars: [
       ...(m.vars ?? []),
       { name: ERROR_NAMES.stop, space: 'private', type: boolT },

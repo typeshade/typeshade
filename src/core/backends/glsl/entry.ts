@@ -9,7 +9,6 @@ import { emitBody, emitExpr as emitExprNeutral, type ParenMode } from '../../emi
 import { glslType, isIntType } from './spelling.js';
 import { builtinOut, builtinInRead, structByName, glslInterpolation } from './entry-builtins.js';
 import { glslEs300Backend } from './backend.js';
-import { ERROR_OUT, ERROR_WORD } from '../../passes/error-record/names.js';
 
 function scatterTargets(f: FuncDecl, structs: ReadonlyMap<string, StructDecl>): Set<string> {
   const out = new Set<string>();
@@ -201,8 +200,6 @@ export function emitGlslEntry(
     lines.push(`${qual}${flat}out ${glslType(s.type)} ${s.name};`);
   }
 
-  const errorWord = stage === 'fragment' && globals.has(ERROR_WORD);
-  if (errorWord) lines.push(`layout(location = 1) out highp uint ${ERROR_OUT};`);
   const outNames = scatterTargets(f, structs);
   const shape = singleExitBody(f.body);
   const usable =
@@ -253,11 +250,6 @@ export function emitGlslEntry(
   }
 
   const body: string[] = [];
-  const finish = (): string => {
-    if (errorWord) body.push(`  ${ERROR_OUT} = ${ERROR_WORD};`);
-    lines.push('', `void main() {\n${body.join('\n')}\n}`);
-    return lines.join('\n');
-  };
   const args: string[] = [];
   for (const p of f.params) {
     const local = gatherLocal.get(p.name) ?? p.name;
@@ -298,7 +290,9 @@ export function emitGlslEntry(
         if (builtin) body.push(`  ${builtinOut(builtin)} = ${arg};`);
         else if (location !== undefined) body.push(`  ${sf.name} = ${arg};`);
       });
-      return finish();
+      lines.push('');
+      lines.push(`void main() {\n${body.join('\n')}\n}`);
+      return lines.join('\n');
     }
     const exit = direct?.ret;
     const alias = exit?.op === 'varref' && !outNames.has(exit.name) ? exit.name : undefined;
@@ -315,5 +309,8 @@ export function emitGlslEntry(
     const { builtin } = retIoAttrOf(f);
     body.push(builtin ? `  ${builtinOut(builtin)} = ${value};` : `  _ret = ${value};`);
   }
-  return finish();
+  lines.push('');
+  lines.push(`void main() {\n${body.join('\n')}\n}`);
+
+  return lines.join('\n');
 }

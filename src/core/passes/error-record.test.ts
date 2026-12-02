@@ -93,17 +93,46 @@ ${declared.join('\n')}
     ]);
   });
 
-  it('writes the packed word of a fragment entry to a second GLSL output', () => {
+  const vs =
+    '@vertex export function vs(vi: builtin<"vertex_index">): vec4 { return vec4(f32(vi), 0., 0., 1.); }';
+  const check = 'const s: Shape = new Disc(); const q = s as Square;';
+  const fragmentGlsl = (types: string, fs: string): string => {
     const halves = bothHalves(`"use typeshade";
 ${shapes}
-@vertex export function vs(vi: builtin<"vertex_index">): vec4 { return vec4(f32(vi), 0., 0., 1.); }
-@fragment export function fs(): vec4 { const s: Shape = new Disc(); const q = s as Square; return vec4(q.side, 0., 0., 1.); }
+${types}
+${vs}
+${fs}
 `);
     expect(halves.editor).toEqual([]);
     expect(halves.compiler).toEqual([]);
-    const glsl = halves.result.glsl!.fragment;
-    expect(glsl).toContain('layout(location = 1) out highp uint _err_out;');
+    return halves.result.glsl!.fragment;
+  };
+
+  it('writes the packed word of a vector return to a second GLSL output', () => {
+    const glsl = fragmentGlsl(
+      '',
+      `@fragment export function fs(): vec4 { ${check} return vec4(q.side, 0., 0., 1.); }`,
+    );
+    expect(glsl).toContain('layout(location = 0) out vec4 _value;');
+    expect(glsl).toContain('layout(location = 1) out uint _err_out;');
     expect(glsl).toContain('_err_word = max(_err_word, 33554432u);');
+    expect(glsl).toMatch(/if \(_err_stop\) \{\s*return vec4\(0\.0\);\s*\}/);
     expect(glsl).toContain('_err_out = _err_word;');
+  });
+
+  it('writes the packed word of a struct return to a second GLSL output', () => {
+    const glsl = fragmentGlsl(
+      'interface Color { c: location<0, vec4>; }',
+      `@fragment export function fs(): Color { ${check} return { c: vec4(q.side, 0., 0., 1.) }; }`,
+    );
+    expect(glsl).toContain('layout(location = 0) out vec4 c;');
+    expect(glsl).toContain('layout(location = 1) out uint _err_out;');
+    expect(glsl).toMatch(/if \(_err_stop\) \{\s*return Color\(vec4\(0\.0\)\);\s*\}/);
+    expect(glsl).toContain('_err_out = _err_word;');
+  });
+
+  it('leaves the GLSL of a fragment entry with no check without the record', () => {
+    const glsl = fragmentGlsl('', '@fragment export function fs(): vec4 { return vec4(1.); }');
+    expect(glsl).not.toContain('_err');
   });
 });
