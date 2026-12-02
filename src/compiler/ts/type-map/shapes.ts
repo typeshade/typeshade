@@ -106,20 +106,22 @@ function namedMembers(
 
 export type ShapeUse = {
   readonly name: string;
+  readonly members: readonly ts.TypeElement[];
   readonly literal: ts.TypeLiteralNode;
 };
 
 export function shapeUsesOf(sourceFile: ts.SourceFile): readonly ShapeUse[] {
-  const named = new Set<string>();
+  const named = new Map<string, readonly ts.TypeElement[]>();
   for (const stmt of sourceFile.statements) {
     const n = namedMembers(stmt);
-    if (n !== undefined) named.add(n.name);
+    if (n !== undefined && !named.has(n.name)) named.set(n.name, n.members);
   }
   const out = new Map<string, ShapeUse>();
   const visit = (node: ts.Node): void => {
     if (ts.isTypeNode(node) && isShapeLiteral(node)) {
       const name = shapeNameOf(node, sourceFile);
-      if (!named.has(name) && !out.has(name)) out.set(name, { name, literal: node });
+      if (!out.has(name))
+        out.set(name, { name, members: named.get(name) ?? node.members, literal: node });
     }
     node.forEachChild(visit);
   };

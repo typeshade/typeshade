@@ -88,6 +88,14 @@ export function run(): f32 {
     expect(result.eval('run', [])).toBe(6);
   });
 
+  it('collects a named struct that only a literal of its fields reaches', () => {
+    const { result } = bothTake(`"use typeshade";
+type S = { a: f32, b: vec2 };
+declare const st: uniform<{ a: f32, b: vec2 }>;
+${FS('st.a')}`);
+    expect(structsOf(result.wgsl ?? '')).toEqual(['S']);
+  });
+
   it('holds a uniform layout like a named struct of the same fields', () => {
     const literal = bothTake(`"use typeshade";
 declare const frame: uniform<{ size: vec2, time: f32 }>;
