@@ -180,6 +180,20 @@ Third review: the orchestrating session's reviewer, 2026-12-02, reading the head
 
 The orchestrating session relayed these owner statements of 2026-12-02: "네 승인할게요", after the owner was told about the B proposals, and "승인" for the recommendation that a GPU run-time error is reported to the host through an error flag (the decision above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
 
+### Deviations
+
+Part 1 of the implementation is pull request #1924 (head `bf8c34b6`). Each row is a difference between the approved text and the delivered work.
+
+| Id  | Deviation                                                                                                                                                                                         | Disposition                                                                                  | Next action                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| D-1 | B-6: an upcast of a named derived variable (`const x = new D(); const d: B = x;`) in a hierarchy that has writes stays `TS8003`. The tag copies the variable, so item 4 (OD-5) is not met for it. | Open. Gap register row B-6.                                                                  | Carry the tag in the derived variable itself, so that both names are one object. |
+| D-2 | B-7: an unproved `a as B` is refused as "not supported yet" (`TS8099`).                                                                                                                           | Staged inside 0161: it needs the run-time error flag, which is part 2. Gap register row B-7. | Part 2 implements the flag, then removes the refusal.                            |
+| D-3 | A setter in a hierarchy keeps the hierarchy untagged, so a base-typed value there stays `TS8003`.                                                                                                 | Open.                                                                                        | Dispatch a setter by the tag, with the write-back a mutating method has.         |
+| D-4 | A subclass-only field written through a name narrowed by `instanceof` is refused (`Unknown field`).                                                                                               | Open.                                                                                        | Resolve the field to its union field (`Class_field`) in the write.               |
+| D-5 | A method or getter that only a narrowed class declares, where that class has subclasses, is refused as an unknown member of the base.                                                             | Open.                                                                                        | Narrow to a tagged value of that class, so that its own members dispatch.        |
+
+An unsized `A[]` literal keeps `TS8002` ("A list needs a fixed size"). That is the size rule of this proposal's own table, not a deviation.
+
 ### Configuration and validation record
 
 This record does not yet apply. Delivery will require the implementing commits, the delivered configuration and the observed results of the functional and document checks.
