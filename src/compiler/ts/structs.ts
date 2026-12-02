@@ -73,6 +73,7 @@ import {
   withUnimplementedAbstracts,
 } from './structs/abstract-checks.js';
 import { checkUncollectedIo, setEntryAttributes, checkLocationSlots } from './structs/entry-io.js';
+import { memberNameDiag } from './structs/member-name-diag.js';
 export { hasRefusedIoAttribute } from './structs/entry-io.js';
 export {
   checkOverrideKinds,
@@ -1099,20 +1100,6 @@ function methodOfField(
   setParent(method, member.parent);
   if (body !== fn.body) setParent(body, method);
   return method;
-}
-
-function memberNameDiag(
-  sourceFile: ts.SourceFile,
-  member: ts.Node,
-  owner: string,
-): TsCompilerDiagnostic {
-  return diag(
-    sourceFile,
-    member,
-    `Field names on "${authorTypeText(structT(owner))}" must be plain identifiers: a WGSL struct ` +
-      `member has no other spelling, and a quoted or computed name would not reach the emitted ` +
-      `layout.`,
-  );
 }
 
 function signatureFields(
