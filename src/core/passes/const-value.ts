@@ -28,6 +28,7 @@ const R1: Readonly<Record<string, Lane | undefined>> = Object.assign(
     cosh: Math.cosh,
     sinh: Math.sinh,
     ldexp: (a: number, b: number) => a * 2 ** b,
+    f32: Number,
     degrees: (a: number) => a * (180 / Math.PI),
   },
 );
@@ -127,10 +128,8 @@ function evaluate(e: Expr, env: Env): Components | undefined {
         a &&
         b &&
         zip(a, b, (x, y) => {
-          x = R(x);
-          y = R(y);
-          const v = scalarBin(e.bop, x, y, int);
-          return v !== v && ((x === x && y === y) || '+-*/%'.includes(e.bop)) ? Infinity : R(v);
+          const v = scalarBin(e.bop, R(x), R(y), int);
+          return v !== v ? Infinity : R(v);
         })
       );
     }
@@ -189,12 +188,7 @@ function floatCall(
   const { fn } = e;
   const d = OUTSIDE_DOMAIN[fn] as ((a: number, b: number) => boolean) | undefined;
   const f =
-    R1[fn] ??
-    (SAME.includes(fn)
-      ? (Math as unknown as Record<string, Lane>)[fn]
-      : fn === 'f32'
-        ? Number
-        : undefined);
+    R1[fn] ?? (SAME.includes(fn) ? (Math as unknown as Record<string, Lane>)[fn] : undefined);
   if (fn === 'normalize') return a.map(() => (a.every((x) => !R(x)) ? Infinity : NaN));
   return zip(a, b, (x, y) => {
     x = R(x);
