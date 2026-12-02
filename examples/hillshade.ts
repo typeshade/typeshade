@@ -89,6 +89,7 @@ const hillshadeModule = module({
 
 export const hillshade: ShaderExample = {
   id: 'hillshade',
+  group: 'works',
   title: 'Hillshade',
   blurb:
     'Shaded relief — procedural terrain lit by a movable sun, tinted hypsometrically. A reusable terrain() DSL function is called 3× for the height + finite-difference normal.',

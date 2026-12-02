@@ -67,6 +67,8 @@ import { STORAGE_ACCESS } from './host-face/entry-vocabulary.js';
 import { typeOfBinding, namedBindings } from './host-face/entry-bindings.js';
 import { computeFace, fragmentFace } from './host-face/stage-faces.js';
 import { fuseRecord } from './host-face/kernel-fuse.js';
+import { withDefaults, withFill } from './host-face/param-fill.js';
+import { reported } from './host-face/reported.js';
 export { fuseRecord } from './host-face/kernel-fuse.js';
 export { typeOfBinding } from './host-face/entry-bindings.js';
 export type { HostFaceOptions, HostFace } from './host-face/contracts.js';
@@ -74,12 +76,6 @@ export { hostViewPath, isShaderModulePath, formatBuildErrors } from './host-face
 export { bareArrays } from './host-face/kernel-facts.js';
 export { type HostExport } from './host-face-contracts.js';
 export { hostTypeOf } from './host-types.js';
-
-function reported(e: FaceExport): HostExport {
-  if (e.kind === 'class') return { kind: 'struct', name: e.name, type: e.type };
-  if (e.kind === 'shape') return { kind: 'never', name: e.name, reason: e.reason, typeOnly: true };
-  return e;
-}
 
 /**
  * Compute the host face of one shader module: which exports a host can call (Rule 8.20), their
@@ -206,7 +202,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
   }
   const ranges = exports.flatMap((e) => (e.kind === 'kernel' ? e.ranges : []));
   const gen = generateModuleJs(
-    { ...m, funcs: [...m.funcs, ...ranges].filter((f) => keep.has(f.name)).map(grownChecked) },
+    { ...m, funcs: withDefaults([...m.funcs, ...ranges], keep, exports).map(grownChecked) },
     { precision: 'f32' },
   );
   const fallbacks = new Set(gen.fallbacks);
@@ -775,7 +771,7 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     if (f.stage === 'vertex') return never(name, REASON.vertex);
     if (f.stage === 'fragment') return fragmentFace(name, f, c);
     if (f.stage === 'compute') return computeFace(name, f, c);
-    if (f.kernel === true) return madeFace(kernelFace(name, f, c), f, c.structs);
+    if (f.kernel === true) return withFill(madeFace(kernelFace(name, f, c), f, c.structs), f);
     const params: { name: string; type: HostType }[] = [];
     for (const p of f.params) {
       const t = hostTypeOf(p.type, c.structs);
@@ -789,7 +785,7 @@ function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {
     if (problem !== undefined) return never(name, problem);
     const written = f.params.find((p) => p.mode === 'inout');
     if (written !== undefined) return never(name, REASON.reference(written.name));
-    return { kind: 'function', name, fn: f.name, params, result };
+    return withFill({ kind: 'function', name, fn: f.name, params, result }, f);
   }
 
   if (ts.isVariableDeclaration(decl)) {

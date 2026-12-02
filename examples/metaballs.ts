@@ -90,6 +90,7 @@ const metaballsModule = module({
 
 export const metaballs: ShaderExample = {
   id: 'metaballs',
+  group: 'works',
   title: 'Metaballs',
   blurb:
     'Implicit blobs — each ball adds an inverse-square field, the fields sum, and the iso-contour merges and splits as they orbit. Move the pointer and one ball follows it into the swarm. Ball count is live.',

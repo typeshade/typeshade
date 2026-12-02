@@ -51,7 +51,7 @@ import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
 import { collectModuleVars } from './module-vars.js';
 import { separateModuleVars } from './module-var-names.js';
-import { collectStructs, emittedStructDecls } from './structs.js';
+import { collectStructs, emittedStructDecls } from './structs/with-shapes.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
 import type { SourceSpan } from '../../core/ir/span.js';
 import {

@@ -1,6 +1,7 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
 import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
+import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
 import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
@@ -578,6 +579,8 @@ function mapType(
     return undefined;
   }
 
+  if (isShapeLiteral(typeNode)) return structT(shapeNameOf(typeNode, sourceFile));
+
   if (ts.isFunctionTypeNode(typeNode)) {
     const text = typeNode.getText(sourceFile);
     pushDiag(
@@ -762,15 +765,6 @@ function mapTuple(
     return undefined;
   }
   return arrayT(head, elements.length);
-}
-
-function isBrandType(node: ts.TypeNode): boolean {
-  if (!ts.isTypeLiteralNode(node)) return false;
-  return node.members.every(
-    (m) =>
-      ts.isPropertySignature(m) &&
-      (ts.isComputedPropertyName(m.name) || (m.type !== undefined && isStringLiteralType(m.type))),
-  );
 }
 
 function mapIntersection(

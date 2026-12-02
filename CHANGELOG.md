@@ -19,6 +19,18 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **An object type literal stands wherever a type stands** (change 0165, Rule 4.2). A parameter, a
+  result, a local, a field, an array element, a type argument and the argument of `uniform<…>` or
+  `storage<…>` take `{ width: f32; height: f32 }` with no alias. The compiler makes one anonymous
+  struct for each set of field names and types, and a literal of the fields of a named struct is
+  that struct. `TS8002` no longer says that an object type needs a name.
+- **A host call may omit a trailing parameter that has a default** (change 0164, Rules 8.20 and
+  8.21). `export function fillRandom(xs: array<f32>, seed: f32 = 0): void` is declared
+  `seed?: f32` in each overload, and `fillRandom(xs)` or `fillRandom(xs, undefined)` runs with the
+  default, as JavaScript does. A constant default is a literal, a module `const`, arithmetic of
+  these, or a vector or struct built of these. A default that reads a binding, an `override` or a
+  module variable, or calls a function, keeps its parameter required; the declaration and the
+  arity error say so (`docs/gap-register.md` G-43).
 - **The learning path sums an array with a kernel function before it shows workgroup memory** (change 0158).
   New step 14, `sum-array`: `export function sum(xs: array<f32>): f32` with a `for…of` loop, and a host
   that calls `const total = await sum(numbers)`. `parallel-sum` becomes step 15 and `histogram`
@@ -342,6 +354,38 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   and `tshc migrate`, which rewrites it. The release after this one refuses the written type.
 
 ### Changed
+
+- **The `typeshade/emit` bundle budget rises by 82 bytes, from 125563 to 125645** (bytes,
+  `split.initial` and `split.total`, gzipped). The GLSL ES 3.00 storage emulation now reads a single
+  struct (`storage<{ a: f32; b: vec2 }>` or a named struct) through the data texture, as OD-11 asks
+  of the WebGL2 tier; it was `TS8015` before. The new number is the measurement of
+  `bun scripts/bundle-boundary.ts` on this branch merged with `main` `bcef78c9`, under the ceiling
+  of `scripts/bundle-ceiling.json` (125895). The owner approved the rise in the conversation on
+  2026-12-02 ("승인").
+
+- **A constant operand that Tint evaluates when it creates the shader is bound to a `let`** (change
+  0156, step 2 of 4; Rule 11.27; #1876). Before: a constant passed through a helper (`root(-1.)`
+  with `root(a) = sqrt(a)`, `new R(-1.).root()`, `mul(3e38, 10.)`) reached the WGSL as
+  `sqrt(-1.0)` or as the literal `3e+39`, and Tint refused it; ANGLE folded `pow(-2.0, 2.0)` to 0.
+  Twelve calls the author writes in the entry (`length(vec2(3e38, 3e38))`, `mix(0., 3e38, 3.)`,
+  `ldexp(uv.x, 200)`, `quantizeToF16(1e10)`, `bitcast<f32>(u32(0x7f800000))` and seven more) compiled
+  in both halves and Tint refused them. After: `settleConstExprs` binds one constant operand of such
+  an operation to a `let _cN` at the top of the function (a local variable in GLSL ES 3.00), so
+  `sqrt(-1.0)` is `let _c1 = -1.0;` and `sqrt(_c1)`, and `constFold` keeps `3e+38 * 10.0` in place of
+  `3e+39`. The operation is evaluated when the shader runs; `pow(-2.0, 2.0)` through a helper is 4 on
+  WebGL2. The classes are a builtin outside its domain, a result no `f32` holds, one constant
+  argument that Tint checks (`ldexp`, `extractBits`, `insertBits`, an index), and the `f16` and bit
+  pattern calls. No golden changes. The author's source does not change. The refusals that stay are
+  unchanged: the range sentence, a division by a constant zero, a shift amount, crossed `clamp`
+  bounds, `TS8016`, and `TS8003` for a class D call written in the call (a later step of 0156
+  removes it). `smoothstep` with equal edges through a helper is still refused by Tint until step 3.
+  The compile gate gains a const-bind leg that judges the helper forms and the twelve forms on Tint
+  and WebGL2, and hands Tint the text that was emitted before. The bundle budgets rise to the
+  measured sizes (gzip bytes): `typeshade/runtime` `bytes` 179792 to 180637 and `split.total` 181628
+  to 182309; `typeshade/emit` `bytes`, `split.initial` and `split.total` 124800 to 125563;
+  `typeshade/fuse` `bytes` 123346 to 124180 and `split.total` 123982 to 124694. The ceiling of
+  `typeshade/runtime` `bytes` in `scripts/bundle-ceiling.json` rises from 180484 to 180637, the
+  measured size, by the owner's decision of 2026-12-02 ("승인"); no other ceiling changes.
 
 - **A `blend_src` option on a bare fragment result is refused** (change 0157; surface §3 and §53).
   Before: `fs(): location<0, vec4, { blend_src: 1 }>` compiled with no diagnostic, and the option

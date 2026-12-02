@@ -212,6 +212,7 @@ const fp64JuliaModule = module({
 
 export const fp64Julia: ShaderExample = {
   id: 'fp64-julia',
+  group: 'precision',
   title: 'fp64 Julia set',
   blurb:
     'The Julia-set face of the double-float technique: the seed c is fixed and the PIXEL becomes z₀, so precision lives entirely in the starting coordinate. The camera parks on a repelling fixed point — a point that is ON the Julia set at every scale — and dives: the plain-f32 left half collapses flat past a ~1e-7 span while the emulated-double right half keeps spiralling to the df64 floor. Drag to pan, wheel to zoom, flip the fp64 toggle to collapse the right half in place.',
