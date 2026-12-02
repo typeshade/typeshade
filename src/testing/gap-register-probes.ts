@@ -140,6 +140,18 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
       'class B1 { v: f32 = 1.; f(): f32 { return this.v; } }\nclass D1 extends B1 { f(): f32 { return 2.; } }',
     body: 'const d: B1 = new D1(); const x = d.f();',
   },
+  {
+    id: 'B-6',
+    decls:
+      'class B6 { v: f32 = 1.; bump(): void { this.v = this.v + 1.; } }\nclass D6 extends B6 { bump(): void { this.v = this.v + 2.; } }',
+    body: 'const x = new D6(); const d: B6 = x; d.bump();',
+  },
+  {
+    id: 'B-7',
+    decls:
+      'class B7 { v: f32 = 1.; f(): f32 { return this.v; } }\nclass D7 extends B7 { f(): f32 { return 2.; } }',
+    body: 'const d: B7 = new D7(); const e = d as D7;',
+  },
   { id: 'B-3', decls: 'type N = f32 | i32;', body: 'declare const n: N;' },
   { id: 'B-4', decls: 'function f(x: number): number { return x; }', body: '' },
   { id: 'B-5', decls: '@entity class E { v: f32; }', body: '' },

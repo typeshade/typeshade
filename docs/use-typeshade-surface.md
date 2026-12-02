@@ -4784,7 +4784,6 @@ way. `tsc` is what enforces the distinction, which is where it belongs.
 | `[f32, ...f32[]]` | every array outside storage has a length known at compile time. |
 | `symbol` | a symbol is a JS runtime value. Only a brand key is erased. |
 | `f32 & vec3` | two carriers have different layouts, so no one value is both. |
-| `d instanceof B` | a struct is its fields and nothing else, and dispatch is static, so there is no type tag to read. Give the struct a field saying which kind it holds. |
 | `'x' in b` | a struct has exactly the fields its type declares, so the answer is in the type. Write the field access. |
 | `number`, `boolean` | are not refused (Rule 4.6, change 0159). `boolean` is `bool`. `number` is inferred from its uses, and `f32` where none decides; a parameter takes its width from the calls. `f32`, `i32` and `u32` fix a width. |
 
