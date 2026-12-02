@@ -55,8 +55,7 @@ const BUILTIN_CALLEES: ReadonlySet<string> = new Set([
   'workgroupUniformLoad',
 ]);
 
-const NO_CONSTRUCTOR: ReadonlySet<string> = new Set([
-  ...HANDLE_TYPE_NAMES,
+const NO_CONSTRUCTOR_NAMES: ReadonlySet<string> = new Set([
   'atomic',
   'ptr',
   'uniform',
@@ -64,6 +63,9 @@ const NO_CONSTRUCTOR: ReadonlySet<string> = new Set([
   'workgroup',
   'override',
 ]);
+
+const hasNoConstructor = (name: string): boolean =>
+  HANDLE_TYPE_NAMES.has(name) || NO_CONSTRUCTOR_NAMES.has(name);
 
 function unparen(e: ts.Expression): ts.Expression {
   return ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
@@ -347,7 +349,7 @@ function undeclared(
         `${asCall(node, name, sourceFile)}.`,
     );
   }
-  if (NO_CONSTRUCTOR.has(name)) {
+  if (hasNoConstructor(name)) {
     return refused(`"${name}" is a type, not a value, and WGSL gives it no constructor.`);
   }
   const library = libraryNameSentence(name, 'class');
