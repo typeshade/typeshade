@@ -788,6 +788,278 @@ decided question 5 on the same day (decision D9). No question is open.
      program is refused or accepted by where its constants are written, for the range classes.
    - Undo: possible; no release exists (OD-6).
 
+### Amendment A1. The measurement of decision D7, and what it shows (2026-12-02)
+
+**Status of this amendment: DRAFT for the owner.** A Claude Code agent session drafted it on
+2026-12-02 (UTC). That session is the measurement session of decision D7. This line is attribution,
+not approval. The owner has not decided any question of this amendment. Nothing below is approved
+text until the owner decides it in the conversation and a pull request merges it. The status of the
+proposal stays `accepted`. Decisions D1 to D12 and P1 to P8 are not changed by this draft.
+
+**Measurement configuration (A1.1 to A1.4).** Prototype branch `prototype/0156-settle-measurement`,
+draft pull request #1884, head `27f4abd40cd37287751ea3d17facbcc02c04ad56`. Baseline: `main` at
+`20422cddf93485be301722816cfc763698fa705f`. Date: 2026-12-02. Tools: Bun 1.4.4, Google Chrome for
+Testing 158.0.8127.36 at `/opt/pw-browsers/chromium` (SwiftShader). Pull request #1884 is a
+prototype. It stays a draft and is never merged. It does not pass the policy tests.
+
+#### A1.1 The count of decision D7 (fact)
+
+Command: `bun run bake:goldens` after each prototype commit.
+
+| Prototype change                                                                                             | Golden files changed | Lines changed          |
+| ------------------------------------------------------------------------------------------------------------ | -------------------- | ---------------------- |
+| `constFold` keeps a float operation whose result no `f32` holds                                              | 0                    | 0                      |
+| `settleConstExprs` binds a constant operand, with the last row of P4's table (no proof) and without that row | 0                    | 0                      |
+| The `smoothstep` helper of decision D5                                                                       | 55                   | 377 added, 160 removed |
+| The oracle change and the front-end change                                                                   | 0                    | 0                      |
+
+- The 55 files of the helper are 24 `.wgsl`, 24 `.glsl` and 7 `.diff`.
+- 245 of the 514 `smoothstep` calls of the goldens go through the helper.
+- The count of 245 includes calls whose edge is a module constant (question Q2).
+- Consequence for P4. P4 says: "If the count is large, an amendment narrows the last row with an
+  evaluator." The measured answer is that the last row changes no golden. This amendment does not
+  narrow it.
+
+#### A1.2 The twelve forms of #1876 (fact)
+
+Script: `experiments/0156-forms-on-tint.ts` of #1884.
+
+- At the baseline, Tint refuses all twelve forms.
+- At the prototype head, Tint accepts eleven.
+- `determinant(mat2x2(3e38, 0., 0., 3e38))` stays refused. Tint says `'3e38 * 3e38' cannot be
+represented as 'f32'` (digits shortened). The prototype's pass does not read a matrix constructor
+  as a constant.
+- ANGLE accepts the GLSL ES 3.00 of each form.
+- Tint and ANGLE accept seven helper forms at the head: `root(-1.)`, `band(0.25, 0.25, uv.x)`,
+  `a * b` over `3e38, 10.`, `a / b` over `1., 0.`, `a ** b` over `-2., 2.`, `exp(100.)` and
+  `log2(-1.)`, each through a helper.
+- Tint and ANGLE accept five directly written class D forms at the head: `sqrt(-1.)`,
+  `smoothstep(0.25, 0.25, uv.x)`, `acos(1.5)`, `normalize(vec2(0., 0.)).x` and `(-2.) ** 0.5`.
+- The script did not measure values on the device.
+- `bun run gate:compile` ran at the baseline and at the head with
+  `TYPESHADE_CHROMIUM=/opt/pw-browsers/chromium`. The exit code was 1 both times. The summary line
+  was the same: 220 examples, WGSL on Tint 220, GLSL ES 3.00 on WebGL2 143, failures 279. The set
+  of FAIL lines was the same. The failures are run-time legs of that container (a lost WebGPU
+  instance), and they exist at the baseline.
+- Not run: the unit suite, the policy tests, `scripts/gpu-differential.ts`, the user journeys, the
+  Doorstop check, and any device value of the helper. The Rule 13.3 measurement of the helper is
+  still owed.
+
+#### A1.3 Corrections of fact to the accepted text (proposal for the owner)
+
+Each correction follows from a measured fact. None is a design choice. Each needs the owner's
+approval of this amendment.
+
+- (a) P4, what "constant" covers. A matrix constructor of constants is a constant operand for P4,
+  as a vector constructor is. Reason: without it, the `determinant` form of #1876 is not covered
+  and the issue cannot close.
+- (b) The sections "The refusals that go", "The code that goes" and "What it touches" say that
+  `constCallOutsideDomain` (`src/compiler/ts/loop-bound/const-proofs.ts`) goes. They say that the
+  front end no longer reads the table of domains. P8 keeps the `TS8003` of a module constant whose
+  initializer is a call outside the domain. That refusal needs the check. Corrected text:
+  `constCallOutsideDomain` stays. Only the initializer of a module constant calls it. The
+  prototype tests `scope.owner() === undefined` in `refuseConstCall`. The front end and the pass
+  share the table of domains from `src/core/`.
+- (c) "What it touches" gains four items. The prototype made the two tests fail for the reason
+  given.
+  - The `grad` pass (`src/core/passes/grad.ts`): it differentiates `smoothstep`. Its value where
+    the edges are equal was not read and not measured.
+  - The lint rule `src/core/passes/lint/rules/smoothstep-edge-order.ts`: its message says that a
+    constant `edge0 >= edge1` "is undefined in GLSL ES". The rule covers equal and crossed edges.
+  - `src/core/dx-sweep.test.ts`, case X15: it expects the bare call `smoothstep(e, e, x)`. It
+    failed on the prototype.
+  - `src/core/intrinsic-coverage.test.ts`, the test "spells every portable id the same way on WGSL
+    and on GLSL ES 3.00": it fails when the helper changes the text of `smoothstep`. It failed on
+    the prototype.
+- (d) P2's open measurement. The question: can a pass make a refused constant operation in the
+  initializer of a module constant or a module variable? The probe of the prototype printed 0
+  cases. It ran only over `src/core/passes/const-expr.test.ts`, `src/core/passes/opt` and scratch
+  programs. Status: still open. Pull request 2 of A1.5 measures it over the whole suite and the
+  goldens.
+
+#### A1.4 The bundle sizes: an open cost, no rise proposed (fact)
+
+Command: `bun scripts/bundle-boundary.ts`. Unit: bytes, minified and gzipped.
+
+| Bundle                 | Budget (`scripts/bundle-budget.json`) | Ceiling (`scripts/bundle-ceiling.json`) | Baseline | After fold | After settle | Prototype head | Over the ceiling            |
+| ---------------------- | ------------------------------------- | --------------------------------------- | -------- | ---------- | ------------ | -------------- | --------------------------- |
+| `typeshade/runtime`    | 179792                                | 180484                                  | 179792   | 179833     | 181653       | 182161         | 1677                        |
+| `typeshade/emit`       | 124800                                | 125895                                  | 124800   | 124829     | 126507       | 126944         | 1049                        |
+| `typeshade/fuse`       | 123346                                | 124297                                  | 123346   | 123397     | 125142       | 125644         | 1347                        |
+| `typeshade/algorithms` | 71386                                 | 71875                                   | 71376    | 71376      | 71376        | 71388          | inside (2 over the budget)  |
+| `typeshade/random`     | 52782                                 | 53268                                   | 52782    | 52782      | 52782        | 52793          | inside (11 over the budget) |
+
+- The split numbers also exceed their budgets: `runtime` total 183835 against 181628, `emit`
+  126944 against 124800 (initial and total), `fuse` total 126165 against 123982.
+- The prototype was not written for size.
+- This amendment raises no number and proposes no rise.
+- Plan (proposal). Pull request 2 first measures a size-reduced pass against the ceilings. Only if
+  that fails does the question go to the owner (`CLAUDE.md`, Merging: a rise above a ceiling waits
+  for the owner). Until then, the overage is an open cost of the proposal.
+
+#### A1.5 The split of the implementation into pull requests (proposal)
+
+The cost figures are estimates, not measurements. Each pull request carries `Change: 0156`.
+
+1. The table of domains moves to `src/core/`. No change of behaviour. Goldens: 0. Estimate: 2 to 4
+   US dollars.
+2. `constFold` keeps the operation. `settleConstExprs` binds one constant operand (classes D, M,
+   R1, R2, B). Rule 11.27's first sentence. The new leg of `scripts/compile-gate.ts`. The tests of
+   the pass. First step: the size-reduced pass against the ceilings, and the module-scope
+   measurement of P2. It closes #1876. Goldens: 0 expected. Estimate: 10 to 13.
+3. `smoothstep` with equal edges. The settled value in the pass, the helper, the oracle, surface
+   §38, `src/core/passes/determinism.ts`, the `scripts/gpu-differential.ts` case, the Rule 13.3
+   measurement of the helper on Tint and ANGLE, Rule 11.27's last sentence. Goldens: 55 files as
+   measured, fewer or more by the answers to Q1, Q2, Q3 and Q4. Estimate: 8 to 12. It waits for the
+   owner's answers to Q1 to Q4.
+4. The front end (decision D8). The domain refusal goes for a call in a function. P8's sentence for
+   a module constant. Surface §52. `src/compiler/ts/const-call-domain.test.ts`.
+   `reqs/rules/RULE-1206.md`. Goldens: 0. Estimate: 5 to 8. It merges after 2 and 3. Before them, a
+   directly written form would reach Tint.
+
+Total estimate: 25 to 37 US dollars.
+
+#### A1.6 Questions for the owner (open; none decided)
+
+Each item gives its action, its reason, its risk and whether it can be undone. A recommendation is
+a proposal of the drafting session. It is not a decision. Where two rules or decisions conflict, the
+item names both and gives no recommendation. No recommendation reverses an entry of
+`docs/owner-decisions.md` or a decision D1 to D12.
+
+1. Q1. The GLSL ES 3.00 form of the scalar helper.
+   - Action: choose the text of the helper's body for GLSL ES 3.00.
+   - Facts. The accepted text (table of decision D4, row C2) gives
+     `(lo == hi) ? float(x > lo) : smoothstep(lo, hi, x)`. The prototype emits
+     `mix(smoothstep(lo, hi, x), float((x > lo)), (lo == hi))`, because the writer spells the IR's
+     `select` as `mix(a, b, bool)` for scalars too. ANGLE compiles the `mix` form. Its value at equal
+     edges was not measured. The values of the ternary form are the ones the accepted text measured
+     inline. From the GLSL ES 3.00 specification (not measured here): `mix` with a `bool` third
+     argument evaluates both of its first two arguments, and a ternary evaluates one.
+   - Example an author writes: `smoothstep(a, b, uv.x)`, with `a` and `b` uniforms.
+   - Option 1. The ternary as accepted. It needs a special case in the GLSL writer, or a helper
+     body written as text. Emit: the ternary above.
+   - Option 2. `mix`, as the prototype. Emit: the `mix` form above. The Rule 13.3 measurement
+     covers it.
+   - Cost: not measured for either option.
+   - Rests on: decision D5 (value C2) and Rule 13.3. Neither option reverses an entry.
+   - Risk of 1: a second form in the writer. Risk of 2: an unmeasured value at equal edges.
+   - Undo: possible before the implementation. After it, a change moves goldens.
+   - **Recommendation (proposal): option 1.** Reason: it is the accepted text, and its values are
+     measured.
+
+2. Q2. Which edges count as "constant and different", so that the call stays bare.
+   - Action: choose what the compiler reads as a constant edge.
+   - Fact. The accepted text says an edge "the compiler cannot prove different from the other"
+     takes the helper. The prototype reads only literals, negated literals and constructors of
+     literals as constant.
+   - Example an author writes (from
+     `examples/gallery/capsule-corp-namek-class/capsule-corp-namek-class.shade.ts`, golden
+     `capsule-corp-namek-class`): `const MESA_R = 18;` and later
+     `smoothstep(MESA_R, 30, length(x))`. The edge `MESA_R` is a module constant.
+   - Option 1. Literals only, as the prototype. Emit for the example:
+     `_ts_smoothstep_f32(MESA_R, 30.0, length(x))`. Measured: 245 of the 514 `smoothstep` calls of
+     the goldens take the helper.
+   - Option 2. Also a module constant, and a local that the optimizer bound to a constant (for
+     example the CSE local `_cse0` of `b(vec2(.5,.5), vec2(.5,.5), uv)`). Emit for the example:
+     `smoothstep(MESA_R, 30.0, length(x))`. Fewer helper calls; the number was not measured. It
+     needs the pass to carry constant values to the writer, or the helper insertion to use the
+     pass's evaluator.
+   - Cost axis. Decision D4 records one comparison and one select at run time for each helper call
+     (an inference there). `docs/compiler-owns-performance.md` asks that no program gets slower
+     without a signal.
+   - Sub-case. A CSE local holds two equal constant edges. Option 1 gives the helper, and its value
+     at run time is correct. No option gives a wrong value. The question is cost only.
+   - Rests on: OD-3 (the compiler's work), decision D5. Neither option reverses an entry.
+   - Risk of 1: avoidable run-time cost. Risk of 2: more work in the pass; the effect is not
+     measured.
+   - Undo: possible; the choice changes no value.
+   - **Recommendation (proposal): option 2**, with the count measured in pull request 3 before it
+     merges. Reason: the cost of option 1 is run-time work for a call whose edges are known.
+
+3. Q3. Vector edges that are constant and equal in some components only.
+   - Action: choose the form for a vector call whose constant edges are equal in some components.
+   - Example an author writes: `smoothstep(vec2(0., 0.5), vec2(1., 0.5), uv)`.
+   - Gap. The accepted text covers "both edges constant and equal" (the settled value alone) and
+     "constant and different" (the bare call). It does not cover this form.
+   - Not measured: the behaviour of Tint on this constant form. It is the first thing to measure.
+   - Option 1. The helper for the whole call. Value C2 per component; one comparison and one select
+     for each component.
+   - Option 2. Bind `lo` to a `let` per P2 and keep the bare `smoothstep`. The prototype did this.
+     Tint accepts it. The equal component then has no settled value. This reads against decision
+     D5 and Rule 11.27's last sentence ("must have one value on every target and on the oracle").
+     It is listed for completeness. It contradicts D5 for the equal component, so it is not
+     recommendable.
+   - Option 3. Write each component apart. Emit: one scalar form for each component.
+   - Rests on: decision D5, Rule 11.27.
+   - Risk of 1: run-time cost for the components that differ. Risk of 3: more text.
+   - Undo: possible before the implementation.
+   - **Recommendation (proposal): option 1**, after the Tint measurement above.
+
+4. Q4. Where the helper is inserted.
+   - Action: choose the stage that inserts the helper.
+   - Accepted text: "the call goes through a helper function the writer emits once for each
+     operand type, in the manner of Rule 11.12's helpers". Surface §38's determinism row gives
+     `smoothstep` as `inherited`, with the formula `t = clamp((x - edge0) / (edge1 - edge0), 0, 1)`.
+     The proposal says that the row and `src/core/passes/determinism.ts` gain the equal-edge value.
+   - Fact. The prototype inserts a function declaration in the `postLower` step of the backend
+     (`src/core/backends/smoothstep-helper.ts` of #1884). That step runs after the optimizer,
+     `grad`, the lint rules and the determinism analysis. These read the bare `smoothstep`.
+   - Example an author writes: `smoothstep(a, b, uv.x)` in a function that `grad` differentiates.
+   - Option 1. At the writer or in `postLower`, as the prototype. The analyses see `smoothstep`.
+     Each must know the equal-edge value by itself: the determinism row, the `grad` derivative.
+     The oracle already does.
+   - Option 2. An IR rewrite before the analyses. They see the `select` form, and `grad`
+     differentiates it as written. Cost: the optimizer and the inliner see a larger expression at
+     every non-constant call. The effect on goldens and size was not measured.
+   - Rests on: decision D4 and the accepted text for the helper. Option 1 is the accepted text.
+     Option 2 changes where the text places the helper. It reverses no decision D1 to D12.
+   - Risk of 1: an analysis disagrees with the writer. Risk of 2: larger IR, an unmeasured cost.
+   - Undo: possible before the implementation.
+   - **Recommendation (proposal): option 1**, with the value of `grad` at equal edges read and
+     measured first. Reason: it is the accepted text, and the cost of option 2 is not measured.
+
+5. Q5. The criterion of the pass at a class D boundary.
+   - Action: choose the criterion by which the pass decides that a class D operation is outside
+     its domain.
+   - Fact (read in `src/compiler/ts/loop-bound/const-proofs.ts`). `constCallOutsideDomain` folds
+     each argument twice: once with the exact (f64) value, once with `Math.fround` at each step.
+     It reports a call only when both values are outside the domain, in the same component. For
+     `normalize` it requires both to be the zero vector. If either fold has no constant value, it
+     reports nothing. The prototype's pass decides with `Math.fround` values only.
+   - Example an author writes: `acos(1.0000000001)` through a helper. The f64 value is above 1.
+     The f32 value is exactly 1.
+   - Option 1. The pass binds when the exact value or the f32 value is outside the domain. It binds
+     more. Binding a call inside the domain does not change the value, since the device evaluates
+     it at run time. Cost: one `let`.
+   - Option 2. The f32 value only, as the prototype.
+   - Option 3. The criterion of the front end exactly: both values outside.
+   - Not measured: which value Tint uses at this boundary. It decides which option leaves no
+     refused constant.
+   - Rests on: P1 (no refused constant expression remains). No rule found that forbids binding a
+     call inside the domain. No entry is reversed.
+   - Risk of 1: more `let` text. Risk of 2 and 3: a refused constant may remain at the boundary.
+   - Undo: possible; the value does not change.
+   - **Recommendation (proposal): option 1**, pending the Tint measurement.
+
+#### A1.7 Deviations of the prototype from the accepted text
+
+| Deviation                                                                                                          | Disposition                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| The GLSL ES 3.00 helper uses `mix`, not the ternary of row C2                                                      | Open (Q1).                                                                                                                           |
+| The helper is inserted in `postLower`, not before the analyses                                                     | Open (Q4).                                                                                                                           |
+| `constCallOutsideDomain` is kept                                                                                   | Proposed correction A1.3 (b).                                                                                                        |
+| Matrix constants are not read as constants                                                                         | Proposed correction A1.3 (a). It is an implementation gap of the prototype.                                                          |
+| The pass binds the first operand. The text says "one" operand                                                      | Closed: inside the text.                                                                                                             |
+| The settled value of a vector is one vector comparison converted to float, `vec2<f32>((uv > vec2<f32>(0.5, 0.5)))` | Closed: the per-component value is the same. Tint and ANGLE accepted the scalar form. The value of the vector form was not measured. |
+
+#### A1.8 Effect on the status of the proposal
+
+- Status: `status: accepted` does not change.
+- Decisions D1 to D12 and P1 to P8 stay as written. A1.3 proposes corrections of fact to P4 and to
+  three sections. They take effect only when the owner approves them.
+- The open questions of this amendment are listed in the first lines of "Open" in "Open items and
+  out of scope".
+
 ### Approval and plan record
 
 - Decision. The orchestrating session showed the owner the final list of this proposal: the helper
@@ -822,6 +1094,7 @@ ANGLE, and each deviation with its disposition.
 Open:
 
 - No question for the owner is open. The follow-ups below are recorded, each out of scope here.
+- Amendment A1 (draft, 2026-12-02) has open questions Q1 to Q5 for the owner, and proposes corrections of fact A1.3 (a) to (d). No question of it is decided.
 - Follow-up F7 (decision D9): whether the range sentence (`constF32OutOfRange`) goes, with the two
   readings of question 5. A separate question for the owner.
 - Issue #1876 (decision D11) is open. The implementation of this proposal closes it.
