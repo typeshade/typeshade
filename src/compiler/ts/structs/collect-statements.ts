@@ -1,0 +1,58 @@
+import ts from 'typescript';
+import type { Candidate } from './candidate.js';
+import { candidateOf } from './candidates.js';
+import { collectClassStatement } from './class-statement.js';
+import { checkClassMemberShapes } from './class-member-check.js';
+import type { CollectionState } from './collection-state.js';
+import { isMixinDeclaration, returnedClass } from '../mixins.js';
+import { refuseNamespaceStatement } from '../namespaces.js';
+import {
+  checkUnreachableCandidate,
+  collectSignatureStruct,
+  refuseGenericCandidate,
+} from './signature-struct.js';
+
+export type StatementWalk = {
+  readonly statements: readonly { stmt: ts.Statement; prefix: string }[];
+  readonly reachable: ReadonlySet<string>;
+  readonly refusedGenerics: ReadonlySet<string>;
+};
+
+function collectCandidateStatement(
+  state: CollectionState,
+  stmt: ts.Statement,
+  prefix: string,
+  candidate: Candidate,
+  walk: StatementWalk,
+): void {
+  if (prefix !== '') {
+    refuseNamespaceStatement(stmt, prefix, state.sourceFile, state.diagnostics);
+    return;
+  }
+  if (candidate.generic) {
+    refuseGenericCandidate(state, stmt, candidate, walk.refusedGenerics);
+    return;
+  }
+  if (!walk.reachable.has(candidate.name)) {
+    checkUnreachableCandidate(state, stmt, candidate);
+    return;
+  }
+  collectSignatureStruct(state, stmt, candidate);
+}
+
+export function collectStatements(state: CollectionState, walk: StatementWalk): void {
+  for (const { stmt, prefix } of walk.statements) {
+    if (ts.isFunctionDeclaration(stmt) && isMixinDeclaration(stmt)) {
+      const body = returnedClass(stmt);
+      if (body !== undefined) checkClassMemberShapes(state, body);
+      continue;
+    }
+    const candidate = candidateOf(stmt);
+    if (candidate) {
+      collectCandidateStatement(state, stmt, prefix, candidate, walk);
+      continue;
+    }
+    if (!ts.isClassDeclaration(stmt) || !stmt.name) continue;
+    collectClassStatement(state, stmt, prefix);
+  }
+}

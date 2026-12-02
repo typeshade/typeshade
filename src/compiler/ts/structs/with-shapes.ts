@@ -5,7 +5,8 @@ import { TS_CODES } from '../codes.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { shapeAmbiguitiesOf, shapeUsesOf, shownShape, writtenShape } from '../type-map/shapes.js';
-import { collectStructs as collectNamedStructs, signatureFields } from '../structs.js';
+import { collectStructs as collectNamedStructs } from '../structs.js';
+import { signatureFields } from './field-shapes.js';
 
 export { emittedStructDecls } from '../structs.js';
 
