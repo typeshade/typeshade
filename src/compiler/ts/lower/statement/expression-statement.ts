@@ -1,0 +1,177 @@
+import ts from 'typescript';
+import type { Stmt } from '../../../../core/ir/nodes.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import type { LoweringScope } from '../../context.js';
+import { lowerBarrierStatement } from '../barriers.js';
+import { lowerMutatingCall } from '../class-methods/mutating.js';
+import { lowerChainPrelude } from '../chains.js';
+import { isBarrierIntrinsic } from '../../../../core/intrinsics.js';
+import { recordLoweredExpression } from '../../symbols.js';
+import { lowerNullishAssign } from '../optional-values.js';
+import { lowerExpression } from '../expression.js';
+import { lowerCall } from '../expression-call.js';
+import { lowerUpdate } from '../control.js';
+import { refusedBySemantics } from '../../semantic.js';
+import { withSpan } from '../../span.js';
+import { TS_CODES } from '../../codes.js';
+import { pushDiag } from '../push-diag.js';
+import { unwrapParens } from './roots.js';
+import { truncate } from './truncate.js';
+import { assignOp, lowerAssignOp } from './compound-assign.js';
+import { bitwiseAssignOp, lowerBitwiseAssignOp } from './bitwise-assign.js';
+import { splitSwizzleWrite, lowerListAssign, lowerAssign } from './assign.js';
+
+export function lowerExpressionStatement(
+  node: ts.ExpressionStatement,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Stmt | Stmt[] | undefined {
+  return lowerExpressionAsStatement(node.expression, node, sourceFile, scope, diagnostics);
+}
+
+export function lowerVoidArrowBody(
+  body: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Stmt[] {
+  const expr = unwrapParens(body) as ts.Expression;
+  const statement =
+    ts.isCallExpression(expr) ||
+    ts.isPrefixUnaryExpression(expr) ||
+    ts.isPostfixUnaryExpression(expr) ||
+    (ts.isBinaryExpression(expr) &&
+      expr.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      expr.operatorToken.kind <= ts.SyntaxKind.LastAssignment);
+  if (!statement) {
+    lowerExpression(expr, sourceFile, scope, diagnostics);
+    return [];
+  }
+  const out: Stmt[] = [];
+  if (ts.isCallExpression(expr) && expr.expression.kind !== ts.SyntaxKind.SuperKeyword) {
+    const prelude = lowerChainPrelude(expr, sourceFile, scope, diagnostics);
+    if (prelude === undefined) return [];
+    if (prelude !== 'not-a-chain') out.push(...prelude);
+  }
+  const lowered = lowerExpressionAsStatement(expr, body, sourceFile, scope, diagnostics);
+  if (lowered === undefined) return out;
+  for (const one of Array.isArray(lowered) ? lowered : [lowered])
+    out.push(withSpan(one, sourceFile, body));
+  return out;
+}
+
+export function lowerExpressionAsStatement(
+  expr: ts.Expression,
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Stmt | Stmt[] | undefined {
+  if (ts.isIdentifier(expr) && expr.text === 'discard' && !scope.resolve('discard')) {
+    return { s: 'discard' };
+  }
+  if (ts.isCallExpression(expr)) {
+    if (
+      ts.isIdentifier(expr.expression) &&
+      isBarrierIntrinsic(expr.expression.text) &&
+      scope.resolveCallee(expr.expression.text) === undefined
+    ) {
+      const barrier = lowerBarrierStatement(
+        expr.expression.text,
+        expr,
+        sourceFile,
+        scope,
+        diagnostics,
+      );
+      if (barrier === undefined) return undefined;
+      recordLoweredExpression(sourceFile, expr, barrier.type);
+      return { s: 'call', expr: barrier };
+    }
+    const mutating = lowerMutatingCall(expr, sourceFile, scope, diagnostics);
+    if (mutating !== 'not-a-mutating-call') return mutating;
+    const call = lowerCall(expr, sourceFile, scope, diagnostics);
+    if (!call) return undefined;
+    recordLoweredExpression(sourceFile, expr, call.type);
+    if (call.op !== 'call') {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        node,
+        `"${truncate(node.getText(sourceFile))}" builds a value and drops it. Only a function call may stand alone as a statement; assign the value or remove the line.`,
+        TS_CODES.UNSUPPORTED,
+      );
+      return undefined;
+    }
+    return { s: 'call', expr: call };
+  }
+  if (ts.isPrefixUnaryExpression(expr) || ts.isPostfixUnaryExpression(expr)) {
+    return lowerUpdate(expr, sourceFile, scope, diagnostics);
+  }
+  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+    if (ts.isIdentifier(expr.left) && expr.left.text === '_' && scope.resolve('_') === undefined) {
+      const dropped = lowerExpression(expr.right, sourceFile, scope, diagnostics);
+      if (!dropped) return undefined;
+      if (dropped.op !== 'call') {
+        pushDiag(
+          diagnostics,
+          sourceFile,
+          expr.right,
+          `"_ = ..." drops the result of a call. "${truncate(expr.right.getText(sourceFile))}" ` +
+            `is not one, so there is nothing to drop; remove the line.`,
+          TS_CODES.UNSUPPORTED,
+        );
+        return undefined;
+      }
+      return { s: 'call', expr: dropped };
+    }
+    if (ts.isArrayLiteralExpression(unwrapParens(expr.left)))
+      return lowerListAssign(
+        unwrapParens(expr.left) as ts.ArrayLiteralExpression,
+        expr.right,
+        sourceFile,
+        scope,
+        diagnostics,
+      );
+    return splitSwizzleWrite(
+      lowerAssign(expr.left, expr.right, sourceFile, scope, diagnostics),
+      scope,
+    );
+  }
+  if (ts.isBinaryExpression(expr)) {
+    if (expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken) {
+      return lowerNullishAssign(expr, sourceFile, scope, diagnostics);
+    }
+    const bop = assignOp(expr.operatorToken.kind);
+    if (bop !== undefined)
+      return splitSwizzleWrite(
+        lowerAssignOp(expr.left, bop, expr.right, sourceFile, scope, diagnostics),
+        scope,
+      );
+    const bit = bitwiseAssignOp(expr.operatorToken.kind);
+    if (bit !== undefined)
+      return splitSwizzleWrite(
+        lowerBitwiseAssignOp(expr.left, bit, expr.right, sourceFile, scope, diagnostics),
+        scope,
+      );
+    if (expr.operatorToken.kind === ts.SyntaxKind.GreaterThanGreaterThanGreaterThanEqualsToken) {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        node,
+        'Unsigned right shift >>>= is not supported.',
+        TS_CODES.UNSUPPORTED,
+      );
+      return undefined;
+    }
+  }
+  if (refusedBySemantics(expr)) return undefined;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    `Unsupported expression statement "${truncate(node.getText(sourceFile))}".`,
+    TS_CODES.UNSUPPORTED,
+  );
+  return undefined;
+}

@@ -1,0 +1,227 @@
+import { noteStoredType } from '../../use-inference.js';
+import { assignedReadings, declaredWithoutType } from '../../abstract-const.js';
+import { logicalTypeKey as typeKey } from '../../optional.js';
+import ts from 'typescript';
+import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
+import { isVec, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { LoweringScope, authorTypeText } from '../../context.js';
+import { parseSwizzle } from '../../swizzle.js';
+import { lowerAccessorTarget, refuseReadonlyWrite, type AccessorTarget } from '../class-access.js';
+import { numericMismatch } from '../../numeric.js';
+import {
+  isIntScalar,
+  kindlessDeclaration,
+  markReadingsWith,
+  readingsOf,
+  retargetIntLitCtx,
+  reportIntLitRange,
+} from '../../lit-coerce.js';
+import { lowerExpression } from '../expression.js';
+import { withSpan } from '../../span.js';
+import { TS_CODES } from '../../codes.js';
+import { pushDiag } from '../push-diag.js';
+import { truncate } from './truncate.js';
+import { lowerLValue } from './lvalue.js';
+import { undecidedTarget } from './undecided-target.js';
+
+function readsNoPlace(e: Expr): boolean {
+  switch (e.op) {
+    case 'lit':
+    case 'constref':
+    case 'overrideref':
+    case 'varref':
+    case 'param':
+      return true;
+    case 'binop':
+    case 'compare':
+      return readsNoPlace(e.a) && readsNoPlace(e.b);
+    case 'unop':
+      return readsNoPlace(e.a);
+    default:
+      return false;
+  }
+}
+
+function bindIndexes(e: Expr, scope: LoweringScope, out: Stmt[]): Expr {
+  switch (e.op) {
+    case 'member':
+      return { ...e, base: bindIndexes(e.base, scope, out) };
+    case 'index': {
+      const base = bindIndexes(e.base, scope, out);
+      if (readsNoPlace(e.idx)) return { ...e, base };
+      const name = scope.defineTemp('_swi', e.idx.type);
+      out.push({ s: 'let', name, expr: e.idx });
+      return { ...e, base, idx: { op: 'varref', type: e.idx.type, name } };
+    }
+    default:
+      return e;
+  }
+}
+
+export function splitSwizzleWrite(
+  stmt: Stmt | undefined,
+  scope: LoweringScope,
+): Stmt | Stmt[] | undefined {
+  if (stmt === undefined || (stmt.s !== 'assign' && stmt.s !== 'assignOp')) return stmt;
+  const t = stmt.target;
+  if (t.op !== 'member' || !isVec(t.base.type) || t.field.length < 2) return stmt;
+  const out: Stmt[] = [];
+  const base = bindIndexes(t.base, scope, out);
+  const read: Expr = { ...t, base };
+  const value: Expr =
+    stmt.s === 'assign'
+      ? stmt.expr
+      : { op: 'binop', type: t.type, bop: stmt.bop, a: read, b: stmt.expr };
+  const snap = scope.defineTemp('_sw', t.type);
+  out.push({ s: 'let', name: snap, expr: value });
+  const lanes = 'xyzw';
+  [...t.field].forEach((letter, i) => {
+    const one = parseSwizzle(t.base.type, letter);
+    if (!one.ok) return;
+    out.push({
+      s: 'assign',
+      target: { op: 'member', type: one.type, base, field: letter },
+      expr: {
+        op: 'member',
+        type: one.type,
+        base: { op: 'varref', type: t.type, name: snap },
+        field: lanes[i]!,
+      },
+    });
+  });
+  return out;
+}
+
+export function lowerListAssign(
+  left: ts.ArrayLiteralExpression,
+  right: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Stmt[] | undefined {
+  const bad = left.elements.find(
+    (e) => ts.isSpreadElement(e) || ts.isOmittedExpression(e) || ts.isBinaryExpression(e),
+  );
+  if (bad !== undefined) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      left,
+      'A list assignment takes a name, a field or an element at each place: no rest element, no ' +
+        'hole and no default. Write one assignment for that place.',
+      TS_CODES.ASSIGN_TARGET,
+    );
+    return undefined;
+  }
+  const places: Expr[] = [];
+  for (const target of left.elements) {
+    const place = lowerLValue(target, sourceFile, scope, diagnostics);
+    if (!place) return undefined;
+    places.push(place);
+  }
+  const context: ShaderType | undefined =
+    places[0] === undefined
+      ? undefined
+      : { kind: 'array', elem: places[0].type, size: places.length };
+  const value = lowerExpression(right, sourceFile, scope, diagnostics, context);
+  if (!value) return undefined;
+  if (
+    value.type.kind !== 'array' ||
+    value.type.size === undefined ||
+    value.type.size < left.elements.length
+  ) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      right,
+      `A list assignment of ${String(left.elements.length)} names needs an array of at least ` +
+        `${String(left.elements.length)} elements, and "${truncate(right.getText(sourceFile))}" ` +
+        `is ${authorTypeText(value.type)}.`,
+      TS_CODES.TYPE_MISMATCH,
+    );
+    return undefined;
+  }
+  const elem = value.type.elem;
+  const list = scope.canHoist() ? scope.hoistTemp('_list', value) : value;
+  const out: Stmt[] = [];
+  for (const [i, target] of left.elements.entries()) {
+    const place = places[i]!;
+    if (typeKey(place.type) !== typeKey(elem)) {
+      pushDiag(
+        diagnostics,
+        sourceFile,
+        target,
+        `"${truncate(target.getText(sourceFile))}" is ${authorTypeText(place.type)}, and the ` +
+          `list gives ${authorTypeText(elem)} at place ${String(i)}.`,
+        TS_CODES.TYPE_MISMATCH,
+      );
+      return undefined;
+    }
+    out.push(
+      withSpan(
+        {
+          s: 'assign',
+          target: place,
+          expr: { op: 'index', type: elem, base: list, idx: { op: 'lit', type: u32T, value: i } },
+        } as Stmt,
+        sourceFile,
+        target,
+      ),
+    );
+  }
+  return out;
+}
+
+export function lowerAssign(
+  left: ts.Expression,
+  right: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Stmt | undefined {
+  const accessor = lowerAccessorTarget(left, false, sourceFile, scope, diagnostics);
+  if (accessor === undefined) return undefined;
+  const target =
+    accessor === 'not-an-accessor'
+      ? lowerLValue(left, sourceFile, scope, diagnostics, false, true)
+      : undefined;
+  if (accessor === 'not-an-accessor' && !target) return undefined;
+  if (target && refuseReadonlyWrite(target, left, sourceFile, scope, diagnostics)) return undefined;
+  const want = target?.type ?? (accessor as AccessorTarget).type;
+  const inner = ts.isParenthesizedExpression(left) ? left.expression : left;
+  const bound = ts.isIdentifier(inner) ? scope.resolve(inner.text) : undefined;
+  const stated =
+    bound === undefined ||
+    (bound.inferred === undefined &&
+      !(ts.isIdentifier(inner) && declaredWithoutType(inner)) &&
+      (target?.op !== 'varref' || kindlessDeclaration(scope.resolveIr(target.name)) === undefined));
+  let value = lowerExpression(
+    right,
+    sourceFile,
+    scope,
+    diagnostics,
+    stated || !isIntScalar(want) ? want : undefined,
+  );
+  if (!value) return undefined;
+  value = retargetIntLitCtx(value, right, want, stated);
+  value = reportIntLitRange(value, right, want, sourceFile, diagnostics) ?? value;
+  if (target?.op === 'varref' && ts.isIdentifier(inner) && declaredWithoutType(inner)) {
+    markReadingsWith(
+      scope.resolveIr(target.name),
+      readingsOf(value, (n) => scope.resolveIr(n)) ?? assignedReadings(right),
+    );
+  }
+  noteStoredType(undecidedTarget(left, scope, target), value, value.type);
+  if (typeKey(want) !== typeKey(value.type)) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      right,
+      numericMismatch('assign', want, value.type),
+      TS_CODES.TYPE_MISMATCH,
+    );
+    return undefined;
+  }
+  return target ? { s: 'assign', target, expr: value } : (accessor as AccessorTarget).write(value);
+}
