@@ -230,3 +230,26 @@ and every person reads this file before any other document of this repository.
   - Where TypeShade has no fallback yet, the tier refuses the form as "not supported yet", never
     as impossible (as OD-10 says of arrays). The missing fallback is recorded as open work, not
     as a limit of the design.
+
+### OD-12. A form TypeScript accepts is not refused for the compiler's convenience
+
+- Date: 2026-12-02. The owner said this after an agent recommended keeping the refusal of an
+  inline object type as a parameter type (`update(t: f32, size: { width: f32, height: f32 })`)
+  and only adding a hint to the error.
+- The owner's words: "안내가 아니라 왜 안되냐고요. 되는게 개발자가 생각하기에 맞잖아요."; "알겠어 근데
+  그건 컴파일러 사정이고, 개발자는 이 자유도 못누려? 타입스크립트는 되는데 이게 안될 이유가
+  뭔데"; "이 방향으로 하고, 이런식으로 막혀있는게 또 있으면 안된다. 어떻게 찾을거야?". English:
+  "Not a hint: why does it not work? Working is what a developer expects."; "That is the
+  compiler's situation; can the developer not have this freedom? TypeScript accepts it, so what
+  is the reason this does not work?"; "Go this way, and there must be no other blocks like this.
+  How will you find them?"
+- What it means:
+  - When TypeScript accepts a form and a `"use typeshade"` program refuses it only because the
+    compiler does not implement it yet, the refusal is a gap to close, not a design. The
+    compiler's convenience is never the reason a developer cannot write it (OD-3).
+  - A refusal stands only when a rule of `docs/language-design.md` refuses the form for the
+    program's meaning on the GPU, or an owner decision does, and the refusal cites it. "The
+    target language has no such thing" is not that reason by itself (OD-9, OD-11).
+  - Agents look for such gaps actively, rather than waiting for a developer to hit one, and keep
+    the list of refusals that are gaps as open work until each is closed.
+  - An agent does not recommend keeping such a refusal as a way to keep the language small.
