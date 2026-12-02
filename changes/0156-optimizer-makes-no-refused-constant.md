@@ -394,7 +394,9 @@ New fact from this table: twelve directly written forms compile in both halves t
 refused by Tint (the rows in bold; `dot(vec2(3e38, 3e38), vec2(3e38, 3e38))` compiles and Tint
 accepts it; measured on 2026-12-02 with the other rows, and not explained). The defect of this
 proposal therefore exists with no helper too. P1 and P2 cover
-these forms as they cover the helper forms, and no diagnostic changes for them.
+these forms as they cover the helper forms, and no diagnostic changes for them. They are defects
+on `main` today, so they are also recorded as an issue of their own (decision D11); the
+orchestrating session opens it, and no number is assigned at the time of this text.
 
 #### The refusals that go (proposal, from D8)
 
@@ -413,13 +415,13 @@ edges two different values.`
 
 #### The refusals that stay
 
-| Refusal                                                                                                | Why it stays                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The range sentence (`constF32OutOfRange`): `exp(100.)`, `10. ** 40.`, `3e38 * 10.`, the literal `1e40` | **Open question 5.** The decision D8 was asked and answered about a call outside the domain. The range sentence gives another reason ("there is no wider type here for it to take"), and the proposal does not extend D8 to it without the owner's word. |
-| A float or an integer division by a constant zero; a shift amount outside 0 to 31                      | Not in the scope of D8, and Rule 7.4 requires each today. It has the same shape as question 2: `h(1., 0.)` compiles (class R2, P2) and `1. / 0.` is refused. A change needs an edit of Rule 7.4, which is the owner's. Follow-up F5.                     |
-| A `clamp` with crossed constant bounds (`crossedClampBounds`)                                          | Not in the measured scope of D8. It has the same shape as question 2: the helper form compiles today, since `settleConstExprs` settles it. Follow-up F4.                                                                                                 |
-| `TS8016` for a constant index past the end                                                             | Decision D6 left the index out: the oracle has no value there (follow-up F1).                                                                                                                                                                            |
-| A module constant that is no foldable constant (`length(…)`, `bitcast<f32>(…)` as an initializer)      | Another refusal, with another reason. Not touched.                                                                                                                                                                                                       |
+| Refusal                                                                                                | Why it stays                                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The range sentence (`constF32OutOfRange`): `exp(100.)`, `10. ** 40.`, `3e38 * 10.`, the literal `1e40` | Decision D9: it stays refused in this proposal. The range sentence gives another reason ("there is no wider type here for it to take"). Whether it goes is follow-up F7.                                                             |
+| A float or an integer division by a constant zero; a shift amount outside 0 to 31                      | Not in the scope of D8, and Rule 7.4 requires each today. It has the same shape as question 2: `h(1., 0.)` compiles (class R2, P2) and `1. / 0.` is refused. A change needs an edit of Rule 7.4, which is the owner's. Follow-up F5. |
+| A `clamp` with crossed constant bounds (`crossedClampBounds`)                                          | Not in the measured scope of D8. It has the same shape as question 2: the helper form compiles today, since `settleConstExprs` settles it. Follow-up F4.                                                                             |
+| `TS8016` for a constant index past the end                                                             | Decision D6 left the index out: the oracle has no value there (follow-up F1).                                                                                                                                                        |
+| A module constant that is no foldable constant (`length(…)`, `bitcast<f32>(…)` as an initializer)      | Another refusal, with another reason. Not touched.                                                                                                                                                                                   |
 
 #### Example before and after for a call the author wrote directly (OD-4)
 
@@ -445,7 +447,7 @@ range check, surface §52's bullet covers both under "(issue #613)", and `10. **
 `pow` call as `(-2.) ** 0.5`. The question put to the owner named "(#613)", so the answer can be
 read as covering both. The drafting session did not read it that way: the two principles and the
 example shown were about the domain, and the range sentence states another reason. The split is on
-purpose, and question 5 asks the owner to close it.
+purpose, and the owner confirmed it (decision D9).
 
 ### The text of Rule 11.27 (proposal)
 
@@ -478,7 +480,7 @@ compiles, written in the call or passed through a function, and is evaluated whe
 `smoothstep` with equal edges is 1 where `x` is above the edge and 0 elsewhere; a value the oracle
 gives as a NaN or an infinity may differ by device. The sentences that list the refused calls and
 quote `"pow(-2., 2.)" is outside the domain of pow: the base -2 is below 0` go. The bullet's
-sentence on a constant call past the range of `f32` stays as it is (open question 5).
+sentence on a constant call past the range of `f32` stays as it is (decision D9).
 
 ### The tests (not written in this proposal)
 
@@ -563,6 +565,25 @@ front end no longer refuses a constant call outside a builtin's domain. The word
 checked against `docs/owner-decisions.md`, the option not chosen and its cost are in "Decision D8:
 the refusals that go and the refusals that stay" above.
 
+**Decisions D9 to D12 (the owner, 2026-12-02, relayed by the orchestrating session).** The
+orchestrating session showed the owner the points this session reported after the widening, with
+the cost added to the record of D8 (a directly written `log2(-1.)` and `acosh(0.5)` compile to 0
+and to 89.128… on the device against the oracle's NaN) and the note that the owner could change D8
+because of it, and four numbered items, each with a recommendation. The owner answered "승인". D8
+was not changed.
+
+- D9 (question 5): the range sentence (`constF32OutOfRange`: `exp(100.)`, `10. ** 40.`,
+  `3e38 * 10.`) stays refused in this proposal. Whether it goes is a separate question, follow-up
+  F7. Not chosen: remove it here under D8 (reading 1 of question 5).
+- D10: Rule 7.4's refusals (a division by a constant zero, a shift amount) are not part of this
+  proposal. Follow-up F5 records the example `h(1., 0.)` against `1. / 0.`. Not chosen: edit Rule
+  7.4 here.
+- D11: the twelve directly written forms that compile in both halves today and that Tint refuses
+  are recorded as an issue of their own on `typeshade/typeshade`. Not chosen: leave them to this
+  proposal's record alone.
+- D12 (P8): a module constant is deferred. It stays `TS8003`, with a sentence that says the form is
+  not supported yet at module scope. Not chosen: compile it in this proposal.
+
 The session that drafted this text did not hear the owner. It records each decision as the
 orchestrating session relayed it. The first report of this session gave the count of refused
 programs as 38 of 48; the count is 40 of 48, measured again at the baseline.
@@ -637,8 +658,8 @@ rewrite (option 1) over a refusal (option 2).
   The number of goldens and examples that change is unknown, not zero.
 - Unknown: the bundle size change (`scripts/bundle-budget.json`), the duration of the work, and its
   cost.
-- To resolve before acceptance: open question 5 of the questions for the owner below, or the
-  owner's word that the range sentence stays as it is.
+- To resolve before acceptance: nothing is open. The follow-ups F1 to F7 are recorded and are not
+  part of this proposal.
 
 ### Independent review record
 
@@ -707,8 +728,8 @@ catches what the front matter declares.
 
 Each item gives its action, its reason, its risk and whether it can be undone. On 2026-12-02 the
 owner answered questions 1, 3 and 4 as recommended (decisions D5, D6 and D7 in Why). The owner
-decided question 2 on the same day after asking for a recommendation (decision D8). **Question 5
-is open.**
+decided question 2 on the same day after asking for a recommendation (decision D8). The owner
+decided question 5 on the same day (decision D9). No question is open.
 
 1. Decided (D5): C2. Confirm the value of `smoothstep` with equal edges. Recommended: C2 (1 above the edge, 0 at it
    and below).
@@ -747,7 +768,7 @@ is open.**
    - Risk: the accepted text may need an amendment that narrows P4's last row.
    - Undo: possible.
 
-5. Open. Decide whether decision D8 also removes the range sentence (`constF32OutOfRange`:
+5. Decided (D9): the range sentence stays in this proposal; follow-up F7. Decide whether decision D8 also removes the range sentence (`constF32OutOfRange`:
    `exp(100.)`, `10. ** 40.`, `3e38 * 10.`, the literal `1e40`). No recommendation: two readings
    point different ways.
    - Reading 1. OD-9 and decision D8: after P2 and P3 the compiler can compile `3e38 * 10.` and
@@ -769,8 +790,7 @@ is open.**
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require: the owner's decision on this text and on
-question 5, the pull request that merges it as `accepted`, the approved revision, and
+This record does not yet apply. Acceptance will require: the owner's decision on this text, the pull request that merges it as `accepted`, the approved revision, and
 the assigned responsibilities.
 
 ### Configuration and validation record
@@ -784,16 +804,20 @@ ANGLE, and each deviation with its disposition.
 
 Open:
 
-- Question 5 of the questions for the owner (above). Next action: the orchestrating session asks
-  the owner.
+- No question for the owner is open. The follow-ups below are recorded, each out of scope here.
+- Follow-up F7 (decision D9): whether the range sentence (`constF32OutOfRange`) goes, with the two
+  readings of question 5. A separate question for the owner.
+- The issue of decision D11 is not opened at the time of this text. Next action: the orchestrating
+  session opens it and records its number here.
 - Follow-up F3 (decision D8): whether a warning takes the place of the refusal that goes. A
   separate question for the owner; out of scope here.
 - Follow-up F4: a `clamp` with crossed constant bounds is refused where the author writes it and
   compiles through a helper. It has the shape of question 2. Next action: the orchestrating
   session asks the owner, or opens an issue.
-- Follow-up F5: Rule 7.4's refusals of a division by a constant zero and of a shift amount have the
-  shape of question 2. Next action: the orchestrating session asks the owner.
-- Follow-up F6 (P8): a module constant whose initializer is outside the domain, and the module
+- Follow-up F5 (decision D10): Rule 7.4's refusals of a division by a constant zero and of a shift
+  amount have the shape of question 2: `h(1., 0.)` with `h(a, b) = a / b` compiles after this
+  change, and `1. / 0.` is refused. A change needs an edit of Rule 7.4.
+- Follow-up F6 (P8, decision D12): a module constant whose initializer is outside the domain, and the module
   constant `mix(0., 3e38, 3.)` that Tint refuses today. Next action: an issue, then a proposal or
   an amendment.
 - Follow-up F1 (decision D6). Next action: the orchestrating session opens an issue.
@@ -804,7 +828,7 @@ Open:
 
 Out of scope:
 
-- The refusals listed under "The refusals that stay": the range sentence (open question 5), Rule
+- The refusals listed under "The refusals that stay": the range sentence (decision D9, follow-up F7), Rule
   7.4's division and shift (follow-up F5), the crossed `clamp` (follow-up F4), `TS8016`.
 - A module constant outside the domain (P8, follow-up F6).
 - A warning in place of the refusal that goes (follow-up F3).
