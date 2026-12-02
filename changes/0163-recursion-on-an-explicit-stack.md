@@ -43,21 +43,13 @@ downstream:
 1. **Unroll.** Where the compiler proves a constant depth bound `D` for the calls that enter the cycle, and the inlined size is within the inlining cap, it inlines the cycle `D` times. The emit holds no call cycle (OD-9). The cap is the compiler's tuning; a recursion above it takes the stack.
 2. **Explicit stack.** Every other cycle runs as a loop over an explicit stack. The stack lives in storage that the compiler owns (OD-10: the compiler handles the storage; OD-11: no tier lacks it). A frame holds the parameters, the locals live across a call, and the return point. The function body becomes a loop with a `switch` on the return point.
 3. **No refusal for depth.** A depth that depends on a run-time value is accepted. The first draft refused it, with "write a loop" as the remedy. That remedy is dropped: it asked the author to do the compiler's work (OD-3).
-4. **Stack overflow.** The stack has a capacity, which the compiler chooses and grows where the tier lets it (OD-10). When a call needs a frame and the stack is full, the work item sets the run-time error flag below with a `RangeError` ("Maximum call stack size exceeded", as JavaScript says) and stops. The CPU tier throws the same `RangeError`. The decision of the owner and the definition of the flag follow this list.
+4. **Stack overflow.** The stack has a capacity, which the compiler chooses and grows where the tier lets it (OD-10). When a call needs a frame and the stack is full, the work item sets the run-time error flag below with a `RangeError` ("Maximum call stack size exceeded", as JavaScript says) and stops. The CPU tier throws the same `RangeError`. The decision of the owner follows this list. The flag is defined in proposal 0161.
 5. **No author-stated bound.** The first draft left open whether an author may state a depth. The answer is no: OD-3 puts the compiler's work on the compiler, and a stated bound would be a new form to learn (Rule 1.7). That question is closed and removed.
 6. **Rule 8.4's sentence on the dropped branch.** Rule 8.4 says that "a call in a branch the optimizer would drop is a cycle too". The sentence is removed with the refusal. A cycle is still read from the calls as written, before optimisation, and the lowering above runs on that graph. The result of the program does not depend on constant folding, since both lowerings give the value that the call would give (Rule 11.7): `if (false) { return r(n); }` is a cycle whose depth the proof finds to be 0, and the unroll inlines it away.
 
 **Decision (run-time error).** The owner said "승인" on 2026-12-02, on the recommendation, relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`: a GPU run-time error is reported to the host after the call. The shader sets an error flag and stops that work item. After the call the runtime reads the flag and throws, `RangeError` for a recursion stack overflow here and `TypeError` for a failed unproved `a as B` in proposal 0161, naming the source line. The values the failed call wrote are unspecified. The CPU tier throws the same.
 
-**The run-time error flag** (owner decision of 2026-12-02, below). This text is shared by proposals 0161 and 0163; whichever merges first owns it and the other cites it.
-
-1. **Where it lives.** The runtime owns one error record for each call. It has two `u32` words: word 0 is the error code (`0` none, `1` `RangeError`, `2` `TypeError`), and word 1 is the source line of the operation that failed. The record is a runtime binding that the compiler adds only to a program that contains a checked operation (a recursion on the stack, or an unproved `a as B`). A program with none gets no record and no read-back, so it pays nothing.
-2. **WGSL.** The record is a storage buffer of two `u32`. A failing work item sets word 0 with `atomicCompareExchangeWeak` from `0`, so the first error wins, and writes word 1 only if its exchange won. The work item then stops: WGSL has no unwinding, so the compiler lowers the stop to a private flag that the work item tests after each call that can fail, and the entry returns when it is set.
-3. **GLSL ES 3.00 and the WebGL2 tier.** The record is held in the fallback storage of Rule 11.8 (OD-11: the compiler provides what WebGL2 lacks). The pass program sets the words in the same first-wins order of the phased passes, and stops the work item with the same private flag.
-4. **The CPU tier.** It throws the error directly at the failing operation, with the same class and the same message.
-5. **How the host reads it.** After the call, before the awaited result resolves, the runtime reads the record. If word 0 is not `0`, the call rejects with `RangeError` (code 1) or `TypeError` (code 2), and the message names the source line of word 1 and its operation.
-6. **What the failed call wrote.** The values that a failed call wrote are unspecified. The host must not read them.
-7. **Cost.** One read-back for each call of such a program, and the work item tests a flag after each call that can fail. `reflect()` does not list the record.
+**The run-time error flag.** Proposal 0161 owns the definition of the flag: the packed record, the `atomicMax` write, the mechanism for each stage and tier, the "not supported yet" cases, the host read after the call, and the changes to Rules 8.21, 11.7 and 11.8 and surface §64. This proposal cites it and adds one thing: a stack overflow sets code `1` (`RangeError`). A stack overflow in a vertex stage, or in a WebGL2 pass with no free draw buffer, is refused as 0161 words it ("not supported yet"). The capacity of the explicit stack differs from the capacity of JavaScript's call stack, so the depth at which `RangeError` is raised is not the depth at which JavaScript raises it. Only the error class and the message mirror JavaScript.
 
 **Semantics.** The three targets run the unrolled or the stacked code. The CPU oracle runs the same code, so the three give one result (Rule 11.7), including the overflow error.
 
@@ -111,7 +103,7 @@ The compiler cannot accept a cycle without a rule: Rule 8.4 refuses every cycle.
 - `codes`: none. `TS8031` stays for the tier sentence only; the cycle sentence is removed.
 - `names`: none.
 
-**Host view.** `reflect()` is unchanged. A call that overflows the stack rejects with `RangeError` (the flag above): a new error the host can see. **Both halves.** The editor reads TypeScript's recursion natively and accepts it today for any program. The compiler accepts every cycle, so the editor needs no proof: both halves accept a cycle and neither reports `TS8031` (except the tier sentence of Refusals that remain, which only `compile()` reads, since the editor has no tier). A test uses `bothTake` and `bothRefuse` on each row above.
+**Host view.** `reflect()` is unchanged. A call that overflows the stack rejects with `RangeError` (the flag of proposal 0161): a new error the host can see. **Both halves.** The editor reads TypeScript's recursion natively and accepts it today for any program. The compiler accepts every cycle, so the editor needs no proof: both halves accept a cycle and neither reports `TS8031` (except the tier sentence of Refusals that remain, which only `compile()` reads, since the editor has no tier). A test uses `bothTake` and `bothRefuse` on each row above.
 
 ### Draft impact estimate
 
@@ -128,17 +120,27 @@ Reviewer: the orchestrating session's reviewer, 2026-12-02, reading the head bef
 2. Unproved depth: accept with an explicit stack in a storage buffer, or word it "not supported yet". Fixed: the stack, with "not supported yet" only for a tier that lacks the storage. The title no longer says "proved depth". The remedy "write a loop" is dropped.
 3. Reject the author-stated bound under OD-3. Fixed: item 5; Q1 is removed.
 4. Q2 is an implementation fact. Fixed: it is the compiler's choice (item 4 and the first lines).
-5. Define the overflow behaviour. Fixed: item 4 and "The run-time error flag".
+5. Define the overflow behaviour. Fixed: item 4, and proposal 0161 defines the flag.
 6. Fix Rule 8.4's wording against `if (false)`. Fixed: item 6.
 7. Add a mutual-recursion example and an inlining cap. Fixed: the two examples and item 1.
 
 Re-review: the orchestrating session's reviewer, 2026-12-02, reading the head `b427ff32`. Verdict: blocked on one finding.
 
-8. The overflow error is an author-visible choice that was listed as "none open". Fixed: it went to the owner as a question, the owner decided ("승인", above), and the proposal defines the flag, its layout, how the host reads it, and WGSL, GLSL and CPU behaviour.
+8. The overflow error is an author-visible choice that was listed as "none open". Fixed: it went to the owner as a question, the owner decided ("승인", above), and proposal 0161 defines the flag.
+
+Second re-review: the orchestrating session's reviewer, 2026-12-02, reading the head `60de4e12`. Verdict: blocking. Findings and the author's answers:
+
+9. The flag has no write for every stage and tier. Fixed in proposal 0161 (the table and the "not supported yet" cases); this proposal cites it.
+10. `atomicCompareExchangeWeak` can fail by spurious retry. Fixed in 0161 (`atomicMax`).
+11. The host contract changes. Fixed in 0161 (Rules 8.21, 11.7, 11.8, surface §64).
+12. Keep the flag text in one proposal. Fixed: 0161 owns it, and this proposal cites it.
+13. The read-back cost. Fixed in 0161, item 8.
+14. The approval record wording. Fixed: the quotes are as relayed, and "conditional on the independent review" is removed.
+15. The `RangeError` capacity. Fixed: the capacity differs from JavaScript's, so the depth differs (above).
 
 ### Approval and plan record
 
-The orchestrating session relayed on 2026-12-02 two owner statements: "네 승인할게요" (approval of the proposal, conditional on the independent review, which found no blocking finding after this revision) and "승인" on the recommendation that a GPU run-time error is reported to the host through an error flag (the decision above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
+The orchestrating session relayed these owner statements of 2026-12-02: "네 승인할게요", after the owner was told about the B proposals, and "승인" for the recommendation that a GPU run-time error is reported to the host through an error flag (the decision above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
 
 ### Configuration and validation record
 
