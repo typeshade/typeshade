@@ -54,22 +54,26 @@ downstream:
 
 **Refusals that remain**, each with its remedy:
 
-| Form                                                                                                  | Refusal                                                                                    | Remedy                                        |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| A function value in a binding, an entry's I/O or a kernel function's I/O                              | `TS8002`: a tag and captures have no host layout                                           | Branch on a `u32` the host passes             |
-| A function value whose set is open (an `export` taken by the host, an import the file cannot read)    | `TS8002`: the set of functions must be known in the program                                | Declare the functions in the file             |
-| A call cycle through a function value                                                                 | `TS8031` (Rule 8.4 reads a call of a function value as a call of each function of its set) | See proposal 0163 for recursion               |
-| A closure that stored a variable it writes, or one that escapes its scope with a by-reference capture | `TS8002` naming the variable (see Q1)                                                      | Capture a copy, or keep the call in the scope |
+| Form                                                                                               | Refusal                                                                                                                  | Remedy                                                             |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| A function value in a binding, an entry's I/O or a kernel function's I/O                           | `TS8002`: a tag and captures have no host layout                                                                         | Branch on a `u32` the host passes                                  |
+| A function value whose set is open (an `export` taken by the host, an import the file cannot read) | `TS8002`: the set of functions must be known in the program                                                              | Declare the functions in the file                                  |
+| A call cycle through a function value                                                              | `TS8031`, worded by proposal 0163                                                                                        | See proposal 0163 for recursion                                    |
+| `===` or `!==` of two function values                                                              | `TS8002`: `comparing function values is not supported yet` (open work: the identity of a closure has no value form here) | Compare a field the functions share, or the tags the program holds |
 
-**Open (Q1).** A by-value capture fits in the struct. A by-reference capture (Rule 8.17: a variable a local function writes) needs a pointer to a variable of the enclosing body, and WGSL has no pointer in a struct. This text allows the by-reference capture only where the function value does not leave the scope of the variable, as Rule 8.18 does now, and refuses the rest. The owner decides whether this stays.
+**By-reference captures that outlive their scope.** A by-value capture fits in the struct. A by-reference capture (Rule 8.17: a variable that a local function writes) is accepted wherever the function value goes. The compiler promotes the captured variable to a cell: a slot in storage the compiler owns (OD-10: the compiler handles the storage; OD-11: a tier lacks nothing the compiler cannot provide). The function value holds the index of the cell and every access to the variable, in the enclosing body too, goes through it (OD-5: the variable is one object). Where one closure alone holds the variable, the compiler may embed the variable in that closure's slot instead. A cell lives until the invocation ends. The count of cells is the number of promoted variables the invocation creates; a loop that creates cells uses the dynamic storage of OD-10. Where a tier does not provide that storage yet, the form is refused as "not supported yet" with no remedy that changes the program's meaning, and the gap is recorded as open work. This closes the question raised in the first draft: it is no owner question.
+
+**Function types with different capture shapes.** The type of a function value is its signature: `(a: f32) => f32`. Two functions of one signature with different captures (`sq`, and `(a) => a * k`) are two members of one set and share one struct. The struct holds the largest capture shape; the layout is the compiler's work.
+
+**The cycle diagnostic.** Proposal 0163 owns it. This proposal only says that a call of a function value is an edge to each function of its set, which Rule 8.4 reads (as proposal 0163 words it). It adds no cycle rule.
 
 **Compiler's choice (not an owner question).** The layout of the captures (one slot for each capture, or one shared array for each type) and the size of the struct are the compiler's work (OD-3, OD-9). Each layout gives one result.
 
 ## Why
 
-**Fact.** The gap register (PR #1890, not yet on `main`: section 4 item B-1 and row G-32) says the refusal's reason is the target, and that no owner-decision text requires it.
+**Fact.** The gap register (item B-1 and row G-32) records: "No entry requires it. OD-9 lists \"a tag and a branch\" as an allowed rewrite", and that the refusal's stated reason is the target.
 
-**Decision.** The owner answered "네" on 2026-12-02 to the recommendation to accept B-1 by defunctionalisation (a tag per function and a branch), relayed by the orchestrating session.
+**Decision.** The owner answered "네" on 2026-12-02 to the recommendation to accept B-1 (with B-4, B-3, B-5, B-2 and Q-1) by defunctionalisation (a tag per function and a branch), relayed by the orchestrating session.
 
 **Inference.** The refusal says "nothing at run time can hold one". OD-9 names "a tag and a branch" as an allowed rewrite, and OD-12 does not allow a refusal for the compiler's convenience. The existing Rule 8.18 copies are one form of the same lowering that fixes the tag at compile time.
 
@@ -80,9 +84,10 @@ downstream:
 This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
 
 - OD-9: a function need not remain a function; a tag and a branch are allowed.
-- OD-12 (PR #1887, merged as `d1b8d3b1`): a form TypeScript accepts is not refused for the compiler's convenience.
+- OD-12 (merged as `d1b8d3b1`): a form TypeScript accepts is not refused for the compiler's convenience.
 - OD-5: a captured object is a reference.
 - OD-3: the lowering is the compiler's work.
+- OD-10 and OD-11: the cell of a by-reference capture is storage the compiler provides on every tier.
 - OD-7, OD-8 are not touched.
 
 ## Why the compiler cannot do it
@@ -91,7 +96,7 @@ The compiler cannot accept the forms without a rule: Rule 8.17 refuses a functio
 
 ## What it touches
 
-- `rules: 8.17, 8.18`. The sentences that refuse a function named as a value, and the last paragraph of Rule 8.18, change to the tag.
+- `rules: 8.17, 8.18`. The edited places: Rule 8.17, the sentence "so must a function named where a value is read (held in a variable, returned, compared or chosen at run time) …" and its Rationale ("a function is no value here: nothing can return one, store one or choose one at run time"), whose "Enforced by" line moves to the new tests; Rule 8.18, its last paragraph ("A function type anywhere else … must be refused"), which keeps only the refusals of this proposal, and its sentence "Inside the function that takes it, a parameter of function type may only be called or handed on", which now allows a store, a return and a choice.
 - `surface: 4, 14`. §4 (the line "a shader has no function values") and §14 (local functions) change.
 - `codes`: none. `TS8099` and `TS8002` keep their sentences for the positions that stay refused.
 - `names`: none.
@@ -101,13 +106,21 @@ The compiler cannot accept the forms without a rule: Rule 8.17 refuses a functio
 ### Draft impact estimate
 
 - **Known.** A new IR value for a function (a tag and captures), a `switch` emit, the extension of the call-cycle check of Rule 8.4, and three backends. The register estimates L.
-- **Estimate** (basis: the register's size class; no measurement): large, two or more weeks. The cost of Q1 is **unknown**.
+- **Estimate** (basis: the register's size class L for row G-32, and the Rule 8.18 copy machinery, which is reused; the cell storage is not measured): large, two or more weeks. The cost of the cell storage on the WebGL2 tier is **unknown**.
 - **Compatibility.** No program that compiles today changes.
-- **Decisions before acceptance:** Q1 (author-visible: which by-reference captures are refused).
+- **Decisions before acceptance:** none open. The by-reference question is closed by the cell (above).
 
 ### Independent review record
 
-This record does not yet apply. No reviewer has read this draft. The review is required before the owner decides.
+Reviewer: the orchestrating session's reviewer, 2026-12-02, reading the head before this revision. Verdict: blocked. Answers of the author:
+
+1. Record the decision with its words; drop "OD-12 not yet on main"; cite the register's content; give estimate bases. Fixed.
+2. By-reference captures beyond scope: accept by a cell. Fixed: the cell paragraph, with OD-10 and OD-11 cited. Q1 is closed.
+3. Drop Q2. Fixed (the compiler's choice).
+4. Name the Rule 8.17 rationale and "Enforced by" edits. Fixed in What it touches.
+5. Define function-value types with different capture shapes. Fixed.
+6. Define `===`. Fixed: "not supported yet", recorded as open work.
+7. Say which proposal owns the cycle diagnostic. Fixed: proposal 0163.
 
 ### Approval and plan record
 
