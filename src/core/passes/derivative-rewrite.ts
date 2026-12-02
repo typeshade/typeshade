@@ -20,26 +20,25 @@ import {
   refuse,
   type DerivativeRewriteReason,
 } from './derivative-rewrite/refusal.js';
+import type {
+  Call,
+  TargetPlan,
+  Frame,
+  Site,
+  Level,
+  Region,
+  ModuleFacts,
+  Needs,
+  Tap,
+} from './derivative-rewrite/types.js';
 export { reasonKey } from './derivative-rewrite/refusal.js';
 export type { DerivativeRewriteReason } from './derivative-rewrite/refusal.js';
-
-type Call = Extract<Expr, { op: 'call' }>;
 
 export interface DerivativeRewrite {
   readonly module: ModuleDecl;
   readonly builtIfs: ReadonlyMap<Stmt, 'short-circuit' | 'conditional'>;
   readonly unreached: ReadonlyMap<string, DerivativeRewriteReason>;
 }
-
-type TargetPlan =
-  | { readonly kind: 'derivative' }
-  | {
-      readonly kind: 'grad';
-      readonly gradFn: string;
-      readonly layered: boolean;
-      readonly bias?: number;
-    }
-  | { readonly kind: 'whole'; readonly what: 'depth' | '1d' };
 
 function planOf(c: Call): TargetPlan | undefined {
   if (/^(dpdx|dpdy|fwidth)/.test(c.fn)) return { kind: 'derivative' };
@@ -125,16 +124,6 @@ function replacementOf(c: Call, plan: TargetPlan, handles: readonly Expr[]): Exp
       };
     }
   }
-}
-
-interface Frame {
-  readonly block: readonly Stmt[];
-  readonly index: number;
-}
-
-interface Site {
-  readonly frames: readonly Frame[];
-  readonly inLoopHeader: boolean;
 }
 
 const contains = (e: Expr, target: Expr): boolean => {
@@ -313,14 +302,6 @@ function withoutDeadCopies(m: ModuleDecl, clones: ReadonlySet<string>): ModuleDe
   return funcs === m.funcs ? m : { ...m, funcs };
 }
 
-interface Level {
-  readonly fn: FuncDecl;
-  readonly site: Site;
-  readonly startFrame: number;
-  readonly startIndex: number;
-  readonly call: Call;
-}
-
 function chainOf(
   m: ModuleDecl,
   fn: FuncDecl,
@@ -370,11 +351,6 @@ function hoistOf(
       if (flow(block[j]!) === 'uniform') return { frame: m, index: j };
   }
   return undefined;
-}
-
-interface Region {
-  readonly items: readonly Stmt[];
-  readonly loops: readonly { readonly at: number; readonly loop: Extract<Stmt, { s: 'for' }> }[];
 }
 
 function regionOf(level: Level): Region {
@@ -501,14 +477,6 @@ const holder = (site: Site): Stmt => {
   return f.block[f.index]!;
 };
 
-interface ModuleFacts {
-  readonly m: ModuleDecl;
-  readonly byName: ReadonlyMap<string, FuncDecl>;
-  readonly memory: ReadonlySet<string>;
-  readonly written: ReadonlySet<string>;
-  readonly pure: Map<string, DerivativeRewriteReason | null>;
-}
-
 function factsOf(m: ModuleDecl): ModuleFacts {
   const writes = fnWrites(m);
   const written = new Set<string>();
@@ -596,12 +564,6 @@ function localWrites(facts: ModuleFacts, stmts: readonly Stmt[]): Set<string> {
     });
   });
   return out;
-}
-
-interface Needs {
-  readonly locals: Set<string>;
-  readonly types: Map<string, ShaderType>;
-  readonly params: Set<string>;
 }
 
 function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
@@ -764,12 +726,6 @@ function sliceBlock(facts: ModuleFacts, stmts: readonly Stmt[], needs: Needs): S
     if (kept !== undefined) out.unshift(kept);
   }
   return out;
-}
-
-interface Tap {
-  readonly at: number;
-  readonly call: Call;
-  readonly plan: TargetPlan;
 }
 
 function sliceRegion(
