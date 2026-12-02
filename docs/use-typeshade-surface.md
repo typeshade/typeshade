@@ -8529,6 +8529,10 @@ structs, and for a scalar or a vector `T` a `Buffer` of it (§65; change 0138, A
 `vec3` is not a `vec2`. A result is `readonly`, as an argument is (decision D1), so copy a result
 before you write into it.
 
+A host vector is a `readonly` tuple, so `frame.size[0] = w` is a type error and `frame.size.x` does not exist.
+To change one component, pass a new tuple: a host builds the whole value each frame, `fs(canvas, { frame: { time, size: [w, h] } })`.
+`examples/hosts/host-draw/host.ts` is that pattern.
+
 A struct goes by its name, as an argument and as a result (decision D7). An `interface` or a
 `type` is the object of its fields. An exported class is the class, so a host passes an instance
 it built with `new`; the call still takes a plain object of the fields (Rule 8.21), a struct with
