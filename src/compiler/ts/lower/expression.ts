@@ -634,7 +634,12 @@ function lowerPrefixUnary(
   return undefined;
 }
 
-function pair(left: Expr, right: Expr, lNode: ts.Expression, rNode: ts.Expression): [Expr, Expr] {
+export function pair(
+  left: Expr,
+  right: Expr,
+  lNode: ts.Expression,
+  rNode: ts.Expression,
+): [Expr, Expr] {
   return [
     lendsNoType(rNode)
       ? quietDemands(() => retargetLit(left, lNode, right.type))
