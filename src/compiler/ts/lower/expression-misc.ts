@@ -30,8 +30,8 @@ import { readonlyClassUpcast } from '../class-upcasts.js';
 import { convertedQuotientArg } from './integer-quotient.js';
 import { captureArguments } from './local-functions.js';
 import { lowerReferenceArgument } from './references.js';
-import { makeDiagnostic } from '../diagnostic.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { pushDiag } from './push-diag.js';
+import { TS_CODES } from '../codes.js';
 import {
   declaresParamDefault,
   noteFilledCall,
@@ -390,16 +390,6 @@ export function mathResultType(fn: string, args: readonly Expr[]): ShaderType {
     return { kind: 'mat', cols: first.rows, rows: first.cols, elem: first.elem };
   }
   return first;
-}
-
-function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
 export function lowerGenericCall(
