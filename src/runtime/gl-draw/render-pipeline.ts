@@ -164,10 +164,10 @@ export class GlRenderPipelineImpl implements RenderPipeline {
         binds.push({
           index: s.index,
           resource: (made) => {
-            const bytes = packed(layout, state.host, b.name, where);
-            if (s.kind === 'block') return { buffer: fresh(rhi, made, 'uniform', bytes) };
+            const pack = () => packed(layout, state.host, b.name, where);
+            if (s.kind === 'block') return { buffer: fresh(rhi, made, 'uniform', pack()) };
             return {
-              buffer: d.uploaded(state, 'data', bytes, (size) =>
+              buffer: d.uploaded(state, 'data', pack, (size) =>
                 rhi.createBuffer({ size, usage: ['storage', 'copy-dst'], elem }),
               ),
             };

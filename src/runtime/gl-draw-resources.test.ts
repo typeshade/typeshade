@@ -118,19 +118,19 @@ describe('the drawing state of one runtime', () => {
 
     it('writes a buffer again only when the host copy has changed', () => {
       const { rec, d, make, state } = setup();
-      const first = d.uploaded(state, 'vertices', bytes(8), make);
-      expect(d.uploaded(state, 'vertices', bytes(8), make)).toBe(first);
+      const first = d.uploaded(state, 'vertices', () => bytes(8), make);
+      expect(d.uploaded(state, 'vertices', () => bytes(8), make)).toBe(first);
       expect(rec.writes).toHaveLength(1);
       (state as { version: number }).version = 2;
-      expect(d.uploaded(state, 'vertices', bytes(8), make)).toBe(first);
+      expect(d.uploaded(state, 'vertices', () => bytes(8), make)).toBe(first);
       expect(rec.writes).toHaveLength(2);
     });
 
     it('makes the buffer again, and destroys the old one, when the size has changed', () => {
       const { rec, d, make, state } = setup();
-      const first = d.uploaded(state, 'indices', bytes(8), make);
+      const first = d.uploaded(state, 'indices', () => bytes(8), make);
       (state as { version: number }).version = 3;
-      const second = d.uploaded(state, 'indices', bytes(16), make);
+      const second = d.uploaded(state, 'indices', () => bytes(16), make);
       expect(second).not.toBe(first);
       expect(rec.log).toContain('destroyBuffer#0');
       expect(second.size).toBe(16);
@@ -138,8 +138,8 @@ describe('the drawing state of one runtime', () => {
 
     it('keeps one buffer for each of the kinds it became', () => {
       const { d, make, state } = setup();
-      const vertices = d.uploaded(state, 'vertices', bytes(8), make);
-      const indices = d.uploaded(state, 'indices', bytes(8), make);
+      const vertices = d.uploaded(state, 'vertices', () => bytes(8), make);
+      const indices = d.uploaded(state, 'indices', () => bytes(8), make);
       expect(indices).not.toBe(vertices);
     });
   });
