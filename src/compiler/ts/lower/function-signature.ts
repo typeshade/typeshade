@@ -241,7 +241,12 @@ export function parseSignature(
     (decl as { retBuiltin?: string }).retBuiltin = 'position';
   }
   if (stageInfo.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
-    (decl as { retAttr?: string }).retAttr = returnLocationAttr(node.type, sourceFile, diagnostics);
+    (decl as { retAttr?: string }).retAttr = returnLocationAttr(
+      node.type,
+      name,
+      sourceFile,
+      diagnostics,
+    );
   }
   if (stageInfo.stage === 'vertex' && node.type !== undefined) {
     refuseVertexWithoutPosition(ret, node, name, sourceFile, diagnostics, structs);

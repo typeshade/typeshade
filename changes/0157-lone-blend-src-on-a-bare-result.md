@@ -1,7 +1,7 @@
 ---
 id: '0157'
 title: A blend_src option on a bare fragment result is refused in both halves, as it is on a struct field with no partner
-status: accepted
+status: implemented
 rules: []
 surface:
   - 3
@@ -211,6 +211,39 @@ Document validation:
 4. `bunx vitest run scripts/changes.test.ts`.
 
 Each record will give the command, the date, the commit, the tool versions and the result.
+
+### Delivery record
+
+Delivered configuration: branch `claude/implement-0157-bare-blend-src-refusal`, on `main` at `20422cddf93485be301722816cfc763698fa705f`. Git records the commits. An AI agent (Claude, for the owner) implemented it. The checks below ran on 2026-12-02 on the working tree of that branch, with Bun 1.4.4, TypeScript 5.6.3, Vitest 5.0.5 and Doorstop 3.2. The record below does not replace the CI result on the head of the pull request.
+
+Delivered: `returnLocationAttr` refuses each `blend_src` member of the options of a bare fragment result with `TS8028` and the text of decision 1. The diagnostic sits on the `blend_src` member. Surface §3 and §53, the hover text of `location` and `CHANGELOG.md` changed. The hover text is part of `SHADE_DTS`, so the hashes of `src/language-service/ambient-text.test.ts` and `src/language-service/docs-text.test.ts` changed with it.
+
+Functional validation (observed results):
+
+1. `bunx vitest run src/compiler/ts/lower/return-location.test.ts`: passed. `bothRefuse` holds `{ blend_src: 0 }` and `{ blend_src: 1 }` on a bare fragment result, code and text, in both halves.
+2. The struct pair: both halves report no error, and the WGSL has `enable dual_source_blending;` and both `@blend_src` members.
+3. `bun run build` (the type check), `bun run lint` and the format check: passed. `bun scripts/bundle-boundary.ts`: passed, and no budget changed.
+4. `bunx vitest run scripts src/language-service src/compiler/ts/lower`: 2876 tests passed and 10 failed. The same 10 tests, of `scripts/affected-tests.test.ts`, `scripts/doc-test-selection.test.ts` and `scripts/scope-backtest.test.ts`, fail on `main` at `20422cdd` in the same container. An AI sub-agent reported one run of the whole suite, before the last document edit: 21350 passed, and the same 10 failed.
+5. Tint: not run. The gate's adapter has no `dual-source-blending` feature.
+
+Document validation (observed results):
+
+1. `bun run docs:impact`: no _must fix_ item. The six _review_ items name `function-signature.ts` or `docs.ts` only, and each stays true.
+2. `bun run docs:refs`: 0 dead references.
+3. `bun run reqs:sync` changed no file. `python scripts/doorstop-check.py -C` flagged nothing.
+4. `bun run changes:check`: "This change touches surface §3, surface §53." `bunx vitest run scripts/changes.test.ts`: passed.
+
+Deviations:
+
+- The test of the struct pair reads `bothHalves` and asserts that neither half reports an error. It does not use `bothTake`. `bothTake` fails on a diagnostic of any category, and the struct pair carries the `TS8015` note that the GLSL half lacks `dualSourceBlending` (surface §53). Disposition: open, for the owner to accept or to change.
+- A bare fragment result that writes `{ blend_src: 2 }` gets the same `TS8028` sentence with the number 2. The approved text names 0 and 1 only. The editor also reports TypeScript's 2344 there, so the two halves differ by that line. Disposition: open.
+- Surface §50 (the sentence "on a fragment output") did not change: the proposal does not declare §50.
+
+Open items, measured again after the change with `bothHalves` and not fixed here:
+
+- A bare fragment result `location<0, vec4, { interpolate: "flat" }>`: both halves report nothing, and the WGSL is `fn fs() -> @location(0) vec4<f32>`.
+- A bare vertex result `location<0, vec4, { blend_src: 1 }>` or `location<0, vec4, { interpolate: "flat" }>`: both halves report nothing, and the WGSL is `fn vs() -> @builtin(position) vec4<f32>`.
+- The search of the downstream repositories was not run.
 
 ## What it owes downstream
 
