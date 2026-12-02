@@ -1,4 +1,4 @@
-// Implements: Rule 2.3, Rule 8.3 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 2.3, Rule 8.3, Rule 8.8, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
 import { sharedObjects } from '../object-share.js';
@@ -11,7 +11,6 @@ import type {
   OverrideDecl,
   Stmt,
 } from '../../../core/ir/nodes.js';
-import { setParameterLocals } from '../../../core/ir/parameter-locals.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, structT, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
@@ -111,6 +110,9 @@ import {
   setHomeTag,
   useInferenceActive,
 } from '../use-inference.js';
+import { hiddenCaptures } from './function/hidden-captures.js';
+import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
+import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions, ctorParts, ctorPrologue, selfRef } from './class-methods.js';
 import { closureUse, declarationOf } from './closures.js';
 import { valueExprBinding } from './expression-array/list-values.js';
@@ -271,6 +273,7 @@ export function lowerSourceFunctions(
   const fns = fileFunctionsOf(callees);
   const refused = fns.refused;
   const generics = new Map<string, { node: ts.FunctionDeclaration; prefix: string }>();
+  const hostCopies = new Map<string, FuncDecl>();
   const ready: { node: ts.FunctionDeclaration; stub: FuncDecl; prefix: string }[] = [];
   for (const { node: stmt, irName, prefix } of decls) {
     if (
@@ -359,6 +362,11 @@ export function lowerSourceFunctions(
       continue;
     }
     callees.set(stub.name, stub);
+    if (hasCallerCopies(stmt, stub)) {
+      generics.set(stub.name, { node: stmt, prefix });
+      fns.generics.add(stub.name);
+      hostCopies.set(stub.name, stub);
+    }
     if (prefix !== '') recordNamespaceFunction(stub, stmt);
     ready.push({ node: stmt, stub, prefix });
   }
@@ -1030,6 +1038,8 @@ export function lowerSourceFunctions(
     }
     const bound = typeArgumentsFor(generic.node, order, node, argTypes, sf, diags, named);
     if (bound === undefined) return undefined;
+    const host = hostCopies.get(name);
+    if (host !== undefined && isHostCopy(generic.node, host, bound)) return host;
     return withTypeArguments(bound, (): FuncDecl | undefined => {
       const targets: { param: ts.ParameterDeclaration; fn: FuncDecl }[] = [];
       for (const i of [...fnAt].sort((a, b) => a - b)) {
@@ -1072,35 +1082,7 @@ export function lowerSourceFunctions(
         return undefined;
       }
       recordTemplateInstance(stub, generic.node);
-      const keys: CaptureKey[] = [];
-      for (const t of targets) {
-        for (const k of file.captures.get(t.fn.name) ?? []) {
-          if (keys.includes(k)) continue;
-          if (k === THIS_CAPTURE) keys.unshift(k);
-          else keys.push(k);
-        }
-      }
-      const taken = new Set(stub.params.map((p) => p.name));
-      taken.add('self_');
-      const captures: CaptureBinding[] = [];
-      const hidden = keys.map((k): FuncDecl['params'][number] => {
-        const held =
-          scope.bindingOfDeclaration(k) ?? (k === THIS_CAPTURE ? scope.resolve('this') : undefined);
-        const type = held?.type ?? voidT;
-        let pname = 'self_';
-        if (k !== THIS_CAPTURE) {
-          const base = capturedName(k);
-          pname = base;
-          for (let n = 1; taken.has(pname); n++) pname = `${base}_${String(n)}`;
-          taken.add(pname);
-        }
-        captures.push({
-          key: k,
-          byName: false,
-          binding: { kind: 'param', name: pname, type, mutable: true },
-        });
-        return { name: pname, type };
-      });
+      const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
       (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
       if (keys.length > 0) file.captures.set(emitted, keys);
       instances.set(key, stub);
@@ -2304,102 +2286,8 @@ function fillFunctionBodyNow(
   }
   const declaredParams: readonly (ts.ParameterDeclaration | undefined)[] =
     written ?? node.parameters;
-  // Verifies: Rule 8.8. A whole write rebinds a value local, never the caller's argument.
-  const rebound = new Set<ts.Node>();
-  const seeTarget = (target: ts.Expression): void => {
-    target = skipParens(target);
-    if (ts.isIdentifier(target)) {
-      const declared = declarationOf(target);
-      if (declared !== undefined && declaredParams.includes(declared as ts.ParameterDeclaration))
-        rebound.add(declared);
-    }
-  };
-  const seeWrites = (at: ts.Node): void => {
-    if (ts.isTypeNode(at)) return;
-    let target: ts.Expression | undefined;
-    if (
-      ts.isBinaryExpression(at) &&
-      at.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      at.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-    )
-      target = at.left;
-    if (
-      (ts.isPrefixUnaryExpression(at) || ts.isPostfixUnaryExpression(at)) &&
-      (at.operator === ts.SyntaxKind.PlusPlusToken || at.operator === ts.SyntaxKind.MinusMinusToken)
-    )
-      target = at.operand;
-    if (target !== undefined) seeTarget(target);
-    ts.forEachChild(at, seeWrites);
-  };
-  if (node.body !== undefined) seeWrites(node.body);
-  const parameterLocals: Stmt[] = [];
-  const copied: { declared: ts.ParameterDeclaration; param: FuncDecl['params'][number] }[] = [];
   const offset = stub.params.length - declaredParams.length;
-  const parameterNames = new Set<string>();
-  stub.params.forEach((p, i) => {
-    if (i < offset) return;
-    const declared = declaredParams[i - offset];
-    if (declared === undefined) {
-      scope.define({
-        kind: 'param',
-        name: `#${p.name}`,
-        irName: p.name,
-        type: p.type,
-        mutable: true,
-      });
-      return;
-    }
-    if (parameterNames.has(p.name) || scope.hasInCurrent(p.name)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        declared.name,
-        `Duplicate parameter "${p.name}" in this scope.`,
-        TS_CODES.DUPLICATE_SYMBOL,
-      );
-      return;
-    }
-    parameterNames.add(p.name);
-    // Implements: Rule 8.23
-    const storage = stub.kernel === true && p.type.kind === 'array' && p.type.size === undefined;
-    if (p.mode === 'inout' && !storage) {
-      const place = scope.define(
-        { kind: 'local', name: p.name, type: p.type, mutable: true, reference: true },
-        false,
-        true,
-      );
-      scope.bindDeclaration(declared, place);
-      return;
-    }
-    const copy =
-      rebound.has(declared) && !storage && p.type.kind !== 'texture' && p.type.kind !== 'sampler';
-    const stored = scope.define({
-      kind: 'param',
-      name: copy ? `#input_${p.name}` : p.name,
-      ...(copy ? { irName: p.name } : {}),
-      type: p.type,
-      mutable: true,
-      ...(storage ? { space: 'storage' as const } : {}),
-    });
-    scope.bindDeclaration(declared, stored);
-    if (copy) copied.push({ declared, param: p });
-  });
-  const localNames = new Map<string, string>();
-  for (const { declared, param } of copied) {
-    const local = scope.define(
-      { kind: 'local', name: param.name, type: param.type, mutable: true },
-      true,
-    );
-    scope.bindDeclaration(declared, local);
-    localNames.set(param.name, local.irName ?? local.name);
-    parameterLocals.push({
-      s: 'var',
-      name: local.irName ?? local.name,
-      type: param.type,
-      init: { op: 'varref', name: param.name, type: param.type },
-    });
-  }
-  setParameterLocals(stub, localNames);
+  const locals = bindParameters(stub, node, declaredParams, scope, sourceFile, diagnostics);
   const self = scope.resolve('this');
   if (self !== undefined) {
     scope.bindDeclaration(THIS_CAPTURE, self);
@@ -2492,7 +2380,7 @@ function fillFunctionBodyNow(
   } else if (receiver !== undefined && receiver.mode === 'inout') {
     body = [...prologue, ...body];
   }
-  body = [...parameterLocals, ...body];
+  body = [...locals, ...body];
   const kernelMethodNames = new Map<string, string>();
   if (stub.kernel === true) {
     const gaps: KernelInlineGap[] = [];
