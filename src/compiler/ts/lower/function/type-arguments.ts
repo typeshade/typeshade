@@ -2,6 +2,7 @@ import ts from 'typescript';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { TS_CODES } from '../../codes.js';
 import { inferFrom, typeSuffix } from '../../generics.js';
+import { isImplicitParameter, widthsOfImplicitParameters } from '../../implicit-parameters.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { functionTypeOf } from '../function-types.js';
@@ -80,9 +81,10 @@ export function typeArgumentsFor(
       continue;
     }
     const actual = argTypes[i];
-    if (p.type === undefined || actual === undefined) continue;
+    if (p.type === undefined || actual === undefined || isImplicitParameter(p)) continue;
     inferFrom(p.type, actual, names, out);
   }
+  widthsOfImplicitParameters(decl, node.arguments, argTypes, out);
   const missing = order.filter((n) => !out.has(n));
   if (missing.length > 0) {
     pushDiag(

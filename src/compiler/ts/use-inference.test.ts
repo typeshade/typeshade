@@ -2284,15 +2284,15 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ],
     [
       'a tree stored through as',
-      `${HEAD2}${FN2}  let a = 5;\n  a = (0xF0000000|0) as number;\n  return f32(a + a);\n}\n`,
+      `${HEAD2}${FN2}  let a = 5;\n  a = (0xF0000000|0) as u32;\n  return f32(a + a);\n}\n`,
       'a + a',
       NaN,
       -536870912,
     ],
     [
       'a tree read through as',
-      `${HEAD2}${FN2}  let a = (0xF0000000|0);\n  return f32((a as number) + 0);\n}\n`,
-      '(a as number) + 0',
+      `${HEAD2}${FN2}  let a = (0xF0000000|0);\n  return f32((a as u32) + 0);\n}\n`,
+      '(a as u32) + 0',
       4026531840,
       -268435456,
     ],
