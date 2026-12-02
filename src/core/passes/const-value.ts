@@ -3,7 +3,6 @@ import type { ShaderType } from '../ir/types.js';
 import { OUTSIDE_DOMAIN } from '../builtin-domain.js';
 import { scalarBin } from '../scalar-arith.js';
 import { intElemOf, wrapInt } from './opt/expr-utils.js';
-import { COMPONENTWISE } from '../cpu-runtime/builtin-tables.js';
 
 export type Components = readonly number[];
 
@@ -36,6 +35,33 @@ export function zip(
   );
 }
 
+const LANE: Readonly<Record<string, (...x: number[]) => number>> = Object.assign(
+  Object.create(null) as object,
+  {
+    ...Object.fromEntries(
+      'sin cos tan asin acos atan atan2 sinh cosh tanh asinh acosh atanh sqrt log log2 exp pow abs sign floor ceil trunc min max'
+        .split(' ')
+        .map((k) => [k, (Math as unknown as Record<string, (...x: number[]) => number>)[k]]),
+    ),
+    exp2: (a: number) => 2 ** a,
+    inverseSqrt: (a: number) => 1 / Math.sqrt(a),
+    round: (a: number) => (a % 1 === 0.5 || a % 1 === -0.5 ? 2 * Math.round(a / 2) : Math.round(a)),
+    fract: (a: number) => a - Math.floor(a),
+    saturate: (a: number) => Math.min(1, Math.max(0, a)),
+    clamp: (a: number, b: number, c: number) => Math.min(Math.max(a, b), c),
+    mix: (a: number, b: number, t: number) => a + (b - a) * t,
+    step: (e: number, x: number) => +(x >= e),
+    smoothstep: (a: number, b: number, x: number) => {
+      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    },
+    fma: (a: number, b: number, c: number) => a * b + c,
+    radians: (a: number) => a * (Math.PI / 180),
+    degrees: (a: number) => a * (180 / Math.PI),
+    ldexp: (a: number, b: number) => a * 2 ** b,
+  },
+);
+
 const f32 = Math.fround;
 const dotOf = (a: Components, b: Components): number =>
   a.reduce((s, x, i) => f32(s + f32(f32(x) * f32(b[i]!))), 0);
@@ -44,10 +70,8 @@ function floatBuiltin(fn: string, args: readonly Components[]): number[] | undef
   const [a, b, c] = args as [Components, Components, Components];
   const n = Math.max(...args.map((x) => x.length));
   if (args.some((x) => x.length !== 1 && x.length !== n)) return undefined;
-  if (Object.hasOwn(COMPONENTWISE, fn)) {
-    const lane = COMPONENTWISE[fn as keyof typeof COMPONENTWISE].lane as (
-      ...xs: number[]
-    ) => number;
+  const lane = LANE[fn];
+  if (lane) {
     return Array.from({ length: n }, (_, i) =>
       f32(lane(...args.map((x) => f32(x[x.length === 1 ? 0 : i]!)))),
     );
