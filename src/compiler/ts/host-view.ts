@@ -5,7 +5,7 @@ import {
   type EntryBinding,
   type Layout,
 } from '../../core/host-entry.js';
-import type { HostNumber, HostType } from '../../core/host-values.js';
+import type { HostType } from '../../core/host-values.js';
 import type { StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { PackLayout } from '../../core/manifest-types.js';
@@ -26,15 +26,11 @@ import {
 import { baseClass, exportIdentifier, header, propName, sameField } from './host-face-shared.js';
 import { madeView, TYPED_NAME } from './host-face/made.js';
 import { bufferArgument } from './host-view/buffer-argument.js';
+import { matName, vecName } from './host-view/spellings.js';
+import { gapSentence, paramText } from './host-view/optional-params.js';
 import { hostTypeOf } from './host-types.js';
 import { keyTypeText } from './key-types.js';
 import { HANDLE_TYPE_NAMES, SUPPORTED_TYPE_NAMES } from './type-map.js';
-
-const vecName = (n: number, e: HostNumber | 'bool'): string =>
-  `vec${n}${{ f32: '', i32: 'i', u32: 'u', bool: 'b', f64: 'f64' }[e]}`;
-
-const matName = (c: number, r: number, e: 'f32' | 'f64'): string =>
-  `mat${c}x${r}${e === 'f64' ? '<f64>' : ''}`;
 
 function argType(t: HostType, named: ReadonlyMap<string, string>): string {
   switch (t.k) {
@@ -467,9 +463,9 @@ export function viewText(
     const above = (sentence?: string): string[] => commentLines(doc?.blocks ?? [], sentence);
     switch (e.kind) {
       case 'function': {
-        const params = e.params.map((p) => `${p.name}: ${argType(p.type, args)}`).join(', ');
+        const params = e.params.map((p) => paramText(p, argType(p.type, args), e.fill)).join(', ');
         out.push(
-          ...above(),
+          ...above(gapSentence(e.fill)),
           `export declare function ${e.name}(${params}): ${resultType(e.result, named)};`,
         );
         break;
@@ -541,10 +537,10 @@ export function viewText(
             .map((p) => {
               if (p.k === 'value') {
                 const t = argType(p.type, args);
-                if (mode === 'plain' || shown.plain.has(p.name)) return `${p.name}: ${t}`;
+                if (mode === 'plain' || shown.plain.has(p.name)) return paramText(p, t, e.fill);
                 const u = resource(t, 'uniform');
                 const one = bufferArgument(p.type, t);
-                return `${p.name}: ${[t, u, one].filter((x) => x !== undefined).join(' | ')}`;
+                return paramText(p, [t, u, one].filter((x) => x !== undefined).join(' | '), e.fill);
               }
               if (p.k === 'texture')
                 return `${p.name}: ${p.storage !== undefined ? 'Texture' : IMAGE_SOURCE}`;
@@ -606,7 +602,7 @@ export function viewText(
               : ' Called on a resource, it returns its result at once as Buffers: one element for a number, a vector, a bool, a key or a matrix, N for an array<T, N>, and for a struct or a Record an object of them by field; another call takes each as an argument, and read() gives its values (Amendment A10, Q-C; Amendment A12, decision 4).';
         out.push(
           ...above(
-            `A kernel function (Rule 8.22). ${where}.${counted}${pushes}${callForms}${returns}${shown.note}`,
+            `A kernel function (Rule 8.22). ${where}.${counted}${pushes}${callForms}${returns}${shown.note}${gapSentence(e.fill) === undefined ? '' : ` ${gapSentence(e.fill)}`}`,
           ),
           `export declare function ${e.name}(${params('plain')}): Promise<${shown.result ?? resultType(f.result, named)}>;`,
         );

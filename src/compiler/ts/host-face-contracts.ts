@@ -5,6 +5,7 @@ import { type ComputeEntry } from '../../core/host-entry.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import type { HostType } from '../../core/host-values.js';
 import type { FuncDecl } from '../../core/ir/nodes.js';
+import type { HostFill } from './host-face/param-fill.js';
 
 /** One export of a shader module, as the host sees it. */
 export type HostExport =
@@ -15,6 +16,7 @@ export type HostExport =
       readonly fn: string;
       readonly params: readonly { readonly name: string; readonly type: HostType }[];
       readonly result: HostType;
+      readonly fill?: HostFill;
     }
   | {
       readonly kind: 'const';
@@ -59,6 +61,7 @@ export type HostExport =
       readonly name: string;
       readonly face: KernelFace;
       readonly ranges: readonly FuncDecl[];
+      readonly fill?: HostFill;
     }
   | {
       /** A binding the module exports that is a host resource (change 0138, R10; Rule 6.1;

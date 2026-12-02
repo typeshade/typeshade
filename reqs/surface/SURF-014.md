@@ -12,12 +12,13 @@ links:
 - RULE-0817: q_bemnIdxVeoucZPMJGflLSF-W2k-6OrAs8-zqThaTo=
 - RULE-0818: oJtwYZYaDy7fTsXUE0zNSev2oWcpLpDPRWlH_7BztZY=
 - RULE-0819: PEkPme_e_d5cikIXKQebSicx9bQjPZ-62E7UXVmsdMM=
+- RULE-0821: M8HB-Oy0MeUF4P8t_vyoOZz12YsuBZNUJohqP5sktCI=
 normative: true
 ref: ''
-reviewed: rC4JCbE2mKBDWdEVwnxzgzisc9kd2PPcRWq5UU6JK2I=
+reviewed: fybSmsXDkjcWhk_OEHxP0tOhJUbWjavmRYyOCdHCDHQ=
 source: docs/use-typeshade-surface.md §14
 ---
 
 # TypeScript shapes the parser already had
 
-docs/use-typeshade-surface.md §14, "TypeScript shapes the parser already had": the surface section that explains Rule 2.1, Rule 6.10, Rule 7.2, Rule 7.6, Rule 7.10, Rule 8.8, Rule 8.17, Rule 8.18, Rule 8.19.
+docs/use-typeshade-surface.md §14, "TypeScript shapes the parser already had": the surface section that explains Rule 2.1, Rule 6.10, Rule 7.2, Rule 7.6, Rule 7.10, Rule 8.8, Rule 8.17, Rule 8.18, Rule 8.19, Rule 8.21.

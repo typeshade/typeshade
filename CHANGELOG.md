@@ -19,6 +19,13 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **A host call may omit a trailing parameter that has a default** (change 0164, Rules 8.20 and
+  8.21). `export function fillRandom(xs: array<f32>, seed: f32 = 0): void` is declared
+  `seed?: f32` in each overload, and `fillRandom(xs)` or `fillRandom(xs, undefined)` runs with the
+  default, as JavaScript does. A constant default is a literal, a module `const`, arithmetic of
+  these, or a vector or struct built of these. A default that reads a binding, an `override` or a
+  module variable, or calls a function, keeps its parameter required; the declaration and the
+  arity error say so (`docs/gap-register.md` G-43).
 - **A kernel function grows the array it returns with `push`** (change 0114, S5d).
   `const out: f32[] = []` at the top of an exported kernel function's body, `out.push(v)` in its
   top-level `for` and `for…of` loops, and `return out` resolve the call to a new `Float32Array`
