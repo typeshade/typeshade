@@ -109,3 +109,80 @@ describe('an integer-written literal argument takes its width from the uses in t
     }
   });
 });
+
+describe('a method and a local function get a copy for each width their calls use', () => {
+  it('compiles a method for an i32 call and an f32 call, and runs both on the CPU paths', () => {
+    const h = bothTake(
+      program(
+        'class K {\n  scale(v: number, k: number): number { return v * k; }\n}\n' +
+          'export function f(i: i32): i32 { const k = new K(); return k.scale(i, 2); }\n' +
+          'export function g(x: f32): f32 { const k = new K(); return k.scale(x, 2); }',
+      ),
+    );
+    expect(h.result.wgsl).toContain(
+      'K_scale_i32_i32(self_: ptr<function, K>, v: i32, k: i32) -> i32',
+    );
+    expect(h.result.wgsl).toContain(
+      'K_scale_f32_f32(self_: ptr<function, K>, v: f32, k: f32) -> f32',
+    );
+    for (const make of [compileModule, compileModuleJs]) {
+      const fns = make(h.result.module).fns;
+      expect(fns.f!(21), make.name).toBe(42);
+      expect(fns.g!(1.5), make.name).toBe(3);
+    }
+  });
+
+  it('compiles a static function for a u32 call', () => {
+    const h = bothTake(
+      program(
+        'class K {\n  static inc(a: number): number { return a + 1; }\n}\n' +
+          'export function f(i: u32): u32 { return K.inc(i); }',
+      ),
+    );
+    expect(h.result.wgsl).toMatch(/fn K_inc_u32\(a: u32\) -> u32/);
+    for (const make of [compileModule, compileModuleJs]) {
+      expect(make(h.result.module).fns.f!(4), make.name).toBe(5);
+    }
+  });
+
+  it('reads a literal method argument from the index in the body', () => {
+    const h = bothTake(
+      program(
+        'class K {\n  at(xs: array<f32, 4>, i: number): f32 { return xs[i]; }\n}\n' +
+          'export function f(xs: array<f32, 4>): f32 { const k = new K(); return k.at(xs, 2); }',
+      ),
+    );
+    expect(h.result.wgsl).toContain('i: i32');
+    for (const make of [compileModule, compileModuleJs]) {
+      expect(make(h.result.module).fns.f!([1, 2, 3, 4]), make.name).toBe(3);
+    }
+  });
+
+  it('compiles a local function for a u32 call and an f32 call', () => {
+    const h = bothTake(
+      program(
+        'export function f(i: u32): u32 {\n  function inc(a: number): number { return a + 1; }\n  return inc(i);\n}\n' +
+          'export function g(x: f32): f32 {\n  function inc(a: number): number { return a + 1; }\n  return inc(x);\n}',
+      ),
+    );
+    expect(h.result.wgsl).toContain('(a: u32) -> u32');
+    expect(h.result.wgsl).toContain('(a: f32) -> f32');
+    for (const make of [compileModule, compileModuleJs]) {
+      const fns = make(h.result.module).fns;
+      expect(fns.f!(4), make.name).toBe(5);
+      expect(fns.g!(1.5), make.name).toBe(2.5);
+    }
+  });
+
+  it('reads a literal local-function argument from the index in the body', () => {
+    const h = bothTake(
+      program(
+        'export function f(xs: array<f32, 4>): f32 {\n  function at(i: number): f32 { return xs[i]; }\n  return at(2);\n}',
+      ),
+    );
+    expect(h.result.wgsl).toContain('i: i32');
+    for (const make of [compileModule, compileModuleJs]) {
+      expect(make(h.result.module).fns.f!([1, 2, 3, 4]), make.name).toBe(3);
+    }
+  });
+});

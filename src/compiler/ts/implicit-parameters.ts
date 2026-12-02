@@ -66,3 +66,7 @@ export function widthsOfImplicitParameters(
     out.set(openWidthName(name), f32T);
   }
 }
+
+export const takesWidthCopies = (node: ts.SignatureDeclaration): boolean =>
+  implicitParameterNames(node).length > 0 &&
+  node.parameters.every((p) => p.initializer === undefined && p.questionToken === undefined);
