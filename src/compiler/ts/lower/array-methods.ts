@@ -36,6 +36,7 @@ const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastInde
 export const isArrayMethod = (name: string): boolean =>
   METHODS.has(name) || VALUE_METHODS.has(name);
 
+// Implements: Rule 8.22
 export const otherArrayMethod = (name: string): string =>
   `".${name}" is not one of an array's methods here, which are map, forEach, some, every, ` +
   `reduce, fill, findIndex, findLastIndex, indexOf, lastIndexOf, includes and slice() with no ` +
