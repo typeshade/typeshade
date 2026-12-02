@@ -650,7 +650,7 @@ They merged in #1778.
 Fact: the largest cycle of emitted value imports went 46 → 41 (M1) → 11 (step 9). Measured with `bun scripts/move-purity.ts --clean-report`.
 The analysis predicted 9 for step 9.
 
-Open: 11 files were left in that cycle. Pull request #1784 cuts them to 2 (`src/compiler/ts/lower/class-access.ts` and `lower/class-methods/mutating.ts`).
+Fact: 11 files were left in that cycle. Pull request #1784 cut them to 2 (`src/compiler/ts/lower/class-access.ts` and `lower/class-methods/mutating.ts`). Pull request #1854 (milestone M3) cut that 2-file cycle: the access checks moved down to `lower/class-access/checks.ts`.
 The cuts move `staticConstName`, `referenceOf` and the static-field helpers of `class-access.ts` down to leaf files.
 Measured with `bun scripts/move-purity.ts --clean-report`.
 Next action: the cycles of 9, 6 and 5 files in `src/compiler/ts` need a series item.
