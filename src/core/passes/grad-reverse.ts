@@ -2,21 +2,9 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.j
 import { type ShaderType, typeKey } from '../ir/types.js';
 import { isKnownIntrinsic } from '../intrinsics.js';
 import { mapExpr } from './opt/ir-transform.js';
-import {
-  F32,
-  RULES,
-  bin,
-  call,
-  collectNames,
-  isDiffType,
-  lit,
-  neg,
-  refuse,
-  retarget,
-  rootOf,
-  shown,
-  zero,
-} from './grad.js';
+import { F32, bin, call, lit, neg, zero } from './grad/expr-constructors.js';
+import { refuse, shown } from './grad/refusal.js';
+import { RULES, collectNames, isDiffType, retarget, rootOf } from './grad/tangent-types.js';
 
 export interface ReverseResult {
   readonly module: ModuleDecl;
