@@ -1,31 +1,3 @@
-// ═══ A compute entry as the WebGL2 executor's pass program (change 0054) ═══
-//
-// `phase-split.ts` cuts an entry into phases and `memory-words.ts` rewrites its memory to
-// 32-bit words. This file turns the result into what the WebGL2 executor (`core/gl-compute.ts`)
-// runs: one vertex program, whose outputs transform feedback captures, and the data the
-// executor needs to read what it writes.
-//
-// One vertex is one invocation; its index is `gl_VertexID`. Memory is read from 2D array
-// textures in the program's layout (`GlComputeLayout`). Each invocation has a record, one row of
-// the record texture of its chunk (`local` is its row). The program:
-//
-//   1. derives the invocation's builtins from its index and the dispatch's shape (uniforms);
-//   2. restores the invocation's state, every private variable of the split entry, from its
-//      record, or on the first pass from the variables' initial values and the lengths in the
-//      control uniform, so the executor uploads no records;
-//   3. if its control texel says it runs (or the uniform says every invocation runs), takes the
-//      value its last atomic operation returned, then runs the phase function, whose memory
-//      reads are `_phLoad` (its own log first, else the memory texture as the pass began) and
-//      whose writes are `_phStore` (to its log);
-//   4. writes its record: the resume point, the log's count, the atomic request of the cut it
-//      stopped at (a word and two operands) and the log's keys first, which the host reads,
-//      then the other state words, then the log's values.
-//
-// Transform feedback takes 64 words a draw at least, so a longer record is drawn in slices
-// (the uniform `group` picks one). A log entry's key is the root in its top four bits and the
-// word in the rest; the word of a workgroup root already counts the workgroup's copy
-// (`index × fixed`), so the scatter needs no more than the key.
-
 import type { BindingDecl, Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import {
   boolT,
@@ -57,36 +29,26 @@ import { reachFrom } from './stage-bindings.js';
 import { texturePairs } from './texture-pairs.js';
 import { splitF64 } from '../fp64/df64-lib.js';
 
-/** The width of every texture the executor makes: memory, state and output wrap into rows. */
 export const GL_COMPUTE_WIDTH = 2048;
 
 // Why: 2048 is the least `MAX_TEXTURE_SIZE` WebGL2 guarantees.
 export const GL_COMPUTE_LAYER_ROWS = 2048;
 
-/** The shape of the executor's textures (`PackGlCompute['layout']`). A test passes a small one,
- *  so a few words already span several layers. */
 export type GlComputeLayout = PackGlCompute['layout'];
 
-/** The words of one log: four entries of four lanes (change 0054, decision 4). */
 const LOG_WORDS = 16;
 
-/** Where a record keeps what the host reads: the resume point, the log's count, the atomic
- *  request (three words) and the log's keys. */
 const PC_WORD = 0;
 const COUNT_WORD = 1;
 const REQUEST_WORD = 2;
 const KEYS_WORD = 5;
 
-/** The bits of the control uniform's `misc.w`: the first pass, and a pass where every
- *  invocation runs and none has an atomic result waiting. */
 export const GL_FIRST_PASS = 1;
 export const GL_ALL_RUN = 2;
 
 // Why: a transform feedback draw takes 64 interleaved components, as WebGL2 guarantees.
 const SLICE_TEXELS = 16;
 
-/** One memory root, one atomic cut's request, and what the executor runs for one entry: the
- *  manifest's `PackGlCompute`, which the program runtime reads (change 0054). */
 export type GlRoot = PackGlCompute['roots'][number];
 export type GlRequest = PackGlCompute['requests'][number];
 export type GlComputeProgram = PackGlCompute;
@@ -126,7 +88,6 @@ const cmp = (cop: '<' | '>=' | '==' | '!=', a: Expr, b: Expr): Expr => ({
 
 const texU32: ShaderType = { kind: 'texture', dim: '2d-array', elem: 'u32' } as ShaderType;
 
-/** `textureLoad` of word `w` of the array texture `tex`, laid out as `layout` says. */
 const fetchIn =
   ({ width, layerRows }: GlComputeLayout) =>
   (tex: string, w: Expr): Expr => {
@@ -147,10 +108,6 @@ const fetchIn =
     );
   };
 
-/** The 32-bit lanes of a value of `t`, in the state's order: what a state variable takes. An
- *  emulated double takes the two `f32` words the GPU holds it as, `hi` and then `lo`, as a binding
- *  holds it (Rule 8.21), and a `vecN<f64>` a pair for each lane (#970). Exported for its tests,
- *  which run a double through its words and back on the `f32` oracle. */
 export class Lanes {
   constructor(private readonly structs: ReadonlyMap<string, StructDecl>) {}
 
@@ -166,7 +123,6 @@ export class Lanes {
       case 'vec64':
         return 2 * t.n;
       case 'mat':
-        // The emulation carries only `*` and `transpose` for a matrix of doubles (surface §39).
         if (t.elem === 'f64')
           throw new GlComputeError(`a ${typeKey(t)} is not supported yet in state (Rule 11.8)`);
         return t.cols * t.rows;
@@ -180,7 +136,6 @@ export class Lanes {
     }
   }
 
-  /** The words of `v`, lane by lane. */
   words(t: ShaderType, v: Expr): Expr[] {
     switch (t.kind) {
       case 'scalar':
@@ -194,9 +149,6 @@ export class Lanes {
         throw new GlComputeError(`a ${s} is not supported yet in state (Rule 11.8)`);
       }
       case 'f64': {
-        // `hi` is the nearest `f32`, and `lo` what is left of the double: an `f32` holds it
-        // exactly, since the emulation keeps its pair normalized (`fp64-lower.ts`), so `v` reads
-        // back as the same pair. The narrow, the subtraction and the widen are the pass's own.
         const hi = call('f32', f32T, [v]);
         const lo = call('f32', f32T, [bin('-', v, call('f64', f64T, [hi]), f64T)]);
         return [call('bitcastU32', u32T, [hi]), call('bitcastU32', u32T, [lo])];
@@ -231,7 +183,6 @@ export class Lanes {
     }
   }
 
-  /** A value of `t` from `words`, consumed from the front. */
   value(t: ShaderType, words: Expr[]): Expr {
     switch (t.kind) {
       case 'scalar':
@@ -244,7 +195,6 @@ export class Lanes {
         return cmp('!=', w, lit(0));
       }
       case 'f64': {
-        // The pair again: `hi + lo`, which is the double, as the two words are normalized.
         const hi = call('f64', f64T, [call('bitcastF32', f32T, [words.shift()!])]);
         const lo = call('f64', f64T, [call('bitcastF32', f32T, [words.shift()!])]);
         return bin('+', hi, lo, f64T);
@@ -288,7 +238,6 @@ export class Lanes {
     }
   }
 
-  /** The words of a constant initializer, evaluated here: a literal or a construct of them. */
   initial(t: ShaderType, init: Expr | undefined): number[] {
     const n = this.count(t);
     if (init === undefined) return new Array<number>(n).fill(0);
@@ -315,12 +264,10 @@ export class Lanes {
       else if (x.kind === 'array') for (let i = 0; i < x.size!; i++) kinds(x.elem);
     };
     kinds(t);
-    // A vector literal of one argument is a splat.
     const values =
       flat.length === 1 && scalars.length > 1
         ? new Array<number | boolean>(scalars.length).fill(flat[0]!)
         : flat;
-    // A double is its pair, `hi` and `lo`, as the pass splits a literal of one.
     return values.flatMap((v, i) => {
       if (typeof v === 'boolean') return [v ? 1 : 0];
       if (scalars[i] === 'f64') return splitF64(v).map(bitsOf);
@@ -330,7 +277,6 @@ export class Lanes {
   }
 }
 
-/** A sampled texture the pass program reads (`PackGlCompute['textures']`). */
 export type GlTexture = NonNullable<PackGlCompute['textures']>[number];
 
 // Why: GLSL ES 3.00 reads every sampler a fragment stage reads in a vertex stage as well; a 1D,
@@ -345,7 +291,6 @@ function glUnbound(t: ShaderType): string | undefined {
       return t.dim === '2d' || t.dim === '2d-array' || t.dim === 'cube' || t.dim === '3d'
         ? undefined
         : 'which is not supported yet on the WebGL2 tier (Rule 10.5)';
-    // A storage texture is a memory root of the pass program (`storageTexturesAsRoots`).
     case 'storage-texture':
       return undefined;
     default:
@@ -360,16 +305,12 @@ const isHandle = (t: ShaderType): boolean =>
   t.kind === 'sampler' ||
   t.kind === 'sampler-comparison';
 
-/** The GLSL ES 3.00 sampler type the pass program declares a texture of `t` as. */
 function glslSamplerOf(t: GlTexture): string {
   const dim = { '2d': '2D', '2d-array': '2DArray', '3d': '3D', cube: 'Cube' }[t.dim ?? '2d'];
   if (t.sample === 'depth') return `sampler${dim}Shadow`;
   return `${t.sample === 'uint' ? 'u' : t.sample === 'sint' ? 'i' : ''}sampler${dim}`;
 }
 
-/** The sampled textures `entry` reaches, each with the one sampler its calls pass it (a depth
- *  texture its comparison sampler), or `null` where a texture is only loaded or measured; or the
- *  reason a handle it reaches has no binding in the pass program. */
 function sampledTextures(m: ModuleDecl, entry: string): GlTexture[] {
   const decl = m.funcs.find((f) => f.name === entry);
   if (decl === undefined) return [];
@@ -409,30 +350,14 @@ function sampledTextures(m: ModuleDecl, entry: string): GlTexture[] {
             : t.elem === 'u32'
               ? 'uint'
               : 'float',
-      // A 2D texture carries no `dim`, as a manifest written before the other dimensions did.
       ...(dim === '2d' ? {} : { dim }),
     });
   }
   return out;
 }
 
-/** A storage texture the pass program holds as a memory root (`PackGlCompute['storageTextures']`). */
 export type GlStorageTexture = NonNullable<PackGlCompute['storageTextures']>[number];
 
-/** `m` with every storage texture `entry` reaches made a memory root of words (change 0054,
- *  fifth amendment): GLSL ES 3.00 has no image load and store, so the pass program keeps the
- *  texels as a storage array of `vec4`s, four words a texel in the texture's row order, layer
- *  after layer, and the executor reads the texture into it before the first pass and draws it
- *  back after the last. Its writes are then ordinary stores, which take the write log, the
- *  scatter and the phased order of every other store.
- *
- *  The `k`-th texture `t` becomes the storage array `t` and the uniform `_phx_sizek`, whose `s` is
- *  its width, height and layers. `textureStore` is a call of `_phx_stk`, which writes a texel inside the
- *  texture and drops one outside it, as WGSL lets a store do; a texel of a format with fewer than
- *  four channels is stored as the texture would give it back (`(r, 0, 0, 1)`, `(r, g, 0, 1)`), so
- *  a later `textureLoad` of a `read_write` texture reads what WebGPU's does. `textureLoad` is a
- *  call of `_phx_ldk`, which clamps the coordinate into the texture, one of the values WGSL
- *  allows for a read outside it (`_phx_ldk`). `textureDimensions` and `textureNumLayers` read the uniform. */
 function storageTexturesAsRoots(
   m: ModuleDecl,
   entry: string,
@@ -492,7 +417,6 @@ function storageTexturesAsRoots(
     const at = (x: Expr, y: Expr, z: Expr): Expr =>
       bin('+', bin('*', bin('+', bin('*', z, S(1)), y), S(0)), x);
     const params = [{ name: 'c', type: vec2iT }, ...(layered ? [{ name: 'l', type: i32T }] : [])];
-    // The texel as the texture keeps it: the channels its format has, the rest (0, 0, 1).
     const channels = /^rgba|^bgra/.test(t.format) ? 4 : /^rg/.test(t.format) ? 2 : 1;
     const one = lit(1, elem === 'f32' ? f32T : elem === 'i32' ? i32T : u32T);
     const zero = lit(0, one.type);
@@ -628,7 +552,6 @@ function storageTexturesAsRoots(
   };
 }
 
-/** Split `entry` of `m` and build its pass program. `m` is a module as `compile()` returns it. */
 export function buildGlCompute(
   m: ModuleDecl,
   entry: string,
@@ -650,9 +573,6 @@ export function buildGlCompute(
   const size = workgroupShapeOf(decl) ?? [64, 1, 1];
   const perGroup = size[0] * size[1] * size[2];
 
-  // The record each invocation writes per pass, in words: the resume point, the log's count,
-  // the atomic request (a word and two operands) and the log's keys, which the host reads, then
-  // every other private variable, then the log's values. A texel holds four words.
   const privates = (pm.vars ?? []).filter((v) => v.space === 'private');
   const pcVar = privates.find((v) => v.name === plan.pc)!;
   if (lanes.count(pcVar.type) !== 1) throw new GlComputeError('a resume point of more than a word');
@@ -667,12 +587,9 @@ export function buildGlCompute(
   }
   const valuesAt = words;
   const recordTexels = Math.ceil((valuesAt + LOG_WORDS) / 4);
-  // Transform feedback takes `SLICE_TEXELS` texels a draw at least, so a longer record is drawn
-  // in slices, each into its own buffer.
   const sliceTexels = Math.min(SLICE_TEXELS, recordTexels);
   const slices = Math.ceil(recordTexels / sliceTexels);
 
-  // The control uniform: which slice this draw writes, and the dispatch's shape.
   const CTL = '_phx_ctl';
   const ctlT: ShaderType = { kind: 'struct', name: '_PhCtl' };
   const ctlStruct: StructDecl = {
@@ -688,12 +605,8 @@ export function buildGlCompute(
   const group = ctl('misc', 0);
   const count = ctl('misc', 1);
   const chunkBase = ctl('misc', 2);
-  // `FIRST`: the first pass, whose records start from the initial values, so the executor
-  // uploads none. `ALL`: every invocation runs and none has an atomic result waiting, so no
-  // control texel is read.
   const flags = ctl('misc', 3);
   const flag = (bit: number): Expr => cmp('!=', bin('&', flags, lit(bit)), lit(0));
-  // A runtime-sized root's element count, which the first pass takes from the uniform.
   const lens = (r: number): Expr =>
     member(
       index(
@@ -705,15 +618,11 @@ export function buildGlCompute(
       u32T,
     );
 
-  // The memory textures, one per root; the record texture of the invocations this draw runs
-  // (one invocation a row); and each invocation's control texel, which the host writes: whether
-  // it runs, and what its atomic operation returned.
   const memTex = plan.roots.map((_, i) => `_phx_mem${String(i)}`);
   const REC = '_phx_rec';
   const INV = '_phx_inv';
   const textures = [...memTex, REC, INV];
 
-  // The log, the invocation's index and its workgroup's linear index.
   const LA = '_phx_la';
   const LV = '_phx_lv';
   const LN = '_phx_ln';
@@ -726,7 +635,6 @@ export function buildGlCompute(
     { name: WG, space: 'private' as const, type: u32T },
   ];
 
-  // `_phLoad(root, word)` and `_phStore(root, word, bits)`.
   const physical = (word: Expr, r: number): Expr =>
     plan.roots[r]!.space === 'workgroup'
       ? bin('+', word, bin('*', ref(WG, u32T), lit(plan.roots[r]!.fixed)))
@@ -808,7 +716,6 @@ export function buildGlCompute(
     ],
   };
 
-  // The phase function, no longer an entry.
   const run: FuncDecl = {
     name: '_phx_run',
     params: decl.params.map((p) => ({ name: p.name, type: p.type })),
@@ -816,8 +723,6 @@ export function buildGlCompute(
     body: decl.body,
   };
 
-  // The vertex entry: one vertex is one invocation, `idx` in the dispatch and `local` in the
-  // record texture of its chunk.
   const idx = ref('idx', u32T);
   const local = ref('local', u32T);
   const LH = layout.layerRows;
@@ -849,7 +754,6 @@ export function buildGlCompute(
         return ref('wid', vec3uT);
       case 'num_workgroups':
         return v3(nwg(0), nwg(1), nwg(2));
-      // A subgroup is one invocation on this target (Rule 11.21, change 0117).
       case 'subgroup_invocation_id':
         return lit(0);
       case 'subgroup_size':
@@ -876,7 +780,6 @@ export function buildGlCompute(
         throw new GlComputeError(`a compute entry parameter with no builtin (${name ?? 'none'})`);
     }
   };
-  // The record texels the restore reads, each fetched once, and the control texel.
   const restoreTexels = Math.ceil(valuesAt / 4);
   const recTexel = (t: number): Expr => ref(`_phx_rt${String(t)}`, vec4uT);
   const fetchRec: Stmt[] = Array.from({ length: restoreTexels }, (_, t) => ({
@@ -947,8 +850,6 @@ export function buildGlCompute(
     elseBody: [...fetchRec, ...restore],
   } as Stmt;
   const pc = ref(plan.pc, u32T);
-  // An invocation that resumes after an atomic operation takes the value the host's resolve
-  // gave it, from its control texel.
   const results: Stmt = {
     s: 'switch',
     scrut: pc,
@@ -1080,7 +981,6 @@ export function buildGlCompute(
     ],
   };
 
-  // The uniforms the entry and its callees read: one only another entry reads is given no value.
   const read = referenced(pm.funcs);
   const module: ModuleDecl = {
     ...pm,
@@ -1099,28 +999,18 @@ export function buildGlCompute(
     vars: [...(pm.vars ?? []).filter((v) => v.space === 'private'), ...extraPrivates],
     funcs: [...pm.funcs.filter((f) => f.name !== entry), run, loadFn, storeFn, main],
   };
-  // Each sampled texture is named `_phx_tex<k>` in the pass program, as the memory roots are
-  // named `_phx_mem<r>`: the executor binds a sampler by that name, so the GLSL spelling of the
-  // texture the author wrote does not reach the executor (Proposal 0070, C9).
   const samplerNames = new Map(sampled.map((t, k) => [t.name, `_phx_tex${String(k)}`] as const));
-  // The legalised module names the same things as `module`, so it takes the plan of `module`.
-  // The uniform block names below are read from that plan, the same one the program is emitted with.
   const names = spellingsOf(module).glsl;
   const { vertex } = emitGlslStages(
     inheritSpellings(legalize(renameSamplers(module, samplerNames)), module),
     { vertexEntry: '_phx_pass' },
   );
-  // A texture the entry reaches is one the pass program reads by its own name, or the executor
-  // would bind it to nothing.
   for (const t of sampled) {
     const type = glslSamplerOf(t);
     const at = samplerNames.get(t.name)!;
     if (!new RegExp(`uniform (?:\\w+ )*${type} ${at};`).test(vertex))
       throw new GlComputeError(`its GLSL declares no ${type} for "${t.name}"`);
   }
-  // A uniform block is declared under the GLSL spelling of its struct (the name the program's
-  // `uniform` declaration gives the block), or under the wrapper's name for a value that is not
-  // a struct.
   const uniforms = pm.bindings
     .filter((b) => b.space === 'uniform' && read.has(b.name) && !isHandle(b.type))
     .map((b) => {
@@ -1196,8 +1086,6 @@ export function buildGlCompute(
   };
 }
 
-/** Rebuild plain IR data with `f` applied to every object, children first. A call's `declRef`
- *  and a node's `span` are kept as they are. */
 function deepMap(x: unknown, f: (o: Record<string, unknown>) => unknown): unknown {
   if (x === null || typeof x !== 'object') return x;
   if (Array.isArray(x)) return x.map((y) => deepMap(y, f));
@@ -1207,13 +1095,11 @@ function deepMap(x: unknown, f: (o: Record<string, unknown>) => unknown): unknow
   return f(o);
 }
 
-/** `m` with each sampled texture's binding and its uses renamed by `names` (Proposal 0070, C9). */
 function renameSamplers(m: ModuleDecl, names: ReadonlyMap<string, string>): ModuleDecl {
   if (names.size === 0) return m;
   return deepMap(m, (o) => {
     const name = o['name'];
     if (typeof name !== 'string' || !names.has(name)) return o;
-    // A use of the texture, or its binding (the one object with a group and a binding number).
     if (
       o['op'] === 'varref' ||
       (typeof o['group'] === 'number' && typeof o['binding'] === 'number')
@@ -1223,14 +1109,6 @@ function renameSamplers(m: ModuleDecl, names: ReadonlyMap<string, string>): Modu
   }) as ModuleDecl;
 }
 
-/** `m` as the GLSL writer takes it for the pass program:
- *
- *  - a uniform binding of a type that is not a struct becomes a struct of one field, `v`, whose
- *    std140 bytes are the value's own, since GLSL ES 3.00 binds a uniform buffer as a block;
- *  - the struct `atomicCompareExchangeWeak` answers takes a name of its own, since GLSL keeps
- *    every name with `__` in it;
- *  - a struct field whose name GLSL keeps takes another: memory is words here, so no host reads
- *    a field by its name. */
 function legalize(m: ModuleDecl): ModuleDecl {
   const wrapped = new Map<string, ShaderType>();
   const structs: StructDecl[] = [...m.structs];
