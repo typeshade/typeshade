@@ -2287,7 +2287,7 @@ function fillFunctionBodyNow(
   const declaredParams: readonly (ts.ParameterDeclaration | undefined)[] =
     written ?? node.parameters;
   const offset = stub.params.length - declaredParams.length;
-  const parameterLocals = bindParameters(stub, node, declaredParams, scope, sourceFile, diagnostics);
+  const locals = bindParameters(stub, node, declaredParams, scope, sourceFile, diagnostics);
   const self = scope.resolve('this');
   if (self !== undefined) {
     scope.bindDeclaration(THIS_CAPTURE, self);
@@ -2380,7 +2380,7 @@ function fillFunctionBodyNow(
   } else if (receiver !== undefined && receiver.mode === 'inout') {
     body = [...prologue, ...body];
   }
-  body = [...parameterLocals, ...body];
+  body = [...locals, ...body];
   const kernelMethodNames = new Map<string, string>();
   if (stub.kernel === true) {
     const gaps: KernelInlineGap[] = [];

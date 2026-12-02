@@ -34,9 +34,9 @@ describe('a kernel function parameter is inferred from the uses in its body', ()
       program('export function k(xs: array<f32>, n: number): void { xs[n] = 1.0; }'),
     );
     for (const make of [compileModule, compileModuleJs]) {
-      const xs = new Float32Array(4);
+      const xs = [0, 0, 0, 0];
       make(h.result.module).fns.k!(xs, 2);
-      expect([...xs], make.name).toEqual([0, 0, 1, 0]);
+      expect(xs, make.name).toEqual([0, 0, 1, 0]);
     }
   });
 });
