@@ -23,6 +23,10 @@ struct Dot {
   size: f32,
 }
 
+fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 fn Mover_step(self_: ptr<function, Mover>, dt: f32) {
   (*self_).pos += ((*self_).vel * dt);
 }
@@ -48,8 +52,8 @@ fn fs(v: VsOut) -> FsOut {
   var col: vec3<f32> = vec3<f32>(0.06, 0.07, 0.12);
   let _i3a1 = v.uv;
   let _i3_d = abs((length((_i3a1 - ring.center.pos)) - ring.radius));
-  let _i3_ret = (1.0 - smoothstep((ring.width * 0.5), ring.width, _i3_d));
+  let _i3_ret = (1.0 - _smoothstep_f32((ring.width * 0.5), ring.width, _i3_d));
   col = mix(col, vec3<f32>(0.95, 0.7, 0.3), _i3_ret);
-  col = mix(col, vec3<f32>(0.3, 0.7, 0.95), (1.0 - smoothstep((spot.size * 0.8), spot.size, length((v.uv - spot.center.pos)))));
+  col = mix(col, vec3<f32>(0.3, 0.7, 0.95), (1.0 - _smoothstep_f32((spot.size * 0.8), spot.size, length((v.uv - spot.center.pos)))));
   return FsOut(vec4<f32>(col, 1.0));
 }

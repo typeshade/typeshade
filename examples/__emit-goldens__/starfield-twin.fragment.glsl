@@ -10,6 +10,10 @@ layout(std140) uniform Uniforms {
 int _f2i(float x) {
   return int(mix(clamp(x, -2147483648.0, 2147483520.0), 0.0, isnan(x)));
 }
+float _smoothstep_f32(float lo, float hi, float x) {
+  return ((lo == hi) ? float((x > lo)) : smoothstep(lo, hi, x));
+}
+
 uint hash32(uint x) {
   uint a = ((x ^ (x >> 16u)) * 2246822519u);
   uint b = ((a ^ (a >> 13u)) * 3266489917u);
@@ -48,7 +52,7 @@ void main() {
     vec2 sp = ((vec2(hash((cell + _licm1)), hash((cell + _licm2))) * 0.7) + 0.15);
     float d = distance(f, sp);
     float rad = (0.06 - (fi * 0.012));
-    float core = (1.0 - smoothstep(0.0, rad, d));
+    float core = (1.0 - _smoothstep_f32(0.0, rad, d));
     float twinkle = ((sin(((t * ((h * 4.0) + 2.0)) + (h * 40.0))) * 0.4) + 0.6);
     float b = ((((core * core) * twinkle) * gate) * (1.0 - (fi * 0.25)));
     vec3 tint = mix(_licm3, _licm4, h);
