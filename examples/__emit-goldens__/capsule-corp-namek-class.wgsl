@@ -146,6 +146,10 @@ fn _mod_f32(x: f32, y: f32) -> f32 {
   return (x - y * floor(x / y));
 }
 
+fn _ts_smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 fn Noise_hash12(p: vec2<f32>) -> f32 {
   var p3: vec3<f32> = fract((vec3<f32>(p.xyx) * 0.1031));
   p3 += dot(p3, (p3.yzx + 33.33));
@@ -640,7 +644,7 @@ fn ShipDetails_scuffInk(self_: ptr<function, ShipDetails>, p: vec3<f32>, t: f32,
       distance = min(distance, ShipDetails_tickRow(self_, local, (cell + 101.0), count, gap, len, bend, curl, 0.7, lw));
     }
   }
-  return (1.0 - smoothstep((-aa), aa, distance));
+  return (1.0 - _ts_smoothstep_f32((-aa), aa, distance));
 }
 
 fn Lettering_rect(self_: ptr<function, Lettering>, p: vec2<f32>, x0: f32, y0: f32, x1: f32, y1: f32) -> f32 {
@@ -761,7 +765,7 @@ fn Terrain_coast(x: vec2<f32>) -> f32 {
 
 fn Terrain_mesaField(x: vec2<f32>) -> f32 {
   var field: f32 = (Noise_fbm(((x * 0.05) + vec2<f32>(4.3, -2.1))) + (0.04 * Noise_value((x * 0.8))));
-  field -= (0.4 * (1.0 - smoothstep(MESA_R, 30.0, length(x))));
+  field -= (0.4 * (1.0 - _ts_smoothstep_f32(MESA_R, 30.0, length(x))));
   field += (0.25 * (1.0 - smoothstep(3.0, 9.0, length((x - vec2<f32>(-21.0, -22.0))))));
   return field;
 }
@@ -867,7 +871,7 @@ fn Terrain_grassInk(x: vec2<f32>, ro: vec3<f32>, t: f32, pixA: f32, lineA: f32) 
       let lw = (_licm1 * rowT);
       let aa = (_licm2 * rowT);
       let distance = Terrain_tickRow(local, cell, count, 0.02, 0.015, bend, 0.0, 0.0, lw);
-      ink = max(ink, (1.0 - smoothstep((-aa), aa, distance)));
+      ink = max(ink, (1.0 - _ts_smoothstep_f32((-aa), aa, distance)));
     }
   }
   return (ink * (1.0 - smoothstep(8.0, 12.0, t)));
@@ -1026,11 +1030,11 @@ fn Terrain_shade(p: vec3<f32>, ro: vec3<f32>, t: f32, pixA: f32, lineA: f32, shi
   let _gv1 = (x * 0.6);
   let pattern = _flow17_shared(Noise_fbm((vec2<f32>((0.45 * grain.x), (3.0 * grain.y)) + 27.0)), Noise_value((_gv1 + 31.0)), Noise_value((vec2<f32>((1.2 * grain.x), (11.0 * grain.y)) + 41.0)), Noise_value((vec2<f32>((0.7 * grain.x), (1.5 * grain.y)) + 13.0)));
   let dirtColor = mix(SAND, DIRT_DK, mix(0.36, 0.6, smoothstep(0.25, 0.75, pattern)));
-  col = mix(col, dirtColor, smoothstep((-fieldWidth), fieldWidth, dirt));
+  col = mix(col, dirtColor, _ts_smoothstep_f32((-fieldWidth), fieldWidth, dirt));
   if (((dirt > ((3.0 * fieldWidth) * lw)) && (abs(determinant(jacobian)) > 1e-12))) {
     col = mix(col, INK, (smoothstep(3.0, 5.0, ((dirt / fieldWidth) / lw)) * Terrain_dirtInk(x, ro.xz, t, inverseJacobian, lw)));
   }
-  let outline = (1.0 - smoothstep((lw - 0.5), (lw + 0.5), (abs(dirt) / fieldWidth)));
+  let outline = (1.0 - _ts_smoothstep_f32((lw - 0.5), (lw + 0.5), (abs(dirt) / fieldWidth)));
   let dash = smoothstep(0.45, 0.5, Noise_value(((x * 16.0) + 5.0)));
   col = mix(col, INK, (outline * mix(1.0, dash, recede)));
   let shoreDistance = Terrain_coast(x);
@@ -1040,13 +1044,13 @@ fn Terrain_shade(p: vec3<f32>, ro: vec3<f32>, t: f32, pixA: f32, lineA: f32, shi
   let lap = (0.5 + (0.5 * sin(((1.3 * u.time) - (6.0 * Noise_value((x * 0.4)))))));
   var sea: vec3<f32> = mix(SEA_SHOAL, SEA, smoothstep(0.9, 1.0, shoreDistance));
   let shore = (-0.35 * lap);
-  var foam: f32 = (1.0 - smoothstep((shore + 0.15), (shore + 0.2), shoreDistance));
+  var foam: f32 = (1.0 - _ts_smoothstep_f32((shore + 0.15), (shore + 0.2), shoreDistance));
   let mesa = Terrain_mesaField(x);
   foam = _flow21_shared(foam, lap, mesa);
   let wave = (Noise_value(vec2<f32>((((3.0 * radius) + (3.0 * Noise_value(_gv0))) + (1.2 * u.time)), 0.5)) * Noise_value((_gv1 + 2.0)));
   foam = max(foam, (fade * smoothstep(0.5, 0.53, wave)));
   sea = mix(sea, SEA_HI, foam);
-  col = mix(col, sea, (smoothstep((shore - 0.05), shore, shoreDistance) * (1.0 - step(0.02, height))));
+  col = mix(col, sea, (_ts_smoothstep_f32((shore - 0.05), shore, shoreDistance) * (1.0 - step(0.02, height))));
   col = mix(col, INK, Terrain_grassInk(x, ro, t, pixA, lineA));
   col = mix(col, MESA_TOP, smoothstep(0.5, 1.2, height));
   let strataValue = fract(((height * 1.3) + (0.35 * Noise_value((x * 0.5)))));
@@ -1142,8 +1146,8 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
     var _i16_col: vec3<f32> = _cse0;
     if ((_i16a3 < 0.5)) {
       let _gv1 = (-_i16_aa);
-      let _i16_cap = smoothstep(_gv1, _i16_aa, (p.y - (RING_Y + RING_H)));
-      let _i16_band = (smoothstep(_gv1, _i16_aa, (p.y - BAND_BOT)) - smoothstep(_gv1, _i16_aa, (p.y - BAND_TOP)));
+      let _i16_cap = _ts_smoothstep_f32(_gv1, _i16_aa, (p.y - (RING_Y + RING_H)));
+      let _i16_band = (_ts_smoothstep_f32(_gv1, _i16_aa, (p.y - BAND_BOT)) - _ts_smoothstep_f32(_gv1, _i16_aa, (p.y - BAND_TOP)));
       let _i16_viewDirection = normalize(((_i16a4 * rd) - p));
       let _i16_viewRight = normalize(cross(_i16_viewDirection, vec3<f32>(0.0, 1.0, 0.0)));
       let _i16_a3 = cross(_i16_viewRight, _i16_viewDirection);
@@ -1180,7 +1184,7 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
       let _i16_darkLength = ((_i16_fit * HATCH_D) * (0.15 + (0.85 * Noise_hash12(vec2<f32>(_i16_c2, 7.7)))));
       let _i16_z = ((_i16_e + (_i16_lightLength * (1.0 - (2.0 * abs(_i16_u1))))) - (_i16_darkLength * (1.0 - (2.0 * abs(_i16_u2)))));
       let _i16_dz = (_i16_de + ((2.0 * ((_i16_darkLength * sign(_i16_u2)) - (_i16_lightLength * sign(_i16_u1)))) / HATCH_W));
-      let _i16_ret = smoothstep(_gv1, _i16_aa, (_i16_z / sqrt((1.0 + (_i16_dz * _i16_dz)))));
+      let _i16_ret = _ts_smoothstep_f32(_gv1, _i16_aa, (_i16_z / sqrt((1.0 + (_i16_dz * _i16_dz)))));
       let _i16_blackPaint = (mix(BLACK, BLACK_HI, _i16_ret) * mix(0.7, 1.0, _i16_lightAmount));
       let _i16_dark = max(_i16_cap, _i16_band);
       _i16_col = mix((HULL * _i16_lit), _i16_blackPaint, _i16_dark);
@@ -1190,22 +1194,22 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
       let _i16_caps = (vec2<f32>(((_i16_longitude - CAPS_LON) * cos(CAPS_LAT)), (_i16_latitude - CAPS_LAT)) / CAPS_H);
       var _i16_index: f32 = floor(((_i16_caps.x / ADV) + 3.5));
       if ((((abs(_i16_caps.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 7.0))) {
-        _i16_ink = (1.0 - smoothstep(_gv1, _i16_aa, (CAPS_H * Lettering_glyph(&(*self_).lettering, vec2<f32>((_i16_caps.x - ((_i16_index - 3.0) * ADV)), _i16_caps.y), i32(_i16_index)))));
+        _i16_ink = (1.0 - _ts_smoothstep_f32(_gv1, _i16_aa, (CAPS_H * Lettering_glyph(&(*self_).lettering, vec2<f32>((_i16_caps.x - ((_i16_index - 3.0) * ADV)), _i16_caps.y), i32(_i16_index)))));
       }
       let _i16_corp = (vec2<f32>(((_i16_longitude - CORP_LON) * cos(CORP_LAT)), (_i16_latitude - CORP_LAT)) / CORP_H);
       _i16_index = floor(((_i16_corp.x / ADV) + 2.5));
       if ((((abs(_i16_corp.y) < 0.6) && (_i16_index >= 0.0)) && (_i16_index < 5.0))) {
         let _i16_glyphId = select(select(select(select(9, 2, (_i16_index < 3.5)), 8, (_i16_index < 2.5)), 7, (_i16_index < 1.5)), 0, (_i16_index < 0.5));
-        _i16_ink = max(_i16_ink, (1.0 - smoothstep(_gv1, _i16_aa, (CORP_H * Lettering_glyph(&(*self_).lettering, vec2<f32>((_i16_corp.x - ((_i16_index - 2.0) * ADV)), _i16_corp.y), _i16_glyphId)))));
+        _i16_ink = max(_i16_ink, (1.0 - _ts_smoothstep_f32(_gv1, _i16_aa, (CORP_H * Lettering_glyph(&(*self_).lettering, vec2<f32>((_i16_corp.x - ((_i16_index - 2.0) * ADV)), _i16_corp.y), _i16_glyphId)))));
       }
       _i16_col = mix(_i16_col, INK, max(_i16_ink, ((1.0 - _i16_dark) * ShipDetails_scuffInk(&(*self_).details, p, _i16a4, lineA, _i16_aa))));
     } else if ((_i16a3 < 1.5)) {
       let _i16_dy = abs((p.y - RING_Y));
       _i16_col = (HULL * _i16_lit);
       let _lc1 = (0.6 * _i16_lw);
-      var _i16_ink_: f32 = (1.0 - smoothstep((_lc1 - _i16_aa), (_lc1 + _i16_aa), _i16_dy));
+      var _i16_ink_: f32 = (1.0 - _ts_smoothstep_f32((_lc1 - _i16_aa), (_lc1 + _i16_aa), _i16_dy));
       let _lc2 = (RING_H - (1.3 * _i16_lw));
-      _i16_ink_ = max(_i16_ink_, smoothstep((_lc2 - _i16_aa), (_lc2 + _i16_aa), _i16_dy));
+      _i16_ink_ = max(_i16_ink_, _ts_smoothstep_f32((_lc2 - _i16_aa), (_lc2 + _i16_aa), _i16_dy));
       _i16_col = mix(_i16_col, INK, _i16_ink_);
     } else if ((_i16a3 < 2.5)) {
       var _i16_windowFrame: _spec1_result;
@@ -1214,10 +1218,10 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
       let _i16_center = vec3<f32>(0.0, WIN_Y, sqrt((1.0 - (WIN_Y * WIN_Y))));
       let _i16_w_ = vec2<f32>(_i16_q_.x, dot((_i16_q_ - _i16_center), normalize((vec3<f32>(0.0, 1.0, 0.0) - (_i16_center * WIN_Y)))));
       let _i16_radius = length(_i16_w_);
-      _i16_col = mix(GLASS_HI, GLASS_LO, smoothstep((0.1 - _i16_aa), (0.1 + _i16_aa), length((_i16_w_ - vec2<f32>(-0.035, 0.04)))));
+      _i16_col = mix(GLASS_HI, GLASS_LO, _ts_smoothstep_f32((0.1 - _i16_aa), (0.1 + _i16_aa), length((_i16_w_ - vec2<f32>(-0.035, 0.04)))));
       var _i16_streak: f32 = (abs((_i16_radius - 0.062)) - 0.011);
       _i16_streak = max(_i16_streak, ((abs((atan2(_i16_w_.y, _i16_q_.x) - 2.25)) * _i16_radius) - 0.035));
-      _i16_col = mix(_i16_col, vec3<f32>(0.93, 0.98, 1.0), (1.0 - smoothstep((-_i16_aa), _i16_aa, _i16_streak)));
+      _i16_col = mix(_i16_col, vec3<f32>(0.93, 0.98, 1.0), (1.0 - _ts_smoothstep_f32((-_i16_aa), _i16_aa, _i16_streak)));
       _i16_col *= mix(0.8, 1.0, _i16_lightAmount);
     } else if ((_i16a3 < 3.5)) {
       _i16_col = (METAL * _i16_lit);
@@ -1225,9 +1229,9 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
       let _i16_doorDistance = SDF_arch(vec2<f32>((atan2(p.x, p.z) * length(p.xz)), p.y), DOOR_HW, DOOR_Y0, DOOR_Y1);
       let _i16_top = ((length(p) - 1.0) - DOOR_T);
       _i16_col = (HULL * _i16_lit);
-      var _i16_ink_1: f32 = (1.0 - smoothstep((_i16_lw - _i16_aa), (_i16_lw + _i16_aa), length(vec2<f32>(_i16_doorDistance, _i16_top))));
+      var _i16_ink_1: f32 = (1.0 - _ts_smoothstep_f32((_i16_lw - _i16_aa), (_i16_lw + _i16_aa), length(vec2<f32>(_i16_doorDistance, _i16_top))));
       let _lc3 = (0.7 * _i16_lw);
-      _i16_ink_1 = max(_i16_ink_1, (1.0 - smoothstep((_lc3 - _i16_aa), (_lc3 + _i16_aa), length(vec2<f32>(_i16_doorDistance, (_i16_top + DOOR_T))))));
+      _i16_ink_1 = max(_i16_ink_1, (1.0 - _ts_smoothstep_f32((_lc3 - _i16_aa), (_lc3 + _i16_aa), length(vec2<f32>(_i16_doorDistance, (_i16_top + DOOR_T))))));
       _i16_col = mix(_i16_col, INK, _i16_ink_1);
     } else if ((_i16a3 < 7.5)) {
       _i16_col = (METAL * mix(vec3<f32>(0.5, 0.6, 0.78), _cse1, _i16_lightAmount));
@@ -1254,9 +1258,9 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
       let _i16_rotated = SDF_rotate(_i16_local.xz, ((-LEG_LON) - ((0.5 * PI) * _i16_legFrame.index)));
       _i16_col = mix((HULL * _i16_lit), INK, ShipDetails_scuffInk(&(*self_).details, vec3<f32>(_i16_rotated.x, _i16_local.y, _i16_rotated.y), _i16a4, lineA, _i16_aa));
     } else if ((_i16a3 < 11.5)) {
-      _i16_col = mix(_cse0, (HULL * _i16_lit), smoothstep((-_i16_aa), _i16_aa, ((length(p) - 1.0) + FLAP_T)));
+      _i16_col = mix(_cse0, (HULL * _i16_lit), _ts_smoothstep_f32((-_i16_aa), _i16_aa, ((length(p) - 1.0) + FLAP_T)));
     } else {
-      _i16_col = mix(_cse0, (HULL * _i16_lit), smoothstep((-_i16_aa), _i16_aa, ((length(p.xz) - BELLY_R) + FLAP_T)));
+      _i16_col = mix(_cse0, (HULL * _i16_lit), _ts_smoothstep_f32((-_i16_aa), _i16_aa, ((length(p.xz) - BELLY_R) + FLAP_T)));
     }
     col = _i16_col;
     frontT = march.hit.x;
@@ -1287,11 +1291,11 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
     let _gv5 = (_i19_x * 0.6);
     let _i19_pattern = _flow17_shared(Noise_fbm((vec2<f32>((0.45 * _i19_grain.x), (3.0 * _i19_grain.y)) + 27.0)), Noise_value((_gv5 + 31.0)), Noise_value((vec2<f32>((1.2 * _i19_grain.x), (11.0 * _i19_grain.y)) + 41.0)), Noise_value((vec2<f32>((0.7 * _i19_grain.x), (1.5 * _i19_grain.y)) + 13.0)));
     let _i19_dirtColor = mix(SAND, DIRT_DK, mix(0.36, 0.6, smoothstep(0.25, 0.75, _i19_pattern)));
-    _i19_col = mix(_i19_col, _i19_dirtColor, smoothstep((-_i19_fieldWidth), _i19_fieldWidth, _i19_dirt));
+    _i19_col = mix(_i19_col, _i19_dirtColor, _ts_smoothstep_f32((-_i19_fieldWidth), _i19_fieldWidth, _i19_dirt));
     if (((_i19_dirt > ((3.0 * _i19_fieldWidth) * _i19_lw)) && (abs(determinant(_i19_jacobian)) > 1e-12))) {
       _i19_col = mix(_i19_col, INK, (smoothstep(3.0, 5.0, ((_i19_dirt / _i19_fieldWidth) / _i19_lw)) * Terrain_dirtInk(_i19_x, ro.xz, terrainT, _i19_inverseJacobian, _i19_lw)));
     }
-    let _i19_outline = (1.0 - smoothstep((_i19_lw - 0.5), (_i19_lw + 0.5), (abs(_i19_dirt) / _i19_fieldWidth)));
+    let _i19_outline = (1.0 - _ts_smoothstep_f32((_i19_lw - 0.5), (_i19_lw + 0.5), (abs(_i19_dirt) / _i19_fieldWidth)));
     let _i19_dash = smoothstep(0.45, 0.5, Noise_value(((_i19_x * 16.0) + 5.0)));
     _i19_col = mix(_i19_col, INK, (_i19_outline * mix(1.0, _i19_dash, _i19_recede)));
     let _i19_shoreDistance = Terrain_coast(_i19_x);
@@ -1301,13 +1305,13 @@ fn NamekScene_render(self_: ptr<function, NamekScene>, ro: vec3<f32>, rd: vec3<f
     let _i19_lap = (0.5 + (0.5 * sin(((1.3 * u.time) - (6.0 * Noise_value((_i19_x * 0.4)))))));
     var _i19_sea: vec3<f32> = mix(SEA_SHOAL, SEA, smoothstep(0.9, 1.0, _i19_shoreDistance));
     let _i19_shore = (-0.35 * _i19_lap);
-    var _i19_foam: f32 = (1.0 - smoothstep((_i19_shore + 0.15), (_i19_shore + 0.2), _i19_shoreDistance));
+    var _i19_foam: f32 = (1.0 - _ts_smoothstep_f32((_i19_shore + 0.15), (_i19_shore + 0.2), _i19_shoreDistance));
     let _i19_mesa = Terrain_mesaField(_i19_x);
     _i19_foam = _flow21_shared(_i19_foam, _i19_lap, _i19_mesa);
     let _i19_wave = (Noise_value(vec2<f32>((((3.0 * _i19_radius) + (3.0 * Noise_value(_gv4))) + (1.2 * u.time)), 0.5)) * Noise_value((_gv5 + 2.0)));
     _i19_foam = max(_i19_foam, (_i19_fade * smoothstep(0.5, 0.53, _i19_wave)));
     _i19_sea = mix(_i19_sea, SEA_HI, _i19_foam);
-    _i19_col = mix(_i19_col, _i19_sea, (smoothstep((_i19_shore - 0.05), _i19_shore, _i19_shoreDistance) * (1.0 - step(0.02, _i19_height))));
+    _i19_col = mix(_i19_col, _i19_sea, (_ts_smoothstep_f32((_i19_shore - 0.05), _i19_shore, _i19_shoreDistance) * (1.0 - step(0.02, _i19_height))));
     _i19_col = mix(_i19_col, INK, Terrain_grassInk(_i19_x, ro, terrainT, pixA, lineA));
     _i19_col = mix(_i19_col, MESA_TOP, smoothstep(0.5, 1.2, _i19_height));
     let _i19_strataValue = fract(((_i19_height * 1.3) + (0.35 * Noise_value((_i19_x * 0.5)))));
@@ -1418,5 +1422,5 @@ fn _flow17_shared(_flow13_input: f32, _flow14_input: f32, _flow15_input: f32, _f
 
 fn _flow21_shared(_flow18_input: f32, _flow19_input: f32, _flow20_input: f32) -> f32 {
   let _cse0 = (0.02 * _flow19_input);
-  return max(_flow18_input, smoothstep((0.61 - _cse0), (0.615 - _cse0), _flow20_input));
+  return max(_flow18_input, _ts_smoothstep_f32((0.61 - _cse0), (0.615 - _cse0), _flow20_input));
 }

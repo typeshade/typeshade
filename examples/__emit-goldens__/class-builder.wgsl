@@ -22,6 +22,10 @@ struct Capped {
   tint: vec3<f32>,
 }
 
+fn _ts_smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 fn Disc_at(self_: ptr<function, Disc>, c: vec2<f32>) -> Disc {
   (*self_).center = c;
   return (*self_);
@@ -46,7 +50,7 @@ fn Disc_set_size(self_: ptr<function, Disc>, r: f32) {
 }
 
 fn Disc_coverage(self_: ptr<function, Disc>, p: vec2<f32>) -> f32 {
-  return (1.0 - smoothstep(((*self_).radius - 0.01), (*self_).radius, length((p - (*self_).center))));
+  return (1.0 - _ts_smoothstep_f32(((*self_).radius - 0.01), (*self_).radius, length((p - (*self_).center))));
 }
 
 fn Disc_unit_into(_dst: ptr<function, Disc>) {
@@ -105,7 +109,7 @@ fn fs(v: VsOut) -> FsOut {
   Disc_sized(&_chain, 0.1);
   var c: Disc = Disc_tinted(&_chain, vec3<f32>(0.9, 0.3, 0.4));
   var col: vec3<f32> = mix(vec3<f32>(0.07, 0.08, 0.14), a.tint, Disc_coverage(&a, v.uv));
-  col = mix(col, b.tint, (1.0 - smoothstep((b.radius - 0.01), b.radius, length((v.uv - b.center)))));
+  col = mix(col, b.tint, (1.0 - _ts_smoothstep_f32((b.radius - 0.01), b.radius, length((v.uv - b.center)))));
   col = mix(col, c.tint, Disc_coverage(&c, v.uv));
   return FsOut(vec4<f32>(col, 1.0));
 }

@@ -22,6 +22,10 @@
  @group(0) @binding(0) var<uniform> u: Uniforms;
  @group(0) @binding(1) var _fp64: texture_2d<f32>;
  
+ fn _ts_smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+   return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+ }
+ 
  @vertex
  fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 -  let _cse0 = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -78,8 +82,8 @@
 -  let _v19 = min(_v17, (1.0 - _v17));
 -  let _v20 = ((fwidth(_v18) * 1.2) + 0.0001);
 -  let _v21 = ((fwidth(_v19) * 1.2) + 0.0001);
--  let _v22 = (1.0 - smoothstep(0.0, _v20, _v18));
--  let _v23 = (1.0 - smoothstep(0.0, _v21, _v19));
+-  let _v22 = (1.0 - _ts_smoothstep_f32(0.0, _v20, _v18));
+-  let _v23 = (1.0 - _ts_smoothstep_f32(0.0, _v21, _v19));
 -  let _v24 = mix(vec3<f32>(0.02, 0.07, 0.13), vec3<f32>(0.04, 0.12, 0.2), vo.uv.y);
 -  return vec4<f32>((((_v24 + (vec3<f32>(0.0, 0.06, 0.08) * _v16)) + (vec3<f32>(0.25, 0.95, 0.95) * (_v22 * 0.9))) + (vec3<f32>(0.95, 0.7, 0.25) * (_v23 * 0.35))), 1.0);
 +  let d2 = df64_sqrt(df64_add(df64_sqr(df64_sub(_gv0, df64_add(_cse6, _cse3, _fp64_g), _fp64_g), _fp64_g), df64_sqr(df64_sub(_gv1, df64_add(_cse7, _cse3, _fp64_g), _fp64_g), _fp64_g), _fp64_g), _fp64_g);
@@ -96,8 +100,8 @@
 +  let de = min(te, (1.0 - te));
 +  let aaH = ((fwidth(dh) * 1.2) + 0.0001);
 +  let aaE = ((fwidth(de) * 1.2) + 0.0001);
-+  let lineH = (1.0 - smoothstep(0.0, aaH, dh));
-+  let lineE = (1.0 - smoothstep(0.0, aaE, de));
++  let lineH = (1.0 - _ts_smoothstep_f32(0.0, aaH, dh));
++  let lineE = (1.0 - _ts_smoothstep_f32(0.0, aaE, de));
 +  let sea = mix(vec3<f32>(0.02, 0.07, 0.13), vec3<f32>(0.04, 0.12, 0.2), vo.uv.y);
 +  let rgb = (((sea + (vec3<f32>(0.0, 0.06, 0.08) * th)) + (vec3<f32>(0.25, 0.95, 0.95) * (lineH * 0.9))) + (vec3<f32>(0.95, 0.7, 0.25) * (lineE * 0.35)));
 +  return vec4<f32>(rgb, 1.0);

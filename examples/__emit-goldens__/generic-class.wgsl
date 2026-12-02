@@ -22,6 +22,10 @@ struct Marked {
   tag: f32,
 }
 
+fn _ts_smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 fn Slot_f32_first(self_: Slot_f32) -> f32 {
   return self_.a;
 }
@@ -50,7 +54,7 @@ fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   var _i1a0: array<f32, 3> = array<f32, 3>(0.2, 0.55, 0.9);
   let step = _i1a0[i32(floor((uv.y * 3.0)))];
   var _i2_self_: Level_f32 = Level_f32(0.35);
-  let edge = (smoothstep(0.0, _i2_self_.edge, uv.y) * 0.75);
+  let edge = (_ts_smoothstep_f32(0.0, _i2_self_.edge, uv.y) * 0.75);
   var _i3_self_: Marked = Marked(0.4, 0.8, 0.5);
   let k = (((select(0.55, 1.15, (uv.x > 0.5)) * step) * _i3_self_.a) * _i3_self_.tag);
   return vec4<f32>(((select(_i0a1, _i0a0, (uv.y > 0.5)) * k) * edge), 1.0);

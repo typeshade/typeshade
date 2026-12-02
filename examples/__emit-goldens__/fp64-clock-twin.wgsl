@@ -14,6 +14,10 @@ struct VsOut {
 @group(0) @binding(0) var<uniform> U: Uniforms;
 @group(0) @binding(1) var _fp64: texture_2d<f32>;
 
+fn _ts_smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let x = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -38,13 +42,13 @@ fn fs_clock(vo: VsOut) -> @location(0) vec4<f32> {
   let r = length(c);
   let a01 = fract((0.25 - (atan2(_cse2, _gv0) / 6.283185307179586)));
   let px = (2.0 / U.resolution.y);
-  let bezel = (1.0 - smoothstep((px * 1.5), (px * 3.0), (abs((r - 0.82)) - 0.012)));
+  let bezel = (1.0 - _ts_smoothstep_f32((px * 1.5), (px * 3.0), (abs((r - 0.82)) - 0.012)));
   let tickA = ((-abs((fract((a01 * 12.0)) - 0.5))) + 0.5);
   let tick = (((1.0 - smoothstep(0.0, 0.035, tickA)) * smoothstep(0.62, 0.66, r)) * (1.0 - smoothstep(0.78, 0.8, r)));
   let behind = fract(((phase - a01) + 1.0));
   let hand = (((1.0 - smoothstep(0.0, 0.006, min(behind, (1.0 - behind)))) * step(r, 0.6)) * smoothstep(0.05, 0.1, r));
   let trail = ((exp((behind * -5.0)) * 0.35) * step(r, 0.58));
-  let hub = (1.0 - smoothstep((px * 2.0), (px * 5.0), r));
+  let hub = (1.0 - _ts_smoothstep_f32((px * 2.0), (px * 5.0), r));
   let face = mix(vec3<f32>(0.03, 0.045, 0.08), vec3<f32>(0.05, 0.075, 0.12), r);
   let rgb = (((((face + (vec3<f32>(0.85, 0.9, 1.0) * (bezel * 0.35))) + (vec3<f32>(0.8, 0.85, 0.95) * (tick * 0.5))) + (vec3<f32>(1.0, 0.72, 0.2) * hand)) + (vec3<f32>(1.0, 0.6, 0.15) * trail)) + (vec3<f32>(1.0, 0.85, 0.5) * hub));
   return vec4<f32>(rgb, 1.0);

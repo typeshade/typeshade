@@ -7,6 +7,9 @@ layout(std140) uniform Uniforms {
   vec2 resolution;
   float beat;
 } U;
+float _ts_smoothstep_f32(float lo, float hi, float x) {
+  return mix(smoothstep(lo, hi, x), float((x > lo)), (lo == hi));
+}
 in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
@@ -19,5 +22,5 @@ void main() {
   float _v5 = ((_v4 + (_v3 * _v3)) - 1.0);
   float _v6 = (((_v5 * _v5) * _v5) - (((_v4 * _v3) * _v3) * _v3));
   float _v7 = (fwidth(_v6) * 1.6);
-  _ret = vec4(mix(((vec3(0.05, 0.04, 0.07) * (1.0 - (uv.y * 0.35))) + (vec3(0.7, 0.08, 0.16) * (exp((-(max(_v6, 0.0) * 2.2))) * ((_v0 * 3.0) + 0.35)))), mix(vec3(0.55, 0.03, 0.1), vec3(0.95, 0.15, 0.25), clamp((-_v6), 0.0, 1.0)), (1.0 - smoothstep((-_v7), _v7, _v6))), 1.0);
+  _ret = vec4(mix(((vec3(0.05, 0.04, 0.07) * (1.0 - (uv.y * 0.35))) + (vec3(0.7, 0.08, 0.16) * (exp((-(max(_v6, 0.0) * 2.2))) * ((_v0 * 3.0) + 0.35)))), mix(vec3(0.55, 0.03, 0.1), vec3(0.95, 0.15, 0.25), clamp((-_v6), 0.0, 1.0)), (1.0 - _ts_smoothstep_f32((-_v7), _v7, _v6))), 1.0);
 }

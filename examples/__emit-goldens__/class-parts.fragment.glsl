@@ -17,6 +17,10 @@ struct Dot {
   Mover center;
   float size;
 };
+float _ts_smoothstep_f32(float lo, float hi, float x) {
+  return mix(smoothstep(lo, hi, x), float((x > lo)), (lo == hi));
+}
+
 void Mover_step(inout Mover self_, float dt) {
   self_.pos += (self_.vel * dt);
 }
@@ -36,8 +40,8 @@ void main() {
   vec3 col = vec3(0.06, 0.07, 0.12);
   vec2 _i3a1 = uv;
   float _i3_d = abs((length((_i3a1 - ring.center.pos)) - ring.radius));
-  float _i3_ret = (1.0 - smoothstep((ring.width * 0.5), ring.width, _i3_d));
+  float _i3_ret = (1.0 - _ts_smoothstep_f32((ring.width * 0.5), ring.width, _i3_d));
   col = mix(col, vec3(0.95, 0.7, 0.3), _i3_ret);
-  col = mix(col, vec3(0.3, 0.7, 0.95), (1.0 - smoothstep((spot.size * 0.8), spot.size, length((uv - spot.center.pos)))));
+  col = mix(col, vec3(0.3, 0.7, 0.95), (1.0 - _ts_smoothstep_f32((spot.size * 0.8), spot.size, length((uv - spot.center.pos)))));
   color = vec4(col, 1.0);
 }

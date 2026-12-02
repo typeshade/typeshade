@@ -11,6 +11,10 @@ struct VsOut {
 
 @group(0) @binding(0) var<uniform> U: Uniforms;
 
+fn _ts_smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let x = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -55,7 +59,7 @@ fn fs(vo: VsOut) -> @location(0) vec4<f32> {
     let sp = ((vec2<f32>(hash((cell + _licm1)), hash((cell + _licm2))) * 0.7) + 0.15);
     let d = distance(f, sp);
     let rad = (0.06 - (fi * 0.012));
-    let core = (1.0 - smoothstep(0.0, rad, d));
+    let core = (1.0 - _ts_smoothstep_f32(0.0, rad, d));
     let twinkle = ((sin(((t * ((h * 4.0) + 2.0)) + (h * 40.0))) * 0.4) + 0.6);
     let b = ((((core * core) * twinkle) * gate) * (1.0 - (fi * 0.25)));
     let tint = mix(_licm3, _licm4, h);

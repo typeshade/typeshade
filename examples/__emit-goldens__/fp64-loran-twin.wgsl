@@ -20,6 +20,10 @@ struct DF64Vec2 {
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var _fp64: texture_2d<f32>;
 
+fn _ts_smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let x = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -64,8 +68,8 @@ fn fs_loran(vo: VsOut) -> @location(0) vec4<f32> {
   let de = min(te, (1.0 - te));
   let aaH = ((fwidth(dh) * 1.2) + 0.0001);
   let aaE = ((fwidth(de) * 1.2) + 0.0001);
-  let lineH = (1.0 - smoothstep(0.0, aaH, dh));
-  let lineE = (1.0 - smoothstep(0.0, aaE, de));
+  let lineH = (1.0 - _ts_smoothstep_f32(0.0, aaH, dh));
+  let lineE = (1.0 - _ts_smoothstep_f32(0.0, aaE, de));
   let sea = mix(vec3<f32>(0.02, 0.07, 0.13), vec3<f32>(0.04, 0.12, 0.2), vo.uv.y);
   let rgb = (((sea + (vec3<f32>(0.0, 0.06, 0.08) * th)) + (vec3<f32>(0.25, 0.95, 0.95) * (lineH * 0.9))) + (vec3<f32>(0.95, 0.7, 0.25) * (lineE * 0.35)));
   return vec4<f32>(rgb, 1.0);

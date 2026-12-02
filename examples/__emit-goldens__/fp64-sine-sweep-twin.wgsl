@@ -12,6 +12,10 @@ struct VsOut {
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var _fp64: texture_2d<f32>;
 
+fn _ts_smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let x = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -40,15 +44,15 @@ fn fs_sweep(vo: VsOut) -> @location(0) vec4<f32> {
   let dgy = min(gyf, (1.0 - gyf));
   let aaCx = (30.0 / u.resolution.x);
   let aaCy = (20.0 / u.resolution.y);
-  let grid = ((1.0 - smoothstep(0.0, aaCx, dgx)) + (1.0 - smoothstep(0.0, aaCy, dgy)));
+  let grid = ((1.0 - _ts_smoothstep_f32(0.0, aaCx, dgx)) + (1.0 - _ts_smoothstep_f32(0.0, aaCy, dgy)));
   let paper = vec3<f32>(0.96, 0.94, 0.88);
   let rgb0 = mix(paper, vec3<f32>(0.72, 0.78, 0.86), (min(grid, 1.0) * 0.45));
   let fill = step(py, v);
   let rgb1 = mix(rgb0, vec3<f32>(0.62, 0.74, 0.9), (fill * 0.4));
-  let ink = (1.0 - smoothstep((px * 1.2), (px * 3.0), abs((v - py))));
+  let ink = (1.0 - _ts_smoothstep_f32((px * 1.2), (px * 3.0), abs((v - py))));
   let rgb2 = mix(rgb1, vec3<f32>(0.13, 0.16, 0.3), (ink * 0.85));
   let _lc0 = (px * 1.5);
-  let axis = min(smoothstep(0.0, _lc0, abs(py)), smoothstep(0.0, _lc0, (abs((sx - 0.5)) * 2.0)));
+  let axis = min(_ts_smoothstep_f32(0.0, _lc0, abs(py)), _ts_smoothstep_f32(0.0, _lc0, (abs((sx - 0.5)) * 2.0)));
   let rgb = mix(vec3<f32>(0.35, 0.33, 0.3), rgb2, axis);
   return vec4<f32>(rgb, 1.0);
 }

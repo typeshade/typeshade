@@ -15,6 +15,10 @@ layout(std140) uniform Uniforms {
 } u;
 
 uniform highp sampler2D _fp64;
+float _ts_smoothstep_f32(float lo, float hi, float x) {
+  return mix(smoothstep(lo, hi, x), float((x > lo)), (lo == hi));
+}
+
 vec2 df64_twoSum(float a, float b, float _fp64_g) {
   float _v0 = (a + b);
   float _v1 = (((_v0 * _fp64_g) - a) * _fp64_g);
@@ -73,8 +77,8 @@ void main() {
   float _v13 = length(vec2(_v10, _v11));
   float _v14 = (_v0 / (u.resolution.x * 0.5));
   float _v15 = (((-abs((fract((_v13 / _v12)) - 0.5))) + 0.5) * _v12);
-  float _v16 = (1.0 - smoothstep(0.0, ((_v14 * 1.6) + 1e-9), _v15));
-  float _v17 = (1.0 - smoothstep(0.0, ((_v14 * 1.4) + 1e-9), min(abs(_v10), abs(_v11))));
+  float _v16 = (1.0 - _ts_smoothstep_f32(0.0, ((_v14 * 1.6) + 1e-9), _v15));
+  float _v17 = (1.0 - _ts_smoothstep_f32(0.0, ((_v14 * 1.4) + 1e-9), min(abs(_v10), abs(_v11))));
   float _v18 = exp((-(_v13 / ((_v14 * 6.0) + 1e-9))));
   float _v19 = max(0.0, (1.0 - (_v13 / (_v0 * 0.75))));
   vec3 _v20 = mix(vec3(0.01, 0.04, 0.02), vec3(0.02, 0.09, 0.045), _v19);
