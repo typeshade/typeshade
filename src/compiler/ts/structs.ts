@@ -1,10 +1,5 @@
 import ts from 'typescript';
-import {
-  attributeArgumentsOf,
-  attributeDecoratorsOf,
-  isAttributeType,
-  typeDecoratorsOf,
-} from './attribute-types.js';
+import { attributeDecoratorsOf, typeDecoratorsOf } from './attribute-types.js';
 import type { StructDecl, StructField } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { f32T, structT } from '../../core/ir/types.js';
@@ -20,7 +15,6 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { isUntypedBuiltin } from './builtin-type-form.js';
 import {
   aliasTargetsOf,
-  declaredTypeNamesOf,
   mapTsTypeToShaderType,
   refuseTypeName,
   setRefusedGenerics,
@@ -40,15 +34,7 @@ import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
 import { TS_CODES } from './codes.js';
 import { newTargetOf } from './lower/new-target.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
-import {
-  readIoAttributes,
-  checkAttributeName,
-  checkBuiltinName,
-  checkBuiltinType,
-  checkLocationType,
-  hasInvariantDecorator,
-  interpolateDecoratorArg,
-} from './builtin-check.js';
+import { checkAttributeName } from './builtin-check.js';
 import { isMixinDeclaration, mixedMembers, returnedClass } from './mixins.js';
 import { pushTypeArguments } from './generics.js';
 import { authorTypeText, useWrittenStructs, writtenText, type StructOrigin } from './context.js';
@@ -77,7 +63,6 @@ import { initializerType } from './initializer-type.js';
 import type { Candidate } from './structs/candidate.js';
 import { classDiag, diag } from './structs/diagnostics.js';
 import { refuseStructCycles } from './structs/cycles.js';
-import { eachTypeName } from './structs/type-names.js';
 import { INTERPOLATE_PLACE, INVARIANT_PLACE } from './structs/io-place-messages.js';
 import { a, writtenOwner, twoBodies, twoHalves } from './structs/class-wording.js';
 import { reachableCandidates, basesOf, applyInheritance } from './structs/inheritance.js';
@@ -87,18 +72,14 @@ import {
   memberShapeSentences,
   withUnimplementedAbstracts,
 } from './structs/abstract-checks.js';
+import { checkUncollectedIo, setEntryAttributes, checkLocationSlots } from './structs/entry-io.js';
+export { hasRefusedIoAttribute } from './structs/entry-io.js';
 export {
   checkOverrideKinds,
   abstractRefusal,
   memberShapeSentences,
   withUnimplementedAbstracts,
 } from './structs/abstract-checks.js';
-
-const refusedIoFields = new WeakSet<StructField>();
-
-export function hasRefusedIoAttribute(field: StructField): boolean {
-  return refusedIoFields.has(field);
-}
 
 export const emittedStructDecls = (structs: readonly CollectedStruct[]): StructDecl[] =>
   structs.filter((s) => !s.namespace).map((s) => s.decl);
@@ -1217,57 +1198,6 @@ function signatureFields(
   return fields;
 }
 
-function checkUncollectedIo(
-  member: ts.PropertyDeclaration | ts.PropertySignature,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  parameters: ReadonlySet<string> = new Set(),
-): void {
-  let type = member.type;
-  while (isAttributeType(type)) {
-    const name = (type.typeName as ts.Identifier).text;
-    if (declaredTypeNamesOf(sourceFile).has(name) || parameters.has(name)) return;
-    const argument = type.typeArguments?.[0];
-    if ((name === 'builtin' || name === 'location') && argument !== undefined) {
-      let dependent = false;
-      eachTypeName(argument, (name) => {
-        if (parameters.has(name)) dependent = true;
-      });
-      if (dependent) return;
-    }
-    type = attributeArgumentsOf(type).value;
-  }
-  const decos = attributeDecoratorsOf(member);
-  const io = readIoAttributes(diagnostics, sourceFile, decos);
-  if (
-    io.invalid ||
-    (io.builtin !== undefined &&
-      !checkBuiltinName(diagnostics, sourceFile, io.builtin.argNode, io.builtin.name))
-  ) {
-    readFieldOptions(member, decos, sourceFile, diagnostics);
-  }
-}
-
-function readFieldOptions(
-  member: ts.PropertyDeclaration | ts.PropertySignature,
-  decos: readonly ts.Decorator[],
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): { interpolate: string | undefined; blendSrc: number | undefined } {
-  const interpolate = interpolateDecoratorArg(diagnostics, sourceFile, decos);
-  const blendSrc = numberDecorator(member, 'blend_src');
-  if (blendSrc !== undefined && blendSrc !== 0 && blendSrc !== 1) {
-    diagnostics.push(
-      diag(
-        sourceFile,
-        member,
-        `blend_src takes 0 or 1 — the two sources a dual-source blend mixes — not ${String(blendSrc)}.`,
-      ),
-    );
-  }
-  return { interpolate, blendSrc };
-}
-
 function noteTypeUses(
   said: readonly TsCompilerDiagnostic[],
   stmt: ts.Statement,
@@ -1323,137 +1253,4 @@ function checkUnusedExportedIo(
     return;
   checkLocationSlots(said, sourceFile, candidate.nameNode, candidate.name, fields);
   diagnostics.push(...said);
-}
-
-function setEntryAttributes(
-  field: StructField,
-  member: ts.PropertyDeclaration | ts.PropertySignature,
-  type: ShaderType,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  unknownAttribute: boolean,
-): void {
-  const decos = attributeDecoratorsOf(member);
-  const io = readIoAttributes(diagnostics, sourceFile, decos);
-  const { interpolate, blendSrc } = readFieldOptions(member, decos, sourceFile, diagnostics);
-  if (io.invalid) {
-    refusedIoFields.add(field);
-    return;
-  }
-  const loc = io.location;
-  const builtinArg = io.builtin;
-  const builtin =
-    builtinArg && checkBuiltinName(diagnostics, sourceFile, builtinArg.argNode, builtinArg.name)
-      ? builtinArg.name
-      : undefined;
-  if (loc === undefined && !builtin && (builtinArg !== undefined || unknownAttribute))
-    refusedIoFields.add(field);
-  if (builtin) {
-    checkBuiltinType(diagnostics, sourceFile, builtinArg!.argNode, builtin, type);
-  }
-  const invariant = hasInvariantDecorator(decos);
-  if (interpolate !== undefined && loc === undefined && !hasRefusedIoAttribute(field)) {
-    diagnostics.push(
-      diag(
-        sourceFile,
-        member,
-        `${INTERPOLATE_PLACE} it says how a VARYING is ` +
-          `interpolated, and a builtin<…> carries its own rule.`,
-      ),
-    );
-  }
-  if (invariant && builtin !== 'position' && !hasRefusedIoAttribute(field)) {
-    diagnostics.push(
-      diag(
-        sourceFile,
-        member,
-        `${INVARIANT_PLACE} it is WGSL's promise that this ` +
-          `position is computed the same way in two pipelines, and no other output ` +
-          `has that meaning.`,
-      ),
-    );
-  }
-  if (loc !== undefined) (field as { location?: number }).location = loc;
-  if (builtin) (field as { builtin?: string }).builtin = builtin;
-  if (interpolate !== undefined && loc !== undefined) {
-    (field as { interpolate?: string }).interpolate = interpolate.slice('@interpolate('.length, -1);
-  }
-  const extra =
-    (invariant && builtin === 'position' ? '@invariant ' : '') +
-    (blendSrc !== undefined ? `@blend_src(${String(blendSrc)}) ` : '') +
-    (interpolate !== undefined && loc !== undefined ? `${interpolate} ` : '');
-  if (builtin) (field as { attr?: string }).attr = `${extra}@builtin(${builtin})`.trim();
-  else if (loc !== undefined)
-    (field as { attr?: string }).attr = `@location(${loc}) ${extra}`.trim();
-  if (blendSrc !== undefined) (field as { blendSrc?: number }).blendSrc = blendSrc;
-}
-
-function numberDecorator(node: ts.Node, name: string): number | undefined {
-  for (const d of attributeDecoratorsOf(node)) {
-    if (!ts.isCallExpression(d.expression)) continue;
-    if (!ts.isIdentifier(d.expression.expression) || d.expression.expression.text !== name)
-      continue;
-    const a = d.expression.arguments[0];
-    if (a && ts.isNumericLiteral(a)) return Number(a.text);
-  }
-  return undefined;
-}
-
-// Why: WGSL refuses two members at one `@location` ("must not contain two entries with the same
-// location value"); a dual-source pair at one location with `@blend_src` 0 and 1 is the one
-// shape it allows.
-function checkLocationSlots(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node | undefined,
-  structName: string,
-  fields: readonly StructField[],
-): void {
-  const at = node ?? sourceFile;
-  const shown = authorTypeText(structT(structName));
-  const atLocation = new Map<string, string>();
-  const blendSources = new Set<number>();
-  for (const field of fields) {
-    if (field.location === undefined) continue;
-    if (field.blendSrc !== undefined) blendSources.add(field.blendSrc);
-    const slot = `${String(field.location)}:${String(field.blendSrc ?? -1)}`;
-    const prev = atLocation.get(slot);
-    if (prev !== undefined) {
-      diagnostics.push(
-        makeDiagnostic(
-          sourceFile,
-          at,
-          `Struct "${shown}" puts "${prev}" and "${field.name}" both at ` +
-            `location<${String(field.location)}, …` +
-            `${field.blendSrc !== undefined ? `, { blend_src: ${String(field.blendSrc)} }` : ''}>; ` +
-            `each slot carries one value.`,
-          TS_CODES.STRUCT_FIELD,
-        ),
-      );
-    } else atLocation.set(slot, field.name);
-    checkLocationType(
-      diagnostics,
-      sourceFile,
-      at,
-      `${shown}.${field.name}`,
-      field.type,
-      field.interpolate,
-    );
-  }
-  // Why: WGSL requires a struct that declares one `@blend_src` to declare both. This is stated
-  // from the specification: the gate's adapter has no `dual-source-blending` feature, so Tint
-  // refuses the extension before it reaches the rule.
-  if (blendSources.size === 1) {
-    const only = [...blendSources][0]!;
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        at,
-        `Struct "${shown}" declares { blend_src: ${String(only)} } and not ` +
-          `{ blend_src: ${String(1 - only)} }; a dual-source blend mixes two colours, so both sit ` +
-          `at the same location<…>.`,
-        TS_CODES.STRUCT_FIELD,
-      ),
-    );
-  }
 }
