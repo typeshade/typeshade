@@ -120,7 +120,6 @@
   "src/core/passes/derivative-rewrite.test.ts": 424,
   "src/core/passes/derivative-rewrite.ts": 1305,
   "src/core/passes/determinism.test.ts": 733,
-  "src/core/passes/determinism.ts": 456,
   "src/core/passes/fp64-lower.test.ts": 962,
   "src/core/passes/fp64-lower.ts": 1216,
   "src/core/passes/gl-compute.test.ts": 580,
