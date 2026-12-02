@@ -1,29 +1,16 @@
-import type { BindingDecl, Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
-import {
-  boolT,
-  f32T,
-  i32T,
-  storageTexel,
-  u32T,
-  vec2iT,
-  vec2uT,
-  vec3uT,
-  vec4fT,
-  vec4uT,
-  type ShaderType,
-} from '../ir/types.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
+import { f32T, i32T, u32T, vec2iT, vec3uT, vec4fT, vec4uT, type ShaderType } from '../ir/types.js';
 import { workgroupShapeOf } from '../ir/index.js';
 import { sourceSpanOf } from '../ir/span.js';
 import { emitGlslStages } from '../backends/glsl.js';
 import { inheritSpellings, spellingsOf } from '../spelling-plan.js';
-import { CAS_RESULT_STRUCTS, typeKey } from '../ir/types.js';
+import { CAS_RESULT_STRUCTS } from '../ir/types.js';
 import { validate } from './validate.js';
 import { layoutOf } from '../manifest/layout.js';
 import { packLayout } from '../manifest-types.js';
 import { autoVars } from './opt/index.js';
 import { splitPhases } from './phase-split.js';
 import { lowerMemoryWords, referenced, type WordPlan } from './memory-words.js';
-import { reachFrom } from './stage-bindings.js';
 import {
   GL_COMPUTE_WIDTH,
   GL_COMPUTE_LAYER_ROWS,
@@ -40,7 +27,6 @@ import {
   type GlRoot,
   type GlRequest,
   type GlComputeProgram,
-  type GlStorageTexture,
 } from './gl-compute/constants.js';
 import {
   lit,
@@ -56,7 +42,8 @@ import {
 } from './gl-compute/expr.js';
 import { Lanes } from './gl-compute/lanes.js';
 import { isHandle, glslSamplerOf, sampledTextures } from './gl-compute/textures.js';
-import { deepMap, renameSamplers, legalize } from './gl-compute/legalize.js';
+import { renameSamplers, legalize } from './gl-compute/legalize.js';
+import { storageTexturesAsRoots } from './gl-compute/storage-textures.js';
 export { Lanes } from './gl-compute/lanes.js';
 export { call, index } from './gl-compute/expr.js';
 export {
@@ -74,200 +61,6 @@ export type {
   GlTexture,
   GlStorageTexture,
 } from './gl-compute/constants.js';
-
-function storageTexturesAsRoots(
-  m: ModuleDecl,
-  entry: string,
-): { module: ModuleDecl; storage: GlStorageTexture[] } {
-  const decl = m.funcs.find((f) => f.name === entry);
-  if (decl === undefined) return { module: m, storage: [] };
-  const reach = reachFrom(m, [decl]);
-  const textures = m.bindings.filter(
-    (b) => reach.bindings.has(b.name) && b.type.kind === 'storage-texture',
-  );
-  if (textures.length === 0) return { module: m, storage: [] };
-  for (const f of m.funcs)
-    for (const p of f.params)
-      if (p.type.kind === 'storage-texture')
-        throw new GlComputeError(
-          `it passes the ${typeKey(p.type)} "${p.name}" to the function "${f.name}", and the WebGL2 tier reads a storage texture only by its binding's name`,
-        );
-  const storage: GlStorageTexture[] = [];
-  const sizes: StructDecl[] = [];
-  const helpers: FuncDecl[] = [];
-  const replaced = new Map<string, BindingDecl[]>();
-  for (const b of textures) {
-    const t = b.type as Extract<ShaderType, { kind: 'storage-texture' }>;
-    if (t.access !== 'read' && t.format === 'rgba8snorm')
-      throw new GlComputeError(
-        `it reaches the ${typeKey(t)} "${b.name}", a format that is not supported yet on the WebGL2 tier (Rule 10.5)`,
-      );
-    const elem = storageTexel(t.format);
-    const texelT: ShaderType = { kind: 'vec', n: 4, elem };
-    const arrayT: ShaderType = { kind: 'array', elem: texelT };
-    const k = storage.length;
-    const size = `_phx_size${String(k)}`;
-    const sizeT: ShaderType = { kind: 'struct', name: `_PhSize${String(k)}` };
-    const layered = t.dim === '2d-array';
-    const S = (j: number): Expr => member(member(ref(size, sizeT), 's', vec4uT), 'xyzw'[j]!, u32T);
-    const c = ref('c', vec2iT);
-    const cx = member(c, 'x', i32T);
-    const cy = member(c, 'y', i32T);
-    const l = ref('l', i32T);
-    const toI = (e: Expr): Expr => call('i32', i32T, [e]);
-    const toU = (e: Expr): Expr => call('u32', u32T, [e]);
-    const and = (a: Expr, b2: Expr): Expr => ({
-      op: 'logical',
-      type: boolT,
-      lop: '&&',
-      a,
-      b: b2,
-    });
-    const inside = (v: Expr, n: Expr): Expr =>
-      and(cmp('>=', v, lit(0, i32T)), {
-        op: 'compare',
-        type: boolT,
-        cop: '<',
-        a: v,
-        b: toI(n),
-      });
-    const at = (x: Expr, y: Expr, z: Expr): Expr =>
-      bin('+', bin('*', bin('+', bin('*', z, S(1)), y), S(0)), x);
-    const params = [{ name: 'c', type: vec2iT }, ...(layered ? [{ name: 'l', type: i32T }] : [])];
-    const channels = /^rgba|^bgra/.test(t.format) ? 4 : /^rg/.test(t.format) ? 2 : 1;
-    const one = lit(1, elem === 'f32' ? f32T : elem === 'i32' ? i32T : u32T);
-    const zero = lit(0, one.type);
-    const v = ref('v', texelT);
-    const kept: Expr =
-      channels === 4
-        ? v
-        : {
-            op: 'construct',
-            type: texelT,
-            args: [0, 1, 2, 3].map((j) =>
-              j < channels ? member(v, 'xyzw'[j]!, one.type) : j === 3 ? one : zero,
-            ),
-          };
-    const clampTo = (e: Expr, n: Expr): Expr =>
-      toU(call('clamp', i32T, [e, lit(0, i32T), bin('-', toI(n), lit(1, i32T), i32T)]));
-    const store = `_phx_st${String(k)}`;
-    const load = `_phx_ld${String(k)}`;
-    if (t.access !== 'read')
-      helpers.push({
-        name: store,
-        params: [...params, { name: 'v', type: texelT }],
-        ret: { kind: 'void' },
-        body: [
-          {
-            s: 'if',
-            arms: [
-              {
-                cond: [inside(cy, S(1)), ...(layered ? [inside(l, S(2))] : [])].reduce(
-                  and,
-                  inside(cx, S(0)),
-                ),
-                body: [
-                  assign(
-                    index(
-                      ref(b.name, arrayT),
-                      at(toU(cx), toU(cy), layered ? toU(l) : lit(0)),
-                      texelT,
-                    ),
-                    kept,
-                  ),
-                ],
-              },
-            ],
-          },
-        ],
-      });
-    if (t.access !== 'write')
-      helpers.push({
-        name: load,
-        params,
-        ret: texelT,
-        body: [
-          {
-            s: 'return',
-            expr: index(
-              ref(b.name, arrayT),
-              at(clampTo(cx, S(0)), clampTo(cy, S(1)), layered ? clampTo(l, S(2)) : lit(0)),
-              texelT,
-            ),
-          },
-        ],
-      });
-    replaced.set(b.name, [
-      {
-        group: b.group,
-        binding: b.binding,
-        name: b.name,
-        space: 'storage',
-        access: t.access === 'read' ? 'read' : 'read_write',
-        type: arrayT,
-      },
-      { group: 3, binding: k, name: size, space: 'uniform', type: sizeT },
-    ]);
-    sizes.push({ name: sizeT.name, fields: [{ name: 's', type: vec4uT }] });
-    storage.push({
-      name: b.name,
-      format: t.format,
-      access: t.access,
-      ...(layered ? { dim: '2d-array' as const } : {}),
-      texel: elem === 'f32' ? 'float' : elem === 'i32' ? 'sint' : 'uint',
-      size,
-    });
-  }
-  const isTex = (e: unknown): e is Expr & { op: 'varref'; name: string } =>
-    typeof e === 'object' &&
-    e !== null &&
-    (e as Expr).op === 'varref' &&
-    replaced.has((e as { name: string }).name);
-  const funcs = m.funcs.map(
-    (f) =>
-      deepMap(f, (o) => {
-        if (o['op'] !== 'call' || !isTex((o['args'] as Expr[])[0])) return o;
-        const args = o['args'] as Expr[];
-        const name = (args[0] as { name: string }).name;
-        const k = storage.findIndex((x) => x.name === name);
-        const size = member(
-          ref(storage[k]!.size, { kind: 'struct', name: `_PhSize${String(k)}` }),
-          's',
-          vec4uT,
-        );
-        const coord = (e: Expr): Expr => ({ op: 'construct', type: vec2iT, args: [e] });
-        const layered = storage[k]!.dim === '2d-array';
-        const rest = layered ? [coord(args[1]!), call('i32', i32T, [args[2]!])] : [coord(args[1]!)];
-        switch (o['fn']) {
-          case 'textureStore':
-            return { ...o, fn: `_phx_st${String(k)}`, args: [...rest, args[layered ? 3 : 2]!] };
-          case 'textureLoad':
-            return { ...o, fn: `_phx_ld${String(k)}`, args: rest };
-          case 'textureDimensions':
-            return {
-              op: 'construct',
-              type: vec2uT,
-              args: [member(size, 'x', u32T), member(size, 'y', u32T)],
-            };
-          case 'textureNumLayersStorage':
-            return member(size, 'z', u32T);
-          default:
-            throw new GlComputeError(
-              `it calls ${String(o['fn'])} on the storage texture "${name}", which is not supported yet on the WebGL2 tier (Rule 11.8)`,
-            );
-        }
-      }) as FuncDecl,
-  );
-  return {
-    module: {
-      ...m,
-      structs: [...m.structs, ...sizes],
-      bindings: m.bindings.flatMap((b) => replaced.get(b.name) ?? [b]),
-      funcs: [...helpers, ...funcs],
-    },
-    storage,
-  };
-}
 
 export function buildGlCompute(
   m: ModuleDecl,
