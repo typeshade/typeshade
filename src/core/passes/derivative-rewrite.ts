@@ -1,11 +1,9 @@
+import { factsOf, localWrites, addReads } from './derivative-rewrite/purity.js';
 // Implements: Rule 8.5 (docs/language-design.md; traced in reqs/).
 
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { mapChildren } from '../ir/visit.js';
-import { isAtomicIntrinsic, isKnownIntrinsic } from '../intrinsics.js';
-import { argAccess } from './access.js';
-import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from './effects.js';
 import {
   uniformityViolations,
   type Uniformity,
@@ -347,130 +345,6 @@ const holder = (site: Site): Stmt => {
   const f = site.frames[site.frames.length - 1]!;
   return f.block[f.index]!;
 };
-
-function factsOf(m: ModuleDecl): ModuleFacts {
-  const writes = fnWrites(m);
-  const written = new Set<string>();
-  for (const w of writes.values()) for (const n of w) if (n !== SYNC_WRITE) written.add(n);
-  return {
-    m,
-    byName: new Map(m.funcs.map((f) => [f.name, f])),
-    memory: new Set([...m.bindings.map((b) => b.name), ...(m.vars ?? []).map((v) => v.name)]),
-    written,
-    pure: new Map(),
-  };
-}
-
-const isUserCall = (facts: ModuleFacts, c: Call): boolean =>
-  c.declRef !== undefined || (facts.byName.has(c.fn) && !isKnownIntrinsic(c.fn));
-
-function checkMemory(facts: ModuleFacts, name: string): void {
-  if (!facts.memory.has(name) || !facts.written.has(name)) return;
-  const b = facts.m.bindings.find((x) => x.name === name);
-  if (b !== undefined && b.space !== 'storage') return;
-  refuse({ kind: 'memory', name });
-}
-
-function checkPureCall(facts: ModuleFacts, name: string): void {
-  const known = facts.pure.get(name);
-  if (known === null) return;
-  if (known !== undefined) refuse(known);
-  const f = facts.byName.get(name);
-  let reason: DerivativeRewriteReason | null = null;
-  try {
-    if (f === undefined || f.params.some((p) => p.mode === 'inout')) refuse({ kind: 'other' });
-    const w = fnWrites(facts.m).get(name);
-    if (w !== undefined && w.size > 0) refuse({ kind: 'other' });
-    for (const r of fnReads(facts.m).get(name) ?? []) checkMemory(facts, r);
-    const stmt = (s: Stmt): void => {
-      if (s.s === 'discard' || s.s === 'raw' || s.s === 'placeholder') refuse({ kind: 'other' });
-      if (s.s === 'for' && s.counted?.trips === undefined) refuse({ kind: 'loop-trips' });
-      for (const b of blocksOf(s)) b.forEach(stmt);
-      if (s.s === 'for') {
-        stmt(s.init);
-        stmt(s.update);
-      }
-    };
-    f!.body.forEach(stmt);
-    walkExprs(f!.body, (e) => {
-      if (e.op !== 'call') return;
-      if (isUserCall(facts, e)) checkPureCall(facts, e.fn);
-      else checkIntrinsic(e.fn);
-    });
-  } catch (e) {
-    if (!(e instanceof Refusal)) throw e;
-    reason = e.reason;
-  }
-  facts.pure.set(name, reason);
-  if (reason !== null) refuse(reason);
-}
-
-function checkIntrinsic(fn: string): void {
-  if (isAtomicIntrinsic(fn)) refuse({ kind: 'atomic' });
-  if (EFFECTFUL_INTRINSICS.has(fn)) refuse({ kind: 'other' });
-}
-
-function localWrites(facts: ModuleFacts, stmts: readonly Stmt[]): Set<string> {
-  const out = new Set<string>();
-  const stmt = (s: Stmt): void => {
-    if (s.s === 'let' || s.s === 'var') out.add(s.name);
-    if (s.s === 'assign' || s.s === 'assignOp') {
-      const r = rootName(s.target);
-      if (r !== undefined) out.add(r);
-    }
-    if (s.s === 'for') {
-      stmt(s.init);
-      stmt(s.update);
-    }
-    for (const b of blocksOf(s)) b.forEach(stmt);
-  };
-  stmts.forEach(stmt);
-  walkExprs(stmts, (e) => {
-    if (e.op !== 'call' || !isUserCall(facts, e)) return;
-    const f = facts.byName.get(e.fn);
-    f?.params.forEach((p, i) => {
-      if (p.mode !== 'inout') return;
-      const r = e.args[i] && rootName(e.args[i]);
-      if (r !== undefined) out.add(r);
-    });
-  });
-  return out;
-}
-
-function addReads(facts: ModuleFacts, e: Expr, needs: Needs): void {
-  const visit = (x: Expr): void => {
-    switch (x.op) {
-      case 'varref':
-        if (facts.memory.has(x.name)) checkMemory(facts, x.name);
-        else {
-          needs.locals.add(x.name);
-          needs.types.set(x.name, x.type);
-        }
-        return;
-      case 'param':
-        needs.params.add(x.name);
-        return;
-      case 'call':
-        if (isUserCall(facts, x)) checkPureCall(facts, x.fn);
-        else checkIntrinsic(x.fn);
-        x.args.forEach((a, i) => {
-          if (!isUserCall(facts, x) && argAccess(x.fn, i) === 'length') {
-            const r = rootName(a);
-            if (r !== undefined && !facts.memory.has(r)) needs.locals.add(r);
-            return;
-          }
-          visit(a);
-        });
-        return;
-      default:
-        mapChildren(x, (c) => {
-          visit(c);
-          return c;
-        });
-    }
-  };
-  visit(e);
-}
 
 function sliceStmt(facts: ModuleFacts, s: Stmt, needs: Needs): Stmt | undefined {
   switch (s.s) {
