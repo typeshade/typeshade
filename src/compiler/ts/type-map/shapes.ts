@@ -1,4 +1,6 @@
 import ts from 'typescript';
+import { namedByContext } from './shape-context.js';
+import { resolvedFieldType } from './shape-field-type.js';
 
 const OPTION_HOLDERS: ReadonlySet<string> = new Set(['builtin', 'location']);
 
@@ -30,12 +32,8 @@ export function isBrandType(node: ts.TypeNode): boolean {
   );
 }
 
-function squeezed(node: ts.TypeNode, sourceFile: ts.SourceFile): string {
-  if (ts.isTypeLiteralNode(node)) return shapeKey(node.members, sourceFile);
-  return node.getText(sourceFile).replace(/\s+/g, '');
-}
-
 export function shapeKey(members: readonly ts.TypeElement[], sourceFile: ts.SourceFile): string {
+  const shapes = { literalName: (l: ts.TypeLiteralNode) => shapeNameOf(l, sourceFile) };
   const parts: string[] = [];
   for (const member of members) {
     if (!ts.isPropertySignature(member) || !ts.isIdentifier(member.name) || !member.type) {
@@ -43,7 +41,9 @@ export function shapeKey(members: readonly ts.TypeElement[], sourceFile: ts.Sour
       continue;
     }
     const optional = member.questionToken === undefined ? '' : '?';
-    parts.push(`${member.name.text}${optional}:${squeezed(member.type, sourceFile)}`);
+    parts.push(
+      `${member.name.text}${optional}:${resolvedFieldType(member.type, sourceFile, shapes)}`,
+    );
   }
   return `{${parts.sort().join(';')}}`;
 }
@@ -67,7 +67,7 @@ export function shownShape(name: string): string | undefined {
   return SHOWN.get(name);
 }
 
-function writtenShape(literal: ts.TypeLiteralNode, sourceFile: ts.SourceFile): string {
+export function writtenShape(literal: ts.TypeLiteralNode, sourceFile: ts.SourceFile): string {
   const parts = literal.members.map((m) =>
     m
       .getText(sourceFile)
@@ -77,12 +77,48 @@ function writtenShape(literal: ts.TypeLiteralNode, sourceFile: ts.SourceFile): s
   return `{ ${parts.join('; ')} }`;
 }
 
-export function shapeNameOf(literal: ts.TypeLiteralNode, sourceFile: ts.SourceFile): string {
-  const key = shapeKey(literal.members, sourceFile);
+const KEYING = new Set<ts.Statement>();
+
+function namedMatches(key: string, sourceFile: ts.SourceFile): readonly string[] {
+  const names = new Set<string>();
   for (const stmt of sourceFile.statements) {
     const named = namedMembers(stmt);
-    if (named !== undefined && shapeKey(named.members, sourceFile) === key) return named.name;
+    if (named === undefined || KEYING.has(stmt)) continue;
+    KEYING.add(stmt);
+    try {
+      if (shapeKey(named.members, sourceFile) === key) names.add(named.name);
+    } finally {
+      KEYING.delete(stmt);
+    }
   }
+  return [...names];
+}
+
+export type ShapeAmbiguity = {
+  readonly literal: ts.TypeLiteralNode;
+  readonly candidates: readonly string[];
+};
+
+export function ambiguityOf(
+  literal: ts.TypeLiteralNode,
+  sourceFile: ts.SourceFile,
+): ShapeAmbiguity | undefined {
+  const matches = namedMatches(shapeKey(literal.members, sourceFile), sourceFile);
+  if (matches.length < 2) return undefined;
+  const named = namedByContext(literal, matches, sourceFile);
+  return named.length === 1
+    ? undefined
+    : { literal, candidates: named.length > 1 ? named : matches };
+}
+
+export function shapeNameOf(literal: ts.TypeLiteralNode, sourceFile: ts.SourceFile): string {
+  const key = shapeKey(literal.members, sourceFile);
+  const matches = namedMatches(key, sourceFile);
+  if (matches.length > 1) {
+    const named = namedByContext(literal, matches, sourceFile);
+    return named.length === 1 ? named[0]! : matches[0]!;
+  }
+  if (matches.length === 1) return matches[0]!;
   const name = shapeName(key);
   if (!SHOWN.has(name)) SHOWN.set(name, writtenShape(literal, sourceFile));
   return name;
@@ -110,6 +146,19 @@ export type ShapeUse = {
   readonly name: string;
   readonly members: readonly ts.TypeElement[];
 };
+
+export function shapeAmbiguitiesOf(sourceFile: ts.SourceFile): readonly ShapeAmbiguity[] {
+  const out: ShapeAmbiguity[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isTypeNode(node) && isShapeLiteral(node)) {
+      const found = ambiguityOf(node, sourceFile);
+      if (found !== undefined) out.push(found);
+    }
+    node.forEachChild(visit);
+  };
+  visit(sourceFile);
+  return out;
+}
 
 export function shapeUsesOf(sourceFile: ts.SourceFile): readonly ShapeUse[] {
   const named = new Map<string, readonly ts.TypeElement[]>();
