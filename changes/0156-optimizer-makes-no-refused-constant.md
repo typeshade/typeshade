@@ -985,7 +985,8 @@ item names both and gives no recommendation. No recommendation reverses an entry
    - Option 1. The helper for the whole call. Value C2 per component; one comparison and one select
      for each component.
    - Option 2. Bind `lo` to a `let` per P2 and keep the bare `smoothstep`. The prototype did this.
-     Tint accepts it. The equal component then has no settled value. This reads against decision
+     **Inference:** Tint accepts it, as it accepts form (a1). The equal component then has no
+     settled value. This reads against decision
      D5 and Rule 11.27's last sentence ("must have one value on every target and on the oracle").
      It is listed for completeness. It contradicts D5 for the equal component, so it is not
      recommendable.
