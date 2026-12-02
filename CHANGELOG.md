@@ -19,6 +19,12 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **The learning path sums an array with a kernel function before it shows workgroup memory** (change 0158).
+  New step 14, `sum-array`: `export function sum(xs: array<f32>): f32` with a `for…of` loop, and a host
+  that calls `const total = await sum(numbers)`. `parallel-sum` becomes step 15 and `histogram`
+  step 16; `ray-tracer` stays step 17. The step lists `webgpu`, `webgl2` and `cpu`; the WebGL2 tier
+  runs the loop that reduces on the CPU tier (Rule 11.8).
+
 - **A kernel function grows the array it returns with `push`** (change 0114, S5d).
   `const out: f32[] = []` at the top of an exported kernel function's body, `out.push(v)` in its
   top-level `for` and `for…of` loops, and `return out` resolve the call to a new `Float32Array`

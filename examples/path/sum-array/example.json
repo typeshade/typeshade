@@ -7,5 +7,5 @@
   "tiers": ["webgpu", "webgl2", "cpu"],
   "host": "run",
   "renderable": false,
-  "reason": "missing capabilities: storageBuffer, compute"
+  "reason": "no entry point"
 }
