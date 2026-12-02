@@ -2173,7 +2173,7 @@ export function fillFunctionBody(
   else inCopy(home, fill);
   settleMadeArray(args[1], args[2], args[3]);
 }
-
+// Implements: Rule 8.8
 function reportSharedObjects(
   node: FunctionNode,
   sourceFile: ts.SourceFile,
