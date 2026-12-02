@@ -17,16 +17,16 @@
  *  and accepted: pow(-0.0, 2.0), pow(0.0, 2.0), pow(2.0, 0.5), sqrt(-0.0), log(1.0), acos(-1.0),
  *  acosh(1.0), atanh(0.5), smoothstep(2.0, 1.0, 0.5) (crossed edges are not refused), and every
  *  other call with a run-time argument (`pow(-2.0, x)`, `pow(x, -1.0)`). */
-const aboveZero = (a: number): boolean => a <= 0;
+const notAboveZero = (a: number): boolean => a <= 0;
 const beyondOne = (a: number): boolean => Math.abs(a) > 1;
 
 export const OUTSIDE_DOMAIN: Readonly<Record<string, (a: number, b: number) => boolean>> =
   Object.assign(Object.create(null) as object, {
     pow: (a: number, b: number) => a < 0 || (a === 0 && b <= 0),
     sqrt: (a: number) => a < 0,
-    inverseSqrt: aboveZero,
-    log: aboveZero,
-    log2: aboveZero,
+    inverseSqrt: notAboveZero,
+    log: notAboveZero,
+    log2: notAboveZero,
     acos: beyondOne,
     asin: beyondOne,
     acosh: (a: number) => a < 1,
