@@ -7,7 +7,11 @@ import { readOnlyPhrase, writableRemedy, type LoweringScope, writeRules } from '
 import { lowerUserCall } from '../expression-misc.js';
 import { captureArguments } from '../local-functions.js';
 import { heldRefusal } from '../pending-shares.js';
-import { checkFunctionAccess, checkPrivateAccess, memberFunctionOf } from '../class-access/checks.js';
+import {
+  checkFunctionAccess,
+  checkPrivateAccess,
+  memberFunctionOf,
+} from '../class-access/checks.js';
 import { pushDiag } from './push-diag.js';
 import type { ClassFunction } from './model.js';
 import { unparen, declaringClassOf } from './model.js';
