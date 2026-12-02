@@ -31,46 +31,18 @@ import { narrowingAt } from '../narrowing.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
+import { noteValueType, recordedValueType } from './optional-values/value-types.js';
+export {
+  captureValueTypes,
+  noteValueType,
+  recordedValueType,
+} from './optional-values/value-types.js';
 
 const skipParens = (e: ts.Expression): ts.Expression => {
   let x = e;
   while (ts.isParenthesizedExpression(x)) x = x.expression;
   return x;
 };
-
-const valueTypes = new WeakMap<ts.Node, ShaderType>();
-const valueTypeTrials: Map<ts.Node, ShaderType>[] = [];
-
-export function captureValueTypes<T>(lower: () => T): { value: T; commit: () => void } {
-  const trial = new Map<ts.Node, ShaderType>();
-  valueTypeTrials.push(trial);
-  let value: T;
-  try {
-    value = lower();
-  } finally {
-    valueTypeTrials.pop();
-  }
-  return {
-    value,
-    commit: () => {
-      for (const [node, type] of trial) noteValueType(node, type);
-    },
-  };
-}
-
-export function noteValueType(node: ts.Node, type: ShaderType): void {
-  const trial = valueTypeTrials.at(-1);
-  if (trial === undefined) valueTypes.set(node, type);
-  else trial.set(node, type);
-}
-
-export function recordedValueType(node: ts.Node): ShaderType | undefined {
-  for (let i = valueTypeTrials.length - 1; i >= 0; i--) {
-    const type = valueTypeTrials[i]!.get(node);
-    if (type !== undefined) return type;
-  }
-  return valueTypes.get(node);
-}
 
 export function optionalBindingOf(node: ts.Expression, scope: LoweringScope): Binding | undefined {
   const x = skipParens(node);
