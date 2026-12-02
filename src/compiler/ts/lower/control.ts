@@ -48,6 +48,7 @@ import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
 import { pushDiag } from './push-diag.js';
 import { isIntegerWritten } from '../integer-written.js';
+import { lowerBody } from './control/body.js';
 
 export function lowerFor(
   node: ts.ForStatement,
@@ -1090,17 +1091,4 @@ function stepHint(t: ShaderType): string {
 function isSteppable(t: ShaderType): boolean {
   const k = typeKey(t);
   return k === 'f32' || k === 'i32' || k === 'u32' || k === 'f64';
-}
-
-function lowerBody(
-  node: ts.Statement,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] {
-  if (ts.isBlock(node))
-    return scope.lower.statements(node.statements, sourceFile, scope, diagnostics);
-  const one = scope.lower.statement(node, sourceFile, scope, diagnostics);
-  if (!one) return [];
-  return Array.isArray(one) ? one : [one];
 }
