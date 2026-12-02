@@ -16,7 +16,6 @@ export type HostExport =
       readonly fn: string;
       readonly params: readonly { readonly name: string; readonly type: HostType }[];
       readonly result: HostType;
-      readonly fill?: HostFill;
     }
   | {
       readonly kind: 'const';
@@ -61,7 +60,6 @@ export type HostExport =
       readonly name: string;
       readonly face: KernelFace;
       readonly ranges: readonly FuncDecl[];
-      readonly fill?: HostFill;
     }
   | {
       /** A binding the module exports that is a host resource (change 0138, R10; Rule 6.1;
@@ -141,4 +139,13 @@ interface ShapeExport {
   readonly fields: readonly (readonly [string, HostType | undefined])[];
 }
 
-export type FaceExport = HostExport | ClassExport | ShapeExport;
+type Filled<K extends string> = Extract<HostExport, { readonly kind: K }> & {
+  readonly fill?: HostFill;
+};
+
+export type FaceExport =
+  | Exclude<HostExport, { readonly kind: 'function' | 'kernel' }>
+  | Filled<'function'>
+  | Filled<'kernel'>
+  | ClassExport
+  | ShapeExport;
