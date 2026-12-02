@@ -41,9 +41,10 @@ async function measure({ tier, sizes }) {
       try {
         r.plain = await time(() => sum(xs), reps);
         const buf = array(xs);
-        r.resident = await time(() => sum(buf), reps);
-        const v = await sum(buf);
-        r.value = v;
+        r.residentEnqueueOnly = await time(async () => { await sum(buf); return 0; }, reps);
+        r.resident = await time(async () => (await (await sum(buf)).read())[0], reps);
+        r.plainType = typeof (await sum(xs));
+        r.sample = (await (await sum(buf)).read())[0];
       } catch (e) { r.error = String(e.message ?? e).slice(0, 160); }
     }
     rows[n] = r;
@@ -52,14 +53,15 @@ async function measure({ tier, sizes }) {
     try {
       const tiny = new Float32Array(1).fill(1);
       const tb = array(tiny);
-      info.tiny_plain = await time(() => sum(tiny), 50);
-      info.tiny_resident = await time(() => sum(tb), 50);
+      info.tiny_plain = await time(async () => await sum(tiny), 50);
+      info.tiny_resident = await time(async () => (await (await sum(tb)).read())[0], 50);
+      info.tiny_enqueue = await time(async () => { await sum(tb); return 0; }, 50);
     } catch (e) { info.tinyError = String(e.message ?? e).slice(0, 160); }
     try {
       const gpu = navigator.gpu;
       if (gpu) {
         const a = await gpu.requestAdapter();
-        info.adapter = a ? { ...a.info } : null;
+        info.adapter = a ? Object.fromEntries(['vendor','architecture','device','description'].map((k) => [k, a.info[k]])) : null;
         info.maxStorage = a?.limits.maxStorageBufferBindingSize;
         const d = await a.requestDevice();
         const t = [];
@@ -72,8 +74,8 @@ async function measure({ tier, sizes }) {
   return { rows, info, sink: sink > 0 };
 }
 
-const sizes = [1e3, 1e5, 1e6, 1e7, 1e8];
-for (const tier of ['js', 'webgpu', 'cpu']) {
+const sizes = (process.env.SIZES ?? '1e3,1e5,1e6,1e7').split(',').map(Number);
+for (const tier of (process.env.TIERS ?? 'js,webgpu,cpu').split(',')) {
   try {
     const r = await inPage({ modules: { '/sum.shade.ts': code }, measure, options: { tier, sizes }, hardware });
     console.log(JSON.stringify({ tier, ...r }, null, 1));
