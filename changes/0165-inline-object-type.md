@@ -4,6 +4,7 @@ title: An object type literal can stand wherever a type stands, and the compiler
 status: draft
 rules:
   - '4.2'
+  - '6.9'
   - '8.21'
 surface:
   - 2
@@ -41,23 +42,38 @@ stands: a parameter, a result, a local, a field and the argument of `uniform<…
 give `TS8002`, with a remedy sentence (pull request #1877). The same fields behind a type alias
 work (Rule 4.2: an alias over an object type is one struct).
 
-**Proposal.** The compiler accepts an object type literal in every place a type stands. It
-makes one anonymous struct for each distinct literal.
+**Proposal.** The compiler accepts an object type literal in every place a type stands. A
+literal is a fourth spelling of a struct (Rule 6.9).
 
-1. A literal is a list of properties, each `name: T`, separated by `,` or `;` as TypeScript
-   allows. Other members are in Q3.
-2. Two literals with the same field names, the same field types and the same order are one
-   struct. A different name, type or order is another struct.
-3. The anonymous struct is named by the compiler. In WGSL and GLSL the name is chosen by the
-   writer and is no author-facing name (Rule 2.1). In a diagnostic and in a hover the type is
-   shown as the author wrote it, `{ width: f32; height: f32 }`.
-4. A literal is allowed as a parameter type, a result type, a local's annotation, a class or
-   interface field, an element of an array or of an optional, and the argument of `uniform<…>`
-   and `storage<…>`. A struct that a binding holds follows the layout rules of a named struct.
-5. In the host view (Rule 8.21), the type of a struct with no exported class is already written
+1. A literal is a list of properties separated by `,` or `;`, as TypeScript allows. The members
+   it accepts are the members the alias form accepts today (F7 and Open questions, item 3).
+2. **One struct for each field set (OD-5).** The compiler emits one struct for each set of
+   (field name, field type) pairs. The key ignores the order of the fields. Two literals with the
+   same field set are one struct. A literal and a named struct with the same field set are
+   one struct too: the literal is that named struct. A write through a parameter typed with a
+   literal therefore reaches the caller's `Size`, as it does through a parameter typed `Size`.
+3. **Order is not part of the key.** TypeScript ignores the order of properties. The author
+   cannot see the order of a struct's fields, because a host value is an object (Rule 8.21). The
+   layout in a binding follows the declaration that made the struct: a named declaration, or else
+   the first literal in source order.
+4. **Names.** The compiler names an anonymous struct. The name is a function of the field set
+   (a hash of the sorted `name:type` list), so it does not change when the source is edited
+   elsewhere or when a literal is written in another order. It is not an author-facing name
+   (Rule 2.1). A diagnostic and a hover show the type as the author wrote it,
+   `{ width: f32; height: f32 }`.
+5. **Places.** A literal is allowed as a parameter type, a result type, a local's annotation, a
+   class or interface field, an element of an array or of an optional, and the argument of
+   `uniform<…>` and `storage<…>`. A struct that a binding holds follows the layout rules of a
+   named struct.
+6. In the host view (Rule 8.21), the type of a struct with no exported class is already written
    as a literal. A parameter written as a literal gets the same text.
-6. The sentence of `TS8002` that says an object type needs a name is removed. The code stays for
+7. The sentence of `TS8002` that says an object type needs a name is removed. The code stays for
    its other uses.
+8. **Two named structs with one field set.** A literal whose field set matches two or more named
+   structs takes the struct that its context names (a parameter, an annotation). A bare literal
+   with no context is refused as "not supported yet", with a sentence that names both structs.
+   This is open work (OD-12) on the gap register, next action: the implementation chooses the
+   rule with its first slice.
 
 ### Example: the owner's `Frame` example, before and after
 
@@ -84,6 +100,26 @@ export function update(t: f32, size: { width: f32; height: f32 }): f32 {
 declare const frame: uniform<{ size: vec2; time: f32 }>;
 ```
 
+### Example: one struct, whatever the order and the spelling
+
+```ts
+type Size = { width: f32; height: f32 };
+
+function area(s: { height: f32; width: f32 }): f32 {
+  return s.width * s.height;
+}
+
+export function grow(size: Size): f32 {
+  area(size);                          // accepted: the same field set, one struct
+  const t: { width: f32; height: f32 } = size; // the same Size, not a copy
+  return area(t);
+}
+```
+
+Before, `area(size)` is `TS8002` at the literal, and with an alias in its place it is `TS8003`
+when the alias is another struct. After, all three spellings are one struct, and a write through
+`s` or `t` changes `size`.
+
 ### Facts checked on the baseline
 
 All checks ran on 2026-12-02 in a worktree of `origin/main` at `0245f26e`, with Bun 1.4.4 and
@@ -98,6 +134,7 @@ service on the same source).
 | F4  | A struct is nominal today. With `type Size` and `type Box` over the same two fields, `area(b)` where `b: Box` and `area` takes `Size` gives `TS8003: Argument 1 of "area" is Box, and "area" takes Size. A struct is its own type whatever its fields, so pass a value of type Size.` in both halves (`src/compiler/ts/lower/expression-misc.ts`).                       |
 | F5  | Surface §49 ("A binding still needs a named type") says that the refusal of `uniform<{ m: mat4 }>` "is a gap rather than a rule", and that accepting it means synthesising an anonymous struct, a name, a place in the module's structs and a layout.                                                                                                                    |
 | F6  | The host view already writes a struct with no exported class as a literal, for example `readonly { readonly c: u32; readonly w: f32 }[]` (`src/compiler/ts/host-face.test.ts`).                                                                                                                                                                                          |
+| F7  | The alias form accepts today: `,` and `;` as separators, `readonly a: f32` and `a?: f32` (0 diagnostics, both halves). It refuses a method signature and an index signature (`TS8010`, both halves) and a nested literal (`TS8002`, the gap of this proposal). Two aliases over one field set in different order give `TS8003` at a call (both halves).                  |
 
 **Not run.** The proposed behaviour (not implemented), a measurement against Tint of an
 anonymous struct's layout in a uniform or a storage binding, the emitted WGSL and GLSL, and the
@@ -128,9 +165,10 @@ The proposal rests on these entries of `docs/owner-decisions.md`. It reverses no
 - **OD-3.** The compiler names, lays out and emits the struct. The author writes the type once.
 - **OD-9.** The emitted code does not look like the source: the anonymous struct has a
   compiler-chosen name in WGSL and GLSL.
-- **OD-5.** An object stays a reference, as for a named struct.
+- **OD-5.** An object is a reference. One struct for each field set (point 2) is what makes a write through a literal-typed parameter reach the caller's value.
 - **OD-4.** The example above shows the change before the owner decides.
 - OD-1, OD-2, OD-6, OD-7, OD-8, OD-10 and OD-11 do not apply.
+- Compatibility of a literal with a named struct of the same fields is decided by OD-12: TypeScript is structural, and no rule of `docs/language-design.md` makes a struct nominal. Rule 4.2 says an alias is one struct. The text "A struct is its own type whatever its fields" is a sentence of `src/compiler/ts/lower/expression-misc.ts` (`TS8003`), not a rule.
 
 **The owner's direction (2026-12-02).** The owner, in the words quoted above, asked why an inline
 `{ width: f32, height: f32 }` as a parameter type does not work, and decided to accept it. The
@@ -149,20 +187,20 @@ The proposal extends Rule 4.2 and removes a refusal. The compiler's work is to m
 
 ## What it touches
 
-| Item                                                          | Change                                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Rule 4.2 (`docs/language-design.md`)                          | Adds: an object type literal is one struct for each shape (points 1 to 4).                                                                                                                                                                                         |
-| Rule 8.21                                                     | States that a parameter written as a literal is a host value of the same form as an alias of it.                                                                                                                                                                   |
-| Surface §2                                                    | Shows a literal as a parameter, a result and a local.                                                                                                                                                                                                              |
-| Surface §49                                                   | Removes "A binding still needs a named type", and shows `uniform<{ m: mat4 }>` as accepted.                                                                                                                                                                        |
-| Surface §64                                                   | The host declaration of a literal parameter.                                                                                                                                                                                                                       |
-| `src/compiler/ts/type-map/unsupported-syntax.ts` and its test | The object type case is removed. The test of the sentence is replaced by a test of the accepted forms.                                                                                                                                                             |
-| The type mapper and struct synthesis                          | One anonymous struct for each shape, with the shape as the key (point 2).                                                                                                                                                                                          |
-| The WGSL and GLSL writers                                     | A name for an anonymous struct, stable for one shape and free of the names the author wrote.                                                                                                                                                                       |
-| The language service                                          | Hover and diagnostics show the literal as the author wrote it.                                                                                                                                                                                                     |
-| Tests                                                         | `bothTake` of each place of point 4, and `bothRefuse` of a shape that stays refused (Q3). A layout test of a literal in `uniform<…>` and `storage<…>` (Rule 13.3: one Tint measurement with its valid neighbours). The emit goldens, if an example uses a literal. |
-| `docs/language-design.md` requirements (`reqs/`)              | `bun run reqs:sync` after the rule text changes; a person runs `doorstop review`.                                                                                                                                                                                  |
-| `CHANGELOG.md`                                                | One entry.                                                                                                                                                                                                                                                         |
+| Item                                                          | Change                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rule 4.2 (`docs/language-design.md`)                          | Adds: an object type literal is one struct for each shape (points 1 to 4).                                                                                                                                                                                                                                                                                                                              |
+| Rule 8.21                                                     | States that a parameter written as a literal is a host value of the same form as an alias of it.                                                                                                                                                                                                                                                                                                        |
+| Surface §2                                                    | Shows a literal as a parameter, a result and a local.                                                                                                                                                                                                                                                                                                                                                   |
+| Surface §49                                                   | Removes "A binding still needs a named type", and shows `uniform<{ m: mat4 }>` as accepted.                                                                                                                                                                                                                                                                                                             |
+| Surface §64                                                   | The host declaration of a literal parameter.                                                                                                                                                                                                                                                                                                                                                            |
+| `src/compiler/ts/type-map/unsupported-syntax.ts` and its test | The object type case is removed. The test of the sentence is replaced by a test of the accepted forms.                                                                                                                                                                                                                                                                                                  |
+| The type mapper and struct synthesis                          | One anonymous struct for each shape, with the shape as the key (point 2).                                                                                                                                                                                                                                                                                                                               |
+| The WGSL and GLSL writers                                     | A name for an anonymous struct, stable for one shape and free of the names the author wrote.                                                                                                                                                                                                                                                                                                            |
+| The language service                                          | Hover and diagnostics show the literal as the author wrote it.                                                                                                                                                                                                                                                                                                                                          |
+| Tests                                                         | `bothTake` of each place of point 5, and `bothRefuse` of a shape that stays refused (Q3). A struct-name stability test (the same field set in another order, in another file and after an unrelated edit gives the same name). A layout test of a literal in `uniform<…>` and `storage<…>` (Rule 13.3: one Tint measurement with its valid neighbours). The emit goldens, if an example uses a literal. |
+| `docs/language-design.md` requirements (`reqs/`)              | `bun run reqs:sync` after the rule text changes; a person runs `doorstop review`.                                                                                                                                                                                                                                                                                                                       |
+| `CHANGELOG.md`                                                | One entry.                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### Draft impact estimate
 
@@ -170,16 +208,29 @@ The proposal extends Rule 4.2 and removes a refusal. The compiler's work is to m
 diagnostic code are added. Programs that use an alias keep their meaning.
 
 **Unknown.** The work and its cost are not estimated. The layout of an anonymous struct in a
-binding is not measured. The name chosen for the struct in WGSL and GLSL is not designed. The
+binding is not measured. The spelling of the struct name in WGSL and GLSL is not designed beyond point 4. The
 effect on the generated host code of a struct with no class is not read beyond F6.
 
-**Decisions to resolve before acceptance:** Q1, Q2 and Q3.
+**Decisions to resolve before acceptance:** none for the owner (Open questions).
 
 ### Independent review record
 
-Not yet performed. `README.md` (Independent review) asks for one review by an agent or a person
-that did not write this proposal, before the owner decides. The record stays empty until that
-review runs.
+- Reviewer: the reviewer of the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`, who
+  did not write this proposal. Date: 2026-12-02. Revision reviewed: `d926e687`.
+- Verdict: blocked. The findings and the answers:
+
+| #   | Finding                                                                                                 | Answer                                                                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Q1 is settled by OD-12. A literal and a named struct of one field set are compatible both ways.         | Fixed. Q1 is removed as an owner question. Owner's decisions cites OD-12 and says `TS8003` is implementation text, not Rule 4.2.        |
+| 2   | OD-5 needs reference semantics: one struct for each field set, so a write reaches the caller's `Size`.  | Fixed. Points 2 and 3, and the example of one struct whatever the order and spelling.                                                   |
+| 3   | Q2: TypeScript ignores order. Key the shape canonically, and word a staged part as "not supported yet". | Fixed. The key is the field set (point 3). The layout follows the declaration that made the struct. No part of order is staged.         |
+| 4   | Q3: state each member against the alias form. Drop the OD-10 citation.                                  | Fixed. F7 and the answer to Q3 list each member. The OD-10 citation is removed.                                                         |
+| 5   | Add an example of two literals in different order, and a struct-name stability test.                    | Fixed. The example is in What changes. The name is a function of the field set (point 4), and the stability test is in What it touches. |
+| 6   | Confirm the change to `gap-register.md` is only a status entry.                                         | The pull request changes no file but this proposal (`git diff --stat origin/main...HEAD`). The implementing pull request updates G-01.  |
+| 7   | Say whether an owner question remains.                                                                  | None remains (Open questions).                                                                                                          |
+
+Rule 6.9, not only Rule 4.2, is amended: the register's G-01 cites Rule 6.9 as the rule that
+lists the three spellings, so the front matter now lists '6.9'.
 
 ### Approval and plan record
 
@@ -191,7 +242,7 @@ the finalized impact declarations, the independent review and the agreed milesto
 This record does not yet apply. Delivery will require the evidence below. It is not a completed
 result.
 
-1. `bothTake` on a literal in each place of point 4, and on the owner's example above.
+1. `bothTake` on a literal in each place of point 5, and on the owner's example above.
 2. `bothRefuse` on each shape that stays refused, with the sentence and the code (Rule 12.5).
 3. One Tint measurement of a literal in `uniform<…>` and `storage<…>`, with its valid neighbours.
 4. A host test: a call with an object for a literal parameter, on the CPU tier.
@@ -215,26 +266,21 @@ Both obligations stay pending until the proposal is accepted and its compiler pi
 
 ## Open questions
 
-1. **Q1. Is a literal one type with a named struct of the same fields?** Today a struct is
-   nominal (F4): `Box` does not pass for `Size`. TypeScript is structural: it accepts both. The
-   two principles point different ways: Rule 4.2's "one struct" and the nominal `TS8003` against
-   OD-12 and TypeScript's own rule. Example: `size: { width: f32; height: f32 }` called with a
-   value of type `Size`.
-   1. (Recommended) A literal and a named struct with the same fields, types and order are
-      compatible in both directions. A value converts without a copy of meaning. Risk: it
-      changes `TS8003` for the literal case only, and the implementation needs a compatibility
-      check beyond the shape key. It can be undone.
-   2. A literal is compatible only with another literal of the same shape. A named struct
-      still does not pass for a literal. Risk: the developer who names a type later meets the
-      refusal of F4, which is a gap under OD-12 and stays on the gap register as open work.
-      It can be undone.
-      The owner decides, since the rule it touches is the nominal rule that `TS8003` states.
-2. **Q2. Is field order part of the shape?** Recommended: yes, in the first stage (point 2),
-   because order sets the layout. TypeScript ignores order. A literal with the same fields in
-   another order is another struct, and a call that passes one for the other is refused as "not
-   supported yet" (OD-12), not as a design.
-3. **Q3. Which members are in the first stage?** Recommended: properties with a name and a type.
-   An optional property `x?: T`, a method signature, an index signature, a `readonly` modifier
-   and a nested literal are decided here: nested literals are accepted (the same rule applies to
-   the inner type), and the other four are refused as "not supported yet" with a sentence that
-   names the member (OD-12, OD-10).
+No question remains for the owner. OD-12 settles the three questions of the first draft:
+
+1. **Compatibility with a named struct.** Settled by OD-12: compatible in both directions (point
+   2). The nominal `TS8003` between a literal and a struct goes away. The nominal `TS8003`
+   between two named structs of one field set (F7) is a gap found and left: the gap register
+   lists it, and this proposal does not close it.
+2. **Order.** Settled: the key ignores order (point 3).
+3. **Members.** The literal accepts what the alias form accepts (F7): `readonly`, `x?: T`, both
+   separators and a nested literal. A method signature and an index signature stay refused with
+   `TS8010`, as the alias form refuses them, and the refusal does not depend on the spelling.
+
+Two items remain for the implementation. Each is registered work, with its next action:
+
+- Point 8: the rule for a bare literal that matches two named structs. Next action: the first
+  implementing slice states it and amends this record if it widens.
+- The gap register (`docs/gap-register.md`, G-01): the implementing pull request changes the
+  status of G-01 and G-02's neighbours that it closes. This proposal changes no gap-register
+  entry.
