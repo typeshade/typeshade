@@ -1,3 +1,5 @@
+// Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 /* Why: WGSL evaluates a const-expression when it creates the shader and makes some of them an
 error (#368): an integer division by zero, a shift amount past 31, a shift left, sum, difference,
 product, division or negation of abstract integers whose value its type cannot hold, `u32(-1)`,

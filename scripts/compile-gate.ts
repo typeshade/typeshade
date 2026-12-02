@@ -131,7 +131,7 @@
 // on ANGLE. The leg's instrument is the WGSL the writer emitted for the issue's programs before
 // the fix (`CONST_CALL_REFUSED`), which Tint must refuse, each with its recorded message.
 //
-// THE CONST-BIND LEG (change 0156 and Rule 13.3). The pass that settles constant
+// THE CONST-BIND LEG (change 0156, Rule 11.27 and Rule 13.3). The pass that settles constant
 // expressions binds one constant operand of an operation Tint would evaluate when it creates the
 // shader and refuse to a `let`, and the operation is evaluated when the shader runs. Two programs
 // are judged as an example is, on Tint and on ANGLE: one holds a helper form of each class of the
@@ -1372,7 +1372,7 @@ function constCallVerdicts(all: readonly Job[], verdicts: readonly Verdict[]): n
   return failures;
 }
 
-// ── The const-bind leg (change 0156 and Rule 13.3) ──
+// ── The const-bind leg (change 0156, Rule 11.27 and Rule 13.3) ──
 
 const CONST_BIND_HEAD = `"use typeshade";
 interface VsOut {

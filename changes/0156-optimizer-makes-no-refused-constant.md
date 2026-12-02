@@ -1163,7 +1163,7 @@ hardware GPU was measured.
 | P5 on ANGLE: builtins of class D and R1 inside their domains                                | See "P5: the values inside the domains" below.                                                                                                                                                                                                                                                                                            |
 | `bun scripts/bundle-boundary.ts`                                                            | Fails on the budgets, as expected. See "Bundle sizes" below.                                                                                                                                                                                                                                                                              |
 | `bun run docs:refs`, `bun scripts/changes.ts`, `bun scripts/ifchange.ts --base origin/main` | 0 dead references. `scripts/changes.ts` reports Rule 11.27 touched, with surface §38 and §52 still to do. Every touched `LINT.IfChange` block has its targets changed.                                                                                                                                                                    |
-| `python scripts/doorstop-check.py -C`                                                       | One open item: `RULE-1127: needs initial review`. No `doorstop review` ran.                                                                                                                                                                                                                                                               |
+| `python scripts/doorstop-check.py -C`                                                       | Clean. The orchestrating session read Rule 11.27 and its nine references, then ran `doorstop review RULE-1127`.                                                                                                                                                                                                                           |
 
 **Other gates run on the head (facts).**
 
@@ -1210,9 +1210,15 @@ that a literal initializes, and as uniforms (the run-time value). The framebuffe
 | `typeshade/emit`    | 125563 | 124800 | 125895  | 125563        | 125563 (124800)      |
 | `typeshade/fuse`    | 124180 | 123346 | 124297  | 17769         | 124694 (123982)      |
 
-- `typeshade/runtime` is 153 bytes above its ceiling. This is an open item.
-- `typeshade/emit` and `typeshade/fuse` are above their budgets and below their ceilings.
-- This record raises no number of `scripts/bundle-budget.json` or `scripts/bundle-ceiling.json`.
+- `typeshade/runtime` `bytes` is 153 bytes above the ceiling of 180484. The owner decided on
+  2026-12-02 to raise that ceiling to the measured size for this proposal. The orchestrating session
+  showed three options (raise the ceiling to the measured number; drop behaviour; reduce size
+  elsewhere first) and the owner answered: "승인" (approved), for the first. The decision covers
+  step 2 only; step 3 asks again with its own measured number.
+- #1904 raises the ceiling of `typeshade/runtime` `bytes` to 180637 (`scripts/bundle-ceiling.json`,
+  and `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts`). No other ceiling changes.
+- #1904 raises each exceeded number of `scripts/bundle-budget.json` to the measured number of the
+  table (`CLAUDE.md`, Merging: a rise inside a pull request that implements an accepted proposal).
 
 **Deviations of step 2 from the approved text.**
 
@@ -1239,9 +1245,9 @@ Open:
   - The condition of D17 is measured, and it does not contradict option 1. It closes on the merge
     of #1904.
   - The conditions of D13, D14, D15 and D16 are for step 3. They stay open.
-  - `typeshade/runtime` measures 153 bytes above its ceiling (180637 against 180484). It stays
-    open. Next action: the owner decides (`CLAUDE.md`, Merging: a rise above a ceiling waits for
-    the owner). The record raises no number.
+  - `typeshade/runtime` measured 153 bytes above its ceiling (180637 against 180484). Closed: the
+    owner raised that ceiling to 180637 on 2026-12-02 (the delivery record above). Step 3 has no
+    room on `typeshade/runtime` and asks the owner again with its measured number.
 - Follow-up F7 (decision D9): whether the range sentence (`constF32OutOfRange`) goes, with the two
   readings of question 5. A separate question for the owner.
 - Issue #1876 (decision D11) is open. The implementation of this proposal closes it. After step 2

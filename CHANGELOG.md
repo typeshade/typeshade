@@ -360,7 +360,12 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   bounds, `TS8016`, and `TS8003` for a class D call written in the call (a later step of 0156
   removes it). `smoothstep` with equal edges through a helper is still refused by Tint until step 3.
   The compile gate gains a const-bind leg that judges the helper forms and the twelve forms on Tint
-  and WebGL2, and hands Tint the text that was emitted before.
+  and WebGL2, and hands Tint the text that was emitted before. The bundle budgets rise to the
+  measured sizes (gzip bytes): `typeshade/runtime` `bytes` 179792 to 180637 and `split.total` 181628
+  to 182309; `typeshade/emit` `bytes`, `split.initial` and `split.total` 124800 to 125563;
+  `typeshade/fuse` `bytes` 123346 to 124180 and `split.total` 123982 to 124694. The ceiling of
+  `typeshade/runtime` `bytes` in `scripts/bundle-ceiling.json` rises from 180484 to 180637, the
+  measured size, by the owner's decision of 2026-12-02 ("승인"); no other ceiling changes.
 
 - **A `blend_src` option on a bare fragment result is refused** (change 0157; surface §3 and §53).
   Before: `fs(): location<0, vec4, { blend_src: 1 }>` compiled with no diagnostic, and the option

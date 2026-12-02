@@ -1,3 +1,5 @@
+// Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 import type { Expr } from '../ir/nodes.js';
 import { constValue, type Env } from './const-value.js';
 

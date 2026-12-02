@@ -1,3 +1,5 @@
+// Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 import { describe, expect, it } from 'vitest';
 import type { ConstDecl, Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import { arrayT, f32T, i32T, matT, u32T, vec2fT } from '../ir/index.js';

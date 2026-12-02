@@ -1,3 +1,5 @@
+// Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 import { describe, expect, it } from 'vitest';
 import { bothTake } from '../../testing/both-halves.js';
 import {
@@ -28,7 +30,7 @@ function noRefusedExpressionAtEachLevel(form: BoundForm): void {
   }
 }
 
-describe('a constant operand passed through a helper is bound, and both halves take it', () => {
+describe('a constant operand passed through a helper is bound, and both halves take it (Rule 11.27)', () => {
   for (const form of HELPER_FORMS) {
     it(`${form.name}: the default WGSL holds the bound operand`, () => {
       bothTakeAndBind(form);

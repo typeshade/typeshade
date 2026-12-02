@@ -1,3 +1,5 @@
+// Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 // ═══ Shader DSL — constant folding pass (Optimization context) ═══
 //
 // Collapses literal-operand scalar arithmetic to a single literal. Runs

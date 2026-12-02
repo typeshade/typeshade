@@ -256,7 +256,7 @@ table of `docs/language-design.md` §9, and `argument-access.test.ts` holds
   `fp64Lower`, `selectComposite`, the
   backend's own lowerings, its `optimize` at any tier, and `settleConstExprs`, which gives a
   constant expression the target would refuse to evaluate its value at run time (#368, and in a
-  function body change 0156). Put a
+  function body change 0156, Rule 11.27). Put a
   target-neutral rewrite there, not in a backend.
 - **Mutability is a type split.** Produced values and `Var` are `Node` (has `.assign`); a `Let`,
   a parameter and a module constant are `ReadonlyNode`, so assigning one is a `tsc` error. The

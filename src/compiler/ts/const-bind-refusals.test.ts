@@ -1,3 +1,5 @@
+// Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 import { describe, it } from 'vitest';
 import { bothRefuse } from '../../testing/both-halves.js';
 import { TS_CODES } from './codes.js';
@@ -20,7 +22,7 @@ const ZERO = (divisor: string): string =>
   `Division by zero: "${divisor}" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 ` +
   'leaves it undefined.';
 
-describe('the refusals that stay after the pass binds a constant operand', () => {
+describe('the refusals that stay after the pass binds a constant operand (Rule 11.27)', () => {
   it('the range sentence: exp(100.) and 3e38 * 10.', () => {
     bothRefuse(fs('y = exp(100.)'), T, range('exp(100.)', '2.69e+43'));
     bothRefuse(fs('y = 3e38 * 10.'), T, range('3e38 * 10.', '3e+39'));

@@ -146,14 +146,15 @@ tier runs. Where no fallback exists, write "not supported yet" and cite the rule
   and the fix of a `main` that merged pull requests put over the budget. Any other rise waits for
   the owner. `src/bundle-ceiling-policy.test.ts` fails when a number of the budget file is above
   its ceiling in `scripts/bundle-ceiling.json`, 1% above the number at `c4a12d3f`. Never raise a
-  number of `scripts/bundle-ceiling.json`.
+  number of `scripts/bundle-ceiling.json`. A ceiling that the owner raised is listed in `OWNER_RAISED`
+  of that test, with the date and the change.
 - `bun run gate:compile`: every registered example emitted and compiled, a function declared
   under every name a writer renames (change 0029), and a divisor or shift amount that is a float
   constant converted to an integer, which Tint refuses unless the writer settles it (#578), and an
   early-return entry named `main` or ending in `_`, whose GLSL wrapper ANGLE refused (#612),
   the calls of a builtin whose constant neighbours the front end refuses (#613), the constant
   operations that `settleConstExprs` binds to a `let` so that Tint does not evaluate them (change
-  0156), the entry inputs
+  0156, Rule 11.27), the entry inputs
   and outputs that take their location from the compiler beside a compute entry's user-defined
   input, which the front end refuses and Tint must refuse too (change 0135), and a parameter
   or a local named like a function its function calls, and an entry parameter named like a helper
