@@ -63,7 +63,7 @@ downstream:
 
 **Open (Q1).** A by-value capture fits in the struct. A by-reference capture (Rule 8.17: a variable a local function writes) needs a pointer to a variable of the enclosing body, and WGSL has no pointer in a struct. This text allows the by-reference capture only where the function value does not leave the scope of the variable, as Rule 8.18 does now, and refuses the rest. The owner decides whether this stays.
 
-**Open (Q2).** The size of the struct is the sum of the captures of the set. A set with many large captures makes a large value. The compiler may keep each capture in one shared array per type; the draft leaves the choice to the implementation.
+**Compiler's choice (not an owner question).** The layout of the captures (one slot for each capture, or one shared array for each type) and the size of the struct are the compiler's work (OD-3, OD-9). Each layout gives one result.
 
 ## Why
 
@@ -80,7 +80,7 @@ downstream:
 This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
 
 - OD-9: a function need not remain a function; a tag and a branch are allowed.
-- OD-12 (PR #1887): a form TypeScript accepts is not refused for the compiler's convenience.
+- OD-12 (PR #1887, merged as `d1b8d3b1`): a form TypeScript accepts is not refused for the compiler's convenience.
 - OD-5: a captured object is a reference.
 - OD-3: the lowering is the compiler's work.
 - OD-7, OD-8 are not touched.
@@ -101,9 +101,9 @@ The compiler cannot accept the forms without a rule: Rule 8.17 refuses a functio
 ### Draft impact estimate
 
 - **Known.** A new IR value for a function (a tag and captures), a `switch` emit, the extension of the call-cycle check of Rule 8.4, and three backends. The register estimates L.
-- **Estimate** (basis: the register's size class; no measurement): large, two or more weeks. The cost of Q1 and Q2 is **unknown**.
+- **Estimate** (basis: the register's size class; no measurement): large, two or more weeks. The cost of Q1 is **unknown**.
 - **Compatibility.** No program that compiles today changes.
-- **Decisions before acceptance:** Q1, Q2.
+- **Decisions before acceptance:** Q1 (author-visible: which by-reference captures are refused).
 
 ### Independent review record
 
