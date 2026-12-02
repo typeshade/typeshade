@@ -52,6 +52,7 @@ import {
 import { pushDiag } from './class-methods/push-diag.js';
 import { accessorHalf, memberFunctionsOf } from './class-methods/member-lookup.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './class-methods/super-refs.js';
+import type { ClassBody, MemberCollision } from './class-methods/collected-types.js';
 export { superKey } from './class-methods/super-refs.js';
 export type { SuperRef } from './class-methods/super-refs.js';
 export { abstractBuilderText, lowerClassCall } from './class-methods/call.js';
@@ -284,23 +285,6 @@ function mutatingBodiesOfAll(
     }
     if (!grew) return fns;
   }
-}
-
-interface ClassBody {
-  readonly node: MemberFunction;
-  readonly declaredIn: string;
-  readonly fnName: string;
-  readonly member: string;
-  readonly accessor?: 'get' | 'set';
-  readonly isStatic: boolean;
-  readonly isSuper: boolean;
-  readonly superMethods: ReadonlyMap<string, string>;
-}
-
-interface MemberCollision {
-  readonly at: ts.Node;
-  readonly message: string;
-  readonly fnName: string;
 }
 
 function effectiveMembers(
