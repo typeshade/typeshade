@@ -58,7 +58,6 @@ import {
   isMixinDeclaration,
   isMixinHeritage,
   mixedMembers,
-  mixinShown,
   returnedClass,
   type MixinApplication,
 } from './mixins.js';
@@ -94,6 +93,7 @@ import { classDiag, diag } from './structs/diagnostics.js';
 import { refuseStructCycles } from './structs/cycles.js';
 import { eachTypeName } from './structs/type-names.js';
 import { INTERPOLATE_PLACE, INVARIANT_PLACE } from './structs/io-place-messages.js';
+import { a, writtenOwner, twoBodies, twoHalves } from './structs/class-wording.js';
 
 const refusedIoFields = new WeakSet<StructField>();
 
@@ -829,8 +829,6 @@ function promoteClassValues(
   });
 }
 
-const a = (kind: string): string => (/^[aeiou]/.test(kind) ? `an ${kind}` : `a ${kind}`);
-
 type OverrideKind = 'field' | 'field that holds a function' | 'method' | 'accessor';
 
 function overrideKindOf(d: ts.ClassElement | ts.ParameterDeclaration): OverrideKind | undefined {
@@ -927,10 +925,6 @@ function checkOverrideKinds(sourceFile: ts.SourceFile, diagnostics: TsCompilerDi
   visit(sourceFile);
 }
 
-function writtenOwner(cls: ts.ClassLikeDeclaration): string {
-  return ts.isClassExpression(cls) ? mixinShown(cls) : (cls.name?.text ?? '');
-}
-
 function wholeClassName(cls: ts.ClassLikeDeclaration): string {
   return ts.isClassDeclaration(cls) ? qualifiedParts(cls).join('.') : writtenOwner(cls);
 }
@@ -951,13 +945,6 @@ const bodiesOf = (
       writtenMemberName(m.name) === name &&
       isStaticMember(m) === isStaticMember(member),
   );
-
-const twoBodies = (owner: string, name: string): string =>
-  `"${owner}.${name}" has two bodies; a method has one body, with overload signatures above it ` +
-  `for each shape it takes.`;
-
-const twoHalves = (owner: string, name: string, half: 'get' | 'set'): string =>
-  `"${owner}.${name}" has two ${half}ters; an accessor has one body.`;
 
 function abstractRefusal(
   member: ts.ClassElement,
