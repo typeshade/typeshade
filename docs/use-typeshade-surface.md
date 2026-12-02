@@ -1831,6 +1831,9 @@ TypeScript's own rule.
 One thing the fill changes beyond the call: a default carries its calls into the body that wrote
 the call, so `g` whose body is `return f()`, where `f` defaults to `g()`, emits `f(g())` and
 calls itself. That is a call cycle, and it is refused as one, at the call that closes it.
+
+A call from host code (§64) fills a trailing run of constant defaults in the same way: the generated declaration writes each parameter of that run optional, `export declare function fillRandom(xs: Float32Array, seed?: f32): Promise<void>`, and `fillRandom(xs)` and `fillRandom(xs, undefined)` run with the default (change 0164, Rule 8.21). A default that reads a binding, an `override` or a module variable, or calls a function, is not filled by a host call yet, so its parameter stays required there.
+
 ### A local function is a function of the module
 
 `const f = (x: f32): f32 => x * 2.` is how a TypeScript developer writes a helper needed once,
@@ -8363,6 +8366,8 @@ entry runs on takes the limits and features that `configure({ limits, features }
 `callDevice()` reports it (§65, change 0051). `configure()` is deprecated (change 0138, Amendment
 A1): a device is opened by `createDevice({ limits, features })`.
 
+A trailing parameter that has a constant default is optional in the host call, as it is in TypeScript: `scale(x: f32, k: f32 = 2)` is declared `scale(x: f32, k?: f32)`, and `scale(3)` and `scale(3, undefined)` use `2`. A parameter whose default reads a binding, an `override` or a module variable, or calls a function, stays required, and the declaration's doc comment says so (change 0164, Rule 8.21).
+
 ```ts
 "use typeshade";
 
@@ -9141,6 +9146,8 @@ calls. Its array is the caller's storage, read and written in place (§70, chang
 top level of its body is a loop that can run on the GPU, one invocation per iteration, when the
 compiler proves that no iteration touches what another one does. No `compute` call, no binding and no
 `global_invocation_id` is written:
+
+A kernel function's trailing parameter that has a constant default is optional in the call too: `fillRandom(xs: array<f32>, seed: f32 = 0)` is declared `fillRandom(xs: Float32Array, seed?: f32)` in each overload, and `fillRandom(xs)` runs with `seed` 0 (change 0164, Rule 8.21).
 
 ```ts
 "use typeshade";
