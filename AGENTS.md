@@ -152,7 +152,7 @@ tier runs. Where no fallback exists, write "not supported yet" and cite the rule
   under every name a writer renames (change 0029), and a divisor or shift amount that is a float
   constant converted to an integer, which Tint refuses unless the writer settles it (#578), and an
   early-return entry named `main` or ending in `_`, whose GLSL wrapper ANGLE refused (#612),
-  the calls of a builtin whose constant neighbours the front end refuses (#613), the constant
+  the calls of a builtin whose constant neighbours Tint refuses when no operand is bound (#613), the constant
   operations that `settleConstExprs` binds to a `let` so that Tint does not evaluate them (change
   0156, Rule 11.27), the entry inputs
   and outputs that take their location from the compiler beside a compute entry's user-defined
