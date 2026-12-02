@@ -13,7 +13,7 @@ import ts from 'typescript';
 import { objectWrites } from '../object-reference/written.js';
 import { optionalInner, logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { boolT, i32T, isVec, u32T, type ShaderType } from '../../../core/ir/types.js';
+import { boolT, i32T, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { cloneIr, irNameOf } from '../context.js';
@@ -21,7 +21,6 @@ import {
   analyzeCountedFor,
   type CountedLoop,
   boundWrittenIn,
-  foldConstNumber,
   openLoopError,
 } from '../loop-bound.js';
 import { isIntegerLiteralTree, isIntScalar } from '../lit-coerce.js';
@@ -39,6 +38,8 @@ import { pushDiag } from './push-diag.js';
 import { isIntegerWritten } from '../integer-written.js';
 import { lowerBody } from './control/body.js';
 import { lowerUpdate } from './control/for-update.js';
+import { bodyHasExit } from './control/while.js';
+export { lowerWhile } from './control/while.js';
 export { lowerUpdate } from './control/for-update.js';
 
 export function lowerFor(
@@ -501,83 +502,6 @@ export function mainReadTypes(
     types.set(info, type);
   }
   return types.size > 0 ? types : undefined;
-}
-
-export function lowerWhile(
-  node: ts.WhileStatement,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt | undefined {
-  const optional = optionalConditionSentence(node.expression, scope, sourceFile);
-  if (optional !== undefined) {
-    pushDiag(diagnostics, sourceFile, node.expression, optional, TS_CODES.TYPE_MISMATCH);
-    return undefined;
-  }
-  const cond = scope.withHoisting(false, () =>
-    scope.lower.expression(node.expression, sourceFile, scope, diagnostics),
-  );
-  if (!cond) return undefined;
-  const written = node.expression.getText(sourceFile);
-  if (typeKey(cond.type) !== 'bool') {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node.expression,
-      whileConditionSentence(cond, written, scope),
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
-  const err = openLoopError(cond, scope, bodyHasExit(node.statement), `while (${written})`);
-  if (err) {
-    pushDiag(diagnostics, sourceFile, node, err.message, err.code);
-    return undefined;
-  }
-  scope.enterLoop();
-  try {
-    const name = scope.defineTemp('_w', i32T, true);
-    const body = lowerBody(node.statement, sourceFile, scope, diagnostics);
-    const w = { op: 'varref' as const, type: i32T, name };
-    return {
-      s: 'for',
-      init: { s: 'var', name, type: i32T, init: { op: 'lit', type: i32T, value: 0 } },
-      cond,
-      update: {
-        s: 'assign',
-        target: w,
-        expr: { op: 'binop', type: i32T, bop: '+', a: w, b: { op: 'lit', type: i32T, value: 1 } },
-      },
-      body,
-    };
-  } finally {
-    scope.exitLoop();
-  }
-}
-
-function whileConditionSentence(cond: Expr, written: string, scope: LoweringScope): string {
-  const type = cond.type;
-  const said = `while condition must be bool, got ${authorTypeText(type)}.`;
-  if (foldConstNumber(cond, scope) !== undefined) return said;
-  const operand = /^[\w$.]+$/.test(written) ? written : `(${written})`;
-  if (type.kind === 'scalar' && (type.scalar === 'f32' || isIntScalar(type))) {
-    return `${said} Compare it with zero: while (${operand} !== ${type.scalar === 'f32' ? '0.' : '0'}).`;
-  }
-  if (isVec(type) && type.elem === 'bool') {
-    return `${said} Reduce it: while (any(${written})) or while (all(${written})).`;
-  }
-  return said;
-}
-
-function bodyHasExit(body: ts.Statement): boolean {
-  const walk = (n: ts.Node, ownsBreak: boolean): boolean => {
-    if (ts.isReturnStatement(n)) return true;
-    if (ts.isBreakStatement(n)) return ownsBreak && n.label === undefined;
-    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return false;
-    const nested = ts.isIterationStatement(n, false) || ts.isSwitchStatement(n) ? false : ownsBreak;
-    return ts.forEachChild(n, (c) => walk(c, nested) || undefined) === true;
-  };
-  return walk(body, true);
 }
 
 export function lowerForOf(
