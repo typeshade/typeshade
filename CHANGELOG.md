@@ -337,6 +337,13 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **Bundle budgets follow the M3 batch 3 splits** (structure refactoring, PR #1873: #1863, #1868,
+  #1869, #1872, #1871). Their tool-made pure moves grow three bundles in gzip bytes:
+  `typeshade/runtime` 179787 to 179792, `typeshade/emit` 124662 to 124800 (split initial and total
+  the same), and `typeshade/fuse` 123335 to 123346, measured at `origin/main` `fab39933` merged with
+  `refactor/m3` `1af4e5d4`. Each stays under its ceiling in `scripts/bundle-ceiling.json` (180484,
+  125895 and 124297).
+
 - **Bundle budgets follow the split of `core/passes/fp64-lower.ts`** (structure refactoring M3,
   PR #1868). Its tool-made pure moves put the pass into eight modules, and two bundles grow in
   gzip bytes: `typeshade/runtime` 179770 to 179787 and `typeshade/fuse` 123324 to 123335,
