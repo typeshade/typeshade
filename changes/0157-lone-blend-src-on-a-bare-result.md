@@ -24,7 +24,7 @@ downstream: []
 | Date and attribution          | 2026-12-02, Asia/Seoul (the drafting date). An AI agent (Claude, for the owner) drafted it. The orchestrating session reported the owner's word below. The session that drafted this text did not witness that word.   |
 | Applicability / Effectivity   | `src/compiler/ts/lower/return-location.ts` and its test, `docs/use-typeshade-surface.md` §3 and §53, and possibly the hover text of `src/language-service/docs.ts` (decision 4 below). No release version is assigned. |
 | Review baseline               | `origin/main` at `681e90a901a11f6947796b527fccd1c8706e6a8b`. Every "today" claim was read from the files of that commit, and measured with `bothHalves` of `src/testing/both-halves.ts`, on 2026-12-02.                |
-| Review and revision authority | The pull request that adds this file. No pull request is assigned yet. Git records revisions. PR review and merge records establish decisions.                                                                         |
+| Review and revision authority | Pull request #1864 adds this file. Git records revisions. PR review and merge records establish decisions.                                                                                                             |
 
 ## What changes
 
@@ -71,7 +71,7 @@ interface DualOut {
 
 - Result, unchanged by this proposal: `enable dual_source_blending;` and the members `@location(0) @blend_src(0) color: vec4<f32>` and `@location(0) @blend_src(1) mask: vec4<f32>`. GLSL has no text for it (surface §53, Rule 10.3).
 
-Exclusions. The option stays valid on a struct field (Rule 6.6). A struct with both `{ blend_src: 0 }` and `{ blend_src: 1 }` at one location does not change. A bare result with no `blend_src` does not change. The `interpolate` and `invariant` options do not change. The decorated form `@blend_src(1)` does not change (surface §3, change 0111, D5).
+Exclusions. The option stays valid on a struct field (Rule 6.6). A struct with both `{ blend_src: 0 }` and `{ blend_src: 1 }` at one location does not change. A bare result with no `blend_src` does not change. The `interpolate` and `invariant` options are outside this proposal (the independent review measured a neighbour defect there: Open items found by the review). The decorated form `@blend_src(1)` does not change (surface §3, change 0111, D5).
 
 ## Why
 
@@ -107,6 +107,7 @@ Where the approved text shows the bare form as writable (fact, read at `681e90a`
 The author of this draft does not choose among these. The owner decides. Each item states the effect on the example above.
 
 1. The diagnostic code and text of the refusal on the bare path. No new code in either option.
+   - Recommendation of the independent review: Option 1b. `return-location.ts` already uses `TS8028` for a bare result, and the documented meaning of `TS8028` ("an attribute where the place does not apply it") is the closer one.
    - Option 1a: `TS8010` (`TS_CODES.STRUCT_FIELD`). Its existing text begins `Struct "O" declares …`, and a bare result has no struct. Candidate sentence: `Entry "fs" declares { blend_src: 1 } on its one result; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.`
    - Option 1b: `TS8028` (`TS_CODES.ATTRIBUTE_NAME`). The other refusals of a bare result in `return-location.ts` use it (a malformed location argument). Candidate sentence: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.`
    - Documented meaning (fact): `docs/language-service-api.md` documents `TS8028` as an attribute name outside the vocabulary, an attribute where the place does not apply it, and a malformed location argument. It has no row for `TS8010`. `docs/language-design.md` uses `TS8010` for struct and field problems and for a location the compiler refused to number.
@@ -142,6 +143,8 @@ Not applicable: the proposal adds no name, rule, diagnostic code or surface form
 
 The question "can the compiler give the lone form a meaning?" has an answer, and the answer is no. A dual-source blend needs two colours at one location. A bare result carries one value. A rewrite would need a second colour that the program does not write. The compiler would have to invent it (inference from the structure of the form; the surface §53 row for a struct with no partner says the same).
 
+The strongest case against the refusal is a lone `{ blend_src: 0 }`: the compiler could read it as the ordinary single colour, because source 0 is the colour a blend uses when there is one. The case does not hold. The struct path refuses a lone `{ blend_src: 0 }` in both halves today (`checkLocationSlots`), so the bare form and the struct form would give one option two meanings (Rule 12.7). The option also derives the `dualSourceBlending` capability (surface §53), which a single colour does not need.
+
 ## What it touches
 
 - `rules`: none (decision 2). Rule 6.6's paragraph is unchanged. Rule 8.19 does not name `blend_src`.
@@ -149,7 +152,7 @@ The question "can the compiler give the lone form a meaning?" has an answer, and
 - `surface` 53: a new row in "What is refused" for a `blend_src` option on a bare result, and one sentence beside the existing `{ blend_src: 0 }` row. The table row for the pair at one location stays.
 - `codes`: none. The code is an existing one (decision 1), and `changes/README.md` counts a code added, removed or renumbered.
 - `exports`, `exports-removed`, `examples`, `names`: none. `src/__api__/author-names.md` does not change.
-- Documents that need no change (read at `681e90a`): `AUTHORING.md` lines 2383 and 2440 say a `blend_src` option derives the capability, which stays true for a struct; `src/language-service/docs.ts` line 31 already shows a pair; `docs/use-typeshade-surface.md` §2 and §50 name the option generically.
+- Documents that need no change (read at `681e90a`): `AUTHORING.md` lines 2383 and 2440 say a `blend_src` option derives the capability, which stays true for a struct; `src/language-service/docs.ts` line 31 already shows a pair; `docs/use-typeshade-surface.md` §2 names the option generically. §50 (line 6949) writes "`location<0, vec4, { blend_src: 0 | 1 }>` on a fragment output": the spelling stays valid for a field of the output struct, and the implementation reads that sentence again with `bun run docs:impact`.
 - Implementation, in a second pull request with `Change: 0157`:
   - `returnLocationAttr` in `src/compiler/ts/lower/return-location.ts` reads the option and refuses it. It stays below 400 lines, and it adds no comment.
   - `src/compiler/ts/lower/return-location.test.ts` line 28 no longer lists `location<0, vec4, { blend_src: 1 }>` as a form that both halves take.
@@ -166,7 +169,24 @@ Decisions to resolve before acceptance: items 1 to 4 above.
 
 ### Independent review record
 
-The review has not run yet. The reviewer, the date, the revision reviewed, the findings and the author's answers are recorded here when it runs (`changes/README.md`, Independent review). A proposal with no review is not ready for the owner's decision.
+Reviewer: an AI agent (Claude, a sub-agent that did not write this proposal). Date: 2026-12-02. Revision reviewed: commit `6f2ad55`. The reviewer measured with `bothHalves` and ran no Tint check. The reviewer did not run `scripts/changes.ts`, and did not read the WGSL specification.
+
+Findings, and the answer to each:
+
+1. The `{ blend_src: 0 | 1 }` facts, the `TS8010` text of the struct form and the assertion of `return-location.test.ts` line 28 hold at `6f2ad55`. Answer: no change.
+2. Should fix: decision 1 gave no recommendation. The reviewer recommends Option 1b. Answer: fixed, decision 1 now states it. The owner decides.
+3. Note: the OD-9 ground holds, and the section "Why the compiler cannot do it" did not state the case of a lone `{ blend_src: 0 }`. Answer: fixed, the section states the case and why it fails.
+4. Should fix: `rules: []` is right only while no Rule paragraph changes. Answer: kept. Decision 2 says that a changed line 514 adds `'6.6'`. The proposal puts the new refusal in surface §53 and adds no sentence to a rule.
+5. Should fix: surface §50, line 6949, writes the spelling "on a fragment output". Answer: fixed, "What it touches" names the line.
+6. Should fix: a neighbour defect exists and the exclusions hid it. Answer: fixed, the exclusions name it and it is an open item below. It is not made part of this proposal: one record carries one change.
+
+Open items found by the review (the reviewer's measurements at `6f2ad55`; the drafting session did not repeat them):
+
+- A bare fragment result `location<0, vec4, { interpolate: "flat" }>`: both halves report nothing, and the WGSL is `fn fs() -> @location(0) vec4<f32>` with no `@interpolate`. The same option on a field of the output struct emits `@location(0) @interpolate(flat)`.
+- A bare vertex result `location<0, vec4, { blend_src: 1 }>` or `location<0, vec4, { interpolate: "flat" }>`: both halves report nothing, and the WGSL is `fn vs() -> @builtin(position) vec4<f32>`. The written location and the option are dropped.
+- Next action: the owner is shown both. Each needs its own record. This proposal covers the `blend_src` option on a bare fragment result only.
+
+The review left open: Tint (not run), the WGSL specification (not read), and the search of the downstream repositories (not run).
 
 ### Approval and plan record
 
