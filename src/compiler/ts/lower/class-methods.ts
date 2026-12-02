@@ -6,10 +6,10 @@ import ts from 'typescript';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
-import { structT, voidT } from '../../../core/ir/types.js';
+import { structT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct, FieldInit } from '../struct-model.js';
-import { authorTypeText, classOfStruct, type SuperCtor } from '../context.js';
+import { authorTypeText, type SuperCtor } from '../context.js';
 import { qualifiedParts } from '../namespaces.js';
 import { pushTypeArguments } from '../generics.js';
 import { isGenericClass, newInstanceName, writtenInstanceArgs } from '../generic-structs.js';
@@ -28,12 +28,9 @@ import { functionParams } from './function-types.js';
 import {
   buildsCallerClass,
   callerClassForm,
-  isStaticMember,
   returnsThis,
   staticThisClass,
-  writtenMemberName,
 } from '../class-names.js';
-import { mapTsTypeToShaderType } from '../type-map.js';
 import type { MemberFunction, ClassFunction } from './class-methods/model.js';
 import {
   methodFnName,
@@ -44,7 +41,6 @@ import {
   unparen,
 } from './class-methods/model.js';
 import { pushDiag } from './class-methods/push-diag.js';
-import { accessorHalf } from './class-methods/member-lookup.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './class-methods/super-refs.js';
 import type { ClassBody } from './class-methods/collected-types.js';
 import { mutatingBodiesOfAll } from './class-methods/mutation-analysis.js';
@@ -53,6 +49,7 @@ import {
   effectiveCtor,
   inheritedBinding,
 } from './class-methods/effective-members.js';
+import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
 export { superKey } from './class-methods/super-refs.js';
 export type { SuperRef } from './class-methods/super-refs.js';
 export { abstractBuilderText, lowerClassCall } from './class-methods/call.js';
@@ -203,122 +200,6 @@ function methodSignature(
   );
   if (!ret) return undefined;
   return infers ? { params, ret, infers: true } : { params, ret };
-}
-
-function callerClassRefusal(
-  method: MemberFunction,
-  declaredIn: string,
-  caller: string,
-  shown: string,
-): string {
-  const member = shown.split('.').pop() ?? shown;
-  const statics = new Map<string, string>();
-  const cls = method.parent;
-  const typeOfStatic = (name: string): string => {
-    const decl = ts.isClassLike(cls)
-      ? cls.members.find(
-          (m): m is ts.PropertyDeclaration =>
-            ts.isPropertyDeclaration(m) &&
-            isStaticMember(m) &&
-            ts.isIdentifier(m.name) &&
-            m.name.text === name,
-        )
-      : undefined;
-    if (decl?.type !== undefined) return decl.type.getText();
-    const init = decl?.initializer;
-    if (init !== undefined && (ts.isNumericLiteral(init) || ts.isPrefixUnaryExpression(init))) {
-      return 'f32';
-    }
-    if (init !== undefined && ts.isCallExpression(init)) return init.expression.getText();
-    return 'f32';
-  };
-  const walk = (n: ts.Node): void => {
-    if (
-      ts.isPropertyAccessExpression(n) &&
-      n.expression.kind === ts.SyntaxKind.ThisKeyword &&
-      ts.isIdentifier(n.name)
-    ) {
-      statics.set(n.name.text, typeOfStatic(n.name.text));
-    }
-    ts.forEachChild(n, walk);
-  };
-  if (method.body !== undefined) walk(method.body);
-  const members = ['new (): C', ...[...statics].map(([k, t]) => `${k}: ${t}`)].join('; ');
-  const params = method.parameters.map((p) => p.getText()).join(', ');
-  const declaredType = authorTypeText(structT(declaredIn));
-  return (
-    `"${classOfStruct(declaredIn).written}.${member}" builds its value with "new this()", so ` +
-    `"${classOfStruct(caller).written}.${member}()" returns a ${authorTypeText(structT(caller))}, ` +
-    `but it is declared to return a ${declaredType}, which is the type the editor ` +
-    `gives the call. Declare the class the call names: static ${member}<C extends ${declaredType}>` +
-    `(this: { ${members} }${params === '' ? '' : `, ${params}`}): C`
-  );
-}
-
-function otherHalf(node: ts.AccessorDeclaration): ts.AccessorDeclaration | undefined {
-  const written = writtenMemberName(node.name);
-  const want = ts.isGetAccessorDeclaration(node) ? 'set' : 'get';
-  const parent = node.parent;
-  if (!ts.isClassLike(parent)) return undefined;
-  return parent.members.find(
-    (m): m is ts.AccessorDeclaration =>
-      accessorHalf(m) === want &&
-      writtenMemberName((m as ts.AccessorDeclaration).name) === written &&
-      isStaticMember(m) === isStaticMember(node),
-  );
-}
-
-function accessorSignature(
-  node: ts.AccessorDeclaration,
-  half: 'get' | 'set',
-  shown: string,
-  selfT: ShaderType,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  structs: readonly CollectedStruct[],
-):
-  | { params: FuncDecl['params'][number][]; ret: ShaderType; infers?: true; fromGetter?: true }
-  | undefined {
-  const pair = otherHalf(node);
-  const pairType = (): ShaderType | undefined => {
-    const t =
-      pair === undefined ? undefined : half === 'get' ? pair.parameters[0]?.type : pair.type;
-    if (t === undefined) return undefined;
-    if (t.kind === ts.SyntaxKind.ThisType) return selfT;
-    return mapTsTypeToShaderType(t, sourceFile, undefined);
-  };
-  if (half === 'get') {
-    if (node.type === undefined || hasNoWrittenResult(node, sourceFile)) {
-      const inferred = pairType();
-      if (inferred !== undefined) return { params: [], ret: inferred };
-      return { params: [], ret: voidT, infers: true };
-    }
-    if (node.type.kind === ts.SyntaxKind.ThisType) return { params: [], ret: selfT };
-    const ret = parseReturnType(node.type, sourceFile, diagnostics, structs, undefined);
-    return ret === undefined ? undefined : { params: [], ret };
-  }
-  const value = node.parameters[0];
-  if (value === undefined || !ts.isIdentifier(value.name)) return undefined;
-  if (value.type !== undefined) {
-    const params = parseParams(node.parameters, sourceFile, diagnostics, structs, undefined, {
-      owner: shown,
-      forbidSelf: true,
-    });
-    return params === undefined ? undefined : { params, ret: voidT };
-  }
-  const inferred = pairType();
-  if (value.name.text === 'self_') {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      value,
-      `"self_" is a name ${shown} gives its object in the emitted function; rename the parameter.`,
-    );
-    return undefined;
-  }
-  return inferred === undefined
-    ? { params: [{ name: value.name.text, type: voidT }], ret: voidT, fromGetter: true }
-    : { params: [{ name: value.name.text, type: inferred }], ret: voidT };
 }
 
 function writtenClass(struct: CollectedStruct): string {
