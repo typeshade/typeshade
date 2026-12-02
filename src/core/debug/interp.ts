@@ -32,7 +32,8 @@ import {
   copiedParams,
   isAggregateType,
 } from '../cpu-runtime.js';
-import { barrierOutsideDispatch, isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
+import { barrierOutsideDispatch } from '../barrier-error.js';
+import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
 import { kernelTree, reductionIdentity, ScatterRun } from '../kernel-tree.js';
 import { fnWrites } from '../passes/effects.js';
 import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parallel-loop.js';
@@ -50,7 +51,6 @@ export type {
   Signal,
 } from './interp/types.js';
 const NORMAL: Signal = { kind: 'normal' };
-
 const noValueFor = (name: string): Error =>
   new Error(
     `typeshade/debug: no value supplied for binding '${name}'; pass it in the session's bindings`,

@@ -41,7 +41,7 @@ import {
   bitBuiltin,
   wrapValue,
 } from './cpu-runtime.js';
-import { barrierOutsideDispatch } from './intrinsics.js';
+import { barrierOutsideDispatch } from './barrier-error.js';
 import { kernelTree, ScatterRun } from './kernel-tree.js';
 
 /** The runtime object closed over by every generated fn (the factory's `$`). */

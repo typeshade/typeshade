@@ -45,11 +45,11 @@ import {
   vecMatShaped,
   matMulShaped,
 } from './cpu-runtime.js';
-import { barrierOutsideDispatch, isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
+import { barrierOutsideDispatch } from './barrier-error.js';
+import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
 import { dispatchCompute, type WorkgroupCount } from './debug/dispatch.js';
-
 // Preserve the historical `typeshade` oracle surface: the value-model
 // types + the builtin/stub name sets moved to cpu-runtime.ts (single authority),
 // re-exported here so existing importers of `./oracle` are unaffected.
