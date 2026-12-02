@@ -18,6 +18,8 @@
     "examples/hosts/*/*.ts",
     "examples/hosts/_drive.ts",
     "examples/path/*/*.ts",
-    "examples/path/_drive.ts"
+    "examples/path/_drive.ts",
+    "examples/gallery/*/host.ts",
+    "examples/gallery/_drive.ts"
   ]
 }

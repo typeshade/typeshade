@@ -23,9 +23,12 @@ export const INPUTS = {
 
 const EXACT: Tolerance = { absolute: 0 };
 
-/** `f32` arithmetic against this `f64` reference: a sine or a cosine of a value below ten, and a
- *  product of two `f32` numbers. */
+/** `f32` arithmetic against this `f64` reference: a product, a sum or a mean of `f32` numbers. */
 const FLOAT: Tolerance = { absolute: 1e-4, relative: 1e-4 };
+
+/** A GPU's sine and cosine of a value below ten: WebGPU gave 3e-4 from the `f64` value for the
+ *  terrain of `loop-kernel`, on the software adapter of the gate. */
+const TRIG: Tolerance = { absolute: 1e-3, relative: 1e-3 };
 
 const part = (values: readonly number[], tolerance: Tolerance): Expected => ({
   values,
@@ -67,7 +70,7 @@ function terrain(): Record<string, Expected> {
     const y = Math.floor(i / size) / size;
     return k[0] * Math.sin(x * k[1]) + k[2] * Math.cos(y * k[3]);
   });
-  return { image: part(image, FLOAT) };
+  return { image: part(image, TRIG) };
 }
 
 function reduced(): Record<string, Expected> {
