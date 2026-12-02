@@ -1,0 +1,14 @@
+diff --git a/reqs/rules/RULE-0809.md b/reqs/rules/RULE-0809.md
+index b5cc23f1..226b62c7 100644
+--- a/reqs/rules/RULE-0809.md
++++ b/reqs/rules/RULE-0809.md
+@@ -27,6 +27,9 @@ references:
+ - keyword: Rule 8.9
+   path: src/compiler/ts/link.test.ts
+   type: file
++- keyword: Rule 8.9
++  path: src/compiler/ts/tagged/tagged-values.test.ts
++  type: file
+ - keyword: Rule 8.9
+   path: src/core/passes/empty-struct.test.ts
+   type: file
