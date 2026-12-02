@@ -1022,6 +1022,7 @@ src/core/backends/wgsl.ts#wgslBackend  const  Backend
 src/core/backends/wgsl/spelling.ts#f32Lit  function  (v: number) => string
 src/core/backends/wgsl/spelling.ts#intLit  function  (v: number, scalar: "i32" | "u32") => string
 src/core/backends/wgsl/spelling.ts#wgslType  function  (t: ShaderType) => string
+src/core/barrier-error.ts#barrierOutsideDispatch  const  (fn: string) => Error
 src/core/build-info.ts#TypeShadeBuildInfo  interface  { revision: string; version: string }
 src/core/build-info.ts#buildInfo  const  TypeShadeBuildInfo
 src/core/compute/runner.ts#createComputeRunner  function  (m: ModuleDecl, opts?: ComputeRunnerOptions) => Promise<ComputeRunner>
@@ -1104,7 +1105,6 @@ src/core/intrinsics.ts#SUBGROUP_FOLDS  const  ReadonlySet<string>
 src/core/intrinsics.ts#SUBGROUP_INTRINSICS  const  ReadonlySet<string>
 src/core/intrinsics.ts#SUBGROUP_LANE_READS  const  ReadonlySet<string>
 src/core/intrinsics.ts#TEXTURE_GATHER_IDS  const  ReadonlySet<string>
-src/core/intrinsics.ts#barrierOutsideDispatch  const  (fn: string) => Error
 src/core/intrinsics.ts#intrinsicNeedsAtomArgs  const  (name: string) => boolean
 src/core/intrinsics.ts#isAtomicIntrinsic  const  (name: string) => boolean
 src/core/intrinsics.ts#isBarrierIntrinsic  const  (name: string) => boolean

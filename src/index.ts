@@ -61,6 +61,7 @@ export {
   type GlslEmitOptions,
 } from './core/backends/glsl.js';
 export * from './core/intrinsics.js';
+export * from './core/barrier-error.js';
 export {
   CONSOLE_METHODS,
   decodeConsole,
