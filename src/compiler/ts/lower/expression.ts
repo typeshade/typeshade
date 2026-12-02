@@ -135,6 +135,13 @@ import {
   isValueSensitive,
   isEqualityOperator,
 } from './expression/operators.js';
+import {
+  intElem,
+  laneCount,
+  isFloatPowOperand,
+  isWholeF32Pair,
+} from './expression/operand-shapes.js';
+export { exprType } from './expression/operand-shapes.js';
 export { skipParens } from './expression/parentheses.js';
 export { unknownIdentifierSentence } from '../unknown-sentences.js';
 
@@ -1594,32 +1601,6 @@ function lowerBinary(
   }
   pushDiag(diagnostics, sourceFile, node, 'Unsupported binary operator.', TS_CODES.UNSUPPORTED);
   return undefined;
-}
-
-function intElem(t: ShaderType): 'i32' | 'u32' | undefined {
-  const k = t.kind === 'vec' ? t.elem : typeKey(t);
-  return k === 'i32' || k === 'u32' ? k : undefined;
-}
-
-function laneCount(t: ShaderType): 1 | 2 | 3 | 4 {
-  return t.kind === 'vec' ? t.n : 1;
-}
-
-function isFloatPowOperand(t: ShaderType): boolean {
-  if (t.kind === 'vec') return t.elem === 'f32';
-  return typeKey(t) === 'f32';
-}
-
-function isWholeF32Pair(a: Expr, b: Expr, scope: LoweringScope): boolean {
-  return [a, b].every((e) => {
-    if (typeKey(e.type) !== 'f32') return false;
-    const v = foldConstNumber(e, scope);
-    return v !== undefined && Number.isInteger(v);
-  });
-}
-
-export function exprType(expr: Expr): ShaderType {
-  return expr.type;
 }
 
 function keyLiteral(
