@@ -48,7 +48,7 @@
   "src/compiler/ts/lower/array-methods.ts": 954,
   "src/compiler/ts/lower/class-access.ts": 816,
   "src/compiler/ts/lower/class-methods.ts": 1728,
-  "src/compiler/ts/lower/control.ts": 1093,
+  "src/compiler/ts/lower/control.ts": 829,
   "src/compiler/ts/lower/expression-call.ts": 1739,
   "src/compiler/ts/lower/expression.ts": 1789,
   "src/compiler/ts/lower/function-signature.ts": 1170,
