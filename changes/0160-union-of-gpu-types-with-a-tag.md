@@ -1,8 +1,9 @@
 ---
 id: '0160'
 title: A union of GPU types is a value with a tag, and a narrowing test reads the tag
-status: draft
+status: accepted
 rules:
+  - '5.3'
   - '7.8'
   - '7.10'
 surface:
@@ -59,6 +60,8 @@ downstream:
 5. **Tag from a parameter and a member read.** The tag travels with the value. An argument carries the tag of the value passed. A read of a field or an element that holds a union gives the stored tag. A value of a plain member type written into a union-typed parameter, field or element takes the tag of that member.
 6. **A union of structs with no discriminant.** `A | B` of two classes is narrowed by `instanceof` (proposal 0161). A union of object types with a literal-typed field is narrowed by that field. A union of plain structs with neither has no test TypeScript knows, and is held and passed but not tested, as for `f32 | i32` (open point below).
 
+**Intended difference from Rule 5.3.** Rule 5.3 says there is no implicit conversion between concrete types. The compiler's two refusals of the probe (2026-12-02, `origin/main`, both halves alike) are `TS8003: Type mismatch: cannot + f32 and i32 — no implicit int/float conversion. Cast explicitly: …` and `TS8003: Type mismatch: cannot + i32 and u32 — WGSL has no implicit integer conversion. Cast one side: …`. For plain values the types are known at compile time and the author can cast. For union operands the tags are known only at run time, so the compiler cannot refuse a pair of tags that arrives at run time. Float-wins for `f32` with an integer is therefore an intended difference, and the proposal adds one sentence to Rule 5.3 that says so: an operand that is a union value converts an integer tag to the float tag, as a JavaScript number does. The `i32` with `u32` pair is refused at the operator, at compile time, for a union whose members include both: neither holds the other's range, so no single width gives the result. **Cost for the owner:** a union of `i32 | u32` cannot be added to itself without a cast of the whole union (`i32(n)`), and the author has no spelling yet to branch on the member (open point below).
+
 **Semantics.** The WGSL and the GLSL ES 3.00 emit hold the struct and a branch on `tag`. The CPU oracle holds a JS value and the tag the same way, so the three give one result (Rule 11.7). A union that every use narrows at compile time may be reduced to the one member, since OD-9 allows any code with the same result.
 
 **Refusals that remain**, each with its remedy:
@@ -98,7 +101,7 @@ The compiler cannot accept a union without a rule, since Rule 7.8 refuses it. Th
 
 ## What it touches
 
-- `rules: 7.8, 7.10`. The edited sentences, by their place: Rule 7.8, first sentence (the list of refusals loses "a union of two GPU types", so "must apply to expressions as they do to types" no longer covers it); Rule 7.10, the narrowing paragraph (the walk reads `typeof` and a discriminant as well as `undefined` and `null`) and the paragraph on a read that nothing narrowed (`TS8003`, now for a union member); Rule 7.10's first sentence, which names the union's tag beside the optional's flag.
+- `rules: 7.8, 7.10`. The edited sentences, by their place: Rule 7.8, first sentence (the list of refusals loses "a union of two GPU types", so "must apply to expressions as they do to types" no longer covers it); Rule 7.10, the narrowing paragraph (the walk reads `typeof` and a discriminant as well as `undefined` and `null`) and the paragraph on a read that nothing narrowed (`TS8003`, now for a union member); Rule 5.3, one added sentence (above); Rule 7.10's first sentence, which names the union's tag beside the optional's flag.
 - `surface: 28, 76`. The `f32 | vec3` row of §28 moves out of the refused types. §76 (the optional) gets the tag and the shared absent state.
 - `codes`: none. `TS8002` keeps its sentence for the positions that stay refused. `TS8003` gets the new "read a member that nothing narrowed" sentence.
 - `names`: none.
@@ -127,9 +130,15 @@ Reviewer: the orchestrating session's reviewer, 2026-12-02, reading the head bef
 9. Name the edited sentences. Fixed: the `rules` entry of What it touches. The expression refusal is the first sentence of Rule 7.8.
 10. A union in a binding or an entry's I/O is "not supported yet". Fixed: the table row.
 
+Re-review: the orchestrating session's reviewer, 2026-12-02, reading the head `2c01c42c`. Verdict: no blocking finding. Non-blocking notes and the author's answers:
+
+11. Record "float wins inside a union, refused for plain values" as intended or fix it. Fixed: the "Intended difference from Rule 5.3" paragraph, with a sentence added to Rule 5.3.
+12. Confirm the existing mixed-width refusal's rule text. Fixed: Rule 5.3, and the two probe texts, are quoted.
+13. List the `i32 + u32` refusal as a cost for the owner. Fixed: the cost sentence in the same paragraph.
+
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's decision, the PR and merge reference, the approved revision and the agreed milestones.
+The orchestrating session relayed on 2026-12-02 that the owner approved with the words "네 승인할게요", conditional on the independent review, which found no blocking finding (above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
 
 ### Configuration and validation record
 
