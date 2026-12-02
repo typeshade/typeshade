@@ -129,7 +129,24 @@ const opaqueF32 = (v: number): Expr => ({
   args: [{ op: 'call', type: u32T, fn: 'bitcastU32', args: [litF32(v)] }],
 });
 
-const RENORM_ZERO: Expr = { op: 'construct', type: vec2fT, args: [opaqueF32(0), opaqueF32(0)] };
+const RENORM_ZERO: Expr = {
+  op: 'construct',
+  type: vec2fT,
+  args: [
+    {
+      op: 'call',
+      type: f32T,
+      fn: 'bitcastF32',
+      args: [{ op: 'call', type: u32T, fn: 'bitcastU32', args: [litF32(0)] }],
+    },
+    {
+      op: 'call',
+      type: f32T,
+      fn: 'bitcastF32',
+      args: [{ op: 'call', type: u32T, fn: 'bitcastU32', args: [litF32(0)] }],
+    },
+  ],
+};
 
 const VEC_BINOP_FN: Partial<Record<BinOp, string>> = {
   '+': 'add',
