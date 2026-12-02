@@ -20,17 +20,23 @@ const word: Expr = {
   },
 };
 
-export function recordStatement(call: Call): Stmt {
+export type Raise = (packed: Expr) => Stmt;
+
+export const raiseAtomic: Raise = (packed) => ({
+  s: 'call',
+  expr: { op: 'call', type: voidT, fn: 'atomicMax', args: [word, packed] },
+});
+
+export function recordStatement(call: Call, raise: Raise = raiseAtomic): Stmt {
   const facts = checkFacts(call);
   const packed: Expr = { op: 'lit', type: u32T, value: facts.code * ERROR_CODE_SHIFT + facts.site };
-  const raise: Expr = { op: 'call', type: voidT, fn: 'atomicMax', args: [word, packed] };
   return {
     s: 'if',
     arms: [
       {
         cond: call.args[0]!,
         body: [
-          { s: 'call', expr: raise },
+          raise(packed),
           { s: 'assign', target: stop, expr: { op: 'lit', type: boolT, value: true } },
         ],
       },
@@ -86,12 +92,12 @@ function callsAny(
   return found;
 }
 
-export function rewriteChecks(body: readonly Stmt[]): Stmt[] {
+export function rewriteChecks(body: readonly Stmt[], raise: Raise = raiseAtomic): Stmt[] {
   const each = (b: readonly Stmt[]): Stmt[] => b.flatMap(one);
   const one = (s: Stmt): Stmt[] => {
     switch (s.s) {
       case 'call':
-        return isCheckCall(s.expr) ? [recordStatement(s.expr as Call)] : [s];
+        return isCheckCall(s.expr) ? [recordStatement(s.expr as Call, raise)] : [s];
       case 'if':
         return [
           {

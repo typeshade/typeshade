@@ -9,6 +9,7 @@ import { emitBody, emitExpr as emitExprNeutral, type ParenMode } from '../../emi
 import { glslType, isIntType } from './spelling.js';
 import { builtinOut, builtinInRead, structByName, glslInterpolation } from './entry-builtins.js';
 import { glslEs300Backend } from './backend.js';
+import { ERROR_NAMES } from '../../passes/error-record/names.js';
 
 function scatterTargets(f: FuncDecl, structs: ReadonlyMap<string, StructDecl>): Set<string> {
   const out = new Set<string>();
@@ -200,6 +201,8 @@ export function emitGlslEntry(
     lines.push(`${qual}${flat}out ${glslType(s.type)} ${s.name};`);
   }
 
+  const errorWord = stage === 'fragment' && globals.has(ERROR_NAMES.word);
+  if (errorWord) lines.push(`layout(location = 1) out highp uint ${ERROR_NAMES.out};`);
   const outNames = scatterTargets(f, structs);
   const shape = singleExitBody(f.body);
   const usable =
@@ -290,6 +293,7 @@ export function emitGlslEntry(
         if (builtin) body.push(`  ${builtinOut(builtin)} = ${arg};`);
         else if (location !== undefined) body.push(`  ${sf.name} = ${arg};`);
       });
+      if (errorWord) body.push(`  ${ERROR_NAMES.out} = ${ERROR_NAMES.word};`);
       lines.push('');
       lines.push(`void main() {\n${body.join('\n')}\n}`);
       return lines.join('\n');
@@ -309,6 +313,7 @@ export function emitGlslEntry(
     const { builtin } = retIoAttrOf(f);
     body.push(builtin ? `  ${builtinOut(builtin)} = ${value};` : `  _ret = ${value};`);
   }
+  if (errorWord) body.push(`  ${ERROR_NAMES.out} = ${ERROR_NAMES.word};`);
   lines.push('');
   lines.push(`void main() {\n${body.join('\n')}\n}`);
 

@@ -2,7 +2,6 @@ import type { FuncDecl, ModuleDecl } from '../ir/index.js';
 import { boolT, type ShaderType } from '../ir/types.js';
 import { stageOf } from '../ir/index.js';
 import { UnsupportedFeatureError } from '../backend.js';
-import { checkUnsupported } from '../check-message.js';
 import { collectCheckSites, type CheckSite } from '../check-sites.js';
 import { reachFrom } from './stage-bindings.js';
 import { DEFAULT_STORAGE_BUFFERS_PER_STAGE } from './console-buffer.js';
@@ -84,14 +83,4 @@ export function errorRecord(m: ModuleDecl): ErrorRecordResult {
     funcs,
   };
   return { module, record: { group: 0, binding, sites } };
-}
-
-export function refuseChecks(m: ModuleDecl, target: string): ModuleDecl {
-  if (!m.funcs.some((f) => hasCheck(f.body))) return m;
-  const failing = failingFunctions(m.funcs);
-  const reached = m.funcs.some(
-    (f) => stageOf(f) !== undefined && [...reachFrom(m, [f]).fns].some((g) => failing.has(g)),
-  );
-  if (reached) throw checkUnsupported(target);
-  return m;
 }

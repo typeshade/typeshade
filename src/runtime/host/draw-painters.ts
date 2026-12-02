@@ -16,6 +16,7 @@ import type { RuntimeImpl } from '../runtime.js';
 import { CallBuffer, type ProgramImpl, type RenderPipeline } from '../program.js';
 import { slotOf } from '../../core/host-pack-binding.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
+import type { Texture } from '../resources.js';
 import { VERTEX, drawManifestOf } from './draw-manifest.js';
 import {
   LINEAR_CLAMP,
@@ -73,7 +74,10 @@ async function pipelineOf(
   return program.render({
     vertex: VERTEX,
     fragment: e.name,
-    targets: [d.tier === 'cpu' ? { format, writeMask: 0x7 } : format],
+    targets: [
+      d.tier === 'cpu' ? { format, writeMask: 0x7 } : format,
+      ...(d.tier === 'webgl2' && e.errors !== undefined ? ['r32uint'] : []),
+    ],
   });
 }
 
@@ -109,6 +113,7 @@ function programPainter(
     const gpuRuntime = d.tier === 'webgpu' ? (d.rt as RuntimeImpl) : undefined;
     let record: RhiBuffer | undefined;
     let raised: RhiBuffer | undefined;
+    let errorTexture: Texture | undefined;
     try {
       for (const b of e.bindings) {
         if (isGuard(b) || (d.tier === 'cpu' && !isBuffer(b))) continue;
@@ -144,8 +149,27 @@ function programPainter(
         values[ERROR_SLOT] = new CallBuffer(record, 4);
         raised = gpuRuntime.pool.take(4, ['map-read', 'copy-dst']);
       }
+      if (e.errors !== undefined && d.tier === 'webgl2') {
+        const gl = target as WebGL2RenderingContext;
+        errorTexture = d.rt.texture({
+          size: [gl.drawingBufferWidth, gl.drawingBufferHeight],
+          format: 'r32uint',
+        });
+      }
       const targets: PassTargets = {
-        color: [{ target, clear: [0, 0, 0, 1], load: 'clear', store: 'store' }],
+        color: [
+          { target, clear: [0, 0, 0, 1], load: 'clear', store: 'store' },
+          ...(errorTexture !== undefined
+            ? [
+                {
+                  target: errorTexture,
+                  clear: [0, 0, 0, 0] as const,
+                  load: 'clear' as const,
+                  store: 'store' as const,
+                },
+              ]
+            : []),
+        ],
       };
       const drawn = (pass: RenderPass): void => pass.draw(pipeline, values, { count: 3 });
       let done: Promise<unknown>;
@@ -178,6 +202,22 @@ function programPainter(
         gpuRuntime.pool.release(Promise.allSettled([submitted, checked]));
         return checked;
       }
+      if (errorTexture !== undefined) {
+        const held = errorTexture;
+        const submitted = done;
+        return (async () => {
+          try {
+            await submitted;
+            const words = new Uint32Array((await held.read()).slice().buffer);
+            let word = 0;
+            for (const w of words) if (w > word) word = w;
+            const failure = checkRaised(word, e.errors!.sites);
+            if (failure !== undefined) throw failure;
+          } finally {
+            held.destroy();
+          }
+        })();
+      }
       if (d.tier === 'cpu') return done.then(() => undefined);
       done.catch(() => undefined);
       return undefined;
@@ -203,12 +243,20 @@ export function webgpuPainter(device: object, ctx: GpuCanvasContext): Painter {
   return programPainter({ tier: 'webgpu', rt }, ctx, format, () => undefined, '');
 }
 
+const maxDrawBuffers = (gl: WebGL2RenderingContext): number =>
+  gl.getParameter(gl.MAX_DRAW_BUFFERS) as number;
+
 export async function webgl2Painter(gl: object): Promise<Painter> {
   return programPainter(
     { tier: 'webgl2', rt: await glRuntimeOf(gl) },
     gl,
     'rgba8unorm',
-    (e) => (e.gl === undefined ? (e.noGl ?? 'unknown') : undefined),
+    (e) =>
+      e.gl === undefined
+        ? (e.noGl ?? 'unknown')
+        : e.errors !== undefined && maxDrawBuffers(gl as WebGL2RenderingContext) < 2
+          ? 'a run-time check needs a second draw buffer (change 0161)'
+          : undefined,
     'WebGL2',
   );
 }

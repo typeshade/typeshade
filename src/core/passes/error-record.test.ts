@@ -44,9 +44,7 @@ ${shapes}
 `);
     expect(halves.compiler).toEqual([]);
     expect(halves.editor).toEqual([]);
-    expect(halves.result.diagnostics.map((d) => `${d.category} ${d.code}: ${d.message}`)).toEqual([
-      'warning TS8015: Backend emit failed: An unproved "as" cast is not supported yet on the glsl-es300 target (change 0161).',
-    ]);
+    expect(halves.result.diagnostics).toEqual([]);
     expect(halves.result.wgsl).toMatch(/if \(_err_stop\) \{\s*return vec4<f32>\(0\.0\);\s*\}/);
   });
 
@@ -93,5 +91,19 @@ ${declared.join('\n')}
     expect(halves.compiler).toEqual([
       'typeshade TS8015: Backend emit failed: A run-time check in "pick" (it binds 8 storage buffers, the default limit of a stage) is not supported yet (change 0161).',
     ]);
+  });
+
+  it('writes the packed word of a fragment entry to a second GLSL output', () => {
+    const halves = bothHalves(`"use typeshade";
+${shapes}
+@vertex export function vs(vi: builtin<"vertex_index">): vec4 { return vec4(f32(vi), 0., 0., 1.); }
+@fragment export function fs(): vec4 { const s: Shape = new Disc(); const q = s as Square; return vec4(q.side, 0., 0., 1.); }
+`);
+    expect(halves.editor).toEqual([]);
+    expect(halves.compiler).toEqual([]);
+    const glsl = halves.result.glsl!.fragment;
+    expect(glsl).toContain('layout(location = 1) out highp uint _err_out;');
+    expect(glsl).toContain('_err_word = max(_err_word, 33554432u);');
+    expect(glsl).toContain('_err_out = _err_word;');
   });
 });
