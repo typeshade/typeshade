@@ -220,6 +220,20 @@ describe('a list above 4294967295 bytes', () => {
   });
 });
 
+describe('a list above 4294967295 bytes that a constructor call writes', () => {
+  it.each([
+    ['a local', '', 'const a = array<f32, 2147483647>(); out[0] = a[2];'],
+    ['a module constant', 'const C = array<f32, 2147483647>();', 'out[0] = C[2];'],
+    ['a nested list', '', 'const a = array<array<f32, 2147483647>, 2>(); out[0] = a[1][2];'],
+  ])('is refused with a diagnostic as %s', (_where, decl, body) => {
+    bothRefuse(
+      compute(`${OUT}\n${decl}`, body),
+      'TS8002',
+      bytes('array<f32, 2147483647>', '8589934588'),
+    );
+  });
+});
+
 describe('a list whose length an override gives', () => {
   it('is taken in workgroup memory above 65535 elements', () => {
     bothTake(

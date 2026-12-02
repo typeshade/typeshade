@@ -39,5 +39,7 @@ export function refuseArrayLength(
         `${MAX_WRITTEN_LENGTH}; a list whose length the shader does not know is array<T> in storage.`,
     );
   const bytes = elem === undefined ? undefined : bytesSentence(arrayT(elem, n));
-  return bytes === undefined ? false : refuse(typeNode, bytes);
+  return bytes === undefined
+    ? false
+    : refuse(typeNode.pos < 0 ? (nNode ?? typeNode) : typeNode, bytes);
 }
