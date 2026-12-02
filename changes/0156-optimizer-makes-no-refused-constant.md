@@ -1087,6 +1087,55 @@ orchestrating session relayed it.
 - Questions Q1 to Q5 are decided (D13 to D17). What stays open is listed in the first lines of
   "Open" in "Open items and out of scope".
 
+### Amendment A2. The open deviations of step 2, and the questions they put (2026-12-02)
+
+**Status of this amendment.** A Claude Code agent session drafted it on 2026-12-02 (UTC). This line
+is attribution, not approval. A2.1 records facts. A2.2 to A2.5 are proposals and questions for the
+owner. They become approved text when the owner decides each one and says "merge" for the pull
+request that carries this amendment. The status of the proposal stays `accepted`. This amendment
+changes no text of decisions D1 to D17, of P1 to P8 or of amendment A1.
+
+#### A2.1 The status of the steps (fact)
+
+Read on 2026-12-02 with `gh api` and from `origin/main` at
+`5a397f81d6fa49d2d492c6d6b39f0fcb0129c3f7`.
+
+| Item                                | Identifier                                                                                                                                          | Status      |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Step 1                              | #1903, merge commit `3596dd6b1e22fc63dd5a58b004364dd30115e653`                                                                                      | done        |
+| Step 2                              | #1907, head `42f00e4f52f6d1db7cf15c3ee5965df41ca19a96`, merge commit `b9d01dd76618f63641fc1b19c1da14a230ef9803`                                     | done        |
+| Step 3                              | `smoothstep` with equal edges, and the last sentence of Rule 11.27                                                                                  | not started |
+| Step 4                              | The front end (decision D8), P8's sentence, surface §52                                                                                             | not started |
+| Issue #1876                         | Closed on 2026-12-02 (13:34 UTC), after the merge of #1907                                                                                          | done        |
+| Prototype #1884                     | A draft at `27f4abd40cd37287751ea3d17facbcc02c04ad56`. It is never merged                                                                           | open draft  |
+| Amendment A2, deviations (a) to (f) | This amendment: (a) in A2.2, (b) in A2.3, (e) in A2.4, the four builtins of P5 in A2.5 as (f). Deviations (c) and (d) stay open until steps 3 and 4 | in progress |
+
+- The delivery record ("Configuration and validation record") names #1904 as step 2, in progress.
+  #1904 is closed and was not merged. #1907 replaced it: it holds the commits of #1904 (head
+  `5d8ae5e727be302d9e991ad255dcbd1b06d48737`) and one commit of the orchestrating session. Where the
+  record says "the merge of #1904", read "the merge of #1907".
+- The ceiling of `typeshade/runtime` `bytes`. The owner raised it from 180484 to 180637 on
+  2026-12-02, for step 2 only (the delivery record, Bundle sizes). #1907 carries the rise in
+  `scripts/bundle-ceiling.json` and in `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts`.
+- The room that is left, read from `scripts/bundle-budget.json` and `scripts/bundle-ceiling.json`
+  at that commit of `origin/main`:
+
+  | Number                            | Budget | Ceiling | Room (bytes) |
+  | --------------------------------- | ------ | ------- | ------------ |
+  | `typeshade/runtime` `bytes`       | 180637 | 180637  | 0            |
+  | `typeshade/runtime` `split.total` | 182309 | 182611  | 302          |
+  | `typeshade/emit` `bytes`          | 125563 | 125895  | 332          |
+  | `typeshade/fuse` `bytes`          | 124180 | 124297  | 117          |
+  | `typeshade/fuse` `split.total`    | 124694 | 124888  | 194          |
+
+- Step 3 has no room. The `smoothstep` helper of the prototype #1884 added 508 bytes to
+  `typeshade/runtime`, 437 to `typeshade/emit` and 502 to `typeshade/fuse` (A1.4, the column
+  "Prototype head" less the column "After settle"). That is above the room of `typeshade/runtime`
+  (0), of `typeshade/emit` (332) and of `typeshade/fuse` (117).
+- Plan for step 3 (proposal). Step 3 first measures a size-reduced helper against the ceilings. It
+  takes the measured number to the owner before it raises a number (`CLAUDE.md`, Merging: a rise
+  above a ceiling waits for the owner). This amendment raises no number and proposes no rise.
+
 ### Approval and plan record
 
 - Decision. The orchestrating session showed the owner the final list of this proposal: the helper
