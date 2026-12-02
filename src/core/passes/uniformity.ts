@@ -73,7 +73,10 @@ function sameEnv(a: Env, b: Env): boolean {
   return true;
 }
 
-function sameArgs(a: readonly Known[] | undefined, b: readonly Known[] | undefined): boolean {
+export function sameArgs(
+  a: readonly Known[] | undefined,
+  b: readonly Known[] | undefined,
+): boolean {
   if (a === undefined || b === undefined) return a === b;
   if (a.length !== b.length) return false;
   return a.every((x, i) => x.at === b[i]?.at);
