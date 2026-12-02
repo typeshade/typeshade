@@ -970,7 +970,10 @@ function vectorCtorType(n: 2 | 3 | 4, elem: VecCtorElem): ShaderType {
   return { kind: 'vec', n, elem };
 }
 
-function isConvertibleVector(t: ShaderType, ctor: { n: 2 | 3 | 4; elem: VecCtorElem }): boolean {
+export function isConvertibleVector(
+  t: ShaderType,
+  ctor: { n: 2 | 3 | 4; elem: VecCtorElem },
+): boolean {
   if (ctor.elem === 'f64') return false;
   return t.kind === 'vec' && t.n === ctor.n && t.elem !== ctor.elem;
 }
