@@ -1,37 +1,33 @@
-// Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import {
-  counterDefaultI32,
-  inferredReadAt,
-  isOpenCounter,
-  noteOpenCounter,
-  readsUndecided,
-} from '../use-inference.js';
-import { abstractTreeOf, originOf, withReadTypes, peekingReads } from '../abstract-const.js';
-import type { AbstractConst } from '../abstract-const/types.js';
-import { localNumericInference } from '../local-numeric-inference.js';
+  counterShown,
+  headerText,
+  lowerHeaderClause,
+  openFor,
+  isHeaderCounter,
+  lowerHeaderCounter,
+} from './control/for-header.js';
+export { mainReadTypes } from './control/for-header.js';
+// Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
+import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
+import { peekingReads } from '../abstract-const.js';
 import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { boolT, i32T, type ShaderType } from '../../../core/ir/types.js';
+import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-import { cloneIr, irNameOf } from '../context.js';
 import {
   analyzeCountedFor,
   type CountedLoop,
   boundWrittenIn,
   openLoopError,
 } from '../loop-bound.js';
-import { isIntegerLiteralTree, isIntScalar } from '../lit-coerce.js';
-import { mapTsTypeToShaderType } from '../type-map.js';
-import { numericMismatch } from '../numeric.js';
+import { isIntegerLiteralTree } from '../lit-coerce.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
-import { reportIntLitRange, retargetDeclaredIntLit } from '../lit-coerce.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
 import { pushDiag } from './push-diag.js';
-import { isIntegerWritten } from '../integer-written.js';
 import { lowerBody } from './control/body.js';
 import { lowerUpdate } from './control/for-update.js';
 import { bodyHasExit } from './control/while.js';
@@ -247,257 +243,4 @@ function lowerForLoop(
     scope.exitLoop();
     scope.pop();
   }
-}
-
-function counterShown(node: ts.ForStatement): string {
-  const list = node.initializer;
-  const decl = list && ts.isVariableDeclarationList(list) ? list.declarations[0] : undefined;
-  return decl && ts.isIdentifier(decl.name) ? decl.name.text : '';
-}
-
-function headerText(node: ts.ForStatement, sourceFile: ts.SourceFile): string {
-  const parts = [node.initializer, node.condition, node.incrementor].map(
-    (n) => n?.getText(sourceFile) ?? '',
-  );
-  return parts.every((p) => p === '') ? ';;' : parts.join('; ').trimEnd();
-}
-
-function lowerHeaderClause(
-  clause: ts.Expression,
-  stamp: boolean,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] | undefined {
-  const mark = scope.hoistMark();
-  const lowered = scope.withHoisting(true, () =>
-    scope.lower.expressionAsStatement(clause, clause, sourceFile, scope, diagnostics),
-  );
-  const hoisted = scope.takeHoisted(mark);
-  if (lowered === undefined) return undefined;
-  const list = [...hoisted, ...(Array.isArray(lowered) ? lowered : [lowered])];
-  if (stamp) for (const s of list) withSpan(s, sourceFile, clause);
-  return list;
-}
-
-function openFor(
-  pre: readonly Stmt[],
-  cond: Expr,
-  update: readonly Stmt[],
-  body: readonly Stmt[],
-  scope: LoweringScope,
-): Stmt | Stmt[] {
-  const first = pre[0];
-  const step = update[0];
-  if (
-    pre.length === 1 &&
-    first!.s === 'var' &&
-    update.length === 1 &&
-    (step!.s === 'assign' || step!.s === 'assignOp') &&
-    step!.target.op === 'varref'
-  ) {
-    return { s: 'for', init: first!, cond, update: step!, body };
-  }
-  const name = scope.defineTemp('_w', i32T, true);
-  const w = { op: 'varref' as const, type: i32T, name };
-  const loop: Stmt = {
-    s: 'for',
-    init: { s: 'var', name, type: i32T, init: { op: 'lit', type: i32T, value: 0 } },
-    cond,
-    update: {
-      s: 'assign',
-      target: w,
-      expr: { op: 'binop', type: i32T, bop: '+', a: w, b: { op: 'lit', type: i32T, value: 1 } },
-    },
-    body: update.length === 0 ? body : withUpdates(body, update, true),
-  };
-  return pre.length === 0 ? loop : [...pre, loop];
-}
-
-function withUpdates(body: readonly Stmt[], update: readonly Stmt[], atEnd: boolean): Stmt[] {
-  const copy = (): Stmt[] => update.map((s) => cloneIr(s));
-  const out: Stmt[] = [];
-  for (const s of body) {
-    switch (s.s) {
-      case 'continue':
-        out.push(...copy(), s);
-        break;
-      case 'if':
-        out.push({
-          ...s,
-          arms: s.arms.map((a) => ({ ...a, body: withUpdates(a.body, update, false) })),
-          ...(s.elseBody !== undefined ? { elseBody: withUpdates(s.elseBody, update, false) } : {}),
-        });
-        break;
-      case 'switch':
-        out.push({
-          ...s,
-          cases: s.cases.map((c) => ({ ...c, body: withUpdates(c.body, update, false) })),
-          ...(s.defaultBody !== undefined
-            ? { defaultBody: withUpdates(s.defaultBody, update, false) }
-            : {}),
-        });
-        break;
-      default:
-        out.push(s);
-    }
-  }
-  const last = out[out.length - 1];
-  const leaves =
-    last !== undefined &&
-    (last.s === 'continue' || last.s === 'break' || last.s === 'return' || last.s === 'discard');
-  if (atEnd && !leaves) out.push(...copy());
-  return out;
-}
-
-function isHeaderCounter(decl: ts.VariableDeclaration, sourceFile: ts.SourceFile): boolean {
-  if (!ts.isIdentifier(decl.name) || decl.initializer === undefined) return false;
-  if (decl.type === undefined) return true;
-  const mapped = mapTsTypeToShaderType(decl.type, sourceFile, []);
-  return mapped !== undefined && isIntScalar(mapped);
-}
-
-function comparedBound(node: ts.ForStatement, name: string): ts.Expression | undefined {
-  const isCounter = (e: ts.Expression): boolean => ts.isIdentifier(e) && e.text === name;
-  const compared = (e: ts.Expression): ts.BinaryExpression | undefined => {
-    if (ts.isParenthesizedExpression(e)) return compared(e.expression);
-    if (!ts.isBinaryExpression(e)) return undefined;
-    if (e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return compared(e.left) ?? compared(e.right);
-    }
-    const counted = isCounter(e.left) || isCounter(e.right);
-    return isComparison(e.operatorToken.kind) && counted ? e : undefined;
-  };
-  const cond = node.condition && compared(node.condition);
-  if (!cond) return undefined;
-  return isCounter(cond.left) ? cond.right : cond.left;
-}
-
-function isComparison(kind: ts.SyntaxKind): boolean {
-  switch (kind) {
-    case ts.SyntaxKind.LessThanToken:
-    case ts.SyntaxKind.LessThanEqualsToken:
-    case ts.SyntaxKind.GreaterThanToken:
-    case ts.SyntaxKind.GreaterThanEqualsToken:
-    case ts.SyntaxKind.EqualsEqualsEqualsToken:
-    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
-      return true;
-    default:
-      return false;
-  }
-}
-
-function lowerHeaderCounter(
-  node: ts.ForStatement,
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): (Stmt & { s: 'var' }) | undefined {
-  const name = (decl.name as ts.Identifier).text;
-  const written = decl.initializer!;
-  const annotated = decl.type
-    ? mapTsTypeToShaderType(decl.type, sourceFile, diagnostics)
-    : undefined;
-  let init = scope.lower.expression(written, sourceFile, scope, diagnostics);
-  if (!init) return undefined;
-  let start: ts.Expression = written;
-  while (ts.isParenthesizedExpression(start)) start = start.expression;
-  const bound = comparedBound(node, name);
-  const boundExpr =
-    bound === undefined
-      ? undefined
-      : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
-  const boundType = boundExpr?.type;
-  const intBound =
-    bound !== undefined &&
-    ((isIntegerLiteralTree(bound) && (abstractTreeOf(bound)?.reads.length ?? 0) === 0) ||
-      (boundType !== undefined && isIntScalar(boundType)));
-  const floatWritten = ts.isNumericLiteral(start) && !isIntegerWritten(start);
-  const builtin = (callee: string): boolean =>
-    scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
-  const origin = decl.type === undefined ? originOf(written, builtin) : undefined;
-  const fromConstant = origin !== undefined && origin.reaches.length > 0;
-  const onMain = fromConstant ? mainReadTypes(origin.reaches, sourceFile) : undefined;
-  if (onMain !== undefined) {
-    const scratch: TsCompilerDiagnostic[] = [];
-    const again = withReadTypes(onMain, () =>
-      scope.lower.expression(written, sourceFile, scope, scratch),
-    );
-    if (again !== undefined) init = again;
-  }
-  const conversion =
-    decl.type === undefined &&
-    ts.isCallExpression(start) &&
-    ts.isIdentifier(start.expression) &&
-    ['i32', 'u32'].includes(start.expression.text) &&
-    scope.resolveCallee(start.expression.text) === undefined;
-  if (!fromConstant && !conversion && (annotated !== undefined || !floatWritten || intBound)) {
-    const hint =
-      decl.type === undefined &&
-      ts.isNumericLiteral(start) &&
-      /^\d+$/.test(start.text) &&
-      boundType !== undefined &&
-      typeKey(boundType) === 'u32'
-        ? boundType
-        : undefined;
-    const undecided =
-      readsUndecided(init) || (boundExpr !== undefined && readsUndecided(boundExpr));
-    const counterType = annotated ?? hint ?? (undecided ? counterDefaultI32 : i32T);
-    init = retargetDeclaredIntLit(init, written, counterType);
-    if (reportIntLitRange(init, written, counterType, sourceFile, diagnostics)) return undefined;
-  }
-  if (annotated && typeKey(annotated) !== typeKey(init.type)) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      decl,
-      numericMismatch(`for-init ${name}`, annotated, init.type),
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
-  const type: ShaderType = annotated ?? init.type;
-  const read =
-    decl.type === undefined && ts.isIdentifier(start) ? inferredReadAt(start) : undefined;
-  const startValue = read !== undefined && read.type === undefined ? read : undefined;
-  const bound_ = scope.define({
-    kind: 'local',
-    name,
-    type,
-    mutable: true,
-    constValue: init.op === 'lit' ? init.value : undefined,
-    ...(fromConstant ? { carries: origin } : {}),
-    ...(startValue !== undefined ? { inferred: startValue } : {}),
-  });
-  scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'local', type, mutable: true });
-  scope.bindDeclaration(decl, bound_);
-  return { s: 'var', name: irNameOf(bound_), type, init };
-}
-
-export function mainReadTypes(
-  reaches: readonly AbstractConst[],
-  sourceFile: ts.SourceFile,
-): Map<AbstractConst, ShaderType> | undefined {
-  const typeOf = (info: AbstractConst): ShaderType | undefined => {
-    const decl = info.nameNode.parent;
-    if (!ts.isVariableDeclaration(decl) || info.nameNode.getSourceFile() !== sourceFile) {
-      return undefined;
-    }
-    const own = localNumericInference(decl, sourceFile)?.type;
-    if (own !== undefined) return own;
-    const from = info.sources.map(typeOf);
-    const first = from[0];
-    return first !== undefined &&
-      from.every((t) => t !== undefined && typeKey(t) === typeKey(first))
-      ? first
-      : undefined;
-  };
-  const types = new Map<AbstractConst, ShaderType>();
-  for (const info of reaches) {
-    const type = typeOf(info);
-    if (type === undefined) return undefined;
-    types.set(info, type);
-  }
-  return types.size > 0 ? types : undefined;
 }
