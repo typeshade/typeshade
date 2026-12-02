@@ -94,7 +94,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return env.consts.get(e.name);
     case 'construct': {
       const t = e.type;
-      if (t.kind !== 'vec' && !(t.kind === 'mat' && !!env.round)) return undefined;
+      if (t.kind !== 'vec' && !(t.kind === 'mat' && env.round)) return undefined;
       const n = t.kind === 'vec' ? t.n : t.kind === 'mat' ? t.cols * t.rows : 0;
       const from = e.args.length === 1 ? e.args[0]!.type : undefined;
       if (int !== undefined && from?.kind === 'vec' && from.elem === 'f32' && from.n === n)
@@ -114,15 +114,20 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return a?.map((v) => (int === undefined ? -v : wrapInt(-v, int)));
     }
     case 'binop': {
-      const R = env.round;
-      if (e.type.kind === 'mat' || (int === undefined && !R)) return undefined;
+      const R = int === undefined ? env.round : Number;
+      if (e.type.kind === 'mat' || !R) return undefined;
       const a = constValue(e.a, env);
       const b = a && constValue(e.b, env);
-      if (int === undefined)
-        return (
-          a && b && zip(a, b, (x, y) => floatOp(R!, scalarBin(e.bop, R!(x), R!(y), int), x, y))
-        );
-      return a && b && zip(a, b, (x, y) => scalarBin(e.bop, x, y, int));
+      return (
+        a &&
+        b &&
+        zip(a, b, (x, y) => {
+          x = R(x);
+          y = R(y);
+          const v = scalarBin(e.bop, x, y, int);
+          return v !== v && x === x && y === y ? Infinity : R(v);
+        })
+      );
     }
     case 'member': {
       if (e.base.type.kind !== 'vec') return undefined;
@@ -168,10 +173,6 @@ function evaluate(e: Expr, env: Env): Components | undefined {
   }
 }
 
-function floatOp(R: Env['round'] & {}, v: number, x: number, y: number): number {
-  return v !== v && x === x && y === y ? Infinity : R(v);
-}
-
 function floatCall(
   e: Extract<Expr, { op: 'call' }>,
   R: (x: number) => number,
@@ -182,15 +183,8 @@ function floatCall(
   if (!a || args.includes(undefined)) return undefined;
   const { fn } = e;
   const d = OUTSIDE_DOMAIN[fn] as ((a: number, b: number) => boolean) | undefined;
-  const f: Lane | undefined =
-    R1[fn] ??
-    (Object.hasOwn(Math, fn) && fn !== 'round' && args.length < 3
-      ? (Math as unknown as Record<string, Lane>)[fn]
-      : undefined);
-  if (fn === 'normalize') {
-    const out = a.every((x) => !R(x)) ? Infinity : NaN;
-    return a.map(() => out);
-  }
+  const f = fn === 'round' ? undefined : (R1[fn] ?? (Math as unknown as Record<string, Lane>)[fn]);
+  if (fn === 'normalize') return a.map(() => (a.every((x) => !R(x)) ? Infinity : NaN));
   return zip(a, b, (x, y) => {
     x = R(x);
     y = R(y);
