@@ -103,6 +103,7 @@ const fp64CheckerPlaneModule = module({
 
 export const fp64CheckerPlane: ShaderExample = {
   id: 'fp64-checker-plane',
+  group: 'precision',
   title: 'fp64 checker plane',
   blurb:
     'A 1-unit checkerboard on a world plane. Drag the DISTANCE slider (or wheel) to carry the plane out from the origin: near 10⁶ both halves are a crisp checker, but past ~10⁷·² one f32 ulp grows wider than a cell and the plain-f32 left half collapses flat (parity can no longer flip) — while the f64 right half, doing floor/fract on the emulated-double type, keeps cell parity and anti-aliased borders all the way to 10⁹. Watch the exact distance where f32 gives out; flip the fp64 toggle to collapse the right half too.',

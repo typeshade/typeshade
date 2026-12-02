@@ -113,6 +113,7 @@ const kaleidoscopeModule = module({
 
 export const kaleidoscope: ShaderExample = {
   id: 'kaleidoscope',
+  group: 'works',
   title: 'Kaleidoscope',
   blurb:
     'The polar mirror fold — the angle floor-modded into one sector and mirrored about its midline, so every sector repeats the same wedge of swirling fbm and rings. Segment count is live.',

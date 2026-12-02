@@ -1,7 +1,7 @@
 // Verifies: Rule 12.7, Rule 6.2 (docs/language-design.md; traced in reqs/).
 
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -18,6 +18,14 @@ const SOT_FILE = join(HERE, '..', 'core', 'sot.ts');
 const FUNCTION_FILE = join(HERE, '..', 'compiler', 'ts', 'lower', 'function.ts');
 
 const STRUCTS_FILE = join(HERE, '..', 'compiler', 'ts', 'structs.ts');
+const STRUCTS_DIR = join(HERE, '..', 'compiler', 'ts', 'structs');
+const readStructs = (): string =>
+  [
+    readFileSync(STRUCTS_FILE, 'utf8'),
+    ...readdirSync(STRUCTS_DIR)
+      .filter((name) => name.endsWith('.ts'))
+      .map((name) => readFileSync(join(STRUCTS_DIR, name), 'utf8')),
+  ].join('\n');
 
 const BUILTIN_CHECK_FILE = join(HERE, '..', 'compiler', 'ts', 'builtin-check.ts');
 
@@ -239,7 +247,7 @@ describe('WGSL_BUILTIN_NAMES stays in sync with core/sot.ts#WgslBuiltinName', ()
 describe('ATTRIBUTE_NAMES matches what lower/function.ts and structs.ts actually parse', () => {
   it('every listed name is checked for by the two decorator readers', () => {
     const fn = readFileSync(FUNCTION_FILE, 'utf8');
-    const structs = readFileSync(STRUCTS_FILE, 'utf8');
+    const structs = readStructs();
     const builtinCheck = readFileSync(BUILTIN_CHECK_FILE, 'utf8');
     const combined = fn + structs + builtinCheck;
     for (const name of ATTRIBUTE_NAMES) {
@@ -251,7 +259,7 @@ describe('ATTRIBUTE_NAMES matches what lower/function.ts and structs.ts actually
 
   it('does not list a name the compiler does not implement (align/size/ignore)', () => {
     const fn = readFileSync(FUNCTION_FILE, 'utf8');
-    const structs = readFileSync(STRUCTS_FILE, 'utf8');
+    const structs = readStructs();
     for (const name of ['align', 'size', 'ignore']) {
       expect(ATTRIBUTE_NAMES, `${name} is not implemented by the compiler`).not.toContain(name);
     }

@@ -18,6 +18,7 @@ import { join } from 'node:path';
  *  file follows. Both must be present for a file to count as an example. */
 const DECL = /export const (\w+)\s*:\s*ShaderExample\s*=/;
 const ID = /\bid:\s*'([^']+)'/;
+const GROUP = /\bgroup:\s*'([^']+)'/;
 
 /** One discovered example: its stable id, the module to import, and the binding to import.
  *  `importPath` carries the `.js` extension the TypeScript ESM convention asks for (X-GIS #1686):
@@ -27,6 +28,8 @@ export interface DiscoveredExample {
   readonly id: string;
   readonly importPath: string;
   readonly exportName: string;
+  /** The `group` the literal states (change 0145, M4.4), or `undefined` when it states none. */
+  readonly group: string | undefined;
 }
 
 /**
@@ -46,8 +49,16 @@ export function discoverExamples(dir: string): readonly DiscoveredExample[] {
       const src = readFileSync(join(dir, file), 'utf8');
       const decl = DECL.exec(src);
       const id = ID.exec(src);
+      const group = GROUP.exec(src);
       return decl && id
-        ? [{ id: id[1]!, importPath: `./${file.slice(0, -3)}.js`, exportName: decl[1]! }]
+        ? [
+            {
+              id: id[1]!,
+              importPath: `./${file.slice(0, -3)}.js`,
+              exportName: decl[1]!,
+              group: group?.[1],
+            },
+          ]
         : [];
     })
     .sort((a, b) => a.id.localeCompare(b.id));

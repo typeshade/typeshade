@@ -83,6 +83,7 @@ const gradientModule = module({
 
 export const gradient: ShaderExample = {
   id: 'gradient',
+  group: 'feature',
   title: 'Gradient pass',
   blurb:
     'A two-colour vertical gradient with a biasable blend — the minimal render pass. `top`/`bottom`/`mix_bias` are packed into one std140 uniform block recovered from reflect().',

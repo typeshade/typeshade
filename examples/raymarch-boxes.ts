@@ -143,6 +143,7 @@ const boxesModule = module({
 
 export const raymarchBoxes: ShaderExample = {
   id: 'raymarch-boxes',
+  group: 'works',
   title: 'Raymarched box field',
   blurb:
     'Domain repetition — one rounded-box SDF floor-modded into an infinite lattice, flown through forever. Move the pointer to look around the corridor; a reusable scene() helper serves the march and the six-tap normal. Fly speed is live.',
