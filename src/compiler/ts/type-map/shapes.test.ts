@@ -185,3 +185,46 @@ ${FS('1')}`);
     expect(result.eval('run', [])).toBe(3);
   });
 });
+
+describe('a field type written as a library spelling (change 0165, point 2)', () => {
+  const SPELLINGS: readonly (readonly string[])[] = [
+    ['vec2', 'vec2f', 'vec2<f32>'],
+    ['vec3', 'vec3f', 'vec3<f32>'],
+    ['vec4', 'vec4f', 'vec4<f32>'],
+    ['vec2i', 'vec2<i32>'],
+    ['vec3i', 'vec3<i32>'],
+    ['vec4i', 'vec4<i32>'],
+    ['vec2u', 'vec2<u32>'],
+    ['vec3u', 'vec3<u32>'],
+    ['vec4u', 'vec4<u32>'],
+    ['mat3', 'mat3x3', 'mat3x3f', 'mat3x3<f32>'],
+    ['mat4', 'mat4x4', 'mat4x4f', 'mat4x4<f32>'],
+    ['mat2x3', 'mat2x3f'],
+    ['mat2x4', 'mat2x4f'],
+    ['mat3x4', 'mat3x4f'],
+    ['mat4x3', 'mat4x3f'],
+  ];
+  for (const [first, ...rest] of SPELLINGS) {
+    it(`takes ${[first, ...rest].join(', ')} as one field type`, () => {
+      const params = rest
+        .map((t, i) => `function f${i}(s: { p: ${t}, t: f32 }): f32 { return s.t; }`)
+        .join('\n');
+      const calls = rest.map((_, i) => `f${i}(u)`).join(' + ');
+      const { result } = bothTake(`"use typeshade";
+declare const u: uniform<{ p: ${first}, t: f32 }>;
+${params}
+${FS(calls)}`);
+      expect(anonymousOf(result.wgsl ?? '')).toHaveLength(1);
+    });
+  }
+
+  it('keeps two different field types apart', () => {
+    const { result } = bothTake(`"use typeshade";
+declare const u: uniform<{ p: vec2, t: f32 }>;
+declare const w: uniform<{ p: vec2i, t: f32 }>;
+function f(s: { p: vec2<f32>, t: f32 }): f32 { return s.t; }
+function g(s: { p: vec2<i32>, t: f32 }): f32 { return s.t; }
+${FS('f(u) + g(w)')}`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(2);
+  });
+});
