@@ -1,3 +1,5 @@
+// Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 import { describe, expect, it } from 'vitest';
 import { compile } from '../../compiler/ts/compile.js';
 import { compileModule } from '../oracle.js';
