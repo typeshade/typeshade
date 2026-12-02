@@ -7,9 +7,13 @@ import {
   type GpuDevice,
 } from '../../core/host-entry.js';
 import type { Tier } from '../../core/tiers.js';
-import type { RhiTexture } from '../../rhi/rhi.js';
+import type { RhiBuffer, RhiTexture } from '../../rhi/rhi.js';
+import { readMapped, type MappableBuffer } from '../../core/gpu-readback.js';
+import { checkRaised } from '../../core/check-message.js';
+import { ERROR_SLOT } from './error-slot.js';
 import type { PassTargets, RenderPass } from '../runtime.js';
-import type { ProgramImpl, RenderPipeline } from '../program.js';
+import type { RuntimeImpl } from '../runtime.js';
+import { CallBuffer, type ProgramImpl, type RenderPipeline } from '../program.js';
 import { slotOf } from '../../core/host-pack-binding.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
 import { VERTEX, drawManifestOf } from './draw-manifest.js';
@@ -102,6 +106,9 @@ function programPainter(
     const owned: { destroy(): void }[] = [];
     const textures: RhiTexture[] = [];
     const values: Record<string, unknown> = {};
+    const gpuRuntime = d.tier === 'webgpu' ? (d.rt as RuntimeImpl) : undefined;
+    let record: RhiBuffer | undefined;
+    let raised: RhiBuffer | undefined;
     try {
       for (const b of e.bindings) {
         if (isGuard(b) || (d.tier === 'cpu' && !isBuffer(b))) continue;
@@ -131,16 +138,45 @@ function programPainter(
           values[slotOf(b)] = rhi.toNative(texture);
         }
       }
+      if (e.errors !== undefined && gpuRuntime !== undefined) {
+        record = gpuRuntime.pool.take(4, ['storage', 'copy-src', 'copy-dst']);
+        rhi.writeBuffer(record, 0, new Uint32Array(1));
+        values[ERROR_SLOT] = new CallBuffer(record, 4);
+        raised = gpuRuntime.pool.take(4, ['map-read', 'copy-dst']);
+      }
       const targets: PassTargets = {
         color: [{ target, clear: [0, 0, 0, 1], load: 'clear', store: 'store' }],
       };
-      const record = (pass: RenderPass): void => pass.draw(pipeline, values, { count: 3 });
+      const drawn = (pass: RenderPass): void => pass.draw(pipeline, values, { count: 3 });
       let done: Promise<unknown>;
-      if (d.tier === 'webgl2') done = d.rt.runPass(targets, record);
+      if (d.tier === 'webgl2') done = d.rt.runPass(targets, drawn);
       else {
         const frame = d.rt.frame();
-        frame.pass(targets, record);
+        frame.pass(targets, drawn);
+        if (record !== undefined && raised !== undefined)
+          (frame.encoder as { copyBufferToBuffer(...a: unknown[]): void }).copyBufferToBuffer(
+            rhi.toNative(record),
+            0,
+            rhi.toNative(raised),
+            0,
+            4,
+          );
         done = frame.submit();
+      }
+      if (raised !== undefined && gpuRuntime !== undefined) {
+        const read = raised;
+        const submitted = done;
+        const checked = (async () => {
+          await submitted;
+          let word = 0;
+          await readMapped(rhi.toNative(read) as MappableBuffer, (bytes) => {
+            word = new Uint32Array(bytes)[0]!;
+          });
+          const failure = checkRaised(word, e.errors!.sites);
+          if (failure !== undefined) throw failure;
+        })();
+        gpuRuntime.pool.release(Promise.allSettled([submitted, checked]));
+        return checked;
       }
       if (d.tier === 'cpu') return done.then(() => undefined);
       done.catch(() => undefined);

@@ -43,7 +43,8 @@ import {
 } from '../program.js';
 import type { RuntimeImpl } from '../runtime.js';
 import type { GlRuntimeImpl } from '../gl.js';
-import { glHandles, callManifestOf, ERROR_SLOT } from './entry-manifest.js';
+import { glHandles, callManifestOf } from './entry-manifest.js';
+import { ERROR_SLOT } from './error-slot.js';
 import { checkRaised } from '../../core/check-message.js';
 import type { WithChecks } from '../../core/check-sites.js';
 

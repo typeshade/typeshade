@@ -66,7 +66,7 @@ export function recordedEntries(
   if (checked.record !== undefined) {
     const table = checked.record;
     logged = reachingEntries(checked.module, ERROR_NAMES.binding, logged, (e) =>
-      e.kind === 'compute'
+      e.kind === 'compute' || e.kind === 'fragment'
         ? ({ ...e, entry: { ...e.entry, errors: table } } as unknown as FaceExport)
         : e,
     );

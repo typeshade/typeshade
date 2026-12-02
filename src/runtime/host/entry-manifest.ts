@@ -10,27 +10,12 @@ import {
 } from '../../core/manifest-types.js';
 import { VERSION } from '../../core/version.js';
 import type { Tier } from '../../core/tiers.js';
-import { WORDS, packBindingOf, slotOf } from '../../core/host-pack-binding.js';
-import type { CheckTable, WithChecks } from '../../core/check-sites.js';
+import { packBindingOf, slotOf } from '../../core/host-pack-binding.js';
+import type { WithChecks } from '../../core/check-sites.js';
+import { ERROR_SLOT, errorSlot } from './error-slot.js';
 import { CPU_PROGRAM, type CpuCode, type CpuProgram } from '../../rhi/cpu-program.js';
 
 type CallTier = Tier;
-
-export const ERROR_SLOT = '_err';
-
-const errorSlot = (t: CheckTable): PackBinding => ({
-  name: ERROR_SLOT,
-  emitted: ERROR_SLOT,
-  emittedGlsl: ERROR_SLOT,
-  group: t.group,
-  binding: t.binding,
-  type: 'array<u32>',
-  stages: ['compute'],
-  space: 'storage',
-  access: 'read_write',
-  resource: { resourceKind: 'storage-buffer' },
-  layout: WORDS,
-});
 
 const manifests = new WeakMap<ComputeEntry, Map<CallTier, Pack>>();
 
@@ -119,7 +104,7 @@ export function callManifestOf(
     schema: PACK_SCHEMA,
     compiler: VERSION,
     wgsl: e.wgsl,
-    bindings: raised !== undefined ? [...bindings, errorSlot(raised)] : bindings,
+    bindings: raised !== undefined ? [...bindings, errorSlot(raised, 'compute')] : bindings,
     entries: [entry],
     structs: [],
     overrides: [],
