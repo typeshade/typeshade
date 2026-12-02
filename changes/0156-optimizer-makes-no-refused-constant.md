@@ -1111,10 +1111,119 @@ orchestrating session relayed it.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require: the implementation commits and pull
-requests, the delivered configuration, the result of each test named above with its tested
-commit, the count of changed goldens, the measurement of P2's module-scope case and of P5 on
-ANGLE, and each deviation with its disposition.
+**Status of this record.** The record is partial. It covers steps 1 and 2 of A1.5. Steps 3 and 4
+are not delivered, and nothing below claims them.
+
+**Configuration items.**
+
+| Item   | Identifier                                                                                                                                                     | Status      |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| Step 1 | #1903, merge commit `3596dd6b1e22fc63dd5a58b004364dd30115e653`. The table of domains moves to `src/core/builtin-domain.ts`.                                    | done        |
+| Step 2 | #1904, branch `claude/0156-settle-const-operand`, the head of #1904. The commit that holds this record cannot name itself, so the record gives no hash for it. | in progress |
+| Step 3 | `smoothstep` with equal edges, and the last sentence of Rule 11.27.                                                                                            | not started |
+| Step 4 | The front end (decision D8), P8's sentence, surface §52.                                                                                                       | not started |
+
+**Measurement configuration (facts below).** Date: 2026-12-02. Baseline: `origin/main` at
+`3596dd6b1e22fc63dd5a58b004364dd30115e653`. Head: the head of #1904 at `703b84c1`, with the
+change that adds the tests, the gate leg, Rule 11.27 and this record (not committed when measured).
+Tools: Bun 1.4.4, Google Chrome for Testing 158.0.8127.36 at `/opt/pw-browsers/chromium`
+(SwiftShader, the launch arguments of `scripts/gate-browser.ts`). Tint judged WGSL with
+`createShaderModule` and `getCompilationInfo`. ANGLE judged GLSL ES 3.00 with `compileShader`. No
+hardware GPU was measured.
+
+**What step 2 delivers.**
+
+- `constFold` (`src/core/passes/opt/const-fold.ts`) keeps a float operation whose result no `f32` holds (P3).
+- `settleConstExprs` (`src/core/passes/const-expr.ts`) binds one constant operand of an operation of
+  class D (without `smoothstep`), M, R1, R2, the no-proof row and B to a `let _cN` (P2, P4).
+  `src/core/passes/const-bind.ts` holds the choice of operand. `src/core/passes/const-value.ts`
+  holds the evaluator.
+- The first sentence of Rule 11.27, with its rationale, its "Derives from" and its "Enforced by".
+- The tests: `src/core/passes/const-bind.test.ts`, `src/core/passes/const-bind-emit.test.ts`,
+  `src/core/backends/glsl-const-bind.test.ts`, `src/compiler/ts/const-bind-forms.test.ts` and
+  `src/compiler/ts/const-bind-refusals.test.ts`, with `src/testing/const-bind-sources.ts`.
+- The const-bind leg of `scripts/compile-gate.ts`.
+- The measurements below. P2's module-scope case (A1.3 d), D17's boundary and P5 are closed by them,
+  where each says so.
+
+**Validation (facts, with the configuration above).**
+
+| Check                                                                                       | Result                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run bake:goldens`                                                                      | 0 files changed (decision D7 and A1.1: 0 expected).                                                                                                                                                                                                                                                                                       |
+| `bun scripts/bake-common-modules.ts`                                                        | No change, with the proof of deviation (a). Without the proof, five tests failed (deviation (a)).                                                                                                                                                                                                                                         |
+| The twelve forms of #1876 on Tint and ANGLE                                                 | Tint and ANGLE accept all twelve. `determinant(mat2x2(3e38, 0., 0., 3e38))` is among them (A1.3 a). At the baseline Tint refused all twelve (A1.2). Each helper form of the scope table is accepted too, except `smoothstep` with equal edges (deviation (c)).                                                                            |
+| D17's boundary on Tint (decision D17, condition)                                            | Tint refuses the literals `acos(1.0000000001)` and `acos(1.0000001)`, and `const K: f32 = 1.0000001; acos(K)`. Tint accepts `acos(1.0)`, `const K: f32 = 1.0000000001; acos(K)` and `let c = 1.0000000001; acos(c)`. This does not contradict D17 option 1: the pass binds when the exact value or the `f32` value is outside the domain. |
+| P2's module-scope case (A1.3 d)                                                             | 0 cases that a pass made, over `bun run bake:goldens` and `bunx vitest run src examples`. The probe logs list only the two declarations that `src/core/passes/const-bind.test.ts` writes by hand. The probe is not in the tree, and this session did not run it again.                                                                    |
+| Compile gate at the baseline, `bun run gate:compile`                                        | Exit 1. `222 examples · WGSL on Tint: 222 · GLSL ES 3.00 on WebGL2: 143 · render pipelines on Tint: 134 · failures: 279`.                                                                                                                                                                                                                 |
+| Compile gate at the head                                                                    | Exit 1. `224 examples · WGSL on Tint: 224 · GLSL ES 3.00 on WebGL2: 145 · render pipelines on Tint: 136 · failures: 279`. The 279 FAIL lines are the same set as the baseline's, after the port and the line number of `entries.js` are masked. The new leg adds 2 examples, and both pass on Tint, WebGL2 and the pipeline.              |
+| Instrument of the const-bind leg                                                            | Tint refused each of 18 WGSL spellings that the baseline emitted, with its recorded message. The leg can fail.                                                                                                                                                                                                                            |
+| Tests of the pass and of both halves                                                        | `const-bind.test.ts` and `const-bind-emit.test.ts` 26 tests; `const-bind-forms.test.ts` 46; `const-bind-refusals.test.ts` 6; `glsl-const-bind.test.ts` 2. All pass.                                                                                                                                                                       |
+| P5 on ANGLE: `pow(-2.0, 2.0)` through a helper                                              | The value read from an `RGBA32F` framebuffer is 0 for the GLSL that the baseline emits and 4 for the GLSL of the head.                                                                                                                                                                                                                    |
+| P5 on ANGLE: builtins of class D and R1 inside their domains                                | See "P5: the values inside the domains" below.                                                                                                                                                                                                                                                                                            |
+| `bun scripts/bundle-boundary.ts`                                                            | Fails on the budgets, as expected. See "Bundle sizes" below.                                                                                                                                                                                                                                                                              |
+| `bun run docs:refs`, `bun scripts/changes.ts`, `bun scripts/ifchange.ts --base origin/main` | 0 dead references. `scripts/changes.ts` reports Rule 11.27 touched, with surface §38 and §52 still to do. Every touched `LINT.IfChange` block has its targets changed.                                                                                                                                                                    |
+| `python scripts/doorstop-check.py -C`                                                       | One open item: `RULE-1127: needs initial review`. No `doorstop review` ran.                                                                                                                                                                                                                                                               |
+
+**Other gates run on the head (facts).**
+
+- `bun run build`, `bun run lint` and `bun run format:check`: pass.
+- `bunx vitest run`: 9 tests fail in 2 files, `scripts/affected-tests.test.ts` (5) and
+  `scripts/doc-test-selection.test.ts` (4). The same 9 tests fail at the baseline in this container.
+  21500 tests pass.
+- The policy tests `scripts/file-size-policy.test.ts`, `scripts/comment-policy.test.ts`,
+  `scripts/code-shape/layer-policy.test.ts`, `src/both-halves-policy.test.ts`,
+  `src/vitest-isolation-policy.test.ts`, `src/bundle-ceiling-policy.test.ts` and `src/reqs.test.ts`: pass.
+- `bun run gate:differential`: exit 1. The libm arms pass. The GPU arm stops with
+  `createDevice(): no tier of prefer opened (webgpu: there is no WebGPU device)`. The arm did not run
+  to its end in this container, so it is not a result for this change.
+- `bun run gate:journeys`: exit 1 with 238 `FAIL` lines, the same set as at the baseline after the
+  port and the script name are masked. The lines come from a lost WebGPU instance. It is not a result
+  for this change.
+
+**P5: the values inside the domains (fact).** Each builtin was written as a constant form, as locals
+that a literal initializes, and as uniforms (the run-time value). The framebuffer is `RGBA32F`.
+
+| Builtin                                                              | Constant form and locals                    | Uniforms (run time) | Equal |
+| -------------------------------------------------------------------- | ------------------------------------------- | ------------------- | ----- |
+| `sqrt(4.)`, `pow(2., 3.)`, `log(1.)`, `asin(0.5)`, `inverseSqrt(4.)` | 2, 8, 0, 0.5235987901687622, 0.5            | the same            | yes   |
+| `atanh(0.5)`, `acosh(2.)`, `log2(8.)`, `exp2(3.)`                    | 0.5493061542510986, 1.316957950592041, 3, 8 | the same            | yes   |
+| `acos(0.5)`                                                          | 1.0471975803375244                          | 1.0471513271331787  | no    |
+| `exp(1.)`                                                            | 2.7182817459106445                          | 2.7182822227478027  | no    |
+| `cosh(1.)`                                                           | 1.5430805683135986                          | 1.5430808067321777  | no    |
+| `sinh(1.)`                                                           | 1.175201177597046                           | 1.175201416015625   | no    |
+
+- For `acos`, `exp` and `sinh`, the constant form equals `Math.fround` of the exact value. The
+  difference is a few units in the last place.
+- ANGLE also folds a local that a literal initializes: its value equals the constant form's. Only a
+  value that ANGLE cannot see (a uniform) shows the run-time value.
+- The pass does not bind a call inside its domain, so these four calls reach ANGLE as constants.
+  **Inference:** this is a difference of the last bits, not of the kind that P5 describes (`pow` to
+  0). P5 says that a constant form that only ANGLE folds to another value "is not in the measured set".
+  The four builtins are such forms. Whether the owner accepts them is an open question (Open items).
+
+**Bundle sizes (fact).** Command: `bun scripts/bundle-boundary.ts`, on the head. Unit: gzip bytes.
+
+| Bundle              | Bytes  | Budget | Ceiling | Split initial | Split total (budget) |
+| ------------------- | ------ | ------ | ------- | ------------- | -------------------- |
+| `typeshade/runtime` | 180637 | 179792 | 180484  | 52294         | 182309 (181628)      |
+| `typeshade/emit`    | 125563 | 124800 | 125895  | 125563        | 125563 (124800)      |
+| `typeshade/fuse`    | 124180 | 123346 | 124297  | 17769         | 124694 (123982)      |
+
+- `typeshade/runtime` is 153 bytes above its ceiling. This is an open item.
+- `typeshade/emit` and `typeshade/fuse` are above their budgets and below their ceilings.
+- This record raises no number of `scripts/bundle-budget.json` or `scripts/bundle-ceiling.json`.
+
+**Deviations of step 2 from the approved text.**
+
+| Deviation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Disposition                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Step 1 (#1903) carries `Change: none`. A1.5 says each pull request carries `Change: 0156`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Closed. The step moves a table with no change of behaviour.                                                                                                   |
+| (a) `bitcast<f32>` of a constant is bound only with a proof: the exponent field is all ones. P4's last row says the pass binds each such call with constant arguments. Without the proof, five tests failed: `src/core/passes/kernel-lower-entries.test.ts` "is -0 for an f32 sum" and "is the largest finite f32 …", `src/fuse.test.ts` "holds a vec4f scratch array …", `src/core/fuse-entry.test.ts` "runs the calls before the last as a prologue …", and the baked algorithms face of `src/common-modules.test.ts`. A1.1's count of 0 changed goldens did not cover `bun scripts/bake-common-modules.ts`. | Open. Next action: the owner decides whether an amendment makes the proof part of P4.                                                                         |
+| (b) The `let` is declared at the top of the function, not directly before the statement that holds the operation (P2). The value is the same, since a constant has no effect. The choice is for size.                                                                                                                                                                                                                                                                                                                                                                                                          | Open. Next action: the orchestrating session decides whether an amendment makes the place part of P2.                                                         |
+| (c) `smoothstep` with equal constant edges through a helper is still refused by Tint after step 2: `smoothstep called with 'low' (0.25) equal to 'high' (0.25)`. P1 is not met for that call.                                                                                                                                                                                                                                                                                                                                                                                                                  | Open until step 3. The const-bind leg leaves the call out of its accepted programs.                                                                           |
+| (d) Rule 11.27 has its first sentence only. The sentence on `smoothstep` with equal edges waits for step 3. The rationale's words "so the form is not refused" are fully true only after step 4, since the front end still refuses a class D call written in the entry (`TS8003`).                                                                                                                                                                                                                                                                                                                             | Open until steps 3 and 4.                                                                                                                                     |
+| (e) An all-constant call that the evaluator does not know is not read as a constant, so it is not bound. Measured on Tint at the head: `h(0.)` with `h(a) = sqrt(sin(a) - 2.)` emits `sqrt((sin(0.0) - 2.0))` and Tint refuses it (`sqrt must be called with a value >= 0`). `g(4.)` with `g(a) = acos(sqrt(a))` emits `acos(sqrt(4.0))` and Tint refuses it (`acos must be called with a value in the range [-1 .. 1] (inclusive)`).                                                                                                                                                                          | Open. A known limit, not fixed in step 2. P1 is not met for such a call. Next action: the orchestrating session decides between an amendment and a follow-up. |
 
 ## Open items and out of scope
 
@@ -1124,10 +1233,24 @@ Open:
   (decisions D13 to D17). The follow-ups below are recorded, each out of scope here.
 - Amendment A1 leaves open: the measurements that are conditions of D14 to D17; the measurement of
   P2 at module scope (A1.3 d); and the bundle sizes above their ceilings (A1.4). Next action: pull
-  requests 2 and 3 of A1.5 make them.
+  requests 2 and 3 of A1.5 make them. Status after step 2 (#1904):
+  - The measurement of P2 at module scope (A1.3 d) is made: 0 cases that a pass made. It closes on
+    the merge of #1904.
+  - The condition of D17 is measured, and it does not contradict option 1. It closes on the merge
+    of #1904.
+  - The conditions of D13, D14, D15 and D16 are for step 3. They stay open.
+  - `typeshade/runtime` measures 153 bytes above its ceiling (180637 against 180484). It stays
+    open. Next action: the owner decides (`CLAUDE.md`, Merging: a rise above a ceiling waits for
+    the owner). The record raises no number.
 - Follow-up F7 (decision D9): whether the range sentence (`constF32OutOfRange`) goes, with the two
   readings of question 5. A separate question for the owner.
-- Issue #1876 (decision D11) is open. The implementation of this proposal closes it.
+- Issue #1876 (decision D11) is open. The implementation of this proposal closes it. After step 2
+  the twelve forms are accepted by Tint and ANGLE, so the merge of #1904 closes the issue.
+- Deviations (a) to (e) of the delivery record above are open as that record states. Deviation (e),
+  an all-constant call that the evaluator does not know, is a case where P1 is not met.
+- P5's measurement found four builtins inside their domains (`acos`, `exp`, `cosh`, `sinh`) whose
+  constant form ANGLE folds to a value that differs from the run-time value by a few units in the
+  last place. The pass does not bind them. Next action: the owner decides whether this is inside P5.
 - Follow-up F3 (decision D8): whether a warning takes the place of the refusal that goes. A
   separate question for the owner; out of scope here.
 - Follow-up F4: a `clamp` with crossed constant bounds is refused where the author writes it and

@@ -131,6 +131,16 @@
 // on ANGLE. The leg's instrument is the WGSL the writer emitted for the issue's programs before
 // the fix (`CONST_CALL_REFUSED`), which Tint must refuse, each with its recorded message.
 //
+// THE CONST-BIND LEG (change 0156 and Rule 13.3). The pass that settles constant
+// expressions binds one constant operand of an operation Tint would evaluate when it creates the
+// shader and refuse to a `let`, and the operation is evaluated when the shader runs. Two programs
+// are judged as an example is, on Tint and on ANGLE: one holds a helper form of each class of the
+// proposal's scope table (D, R1, R2, M, B and the calls with no proof), the other the twelve
+// directly written forms of #1876. `smoothstep` with equal edges is left out of both until its
+// value is settled (change 0156, step 3), since Tint still refuses it. The leg's instrument is the
+// WGSL the writer emitted for each class before the pass (`CONST_BIND_REFUSED`), which Tint must
+// refuse, each with its recorded message.
+//
 // BOTH CORPORA. The sweep is `examples` (the curated `fn()` EDSL registry) followed by
 // `shadeExamples` (the `"use typeshade"` `.shade.ts` files, compiled by `_shade.ts`). They
 // are two authoring surfaces over ONE IR, so they are one list here: what this gate asks —
@@ -202,6 +212,7 @@ import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js'
 
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
+import { DIRECT_FORMS, HELPER_FORMS, type BoundForm } from '../src/testing/const-bind-sources.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 
@@ -239,6 +250,10 @@ interface Job {
   /** Set for WGSL the writer emitted before #613, the instrument of the const-call leg: Tint must
    *  refuse it, and its message must contain this text. It is judged apart from the examples. */
   readonly refusedConst?: string;
+  /** Set for WGSL the writer emitted before change 0156 for a constant operation, the instrument of
+   *  the const-bind leg: Tint must refuse it, and its message must contain this text. It is judged
+   *  apart from the examples. */
+  readonly refusedBind?: string;
   /** Set for WGSL the writer emitted before change 0135 for a compute entry's user-defined input,
    *  the instrument of the entry-I/O leg: Tint must refuse it, and its message must contain this
    *  text. It is judged apart from the examples. */
@@ -1357,6 +1372,118 @@ function constCallVerdicts(all: readonly Job[], verdicts: readonly Verdict[]): n
   return failures;
 }
 
+// ── The const-bind leg (change 0156 and Rule 13.3) ──
+
+const CONST_BIND_HEAD = `"use typeshade";
+interface VsOut {
+  pos: builtin<"position">;
+  uv: location<0, vec2>;
+}
+@vertex export function vs(i: builtin<"vertex_index">): VsOut {
+  const x = f32(i) * 0.5;
+  return { pos: vec4(x, x, 0., 1.), uv: vec2(x, x) };
+}
+`;
+
+/** A render pair whose fragment entry adds each form's call to `y`, after the helpers they need. */
+const constBindSource = (forms: readonly BoundForm[]): string => {
+  const helpers = forms.map((f) => f.helpers).filter((h) => h !== '');
+  const calls = forms.map((f) => `  y = y + ${f.call};`);
+  return `${CONST_BIND_HEAD}${helpers.join('\n')}
+@fragment export function fs(uv: location<0, vec2>): vec4 {
+  let y: f32 = uv.x;
+${calls.join('\n')}
+  return vec4(y, 0., 0., 1.);
+}
+`;
+};
+
+/** `const-bind/helpers` and `const-bind/direct`, judged as an example is. */
+const CONST_BIND_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: boolean }[] =>
+  (
+    [
+      ['const-bind/helpers', HELPER_FORMS],
+      ['const-bind/direct', DIRECT_FORMS],
+    ] as const
+  ).map(([id, forms]) => {
+    const c = compile(constBindSource(forms));
+    const errors = c.diagnostics.filter((d) => d.category === 'error');
+    if (errors.length > 0) throw new Error(`${id} does not compile: ${errors[0]!.message}`);
+    return { id, module: c.module, renderable: true };
+  }))();
+
+/** The WGSL the writer emitted for each class before the pass, and what Tint said of each
+ *  (measured on Chrome for Testing 158.0.8127.36, SwiftShader). `x` is a run-time `f32` and `u` a
+ *  run-time `u32`. Tint evaluates each right-hand side when it creates the shader. */
+const CONST_BIND_REFUSED: readonly { readonly rhs: string; readonly message: string }[] = [
+  { rhs: 'sqrt(-1.0)', message: 'sqrt must be called with a value >= 0' },
+  { rhs: 'acos(1.5)', message: 'acos must be called with a value in the range [-1 .. 1]' },
+  { rhs: 'log2(-1.0)', message: 'log2 must be called with a value > 0' },
+  { rhs: 'normalize(vec2<f32>(0.0, 0.0)).x', message: 'zero length vector can not be normalized' },
+  { rhs: 'pow(-2.0, 2.0)', message: "'-2.0 ^ 2.0' cannot be represented as 'abstract-float'" },
+  { rhs: 'exp(100.0)', message: "cannot be represented as 'f32'" },
+  { rhs: 'ldexp(1.0, 200)', message: "cannot be represented as 'f32'" },
+  { rhs: '3e+39', message: "cannot be represented as 'f32'" },
+  { rhs: '(1.0 / 0.0)', message: "'1.0 / 0.0' cannot be represented as 'abstract-float'" },
+  { rhs: 'length(vec2<f32>(3e+38, 3e+38))', message: "cannot be represented as 'f32'" },
+  { rhs: 'mix(0.0, 3e+38, 3.0)', message: "cannot be represented as 'f32'" },
+  { rhs: 'ldexp(x, 200)', message: 'e2 must be less than or equal to 128' },
+  {
+    rhs: 'f32(extractBits(u, 30u, 5u))',
+    message: "'offset' + 'count' must be less than or equal to the bit width of 'e'",
+  },
+  { rhs: 'vec2<f32>(1.0, x)[2]', message: 'index 2 out of bounds [0..1]' },
+  { rhs: 'quantizeToF16(10000000000.0)', message: "cannot be represented as 'f16'" },
+  { rhs: 'unpack2x16float(31744u).x', message: "value inf cannot be represented as 'f32'" },
+  { rhs: 'bitcast<f32>(2139095040u)', message: "value inf cannot be represented as 'f32'" },
+  { rhs: 'bitcast<f32>(2143289344u)', message: "value nan cannot be represented as 'f32'" },
+];
+
+/** The refused spellings as jobs: a compute entry over `out`. */
+function constBindJobs(): Job[] {
+  return CONST_BIND_REFUSED.map(({ rhs, message }) => ({
+    id: `const-bind/refused: ${rhs}`,
+    wgsl: `@group(0) @binding(0) var<storage, read_write> out: array<f32>;
+@compute @workgroup_size(1)
+fn main() {
+  let x = out[0];
+  let u = u32(x);
+  out[1] = ${rhs};
+}
+`,
+    glsl: null,
+    pipeline: null,
+    pipelineSkip: 'a spelling the const-bind leg hands Tint to refuse',
+    refusedBind: message,
+  }));
+}
+
+/** Print the const-bind leg's instrument; the number of failures. */
+function constBindVerdicts(all: readonly Job[], verdicts: readonly Verdict[]): number {
+  const byId = new Map(verdicts.map((v) => [v.id, v] as const));
+  const spellings = all.filter((j) => j.refusedBind !== undefined);
+  let failures = 0;
+  for (const job of spellings) {
+    const errors = byId.get(job.id)?.wgslErrors ?? [];
+    if (errors.some((e) => e.includes(job.refusedBind!))) continue;
+    failures += 1;
+    console.error(
+      `FAIL instrument: ${job.id}  Tint ${errors.length === 0 ? 'accepted it' : `said ${errors[0]!}`}, ` +
+        `not "${job.refusedBind!}" — the const-bind leg could not have failed`,
+    );
+  }
+  if (spellings.length === 0) {
+    failures += 1;
+    console.error('FAIL instrument: the const-bind leg has no spelling to hand Tint');
+  } else if (failures === 0) {
+    console.log(
+      `instrument: Tint refused each of the ${String(spellings.length)} spellings the baseline ` +
+        'emitted, with its message — the const-bind leg can fail',
+    );
+  }
+  return failures;
+}
+
 // ── The entry-I/O leg (change 0135; Rules 6.6, 12.6 and 13.3) ──
 //
 // A user-defined input or output that writes no location takes it from the compiler, and a
@@ -1854,6 +1981,7 @@ function jobs(): Job[] {
     ...ENTRY_WRAPPER_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...CONST_CALL_EXAMPLES,
+    ...CONST_BIND_EXAMPLES,
     ...ENTRY_IO_EXAMPLES,
     ...OPEN_LOOP_EXAMPLES,
     ...SCALAR_CAST_EXAMPLES,
@@ -1884,6 +2012,7 @@ function jobs(): Job[] {
       refusedSpellingJobs(),
       wrapperSpellingJobs(),
       constCallJobs(),
+      constBindJobs(),
       entryIoJobs(),
       reservedNamesJobs(),
       q1bJobs(),
@@ -3440,6 +3569,7 @@ struct Out { @builtin(position) pos: vec4<f32> }
           j.refused !== undefined ||
           j.refusedGlsl !== undefined ||
           j.refusedConst !== undefined ||
+          j.refusedBind !== undefined ||
           j.refusedEntryIo !== undefined ||
           j.reserved !== undefined ||
           j.probe !== undefined ||
@@ -3472,6 +3602,7 @@ struct Out { @builtin(position) pos: vec4<f32> }
   failures += constantExpressionVerdicts(all, report.verdicts);
   failures += entryWrapperVerdicts(all, report.verdicts);
   failures += constCallVerdicts(all, report.verdicts);
+  failures += constBindVerdicts(all, report.verdicts);
   failures += entryIoVerdicts(all, report.verdicts);
   failures += reservedNamesVerdicts(all, report.verdicts);
   failures += mutantVerdicts(mutantCorpus(), report.verdicts);

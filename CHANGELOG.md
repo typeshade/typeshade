@@ -343,6 +343,25 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A constant operand that Tint evaluates when it creates the shader is bound to a `let`** (change
+  0156, step 2 of 4; Rule 11.27; #1876). Before: a constant passed through a helper (`root(-1.)`
+  with `root(a) = sqrt(a)`, `new R(-1.).root()`, `mul(3e38, 10.)`) reached the WGSL as
+  `sqrt(-1.0)` or as the literal `3e+39`, and Tint refused it; ANGLE folded `pow(-2.0, 2.0)` to 0.
+  Twelve calls the author writes in the entry (`length(vec2(3e38, 3e38))`, `mix(0., 3e38, 3.)`,
+  `ldexp(uv.x, 200)`, `quantizeToF16(1e10)`, `bitcast<f32>(u32(0x7f800000))` and seven more) compiled
+  in both halves and Tint refused them. After: `settleConstExprs` binds one constant operand of such
+  an operation to a `let _cN` at the top of the function (a local variable in GLSL ES 3.00), so
+  `sqrt(-1.0)` is `let _c1 = -1.0;` and `sqrt(_c1)`, and `constFold` keeps `3e+38 * 10.0` in place of
+  `3e+39`. The operation is evaluated when the shader runs; `pow(-2.0, 2.0)` through a helper is 4 on
+  WebGL2. The classes are a builtin outside its domain, a result no `f32` holds, one constant
+  argument that Tint checks (`ldexp`, `extractBits`, `insertBits`, an index), and the `f16` and bit
+  pattern calls. No golden changes. The author's source does not change. The refusals that stay are
+  unchanged: the range sentence, a division by a constant zero, a shift amount, crossed `clamp`
+  bounds, `TS8016`, and `TS8003` for a class D call written in the call (a later step of 0156
+  removes it). `smoothstep` with equal edges through a helper is still refused by Tint until step 3.
+  The compile gate gains a const-bind leg that judges the helper forms and the twelve forms on Tint
+  and WebGL2, and hands Tint the text that was emitted before.
+
 - **A `blend_src` option on a bare fragment result is refused** (change 0157; surface §3 and §53).
   Before: `fs(): location<0, vec4, { blend_src: 1 }>` compiled with no diagnostic, and the option
   was dropped: `-> @location(0) vec4<f32>`, with no `@blend_src` and no
