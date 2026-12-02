@@ -7,7 +7,8 @@ rules:
 surface:
   - 38
   - 52
-exports: []
+exports:
+  - CODES
 exports-removed: []
 codes: []
 examples: []
@@ -1712,6 +1713,13 @@ the baked modules of A2.2.
   the document-control row and this record only.
 - Approved scope. P1 to P8, decisions D1 to D12, Rule 11.27 and the changes of surface §38 and §52,
   as written above. The follow-ups F1 to F7 are not approved work of this proposal.
+- Scope widened on 2026-12-02. The front matter declares the export `CODES`: the summary of
+  `SD0108` (`src/core/diagnostics/codes.ts`) changes from "edge0 >= edge1" to "edge0 > edge1". The
+  lint rule `smoothstep-edge-order` then fires for crossed edges only, since equal edges have one
+  value (decision D5). The owner approved that decision on the lint rule and this widening on
+  2026-12-02: "추천대로" (as recommended). The orchestrating session relayed the answer; the
+  session that wrote this line did not hear the owner. No diagnostic code is added, removed or
+  renumbered, so `codes` stays empty.
 - Merge. The orchestrating session checks the required checks on the head and merges #1845. The
   merge record of #1845 is the evidence of acceptance; this text does not state its commit.
 - Responsibilities and milestones. Unassigned. No duration or cost estimate is established.
