@@ -12,6 +12,7 @@ import {
 import { TS_CODES } from '../../codes.js';
 import { boundTypeArgument } from '../../generics.js';
 import { implicitParameterName, isImplicitParameter } from '../../implicit-parameters.js';
+import { decidedByBody, markBodyDecided, writesLocationNumber } from './body-decided.js';
 import { f32T } from '../../../../core/ir/types.js';
 import { authorTypeText } from '../../context.js';
 import { optionalDeclaredType, refuseOptionalAt } from '../../optional.js';
@@ -146,8 +147,9 @@ export function parseParams(
       );
       return undefined;
     }
+    const bound = isImplicitParameter(p) ? boundTypeArgument(implicitParameterName(p)) : undefined;
     const implicit = isImplicitParameter(p)
-      ? (boundTypeArgument(implicitParameterName(p)) ?? f32T)
+      ? (bound ?? decidedByBody(p, sourceFile) ?? f32T)
       : undefined;
     if (p.type === undefined && implicit === undefined) {
       pushDiag(
@@ -161,11 +163,13 @@ export function parseParams(
     }
     const referenced = opts.references === true ? referenceOf(p, sourceFile) : undefined;
     const written = p.type ?? p;
-    const pMapped =
+    const locationNumber = writesLocationNumber(p);
+    const mapped =
       implicit ??
       (opts.mayBeKernel === true && referenced === undefined
         ? withCollections(() => mapTsTypeToShaderType(p.type!, sourceFile, diagnostics))
         : mapTsTypeToShaderType(p.type!, sourceFile, diagnostics));
+    const pMapped = locationNumber ? (decidedByBody(p, sourceFile) ?? mapped) : mapped;
     if (refuseAtomicDeclaration(pMapped, written, sourceFile, diagnostics, 'a parameter'))
       return undefined;
     const pType = optionalDeclaredType(
@@ -329,6 +333,7 @@ export function parseParams(
     };
     if (builtin === undefined && location === undefined && (builtinArg || unknownAttribute))
       refusedIoParams.add(param);
+    if ((isImplicitParameter(p) && bound === undefined) || locationNumber) markBodyDecided(param);
     params.push(param);
   }
   return params;
