@@ -31,7 +31,7 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
     code: 7006,
     reason:
       'A parameter that writes no type or writes `number` is inferred from its uses and from the ' +
-      'calls (Rule 4.6, change 0159), so the compiler accepts it and TypeScript\'s implicit-any ' +
+      "calls (Rule 4.6, change 0159), so the compiler accepts it and TypeScript's implicit-any " +
       'report is the same form.',
     when: isUnannotatedParameter,
   },
