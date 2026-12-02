@@ -1,13 +1,5 @@
-import {
-  vec64StructName,
-  mapType,
-  BINOP_FN,
-  mat64Dim,
-  VEC_BINOP_FN,
-} from './fp64-lower/mapping.js';
+import { mapType, mat64Dim } from './fp64-lower/mapping.js';
 import type {
-  Expr,
-  Stmt,
   FuncDecl,
   ModuleDecl,
   StructDecl,
@@ -17,7 +9,7 @@ import type {
 } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
 import { mapStmtExpr } from '../ir/visit.js';
-import { type ShaderType, vec2fT, isF64, isVec64, isMat64, structT, typeKey } from '../ir/types.js';
+import { type ShaderType, isVec64, isMat64, typeKey } from '../ir/types.js';
 import { dslError } from '../diagnostics/error.js';
 import { DF64_FNS, DF64_ORDER, DF64_VEC_STRUCTS, DF64_MAT_STRUCTS } from '../fp64/df64-lib.js';
 import { DF64_FNS_INT, DF64_ORDER_INT } from '../fp64/df64-int.js';
@@ -56,125 +48,10 @@ export interface Fp64LowerOptions {
 import { containsF64, moduleUsesF64, helperClosure } from './fp64-lower/usage.js';
 import { guardFetch, passGuard, bodyHas, guardPlan, injectGuard } from './fp64-lower/guard.js';
 import type { LowerCtx } from './fp64-lower/context.js';
-import { pairLit, widen, once, cheapMulDiv } from './fp64-lower/pair.js';
+import { pairLit } from './fp64-lower/pair.js';
 import { lowerExpr } from './fp64-lower/expr.js';
+import { lowerStmt } from './fp64-lower/stmt.js';
 export { foldGuardChain, hoistGuardFetch } from './fp64-lower/guard.js';
-
-function lowerStmt(s: Stmt, ctx: LowerCtx): Stmt {
-  const walk = (x: Expr): Expr => lowerExpr(x, ctx);
-  switch (s.s) {
-    case 'let':
-      return { ...s, expr: walk(s.expr) };
-    case 'var':
-      return {
-        ...s,
-        type: mapType(s.type),
-        ...(s.init !== undefined ? { init: walk(s.init) } : {}),
-      };
-    case 'assign': {
-      if (isVec64(s.target.type) && !isVec64(s.expr.type)) {
-        throw dslError(
-          'SD0041',
-          `assign of ${typeKey(s.expr.type)} to a ${typeKey(s.target.type)} target`,
-        );
-      }
-      if (isF64(s.target.type) && !isF64(s.expr.type)) {
-        const value =
-          s.expr.type.kind === 'scalar' && s.expr.type.scalar === 'f32'
-            ? widen(walk(s.expr))
-            : (() => {
-                throw dslError('SD0041', `assign of ${typeKey(s.expr.type)} to an f64 target`);
-              })();
-        return { s: 'assign', target: walk(s.target), expr: value };
-      }
-      return { ...s, target: walk(s.target), expr: walk(s.expr) };
-    }
-    case 'call':
-      return { ...s, expr: walk(s.expr) };
-    case 'assignOp': {
-      if (isVec64(s.target.type)) {
-        const n = s.target.type.n;
-        const op = VEC_BINOP_FN[s.bop];
-        if (op === undefined)
-          throw dslError('SD0041', `compound assign '${s.bop}=' on ${typeKey(s.target.type)}`);
-        const target = lowerExpr(s.target, ctx);
-        ctx.used.add(`df64_v${n}_${op}`);
-        const rhs = isVec64(s.expr.type)
-          ? lowerExpr(s.expr, ctx)
-          : (() => {
-              throw dslError('SD0041', `'${s.bop}=' of ${typeKey(s.expr.type)} on vec64`);
-            })();
-        return {
-          s: 'assign',
-          target,
-          expr: {
-            op: 'call',
-            type: structT(vec64StructName(n)),
-            fn: `df64_v${n}_${op}`,
-            args: [target, rhs],
-          },
-        };
-      }
-      if (isF64(s.target.type)) {
-        const fnName = BINOP_FN[s.bop];
-        if (fnName === undefined) throw dslError('SD0041', `compound assign '${s.bop}=' on f64`);
-        const target = walk(s.target);
-        const rhs = once(() =>
-          isF64(s.expr.type)
-            ? walk(s.expr)
-            : s.expr.type.kind === 'scalar' && s.expr.type.scalar === 'f32'
-              ? widen(walk(s.expr))
-              : (() => {
-                  throw dslError('SD0041', `'${s.bop}=' of ${typeKey(s.expr.type)} on f64`);
-                })(),
-        );
-        if (s.bop === '*' || s.bop === '/') {
-          const cheap = cheapMulDiv(s.bop, s.target, s.expr, ctx, () => target, rhs);
-          if (cheap !== undefined) return { s: 'assign', target, expr: cheap };
-        }
-        ctx.used.add(fnName);
-        return {
-          s: 'assign',
-          target,
-          expr: { op: 'call', type: vec2fT, fn: fnName, args: [target, rhs()] },
-        };
-      }
-      return { ...s, target: walk(s.target), expr: walk(s.expr) };
-    }
-    case 'return':
-      return s.expr !== undefined ? { ...s, expr: walk(s.expr) } : s;
-    case 'if':
-      return {
-        ...s,
-        arms: s.arms.map((arm) => ({
-          cond: walk(arm.cond),
-          body: arm.body.map((b) => lowerStmt(b, ctx)),
-        })),
-        ...(s.elseBody ? { elseBody: s.elseBody.map((b) => lowerStmt(b, ctx)) } : {}),
-      };
-    case 'for':
-      return {
-        ...s,
-        init: lowerStmt(s.init, ctx),
-        cond: walk(s.cond),
-        update: lowerStmt(s.update, ctx),
-        body: s.body.map((b) => lowerStmt(b, ctx)),
-      };
-    case 'switch':
-      return {
-        ...s,
-        scrut: walk(s.scrut),
-        cases: s.cases.map((c) => ({ ...c, body: c.body.map((b) => lowerStmt(b, ctx)) })),
-        ...(s.defaultBody ? { defaultBody: s.defaultBody.map((b) => lowerStmt(b, ctx)) } : {}),
-      };
-    case 'break':
-    case 'continue':
-    case 'discard':
-    case 'placeholder':
-    case 'raw':
-      return s;
-  }
-}
 
 /** Rewrite every f64 value in a module into its two-f32 emulation, so that no backend has to
  *  spell the type. An f64 scalar becomes a `vec2<f32>` holding a (hi, lo) pair, `vecN<f64>`
