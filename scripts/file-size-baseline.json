@@ -143,7 +143,7 @@
   "src/core/passes/phase-split.ts": 926,
   "src/core/passes/spell-names.test.ts": 401,
   "src/core/passes/uniformity.test.ts": 2241,
-  "src/core/passes/uniformity.ts": 1576,
+  "src/core/passes/uniformity.ts": 1024,
   "src/core/reflect.test.ts": 612,
   "src/core/resident.ts": 1276,
   "src/core/semantic-diff.ts": 570,

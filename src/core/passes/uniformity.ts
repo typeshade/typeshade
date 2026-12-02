@@ -25,31 +25,6 @@ const WORKGROUP_UNIFORM_CALLS: ReadonlySet<string> = new Set([
   'workgroupUniformLoad',
 ]);
 
-/** WHICH statement made the control flow reaching a call non-uniform, so that a message can
- *  name the remedy that fits the program (Rule 12.1): "move it out of the branch" said of a
- *  barrier that sits in no branch points at nothing the author can find.
- *
- *  - `branch`: an `if` or `switch` on the value.
- *  - `short-circuit`: the left side of an `&&` or `||` that reads it, which decides whether
- *    the right side runs.
- *  - `conditional`: the condition of a `?:` that reads it, which decides which arm runs.
- *  - `loop`: a loop whose condition reads it.
- *  - `return`: a `return` taken under it, earlier in the function.
- *  - `loop-return`: the same, inside a loop, so the rest of that loop, its next iterations and
- *    everything after it are reached by a subset of the invocations.
- *  - `bound-return`: a `return` inside a loop whose condition reads it, taken on a value every
- *    invocation shares: the invocations the condition kept in the loop take it, the others
- *    do not.
- *  - `break` / `continue`: one taken under it inside a loop, which leaves the rest of that loop
- *    and its next iterations to a subset of the invocations.
- *  - `switch-break`: a `break` out of a `switch` case taken under it, which leaves the rest of
- *    that case to a subset.
- *
- *  A jump is named only when its OWN condition is what made the flow non-uniform. One taken
- *  on a shared value, in a loop that was already non-uniform, leaves the flow as it was and
- *  keeps its reason: `if (k > 0.5) { break; }` in a loop bounded by `lid.x` is not a break
- *  taken under `lid`, and "break on a value the whole workgroup shares" said of it is advice
- *  the program already follows. */
 export type Via =
   | 'branch'
   | 'short-circuit'
@@ -69,9 +44,6 @@ const UNIFORM_BUILTINS: ReadonlySet<string> = new Set([
   'num_subgroups',
 ]);
 
-/** Join along control flow: two values that meet are uniform only if both were, and
- *  non-uniform as soon as either is — an invocation taking the other path already makes them
- *  differ. */
 function join(a: Uniformity, b: Uniformity): Uniformity {
   if (a === 'non-uniform' || b === 'non-uniform') return 'non-uniform';
   return a === 'uniform' && b === 'uniform' ? 'uniform' : 'unknown';
@@ -80,10 +52,6 @@ function join(a: Uniformity, b: Uniformity): Uniformity {
 export interface UniformityViolation {
   readonly fn: string;
   readonly callee: string;
-  /** `'derivative'` when the call needs uniform control flow for its implicit LOD or because
-   *  it IS a derivative, `'barrier'` when it needs it so the workgroup can rejoin, and
-   *  `'subgroup'` when it is a subgroup built-in function, which every lane of the subgroup
-   *  has to reach together (change 0117; WGSL's `subgroup_uniformity` rule). */
   readonly kind: 'derivative' | 'barrier' | 'subgroup';
   readonly isDerivativeBuiltin: boolean;
   readonly cause: string;
@@ -92,11 +60,6 @@ export interface UniformityViolation {
   readonly call: Extract<Expr, { op: 'call' }>;
 }
 
-/** What the last walk saw, for a pass that acts on it (the derivative rewrite, change 0132):
- *  the class of the control flow each statement starts under, and the class at each call,
- *  each joined over every walk of it (a loop body is walked more than once). The class is the
- *  one the derivative threshold reads, an earlier divergence included. A statement or a call
- *  the walk never reached is absent. */
 export interface UniformityObservation {
   readonly stmt: Map<Stmt, Uniformity>;
   readonly call: Map<Expr, Uniformity>;
@@ -112,11 +75,6 @@ const UNKNOWN: Known = { at: 'unknown', why: 'a value this compiler cannot class
 
 const rank = (u: Uniformity): number => (u === 'uniform' ? 0 : u === 'unknown' ? 1 : 2);
 
-/** Join two classes, keeping the phrase that names the one an author would act on: the less
- *  uniform side, the first on a tie, since that is the value to change. An `unknown` side's
- *  phrase wins over a `uniform` one's too. Keeping the first side's named `opaque() > 0.5`
- *  "the expression" and an `else` after `if (opaque() > 0.5)` "the entry", each "which this
- *  compiler cannot prove uniform", where the author has to find `opaque`. */
 function joinKnown(a: Known, b: Known): Known {
   return rank(b.at) > rank(a.at) ? b : a;
 }
@@ -206,9 +164,6 @@ function fieldUniformity(
 // Chromium 141: five shapes), so a call site joins only the arguments the summary names. Locals are
 // flow-insensitive on purpose: a larger summary can only refuse more (#180).
 
-/** The parameter positions a function's return value depends on, keyed by function name. A
- *  function absent from the map is one this walk has no summary for (an extern, a name it
- *  cannot resolve), and a call of it joins EVERY argument, which is where this arm began. */
 interface Summary {
   readonly params: ReadonlySet<number>;
   // Why: Tint refuses a helper that returns a `private`, `workgroup` or `read_write` storage value
@@ -425,30 +380,11 @@ function returnDependencies(
 }
 
 export interface UniformitySource {
-  /** The `if` statements a pass built for an operator the author wrote, and the operator: the
-   *  right side of an `&&` or `||` that holds a call that writes, and the arms of a `?:` that
-   *  hold one (`sequence.ts`). A call reached in one is reached on the right of that `&&` or
-   *  in that arm, and the message says so; and `workgroupUniformLoad`'s old rule, which the
-   *  `unknown` threshold keeps, never refused one, since the author wrote no `if` there. */
   readonly builtIfs?: ReadonlyMap<Stmt, 'short-circuit' | 'conditional'>;
-  /** A call's callee as the author wrote it, `Lim.hit` for the IR's `Lim_hit` and `done` for
-   *  a closure's `main_done`, so that a message names what the author can find (Rule 12.1);
-   *  `undefined` where it cannot tell, and the IR name stands. */
   readonly calleeText?: (call: Extract<Expr, { op: 'call' }>) => string | undefined;
   readonly observe?: UniformityObservation;
 }
 
-/** What a walk of one function reads that does not change as it steps: the module, the
- *  function, and the class each PARAMETER was called with.
- *
- *  `paramAt` is the caller's half of the interprocedural answer, and it is the half the walk
- *  used to throw away. A helper's parameters were seeded `unknown` unconditionally, so
- *  `function shade(x: f32, uv: vec2) { if (x > 0.5) { textureSample(…) } }` called as
- *  `shade(v.uv.x, v.uv)` compiled silently while Tint answers `'textureSample' must only be
- *  called from uniform control flow` — the same program the walk refuses when the condition is
- *  written inline. A one-line helper is not a policy boundary, so the classes at the call
- *  sites are joined per position and seeded here. A parameter no call site reached stays
- *  absent, which reads back as `unknown` and keeps a helper nothing calls exactly as it was. */
 interface Cx {
   readonly m: ModuleDecl;
   readonly f: FuncDecl;
@@ -523,19 +459,11 @@ function classify(cx: Cx, env: Env, e: Expr): Known {
       if (builtin && DERIVATIVE_INTRINSICS.has(e.fn)) {
         return { at: 'non-uniform', why: `${e.fn}(…), which differences neighbouring invocations` };
       }
-      // An INTRINSIC is a pure function of its arguments, so it is exactly as uniform as they
-      // are — and a nullary one (there are none that return a value, but the arm has to be
-      // right) has nothing to read, so it claims nothing.
       if (builtin && isKnownIntrinsic(e.fn)) {
         return e.args.length === 0
           ? { at: 'unknown', why: `${e.fn}(…)` }
           : joinAll(cx, env, e.args, `${e.fn}(…)`);
       }
-      // A USER call reads only the arguments its RESULT depends on, per the summary above. An
-      // argument spent on a local, a side effect or a branch the return does not sit under
-      // never reaches the value, so it cannot make the value vary — joining it refused five
-      // programs Tint accepts. With no summary (an extern, an unresolved name) every argument
-      // counts, which is the conservative floor this arm started from.
       const summary = cx.retDeps.get(e.fn);
       const reaching =
         summary === undefined ? e.args : e.args.filter((_a, i) => summary.params.has(i));
@@ -654,7 +582,6 @@ export function uniformityViolations(
     const next = new Map<string, Known>();
     const nextArgs = new Map<string, readonly Known[]>();
     const record = (callee: string, at: Known, args: readonly Known[]): void => {
-      // An entry cannot be called (§52 refuses it), so nothing degrades one.
       if (!byName.has(callee) || isEntry(callee)) return;
       const prior = next.get(callee);
       next.set(callee, prior === undefined ? at : joinKnown(prior, at));
@@ -767,13 +694,6 @@ function walkFunction(
   };
 
   const checkCall = (x: Extract<Expr, { op: 'call' }>, flow: Flow): void => {
-    // The divergence's OWN class, not the literal `non-uniform`: an early `return` under a
-    // condition this walk cannot follow leaves the rest of the function `unknown`, which is
-    // what the header promises and what keeps a derivative under it from being refused
-    // though Tint accepts it. The barrier threshold is unchanged, since `unknown` is still
-    // not `uniform`. The divergence names the reason unless the flow is less uniform than
-    // it: a branch on `lid.x` after a `return` under a helper call is refused for the
-    // branch, and names it.
     const own: Known = { at: flow.at, why: flow.why, via: flow.via };
     const { at, why, via } = flow.diverged === undefined ? own : degrade(flow.diverged, own);
     if (observe !== undefined) note(observe.call, x, at);
@@ -852,16 +772,6 @@ function walkFunction(
           break;
         case 'assign':
         case 'assignOp': {
-          // A write under a branch is only as uniform as the branch: the invocations that did
-          // not take it keep the old value, so the two differ afterwards.
-          //
-          // The ROOT of the target, not the target itself. `v.x = f32(lid.x)` and
-          // `v[0] = f32(lid.x)` write `v`, and reading only a bare `varref` left `v` at the
-          // class its initialiser had — so `if (v.x > 4.) { workgroupBarrier() }` was ACCEPTED
-          // where Tint answers `'workgroupBarrier' must only be called from uniform control
-          // flow`. That is a false PROOF, not a conservative gap, which is the one thing the
-          // barrier threshold cannot tolerate. A write through a member joins rather than
-          // replaces: the other lanes of `v` keep what they had.
           const root = rootVarref(s.target);
           if (root !== undefined) {
             const v = classify(cx, cur.env, s.expr);
@@ -870,10 +780,6 @@ function walkFunction(
               (acc, i) => joinKnown(acc, classify(cx, cur.env, i)),
               joinKnown(v, under),
             );
-            // Bound unconditionally. A write to module, workgroup or storage memory lands
-            // here too and the binding is simply never read: `classify`'s varref arm answers
-            // those by ADDRESS SPACE before it looks at the environment, which is what makes
-            // the write side irrelevant to them.
             const old =
               s.s === 'assign' && s.target.op === 'varref' ? undefined : cur.env.get(root);
             cur = { ...cur, env: bind(cur, root, old ? joinKnown(old, whole) : whole) };
