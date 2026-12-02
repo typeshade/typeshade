@@ -1891,6 +1891,8 @@ Every row is a spelling the compiler accepts on this tree (`SUPPORTED_TYPE_NAMES
 | `type Meters = f32`                                                                                                                                | an alias of `f32`                                                | WGSL [Type Aliases](https://gpuweb.github.io/gpuweb/wgsl/#type-aliases)                                                   |
 | `f32 & { readonly [m]: 'm' }`                                                                                                                      | `f32` (the brand is erased)                                      | surface §28                                                                                                               |
 
+A vector, written as a type with its element (`vec3<f32>`, `vec3<i32>`, `vec3<u32>`), is the type of the short name in the same row (`vec3`, `vec3i`, `vec3u`) in the compiler and in the editor (change 0155, Rule 12.7).
+
 Not spelled on this tree: `f16` and the `h` aliases (Rule 4.7), `ptr` (Rule 8.8), `texture_external`, the 1d and 3d storage textures (#162, scheduled by the roadmap).
 
 ## Appendix B: rules the current tree does not yet enforce
