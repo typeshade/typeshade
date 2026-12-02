@@ -1,5 +1,4 @@
 import { markInferredRead } from '../use-inference.js';
-import { userCallExpr } from './caller-decided.js';
 import { markAbstractRead, peekingReads } from '../abstract-const.js';
 import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
@@ -38,6 +37,7 @@ import {
   visibleField,
 } from './class-access/checks.js';
 import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
+import { callOf } from './class-access/accessor-call.js';
 export { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
 export {
   checkPrivateAccess,
@@ -48,13 +48,6 @@ export {
   memberFunctionOf,
   visibleField,
 } from './class-access/checks.js';
-
-const callOf = (
-  decl: FuncDecl,
-  args: readonly Expr[],
-  sourceFile: ts.SourceFile,
-  at: ts.Node,
-): Expr => withSpan(userCallExpr(decl, args, at, sourceFile), sourceFile, at);
 
 export function lowerAccessorRead(
   node: ts.PropertyAccessExpression,
