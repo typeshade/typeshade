@@ -17,6 +17,8 @@ import { namedFunction } from './array-methods/named-function.js';
 import { searchElementRefusal, sharedFillRefusal } from './array-methods/value-refusals.js';
 import { push } from './array-methods/push.js';
 import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
+import { I32_MAX, KERNEL_LOOPS } from './array-methods/loop-limits.js';
+export { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
 type Method = 'map' | 'forEach' | 'some' | 'every' | 'reduce' | 'findIndex' | 'findLastIndex';
 
@@ -35,11 +37,6 @@ const VALUE_METHODS: ReadonlySet<string> = new Set(['fill', 'indexOf', 'lastInde
 
 export const isArrayMethod = (name: string): boolean =>
   METHODS.has(name) || VALUE_METHODS.has(name);
-
-const I32_MAX = 2147483647;
-
-// Implements: Rule 8.22
-export const KERNEL_LOOPS = new WeakSet<FuncDecl>();
 
 export const otherArrayMethod = (name: string): string =>
   `".${name}" is not one of an array's methods here, which are map, forEach, some, every, ` +
