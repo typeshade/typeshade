@@ -1,11 +1,9 @@
-# Attribution of `photo.ts`
+# Attribution of `painting.ts`
 
-`photo.ts` holds a 128 by 128 grey copy of one photograph.
+`painting.ts` holds a 128 by 128 grey copy of one painting.
 
-- Photograph: "Buzz Aldrin on the Moon", Apollo 11, frame AS11-40-5903, taken by Neil Armstrong.
-- Source: https://commons.wikimedia.org/wiki/File:Aldrin_Apollo_11_original.jpg
-- Original: https://www.hq.nasa.gov/alsj/a11/AS11-40-5903HR.jpg
-- Licence: public domain (a work of NASA). Wikimedia Commons records the licence as "Public domain".
-- Change: the 960 pixel version was converted to grey (ITU-R 601 luma) and reduced to 128 by 128
-  pixels with a Lanczos filter. The bytes are stored as base64 text.
+- Work: "The Starry Night" (De sterrennacht), Vincent van Gogh, 1889, oil on canvas, 73 x 92 cm. Museum of Modern Art, New York (ID 472.1941).
+- Source file: https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg (the reproduction of the Google Art Project).
+- Licence: public domain. The Commons page of the file carries the licence tag `{{PD-Art|PD-old-100-expired}}`: a faithful reproduction of a two-dimensional work whose author died more than 100 years ago.
+- Change: the 960 pixel version of the file was converted to grey (ITU-R 601 luma), cropped to a square (columns 60 to 819 of 960, all 760 rows), and reduced to 128 by 128 pixels with a Lanczos filter. The bytes are stored as base64 text.
 - Size: 16384 bytes of pixels, 21848 characters of base64.

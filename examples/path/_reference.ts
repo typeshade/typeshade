@@ -6,11 +6,11 @@
 // The pixels follow `hosts/_reference.ts`: RGBA, one byte to a channel, the top row first, each
 // colour taken at the pixel's centre.
 //
-// The only imports are `../_compare.ts` and `./image-blur/photo.ts`, which have none, so a gate can
+// The only imports are `../_compare.ts` and `./image-blur/painting.ts`, which have none, so a gate can
 // read this file under Bun and the test under Vitest.
 
 import { compareValues, type Outputs, type Tolerance } from '../_compare.js';
-import { photo } from './image-blur/photo.js';
+import { painting } from './image-blur/painting.js';
 
 export type { Drive, Outputs, Surface } from '../_compare.js';
 
@@ -19,7 +19,7 @@ export const INPUTS = {
   size: 16,
   time: 1.25,
   double: { count: 100 },
-  blur: { width: photo.width, height: photo.height },
+  blur: { width: painting.width, height: painting.height },
   sum: { count: 1000 },
   histogram: { count: 1000 },
 } as const;
@@ -121,10 +121,10 @@ const rayTrace = (u: number, v: number): readonly number[] => {
   return [Math.sqrt(color[0]), Math.sqrt(color[1]), Math.sqrt(color[2]), 1];
 };
 
-/** The blur of `image-blur`, as RGBA pixels: the photograph on the left, its 3 by 3 average on
+/** The blur of `image-blur`, as RGBA pixels: the painting on the left, its 3 by 3 average on
  *  the right. A pixel at an edge reads the nearest pixel inside the image. */
 export function blurPicture(): number[] {
-  const { width, height, grey } = photo;
+  const { width, height, grey } = painting;
   const out: number[] = [];
   for (let y = 0; y < height; y++) {
     const average = (x: number): number => {

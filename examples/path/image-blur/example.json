@@ -1,6 +1,6 @@
 {
   "title": "Image blur",
-  "blurb": "Step 13 of the learning path. An image is a grid of numbers, one brightness for each pixel. The host takes a real photograph (NASA, public domain) as a grey grid. The entry is `@compute([8, 8])`, so each invocation has an `x` and a `y`, and it averages the nine pixels around its own. A uniform holds the width and the height. The host dispatches a 2D grid of workgroups and draws the photograph and its blur side by side.",
+  "blurb": "Step 13 of the learning path. An image is a grid of numbers, one brightness for each pixel. The host takes a real image, the public-domain painting The Starry Night by Van Gogh, as a grey grid. The entry is `@compute([8, 8])`, so each invocation has an `x` and a `y`, and it averages the nine pixels around its own. A uniform holds the width and the height. The host dispatches a 2D grid of workgroups and draws the photograph and its blur side by side.",
   "group": "path",
   "part": "GPU compute",
   "step": 13,

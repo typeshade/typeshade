@@ -7,7 +7,7 @@
 
 import type { OracleCase } from '../_oracle.js';
 import { INPUTS } from './_reference.js';
-import { photo } from './image-blur/photo.js';
+import { painting } from './image-blur/painting.js';
 
 const frame = (time?: number): OracleCase['bindings'] => {
   const size = [INPUTS.size, INPUTS.size];
@@ -46,17 +46,17 @@ export const ORACLE_CASES: Readonly<Record<string, OracleCase>> = {
       const { width, height } = INPUTS.blur;
       return {
         size: { width, height },
-        source: Array.from(photo.grey, (value) => value / 255),
+        source: Array.from(painting.grey, (value) => value / 255),
         blurred: new Array<number>(width * height).fill(0),
       };
     },
     part: 'pixels',
     read: (b) => {
-      const { width, height } = photo;
+      const { width, height } = painting;
       const blurred = b['blurred'] as number[];
       const grey = (i: number): number[] => [i, i, i, 255];
       return Array.from({ length: height }, (_, y) => [
-        ...Array.from(photo.grey.subarray(y * width, (y + 1) * width)).flatMap(grey),
+        ...Array.from(painting.grey.subarray(y * width, (y + 1) * width)).flatMap(grey),
         ...blurred.slice(y * width, (y + 1) * width).flatMap((v) => grey(Math.round(v * 255))),
       ]).flat();
     },
