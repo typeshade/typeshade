@@ -2915,6 +2915,18 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **The program runtime's buffer pool keeps at most 64 MiB of free buffers** (bug fix, part of
+  #1794). Past that, it destroys the buffers returned longest ago, and it destroys a buffer larger
+  than that when it comes back. Before, sizes that changed at every call kept one buffer for each size
+  until `destroy()`. The pool and the device's array pool now share one policy. The amount is an
+  internal constant, not an option.
+
+- **A submit gives the console staging buffers back only after it has read them** (bug fix, part of
+  #1794). `rt.submit()` and a frame's `submit()` returned the buffers they took to the pool as soon as
+  the queue was done, before the console read had mapped them, so the next frame could take and
+  overwrite a staging buffer that was still to be read. They now return them once the read has
+  settled, as an entry call of the call layer already did.
+
 - **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
   A function reached by a back edge, and every helper when one body is raw, got a forward prototype
   without `inout`, so the prototype and the definition disagreed, which GLSL ES 3.00 refuses. The

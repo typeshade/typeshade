@@ -1,15 +1,18 @@
 import type { RhiBuffer, RhiBufferUsage, RhiDevice } from '../../rhi/rhi.js';
+import { DEFAULT_POOL_BYTES, FreePool } from '../free-pool.js';
+
+type Taken = readonly [key: string, buffer: RhiBuffer, bytes: number];
 
 export class BufferPool {
-  readonly #free = new Map<string, RhiBuffer[]>();
-  #taken: [string, RhiBuffer][] = [];
+  readonly #free = new FreePool<RhiBuffer>(DEFAULT_POOL_BYTES, (b) => this.device.destroyBuffer(b));
+  #taken: Taken[] = [];
   constructor(private readonly device: RhiDevice) {}
 
   take(size: number, usage: readonly RhiBufferUsage[]): RhiBuffer {
     const rounded = Math.max(16, Math.ceil(size / 16) * 16);
     const key = `${[...usage].sort().join('|')}:${rounded}`;
-    const b = this.#free.get(key)?.pop() ?? this.device.createBuffer({ size: rounded, usage });
-    this.#taken.push([key, b]);
+    const b = this.#free.takeNewest(key) ?? this.device.createBuffer({ size: rounded, usage });
+    this.#taken.push([key, b, rounded]);
     return b;
   }
 
@@ -17,19 +20,14 @@ export class BufferPool {
     const taken = this.#taken;
     this.#taken = [];
     const back = (): void => {
-      for (const [key, b] of taken.reverse()) {
-        let list = this.#free.get(key);
-        if (list === undefined) this.#free.set(key, (list = []));
-        list.push(b);
-      }
+      for (const [key, b, bytes] of taken.reverse()) this.#free.put(key, b, bytes);
     };
     void done.then(back, back);
   }
 
   destroy(): void {
-    for (const list of this.#free.values()) for (const b of list) this.device.destroyBuffer(b);
+    for (const b of this.#free.drain()) this.device.destroyBuffer(b);
     for (const [, b] of this.#taken) this.device.destroyBuffer(b);
-    this.#free.clear();
     this.#taken = [];
   }
 }

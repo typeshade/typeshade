@@ -443,8 +443,9 @@ export class RuntimeImpl implements Runtime {
     // The queue is given the commands before anything is awaited: a texture read started after
     // this call reads what it submitted (surface section 69).
     const done = this.rhi.submit(given);
-    this.pool.release(done);
-    const rows = read === undefined ? [] : await read();
+    const reading = read?.();
+    this.pool.release(reading === undefined ? done : Promise.allSettled([done, reading]));
+    const rows = reading === undefined ? [] : await reading;
     await done;
     return { console: rows };
   }
@@ -519,17 +520,23 @@ class FrameImpl implements Frame {
     // this call reads the frame (surface section 69).
     const done = this.rt.rhi.submit([this.#enc]);
     const error = this.rt.rhi.popValidationScope();
-    this.rt.pool.release(done);
-    const e = await error;
-    if (e !== null) {
-      // On the CPU backend the error is what the frame's code threw: the frame rejects with it,
-      // as a CPU-tier call does (change 0120, M4).
-      if (this.rt.rhi.backend === 'cpu') await done;
-      throw new Error(`The frame did not validate: ${e}`);
+    let readSettled!: () => void;
+    const read$ = new Promise<void>((resolve) => (readSettled = resolve));
+    this.rt.pool.release(read === undefined ? done : Promise.allSettled([done, read$]));
+    try {
+      const e = await error;
+      if (e !== null) {
+        // On the CPU backend the error is what the frame's code threw: the frame rejects with it,
+        // as a CPU-tier call does (change 0120, M4).
+        if (this.rt.rhi.backend === 'cpu') await done;
+        throw new Error(`The frame did not validate: ${e}`);
+      }
+      const rows = read === undefined ? [] : await read();
+      await done;
+      return { console: rows };
+    } finally {
+      readSettled();
     }
-    const rows = read === undefined ? [] : await read();
-    await done;
-    return { console: rows };
   }
 }
 
