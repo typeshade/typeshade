@@ -343,7 +343,7 @@ function lowerBlock(
 ): Stmt[] {
   scope.push();
   try {
-    return lowerStatements(node.statements, sourceFile, scope, diagnostics);
+    return scope.lower.statements(node.statements, sourceFile, scope, diagnostics);
   } finally {
     scope.pop();
   }
@@ -433,7 +433,7 @@ function lowerBranch(
   if (ts.isBlock(node)) return lowerBlock(node, sourceFile, scope, diagnostics);
   scope.push();
   try {
-    const one = lowerStatement(node, sourceFile, scope, diagnostics);
+    const one = scope.lower.statement(node, sourceFile, scope, diagnostics);
     if (!one) return [];
     return Array.isArray(one) ? one : [one];
   } finally {
