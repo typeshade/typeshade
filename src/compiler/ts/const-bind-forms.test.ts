@@ -5,6 +5,7 @@ import { bothTake } from '../../testing/both-halves.js';
 import {
   DIRECT_FORMS,
   HELPER_FORMS,
+  NESTED_FORMS,
   entry,
   type BoundForm,
 } from '../../testing/const-bind-sources.js';
@@ -49,6 +50,17 @@ describe('a constant operand passed through a helper is bound, and both halves t
     }
     expect(emitModuleAt(result.module, 'O2')).toMatch(/let _c\d+ = -1\.0;/);
   });
+});
+
+describe('a nested constant call that the target refuses is bound, and both halves take it (decision D21)', () => {
+  for (const form of NESTED_FORMS) {
+    it(`${form.name}: the default WGSL holds the bound operand`, () => {
+      bothTakeAndBind(form);
+    });
+    it(`${form.name}: O0, O1 and O2 hold no refused constant expression`, () => {
+      noRefusedExpressionAtEachLevel(form);
+    });
+  }
 });
 
 describe('a constant call written in the entry, which both halves take today, is bound (#1876)', () => {

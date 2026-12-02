@@ -1842,6 +1842,110 @@ that a literal initializes, and as uniforms (the run-time value). The framebuffe
 | (d) Rule 11.27 has its first sentence only. The sentence on `smoothstep` with equal edges waits for step 3. The rationale's words "so the form is not refused" are fully true only after step 4, since the front end still refuses a class D call written in the entry (`TS8003`).                                                                                                                                                                                                                                                                                                                             | Open until steps 3 and 4.                                                                                                                                     |
 | (e) An all-constant call that the evaluator does not know is not read as a constant, so it is not bound. Measured on Tint at the head: `h(0.)` with `h(a) = sqrt(sin(a) - 2.)` emits `sqrt((sin(0.0) - 2.0))` and Tint refuses it (`sqrt must be called with a value >= 0`). `g(4.)` with `g(a) = acos(sqrt(a))` emits `acos(sqrt(4.0))` and Tint refuses it (`acos must be called with a value in the range [-1 .. 1] (inclusive)`).                                                                                                                                                                          | Open. A known limit, not fixed in step 2. P1 is not met for such a call. Next action: the orchestrating session decides between an amendment and a follow-up. |
 
+#### Decision D21 and deviation (g): the measured prototype (2026-12-02)
+
+**Configuration.** Date 2026-12-02. Base: `origin/main` at `6b22e9e082c3595831dc7439bcf4c1c4d13d38f3`.
+Bun 1.4.4. Chromium: Chrome for Testing 158.0.8127.36 (`/opt/pw-browsers/chromium`, launch settings
+of `scripts/gate-browser.ts`). This pull request is a draft. It raises no number of
+`scripts/bundle-budget.json` or `scripts/bundle-ceiling.json`. `bun scripts/bundle-boundary.ts` is red
+by the measured amount below.
+
+**Delivered (fact).**
+
+- `constValue` reads a float call and a float operator over constants when the environment has a
+  `round` function. Two environments exist: `Number` (the exact value) and `Math.fround` (the `f32`
+  value). `checkedOperand` binds when either environment gives a component that `f32` cannot hold
+  (`1 / Math.fround(v) === 0`).
+- NaN is a constant that the pass has no value for. Infinity is a value that the target refuses. A
+  float operator whose result is NaN while no operand is NaN is refused, as before.
+- A call with a domain (`OUTSIDE_DOMAIN`) or in `R1` (`exp`, `exp2`, `pow`, `cosh`, `sinh`, `ldexp`,
+  `degrees`, `f32`) is refused when an argument has no value (addition (i)). A call with no function and no
+  domain gives no value and is not bound. `round` is left without a value, since WGSL rounds ties to
+  even. `normalize` is refused when every component is zero in either mode, else it has no value.
+- A call whose function has the name of an own property of `Math` uses that function. No builtin of
+  the IR has the name of another function of `Math` (checked against `random`, `hypot`, `fround`,
+  `cbrt`, `log10`, `log1p`, `expm1`, `imul`, `clz32`).
+- Deviation (g): `checkedOperand` binds `bitcastF32`, `bitcastVec2F32`, `bitcastVec3F32` and
+  `bitcastVec4F32` when the bits of any component have the exponent field `255`. The owner approved
+  this on 2026-12-02, as the orchestrating session relayed it: "승인" to the request "벡터의 bitcast도
+  무한대나 NaN의 성분이 있으면 묶습니다".
+- The integer paths of `const-value.ts` and `const-expr.ts` keep their behaviour. Two pure changes
+  save bytes: one conversion function of a float to an integer, and a shorter `settleNode` and
+  `settleRight`.
+
+**Round 2: two owner decisions, relayed by the orchestrating session; the implementing session did
+not hear the owner.** Both are of 2026-12-02. The owner answered "승인" to numbered requests that
+carried a recommendation.
+
+- Decision R2-1: the ceilings of `typeshade/runtime` `bytes` and `typeshade/fuse` `bytes` rise to the
+  numbers measured on the final head of this pull request. If either is more than 150 bytes above
+  its present ceiling (180637; 124297), the question returns to the owner. The orchestrating session
+  pushes that commit. This pull request edits no file of `scripts/bundle-ceiling.json`,
+  `scripts/bundle-budget.json` or `OWNER_RAISED`.
+- Decision R2-2: the exception path (i) of D21 also covers an operator. Where an operand has no value
+  in the pass and the operation that holds it is one the pass checks (a call or an operator), the
+  pass binds. Example shown to the owner: `1. / (inverseSqrt(1.0) - 1.0)` through a helper.
+
+**Round 2 delivered (fact).**
+
+- A float `+ - * / %` over an operand that has no value gives Infinity, so `checkedOperand` binds its
+  first operand. Comparisons never give NaN, so they are not bound. A unary minus is not bound: it
+  cannot overflow.
+- Measured on Tint: each of the five operators can be refused with an unknown operand (for example
+  `inverseSqrt(1.0) * 3e38 * 10.0`), so the set is all five. Binding only `/` and `%` leaves the
+  other three refused forms. Goldens: `bun run bake:goldens` changes 0 files with the set of all five.
+  A first run changed 2 files (`capsule-corp-namek-class.wgsl` and `.fragment.glsl`: `(vec2(0.0, 0.0)
+  - 0.5) / f32(AA)`was bound), because the conversion`f32(...)`had no value.`f32`now has the
+value of its argument, and the count is 0. With only`/`and`%` the count was also 2 before that
+    fix.
+- The `Math` fallback is an allowlist (`SAME` in `const-value.ts`): `abs acos acosh asin asinh atan
+atan2 atanh ceil cos floor log log2 max min sign sin sqrt tan tanh trunc`, each with the WGSL
+  meaning and its argument count (the IR names the two-argument arctangent `atan2`; `atan` takes one
+  argument). `exp`, `pow`, `cosh`, `sinh`, `exp2`, `ldexp`, `degrees` and `f32` are in `R1`. A name
+  outside both has no value. A test holds it (`hypot`, `round`, `fract`, `toString`, `cbrt`).
+- The integer case `ldexp(1.0, extractBits(200, 0u, 32u))` is not reached: an integer builtin with
+  no value has no value in the integer path, and that path is unchanged. Tint refuses it. It stays a
+  residual.
+- Bytes (gzip, runtime / emit / fuse): the allowlist with `f32` cost +73 / +57 / +66 over the head of
+  round 1 (before the operator rule). The operator rule, written as `v !== v ? Infinity : R(v)`,
+  costs about 0 (it removed two comparisons of the lane: -31 / -28 / -20 against its first form).
+
+**Measured (fact; gzip bytes; `bun scripts/bundle-boundary.ts` at the head of round 2).**
+
+| Bundle                 | Bytes  | Budget | Ceiling | Split initial | Budget | Split total | Budget | Ceiling |
+| ---------------------- | ------ | ------ | ------- | ------------- | ------ | ----------- | ------ | ------- |
+| `typeshade/runtime`    | 180805 | 180637 | 180637  | 52288         | 52335  | 182476      | 182309 | 182611  |
+| `typeshade/emit`       | 125728 | 125563 | 125895  | 125728        | 125563 | 125728      | 125563 | 125895  |
+| `typeshade/fuse`       | 124367 | 124180 | 124297  | 17768         | 17770  | 124858      | 124694 | 124888  |
+| `typeshade/algorithms` | 71376  | 71386  | 71875   | 70323         | 70341  | 70323       | 70341  | 70844   |
+| `typeshade/random`     | 52782  | 52782  | 53268   | 51819         | 51889  | 51819       | 51889  | 52353   |
+
+- Over the ceiling: `runtime` `bytes` by 168 and `fuse` `bytes` by 70. The `runtime` excess is above
+  the 150 bytes of decision R2-1, so the question returned to the owner. The owner decided on
+  2026-12-02: the orchestrating session showed the 168 bytes, their cause (the allowlist of `Math`
+  functions, 73 bytes) and the alternative (drop the allowlist), with the recommendation to raise,
+  and the owner answered "추천대로" (as recommended). The pull request that replaces #1921 raises
+  the ceiling of `typeshade/runtime` `bytes` to 180805 and of `typeshade/fuse` `bytes` to 124367
+  (`scripts/bundle-ceiling.json`, and `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts`), and
+  each exceeded budget to its measured number. On `main` `5b0bedb6`, whose `typeshade/emit` budget is
+  125645, `typeshade/emit` measures 125811; the other numbers are those of the table.
+- Over the budget: `runtime` `bytes` by 168 and `split.total` by 167; `emit` by 165 on each number;
+  `fuse` `bytes` by 187 and `split.total` by 164.
+- Goldens: `bun run bake:goldens` and `bun scripts/bake-common-modules.ts` change 0 files.
+
+**Deviations found (fact; each is open).**
+
+- The pass binds a call or an operator over an operand that has no value, also when the result is
+  inside the domain: `sqrt(inverseSqrt(0.25))` is bound (`let _c1 = inverseSqrt(0.25)`). Tint
+  accepts both forms. This is the letter of addition (i) and decision R2-2.
+- An integer builtin with no value as `e2` of `ldexp` is not bound: `ldexp(1.0, extractBits(200, 0u,
+32u))` is refused by Tint (`value 1.6069380442589903e+60 cannot be represented as 'f32'`).
+- The early commits of this pull request lack a `Docs-Impact` trailer. History is not rewritten.
+- Cases that no text of D17, D21 or R2-2 covers: none found.
+
+Disposition of each: open, as recorded limits of step A. The ceiling question is closed by the
+owner's decision above.
+
 ## Open items and out of scope
 
 Open:

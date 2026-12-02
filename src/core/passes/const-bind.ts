@@ -9,8 +9,9 @@ const NO_PROOF = new Set(
   ),
 );
 
-export function checkedOperand(e: Expr, env: Env): Expr | undefined {
-  const overflow = constValue(e, env)?.some((v) => !Number.isFinite(Math.fround(v)));
+export function checkedOperand(e: Expr, envs: readonly Env[]): Expr | undefined {
+  const [env] = envs as [Env];
+  const overflow = envs.some((x) => constValue(e, x)?.some((v) => 1 / Math.fround(v) === 0));
   if (e.op === 'index') {
     const t = e.base.type;
     const n = t.kind === 'vec' ? t.n : t.kind === 'array' && !t.sizeOverride ? t.size : undefined;
@@ -25,8 +26,8 @@ export function checkedOperand(e: Expr, env: Env): Expr | undefined {
     (fn === 'ldexp' && k(1) > 128) ||
     ((fn === 'extractBits' || fn === 'insertBits') &&
       k(args.length - 2) + k(args.length - 1) > 32) ||
-    (fn === 'bitcastF32'
-      ? (k(0) >>> 23) % 256 === 255
+    (/^bitcast(Vec\d)?F32$/.test(fn)
+      ? constValue(args[0]!, env)?.some((v) => (v >>> 23) % 256 === 255)
       : NO_PROOF.has(fn) && args.every((x) => constValue(x, env)));
   return e.declRef === undefined && hit ? args[args.length - 1] : undefined;
 }
