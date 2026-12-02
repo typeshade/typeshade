@@ -1,7 +1,7 @@
 ---
 id: '0158'
 title: The learning path sums an array with a kernel function before it shows workgroup memory and barriers
-status: draft
+status: accepted
 rules: []
 surface: []
 exports: []
@@ -21,7 +21,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                  |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0158, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                               |
+| Identity and status           | Proposal 0158, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                            |
 | Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and made the checks below on 2026-12-02. The direction is the owner's, given in the conversation on 2026-12-02 (Owner's decisions). The owner has not yet read this text.                   |
 | Applicability / Effectivity   | `examples/path/` (one new step directory, `_order.ts`, the generated `index.ts`), `examples/run-calls.ts`, `examples/path/_reference.ts`, `examples/path/_drive.ts`, `examples/path-examples.test.ts`, the `parallel-sum` and `histogram` step numbers. No release version is assigned. |
 | Review baseline               | `origin/main` at `20422cddf93485be301722816cfc763698fa705f`. Every fact below was checked in a worktree of that commit.                                                                                                                                                                 |
@@ -212,6 +212,8 @@ host that passes `{ numbers, total }` and reads `total[0]`), and asked: "병렬 
 the "how it works underneath" step. This is a decision about the learning path. It is not a
 decision about what TypeShade is, so `CLAUDE.md` asks for no new entry in
 `docs/owner-decisions.md`.
+
+**The owner's acceptance (2026-12-02).** Shown the before and after above in the conversation, the owner answered "추천대로" to the recommendation to merge this proposal. #1882 merged the text with `status: draft` by mistake of the merging session; this status change records the acceptance. The independent review by the orchestrating session found no blocking finding (at `a7359cfe`).
 
 **Other documents.** `docs/dx.md` (principles 1 and 4, "DX first") is the reason, and the new
 step agrees with it. `docs/roadmap.md` and the rules of change 0145 (a step uses only the
