@@ -1091,9 +1091,10 @@ orchestrating session relayed it.
 
 **Status of this amendment.** A Claude Code agent session drafted it on 2026-12-02 (UTC). This line
 is attribution, not approval. A2.1 records facts. A2.2 to A2.5 are proposals and questions for the
-owner. They become approved text when the owner decides each one and says "merge" for the pull
-request that carries this amendment. The status of the proposal stays `accepted`. This amendment
-changes no text of decisions D1 to D17, of P1 to P8 or of amendment A1.
+owner. The owner decided the four questions on 2026-12-02 (decisions D18 to D21, in A2.7). The
+decided text becomes approved text when the owner says "merge" for the pull request that carries
+this amendment (#1911). The status of the proposal stays `accepted`. This amendment changes no text
+of decisions D1 to D17, of P1 to P8 or of amendment A1.
 
 #### A2.1 The status of the steps (fact)
 
@@ -1222,7 +1223,7 @@ drafting session measured it again on `origin/main` at `5a397f81`.
 
 **The item for the owner.**
 
-1. Q6. Accept the proof as part of P4, for the scalar form and for each component of a vector form.
+1. Decided (D18): accept, for the scalar form as shown. Q6. Accept the proof as part of P4, for the scalar form and for each component of a vector form.
    - Action: approve the new row above.
    - Reason: P4's first sentence already says that the pass binds "unless it proves that the target
      accepts it". Tint accepts every finite bit pattern that was measured. With no proof, the pass
@@ -1296,7 +1297,7 @@ declared at the top of the function that holds it". The rest of P2 stays.
 
 **The item for the owner.**
 
-1. Q7. Accept the top of the function as the place of P2.
+1. Decided (D19): accept. Q7. Accept the top of the function as the place of P2.
    - Action: approve the new words above.
    - Reason: P2 already says that a constant "has no effect and one value, so its `let` is correct
      before any statement". The top of the function is before every statement.
@@ -1411,11 +1412,11 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
 
 **The item for the owner.**
 
-1. Q8. Choose how the compiler treats a constant call that its evaluator does not know.
+1. Decided (D21): option 1 as the base, with two additions and a condition (A2.7). Q8. Choose how the compiler treats a constant call that its evaluator does not know.
    - Action: choose option 1, 2a, 2b or 3.
    - **No recommendation.** An accepted rule and a limit that only the owner changes point
      different ways (`CLAUDE.md`, The language design rules are normative). The independent review
-     reads this as a rule against a cost, not as a rule against a rule (A2.7, finding 4). Both
+     reads this as a rule against a cost, not as a rule against a rule (A2.8, finding 4). Both
      readings leave the choice to the owner.
      - Rule 11.27 and P1: "A function of an emitted module must hold no constant expression that its
        target refuses to evaluate". OD-3 and OD-9 make this the compiler's work. Options 1, 2a and
@@ -1509,7 +1510,7 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
 
 **The item for the owner.**
 
-1. Q9. Decide whether such a constant call is inside P5 and Rule 11.27.
+1. Decided (D20): option 2, with a condition (A2.7). Q9. Decide whether such a constant call is inside P5 and Rule 11.27.
    - Action: choose option 1 or option 2.
    - Option 1. Bind these too. The pass binds an operand of every constant float builtin call
      whose folded value can differ from its run-time value. The author's `acos(0.5)` emits
@@ -1564,15 +1565,88 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
 - Status: `status: accepted` does not change.
 - Decisions D1 to D17, P1 to P8 and amendment A1 stay as written. A2.2 and A2.3 propose new words
   for one row of P4 and for one clause of P2. They take effect when the owner approves them.
-- Open for the owner: Q6 (A2.2, recommended: accept), Q7 (A2.3, recommended: accept), Q8 (A2.4, no
-  recommendation: Rule 11.27 against the ceilings), Q9 (A2.5, no recommendation: the letter of Rule
-  11.27 against principle A, with two readings of decision D6).
-- Deviations of the delivery record after this amendment: (a) and (b) wait for Q6 and Q7; (c) and
-  (d) are open until steps 3 and 4; (e) waits for Q8. The four builtins of P5 wait for Q9. Deviation
-  (g), the vector `bitcast` of A2.2, is new and open.
-- The independent review of this amendment is recorded in A2.7.
+- The four questions as this amendment put them: Q6 (A2.2, recommended: accept), Q7 (A2.3,
+  recommended: accept), Q8 (A2.4, no recommendation: Rule 11.27 against the ceilings), Q9 (A2.5, no
+  recommendation: the letter of Rule 11.27 against principle A, with two readings of decision D6).
+  The owner decided each on 2026-12-02 (decisions D18 to D21, in A2.7). No question of A2 is open.
+- Deviations of the delivery record after the decisions:
+  - (a) is made part of the approved text by D18, for the scalar form.
+  - (b) is made part of the approved text by D19.
+  - (c) and (d) are open until steps 3 and 4.
+  - (e) is open. D21 gives the design. Next action: the prototype that is the condition of D21.
+  - (g), the vector `bitcast` of A2.2, is new and open. The owner was not shown it (A2.7).
+- The four builtins of P5 are closed by D20: they stay folded. Open from D20: the edit of the
+  sentence of Rule 11.27 and of P5, and the measurement of the oracle's value (A2.7).
+- The independent review of this amendment is recorded in A2.8.
 
-#### A2.7 Independent review record of amendment A2
+#### A2.7 Decisions D18 to D21 (the owner, 2026-12-02, relayed by the orchestrating session)
+
+**How the decisions were made, as relayed.** The orchestrating session showed the owner the four
+questions as A2 states them. The owner said: "흠.. 정답이 있을 것 같은데" (there seems to be a right
+answer). The orchestrating session then gave its recommendation, labelled as one. The owner
+answered: "승인" (approved). For Q6 and Q7 the recommendation is the one of this amendment. For Q8
+and Q9 this amendment gave none; the recommendation came from the orchestrating session, after the
+owner asked. The session that drafted this text did not hear the owner. It records each decision as
+the orchestrating session relayed it.
+
+- **D18 (Q6): accept.** `bitcast<f32>` of a constant is bound only when the bits are an infinity or a
+  NaN. P4's row for `bitcast<f32>` reads as A2.2 proposes. Not chosen: the row as accepted (bind
+  every such call). Its cost: calls that need no binding are bound, and the baked modules change.
+- **D19 (Q7): accept.** The `let` is declared at the top of the function. P2 reads as A2.3 proposes.
+  Not chosen: the `let` directly before the statement. Its cost: code in the pass that finds the
+  statement, with no change of a value.
+- **D20 (Q9): option 2.** A constant call inside its domain stays folded.
+  - The reason given to the owner, as relayed: the folded value is the exactly rounded one and the
+    run-time value is the less exact one; Rule 11.27 was written to stop a wrong value
+    (`pow(-2.0, 2.0)` folded to 0), not a more exact one; binding would do work to replace the
+    better value with the worse, against principle A of decision D4.
+  - The words of P5 and of Rule 11.27 narrow to "a value outside what the stated accuracy of the
+    operation allows at run time". The text of the rule changes in the implementing pull request of
+    step 3 or step 4 (A2.5, option 2).
+  - Condition: the oracle's `f32` value for the four calls is not measured. An implementing pull
+    request measures it, against the folded value and the run-time value.
+  - Not chosen: option 1 (bind these too). Its cost: goldens change, and the value of a working
+    program moves in the last bits, by device.
+- **D21 (Q8): option 1 as the base, with two additions.**
+  - The principle, as relayed: where the pass knows the value, it binds only what the target really
+    refuses, so no golden and no value of a working program changes.
+  - Addition (i). Where an operand holds a builtin with no value in the pass, the pass binds only if
+    the call that holds it is one the pass checks. This is the manner of option 2b, as an exception
+    path only.
+  - Addition (ii). A nested call at a boundary follows the criterion of decision D17 (the exact
+    value or the `f32` value outside the domain binds), carried through the nesting.
+  - Not chosen: option 2a. It moves in-domain calls that fold correctly today to run time, which
+    D20 decided against. Not chosen: option 3. Both halves would accept a program that fails on the
+    device with no diagnostic of TypeShade (OD-9). Option 2b alone is not chosen: it is used as the
+    exception path of (i).
+  - Condition: this combination has no prototype. Before the implementation, a prototype measures
+    its bundle sizes, written for size, and its count of changed goldens. The measured numbers go
+    to the owner, with the question of the ceiling, before any ceiling rises. The inference to
+    test: close to 0 goldens, and fewer bytes than the 594 over the ceiling that option 1 measured.
+    If the numbers differ from that inference, the question returns to the owner.
+- **The ceilings.** The owner approved no new rule. An implementing pull request measures a
+  size-reduced form and takes the number to the owner, as now. This amendment raises no number.
+
+**What the decisions did not have before them (fact).** The orchestrating session relayed the
+decisions at 14:53 UTC, on the text of commit `70f660eed7907a612cceb1eb89dc0ae8fc6aba51`. The
+independent review (A2.8) was folded into the text after that, in commit
+`25f40e2988ade13a006dc3caac43c2c0de286a0d`. Three of its findings bear on a decision:
+
+- D20's reason says that the folded value is the exactly rounded one. That is measured on Tint for
+  the four calls, and on ANGLE for `acos`, `exp` and `sinh`. ANGLE's constant for `cosh(1.)` is one
+  unit from it, as far as the run-time value is (A2.5). The reason holds for seven of the eight
+  measured constants.
+- D18 was shown the scalar `bitcast<f32>`. The vector form (deviation (g), A2.2) was found by the
+  review. **Inference:** a vector `bitcast` whose constant bits hold an infinity or a NaN is bound
+  by the same row, for each component; the owner was not asked. Under D21, addition (i) does not
+  cover it: the pass knows the bits. It is a gap of the check of step 2.
+- D21's reason against option 3 is the one the review states too (OD-9). Q9's two readings of
+  decision D6 were added after the decision; D20 is the first of them in effect.
+
+Next action: the orchestrating session shows the owner these three points with the final text,
+before it asks for "merge".
+
+#### A2.8 Independent review record of amendment A2
 
 Reviewer: a Claude Code sub-agent (Sonnet) that did not write this amendment, started by the
 drafting session on 2026-12-02 at the request of the orchestrating session. Revision reviewed:
@@ -1772,12 +1846,21 @@ that a literal initializes, and as uniforms (the run-time value). The framebuffe
 
 Open:
 
-- Amendment A2 (2026-12-02) puts four items to the owner: Q6 and Q7 (deviations (a) and (b), each
-  with a recommendation), Q8 (deviation (e)) and Q9 (the four builtins of P5). A2.6 lists them. The
-  bullets below were written before A2, and A2 holds where they differ: step 2 is #1907 and not
-  #1904 (A2.1); issue #1876 is closed (A2.1); deviations (a) and (b) wait for Q6 and Q7, and (e)
-  for Q8; the difference of the four builtins is 1 to 388 units in the last place, not "a few"
-  (A2.5); deviation (g), a vector `bitcast`, is new and open (A2.2).
+- Amendment A2 (2026-12-02) put four items to the owner, and the owner decided them on that day
+  (decisions D18 to D21, A2.7). No question for the owner is open. Open after A2:
+  - The prototype that is the condition of D21: the evaluator with the exception path and the
+    nested criterion of D17, measured for bundle size and for goldens. Its numbers go to the owner
+    before a ceiling rises. Until it is implemented, deviation (e) stays open.
+  - The condition of D20: the oracle's `f32` value for `acos(0.5)`, `exp(1.)`, `cosh(1.)` and
+    `sinh(1.)`. The edit of the sentence of Rule 11.27 and of P5, in the pull request of step 3 or 4.
+  - Deviation (g): a vector `bitcast` whose constant bits hold an infinity or a NaN is not bound,
+    and Tint refuses it (A2.2). Next action: the orchestrating session shows it to the owner, then
+    a pull request with `Change: 0156` binds it.
+  - Step 3 has no room under the ceilings (A2.1). It measures a size-reduced helper first.
+- The bullets below were written before A2, and A2 holds where they differ: step 2 is #1907 and not
+  #1904 (A2.1); issue #1876 is closed (A2.1); deviations (a) and (b) are closed by D18 and D19; the
+  four builtins of P5 are decided by D20, and their difference is 1 to 388 units in the last place,
+  not "a few" (A2.5).
 - No question for the owner is open: the owner decided Q1 to Q5 of amendment A1 on 2026-12-02
   (decisions D13 to D17). The follow-ups below are recorded, each out of scope here.
 - Amendment A1 leaves open: the measurements that are conditions of D14 to D17; the measurement of
