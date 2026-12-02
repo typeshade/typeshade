@@ -3,7 +3,7 @@ import type { StructField } from '../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import type { CollectedStruct } from '../struct-model.js';
-import { shapeUsesOf } from '../type-map/shapes.js';
+import { shapeUsesOf, shownShape } from '../type-map/shapes.js';
 import { collectStructs as collectNamedStructs, signatureFields } from '../structs.js';
 
 export { emittedStructDecls } from '../structs.js';
@@ -16,14 +16,17 @@ export function collectStructs(
   const named = collectNamedStructs(sourceFile, diagnostics, symbols);
   const shapes: CollectedStruct[] = [];
   for (const { name, literal } of shapeUsesOf(sourceFile)) {
+    const own: TsCompilerDiagnostic[] = [];
     const fields: StructField[] = signatureFields(
       literal.members,
       name,
       sourceFile,
-      diagnostics,
+      own,
       undefined,
       new Set(),
     );
+    const shown = shownShape(name) ?? name;
+    diagnostics.push(...own.map((d) => ({ ...d, message: d.message.split(name).join(shown) })));
     if (fields.length === 0) continue;
     shapes.push({ decl: { name, fields }, packing: 'wgsl', spelling: 'type' });
   }

@@ -22,7 +22,9 @@ export function isBrandType(node: ts.TypeNode): boolean {
     (m) =>
       ts.isPropertySignature(m) &&
       (ts.isComputedPropertyName(m.name) ||
-        (m.type !== undefined && ts.isLiteralTypeNode(m.type) && ts.isStringLiteral(m.type.literal))),
+        (m.type !== undefined &&
+          ts.isLiteralTypeNode(m.type) &&
+          ts.isStringLiteral(m.type.literal))),
   );
 }
 
@@ -57,22 +59,41 @@ export function shapeName(key: string): string {
   return `Shape_${hashOf(key)}`;
 }
 
-export function shapeNameOf(
-  literal: ts.TypeLiteralNode,
-  sourceFile: ts.SourceFile,
-): string {
+const SHOWN = new Map<string, string>();
+
+export function shownShape(name: string): string | undefined {
+  return SHOWN.get(name);
+}
+
+function writtenShape(literal: ts.TypeLiteralNode, sourceFile: ts.SourceFile): string {
+  const parts = literal.members.map((m) =>
+    m
+      .getText(sourceFile)
+      .replace(/[,;]\s*$/, '')
+      .replace(/\s+/g, ' '),
+  );
+  return `{ ${parts.join('; ')} }`;
+}
+
+export function shapeNameOf(literal: ts.TypeLiteralNode, sourceFile: ts.SourceFile): string {
   const key = shapeKey(literal.members, sourceFile);
   for (const stmt of sourceFile.statements) {
     const named = namedMembers(stmt);
     if (named !== undefined && shapeKey(named.members, sourceFile) === key) return named.name;
   }
-  return shapeName(key);
+  const name = shapeName(key);
+  if (!SHOWN.has(name)) SHOWN.set(name, writtenShape(literal, sourceFile));
+  return name;
 }
 
 function namedMembers(
   stmt: ts.Statement,
 ): { readonly name: string; readonly members: readonly ts.TypeElement[] } | undefined {
-  if (ts.isInterfaceDeclaration(stmt) && stmt.typeParameters === undefined && stmt.heritageClauses === undefined)
+  if (
+    ts.isInterfaceDeclaration(stmt) &&
+    stmt.typeParameters === undefined &&
+    stmt.heritageClauses === undefined
+  )
     return { name: stmt.name.text, members: stmt.members };
   if (
     ts.isTypeAliasDeclaration(stmt) &&

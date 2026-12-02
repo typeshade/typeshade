@@ -1,16 +1,123 @@
-import { describe, it, expect } from 'vitest';
-import { bothTake } from '../../../testing/both-halves.js';
+import { describe, expect, it } from 'vitest';
+import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 
-describe('probe', () => {
-  it('owner example', () => {
-    const h = bothTake(`"use typeshade";
+const FS = (value: string): string =>
+  `@fragment export function fs(p: builtin<"position">): vec4 { return vec4(${value}, 0, 0, 1); }`;
+
+const structsOf = (wgsl: string): string[] =>
+  [...wgsl.matchAll(/^struct (\w+)/gm)].map((m) => m[1]!);
+const anonymousOf = (wgsl: string): string[] =>
+  structsOf(wgsl).filter((n) => n.startsWith('Shape_'));
+
+const PLACES: Readonly<Record<string, string>> = {
+  'a parameter': `function f(s: { w: f32, h: f32 }): f32 { return s.w * s.h; }\n${FS('f({ w: 2, h: 3 })')}`,
+  'a result': `function f(): { a: f32, b: f32 } { return { a: 1, b: 2 }; }\n${FS('f().a')}`,
+  'a local': `function f(): f32 { const p: { a: f32, b: f32 } = { a: 1, b: 2 }; return p.a + p.b; }\n${FS('f()')}`,
+  'a class field': `class C { s: { a: f32, b: f32 } = { a: 1, b: 2 }; }\n${FS('new C().s.a')}`,
+  'an interface field': `interface I { s: { a: f32, b: f32 } }\nfunction f(i: I): f32 { return i.s.a; }\n${FS('f({ s: { a: 1, b: 2 } })')}`,
+  'an array element': `function f(xs: array<{ a: f32 }, 2>): f32 { return xs[0].a; }\n${FS('f([{ a: 1 }, { a: 2 }])')}`,
+  'an optional parameter': `function f(s?: { a: f32 }): f32 { return 1; }\n${FS('f()')}`,
+  'an arrow parameter': `const g = (s: { a: f32 }): f32 => s.a;\n${FS('g({ a: 1 })')}`,
+  'a constructor parameter': `class C { x: f32; constructor(s: { a: f32 }) { this.x = s.a; } }\n${FS('new C({ a: 1 }).x')}`,
+  'a generic argument': `function id<T>(x: T): T { return x; }\nfunction f(): f32 { const s = id<{ a: f32 }>({ a: 1 }); return s.a; }\n${FS('f()')}`,
+  'a nested literal': `function f(s: { p: { x: f32 }, y: f32 }): f32 { return s.p.x + s.y; }\n${FS('f({ p: { x: 1 }, y: 2 })')}`,
+  'a readonly member': `function f(s: { readonly a: f32 }): f32 { return s.a; }\n${FS('f({ a: 1 })')}`,
+  'a semicolon separator': `function f(s: { a: f32; b: f32 }): f32 { return s.a + s.b; }\n${FS('f({ a: 1, b: 2 })')}`,
+  'a uniform binding': `declare const frame: uniform<{ size: vec2, time: f32 }>;\n${FS('frame.time')}`,
+};
+
+describe('an object type literal where a type stands', () => {
+  for (const [place, body] of Object.entries(PLACES)) {
+    it(`is taken as ${place}, and the emit holds one anonymous struct`, () => {
+      const { result } = bothTake(`"use typeshade";\n${body}`);
+      expect(anonymousOf(result.wgsl ?? '').length).toBeGreaterThan(0);
+    });
+  }
+
+  it('is taken in the owner example, and the struct is named by its field set', () => {
+    const { result } = bothTake(`"use typeshade";
 class Frame { time: f32 = 0;
   update(t: f32, size: { width: f32, height: f32 }): void { this.time = t + size.width; } }
-@fragment export function fs(p: builtin<"position">): vec4 {
+export function run(t: f32): f32 {
   const frame = new Frame();
-  frame.update(1, { width: 2, height: 3 });
-  return vec4(frame.time, 0, 0, 1); }`);
-    console.log(h.result.wgsl);
-    expect(1).toBe(1);
+  frame.update(t, { width: 2, height: 3 });
+  return frame.time;
+}
+${FS('run(1)')}`);
+    const wgsl = result.wgsl ?? '';
+    expect(anonymousOf(wgsl)).toHaveLength(1);
+    expect(wgsl).toMatch(/struct Shape_\w+ \{\s+width: f32,\s+height: f32,\s+\}/);
+    expect(result.glsl?.fragment).toMatch(/struct Shape_\w+/);
+    expect(result.eval('run', [4])).toBe(6);
+  });
+
+  it('is one struct for two literals of one field set, in any order', () => {
+    const { result } = bothTake(`"use typeshade";
+function a(s: { w: f32, h: f32 }): f32 { return s.w; }
+function b(s: { h: f32; w: f32 }): f32 { return a(s) + s.h; }
+${FS('b({ w: 1, h: 2 })')}
+export function run(): f32 { return b({ h: 2, w: 1 }); }`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(1);
+    expect(result.eval('run', [])).toBe(3);
+  });
+
+  it('keeps its name when the source changes elsewhere', () => {
+    const base = `function a(s: { w: f32, h: f32 }): f32 { return s.w; }\n${FS('a({ w: 1, h: 2 })')}`;
+    const first = bothTake(`"use typeshade";\n${base}`).result.wgsl ?? '';
+    const second =
+      bothTake(`"use typeshade";\nconst K = 1.;\nfunction z(): f32 { return K; }\n${base}`).result
+        .wgsl ?? '';
+    expect(anonymousOf(second)).toEqual(anonymousOf(first));
+  });
+
+  it('is the named struct of one field set, and a write reaches the caller (OD-5)', () => {
+    const { result } = bothTake(`"use typeshade";
+type Size = { w: f32, h: f32 };
+function area(s: { h: f32; w: f32 }): f32 { return s.w * s.h; }
+function bump(s: { w: f32, h: f32 }): void { s.w += 1; }
+${FS('1')}
+export function run(): f32 {
+  const size: Size = { w: 1, h: 2 };
+  const t: { w: f32, h: f32 } = size;
+  bump(t);
+  return area(size) + size.w;
+}`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(0);
+    expect(result.eval('run', [])).toBe(6);
+  });
+
+  it('holds a uniform layout like a named struct of the same fields', () => {
+    const literal = bothTake(`"use typeshade";
+declare const frame: uniform<{ size: vec2, time: f32 }>;
+${FS('frame.time')}`).result;
+    const named = bothTake(`"use typeshade";
+type Frame = { size: vec2, time: f32 };
+declare const frame: uniform<Frame>;
+${FS('frame.time')}`).result;
+    const layout = (wgsl: string): string =>
+      wgsl.replace(/Shape_\w+|Frame/g, 'T').replace(/\s+/g, ' ');
+    expect(layout(literal.wgsl ?? '')).toBe(layout(named.wgsl ?? ''));
+  });
+
+  it('shows the type as written in a diagnostic', () => {
+    bothRefuse(
+      `"use typeshade";
+function f(s: { [k: string]: f32 }): f32 { return 1; }
+${FS('1')}`,
+      'TS8010',
+      'Data type "{ [k: string]: f32 }" cannot have an index signature. Use array<T, N> for a field of many.',
+    );
+  });
+
+  it('refuses a method signature with the sentence of the alias form', () => {
+    bothRefuse(
+      `"use typeshade";
+function f(s: { m(): f32 }): f32 { return 1; }
+${FS('1')}`,
+      'TS8010',
+      [
+        '"{ m(): f32 }" declares a method, so it is a contract a class implements and not a value a shader holds: take the class that implements it, or a type parameter it constrains, "<T extends { m(): f32 }>(v: T)".',
+      ],
+    );
   });
 });
