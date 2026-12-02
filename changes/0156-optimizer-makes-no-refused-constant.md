@@ -1203,15 +1203,33 @@ an infinity or a NaN. This is what step 2 delivered (`checkedOperand` of
 - An author can also write the call: `bitcast<f32>(u32(0x3f800000))`. With the proof the WGSL holds
   `bitcast<f32>(1065353216u)`, and Tint accepts it.
 
+**A deviation that the independent review found (fact): the vector form is not bound.** The
+drafting session measured it again on `origin/main` at `5a397f81`.
+
+- `checkedOperand` tests `fn === 'bitcastF32'` only. The front end also makes `bitcastVec2F32`,
+  `bitcastVec3F32` and `bitcastVec4F32` (`src/compiler/ts/lower/expression-call/bit-builtins.ts`).
+  P4's table names `bitcast<f32>` only.
+- The example an author writes: `b(0x7f800000)` with
+  `function b(x: u32): f32 { return bitcast<vec2>(vec2u(x, 0)).x; }`. Both halves accept it.
+- The WGSL of `main`: `bitcast<vec2<f32>>(vec2<u32>(2139095040u, 0u)).x`, with no `let`. Tint
+  refuses it: `value inf cannot be represented as 'f32'`.
+- This is deviation (g) of step 2: P1 is not met for a vector `bitcast` whose constant bits hold an
+  infinity or a NaN. Status: open. Next action: the row of Q6 covers each component of a vector
+  `bitcast` too, and a pull request with `Change: 0156` binds it, when the owner accepts Q6. The
+  cost in bytes was not measured; `typeshade/runtime` `bytes` has no room (A2.1).
+- **Inference**, read in the prototypes and not run: option 2a of A2.4 binds this form, and options
+  1 and 2b do not.
+
 **The item for the owner.**
 
-1. Q6. Accept the proof as part of P4.
+1. Q6. Accept the proof as part of P4, for the scalar form and for each component of a vector form.
    - Action: approve the new row above.
    - Reason: P4's first sentence already says that the pass binds "unless it proves that the target
      accepts it". Tint accepts every finite bit pattern that was measured. With no proof, the pass
      binds calls that need no binding and changes the baked modules.
-   - Risk: four bit patterns were measured, not every one. **Inference:** Tint refuses a
-     `bitcast<f32>` only for an infinity or a NaN, as its three messages say.
+   - Risk: four finite bit patterns were measured, not every one. **Inference:** Tint refuses a
+     scalar `bitcast<f32>` only for an infinity or a NaN, as its three messages say. The vector
+     form is a deviation of its own (below).
    - Undo: possible. The other form has the same value and Tint accepts it.
    - Rests on: P1, P4 (first sentence), OD-3. It reverses no entry of `docs/owner-decisions.md` and
      no decision D1 to D17.
@@ -1337,8 +1355,9 @@ Two in-domain calls show what each option does to a program that works today: `w
   Tint's messages: `value 10620906917604418588973852943679657869312.0 cannot be represented as
 'f32'` and `'1.0 / 0.0' cannot be represented as 'abstract-float'`. **Inference:** a 2b that also
   binds for an operator comes close to 2a in the goldens it changes. That was not tried.
-- Option 2a accepted each form that 2b and option 1 leave, except `g(1.0000000001)`, which was not
-  run on it. **Inference:** 2a binds it, since `sqrt` of a constant has no value in the pass.
+- Option 2a accepted each form that 2b and option 1 leave. The independent reviewer ran
+  `g(1.0000000001)` on it: the WGSL is `let _c1 = 1.0000000001;` and `acos(sqrt(_c1))`, and Tint
+  accepts it.
 
 **The measured cost.** `bun scripts/bundle-boundary.ts`, gzip bytes; `bun run bake:goldens`.
 
@@ -1394,14 +1413,22 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
 
 1. Q8. Choose how the compiler treats a constant call that its evaluator does not know.
    - Action: choose option 1, 2a, 2b or 3.
-   - **No recommendation: two rules point different ways** (`CLAUDE.md`, The language design rules
-     are normative).
+   - **No recommendation.** An accepted rule and a limit that only the owner changes point
+     different ways (`CLAUDE.md`, The language design rules are normative). The independent review
+     reads this as a rule against a cost, not as a rule against a rule (A2.7, finding 4). Both
+     readings leave the choice to the owner.
      - Rule 11.27 and P1: "A function of an emitted module must hold no constant expression that its
        target refuses to evaluate". OD-3 and OD-9 make this the compiler's work. Options 1, 2a and
        2b follow it. Only 2a met it for every form that was measured.
      - The ceilings of `scripts/bundle-ceiling.json`, which only the owner raises (`CLAUDE.md`,
        Merging). `typeshade/runtime` `bytes` has 0 bytes of room, so options 1, 2a and 2b each need a
-       rise: 594, 165 or 221 bytes as the prototypes measure. Only option 3 follows the ceilings.
+       rise: 594, 165 or 221 bytes as the prototypes measure. Only option 3 needs no rise.
+     - A rise is no reversal of a rule. It is a path that exists: the owner raised this ceiling by
+       153 bytes for step 2 on 2026-12-02. Options 1, 2a and 2b therefore reverse no rule and no
+       entry; each needs the owner's approval of its measured number.
+     - Option 3 leaves the first sentence of Rule 11.27 false for these forms, knowingly. The rule
+       stays as written, and the gap is recorded as open work with an issue. Option 3 proposes no
+       design: it is the state of `main` today.
    - The example for each side: `h(0)` above. Under Rule 11.27 it compiles and Tint accepts it, at
      the cost of the row of the option. Under the ceilings it stays as on `main`: both halves accept
      it and Tint refuses the WGSL.
@@ -1411,8 +1438,24 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
    - If the owner chooses 1, 2a or 2b: the implementing pull request first measures a size-reduced
      form, and takes the measured number to the owner before it raises a ceiling. This amendment
      raises no number.
-   - Checked against OD-1 to OD-12: no option reverses an entry. Option 3 has the cost under OD-9
-     that its row states. OD-12 speaks of a form the front end refuses; no option adds a refusal.
+   - Checked against OD-1 to OD-12. Options 1, 2a and 2b reverse no entry. Option 3 reads against
+     OD-9: a form is refused "and the diagnostic says so", and under option 3 both halves accept the
+     form and Tint fails it with its own words. It is listed as what holding the ceilings costs, not
+     as a design. `CLAUDE.md` (The owner's decisions): a cost that an entry makes "never becomes a
+     reason to change the design against the entry"; by that sentence the bytes are a cost of OD-9
+     and of Rule 11.27. Which option carries that cost is still the owner's choice. OD-12 speaks of
+     a form the front end refuses; no option adds a refusal.
+   - Other forms, named by the independent review and not measured:
+     - Reduce size elsewhere by the bytes an option needs (165 for 2a), and take the option with no
+       rise. The owner was shown this path for step 2. Step 3 wants the same room (A2.1).
+     - Option 2a, narrowed so that it does not bind a call whose arguments are all literals and
+       whose value needs no check. **Inference:** fewer than 47 goldens change.
+     - Option 1 with an evaluator that keeps the exact value and the `f32` value. **Inference:** it
+       closes `g(1.0000000001)` and costs more than the 594 bytes of option 1.
+     - The helper stays a function for such a call (form (c) of the accepted text). The pass needs
+       the same test to find the call, and P2 chose (a1) over (c).
+     - A diagnostic of the front end for the form. Not realistic: the source is valid until the
+       inliner puts the constant in, and decision D1 did not choose a refusal by optimization level.
    - Undo: each option can be undone, as its row says. No release exists (OD-6).
 
 #### A2.5 (f): a constant call inside its domain is folded to another value in the last bits (question for the owner)
@@ -1434,8 +1477,9 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
 
 - Tint folds too. The difference is not one that "only ANGLE" makes, as P5 words it. For `cosh(1.)`
   the two targets fold to values one unit apart.
-- The folded value is the more exact one. For each call, Tint's constant equals `Math.fround` of
-  the exact value. The delivery record wrote "a few units in the last place"; for `acos(0.5)` the
+- On Tint the folded value is the more exact one: for each call, Tint's constant equals
+  `Math.fround` of the exact value. On ANGLE that holds for `acos`, `exp` and `sinh`; ANGLE's
+  constant for `cosh(1.)` is one unit below it, as far from it as the run-time value is. The delivery record wrote "a few units in the last place"; for `acos(0.5)` the
   measured difference is 388 units.
 - The stated accuracy, WGSL (https://www.w3.org/TR/WGSL/, section 15.7.4 "Floating Point Accuracy",
   the table of concrete floating point built-in functions, read on 2026-12-02), for `f32`:
@@ -1457,10 +1501,11 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
   and 2 are inside.
 - The oracle calls `LIBM.acosF64` and its like (`src/core/cpu-runtime/builtin-tables.ts`). Its
   `f32` value for the four calls was not measured here.
-- What the options of A2.4 do to these four calls (**inference**, read in the code of the
-  prototypes, not run): option 2a binds `acos(0.5)`, since `acos` inside its domain has no value in
-  the pass. It does not bind `exp(1.)`, `cosh(1.)` and `sinh(1.)`, since the pass evaluates them.
-  Options 1, 2b and 3 bind none of the four.
+- What the options of A2.4 do to these four calls. Option 2a binds `acos(0.5)`, since `acos` inside
+  its domain has no value in the pass: through a helper it emits `let _c1 = 0.5;` and `acos(_c1)`.
+  It does not bind `exp(1.)` and `cosh(1.)`, since the pass evaluates them (fact: the independent
+  reviewer ran the three on `5d3a6495`; `sinh(1.)` was not run). Options 1, 2b and 3 bind none of
+  the four (**inference**, read in the code of the prototypes, not run).
 
 **The item for the owner.**
 
@@ -1483,9 +1528,9 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
        another value than the operation has at run time". Read by the letter, 388 units are
        another value, and option 1 follows.
      - Principle A of decision D4 (OD-9: "the same result, the same values the host sees";
-       `changes/README.md`: "the GPU computes what the CPU oracle computes"). The folded value is
-       the exactly rounded one, and the run-time value is the less exact one. Option 1 replaces the
-       first with the second. The stated accuracy of WGSL allows both values, so neither is wrong
+       `changes/README.md`: "the GPU computes what the CPU oracle computes"). On Tint the folded
+       value is the exactly rounded one, and the run-time value is the less exact one. Option 1
+       replaces the first with the second. (For `cosh(1.)` on ANGLE the two are equally far.) The stated accuracy of WGSL allows both values, so neither is wrong
        for the target. Option 2 follows.
    - Risk of 1: the value of a program that runs today changes in the last bits, towards the less
      exact value, and by device. Risk of 2: one program gives two values for one call, by whether
@@ -1494,7 +1539,24 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
    - Tie to Q8: under option 2a of A2.4, `acos(0.5)` is bound and `exp(1.)` is not, so 2a answers
      Q9 for some builtins and not for others. If the owner chooses 2a, Q9 decides whether that is
      wanted.
-   - Checked against OD-1 to OD-12: neither option reverses an entry.
+   - Decision D6 bears on this, and it can be read two ways. D6: decision D4's principle "does not
+     extend to the other run-time differences in this proposal", since each of them exists today
+     for operands computed at run time. Reading 1: D6 covers Q9 too, and it leans to option 2, with
+     a follow-up in the manner of F2. Reading 2: D6 speaks of the device against the oracle; Q9 is
+     about a constant against a run-time value on one device, which D6 did not have before it. This
+     amendment does not choose between the readings.
+   - The origin of the words of Rule 11.27. The clause "or evaluates to another value than the
+     operation has at run time" was written for `pow(-2.0, 2.0)` folded to 0 against 4 (P5, decision
+     D3). No last-bit difference was measured when the owner accepted it.
+   - Other forms, named by the independent review and not measured:
+     - The compiler folds such a call itself, to the oracle's value (OD-9, addition of 2026-11-17:
+       "What the compiler can decide at compile time, it may evaluate and replace with a constant").
+       It needs the evaluator of option 1 of A2.4. A run-time argument still gives the other value.
+     - Bind only a builtin whose stated bound is large, such as `acos`. It needs a threshold, and no
+       document gives one.
+     - Option 2 with a follow-up, in the manner of F2 of decision D6.
+   - Checked against OD-1 to OD-12 and D1 to D17: neither option reverses an entry. D6 is named
+     above.
    - Undo: possible for both. Option 2 changes a sentence. Option 1 changes goldens.
 
 #### A2.6 Effect on the status of the proposal
@@ -1504,12 +1566,63 @@ folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated w
   for one row of P4 and for one clause of P2. They take effect when the owner approves them.
 - Open for the owner: Q6 (A2.2, recommended: accept), Q7 (A2.3, recommended: accept), Q8 (A2.4, no
   recommendation: Rule 11.27 against the ceilings), Q9 (A2.5, no recommendation: the letter of Rule
-  11.27 against principle A).
+  11.27 against principle A, with two readings of decision D6).
 - Deviations of the delivery record after this amendment: (a) and (b) wait for Q6 and Q7; (c) and
-  (d) are open until steps 3 and 4; (e) waits for Q8. The four builtins of P5 wait for Q9.
-- No independent review of this amendment is recorded. `changes/README.md` asks for one before the
-  owner decides on a proposal. Next action: the orchestrating session decides whether a reviewer
-  reads A2 before the questions go to the owner.
+  (d) are open until steps 3 and 4; (e) waits for Q8. The four builtins of P5 wait for Q9. Deviation
+  (g), the vector `bitcast` of A2.2, is new and open.
+- The independent review of this amendment is recorded in A2.7.
+
+#### A2.7 Independent review record of amendment A2
+
+Reviewer: a Claude Code sub-agent (Sonnet) that did not write this amendment, started by the
+drafting session on 2026-12-02 at the request of the orchestrating session. Revision reviewed:
+commit `70f660eed7907a612cceb1eb89dc0ae8fc6aba51` of #1911. It read A2 against
+`docs/owner-decisions.md`, `changes/README.md`, the code of step 2 and the diffs of #1913 and #1914.
+The drafting session measured finding 1 again itself. It answered the findings of fact and chose
+nothing on Q8 or Q9.
+
+| #   | Severity   | Finding                                                                                                                                                                                                                     | Answer                                                                                                                                                                                            |
+| --- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | should-fix | A vector `bitcast` of constant bits that hold an infinity is not bound, and Tint refuses it. Neither P4 nor A2.2 covers it.                                                                                                 | Fixed as a record: A2.2 states it as deviation (g), open, with the measured text. Q6 names the vector form. No code changes in this amendment.                                                    |
+| 2   | should-fix | A2.5 and Q9 do not name decision D6, which answered a related question.                                                                                                                                                     | Fixed: Q9 states D6 and both readings of it, and chooses neither.                                                                                                                                 |
+| 3   | should-fix | "The folded value is the exactly rounded one" holds for Tint. ANGLE's constant for `cosh(1.)` is one unit from it.                                                                                                          | Fixed: the fact and the sentence of Q9 name Tint, and state the `cosh` case of ANGLE.                                                                                                             |
+| 4   | should-fix | "Two rules point different ways" overstates Q8. A rise of a ceiling is an existing path that the owner used for step 2. The choice is an accepted rule against a measured cost. Option 3 leaves Rule 11.27 false knowingly. | Fixed in part: Q8 states that a rise reverses no rule and that option 3 leaves the rule's sentence false. Kept: no recommendation, since the orchestrating session asked for none on Q8.          |
+| 5   | should-fix | Option 3 reads against OD-9, and `CLAUDE.md` forbids an option that reverses an entry.                                                                                                                                      | Fixed: Q8 states that option 3 reads against OD-9, that it is the state of `main` and no design, and the sentence of `CLAUDE.md` on a cost of an entry. Open for the owner: whether to strike it. |
+| 6   | should-fix | Q8 omits "reduce size elsewhere first", and other forms.                                                                                                                                                                    | Fixed: Q8 and Q9 each list the other forms that the review named, as not measured.                                                                                                                |
+| 7   | note       | "Open items" has sentences from before A2: issue #1876 as open, "a few units", deviations (a) to (e) as open.                                                                                                               | Fixed: the first bullet of Open names each of them. The earlier bullets stay as written.                                                                                                          |
+| 8   | note       | The cost table of A2.4, the room table of A2.1 and the figures 508, 437 and 502 are consistent.                                                                                                                             | No change.                                                                                                                                                                                        |
+| 9   | note       | `g(1.0000000001)` was not run on option 2a. The reviewer ran it: Tint accepts.                                                                                                                                              | Fixed: A2.4 gives the measured text.                                                                                                                                                              |
+| 10  | note       | The bound of about 6 units for `cosh` and `sinh` is an inference, and the reviewer did not read the two specifications again.                                                                                               | Kept: the text labels the inference. The drafting session checked one quoted bound of WGSL (the absolute error of `acos`) against the page.                                                       |
+| 11  | note       | "Four bit patterns were measured" beside a table of seven rows.                                                                                                                                                             | Fixed: "four finite bit patterns".                                                                                                                                                                |
+| 12  | note       | Q7 is sound by reading; the motive "for size" is not measured.                                                                                                                                                              | No change: A2.3 says so.                                                                                                                                                                          |
+
+The reviewer's answers to the five questions of `changes/README.md`:
+
+1. An author learns nothing new. Each item changes the emitted text or the pass.
+2. The compiler does the work in every option. The author writes no new form.
+3. Conflicts: Q8 (Rule 11.27 and P1 against the cost of the ceilings; the reviewer reads it as a
+   cost) and Q9 (the letter of Rule 11.27 against principle A; decision D6 bears on it). A2 resolves
+   neither. No proposal or recommendation of A2 reverses an entry OD-1 to OD-12 or a decision D1 to
+   D17. The reviewer is not certain of that for option 3 of Q8 (finding 5).
+4. Each item has its example before and after.
+5. Q6 and Q7 remove nothing. Options 1, 2a and 2b of Q8 remove refusals of Tint. Option 2 of Q9
+   removes the claim of Rule 11.27 for a difference in the last bits.
+
+Verified by the reviewer by measurement (2026-12-02, the Chromium of the configuration above):
+`bun scripts/bundle-boundary.ts` on `5d3a6495` gives the five numbers of the column of option 2a; the
+budgets and ceilings at `5a397f81` are those of A2.1; the arithmetic of every "over" figure of the
+three columns is exact; Tint accepts `bitcast<f32>(1065353216u)` and `bitcast<f32>(2139095039u)` and
+refuses the infinity and the NaN with the messages of A2.2; on `5d3a6495` the WGSL of `h(0)` and of
+`g(4)` is the text of the table and Tint accepts both; on `70f660ee` Tint refuses `h(0)`.
+
+Verified by the reviewer by reading: the proof in `checkedOperand`; the `let`s at the top in
+`settleConstExprs`; the builtins that `constValue` knows; the quoted sentences of P2, P4, Rule 11.27,
+`CLAUDE.md`, `docs/compiler-owns-performance.md`, OD-9 and `changes/README.md`, each verbatim; the
+units of the table of A2.5.
+
+Not checked by the reviewer: the numbers of options 1 and 2b, the counts of goldens and of failing
+tests, the run-time values of A2.5, ANGLE, the two specifications, the facts read with `gh api`, and
+the baked modules of A2.2.
 
 ### Approval and plan record
 
@@ -1661,8 +1774,10 @@ Open:
 
 - Amendment A2 (2026-12-02) puts four items to the owner: Q6 and Q7 (deviations (a) and (b), each
   with a recommendation), Q8 (deviation (e)) and Q9 (the four builtins of P5). A2.6 lists them. The
-  bullets below were written before A2. Where one names #1904, A2.1 gives the identifiers of the
-  delivered step 2.
+  bullets below were written before A2, and A2 holds where they differ: step 2 is #1907 and not
+  #1904 (A2.1); issue #1876 is closed (A2.1); deviations (a) and (b) wait for Q6 and Q7, and (e)
+  for Q8; the difference of the four builtins is 1 to 388 units in the last place, not "a few"
+  (A2.5); deviation (g), a vector `bitcast`, is new and open (A2.2).
 - No question for the owner is open: the owner decided Q1 to Q5 of amendment A1 on 2026-12-02
   (decisions D13 to D17). The follow-ups below are recorded, each out of scope here.
 - Amendment A1 leaves open: the measurements that are conditions of D14 to D17; the measurement of
