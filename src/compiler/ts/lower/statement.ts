@@ -27,9 +27,9 @@ import { listValueOf } from './expression-array/list-values.js';
 import { foldIndexConst } from '../index-bound.js';
 import ts from 'typescript';
 import { isNewObject } from '../new-object.js';
-import { copyOfObject, secondNameOf } from './second-name.js';
+import { secondNameOf } from './second-name.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { f32T, u32T, type ShaderType } from '../../../core/ir/types.js';
+import { f32T, type ShaderType } from '../../../core/ir/types.js';
 import { resolveMathConst } from '../math-alias.js';
 import { mathDeclarationOf, type MathDeclaration } from '../math-binding.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -41,14 +41,12 @@ import {
   writtenText,
 } from '../context.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
-import { parseSwizzle } from '../swizzle.js';
-import { emittedMemberName, staticThisClass } from '../class-names.js';
+import { staticThisClass } from '../class-names.js';
 import { refuseAtomicDeclaration } from './atomics.js';
 import { refuseRuntimeArrayLocal, runtimeArrayWithin } from './runtime-array.js';
 import { lowerBarrierStatement } from './barriers.js';
 import { lowerMutatingCall } from './class-methods/mutating.js';
 import { lowerChainPrelude } from './chains.js';
-import { checkFieldAccess, destructuredGetter, visibleField } from './class-access.js';
 import { lowerUserCall } from './expression-misc.js';
 import { localFunctionOf } from './local-functions.js';
 import { isBarrierIntrinsic } from '../../../core/intrinsics.js';
@@ -84,11 +82,7 @@ import {
 } from '../lit-coerce.js';
 import { lowerExpression } from './expression.js';
 import { lowerCall } from './expression-call.js';
-import {
-  lowerArrayLiteral,
-  lowerInferredBindingArray,
-  refuseListSpread,
-} from './expression-array.js';
+import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { lowerUntypedList } from './expression-array/untyped-list.js';
 import { lowerFor, lowerForOf, lowerUpdate, lowerWhile, mainReadTypes } from './control.js';
 import { lowerSwitch } from './control/switch.js';
@@ -97,8 +91,6 @@ import { withSpan } from '../span.js';
 import { localNumericInference } from '../local-numeric-inference.js';
 import { foldConstValue } from '../loop-bound.js';
 import { TS_CODES } from '../codes.js';
-import { unknownNameSentence } from '../unknown-names.js';
-import { publicFieldNames } from './expression-prop.js';
 import { pushDiag } from './push-diag.js';
 import { unwrapParens } from './statement/roots.js';
 import { truncate } from './statement/truncate.js';
@@ -107,6 +99,7 @@ import { assignOp, lowerAssignOp } from './statement/compound-assign.js';
 import { bitwiseAssignOp, lowerBitwiseAssignOp } from './statement/bitwise-assign.js';
 import { splitSwizzleWrite, lowerListAssign, lowerAssign } from './statement/assign.js';
 import { defineLocal } from './statement/define-local.js';
+import { lowerBindingPattern } from './statement/binding-pattern.js';
 
 export function lowerStatements(
   statements: readonly ts.Statement[],
@@ -944,305 +937,6 @@ function lowerMathDeclaration(
     );
   }
   return out;
-}
-
-function lowerBindingPattern(
-  pattern: ts.BindingPattern,
-  decl: ts.VariableDeclaration,
-  isConst: boolean,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node,
-): Stmt[] | undefined {
-  if (!decl.initializer) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      decl,
-      'A destructuring declaration needs a value to read from, e.g. const { x, y } = v.',
-      TS_CODES.UNSUPPORTED,
-    );
-    return undefined;
-  }
-  if (decl.type && ts.isObjectBindingPattern(pattern)) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      decl.type,
-      'A destructuring declaration takes no type annotation; each name takes the type of the ' +
-        'field it reads.',
-      TS_CODES.UNSUPPORTED,
-    );
-    return undefined;
-  }
-  const annotated = decl.type
-    ? mapTsTypeToShaderType(decl.type, sourceFile, diagnostics)
-    : undefined;
-  if (decl.type && !annotated) return undefined;
-  const init = unwrapParens(decl.initializer) as ts.Expression;
-  const value =
-    ts.isArrayLiteralExpression(init) && ts.isArrayBindingPattern(pattern)
-      ? annotated
-        ? lowerArrayLiteral(init, annotated, sourceFile, scope, diagnostics)
-        : lowerInferredBindingArray(init, sourceFile, scope, diagnostics)
-      : lowerExpression(init, sourceFile, scope, diagnostics, annotated);
-  if (!value) return undefined;
-  if (annotated && typeKey(annotated) !== typeKey(value.type)) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      decl,
-      numericMismatch('Destructuring source', annotated, value.type),
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
-  const out: Stmt[] = [];
-  let base = value;
-  if (value.op !== 'varref' && value.op !== 'param' && value.op !== 'constref') {
-    const ir = scope.defineTemp('_d', value.type);
-    out.push(withSpan({ s: 'let', name: ir, expr: value } as Stmt, sourceFile, spanNode));
-    base = { op: 'varref', type: value.type, name: ir };
-  }
-  return lowerPatternInto(
-    pattern,
-    base,
-    isConst,
-    decl,
-    sourceFile,
-    scope,
-    diagnostics,
-    spanNode,
-    out,
-  )
-    ? out
-    : undefined;
-}
-
-function lowerPatternInto(
-  pattern: ts.BindingPattern,
-  base: Expr,
-  isConst: boolean,
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node,
-  out: Stmt[],
-): boolean {
-  const array = ts.isArrayBindingPattern(pattern);
-  if (
-    array &&
-    (base.type.kind !== 'array' ||
-      base.type.size === undefined ||
-      base.type.sizeOverride !== undefined)
-  ) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      pattern,
-      'An array pattern needs a fixed-length array. Read a vector by component, e.g. const x = v.x.',
-      TS_CODES.UNSUPPORTED,
-    );
-    return false;
-  }
-  if (array && base.type.kind === 'array' && pattern.elements.length > base.type.size!) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      pattern,
-      `An array pattern takes ${pattern.elements.length} positions, but its source has ${base.type.size} elements. Omitted positions also count.`,
-      TS_CODES.ARITY_MISMATCH,
-    );
-    return false;
-  }
-  for (const [index, element] of pattern.elements.entries()) {
-    if (ts.isOmittedExpression(element)) continue;
-    if (element.dotDotDotToken) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        element,
-        array
-          ? 'An array binding rest is not supported. Read the elements you need by index.'
-          : 'A rest element has no shader form: a struct is exactly its fields, so there is no ' +
-              'remainder to name. Read the fields you need.',
-        TS_CODES.UNSUPPORTED,
-      );
-      return false;
-    }
-    if (element.initializer) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        element,
-        array
-          ? 'An array binding default is not supported: every element of a fixed-length array is present.'
-          : 'A default in a pattern has no shader form: every field of a struct is present, so ' +
-              'there is nothing for it to stand in for.',
-        TS_CODES.UNSUPPORTED,
-      );
-      return false;
-    }
-    let read: Expr | undefined;
-    if (array && base.type.kind === 'array') {
-      read = {
-        op: 'index',
-        type: base.type.elem,
-        base,
-        idx: { op: 'lit', type: u32T, value: index },
-      };
-    } else {
-      const fieldNode = element.propertyName ?? element.name;
-      if (!ts.isIdentifier(fieldNode)) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          fieldNode,
-          'A field is named by a plain identifier here; a computed name would choose a field at ' +
-            'run time, which no shader type does.',
-          TS_CODES.UNSUPPORTED,
-        );
-        return false;
-      }
-      read = readField(base, fieldNode.text, element, sourceFile, scope, diagnostics);
-    }
-    if (!read) return false;
-    if (ts.isObjectBindingPattern(element.name) || ts.isArrayBindingPattern(element.name)) {
-      let receiver = read;
-      if (read.op === 'call') {
-        const ir = scope.defineTemp('_d', read.type);
-        out.push(withSpan({ s: 'let', name: ir, expr: read } as Stmt, sourceFile, element));
-        receiver = { op: 'varref', type: read.type, name: ir };
-      }
-      if (
-        !lowerPatternInto(
-          element.name,
-          receiver,
-          isConst,
-          decl,
-          sourceFile,
-          scope,
-          diagnostics,
-          spanNode,
-          out,
-        )
-      ) {
-        return false;
-      }
-      continue;
-    }
-    if (
-      (read.type.kind === 'struct' ||
-        (read.type.kind === 'array' && read.type.size !== undefined)) &&
-      !copyOfObject(decl, element.name, isConst, sourceFile, diagnostics, read.type)
-    )
-      return false;
-    if (refuseAtomicDeclaration(read.type, element.name, sourceFile, diagnostics, 'a local'))
-      return false;
-    if (
-      refuseRuntimeArrayLocal(
-        read.type,
-        element.name.text,
-        element.getText(sourceFile),
-        element,
-        sourceFile,
-        diagnostics,
-        (name) => scope.structByName(name),
-      )
-    )
-      return false;
-    const written = unwrapParens(decl.initializer!) as ts.Expression;
-    const from =
-      array && ts.isArrayLiteralExpression(written) && pattern === decl.name
-        ? written.elements[index]
-        : written;
-    const carries =
-      decl.type === undefined && from !== undefined && !ts.isSpreadElement(from)
-        ? carriedBy(
-            isConst ? 'const' : 'let',
-            element.name.text,
-            from,
-            read.type,
-            (callee) =>
-              scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined,
-          )
-        : undefined;
-    const bound = defineLocal(
-      element.name.text,
-      read.type,
-      !isConst,
-      undefined,
-      decl,
-      sourceFile,
-      scope,
-      diagnostics,
-      undefined,
-      element.name,
-      undefined,
-      undefined,
-      carries,
-    );
-    if (!bound) return false;
-    const ir = irNameOf(bound);
-    out.push(
-      withSpan(
-        isConst
-          ? ({ s: 'let', name: ir, expr: read } as Stmt)
-          : ({ s: 'var', name: ir, type: read.type, init: read } as Stmt),
-        sourceFile,
-        spanNode,
-      ),
-    );
-  }
-  return true;
-}
-
-function readField(
-  base: Expr,
-  field: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  if (base.type.kind === 'struct') {
-    const type = visibleField(base.type.name, field, at, scope);
-    if (type && !checkFieldAccess(base.type.name, field, at, sourceFile, scope, diagnostics)) {
-      return undefined;
-    }
-    if (!type) {
-      const read = destructuredGetter(
-        base.type.name,
-        field,
-        base,
-        at,
-        sourceFile,
-        scope,
-        diagnostics,
-      );
-      if (read !== 'none') return read;
-      if (scope.isWithheld(base.type.name, emittedMemberName(field))) return undefined;
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        at,
-        unknownNameSentence(`"${authorTypeText(base.type)}" has no field "${field}".`, field, [
-          publicFieldNames(base.type.name, scope),
-        ]),
-        TS_CODES.UNKNOWN_NAME,
-      );
-      return undefined;
-    }
-    return { op: 'member', type, base, field };
-  }
-  const sw = parseSwizzle(base.type, field);
-  if (!sw.ok) {
-    pushDiag(diagnostics, sourceFile, at, sw.message, TS_CODES.UNKNOWN_NAME);
-    return undefined;
-  }
-  return { op: 'member', type: sw.type, base, field: sw.field };
 }
 
 function lowerExpressionStatement(
