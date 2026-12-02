@@ -130,6 +130,7 @@ const oceanModule = module({
 
 export const ocean: ShaderExample = {
   id: 'ocean',
+  group: 'works',
   title: 'Ocean horizon',
   blurb:
     'A seascape from first principles — the rows below the horizon perspective-divided into a water plane, waved by fBm value noise, with a sun disc and a glitter path where crests align beneath it. Swell height is live.',

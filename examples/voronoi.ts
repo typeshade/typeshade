@@ -88,6 +88,7 @@ const voronoiModule = module({
 
 export const voronoi: ShaderExample = {
   id: 'voronoi',
+  group: 'works',
   title: 'Voronoi',
   blurb:
     'Animated cellular noise — each fragment shaded by the distance to its nearest of a grid of orbiting feature points (a 3×3 neighbour scan). Built on the `distance` builtin + nested loops.',

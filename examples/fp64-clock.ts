@@ -123,6 +123,7 @@ const fp64ClockModule = module({
 
 export const fp64Clock: ShaderExample = {
   id: 'fp64-clock',
+  group: 'precision',
   title: 'fp64 long-uptime clock',
   blurb:
     'The long-uptime animation bug: fract(t) where t is the epoch base plus live seconds. Drag the UPTIME slider — near 10⁴ s both dials sweep, but past ~10⁷·² one f32 ulp grows wider than a second, the +time vanishes into it, and the plain-f32 left dial freezes (it only lurches when the sum crosses an ulp) while the f64 right dial, adding the live time in extended precision, keeps sweeping to 10⁹ s (30+ years). Speed is live; flip the fp64 toggle to freeze the right dial too.',

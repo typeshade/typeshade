@@ -36,7 +36,7 @@ that same feature stops.
 
 The `fn()` corpus is not being replaced. It stays as the IR-equality oracle the surface
 document names; the port adds a `<id>.shade.ts` twin beside each example it can. The ids,
-the order in `_order.ts`, and the goldens in `__emit-goldens__/` are untouched by this work.
+the group order of `groups.json`, and the goldens in `__emit-goldens__/` are untouched by this work.
 
 ## How this was measured
 

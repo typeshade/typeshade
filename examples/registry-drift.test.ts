@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { examples } from './index.js';
 import { buildRegistry } from '../src/core/registry.js';
 import { discoverExamples } from './_scan.js';
+import { readGroups } from './_manifest.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -60,5 +61,20 @@ describe('examples registry — the directory and the curated list agree', () =>
     // been lost (or alphabetised by accident) and X-GIS #1716's generator could own the file
     // outright. Failing here is a prompt to re-read that decision, not a bug.
     expect(examples.map((e) => e.id)).not.toEqual(discovered.map((d) => d.id));
+  });
+
+  it('every example states a group that groups.json lists, and an fp64- id is in precision', () => {
+    const groups = new Set(readGroups().map((g) => g.id));
+    for (const e of examples) {
+      expect(groups.has(e.group ?? ''), e.id).toBe(true);
+      expect(e.group === 'precision', e.id).toBe(e.id.startsWith('fp64-'));
+    }
+  });
+
+  it('the order is the order of the group in groups.json, then the id', () => {
+    const order = new Map(readGroups().map((g) => [g.id, g.order]));
+    const keys = examples.map((e) => [order.get(e.group ?? '')!, e.id] as const);
+    const sorted = [...keys].sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]));
+    expect(keys).toEqual(sorted);
   });
 });

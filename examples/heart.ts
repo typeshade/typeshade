@@ -67,6 +67,7 @@ const heartModule = module({
 
 export const heart: ShaderExample = {
   id: 'heart',
+  group: 'works',
   title: 'Beating heart',
   blurb:
     'The sextic heart curve (x²+y²−1)³ = x²y³, sign-filled and fwidth-anti-aliased, thumping to a sharpened-sine heartbeat with a beat-synced glow. Beat rate is live.',

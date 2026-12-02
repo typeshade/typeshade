@@ -58,6 +58,7 @@ const discardCutoutModule = module({
 
 export const discardCutout: ShaderExample = {
   id: 'discard-cutout',
+  group: 'feature',
   title: 'Discard cutout',
   blurb:
     "A fragment helper discards outside a centred circle and returns the fill colour, called once as the fragment IO-struct's constructor argument — the exact shape ANGLE's D3D11 backend miscompiles when left inline (X-GIS #1840). Renders a clean circular cutout with a radial centre-to-rim gradient.",

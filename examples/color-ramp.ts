@@ -78,6 +78,7 @@ const colorRampModule = module({
 
 export const colorRamp: ShaderExample = {
   id: 'color-ramp',
+  group: 'works',
   title: 'Colour ramp',
   blurb:
     'The data-driven choropleth ramp: a reusable ramp() function maps a value field through a 5-stop palette, with anti-aliased contour isolines. Set how many bands to draw.',
