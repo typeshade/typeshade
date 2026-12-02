@@ -14,7 +14,6 @@ import type { Call, TargetPlan, Site, Level } from './derivative-rewrite/types.j
 import { calledNames } from './derivative-rewrite/walk.js';
 import { chainOf, nameOf, sameChain, linearGroup } from './derivative-rewrite/chain.js';
 import { planOf } from './derivative-rewrite/plan.js';
-export { findSite } from './derivative-rewrite/site.js';
 export { reasonKey } from './derivative-rewrite/refusal.js';
 export type { DerivativeRewriteReason } from './derivative-rewrite/refusal.js';
 
