@@ -1741,7 +1741,7 @@ are not delivered, and nothing below claims them.
 | Step 1 | #1903, merge commit `3596dd6b1e22fc63dd5a58b004364dd30115e653`. The table of domains moves to `src/core/builtin-domain.ts`.                                    | done        |
 | Step 2 | #1904, branch `claude/0156-settle-const-operand`, the head of #1904. The commit that holds this record cannot name itself, so the record gives no hash for it. | in progress |
 | Step 3 | `smoothstep` with equal edges, and the last sentence of Rule 11.27.                                                                                            | in progress |
-| Step 4 | The front end (decision D8), P8's sentence, surface §52.                                                                                                       | not started |
+| Step 4 | The front end (decision D8), P8's sentence, surface §52.                                                                                                       | in progress |
 
 **Measurement configuration (facts below).** Date: 2026-12-02. Baseline: `origin/main` at
 `3596dd6b1e22fc63dd5a58b004364dd30115e653`. Head: the head of #1904 at `703b84c1`, with the
