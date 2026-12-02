@@ -6813,7 +6813,7 @@ whose types are scalars and vectors (92 instances) found these three shapes and 
 ```ts
 interface P { m: mat4 }
 declare const U: uniform<P>; // fine
-declare const V: uniform<{ m: mat4 }>; // Unsupported type syntax "{ m: mat4 }"
+declare const V: uniform<{ m: mat4 }>; // TS8002: Unsupported type syntax "{ m: mat4 }". An object type needs a name…
 ```
 
 Both layers refuse the literal, so nothing disagrees — but the refusal is a gap rather than a

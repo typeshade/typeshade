@@ -182,7 +182,6 @@ export function collectClassFunctions(
           continue;
         }
         const fnAt = half === undefined ? functionParams(method) : new Set<number>();
-        const parsed = diagnostics.length;
         const signature =
           half === undefined
             ? methodSignature(
@@ -205,7 +204,7 @@ export function collectClassFunctions(
                 structs,
               );
         if (!signature) {
-          if (diagnostics.length === parsed) refused?.add(body.fnName);
+          refused?.add(body.fnName);
           continue;
         }
         const { params } = signature;

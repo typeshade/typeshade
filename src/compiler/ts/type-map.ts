@@ -1,5 +1,6 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
+import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
 import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
@@ -587,12 +588,7 @@ function mapType(
     return undefined;
   }
 
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    typeNode,
-    `Unsupported type syntax "${typeNode.getText(sourceFile)}".`,
-  );
+  pushDiag(diagnostics, sourceFile, typeNode, unsupportedTypeSyntax(typeNode, sourceFile));
   return undefined;
 }
 
