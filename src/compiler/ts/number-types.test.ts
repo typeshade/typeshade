@@ -1,3 +1,5 @@
+// Verifies: Rule 4.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
+
 import { describe, expect, it } from 'vitest';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
