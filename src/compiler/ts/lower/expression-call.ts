@@ -2,7 +2,6 @@
 import { isUndecidedRead } from '../use-inference.js';
 import {
   isAbstractRead,
-  peekingReads,
   refuseTwoReadings,
   twoReadingsOf,
   besideI32Readings,
@@ -70,7 +69,6 @@ import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs, mathTakesElem } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound.js';
 import { refuseConstCall } from './const-call.js';
-import { parseSwizzle } from '../swizzle.js';
 import { stageCallRefusalAt } from '../stage-call.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { isConsoleMethod } from '../../../core/console.js';
@@ -95,6 +93,7 @@ import {
   flattenF64VectorArgs,
   vectorComponentCount,
 } from './expression-call/vector-ctor.js';
+import { vectorMethodMessage } from './expression-call/vector-method-message.js';
 export { isConvertibleVector } from './expression-call/vector-ctor.js';
 
 const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
@@ -112,50 +111,6 @@ const SHORT_SUFFIX: Readonly<Record<string, string>> = {
   f64: 'f64',
   bool: 'b',
 };
-function vectorMethodMessage(
-  node: ts.CallExpression,
-  callee: ts.PropertyAccessExpression,
-  recv: Expr,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-): string {
-  const v = callee.expression.getText(sourceFile);
-  const method = callee.name.text;
-  const vector = authorTypeText(recv.type);
-  const head = `${vector} has no method "${method}"`;
-  const only = node.arguments.length === 1 ? node.arguments[0] : undefined;
-  if (method === 'swizzle' && only !== undefined && ts.isStringLiteral(only)) {
-    if (parseSwizzle(recv.type, only.text).ok) {
-      return `${head}: a swizzle is written as a member, ${v}.${only.text}.`;
-    }
-  }
-  const texts = node.arguments.map((a) => a.getText(sourceFile));
-  const call = (args: readonly string[]): string =>
-    `${head}: call the builtin, ${method}(${[v, ...args].join(', ')}).`;
-  if ((method === 'any' || method === 'all') && node.arguments.length === 0) {
-    if (recv.type.kind === 'vec' && recv.type.elem === 'bool') return call([]);
-  } else if (isCanonicalMathFn(method) && SCALAR_CAST[method] === undefined) {
-    const scratch: TsCompilerDiagnostic[] = [];
-    const args = peekingReads(() =>
-      node.arguments.map((a) => scope.lower.expression(a, sourceFile, scope, scratch)),
-    );
-    const takes = (list: Expr[]): boolean =>
-      (expectedArity(method) ?? list.length) === list.length &&
-      checkMathArgs(method, method, list, node, sourceFile, []);
-    if (args.every((a): a is Expr => a !== undefined)) {
-      if (takes([recv, ...args])) return call(texts);
-      const elem = recv.type.kind === 'vec' ? recv.type.elem : undefined;
-      const splat = (a: Expr): boolean => a.type.kind === 'scalar' && a.type.scalar === elem;
-      if (
-        args.some(splat) &&
-        takes([recv, ...args.map((a) => (splat(a) ? { ...a, type: recv.type } : a))])
-      ) {
-        return call(args.map((a, i) => (splat(a) ? `${vector}(${texts[i]!})` : texts[i]!)));
-      }
-    }
-  }
-  return `${head}: a vector's members are its components, ${v}.x or ${v}.xy.`;
-}
 
 const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
