@@ -363,7 +363,7 @@ called with 'low' (0.25) equal to 'high' (0.25)`), also through a helper. After:
   differ keep the bare call; any other call goes through `_smoothstep_f32`, `_smoothstep_vec2`,
   `_smoothstep_vec3` or `_smoothstep_vec4`, written once for each operand type (WGSL `select`, GLSL
   ES 3.00 ternary for a scalar and `mix` with a `bvec` for a vector). A module constant and a local
-  that the optimizer bound to a constant count as constant edges. The oracle gives the same value.
+  that the optimizer bound to a constant count as constant edges. The oracle gives the same value. `grad` of `smoothstep` is 0 at equal edges (decision D22); it was NaN.
   The 0.25 / 0.25 call, `band(0.25, 0.25, uv.x)`, was a Tint refusal and is now `f32((uv.x > 0.25))`.
   The bundle check is red by the measured amount: no budget or ceiling number is raised in this
   draft. Gzip bytes over the baseline at `6b22e9e0`: `typeshade/runtime` `bytes` +608, `split.total`

@@ -1,5 +1,3 @@
-// Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
-
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { mapStmtExpr } from '../ir/visit.js';

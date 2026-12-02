@@ -1,5 +1,3 @@
-// Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
-
 import { describe, expect, it } from 'vitest';
 import { bothTake } from '../../testing/both-halves.js';
 import type { Expr, ModuleDecl } from '../ir/index.js';
