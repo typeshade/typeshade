@@ -716,7 +716,7 @@ backends use (`ioAttrOf` and `retIoAttrOf`, `src/core/ir/entry-io.ts`). So the h
 `@location(n)` and `reflect()` name one number (Rule 12.7). A value with no location in the IR
 shows no line: a built-in value, a field of a struct no entry uses that writes none, and a field
 or parameter the front end refused to number (`TS8010`).
-`src/language-service/entry-location-hover.test.ts` holds each case to `reflect()` on the same
+`src/language-service/entry-location-hover.test.ts` and `entry-location-hover-places.test.ts` hold each case to `reflect()` on the same
 source.
 
 A field of a struct that another document declares (`v.uv`, where
@@ -765,8 +765,8 @@ analysis of its program. The number is the one that program has, which `compile(
   document, the one that document's diagnostics, symbols and tokens read, made once for each
   version of the document and of what it imports.
 
-`src/language-service/entry-location-hover-imports.test.ts` holds each case to `reflect()` of
-the linked program, and counts the analyses.
+`src/language-service/entry-location-hover-imports.test.ts`, `entry-location-hover-imports-programs.test.ts` and `entry-location-hover-imports-refusals.test.ts` hold each case to `reflect()` of
+the linked program, and count the analyses.
 
 Syntax errors are their own case, not part of the stage-3 checks above. `compileTsSource`,
 `compileTsSources`, and `compile()` surface TypeScript's own parse errors (an unclosed
@@ -891,7 +891,7 @@ reads too.
 A dropped diagnostic is not an unreported mistake. The compiler front end's own `TYPE_MISMATCH`
 (`TS8003`) is the authority on which shapes combine, so `vec3(1.) + vec2(1.)` is reported once,
 by the compiler, where leaving TypeScript's TS2365 in place would underline it twice.
-`diagnostics.test.ts` pins both halves: every arithmetic shape above produces no
+`diagnostics-vector-arithmetic.test.ts` and `diagnostics.test.ts` pin both halves: every arithmetic shape above produces no
 TypeScript-sourced diagnostic, and `v * "x"`, `1 * "x"` and `let n: f32 = v` still do.
 
 **A name declared from such an operation.** `const lit = albedo * d` declares `lit` as the
@@ -993,7 +993,7 @@ factor whose vector brand the arithmetic already erased, `mix(a, b, c * 2.)` wit
 which types as `number`, matches the declared overload outright, and never reaches the TS2769
 rule to be judged. The `i32`, `u32` and erased-vector forms are the compiler's `TS8036` now, which
 the service reports like any compiler diagnostic; the `f64` form belongs to the fp64 pass and is
-still caught only at emit, as `SD0041`. `ambient.test.ts` pins each.
+still caught only at emit, as `SD0041`. `ambient-vector-math.test.ts` pins each.
 
 Two more gaps the ambient lib cannot close by itself, because both are about names the lib was
 never going to declare: a misspelled attribute (`@vertx`) has no ambient declaration to resolve
@@ -1124,7 +1124,7 @@ those annotations, as `compile()` reads the files, so the editor names the same 
 import open (#1319). Planning costs
 one extra front-end pass per document version, skipped when a syntax scan finds no candidate
 declaration and no `&` or `|`. Measured on the three largest examples: 3 to 36 ms, against 52 to 79 ms for the
-whole `getDiagnostics`. `projection.test.ts` pins diagnostics, hover, completion, references,
+whole `getDiagnostics`. `projection.test.ts` and `projection-returns-and-arrays.test.ts` pin diagnostics, hover, completion, references,
 rename, semantic tokens and the offset maps.
 
 Plain `tsc` with `typeshade/shade` has no service in front of it and still types the local, or

@@ -4,6 +4,14 @@ import { type ClassExport, type ClassMember, type FaceExport } from './host-face
 export const isRefused = (m: ClassMember): boolean =>
   m.kind === 'method' ? 'reason' in m.call : m.reason !== undefined;
 
+const IDENTIFIER_NAME = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u;
+
+export function exportIdentifier(name: string): string {
+  if (!IDENTIFIER_NAME.test(name))
+    throw new Error(`the export name ${JSON.stringify(name)} is not an identifier`);
+  return name;
+}
+
 export const REASON = {
   vertex:
     'it is a vertex entry, which draws with a mesh, a vertex count and a topology; #204, the rendering design, adds it',
