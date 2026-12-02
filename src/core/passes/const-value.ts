@@ -3,6 +3,7 @@ import type { ShaderType } from '../ir/types.js';
 import { OUTSIDE_DOMAIN } from '../builtin-domain.js';
 import { scalarBin } from '../scalar-arith.js';
 import { intElemOf, wrapInt } from './opt/expr-utils.js';
+import { COMPONENTWISE } from '../cpu-runtime/builtin-tables.js';
 
 export type Components = readonly number[];
 
@@ -11,19 +12,6 @@ export interface Env {
   readonly memo?: WeakMap<Expr, Components | null>;
   readonly floats?: boolean;
 }
-
-const R1: Readonly<Record<string, ((a: number, b: number) => number) | undefined>> = Object.assign(
-  Object.create(null) as object,
-  {
-    exp: Math.exp,
-    exp2: (a: number) => 2 ** a,
-    pow: Math.pow,
-    cosh: Math.cosh,
-    sinh: Math.sinh,
-    ldexp: (a: number, b: number) => a * 2 ** b,
-    degrees: (a: number) => a * (180 / Math.PI),
-  },
-);
 
 const SWIZZLE = 'xyzwrgba';
 export const I32_MIN = -2147483648;
@@ -46,6 +34,47 @@ export function zip(
   return Array.from({ length: n }, (_, i) =>
     f(a[a.length === 1 ? 0 : i]!, b[b.length === 1 ? 0 : i]!),
   );
+}
+
+const f32 = Math.fround;
+const dotOf = (a: Components, b: Components): number =>
+  a.reduce((s, x, i) => f32(s + f32(f32(x) * f32(b[i]!))), 0);
+
+function floatBuiltin(fn: string, args: readonly Components[]): number[] | undefined {
+  const [a, b, c] = args as [Components, Components, Components];
+  const n = Math.max(...args.map((x) => x.length));
+  if (args.some((x) => x.length !== 1 && x.length !== n)) return undefined;
+  if (Object.hasOwn(COMPONENTWISE, fn)) {
+    const lane = COMPONENTWISE[fn as keyof typeof COMPONENTWISE].lane as (
+      ...xs: number[]
+    ) => number;
+    return Array.from({ length: n }, (_, i) =>
+      f32(lane(...args.map((x) => f32(x[x.length === 1 ? 0 : i]!)))),
+    );
+  }
+  const len = (v: Components): number => f32(Math.sqrt(dotOf(v, v)));
+  switch (fn) {
+    case 'f32':
+      return args.length === 1 ? [f32(a[0]!)] : undefined;
+    case 'dot':
+      return [dotOf(a, b)];
+    case 'length':
+      return [len(a)];
+    case 'distance':
+      return [len(a.map((x, i) => f32(x - b[i]!)))];
+    case 'normalize':
+      return a.map((x) => f32(x / len(a)));
+    case 'cross':
+      return n === 3
+        ? [1, 2, 0].map((j, i) => f32(f32(a[j]! * b[(i + 2) % 3]!) - f32(a[(i + 2) % 3]! * b[j]!)))
+        : undefined;
+    case 'reflect':
+      return a.map((x, i) => f32(x - f32(f32(2 * dotOf(b, a)) * b[i]!)));
+    case 'faceForward':
+      return dotOf(c, b) < 0 ? [...a] : a.map((x) => -x);
+    default:
+      return undefined;
+  }
 }
 
 function builtinValue(
@@ -143,14 +172,14 @@ function evaluate(e: Expr, env: Env): Components | undefined {
         const args = env.floats ? e.args.map((a) => constValue(a, env)) : [undefined];
         if (args.includes(undefined)) return undefined;
         const [a, b = a] = args as Components[];
+        const outsideArgs = args as Components[];
         const d = OUTSIDE_DOMAIN[e.fn];
-        const f = R1[e.fn];
         const outside =
           e.fn === 'normalize'
             ? a!.every((x) => x === 0)
             : d &&
               zip(a!, b, (x, y) => +(d(x, y) || d(Math.fround(x), Math.fround(y))))?.includes(1);
-        return outside ? [NaN] : f && zip(a!, b, f);
+        return outside ? [NaN] : floatBuiltin(e.fn, outsideArgs);
       }
       if ((e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1 && e.type.kind === 'scalar') {
         const arg = e.args[0]!;
