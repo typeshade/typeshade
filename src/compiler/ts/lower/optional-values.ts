@@ -17,7 +17,7 @@ export {
 
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
-import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -26,10 +26,8 @@ import { TS_CODES } from '../codes.js';
 import {
   absentOf,
   absentLiteral,
-  presentOf,
   absentRemedyValue,
   isOptional,
-  notOf,
   optionalInner,
   optionalAbsence,
   type Absence,
@@ -40,12 +38,12 @@ import {
 } from '../optional.js';
 import { optionalHelper } from '../optional/helpers.js';
 import { narrowingAt } from '../narrowing.js';
-import { retargetIntLitCtx } from '../lit-coerce.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
 import { noteValueType } from './optional-values/value-types.js';
-import { unnarrowedReadSentence, anOf } from './optional-values/sentences.js';
+import { unnarrowedReadSentence } from './optional-values/sentences.js';
 import { lowerOptionalOperand, once, readsOnce } from './optional-values/operands.js';
+export { lowerNullish, lowerNullishAssign } from './optional-values/nullish.js';
 export { lowerUndefinedTest, lowerOptionalEquality } from './optional-values/equality.js';
 export { lowerOptionalOperand } from './optional-values/operands.js';
 export { unnarrowedReadSentence } from './optional-values/sentences.js';
@@ -144,141 +142,6 @@ export function lowerUndefinedValue(
       `local or a parameter declared so.`,
   );
   return undefined;
-}
-
-export function lowerNullish(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  contextual: ShaderType | undefined,
-): Expr | undefined {
-  const left = lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
-  if (left === undefined) return undefined;
-  const inner = optionalInner(left.type);
-  if (inner === undefined) {
-    scope.lower.expression(node.right, sourceFile, scope, [], left.type);
-    return left;
-  }
-  const v = once(left, node.left, sourceFile, scope, diagnostics);
-  if (v === undefined) return undefined;
-  const rightMark = scope.hoistMark();
-  const literal = absentLiteral(node.right);
-  const rightCtx =
-    literal !== undefined
-      ? optionalT(inner, literal)
-      : optionalInner(contextual) !== undefined
-        ? contextual
-        : inner;
-  const rightName = optionalBindingOf(node.right, scope);
-  let right =
-    rightName !== undefined &&
-    narrowedStateOf(sourceFile, skipParens(node.right) as ts.Identifier, rightName.type) !==
-      'present'
-      ? rawRead(rightName)
-      : isMemberPath(node.right)
-        ? scope.lower.expression(node.right, sourceFile, scope, diagnostics)
-        : scope.lower.expression(node.right, sourceFile, scope, diagnostics, rightCtx);
-  const rightSetup = scope.takeHoisted(rightMark);
-  if (right === undefined) return undefined;
-  right = retargetIntLitCtx(right, node.right, inner);
-  if (typeKey(right.type) === typeKey(inner)) {
-    return scope.selectWithSetup(presentFlagOf(v), valueOf(v, inner), right, [], rightSetup);
-  }
-  if (isOptional(right.type) && typeKey(optionalInner(right.type)!) === typeKey(inner)) {
-    const present =
-      typeKey(right.type) === typeKey(v.type) ? v : presentOf(right.type, valueOf(v, inner));
-    return scope.selectWithSetup(presentFlagOf(v), present, right, [], rightSetup);
-  }
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `"??" gives ${authorTypeText(inner)} from "${node.left.getText(sourceFile)}" and ` +
-      `${authorTypeText(right.type)} from "${node.right.getText(sourceFile)}", and a value has one type.`,
-  );
-  return undefined;
-}
-
-export function lowerNullishAssign(
-  node: ts.BinaryExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt | undefined {
-  const b = optionalBindingOf(node.left, scope);
-  if (b === undefined) {
-    const place = isMemberPath(node.left)
-      ? scope.lower.lvalue(node.left, sourceFile, scope, diagnostics)
-      : lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
-    if (place === undefined) return undefined;
-    const inner = optionalInner(place.type);
-    if (inner === undefined) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `"??=" assigns an optional local, parameter or field when it is absent, and ` +
-          `"${node.left.getText(sourceFile)}" is ${anOf(authorTypeText(place.type))}.`,
-      );
-      return undefined;
-    }
-    const mark = scope.hoistMark();
-    const value = scope.lower.expression(node.right, sourceFile, scope, diagnostics, place.type);
-    const setup = scope.takeHoisted(mark);
-    if (value === undefined) return undefined;
-    if (typeKey(value.type) !== typeKey(place.type)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node.right,
-        `Type mismatch in assign: ${authorTypeText(value.type)} to ${authorTypeText(place.type)}.`,
-      );
-      return undefined;
-    }
-    return {
-      s: 'if',
-      arms: [
-        {
-          cond: notOf(presentFlagOf(place)),
-          body: [...setup, { s: 'assign', target: place, expr: value }],
-        },
-      ],
-    };
-  }
-  if (!b.mutable) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node.left,
-      `Cannot assign to "${node.left.getText(sourceFile)}": it is a const.`,
-      TS_CODES.CONST_ASSIGN,
-    );
-    return undefined;
-  }
-  const mark = scope.hoistMark();
-  const right = scope.lower.expression(node.right, sourceFile, scope, diagnostics, b.type);
-  const setup = scope.takeHoisted(mark);
-  if (right === undefined) return undefined;
-  if (typeKey(right.type) !== typeKey(b.type)) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node.right,
-      `Type mismatch in assign: ${authorTypeText(right.type)} to ${authorTypeText(b.type)}.`,
-    );
-    return undefined;
-  }
-  const target = rawRead(b);
-  return {
-    s: 'if',
-    arms: [
-      {
-        cond: notOf(presentFlagOf(target)),
-        body: [...setup, { s: 'assign', target, expr: right }],
-      },
-    ],
-  };
 }
 
 export function continuesOptionalChain(e: ts.Expression): boolean {
