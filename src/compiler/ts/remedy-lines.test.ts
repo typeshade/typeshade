@@ -549,12 +549,9 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'quotes a paired return-expression edit around a newline; it is no complete declaration to replace',
     },
-    {
-      file: 'lower/function-signature.ts',
-      sites: 5,
-      lines: 0,
-      note: 'the four optional-parameter remedies quote parameter shapes with types left open or reorder a parameter; the stage-attribute remedy replaces an attribute, not a declaration. These are the five existing signature sites moved from lower/function.ts; stage3.test.ts applies the attribute edits and compiles both halves',
-    },
+    { file: 'lower/function-signature.ts', sites: 1, lines: 0, note: 'a parameter type left open' },
+    { file: 'lower/function-signature/parameters.ts', sites: 3, lines: 0, note: 'shapes' },
+    { file: 'lower/function-signature/stage.ts', sites: 1, lines: 0, note: 'an attribute edit' },
     {
       file: 'lower/expression.ts',
       sites: 3,
