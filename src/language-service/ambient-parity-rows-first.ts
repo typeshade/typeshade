@@ -126,7 +126,7 @@ export const ROWS_FIRST: readonly (readonly [string, string, 'accept' | 'refuse'
   [
     'binding declared with a type literal',
     FS('declare const U: uniform<{ m: mat4 }>', '  return U.m * vec4(uv, 0., 1.)'),
-    'refuse',
+    'accept',
   ],
   [
     'gather on a non-array integer texture, whole vector',

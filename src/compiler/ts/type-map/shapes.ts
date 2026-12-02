@@ -7,6 +7,8 @@ export function isShapeLiteral(node: ts.TypeNode): node is ts.TypeLiteralNode {
   const parent = node.parent;
   if (parent === undefined) return false;
   if (ts.isTypeAliasDeclaration(parent) && parent.type === node) return false;
+  if (ts.isParameter(parent) && ts.isIdentifier(parent.name) && parent.name.text === 'this')
+    return false;
   if (
     ts.isTypeReferenceNode(parent) &&
     ts.isIdentifier(parent.typeName) &&
@@ -107,7 +109,6 @@ function namedMembers(
 export type ShapeUse = {
   readonly name: string;
   readonly members: readonly ts.TypeElement[];
-  readonly literal: ts.TypeLiteralNode;
 };
 
 export function shapeUsesOf(sourceFile: ts.SourceFile): readonly ShapeUse[] {
@@ -120,8 +121,7 @@ export function shapeUsesOf(sourceFile: ts.SourceFile): readonly ShapeUse[] {
   const visit = (node: ts.Node): void => {
     if (ts.isTypeNode(node) && isShapeLiteral(node)) {
       const name = shapeNameOf(node, sourceFile);
-      if (!out.has(name))
-        out.set(name, { name, members: named.get(name) ?? node.members, literal: node });
+      if (!out.has(name)) out.set(name, { name, members: named.get(name) ?? node.members });
     }
     node.forEachChild(visit);
   };

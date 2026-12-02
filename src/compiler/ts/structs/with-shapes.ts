@@ -16,7 +16,7 @@ export function collectStructs(
   const named = collectNamedStructs(sourceFile, diagnostics, symbols);
   const shapes: CollectedStruct[] = [];
   const held = new Set(named.map((s) => s.decl.name));
-  for (const { name, members, literal } of shapeUsesOf(sourceFile)) {
+  for (const { name, members } of shapeUsesOf(sourceFile)) {
     if (held.has(name)) continue;
     const own: TsCompilerDiagnostic[] = [];
     const fields: StructField[] = signatureFields(
