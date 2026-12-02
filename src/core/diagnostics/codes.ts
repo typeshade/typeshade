@@ -168,7 +168,7 @@ export const CODES = {
   },
   SD0108: {
     code: 'SD0108',
-    summary: 'smoothstep with constant edge0 >= edge1 (undefined in GLSL ES)',
+    summary: 'smoothstep with constant edge0 > edge1 (undefined in GLSL ES)',
     hint: 'write 1 − smoothstep(lo, hi, x) instead of reversing the edges',
   },
   // The hint is deliberately GENERIC and enumerates NO fix family (X-GIS #1654): the
