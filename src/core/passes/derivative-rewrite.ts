@@ -2,7 +2,7 @@
 
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
-import { eachExpr, mapChildren } from '../ir/visit.js';
+import { mapChildren } from '../ir/visit.js';
 import { isAtomicIntrinsic, isKnownIntrinsic } from '../intrinsics.js';
 import { argAccess } from './access.js';
 import { EFFECTFUL_INTRINSICS, SYNC_WRITE, fnReads, fnWrites } from './effects.js';
@@ -31,6 +31,7 @@ import type {
   Needs,
   Tap,
 } from './derivative-rewrite/types.js';
+import { contains, blocksOf, calledNames, walkExprs } from './derivative-rewrite/walk.js';
 export { reasonKey } from './derivative-rewrite/refusal.js';
 export type { DerivativeRewriteReason } from './derivative-rewrite/refusal.js';
 
@@ -126,14 +127,6 @@ function replacementOf(c: Call, plan: TargetPlan, handles: readonly Expr[]): Exp
   }
 }
 
-const contains = (e: Expr, target: Expr): boolean => {
-  let hit = false;
-  eachExpr(e, (x) => {
-    if (x === target) hit = true;
-  });
-  return hit;
-};
-
 function holds(s: Stmt, target: Expr): 'direct' | 'header' | undefined {
   switch (s.s) {
     case 'let':
@@ -158,19 +151,6 @@ function holds(s: Stmt, target: Expr): 'direct' | 'header' | undefined {
         : undefined;
     default:
       return undefined;
-  }
-}
-
-function blocksOf(s: Stmt): readonly (readonly Stmt[])[] {
-  switch (s.s) {
-    case 'if':
-      return [...s.arms.map((a) => a.body), ...(s.elseBody ? [s.elseBody] : [])];
-    case 'switch':
-      return [...s.cases.map((c) => c.body), ...(s.defaultBody ? [s.defaultBody] : [])];
-    case 'for':
-      return [s.body];
-    default:
-      return [];
   }
 }
 
@@ -233,62 +213,6 @@ export function rewriteDerivatives(
   }
   if (cur === m) return { module: m, builtIfs, unreached };
   return { module: withoutDeadCopies(cur, clones), builtIfs, unreached };
-}
-
-function calledNames(m: ModuleDecl): Set<string> {
-  const out = new Set<string>();
-  const byName = new Set(m.funcs.map((f) => f.name));
-  for (const f of m.funcs) {
-    walkExprs(f.body, (e) => {
-      if (e.op === 'call' && byName.has(e.fn)) out.add(e.fn);
-    });
-  }
-  return out;
-}
-
-function walkExprs(stmts: readonly Stmt[], visit: (e: Expr) => void): void {
-  const stmt = (s: Stmt): void => {
-    switch (s.s) {
-      case 'let':
-        eachExpr(s.expr, visit);
-        break;
-      case 'var':
-        if (s.init) eachExpr(s.init, visit);
-        break;
-      case 'assign':
-      case 'assignOp':
-        eachExpr(s.target, visit);
-        eachExpr(s.expr, visit);
-        break;
-      case 'call':
-        eachExpr(s.expr, visit);
-        break;
-      case 'return':
-        if (s.expr) eachExpr(s.expr, visit);
-        break;
-      case 'if':
-        for (const a of s.arms) {
-          eachExpr(a.cond, visit);
-          a.body.forEach(stmt);
-        }
-        s.elseBody?.forEach(stmt);
-        break;
-      case 'for':
-        stmt(s.init);
-        eachExpr(s.cond, visit);
-        stmt(s.update);
-        s.body.forEach(stmt);
-        break;
-      case 'switch':
-        eachExpr(s.scrut, visit);
-        for (const c of s.cases) c.body.forEach(stmt);
-        s.defaultBody?.forEach(stmt);
-        break;
-      default:
-        break;
-    }
-  };
-  stmts.forEach(stmt);
 }
 
 function withoutDeadCopies(m: ModuleDecl, clones: ReadonlySet<string>): ModuleDecl {
