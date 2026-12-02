@@ -23,7 +23,6 @@ import {
 import type {
   Call,
   TargetPlan,
-  Frame,
   Site,
   Level,
   Region,
@@ -31,7 +30,9 @@ import type {
   Needs,
   Tap,
 } from './derivative-rewrite/types.js';
-import { contains, blocksOf, calledNames, walkExprs } from './derivative-rewrite/walk.js';
+import { blocksOf, calledNames, walkExprs } from './derivative-rewrite/walk.js';
+import { findSite, rootName, targetIndices } from './derivative-rewrite/site.js';
+export { findSite } from './derivative-rewrite/site.js';
 export { reasonKey } from './derivative-rewrite/refusal.js';
 export type { DerivativeRewriteReason } from './derivative-rewrite/refusal.js';
 
@@ -125,64 +126,6 @@ function replacementOf(c: Call, plan: TargetPlan, handles: readonly Expr[]): Exp
       };
     }
   }
-}
-
-function holds(s: Stmt, target: Expr): 'direct' | 'header' | undefined {
-  switch (s.s) {
-    case 'let':
-      return contains(s.expr, target) ? 'direct' : undefined;
-    case 'var':
-      return s.init !== undefined && contains(s.init, target) ? 'direct' : undefined;
-    case 'assign':
-    case 'assignOp':
-      return contains(s.target, target) || contains(s.expr, target) ? 'direct' : undefined;
-    case 'call':
-      return contains(s.expr, target) ? 'direct' : undefined;
-    case 'return':
-      return s.expr !== undefined && contains(s.expr, target) ? 'direct' : undefined;
-    case 'if':
-      return s.arms.some((a) => contains(a.cond, target)) ? 'direct' : undefined;
-    case 'switch':
-      return contains(s.scrut, target) ? 'direct' : undefined;
-    case 'for':
-      if (holds(s.init, target) !== undefined) return 'direct';
-      return contains(s.cond, target) || holds(s.update, target) !== undefined
-        ? 'header'
-        : undefined;
-    default:
-      return undefined;
-  }
-}
-
-export function findSite(
-  block: readonly Stmt[],
-  target: Expr,
-  frames: Frame[] = [],
-): Site | undefined {
-  for (let i = 0; i < block.length; i++) {
-    const s = block[i]!;
-    const h = holds(s, target);
-    if (h !== undefined) {
-      return { frames: [...frames, { block, index: i }], inLoopHeader: h === 'header' };
-    }
-    for (const b of blocksOf(s)) {
-      const r = findSite(b, target, [...frames, { block, index: i }]);
-      if (r !== undefined) return r;
-    }
-  }
-  return undefined;
-}
-
-function rootName(e: Expr): string | undefined {
-  if (e.op === 'varref' || e.op === 'param') return e.name;
-  if (e.op === 'member' || e.op === 'index') return rootName(e.base);
-  return undefined;
-}
-
-function targetIndices(e: Expr): Expr[] {
-  if (e.op === 'index') return [e.idx, ...targetIndices(e.base)];
-  if (e.op === 'member') return targetIndices(e.base);
-  return [];
 }
 
 const MAX_ROUNDS = 256;
