@@ -110,8 +110,8 @@ refused declaration is still COLLECTED, so the one sentence is not buried under 
   The remedy names the form the file uses and the type as an AUTHOR spells it: a call-form
   binding is answered with `Write "const src = storage<array<f32>, "read_write">()" to write to
   it.`, and a vector, a matrix or an emulated double is named `vec4`, `mat2x3`, `vec2f64` and
-  not by the compiler's internal key (`vec4<f32>`, which the editor answers with
-  `TS2315 Type 'vec4' is not generic`). `src.length = 2` gets no remedy at all, because it is
+  not by the compiler's internal key (`vec4<f32>`). `vec4<f32>` is also a spelling an author may
+  write (change 0155), and the editor takes it. `src.length = 2` gets no remedy at all, because it is
   `TS8018` under either mode.
 
 **The editor says the same thing.** The ambient library resolves `uniform<T>` and `storage<T, "read">`
@@ -6186,7 +6186,10 @@ and is taken:
 vec3u<f32> names two element types; vec3u is already u32. Write vec3<f32> or vec3u.
 ```
 
-The type-argument spelling takes scalar components, and the zero form. Composing a vector out of
+The type-argument spelling takes scalar components, and the zero form. It is also a type:
+`vec3<f32>`, `vec3<i32>` and `vec3<u32>`, written where a type stands, are the types `vec3`,
+`vec3i` and `vec3u` in the compiler and in the editor alike (change 0155). The editor reads the
+written type as the short name. Composing a vector out of
 a shorter one, or converting a whole one, keeps the short name — `vec3i(v)`, not `vec3<i32>(v)` —
 so that the editor and the compiler say the same thing about the same program: an ambient
 parameter has to be a concrete type for the vector-arithmetic rule of §17 to read a shape off

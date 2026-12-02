@@ -5,7 +5,7 @@ level: 49
 links:
 - RULE-0702: 6Uyi-hi9WG1tu7ax9gh2n6Q-f8q302HzylDMEN84kKI=
 - RULE-0710: xrLdrYMwFJrHk4ukvgmmIV5bEGFWy9qBNZP5919VZvQ=
-- RULE-1207: 8D9-2aXNG7zYv9zoB3ukZDO0Gk9fifJkghXvfaODoyg=
+- RULE-1207: 6MNOfvVtrVGf8KuLveReqtp4MZ0wL02mftU9RGmV9N8=
 normative: true
 ref: ''
 reviewed: uiMU_LV15wmSV33OF1RFU2TcWnil6IrKD8vHpyrn0Mw=

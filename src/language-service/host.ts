@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { SHADE_DTS } from './ambient.js';
 import { Projection, planInsertions } from './projection.js';
+import { vectorTypeArgumentsAsShortNames } from './projection/vector-type-arguments.js';
 import {
   normalizeSourcePath,
   packageKey,
@@ -227,7 +228,8 @@ export class TypeshadeHost implements ts.LanguageServiceHost {
 
   private programText(uri: string): string | undefined {
     uri = normalizeSourcePath(uri);
-    return this.projectionOf(uri)?.projected ?? this.imported.get(uri)?.text;
+    const text = this.projectionOf(uri)?.projected ?? this.imported.get(uri)?.text;
+    return text === undefined ? undefined : vectorTypeArgumentsAsShortNames(text);
   }
 
   getCurrentDirectory(): string {
