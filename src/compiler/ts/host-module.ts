@@ -4,6 +4,7 @@ import type { HostType } from '../../core/host-values.js';
 import { isMadeParam, madeOf } from '../../core/kernel-made-face.js';
 import { type Pack } from '../../core/manifest.js';
 import { hostContentReads } from './host-content-access.js';
+import type { HostFill } from './host-face/param-fill.js';
 import { type ClassExport, type FaceExport, type MemberCall } from './host-face-contracts.js';
 import { REASON, baseClass, exportIdentifier, header, isRefused } from './host-face-shared.js';
 
@@ -82,13 +83,20 @@ export function moduleText(
         const ret = `__ts_t${t++}`;
         out.push(`const ${ret} = ${JSON.stringify(e.result)};`);
         const ps = e.params.map((_, i) => `__ts_p${i}`);
-        const args = e.params.map(
-          (p, i) => `${RT}.toShader(${q(e.name)}, ${q(p.name)}, ${types[i]}, ${ps[i]})`,
-        );
+        const defaulted = new Map(e.fill?.optional.map((o) => [o.name, o.decl.name]));
+        const args = e.params.map((p, i) => {
+          const given = `${RT}.toShader(${q(e.name)}, ${q(p.name)}, ${types[i]}, ${ps[i]})`;
+          const fn = defaulted.get(p.name);
+          return fn === undefined
+            ? given
+            : `${ps[i]} === undefined ? ${MOD}.F[${q(fn)}]() : ${given}`;
+        });
         const held = hasPrivates ? args.map((_, i) => `__ts_a${i}`) : args;
         out.push(
           ...callable(e.name, ps, [
-            `if (arguments.length !== ${ps.length}) ${RT}.arity(${q(e.name)}, ${ps.length}, arguments.length);`,
+            e.fill === undefined
+              ? `if (arguments.length !== ${ps.length}) ${RT}.arity(${q(e.name)}, ${ps.length}, arguments.length);`
+              : arityLine(e.name, ps.length, e.fill, e.params),
             ...(hasPrivates && args.length > 0
               ? [`const ${args.map((a, i) => `${held[i]} = ${a}`).join(', ')};`]
               : []),
@@ -141,11 +149,20 @@ export function moduleText(
           classes.length > 0 && (holdsStructs(e.face.result) || made?.struct !== undefined)
             ? `{ ...${JSON.stringify(e.face)}, P: () => __ts_P }`
             : JSON.stringify(e.face);
+        const visible = e.face.params.filter((p) => !isMadeParam(made, p.name));
+        const filled = new Map(e.fill?.optional.map((o) => [o.name, o.decl.name]));
+        const given = visible.map((p, i) => {
+          const fn = filled.get(p.name);
+          return fn === undefined || p.k !== 'value'
+            ? ps[i]!
+            : `${ps[i]} === undefined ? ${RT}.fromShader(${JSON.stringify(p.type)}, ${MOD}.F[${q(fn)}]()) : ${ps[i]}`;
+        });
         out.push(
           `const ${id} = ${face};`,
           `const ${reads} = ${JSON.stringify([...contentReads.get(e.face.fn)!.params])};`,
           ...callable(e.name, ps, [
-            `return ${RT}.${made === undefined ? 'callKernel' : 'callMadeKernel'}(${MOD}, ${id}, arguments.length, [${ps.join(', ')}], ${reads});`,
+            ...(e.fill === undefined ? [] : [arityLine(e.name, ps.length, e.fill, visible)]),
+            `return ${RT}.${made === undefined ? 'callKernel' : 'callMadeKernel'}(${MOD}, ${id}, ${e.fill === undefined ? 'arguments.length' : ps.length}, [${given.join(', ')}], ${reads});`,
           ]),
         );
         break;
@@ -181,6 +198,16 @@ export function moduleText(
       );
   if (bound.length > 0) out.push(`export { ${bound.join(', ')} };`);
   return `${out.join('\n')}\n`;
+}
+
+function arityLine(
+  name: string,
+  total: number,
+  fill: HostFill,
+  params: readonly { readonly name: string }[],
+): string {
+  const gaps = fill.gaps.map((g) => [g, params.findIndex((p) => p.name === g)]);
+  return `if (arguments.length < ${total - fill.optional.length} || arguments.length > ${total}) ${RT}.arityRange(${JSON.stringify(name)}, ${total - fill.optional.length}, ${total}, arguments.length, ${JSON.stringify(gaps)});`;
 }
 
 function classModule(

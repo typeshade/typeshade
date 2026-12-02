@@ -19,6 +19,13 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **A host call may omit a trailing parameter that has a default** (change 0164, Rules 8.20 and
+  8.21). `export function fillRandom(xs: array<f32>, seed: f32 = 0): void` is declared
+  `seed?: f32` in each overload, and `fillRandom(xs)` or `fillRandom(xs, undefined)` runs with the
+  default, as JavaScript does. A constant default is a literal, a module `const`, arithmetic of
+  these, or a vector or struct built of these. A default that reads a binding, an `override` or a
+  module variable, or calls a function, keeps its parameter required; the declaration and the
+  arity error say so (`docs/gap-register.md` G-43).
 - **The learning path sums an array with a kernel function before it shows workgroup memory** (change 0158).
   New step 14, `sum-array`: `export function sum(xs: array<f32>): f32` with a `for…of` loop, and a host
   that calls `const total = await sum(numbers)`. `parallel-sum` becomes step 15 and `histogram`

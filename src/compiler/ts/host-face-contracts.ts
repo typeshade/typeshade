@@ -5,6 +5,7 @@ import { type ComputeEntry } from '../../core/host-entry.js';
 import type { KernelFace } from '../../core/host-kernel.js';
 import type { HostType } from '../../core/host-values.js';
 import type { FuncDecl } from '../../core/ir/nodes.js';
+import type { HostFill } from './host-face/param-fill.js';
 
 /** One export of a shader module, as the host sees it. */
 export type HostExport =
@@ -138,4 +139,13 @@ interface ShapeExport {
   readonly fields: readonly (readonly [string, HostType | undefined])[];
 }
 
-export type FaceExport = HostExport | ClassExport | ShapeExport;
+type Filled<K extends string> = Extract<HostExport, { readonly kind: K }> & {
+  readonly fill?: HostFill;
+};
+
+export type FaceExport =
+  | Exclude<HostExport, { readonly kind: 'function' | 'kernel' }>
+  | Filled<'function'>
+  | Filled<'kernel'>
+  | ClassExport
+  | ShapeExport;
