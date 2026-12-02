@@ -10,9 +10,8 @@ import { varref } from '../testing/glsl-uniform-module.js';
 import { residualMod, storageOf } from '../testing/glsl-storage-fixtures.js';
 
 describe('glsl-es300 — storage emulation fails closed on the shapes it does not lower', () => {
-  it('a NON-ARRAY storage binding still fails closed (named, with the supported shapes)', () => {
-    const Blob: StructDecl = { name: 'Blob', fields: [{ name: 'a', type: vec2fT }] };
-    const m = residualMod(storageOf('blob', structT('Blob')), [Blob]);
+  it('a storage binding that is neither an array nor a struct still fails closed (named, with the supported shapes)', () => {
+    const m = residualMod(storageOf('blob', f32T));
     expect(() => emitGlslModule(m, 'fragment')).toThrow(UnsupportedFeatureError);
     expect(() => emitGlslModule(m, 'fragment')).toThrow(/'blob'[\s\S]*array<f32>/);
   });
