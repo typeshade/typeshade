@@ -240,9 +240,19 @@
     "editor": ["typeshade TS8099"]
   },
   "B-2": {
+    "status": "accepted",
+    "compiler": [],
+    "editor": []
+  },
+  "B-6": {
     "status": "open",
     "compiler": ["typeshade TS8003"],
     "editor": ["typeshade TS8003"]
+  },
+  "B-7": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
   },
   "B-3": {
     "status": "open",
