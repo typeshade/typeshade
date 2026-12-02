@@ -362,8 +362,9 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   `bitcast<vec2>(vec2u(0x7f800000, 0)).x` reached the WGSL as written, and Tint refused each. After:
   the evaluator of `settleConstExprs` reads a float call and a float operator over constants, in an
   exact mode and in an `f32` mode, and binds one operand when either mode gives a value that the
-  target refuses (`let _c1 = (sin(0.0) - 2.0);` and `sqrt(_c1)`). A checked call over a builtin that
-  has no value in the pass is bound too. A call that Tint accepts keeps its text: no golden changes.
+  target refuses (`let _c1 = (sin(0.0) - 2.0);` and `sqrt(_c1)`). A checked call or a float operator over a
+  builtin that has no value in the pass is bound too, and the `Math` functions the evaluator reads
+  are an allowlist. A call that Tint accepts keeps its text: no golden changes.
   This pull request raises no budget and no ceiling; `bun scripts/bundle-boundary.ts` is red by the
   measured amount (see the record in `changes/0156-optimizer-makes-no-refused-constant.md`).
 

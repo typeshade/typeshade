@@ -1859,7 +1859,7 @@ by the measured amount below.
 - NaN is a constant that the pass has no value for. Infinity is a value that the target refuses. A
   float operator whose result is NaN while no operand is NaN is refused, as before.
 - A call with a domain (`OUTSIDE_DOMAIN`) or in `R1` (`exp`, `exp2`, `pow`, `cosh`, `sinh`, `ldexp`,
-  `degrees`) is refused when an argument has no value (addition (i)). A call with no function and no
+  `degrees`, `f32`) is refused when an argument has no value (addition (i)). A call with no function and no
   domain gives no value and is not bound. `round` is left without a value, since WGSL rounds ties to
   even. `normalize` is refused when every component is zero in either mode, else it has no value.
 - A call whose function has the name of an own property of `Math` uses that function. No builtin of
@@ -1873,38 +1873,70 @@ by the measured amount below.
   save bytes: one conversion function of a float to an integer, and a shorter `settleNode` and
   `settleRight`.
 
-**Measured (fact; gzip bytes; `bun scripts/bundle-boundary.ts` at the head of this pull request).**
+**Round 2: two owner decisions, relayed by the orchestrating session; the implementing session did
+not hear the owner.** Both are of 2026-12-02. The owner answered "승인" to numbered requests that
+carried a recommendation.
+
+- Decision R2-1: the ceilings of `typeshade/runtime` `bytes` and `typeshade/fuse` `bytes` rise to the
+  numbers measured on the final head of this pull request. If either is more than 150 bytes above
+  its present ceiling (180637; 124297), the question returns to the owner. The orchestrating session
+  pushes that commit. This pull request edits no file of `scripts/bundle-ceiling.json`,
+  `scripts/bundle-budget.json` or `OWNER_RAISED`.
+- Decision R2-2: the exception path (i) of D21 also covers an operator. Where an operand has no value
+  in the pass and the operation that holds it is one the pass checks (a call or an operator), the
+  pass binds. Example shown to the owner: `1. / (inverseSqrt(1.0) - 1.0)` through a helper.
+
+**Round 2 delivered (fact).**
+
+- A float `+ - * / %` over an operand that has no value gives Infinity, so `checkedOperand` binds its
+  first operand. Comparisons never give NaN, so they are not bound. A unary minus is not bound: it
+  cannot overflow.
+- Measured on Tint: each of the five operators can be refused with an unknown operand (for example
+  `inverseSqrt(1.0) * 3e38 * 10.0`), so the set is all five. Binding only `/` and `%` leaves the
+  other three refused forms. Goldens: `bun run bake:goldens` changes 0 files with the set of all five.
+  A first run changed 2 files (`capsule-corp-namek-class.wgsl` and `.fragment.glsl`: `(vec2(0.0, 0.0)
+  - 0.5) / f32(AA)`was bound), because the conversion`f32(...)`had no value.`f32`now has the
+value of its argument, and the count is 0. With only`/`and`%` the count was also 2 before that
+    fix.
+- The `Math` fallback is an allowlist (`SAME` in `const-value.ts`): `abs acos acosh asin asinh atan
+atan2 atanh ceil cos floor log log2 max min sign sin sqrt tan tanh trunc`, each with the WGSL
+  meaning and its argument count (the IR names the two-argument arctangent `atan2`; `atan` takes one
+  argument). `exp`, `pow`, `cosh`, `sinh`, `exp2`, `ldexp`, `degrees` and `f32` are in `R1`. A name
+  outside both has no value. A test holds it (`hypot`, `round`, `fract`, `toString`, `cbrt`).
+- The integer case `ldexp(1.0, extractBits(200, 0u, 32u))` is not reached: an integer builtin with
+  no value has no value in the integer path, and that path is unchanged. Tint refuses it. It stays a
+  residual.
+- Bytes (gzip, runtime / emit / fuse): the allowlist with `f32` cost +73 / +57 / +66 over the head of
+  round 1 (before the operator rule). The operator rule, written as `v !== v ? Infinity : R(v)`,
+  costs about 0 (it removed two comparisons of the lane: -31 / -28 / -20 against its first form).
+
+**Measured (fact; gzip bytes; `bun scripts/bundle-boundary.ts` at the head of round 2).**
 
 | Bundle                 | Bytes  | Budget | Ceiling | Split initial | Budget | Split total | Budget | Ceiling |
 | ---------------------- | ------ | ------ | ------- | ------------- | ------ | ----------- | ------ | ------- |
-| `typeshade/runtime`    | 180743 | 180637 | 180637  | 52293         | 52335  | 182425      | 182309 | 182611  |
-| `typeshade/emit`       | 125684 | 125563 | 125895  | 125684        | 125563 | 125684      | 125563 | 125895  |
-| `typeshade/fuse`       | 124310 | 124180 | 124297  | 17771         | 17770  | 124815      | 124694 | 124888  |
+| `typeshade/runtime`    | 180805 | 180637 | 180637  | 52288         | 52335  | 182476      | 182309 | 182611  |
+| `typeshade/emit`       | 125728 | 125563 | 125895  | 125728        | 125563 | 125728      | 125563 | 125895  |
+| `typeshade/fuse`       | 124367 | 124180 | 124297  | 17768         | 17770  | 124858      | 124694 | 124888  |
 | `typeshade/algorithms` | 71376  | 71386  | 71875   | 70323         | 70341  | 70323       | 70341  | 70844   |
 | `typeshade/random`     | 52782  | 52782  | 53268   | 51819         | 51889  | 51819       | 51889  | 52353   |
 
-- Over the budget: `runtime` `bytes` by 106 and `split.total` by 116; `emit` `bytes`,
-  `split.initial` and `split.total` by 121; `fuse` `bytes` by 130, `split.initial` by 1 and
-  `split.total` by 121. Over the ceiling: `runtime` `bytes` by 106 and `fuse` `bytes` by 13.
-- Option 1 of A2.4 measured 594 bytes over the ceiling. This design measures 106 over the ceiling of
-  `runtime` and 13 over the ceiling of `fuse`.
+- Over the ceiling: `runtime` `bytes` by 168 and `fuse` `bytes` by 70. The `runtime` excess is above
+  the 150 bytes of decision R2-1, so the question returns to the owner. Next action: the owner.
+- Over the budget: `runtime` `bytes` by 168 and `split.total` by 167; `emit` by 165 on each number;
+  `fuse` `bytes` by 187 and `split.total` by 164.
 - Goldens: `bun run bake:goldens` and `bun scripts/bake-common-modules.ts` change 0 files.
 
 **Deviations found (fact; each is open).**
 
-- The pass binds a call that has a domain, or is in `R1`, when an argument has no value and the
-  call holds a constant. `sqrt(inverseSqrt(1.0) - 2.0)` is bound and Tint refuses the unbound form.
-  The same form with an in-domain result (`sqrt(inverseSqrt(0.25))`) is also bound, and Tint accepts
-  both. This is the letter of addition (i).
-- An operator over a builtin with no value is not bound (the manner of option 2b). Tint refuses
-  `1.0 / (inverseSqrt(1.0) - 1.0)` and `1.0 / (radians(1.0) * 0.0)`: `'1.0 / 0.0' cannot be
-represented as 'abstract-float'`. The emitted text is unchanged.
+- The pass binds a call or an operator over an operand that has no value, also when the result is
+  inside the domain: `sqrt(inverseSqrt(0.25))` is bound (`let _c1 = inverseSqrt(0.25)`). Tint
+  accepts both forms. This is the letter of addition (i) and decision R2-2.
 - An integer builtin with no value as `e2` of `ldexp` is not bound: `ldexp(1.0, extractBits(200, 0u,
 32u))` is refused by Tint (`value 1.6069380442589903e+60 cannot be represented as 'f32'`).
-- Cases that no text of D17 or D21 covers: none found.
+- The early commits of this pull request lack a `Docs-Impact` trailer. History is not rewritten.
+- Cases that no text of D17, D21 or R2-2 covers: none found.
 
-Disposition of each: open. Next action: the owner decides whether the three residual forms are
-inside D21.
+Disposition of each: open. Next action: the owner decides on the ceiling of `typeshade/runtime`.
 
 ## Open items and out of scope
 
