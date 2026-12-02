@@ -51,14 +51,28 @@ omits it.
 2. Each overload takes the same change: the plain-data overload and each `Buffer` overload
    (`seed?: f32 | Buffer<f32>`).
 3. The generated host function fills the default when the argument is omitted or is
-   `undefined`, as JavaScript does. Today `scale(3, undefined)` throws.
-4. The value filled is the default the compiler already evaluates when the default is a constant
-   of the program: a literal, a module `const`, arithmetic of these, or a vector or a struct
-   built of these. A `Buffer` overload receives that value as a plain value.
-5. A default the host cannot evaluate before the call (it reads a binding, an `override` or a
-   module variable, or it calls a function) leaves its parameter required in the declaration.
-   The declaration's doc comment says that the call does not fill it yet. This is "not supported
-   yet" and open work (OD-12, Q1), not a design.
+   `undefined`, as JavaScript does (OD-12). Today `scale(3, undefined)` throws. The call layer's
+   check of `undefined` for a parameter that has no default stays an error: `scale(undefined, 2)`
+   still throws `parameter "x" (f32): got undefined`.
+4. **Constant defaults (first stage).** The value filled is the default the compiler already
+   evaluates when the default is a constant of the program: a literal, a module `const`,
+   arithmetic of these, or a vector or a struct built of these. A vector default is a tuple of its
+   components and a struct default an object of its fields (Rule 8.21). A `Buffer` overload
+   receives the filled value as a plain value, so the Buffer argument of another parameter is not
+   changed. A `Buffer` argument for the defaulted parameter itself is still accepted.
+5. **Other defaults (staged work, not a design).** A default that reads a binding, an `override`
+   or a module variable, or that calls a function, is not filled by the host in the first stage.
+   Its parameter stays required in the declaration. This is a convenience staged as open work
+   (OD-12), and the form is not refused for the program's meaning. The target compilation is
+   OD-9's: the host passes a presence flag, and the program on the GPU fills the default from the
+   binding or the call, as it does for a call inside a program (surface §14). Next action: the
+   implementing pull request records the gap on `docs/gap-register.md` with this compilation as
+   the next step, and a later slice builds it. Until then the editor and the call say so:
+   - The doc comment of the declaration reads `"seed" has a default that reads a binding or calls
+a function, which a host call does not fill yet; pass it.`
+   - The hover of the parameter in the language service shows the same sentence.
+   - The call layer's arity error for the omitted argument names it: `scale() takes 2 arguments;
+got 1: "k" has a default that a host call does not fill yet.` TS2554 alone is not enough.
 6. Entry points are not changed: an entry's parameters come from the pipeline (surface §14,
    `TS8020`). `x?: T` on a kernel function's parameter stays `TS8020`: the optional mark is in
    the generated declaration only, never in the source.
@@ -87,7 +101,7 @@ run.
 
 **Unknown.** Where the compiler keeps the default of an exported function after lowering, and
 whether it keeps it as an evaluated constant, is not read for this draft. The implementation
-reads it first (Q1).
+reads it first (Open questions).
 
 ### Example: call `fillRandom`, before and after
 
@@ -144,8 +158,9 @@ The proposal rests on these entries of `docs/owner-decisions.md`. It reverses no
 
 **The owner's decision (2026-12-02).** The orchestrating session reports that the owner accepted a
 recommendation ("추천대로", 2026-12-02): a host call may omit a trailing parameter that has a
-default. This author did not read the owner's own words, only the relay. The owner confirms the
-text of this proposal when the owner decides on it. `CLAUDE.md` asks for no new entry in
+default. This author did not read the owner's own words, only the relay. The relay says the
+owner's "추천대로" covers Q1 and Q2 as recommended in the first draft. Q2 is also decided by
+OD-12: `undefined` fills the default, as in JavaScript. `CLAUDE.md` asks for no new entry in
 `docs/owner-decisions.md`: the decision is about one call form and OD-12 already holds the
 principle.
 
@@ -175,16 +190,26 @@ generates for a host call (Rules 8.20 and 8.21 describe it).
 diagnostic code. A host file that passes every argument keeps working.
 
 **Unknown.** The work and its cost are not estimated. The place where the default survives
-lowering is not read (Q1). The effect on the `Buffer` overload's type when the default is a vector
+lowering is not read (Open questions). The effect on the `Buffer` overload's type when the default is a vector
 is not checked.
 
-**Decisions to resolve before acceptance:** Q1 and Q2.
+**Decisions to resolve before acceptance:** none for the owner (Open questions).
 
 ### Independent review record
 
-Not yet performed. `README.md` (Independent review) asks for one review by an agent or a person
-that did not write this proposal, before the owner decides. The record stays empty until that
-review runs.
+- Reviewer: the reviewer of the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`, who
+  did not write this proposal. Date: 2026-12-02. Revision reviewed: `c1af2fc0`.
+- Verdict: blocked. The findings and the answers:
+
+| #   | Finding                                                                                                           | Answer                                                                                                                   |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Record that the owner's "추천대로" covers Q1 and Q2 as recommended. Q2 is decided by OD-12. Drop the alternative. | Fixed. Owner's decisions and Open questions say so. The alternative of Q2 is removed.                                    |
+| 2   | Q1 staging is a convenience staged as open work. Describe the OD-9 compilation and name the next action.          | Fixed. Point 5 describes the presence flag and the GPU-side fill, and the next action (the gap register, a later slice). |
+| 3   | The "not supported yet" case needs a TypeShade sentence or a hover note. TS2554 alone is not enough.              | Fixed. Point 5 gives the doc comment, the hover and the call layer's sentence.                                           |
+| 4   | State vector and struct defaults for the `Buffer` overloads.                                                      | Fixed. Point 4: a tuple or an object, received by a `Buffer` overload as a plain value.                                  |
+| 5   | State the call layer's check for `undefined` on a required parameter.                                             | Fixed. Point 3: it stays an error, with the sentence.                                                                    |
+| 6   | Give a downstream search command in the pending obligations.                                                      | Fixed. What it owes downstream names the command.                                                                        |
+| 7   | Confirm the change to `gap-register.md` is only a status entry.                                                   | The pull request changes no file but this proposal. The implementing pull request records the gap of point 5 there.      |
 
 ### Approval and plan record
 
@@ -216,17 +241,25 @@ repository was not searched for this draft.
 **`vscode-typeshade`.** The skill's text on host calls follows the new text. `compiler-changes.md`
 records 0164. The repository was not searched for this draft.
 
+**Search commands (pending obligations, not yet run).** In each repository, run these two commands and read each hit:
+
+1. `rg -n "takes [0-9]+ arguments" -g '*.md' -g '*.ts'` finds the old arity sentence.
+2. `rg -n "Expected [0-9]+ arguments" -g '*.md' -g '*.ts'` finds a page that shows `TS2554` on a host call.
+
+Each hit is updated or recorded as unchanged.
+
 Both obligations stay pending until the proposal is accepted and its compiler pins move.
 
 ## Open questions
 
-1. **Q1. Which defaults does the host fill in the first stage?** Recommended: a default that is a
-   constant of the program (point 4). A default that reads a binding, an `override` or a module
-   variable, or calls a function, stays required and is open work (OD-12). The alternative is to
-   evaluate every default on the CPU code of the module before the call. It fills more calls and
-   needs the implementation to show that the host can run the expression. Risk of the
-   recommendation: a developer meets a second rule ("this default is filled, that one is not"),
-   and the doc comment must say which. It can be undone.
-2. **Q2. Does `undefined` fill the default?** Recommended: yes, as JavaScript does (point 3).
-   The alternative keeps `undefined` an error and fills only an omitted argument. Risk of the
-   alternative: `f(a, cond ? 1 : undefined)` fails where TypeScript accepts it. It can be undone.
+No question remains for the owner. The owner's "추천대로" (relayed) accepts the recommendation of
+each question of the first draft:
+
+1. **Q1. Which defaults does the host fill first?** Decided: the constant defaults of point 4.
+   The others are staged work with a named next action (point 5), not a design.
+2. **Q2. Does `undefined` fill the default?** Decided: yes. OD-12 decides it, since TypeScript
+   does it. The alternative is dropped.
+
+One item remains for the implementation: where the compiler keeps the default of an exported
+function after lowering (Unknown above). The first slice reads it and amends this record if it
+widens.
