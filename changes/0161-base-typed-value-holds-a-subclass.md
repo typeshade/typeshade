@@ -47,9 +47,15 @@ downstream:
 
 1. A base-typed local, parameter, result, field or array element may hold a value of any class that extends the base, among the classes of the compiled program. The set of classes is closed by the program (Rule 8.9: the compiler reads the whole source).
 2. The value is stored as the base's fields plus a tag, `{ tag: u32, … }`, where the subclasses add fields: a union struct that holds the fields of each subclass, in the manner of change 0088's optional and of proposal 0160's union.
-3. A method call on the base type is a `switch` on the tag. Each case calls the concrete method on the concrete class, with static dispatch inside the case (Rule 8.9 keeps its first sentence for the case body).
+3. A method call on the base type is a `switch` on the tag. Each case calls the concrete method on the concrete class, with static dispatch inside the case.
 4. An assignment through a reference (a method that writes `this`) writes the concrete fields and keeps the tag. A reference is a reference (OD-5): two names of one object see each other's writes.
 5. The compiler still uses the proof of Rule 8.9 first. A value whose base view is proved read-only and dispatch-equivalent needs no tag.
+
+**Rule 8.9 rewritten** (answer to the review of 2026-12-02). The first sentence of Rule 8.9, "Method dispatch must be static", is false after this change: a call on a base-typed value that holds a tag is dispatched at run time by the tag, as a `switch`. The proposal rewrites it: "A method call must be resolved at compile time where the class of the receiver is known, and by a branch on the receiver's tag where it is not; a generic function or class must be compiled once per set of type arguments the program uses." The rationale of Rule 8.9 ("no general dynamic-dispatch restriction is imposed by WGSL itself") loses its sentence on the refused view and says that the closed set of classes of the program makes the branch finite. The paragraph on the proved read-only base view stays as the case that needs no tag.
+
+**`a as B`.** An assertion `a as B` is accepted where an `instanceof B` test has narrowed `a` to `B`, as TypeScript narrows. An assertion that no test proved is TypeScript's own unchecked cast: it reads the tag, and a value of another class is refused at run time as a defined error of the tag check (the same one as the failed narrowing of Proposal 0160's union), not silently reinterpreted.
+
+**Two names of one object (OD-5).** `const a: Shape = new Disc(); const b: Shape = a; b.r = 2;` leaves `a.r` equal to `2`: both names hold the one tagged object, and the write reaches the concrete fields. Today the program is refused, because it needs a tag.
 
 **Semantics.** WGSL, GLSL ES 3.00 and the CPU oracle hold the same tagged struct and the same branch, so the three give one result (Rule 11.7). Where every call site names one concrete class, the compiler may emit no tag (OD-9).
 
@@ -60,7 +66,7 @@ downstream:
 | A base-typed value in a binding, an entry's I/O or a kernel function's I/O | `TS8002`: the tag and the subclass fields have no host layout | Use one concrete class, or a struct with a kind field |
 | A class that the program does not declare (an `extends` of a host class)   | `TS8002`, as today                                            | Declare the class in the file                         |
 
-**Decision (instanceof).** The orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm` relayed on 2026-12-02: under OD-12 (merged as `d1b8d3b1`), write `instanceof` as accepted with the tag. The owner decides at the merge of the whole proposal.
+**Decision (instanceof).** The owner said "네 승인할게요" on 2026-12-02, relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`: `instanceof` is accepted with the tag, and Rule 7.8 changes for it, under OD-12 (merged as `d1b8d3b1`). The owner also decides at the merge of the whole proposal.
 
 **Proposal.** `a instanceof B` is accepted. It reads the tag: it is true where the tag names `B` or a class that extends `B`. A downcast `a as B` is TypeScript's assertion and is accepted where a narrowing by `instanceof` has proved the class, as TypeScript narrows. The proposal changes Rule 7.8 for it: the list of refusals loses `instanceof`. The `in` refusal of Rule 7.8 is untouched.
 
@@ -68,9 +74,9 @@ downstream:
 
 ## Why
 
-**Fact.** The gap register (PR #1890, not yet on `main`: section 4 item B-2) records the refusal as resting on surface §28 and Rule 8.9, and no owner-decision text.
+**Fact.** The gap register (item B-2) records for this refusal: "Rule 8.9 is a rule, not an entry. OD-9 allows a tag and a branch."
 
-**Decision.** The owner answered "네" on 2026-12-02 to the recommendation to accept B-2 with a type tag and static dispatch over the known subclasses, relayed by the orchestrating session.
+**Decision.** The owner answered "네" on 2026-12-02 to the recommendation to accept B-2 (with B-3, B-5, B-1 and Q-1) with a type tag and static dispatch over the known subclasses, relayed by the orchestrating session. The owner's later "네 승인할게요" covers `instanceof` (above). The choice between monomorphising and the tagged struct is the compiler's (OD-3, OD-9).
 
 **Inference.** The refusal text says the base-typed name "is its base". OD-9 names "a tag and a branch" as an allowed rewrite, and OD-12 does not allow a refusal for the compiler's convenience.
 
@@ -81,7 +87,7 @@ downstream:
 This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
 
 - OD-9: a class need not become a struct; a tag and a branch are allowed.
-- OD-12 (PR #1887, merged as `d1b8d3b1`): a form TypeScript accepts is not refused for the compiler's convenience.
+- OD-12 (merged as `d1b8d3b1`): a form TypeScript accepts is not refused for the compiler's convenience.
 - OD-5: an object is a reference; the tagged value keeps reference meaning.
 - OD-3: the dispatch is the compiler's work.
 - OD-7, OD-8 are not touched.
@@ -102,13 +108,22 @@ The compiler cannot accept the form without a rule: Rule 8.9 and surface §28 re
 ### Draft impact estimate
 
 - **Known.** A new lowering of a class value as a tagged struct, a `switch` emit, the extension of the proof of Rule 8.9, and three backends.
-- **Estimate** (basis: change 0088; no measurement): large, one to two weeks. The size of the tagged struct for a base with many subclasses is **unknown**.
+- **Estimate** (basis: change 0088, which added the optional's struct and walk, and the existing base-view proof of Rule 8.9; no measurement): large, one to two weeks. The size of the tagged struct for a base with many subclasses is **unknown**.
 - **Compatibility.** No program that compiles today changes.
 - **Decisions before acceptance:** none open. The `instanceof` decision is recorded above for the owner at merge.
 
 ### Independent review record
 
-This record does not yet apply. No reviewer has read this draft. The review is required before the owner decides.
+Reviewer: the orchestrating session's reviewer, 2026-12-02, reading the head before this revision. Verdict: blocked. Answers of the author:
+
+1. Record the decisions with their words. Fixed ("네", "네 승인할게요", with date and relay).
+2. Drop "OD-12 not yet on main"; cite the register's content. Fixed.
+3. Give the estimate basis. Fixed.
+4. Add Rule 7.8 and the `instanceof` semantics to the front matter and text. Fixed: `rules: 7.8, 8.9`; `instanceof` reads the tag.
+5. Remove Q2. Fixed: the compiler chooses monomorphising or the tagged struct.
+6. Rewrite Rule 8.9's first sentence and rationale. Fixed: the "Rule 8.9 rewritten" paragraph. The claim that the first sentence stays was false and is removed.
+7. Define `a as B`. Fixed: the `a as B` paragraph.
+8. Add the OD-5 two-names example. Fixed.
 
 ### Approval and plan record
 
