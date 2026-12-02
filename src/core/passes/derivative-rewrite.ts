@@ -154,7 +154,11 @@ function holds(s: Stmt, target: Expr): 'direct' | 'header' | undefined {
   }
 }
 
-function findSite(block: readonly Stmt[], target: Expr, frames: Frame[] = []): Site | undefined {
+export function findSite(
+  block: readonly Stmt[],
+  target: Expr,
+  frames: Frame[] = [],
+): Site | undefined {
   for (let i = 0; i < block.length; i++) {
     const s = block[i]!;
     const h = holds(s, target);
