@@ -137,13 +137,17 @@ const RENORM_ZERO: Expr = {
       op: 'call',
       type: f32T,
       fn: 'bitcastF32',
-      args: [{ op: 'call', type: u32T, fn: 'bitcastU32', args: [litF32(0)] }],
+      args: [
+        { op: 'call', type: u32T, fn: 'bitcastU32', args: [{ op: 'lit', type: f32T, value: 0 }] },
+      ],
     },
     {
       op: 'call',
       type: f32T,
       fn: 'bitcastF32',
-      args: [{ op: 'call', type: u32T, fn: 'bitcastU32', args: [litF32(0)] }],
+      args: [
+        { op: 'call', type: u32T, fn: 'bitcastU32', args: [{ op: 'lit', type: f32T, value: 0 }] },
+      ],
     },
   ],
 };
