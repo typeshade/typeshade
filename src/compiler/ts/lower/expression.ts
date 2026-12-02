@@ -127,41 +127,109 @@ import { unknownValueSentence } from '../unknown-sentences.js';
 import { carriedOf } from '../inferred-origin.js';
 export { unknownIdentifierSentence } from '../unknown-sentences.js';
 
-const ARITH: Readonly<Record<number, BinOp>> = {
-  [ts.SyntaxKind.PlusToken]: '+',
-  [ts.SyntaxKind.MinusToken]: '-',
-  [ts.SyntaxKind.AsteriskToken]: '*',
-  [ts.SyntaxKind.SlashToken]: '/',
-  [ts.SyntaxKind.PercentToken]: '%',
-};
+function arithOperator(kind: ts.SyntaxKind): BinOp | undefined {
+  switch (kind) {
+    case ts.SyntaxKind.PlusToken:
+      return '+';
+    case ts.SyntaxKind.MinusToken:
+      return '-';
+    case ts.SyntaxKind.AsteriskToken:
+      return '*';
+    case ts.SyntaxKind.SlashToken:
+      return '/';
+    case ts.SyntaxKind.PercentToken:
+      return '%';
+    default:
+      return undefined;
+  }
+}
 
-const BITWISE: Readonly<Record<number, BinOp>> = {
-  [ts.SyntaxKind.AmpersandToken]: '&',
-  [ts.SyntaxKind.BarToken]: '|',
-  [ts.SyntaxKind.CaretToken]: '^',
-  [ts.SyntaxKind.LessThanLessThanToken]: '<<',
-  [ts.SyntaxKind.GreaterThanGreaterThanToken]: '>>',
-};
-const LOGICAL: Readonly<Record<number, LogOp>> = {
-  [ts.SyntaxKind.AmpersandAmpersandToken]: '&&',
-  [ts.SyntaxKind.BarBarToken]: '||',
-};
-const EQUALITY_OPS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-]);
-const COMPARE: Readonly<Record<number, CmpOp>> = {
-  [ts.SyntaxKind.LessThanToken]: '<',
-  [ts.SyntaxKind.GreaterThanToken]: '>',
-  [ts.SyntaxKind.LessThanEqualsToken]: '<=',
-  [ts.SyntaxKind.GreaterThanEqualsToken]: '>=',
-  [ts.SyntaxKind.EqualsEqualsEqualsToken]: '==',
-  [ts.SyntaxKind.ExclamationEqualsEqualsToken]: '!=',
-  [ts.SyntaxKind.EqualsEqualsToken]: '==',
-  [ts.SyntaxKind.ExclamationEqualsToken]: '!=',
-};
+function bitwiseOperator(kind: ts.SyntaxKind): BinOp | undefined {
+  switch (kind) {
+    case ts.SyntaxKind.AmpersandToken:
+      return '&';
+    case ts.SyntaxKind.BarToken:
+      return '|';
+    case ts.SyntaxKind.CaretToken:
+      return '^';
+    case ts.SyntaxKind.LessThanLessThanToken:
+      return '<<';
+    case ts.SyntaxKind.GreaterThanGreaterThanToken:
+      return '>>';
+    default:
+      return undefined;
+  }
+}
+
+function logicalOperator(kind: ts.SyntaxKind): LogOp | undefined {
+  switch (kind) {
+    case ts.SyntaxKind.AmpersandAmpersandToken:
+      return '&&';
+    case ts.SyntaxKind.BarBarToken:
+      return '||';
+    default:
+      return undefined;
+  }
+}
+
+function compareOperator(kind: ts.SyntaxKind): CmpOp | undefined {
+  switch (kind) {
+    case ts.SyntaxKind.LessThanToken:
+      return '<';
+    case ts.SyntaxKind.GreaterThanToken:
+      return '>';
+    case ts.SyntaxKind.LessThanEqualsToken:
+      return '<=';
+    case ts.SyntaxKind.GreaterThanEqualsToken:
+      return '>=';
+    case ts.SyntaxKind.EqualsEqualsEqualsToken:
+      return '==';
+    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+      return '!=';
+    case ts.SyntaxKind.EqualsEqualsToken:
+      return '==';
+    case ts.SyntaxKind.ExclamationEqualsToken:
+      return '!=';
+    default:
+      return undefined;
+  }
+}
+
+function runtimeTypeTestSentence(kind: ts.SyntaxKind): string | undefined {
+  switch (kind) {
+    case ts.SyntaxKind.InstanceOfKeyword:
+      return;
+      '"instanceof" asks what a value is at run time. A struct on the GPU is its fields and ' +
+        'nothing else — no type tag to read — and every call this file emits is resolved at ' +
+        'compile time, so a base-typed value is its base. Give the struct a field saying which ' +
+        'kind it holds, and branch on that.';
+    case ts.SyntaxKind.InKeyword:
+      return;
+      '"in" asks which fields a value has at run time. A struct on the GPU has exactly the ' +
+        'fields its type declares, known at compile time, so the answer is already in the type: ' +
+        'write the field access.';
+    default:
+      return undefined;
+  }
+}
+
+function isValueSensitive(kind: ts.SyntaxKind): boolean {
+  switch (kind) {
+    case ts.SyntaxKind.SlashToken:
+    case ts.SyntaxKind.PercentToken:
+    case ts.SyntaxKind.LessThanToken:
+    case ts.SyntaxKind.GreaterThanToken:
+    case ts.SyntaxKind.LessThanEqualsToken:
+    case ts.SyntaxKind.GreaterThanEqualsToken:
+    case ts.SyntaxKind.EqualsEqualsToken:
+    case ts.SyntaxKind.EqualsEqualsEqualsToken:
+    case ts.SyntaxKind.ExclamationEqualsToken:
+    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+      return true;
+    default:
+      return false;
+  }
+}
 
 function lowerTypeClaim(
   node: ts.Expression,
@@ -384,18 +452,6 @@ function declaresValue(decl: ts.Node | undefined): boolean {
       (!ts.isModuleDeclaration(st) || declaresValue(st)),
   );
 }
-
-const RUNTIME_TYPE_TEST: Readonly<Partial<Record<ts.SyntaxKind, string>>> = {
-  [ts.SyntaxKind.InstanceOfKeyword]:
-    '"instanceof" asks what a value is at run time. A struct on the GPU is its fields and ' +
-    'nothing else — no type tag to read — and every call this file emits is resolved at ' +
-    'compile time, so a base-typed value is its base. Give the struct a field saying which ' +
-    'kind it holds, and branch on that.',
-  [ts.SyntaxKind.InKeyword]:
-    '"in" asks which fields a value has at run time. A struct on the GPU has exactly the ' +
-    'fields its type declares, known at compile time, so the answer is already in the type: ' +
-    'write the field access.',
-};
 
 function lowerIdentifier(
   node: ts.Identifier,
@@ -790,19 +846,6 @@ function foldKindlessOrRefuse(
   }
 }
 
-const VALUE_SENSITIVE: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.SlashToken,
-  ts.SyntaxKind.PercentToken,
-  ts.SyntaxKind.LessThanToken,
-  ts.SyntaxKind.GreaterThanToken,
-  ts.SyntaxKind.LessThanEqualsToken,
-  ts.SyntaxKind.GreaterThanEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-]);
-
 interface KindlessDivision {
   readonly node: ts.BinaryExpression;
   readonly sourceFile: ts.SourceFile;
@@ -1077,7 +1120,7 @@ function lowerBinary(
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
 ): Expr | undefined {
-  const asked = RUNTIME_TYPE_TEST[node.operatorToken.kind];
+  const asked = runtimeTypeTestSentence(node.operatorToken.kind);
   if (asked !== undefined) {
     pushDiag(diagnostics, sourceFile, node, asked, TS_CODES.UNSUPPORTED);
     return undefined;
@@ -1088,7 +1131,7 @@ function lowerBinary(
   const test = lowerUndefinedTest(node, sourceFile, scope, diagnostics);
   if (test !== 'not-a-test') return test;
   const typeofOperand = [node.left, node.right].map(skipParens).find(ts.isTypeOfExpression);
-  if (typeofOperand !== undefined && EQUALITY_OPS.has(node.operatorToken.kind)) {
+  if (typeofOperand !== undefined && isEqualityOperator(node.operatorToken.kind)) {
     const tested = typeofOperand.expression.getText(sourceFile);
     pushDiag(
       diagnostics,
@@ -1100,7 +1143,7 @@ function lowerBinary(
     );
     return undefined;
   }
-  if (LOGICAL[node.operatorToken.kind] !== undefined) {
+  if (logicalOperator(node.operatorToken.kind) !== undefined) {
     for (const side of [node.left, node.right]) {
       const sentence = optionalConditionSentence(side, scope, sourceFile);
       if (sentence !== undefined) {
@@ -1111,7 +1154,7 @@ function lowerBinary(
   }
   const literalLeft = ts.isStringLiteralLike(skipParens(node.left));
   const literalRight = ts.isStringLiteralLike(skipParens(node.right));
-  const whole = EQUALITY_OPS.has(node.operatorToken.kind);
+  const whole = isEqualityOperator(node.operatorToken.kind);
   const operand = (side: ts.Expression, ctx: ShaderType | undefined): Expr | undefined =>
     whole && ctx === undefined
       ? lowerOptionalOperand(side, sourceFile, scope, diagnostics)
@@ -1123,11 +1166,11 @@ function lowerBinary(
     right = operand(node.right, literalRight ? left?.type : undefined);
   }
   const rightSetup =
-    LOGICAL[node.operatorToken.kind] !== undefined ? scope.takeHoisted(rightMark) : [];
+    logicalOperator(node.operatorToken.kind) !== undefined ? scope.takeHoisted(rightMark) : [];
   if (!left || !right) return undefined;
   const opKind = node.operatorToken.kind;
   const site: QuotientSite = { node, sourceFile, diagnostics };
-  if (VALUE_SENSITIVE.has(opKind) || opKind === ts.SyntaxKind.GreaterThanGreaterThanToken) {
+  if (isValueSensitive(opKind) || opKind === ts.SyntaxKind.GreaterThanGreaterThanToken) {
     const resolve = (n: string) => scope.resolveIr(n);
     for (const [e, other, n, m] of [
       [left, right, node.left, node.right],
@@ -1184,7 +1227,7 @@ function lowerBinary(
   ) {
     [left, right] = pair(left, right, node.left, node.right);
   }
-  const arith = ARITH[node.operatorToken.kind];
+  const arith = arithOperator(node.operatorToken.kind);
   if (arith !== undefined) {
     if ((arith === '/' || arith === '%') && divisorIsZero(right, scope)) {
       retractKindlessRefusal(left);
@@ -1387,7 +1430,7 @@ function lowerBinary(
     if (refuseConstCall(call, '**', node, sourceFile, scope, diagnostics)) return undefined;
     return call;
   }
-  const bit = BITWISE[node.operatorToken.kind];
+  const bit = bitwiseOperator(node.operatorToken.kind);
   if (bit !== undefined) {
     {
       const [l0, r0] = [left, right];
@@ -1555,7 +1598,7 @@ function lowerBinary(
     const result: Expr = { op: 'binop', type: left.type, bop: bit, a: left, b: right };
     return kindlessPair ? foldKindlessOrRefuse(result, node, sourceFile, diagnostics) : result;
   }
-  const log = LOGICAL[node.operatorToken.kind];
+  const log = logicalOperator(node.operatorToken.kind);
   if (log !== undefined) {
     if (typeKey(left.type) !== 'bool' || typeKey(right.type) !== 'bool') {
       pushDiag(
@@ -1575,7 +1618,7 @@ function lowerBinary(
     }
     return { op: 'logical', type: boolT, lop: log, a: left, b: right };
   }
-  const cmp = COMPARE[node.operatorToken.kind];
+  const cmp = compareOperator(node.operatorToken.kind);
   if (cmp !== undefined) {
     if (typeKey(left.type) === 'f32' && typeKey(right.type) === 'f32') {
       for (const [e, n] of [
@@ -1682,7 +1725,8 @@ function keyLiteral(
   const id = keys.indexOf(node.text);
   if (id < 0) {
     const p = node.parent;
-    const at = ts.isBinaryExpression(p) && isKeyOperator(p.operatorToken.kind) ? p : placeOf(node);
+    const at =
+      ts.isBinaryExpression(p) && isEqualityOperator(p.operatorToken.kind) ? p : placeOf(node);
     pushDiag(
       diagnostics,
       sourceFile,
@@ -1699,7 +1743,7 @@ function keyLiteral(
 export const skipParens = (e: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(e) ? skipParens(e.expression) : e;
 
-function isKeyOperator(kind: ts.SyntaxKind): boolean {
+function isEqualityOperator(kind: ts.SyntaxKind): boolean {
   switch (kind) {
     case ts.SyntaxKind.EqualsEqualsEqualsToken:
     case ts.SyntaxKind.ExclamationEqualsEqualsToken:
@@ -1722,7 +1766,7 @@ function refuseKeyOperands(
   const kb = keysOf(b);
   if (ka === undefined && kb === undefined) return false;
   const op = node.operatorToken.getText(sourceFile);
-  if (!isKeyOperator(node.operatorToken.kind)) {
+  if (!isEqualityOperator(node.operatorToken.kind)) {
     const keys = (ka ?? kb)!;
     pushDiag(
       diagnostics,
