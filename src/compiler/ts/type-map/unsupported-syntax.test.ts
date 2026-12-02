@@ -4,7 +4,7 @@ import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
 const LITERAL = '{ width: f32, height: f32 }';
 const SENTENCE =
   `Unsupported type syntax "${LITERAL}". An object type needs a name where a type stands: ` +
-  `write "type Shape = ${LITERAL};" once, and "Shape" in its place (Rule 4.2).`;
+  `declare it once with a type alias, and write that name in its place (Rule 4.2).`;
 
 describe('an object type literal where a parameter type stands', () => {
   it('is refused with a remedy in a free function', () => {

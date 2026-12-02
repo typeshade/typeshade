@@ -5,7 +5,7 @@ export function unsupportedTypeSyntax(typeNode: ts.TypeNode, sourceFile: ts.Sour
   const base = `Unsupported type syntax "${text}".`;
   if (!ts.isTypeLiteralNode(typeNode)) return base;
   return (
-    `${base} An object type needs a name where a type stands: write "type Shape = ${text};" ` +
-    `once, and "Shape" in its place (Rule 4.2).`
+    `${base} An object type needs a name where a type stands: declare it once with a type alias, ` +
+    `and write that name in its place (Rule 4.2).`
   );
 }
