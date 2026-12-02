@@ -45,8 +45,9 @@ import { absentOf, isOmittableField, optionalInner } from '../optional.js';
 import { refuseBareAtomic } from './atomics.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { isArrayMethod, otherArrayMethod } from './array-methods.js';
-import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { pushDiag } from './push-diag.js';
+import { TS_CODES } from '../codes.js';
 import { enumMemberNames, staticMemberNames, unknownNameSentence } from '../unknown-names.js';
 import { staticFieldRefused } from '../refused-names.js';
 import { lowerCollectionSize } from './collections.js';
@@ -542,16 +543,6 @@ function lowerSpreadInto(
       ready: { op: 'member', type: f.type, base: value, field: f.name } as Expr,
       at: prop,
     }));
-}
-
-function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
 function recordMember(
