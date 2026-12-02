@@ -10,7 +10,6 @@ import { abstractTreeOf, originOf, withReadTypes, peekingReads } from '../abstra
 import type { AbstractConst } from '../abstract-const/types.js';
 import { localNumericInference } from '../local-numeric-inference.js';
 import ts from 'typescript';
-import { objectWrites } from '../object-reference/written.js';
 import { optionalInner, logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { boolT, i32T, u32T, type ShaderType } from '../../../core/ir/types.js';
@@ -29,9 +28,6 @@ import { numericMismatch } from '../numeric.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
 import { reportIntLitRange, retargetDeclaredIntLit } from '../lit-coerce.js';
-import { arrayLengthOf } from './expression-prop.js';
-import { holdIndexesOnce } from './second-name.js';
-import { defineLoopElement } from './for-of-element.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
 import { pushDiag } from './push-diag.js';
@@ -39,6 +35,10 @@ import { isIntegerWritten } from '../integer-written.js';
 import { lowerBody } from './control/body.js';
 import { lowerUpdate } from './control/for-update.js';
 import { bodyHasExit } from './control/while.js';
+import { objectWrites } from '../object-reference/written.js';
+import { arrayLengthOf } from './expression-prop.js';
+import { holdIndexesOnce } from './second-name.js';
+import { defineLoopElement } from './for-of-element.js';
 export { lowerWhile } from './control/while.js';
 export { lowerUpdate } from './control/for-update.js';
 
