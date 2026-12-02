@@ -4,30 +4,16 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import { builtinResultType } from '../../../core/builtins/resolve.js';
 import { stageOf } from '../../../core/ir/nodes.js';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
-import { boolT, f32T, f64T, i32T, u32T, type ShaderType } from '../../../core/ir/types.js';
+import { f32T, f64T, type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-import { resolveMathExpand } from '../math-alias.js';
-import { expandMath } from '../math-expand.js';
-import { lowerRandomHash } from '../random-hash.js';
-import { lowerScalarCast } from '../numeric.js';
-import {
-  abstractLiteralOf,
-  noteCastRead,
-  noteIntegerRead,
-  refuseTwoReadings,
-  twoReadingsOf,
-} from '../abstract-const.js';
-import { foldConstNumber } from '../loop-bound.js';
-import { foldF64ModuleConst } from '../module-const-f64.js';
-import {
-  reportIntLitRange,
-  retargetIntLitCtx,
-  pendingKindlessRefusal,
-  readingsOf,
-} from '../lit-coerce.js';
+export {
+  lowerScalarCastCall,
+  lowerExpandCall,
+  lowerRandomCall,
+} from './expression-misc/scalar-calls.js';
+import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
-import { convertedQuotientArg } from './integer-quotient.js';
 import { captureArguments } from './local-functions.js';
 import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
@@ -39,168 +25,10 @@ import {
   requiredParamCount,
 } from './param-defaults.js';
 import { eachExpr } from '../../../core/ir/visit.js';
-import { isKnownIntrinsic } from '../../../core/intrinsics.js';
-import { EFFECTFUL_INTRINSICS } from '../../../core/passes/effects.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
-
-const SCALAR_ZERO: Readonly<Record<string, Expr | undefined>> = {
-  f32: { op: 'lit', type: f32T, value: 0 },
-  i32: { op: 'lit', type: i32T, value: 0 },
-  u32: { op: 'lit', type: u32T, value: 0 },
-  bool: { op: 'lit', type: boolT, value: false },
-};
-
-export function lowerScalarCastCall(
-  name: string,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  if (node.arguments.length === 0) {
-    const zero = SCALAR_ZERO[name];
-    if (zero) return zero;
-  }
-  if (node.arguments.length !== 1) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      SCALAR_ZERO[name]
-        ? `${name}() expects 1 argument, or none for the zero value.`
-        : `${name}() expects 1 argument.`,
-      TS_CODES.ARITY_MISMATCH,
-    );
-    return undefined;
-  }
-  let lowered = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
-  if (!lowered) return undefined;
-  if (name === 'f32') {
-    const arg = node.arguments[0]!;
-    const readings = readingsOf(lowered, (n) => scope.resolveIr(n)) ?? twoReadingsOf(arg);
-    if (readings !== undefined && pendingKindlessRefusal(lowered) === undefined) {
-      refuseTwoReadings(sourceFile, diagnostics, {
-        node: arg,
-        operation: node,
-        operator: 'f32()',
-        readings,
-        target: false,
-      });
-      return undefined;
-    }
-  }
-  if (name === 'i32' || name === 'u32') {
-    const read = convertedQuotientArg(lowered, node.arguments[0]!, sourceFile, name);
-    if (read.wrapped !== undefined) return read.wrapped;
-    lowered = read.arg;
-  }
-  const arg = name === 'f32' || name === 'bool' ? lowered : (abstractLiteralOf(lowered) ?? lowered);
-  if ((name === 'i32' || name === 'u32') && arg !== lowered) {
-    noteIntegerRead(node.arguments[0]!, name);
-  }
-  if (arg !== lowered) noteCastRead(node.arguments[0]!, name);
-  const out = lowerScalarCast(
-    name,
-    arg,
-    (e) =>
-      scope.preservesConstantF32() ? foldF64ModuleConst(e, scope) : foldConstNumber(e, scope),
-    node.arguments[0]!,
-    scope.preservesConstantF32(),
-  );
-  if (typeof out === 'string') {
-    pushDiag(diagnostics, sourceFile, node, out, TS_CODES.TYPE_MISMATCH);
-    return undefined;
-  }
-  return out;
-}
-
-function mayHaveEffect(e: Expr): boolean {
-  let effect = false;
-  eachExpr(e, (x) => {
-    if (
-      x.op === 'call' &&
-      (x.declRef !== undefined || !isKnownIntrinsic(x.fn) || EFFECTFUL_INTRINSICS.has(x.fn))
-    )
-      effect = true;
-  });
-  return effect;
-}
-
-export function lowerExpandCall(
-  name: string,
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  refuse: (args: readonly Expr[]) => boolean = () => false,
-): Expr | undefined {
-  const id = resolveMathExpand(name);
-  if (!id) return undefined;
-  const args: Expr[] = [];
-  for (const arg of node.arguments) {
-    const lowered = scope.lower.expression(arg, sourceFile, scope, diagnostics);
-    if (!lowered) return undefined;
-    args.push(lowered);
-  }
-  if (refuse(args)) return undefined;
-  if (id === 'cbrt' && args.length === 1 && typeKey(args[0]!.type) === 'f32') {
-    const x = args[0]!;
-    if (mayHaveEffect(x)) {
-      const param: Expr = { op: 'param', type: f32T, name: 'x' };
-      const body = expandMath('cbrt', [param]) as Expr;
-      const built = scope.buildFunction('math|cbrt', 'cbrt', 'Math.cbrt', [], (name) => ({
-        name,
-        params: [{ name: 'x', type: f32T }],
-        ret: f32T,
-        body: [{ s: 'return', expr: body }],
-      }));
-      if (built !== undefined) {
-        return { op: 'call', type: f32T, fn: built.name, args: [x], declRef: built };
-      }
-    }
-  }
-  const out = expandMath(id, args);
-  if (typeof out === 'string') {
-    pushDiag(diagnostics, sourceFile, node, out, TS_CODES.TYPE_MISMATCH);
-    return undefined;
-  }
-  return out;
-}
-
-export function lowerRandomCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  if (node.arguments.length !== 1) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      'random(seed) needs one seed (f32 | vec2 | vec3).',
-      TS_CODES.ARITY_MISMATCH,
-    );
-    return undefined;
-  }
-  const seed = scope.lower.expression(node.arguments[0]!, sourceFile, scope, diagnostics);
-  if (!seed) return undefined;
-  const hashed = lowerRandomHash(seed);
-  if (!hashed) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `random(seed) seed must be f32, vec2, or vec3; got ${authorTypeText(seed.type)}.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
-  return hashed;
-}
 
 export function lowerUserCall(
   node: ts.CallExpression | ts.NewExpression,
