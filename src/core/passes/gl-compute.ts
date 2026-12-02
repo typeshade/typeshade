@@ -21,39 +21,47 @@ import { isGlslReserved } from '../backends/glsl-sanitize.js';
 import { CAS_RESULT_STRUCTS, typeKey } from '../ir/types.js';
 import { validate } from './validate.js';
 import { layoutOf } from '../manifest/layout.js';
-import { packLayout, type PackGlCompute } from '../manifest-types.js';
+import { packLayout } from '../manifest-types.js';
 import { autoVars } from './opt/index.js';
 import { splitPhases } from './phase-split.js';
 import { lowerMemoryWords, referenced, type WordPlan } from './memory-words.js';
 import { reachFrom } from './stage-bindings.js';
 import { texturePairs } from './texture-pairs.js';
 import { splitF64 } from '../fp64/df64-lib.js';
-
-export const GL_COMPUTE_WIDTH = 2048;
-
-// Why: 2048 is the least `MAX_TEXTURE_SIZE` WebGL2 guarantees.
-export const GL_COMPUTE_LAYER_ROWS = 2048;
-
-export type GlComputeLayout = PackGlCompute['layout'];
-
-const LOG_WORDS = 16;
-
-const PC_WORD = 0;
-const COUNT_WORD = 1;
-const REQUEST_WORD = 2;
-const KEYS_WORD = 5;
-
-export const GL_FIRST_PASS = 1;
-export const GL_ALL_RUN = 2;
-
-// Why: a transform feedback draw takes 64 interleaved components, as WebGL2 guarantees.
-const SLICE_TEXELS = 16;
-
-export type GlRoot = PackGlCompute['roots'][number];
-export type GlRequest = PackGlCompute['requests'][number];
-export type GlComputeProgram = PackGlCompute;
-
-export class GlComputeError extends Error {}
+import {
+  GL_COMPUTE_WIDTH,
+  GL_COMPUTE_LAYER_ROWS,
+  LOG_WORDS,
+  PC_WORD,
+  COUNT_WORD,
+  REQUEST_WORD,
+  KEYS_WORD,
+  GL_FIRST_PASS,
+  GL_ALL_RUN,
+  SLICE_TEXELS,
+  GlComputeError,
+  type GlComputeLayout,
+  type GlRoot,
+  type GlRequest,
+  type GlComputeProgram,
+  type GlTexture,
+  type GlStorageTexture,
+} from './gl-compute/constants.js';
+export {
+  GL_COMPUTE_WIDTH,
+  GL_COMPUTE_LAYER_ROWS,
+  GL_FIRST_PASS,
+  GL_ALL_RUN,
+  GlComputeError,
+} from './gl-compute/constants.js';
+export type {
+  GlComputeLayout,
+  GlRoot,
+  GlRequest,
+  GlComputeProgram,
+  GlTexture,
+  GlStorageTexture,
+} from './gl-compute/constants.js';
 
 const lit = (v: number, t: ShaderType = u32T): Expr => ({ op: 'lit', type: t, value: v });
 const ref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
@@ -277,8 +285,6 @@ export class Lanes {
   }
 }
 
-export type GlTexture = NonNullable<PackGlCompute['textures']>[number];
-
 // Why: GLSL ES 3.00 reads every sampler a fragment stage reads in a vertex stage as well; a 1D,
 // cube array or multisampled texture is not supported yet on the WebGL2 tier (Rule 10.5).
 function glUnbound(t: ShaderType): string | undefined {
@@ -355,8 +361,6 @@ function sampledTextures(m: ModuleDecl, entry: string): GlTexture[] {
   }
   return out;
 }
-
-export type GlStorageTexture = NonNullable<PackGlCompute['storageTextures']>[number];
 
 function storageTexturesAsRoots(
   m: ModuleDecl,
