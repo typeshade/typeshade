@@ -1,0 +1,102 @@
+diff --git a/docs/language-design.md b/docs/language-design.md
+index 0e60e54a..c95a7feb 100644
+--- a/docs/language-design.md
++++ b/docs/language-design.md
+@@ -373,11 +373,13 @@ The family's surface rules (which builtins take an `f64`, what a mixed `f64 ∘
+ - Derives from: `changes/0100-typescript-meaning.md` (section 2); surface §28 (roadmap 0.3 item T10); [Plain Types](https://gpuweb.github.io/gpuweb/wgsl/#plain-types-section) for what a value type is.
+ - Enforced by: `src/compiler/ts/honest-refusals.test.ts`.
+ 
+-**Rule 4.6.** `number` and `boolean` must not be written as shader types; a number on the GPU has a width, and the boolean is spelled `bool`.
++**Rule 4.6.** `boolean` written as a type must mean `bool`, and `number` written as a type must mean that the type is inferred from its uses (OD-7); where no use decides, the type must be `f32`.
++Where TypeScript lets an annotation be omitted (a local, a result, a field, a list's element, a parameter), `number` must read as if it were omitted. A parameter written `number`, or written with no annotation, of a function that is not exported and is not an entry must take its width from the calls: one set of widths gives one function, and each other set of widths the calls use gives a copy (Rule 8.9, Rule 3.9). An exported function, an entry, a kernel function, a method and a local function must read such a parameter as `f32`.
++`f32`, `i32`, `u32` and `f64` must keep fixing a width. A value that its uses make two widths in one function, and a `number` that one use makes an integer and that `/` divides, must be refused as Rule 5.1 refuses them.
+ 
+-- Rationale: an `f32`, an `i32`, and a `u32` are three types with three layouts, and `number` names none of them.
+-- Derives from: [Integer Types](https://gpuweb.github.io/gpuweb/wgsl/#integer-types), [Floating Point Types](https://gpuweb.github.io/gpuweb/wgsl/#floating-point-types), [Boolean Type](https://gpuweb.github.io/gpuweb/wgsl/#bool-type).
+-- Enforced by: `TS8002 UNKNOWN_TYPE` (`A number on the GPU has a width. Write f32 for a float, i32 or u32 for an integer.`; `TypeShade spells the boolean "bool".`), beside the last row of the surface §28 table.
++- Rationale: TypeScript accepts `number` and `boolean` (OD-12), and OD-7 removed the argument that `number` names no width: the compiler infers the width, and chooses `f32` where no use decides.
++- Derives from: [Integer Types](https://gpuweb.github.io/gpuweb/wgsl/#integer-types), [Floating Point Types](https://gpuweb.github.io/gpuweb/wgsl/#floating-point-types), [Boolean Type](https://gpuweb.github.io/gpuweb/wgsl/#bool-type); `changes/0159-number-and-boolean-written-as-types.md`.
++- Enforced by: `src/compiler/ts/number-types.test.ts`.
+ 
+ **Rule 4.7.** `f16` and the `h` spellings must not be authorable until the roadmap's After 1.0 row is picked up; the `f16` capability may be declared through the EDSL and nothing an author writes uses it.
+ 
+diff --git a/docs/typeshade-plan.md b/docs/typeshade-plan.md
+index d1036abf..0a43d966 100644
+--- a/docs/typeshade-plan.md
++++ b/docs/typeshade-plan.md
+@@ -99,8 +99,8 @@ proposal with a stage for each unit (proposal 0100, decision D4).
+ 
+ ## Notes
+ 
+-Rule 4.6's refusal of `number` stays. `number` names no width, and the sized scalars are what the
+-surface borrows from WGSL to say it.
++Rule 4.6 reads `number` as "inferred from its uses" (change 0159). The sized scalars stay what the
++surface borrows from WGSL to fix a width.
+ 
+ Area S is the structure the rest stands on. Every execution path the host offers is used (the
+ owner, 2026-10-27: "가능하면 최대한 활용하는게 좋아보여요"): a software adapter such as
+diff --git a/docs/use-typeshade-surface.md b/docs/use-typeshade-surface.md
+index 6816c1f8..26c7b1d0 100644
+--- a/docs/use-typeshade-surface.md
++++ b/docs/use-typeshade-surface.md
+@@ -4768,7 +4768,7 @@ way. `tsc` is what enforces the distinction, which is where it belongs.
+ | `f32 & vec3` | two carriers have different layouts, so no one value is both. |
+ | `d instanceof B` | a struct is its fields and nothing else, and dispatch is static, so there is no type tag to read. Give the struct a field saying which kind it holds. |
+ | `'x' in b` | a struct has exactly the fields its type declares, so the answer is in the type. Write the field access. |
+-| `number`, `boolean` | a number on the GPU has a width: `f32`, `i32`, `u32`. The boolean is spelled `bool`. |
++| `number`, `boolean` | are not refused (Rule 4.6, change 0159). `boolean` is `bool`. `number` is inferred from its uses, and `f32` where none decides; a parameter takes its width from the calls. `f32`, `i32` and `u32` fix a width. |
+ 
+ **And one operator with nothing to be either.** `a >>> b` is refused for a cast and `>>`: a GPU shift is one
+ operator whose meaning the **operand's** kind fixes — `>>` on a `u32` is already the logical
+diff --git a/reqs/rules/RULE-0406.md b/reqs/rules/RULE-0406.md
+index 4a5f29b2..d0968ca9 100644
+--- a/reqs/rules/RULE-0406.md
++++ b/reqs/rules/RULE-0406.md
+@@ -12,12 +12,17 @@ references:
+ - keyword: Rule 4.6
+   path: src/compiler/ts/honest-refusals.test.ts
+   type: file
++- keyword: Rule 4.6
++  path: src/compiler/ts/number-types.test.ts
++  type: file
+ reviewed: SoVmidesVm5-HkSQ-dDF3dtgWmgXEkaEpTH23erfU6Y=
+ verification: test
+ ---
+ 
+-**Rule 4.6.** `number` and `boolean` must not be written as shader types; a number on the GPU has a width, and the boolean is spelled `bool`.
++**Rule 4.6.** `boolean` written as a type must mean `bool`, and `number` written as a type must mean that the type is inferred from its uses (OD-7); where no use decides, the type must be `f32`.
++Where TypeScript lets an annotation be omitted (a local, a result, a field, a list's element, a parameter), `number` must read as if it were omitted. A parameter written `number`, or written with no annotation, of a function that is not exported and is not an entry must take its width from the calls: one set of widths gives one function, and each other set of widths the calls use gives a copy (Rule 8.9, Rule 3.9). An exported function, an entry, a kernel function, a method and a local function must read such a parameter as `f32`.
++`f32`, `i32`, `u32` and `f64` must keep fixing a width. A value that its uses make two widths in one function, and a `number` that one use makes an integer and that `/` divides, must be refused as Rule 5.1 refuses them.
+ 
+-- Rationale: an `f32`, an `i32`, and a `u32` are three types with three layouts, and `number` names none of them.
+-- Derives from: [Integer Types](https://gpuweb.github.io/gpuweb/wgsl/#integer-types), [Floating Point Types](https://gpuweb.github.io/gpuweb/wgsl/#floating-point-types), [Boolean Type](https://gpuweb.github.io/gpuweb/wgsl/#bool-type).
+-- Enforced by: `TS8002 UNKNOWN_TYPE` (`A number on the GPU has a width. Write f32 for a float, i32 or u32 for an integer.`; `TypeShade spells the boolean "bool".`), beside the last row of the surface §28 table.
+\ No newline at end of file
++- Rationale: TypeScript accepts `number` and `boolean` (OD-12), and OD-7 removed the argument that `number` names no width: the compiler infers the width, and chooses `f32` where no use decides.
++- Derives from: [Integer Types](https://gpuweb.github.io/gpuweb/wgsl/#integer-types), [Floating Point Types](https://gpuweb.github.io/gpuweb/wgsl/#floating-point-types), [Boolean Type](https://gpuweb.github.io/gpuweb/wgsl/#bool-type); `changes/0159-number-and-boolean-written-as-types.md`.
++- Enforced by: `src/compiler/ts/number-types.test.ts`.
+\ No newline at end of file
+diff --git a/reqs/rules/RULE-1207.md b/reqs/rules/RULE-1207.md
+index 4a465489..d6630a72 100644
+--- a/reqs/rules/RULE-1207.md
++++ b/reqs/rules/RULE-1207.md
+@@ -57,6 +57,9 @@ references:
+ - keyword: Rule 12.7
+   path: src/compiler/ts/module-vars-atomic.test.ts
+   type: file
++- keyword: Rule 12.7
++  path: src/compiler/ts/number-types.test.ts
++  type: file
+ - keyword: Rule 12.7
+   path: src/compiler/ts/numerics-removed.test.ts
+   type: file
+diff --git a/src/compiler/ts/number-types.test.ts b/src/compiler/ts/number-types.test.ts
+index c8cc3653..2e4f3afa 100644
+--- a/src/compiler/ts/number-types.test.ts
++++ b/src/compiler/ts/number-types.test.ts
+@@ -1,3 +1,5 @@
++// Verifies: Rule 4.6, Rule 12.7 (docs/language-design.md; traced in reqs/).
++
+ import { describe, expect, it } from 'vitest';
+ import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
+ 
