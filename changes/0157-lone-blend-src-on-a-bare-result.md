@@ -1,7 +1,7 @@
 ---
 id: '0157'
 title: A blend_src option on a bare fragment result is refused in both halves, as it is on a struct field with no partner
-status: draft
+status: accepted
 rules: []
 surface:
   - 3
@@ -20,7 +20,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                                                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0157, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                   |
+| Identity and status           | Proposal 0157, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                |
 | Date and attribution          | 2026-12-02, Asia/Seoul (the drafting date). An AI agent (Claude, for the owner) drafted it. The orchestrating session reported the owner's word below. The session that drafted this text did not witness that word.        |
 | Applicability / Effectivity   | `src/compiler/ts/lower/return-location.ts` and its test, `docs/use-typeshade-surface.md` §3 and §53, and the hover text of `location` in `src/language-service/docs.ts` (decision 4 below). No release version is assigned. |
 | Review baseline               | `origin/main` at `681e90a901a11f6947796b527fccd1c8706e6a8b`. Every "today" claim was read from the files of that commit, and measured with `bothHalves` of `src/testing/both-halves.ts`, on 2026-12-02.                     |
@@ -184,11 +184,13 @@ The review left open: Tint (not run), the WGSL specification (not read), and the
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the evidence below.
+The owner's decision: on 2026-12-02 the orchestrating session showed the owner the example before and after, the four recorded decisions and the request to merge pull request #1864. It reported the owner's answer: "머지 승인". The session that writes this record did not witness the answer. The owner's go-ahead in the conversation is the review (`CLAUDE.md`, Merging), and the merge of pull request #1864 with `status: accepted` is the acceptance (`changes/README.md`, The lifecycle).
 
-- The actual decision of the owner on the pull request that adds this file, and its review or merge reference.
-- The approved revision and scope.
-- The assigned responsibilities and agreed milestones, and any duration or cost estimate with its basis. None is established.
+- Approved revision: the text of this file at the merge of pull request #1864. Git records its commit.
+- Approved scope: What changes, with decisions 1 to 4. The two open items of the independent review are outside it.
+- Responsibilities: the implementation is a second pull request with `Change: 0157`, by an agent session that the orchestrating session starts. The orchestrating session merges pull request #1864.
+- Milestones: none is agreed. No duration or cost estimate is established.
+- Required validation: the list of the Configuration and validation record below.
 
 ### Configuration and validation record
 
