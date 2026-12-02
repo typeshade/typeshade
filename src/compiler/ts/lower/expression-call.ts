@@ -12,7 +12,7 @@ import { statesType } from '../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { boolT, f32T, f64T, i32T, isF64, u32T, voidT } from '../../../core/ir/types.js';
+import { f32T, f64T, i32T, isF64, u32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import {
@@ -85,6 +85,17 @@ import {
   lowerBoolReduce,
 } from './expression-call/select-and-reduce.js';
 import { broadcastComponentwiseScalar, lowerMatrixCtor } from './expression-call/matrix-ctor.js';
+import {
+  ctorZero,
+  ctorElemType,
+  vectorCtorType,
+  isConvertibleVector,
+  isVectorCtorScalar,
+  isVectorCtorArg,
+  flattenF64VectorArgs,
+  vectorComponentCount,
+} from './expression-call/vector-ctor.js';
+export { isConvertibleVector } from './expression-call/vector-ctor.js';
 
 const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
   f32: 'f32',
@@ -101,12 +112,6 @@ const SHORT_SUFFIX: Readonly<Record<string, string>> = {
   f64: 'f64',
   bool: 'b',
 };
-
-function ctorZero(elem: VecCtorElem): Expr | undefined {
-  const t = elem === 'f32' ? f32T : elem === 'i32' ? i32T : elem === 'u32' ? u32T : undefined;
-  if (t) return { op: 'lit', type: t, value: 0 };
-  return elem === 'bool' ? { op: 'lit', type: boolT, value: false } : undefined;
-}
 function vectorMethodMessage(
   node: ts.CallExpression,
   callee: ts.PropertyAccessExpression,
@@ -894,14 +899,6 @@ export function lowerCall(
   return call;
 }
 
-function ctorElemType(elem: VecCtorElem): ShaderType | undefined {
-  if (elem === 'f32') return f32T;
-  if (elem === 'i32') return i32T;
-  if (elem === 'u32') return u32T;
-  if (elem === 'bool') return boolT;
-  return undefined;
-}
-
 function isBareNumericLiteral(node: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(node)) return isBareNumericLiteral(node.expression);
   if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
@@ -963,50 +960,6 @@ function retargetIntrinsicLiterals(
     }
     args[i] = toPeer(args[i]!, argNode, target);
   }
-}
-
-function vectorCtorType(n: 2 | 3 | 4, elem: VecCtorElem): ShaderType {
-  if (elem === 'f64') return { kind: 'vec64', n };
-  return { kind: 'vec', n, elem };
-}
-
-export function isConvertibleVector(
-  t: ShaderType,
-  ctor: { n: 2 | 3 | 4; elem: VecCtorElem },
-): boolean {
-  if (ctor.elem === 'f64') return false;
-  return t.kind === 'vec' && t.n === ctor.n && t.elem !== ctor.elem;
-}
-
-function isVectorCtorScalar(t: ShaderType, elem: VecCtorElem): boolean {
-  if (elem === 'f64') return t.kind === 'f64';
-  return t.kind === 'scalar' && t.scalar === elem;
-}
-
-function isVectorCtorArg(t: ShaderType, elem: VecCtorElem): boolean {
-  if (elem === 'f64') return t.kind === 'f64' || t.kind === 'vec64';
-  return isVectorCtorScalar(t, elem) || (t.kind === 'vec' && t.elem === elem);
-}
-
-function flattenF64VectorArgs(args: readonly Expr[]): Expr[] {
-  const flattened: Expr[] = [];
-  for (const arg of args) {
-    if (arg.type.kind !== 'vec64') {
-      flattened.push(arg);
-      continue;
-    }
-    for (const field of 'xyzw'.slice(0, arg.type.n)) {
-      flattened.push({ op: 'member', type: { kind: 'f64' }, base: arg, field });
-    }
-  }
-  return flattened;
-}
-
-function vectorComponentCount(args: readonly Expr[]): number {
-  return args.reduce((count, arg) => {
-    if (arg.type.kind === 'vec' || arg.type.kind === 'vec64') return count + arg.type.n;
-    return count + 1;
-  }, 0);
 }
 
 function isFunctionArgument(arg: ts.Expression, scope: LoweringScope): boolean {
