@@ -58,14 +58,4 @@ describe('the refusals that stay after the pass binds a constant operand (Rule 1
       'Index 2 is out of range for length 2.',
     );
   });
-
-  it('a class D call written in the entry, until the front-end refusal goes: sqrt(-1.)', () => {
-    bothRefuse(
-      fs('y = sqrt(-1.)'),
-      T,
-      '"sqrt(-1.)" is outside the domain of sqrt: -1 is below 0. WGSL evaluates a call whose ' +
-        'arguments are all constant when it creates the shader, and refuses this one. It has no ' +
-        'value to write; change the argument.',
-    );
-  });
 });

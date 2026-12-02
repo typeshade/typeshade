@@ -213,6 +213,8 @@ import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js'
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
+  CLASS_D_FORMS,
+  CLASS_D_NEIGHBOURS,
   DIRECT_FORMS,
   HELPER_FORMS,
   NESTED_FORMS,
@@ -1321,8 +1323,9 @@ const CONST_CALL_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: b
 })();
 
 /** The WGSL the writer emitted for #613's programs, and what Tint said of each (measured on
- *  Chromium 141.0.7390.37, SwiftShader). The front end now refuses each source. `K` is the
- *  issue's module const, `pow((-2.0), 2.0)`, and `x` a run-time value. */
+ *  Chromium 141.0.7390.37, SwiftShader). Each is an instrument that Tint must refuse. The front
+ *  end refuses the range sources and the module const, and the pass binds the others (change 0156).
+ *  `K` is the issue's module const, `pow((-2.0), 2.0)`, and `x` a run-time value. */
 const CONST_CALL_REFUSED: readonly { readonly rhs: string; readonly message: string }[] = [
   { rhs: 'pow(-2.0, 0.5)', message: "'-2.0 ^ 0.5' cannot be represented as 'abstract-float'" },
   { rhs: 'pow(-2.0, 2.0)', message: "'-2.0 ^ 2.0' cannot be represented as 'abstract-float'" },
@@ -1393,7 +1396,7 @@ interface VsOut {
 /** A render pair whose fragment entry adds each form's call to `y`, after the helpers they need. */
 const constBindSource = (forms: readonly BoundForm[]): string => {
   const helpers = forms.map((f) => f.helpers).filter((h) => h !== '');
-  const calls = forms.map((f) => `  y = y + ${f.call};`);
+  const calls = forms.map((f) => `${f.before ?? ''}  y = y + ${f.call};`);
   return `${CONST_BIND_HEAD}${helpers.join('\n')}
 @fragment export function fs(uv: location<0, vec2>): vec4 {
   let y: f32 = uv.x;
@@ -1403,13 +1406,25 @@ ${calls.join('\n')}
 `;
 };
 
-/** `const-bind/helpers` and `const-bind/direct`, judged as an example is. */
+const neighbour = (call: string): BoundForm => ({
+  name: call,
+  helpers: '',
+  call,
+  bound: '',
+  read: '',
+  refused: /^$/,
+});
+
+/** `const-bind/helpers`, `const-bind/direct`, `const-bind/nested` and `const-bind/domain` (the
+ *  class D forms of decision D8, each with a neighbour inside the domain), judged as an example
+ *  is. */
 const CONST_BIND_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: boolean }[] =>
   (
     [
       ['const-bind/helpers', HELPER_FORMS],
       ['const-bind/direct', DIRECT_FORMS],
       ['const-bind/nested', NESTED_FORMS],
+      ['const-bind/domain', CLASS_D_FORMS.concat(CLASS_D_NEIGHBOURS.map(neighbour))],
     ] as const
   ).map(([id, forms]) => {
     const c = compile(constBindSource(forms));
