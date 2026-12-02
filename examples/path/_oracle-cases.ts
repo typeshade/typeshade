@@ -7,6 +7,7 @@
 
 import type { OracleCase } from '../_oracle.js';
 import { INPUTS } from './_reference.js';
+import { photo } from './image-blur/photo.js';
 
 const frame = (time?: number): OracleCase['bindings'] => {
   const size = [INPUTS.size, INPUTS.size];
@@ -45,15 +46,20 @@ export const ORACLE_CASES: Readonly<Record<string, OracleCase>> = {
       const { width, height } = INPUTS.blur;
       return {
         size: { width, height },
-        source: Array.from({ length: width * height }, (_, i) => {
-          const x = i % width;
-          const y = Math.floor(i / width);
-          return x >= width / 4 && x < width / 2 && y >= height / 4 && y < height / 2 ? 1 : 0;
-        }),
+        source: Array.from(photo.grey, (value) => value / 255),
         blurred: new Array<number>(width * height).fill(0),
       };
     },
-    read: (b) => b['blurred'] as number[],
+    part: 'pixels',
+    read: (b) => {
+      const { width, height } = photo;
+      const blurred = b['blurred'] as number[];
+      const grey = (i: number): number[] => [i, i, i, 255];
+      return Array.from({ length: height }, (_, y) => [
+        ...Array.from(photo.grey.subarray(y * width, (y + 1) * width)).flatMap(grey),
+        ...blurred.slice(y * width, (y + 1) * width).flatMap((v) => grey(Math.round(v * 255))),
+      ]).flat();
+    },
   },
   histogram: {
     kind: 'compute',

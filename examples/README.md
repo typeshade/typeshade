@@ -139,7 +139,9 @@ title, blurb, `group`, `part`, `step`, `tiers`, `host`, `renderable` and, when `
 before it. Its host imports the module and exports `run(canvas)`, and also `animate(canvas)` where
 the step moves; the Playground calls `animate` when both exist, and a check calls `run`. A compute
 step exports `run()` only and returns what the kernel wrote: its numbers, with `values` as the key a
-check reads. The host
+check reads. Step 13, `image-blur`, is the exception: it blurs a photograph (`image-blur/photo.ts`,
+licence in `ATTRIBUTION.md`) and `run(canvas)` draws the original and the blur side by side, so a
+check reads `pixels`. The host
 holds no pipeline, buffer, bind group or encoder code. `path/tsconfig.json` type-checks the host
 files with the host views `tshc sync` writes, `path-examples.test.ts` runs each `run()` on the CPU
 tier against `path/_reference.ts`, and `path/index.ts` is `pathExamples`, the list
