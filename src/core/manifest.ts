@@ -100,13 +100,8 @@ export interface PackOptions {
   readonly emit?: EmitOptions & { readonly level?: OptLevel };
 }
 
-// ─── byte layouts ────────────────────────────────────────────────────────────────────────────
-
 const roundUp = (x: number, a: number): number => Math.ceil(x / a) * a;
 
-/** The byte layout of a binding's type (std430 for storage, the uniform rules for uniform), from
- *  `reflect()`'s own `typeLayout`, or why it has none a host can pack. `spell` writes a type in a
- *  reason; the call layer passes the author's spelling. */
 export function layoutOf(
   t: ShaderType,
   kind: 'std140' | 'std430',
