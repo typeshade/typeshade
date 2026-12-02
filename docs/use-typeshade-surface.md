@@ -544,8 +544,9 @@ export function fs(v: VsOut) {
 
 The return type stays the author's to write where it says what the body cannot: a result that
 is another built-in value (`builtin<"frag_depth">`, `builtin<"sample_mask">`), the
-position with an option (`builtin<"position", { invariant: true }>`), or a location with an
-option (`location<0, vec4, { blend_src: 1 }>`). A returned `f32` is a colour at location 0 unless
+position with an option (`builtin<"position", { invariant: true }>`), or a location with a
+fixed number (`location<2, vec4>`). `blend_src` is written on the two fields of a returned struct
+(§53). A bare result that writes it is `TS8028`. A returned `f32` is a colour at location 0 unless
 the signature says it is the depth. The editor shows the inferred result where the type would be
 written: a hover on `vs` reads `vs(vi: builtin<"vertex_index">): VsOut` (Rule 12.7). A
 compute entry returns nothing, and one that returns a value with no return type is `TS8021`.
@@ -7453,7 +7454,8 @@ carries its own rule, and WGSL has no interpolation to give it.
 | `x: location<0, f32>` or `x: f32` on a compute entry | a compute shader has no user IO: it reads its work from resources and the built-in invocation ids. Both spellings — a bare parameter and a struct member. |
 | `i: builtin<"vertex_index", f32>` | each built-in value has one type, which `WGSL_BUILTIN_TYPES` holds; this one is `u32`. |
 | `{ interpolate: "perspective" }` on a `u32` varying | an integer has one interpolation and it is `flat`. Tint: `interpolation type must be 'flat' for integral user-defined IO types`, while GLSL answers from the type and emits `flat` whatever the attribute says. |
-| `{ blend_src: 0 }` with no `{ blend_src: 1 }` | a dual-source blend mixes two colours, so both sit at the same location. Stated from the spec: the gate's adapter has no `dual-source-blending` feature, so Tint refuses the directive before reaching the rule. |
+| `{ blend_src: 0 }` with no `{ blend_src: 1 }` | a dual-source blend mixes two colours, so both sit at the same location. Stated from the spec: the gate's adapter has no `dual-source-blending` feature, so Tint refuses the directive before reaching the rule. A bare fragment result that writes one `blend_src` is refused by the next row. |
+| `{ blend_src: 0 }` or `{ blend_src: 1 }` on a bare fragment result: `fs(): location<0, vec4, { blend_src: 1 }>` | `TS8028`: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.` A bare result is one output, and a dual-source blend needs two. Write the struct pair. The option was dropped with no word (change 0157). |
 | a vertex output and a fragment input that disagree at one location | an interstage slot is one type, interpolated one way, on both sides. Compared in WGSL's canonical form, so `@interpolate(flat)` and `@interpolate(flat, first)` are one answer, and so are `@interpolate(perspective, center)` and no attribute at all. |
 
 The interstage rule is the one that needed somewhere new to live. When both stages share a
