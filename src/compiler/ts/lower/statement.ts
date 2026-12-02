@@ -3,7 +3,6 @@
 import {
   decidedType,
   inferenceConflict,
-  inferredOfExpr,
   keyOf,
   noteCallerDecided,
   readsUndecided,
@@ -146,18 +145,7 @@ import { truncate } from './statement/truncate.js';
 import { lowerLValue } from './statement/lvalue.js';
 import { isComposite } from './statement/composite.js';
 import { carriedOf } from '../inferred-origin.js';
-
-function undecidedTarget(
-  left: ts.Expression,
-  scope: LoweringScope,
-  target?: Expr,
-): InferredValue | undefined {
-  const inner = ts.isParenthesizedExpression(left) ? left.expression : left;
-  const value = ts.isIdentifier(inner)
-    ? (scope.resolve(inner.text)?.inferred ?? inferredOfExpr(target))
-    : inferredOfExpr(target);
-  return value !== undefined && value.type === undefined ? value : undefined;
-}
+import { undecidedTarget } from './statement/undecided-target.js';
 
 function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
   switch (kind) {
