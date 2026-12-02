@@ -159,21 +159,39 @@ function undecidedTarget(
   return value !== undefined && value.type === undefined ? value : undefined;
 }
 
-const ASSIGN_OP: Readonly<Record<number, BinOp>> = {
-  [ts.SyntaxKind.PlusEqualsToken]: '+',
-  [ts.SyntaxKind.MinusEqualsToken]: '-',
-  [ts.SyntaxKind.AsteriskEqualsToken]: '*',
-  [ts.SyntaxKind.SlashEqualsToken]: '/',
-  [ts.SyntaxKind.PercentEqualsToken]: '%',
-};
+function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
+  switch (kind) {
+    case ts.SyntaxKind.PlusEqualsToken:
+      return '+';
+    case ts.SyntaxKind.MinusEqualsToken:
+      return '-';
+    case ts.SyntaxKind.AsteriskEqualsToken:
+      return '*';
+    case ts.SyntaxKind.SlashEqualsToken:
+      return '/';
+    case ts.SyntaxKind.PercentEqualsToken:
+      return '%';
+    default:
+      return undefined;
+  }
+}
 
-const BITWISE_ASSIGN_OP: Readonly<Record<number, BinOp>> = {
-  [ts.SyntaxKind.AmpersandEqualsToken]: '&',
-  [ts.SyntaxKind.BarEqualsToken]: '|',
-  [ts.SyntaxKind.CaretEqualsToken]: '^',
-  [ts.SyntaxKind.LessThanLessThanEqualsToken]: '<<',
-  [ts.SyntaxKind.GreaterThanGreaterThanEqualsToken]: '>>',
-};
+function bitwiseAssignOp(kind: ts.SyntaxKind): BinOp | undefined {
+  switch (kind) {
+    case ts.SyntaxKind.AmpersandEqualsToken:
+      return '&';
+    case ts.SyntaxKind.BarEqualsToken:
+      return '|';
+    case ts.SyntaxKind.CaretEqualsToken:
+      return '^';
+    case ts.SyntaxKind.LessThanLessThanEqualsToken:
+      return '<<';
+    case ts.SyntaxKind.GreaterThanGreaterThanEqualsToken:
+      return '>>';
+    default:
+      return undefined;
+  }
+}
 
 export function lowerStatements(
   statements: readonly ts.Statement[],
@@ -1478,13 +1496,13 @@ export function lowerExpressionAsStatement(
     if (expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken) {
       return lowerNullishAssign(expr, sourceFile, scope, diagnostics);
     }
-    const bop = ASSIGN_OP[expr.operatorToken.kind];
+    const bop = assignOp(expr.operatorToken.kind);
     if (bop !== undefined)
       return splitSwizzleWrite(
         lowerAssignOp(expr.left, bop, expr.right, sourceFile, scope, diagnostics),
         scope,
       );
-    const bit = BITWISE_ASSIGN_OP[expr.operatorToken.kind];
+    const bit = bitwiseAssignOp(expr.operatorToken.kind);
     if (bit !== undefined)
       return splitSwizzleWrite(
         lowerBitwiseAssignOp(expr.left, bit, expr.right, sourceFile, scope, diagnostics),
