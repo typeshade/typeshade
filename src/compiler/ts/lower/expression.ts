@@ -1,16 +1,13 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
-import { markInferredRead, noteDemand, softDemands } from '../use-inference.js';
+import { noteDemand, softDemands } from '../use-inference.js';
 import {
   carriedByCall,
   abstractLiteralOf,
-  markAbstractRead,
   markCarriedRead,
   noteAbstractDivision,
   noteZeroDivision,
   noteWrittenDivision,
   noteWrittenDivisionRead,
-  noteForcedRead,
-  readTypeFor,
   kindlessSource,
   provenTyped,
   refuseTwoReadings,
@@ -33,7 +30,7 @@ import {
 } from './integer-quotient.js';
 import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { authorTypeText, dropsRecoveredUse, irNameOf, type LoweringScope } from '../context.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
 import { constShiftAmountOutOfRange, foldConstNumber } from '../loop-bound.js';
 import { broadcastResultType, f64WidenResultType, numericMismatch } from '../numeric.js';
@@ -52,7 +49,6 @@ import {
   retractKindlessRefusal,
   isIntegerQuotient,
   readKindlessExactly,
-  markQuotientRead,
   retargetIntLitCtx,
   shiftAmountMessage,
 } from '../lit-coerce.js';
@@ -76,7 +72,6 @@ import {
   lowerNullish,
   lowerOptionalEquality,
   lowerOptionalOperand,
-  lowerOptionalRead,
   lowerUndefinedTest,
   lowerUndefinedValue,
   convertOptional,
@@ -119,16 +114,7 @@ import {
   divisorIsZero,
   refuseF32OutOfRange,
 } from './expression/operand-reads.js';
-import { resolveLangConst, resolveMathConst } from '../math-alias.js';
-import { mathBindingOf } from '../math-binding.js';
-import { removedConstantSentence } from '../removed-names.js';
-import { refuseBareAtomic } from './atomics.js';
-import { declarationOf } from './closures.js';
-import { readModuleConst } from './module-read.js';
-import { workgroupStageMessage } from '../stage-restrictions.js';
-import { unknownNameAlreadyReported } from '../refused-names.js';
-import { unknownValueSentence } from '../unknown-sentences.js';
-import { carriedOf } from '../inferred-origin.js';
+import { lowerIdentifier } from './expression/identifier.js';
 export { pair, divisorIsZero } from './expression/operand-reads.js';
 export { keyMismatchSentence } from './expression/key-operands.js';
 export { exprType } from './expression/operand-shapes.js';
@@ -340,165 +326,6 @@ function lowerExpressionNode(
     TS_CODES.UNSUPPORTED,
   );
   return undefined;
-}
-
-function declaresValue(decl: ts.Node | undefined): boolean {
-  if (decl === undefined) return false;
-  if (!ts.isModuleDeclaration(decl)) return true;
-  const body = decl.body;
-  if (body === undefined) return false;
-  if (ts.isModuleDeclaration(body)) return declaresValue(body);
-  if (!ts.isModuleBlock(body)) return false;
-  return body.statements.some(
-    (st) =>
-      !ts.isInterfaceDeclaration(st) &&
-      !ts.isTypeAliasDeclaration(st) &&
-      (!ts.isModuleDeclaration(st) || declaresValue(st)),
-  );
-}
-
-function lowerIdentifier(
-  node: ts.Identifier,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  contextual?: ShaderType,
-): Expr | undefined {
-  const mathBound = mathBindingOf(node);
-  if (mathBound !== undefined) {
-    const value = resolveMathConst(mathBound.member);
-    if (value !== undefined) return { op: 'lit', type: f32T, value };
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `"${node.text}" is Math.${mathBound.member}, a function alias. Call it.`,
-      TS_CODES.UNSUPPORTED,
-    );
-    return undefined;
-  }
-  const binding = scope.resolve(node.text);
-  if (!binding) {
-    if (node.text === 'undefined') {
-      return lowerUndefinedValue(node, contextual, sourceFile, scope, diagnostics);
-    }
-    const removedConst = removedConstantSentence(node.text);
-    if (removedConst !== undefined && !declaresValue(declarationOf(node))) {
-      pushDiag(diagnostics, sourceFile, node, removedConst, TS_CODES.UNKNOWN_NAME);
-      return undefined;
-    }
-    const c = resolveLangConst(node.text);
-    const declared = c === undefined ? undefined : declarationOf(node);
-    if (c !== undefined && !declaresValue(declared)) return { op: 'lit', type: f32T, value: c };
-    if (
-      scope.resolveCallee(node.text) !== undefined ||
-      scope.isGenericFunction(node.text) ||
-      (declared !== undefined &&
-        ts.isFunctionDeclaration(declared) &&
-        !scope.declarationRefused(node.text))
-    ) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `"${node.text}" is a function, and a shader has no function values: nothing at run ` +
-          `time can hold one, return one or choose between two. Call it where its value is ` +
-          `needed, "${node.text}(...)", or hand it to a parameter that takes a function ` +
-          `(Rule 8.18).`,
-        TS_CODES.UNSUPPORTED,
-      );
-      return undefined;
-    }
-    if (scope.declarationRefused(node.text)) return undefined;
-    if (unknownNameAlreadyReported(node, node.text, sourceFile, diagnostics)) return undefined;
-    const sentence = unknownValueSentence(node);
-    if (sentence !== undefined) {
-      pushDiag(diagnostics, sourceFile, node, sentence, TS_CODES.UNKNOWN_NAME);
-    }
-    return undefined;
-  }
-  switch (binding.kind) {
-    case 'param':
-      if (isOptional(binding.type)) {
-        return lowerOptionalRead(node, binding, contextual, sourceFile, diagnostics);
-      }
-      return markInferredRead(
-        markCarriedRead(
-          markAbstractRead(
-            { op: 'param', type: binding.type, name: irNameOf(binding) },
-            node,
-            binding.abstract,
-          ),
-          node,
-          carriedOf(binding.carries, binding.inferred),
-        ),
-        node,
-        binding.inferred,
-      );
-    case 'module':
-      return readModuleConst(binding, node);
-    case 'modvar': {
-      const stage = scope.currentStage();
-      if (binding.space === 'workgroup' && (stage === 'vertex' || stage === 'fragment')) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          workgroupStageMessage(node.text, stage),
-          TS_CODES.MODULE_VAR,
-        );
-        return undefined;
-      }
-      if (refuseBareAtomic(binding.type, node, sourceFile, scope, diagnostics)) return undefined;
-      const ref: Expr = { op: 'varref', type: binding.type, name: irNameOf(binding) };
-      return markInferredRead(
-        markCarriedRead(
-          binding.space === 'workgroup' ? withSpan(ref, sourceFile, node) : ref,
-          node,
-          carriedOf(undefined, binding.inferred),
-        ),
-        node,
-        binding.inferred,
-      );
-    }
-    case 'binding':
-    case 'local':
-      if (dropsRecoveredUse(sourceFile, binding)) return undefined;
-      if (refuseBareAtomic(binding.type, node, sourceFile, scope, diagnostics)) return undefined;
-      if (binding.kind === 'local' && isOptional(binding.type)) {
-        return lowerOptionalRead(node, binding, contextual, sourceFile, diagnostics);
-      }
-      {
-        const forced = readTypeFor(binding.abstract);
-        if (forced !== undefined && binding.abstract !== undefined) {
-          noteForcedRead(node, binding.abstract, forced);
-          return { op: 'lit', type: forced, value: binding.abstract.value };
-        }
-      }
-      return markInferredRead(
-        markCarriedRead(
-          markAbstractRead(
-            markQuotientRead(
-              { op: 'varref', type: binding.type, name: irNameOf(binding) },
-              binding,
-              node,
-            ),
-            node,
-            binding.abstract,
-          ),
-          node,
-          carriedOf(binding.carries, binding.inferred),
-        ),
-        node,
-        binding.inferred,
-      );
-    case 'override':
-      return { op: 'overrideref', type: binding.type, name: binding.name };
-    default: {
-      const never: never = binding.kind;
-      throw new Error(`typeshade: unhandled BindingKind ${String(never)}`);
-    }
-  }
 }
 
 function lowerPrefixUnary(
