@@ -1,23 +1,13 @@
 import ts from 'typescript';
-import type {
-  Expr,
-  FuncDecl,
-  OverrideDecl,
-  StructDecl,
-  WorkgroupShape,
-} from '../../../core/ir/nodes.js';
+import type { FuncDecl, OverrideDecl, WorkgroupShape } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { voidT, type ShaderType } from '../../../core/ir/types.js';
 import { toWorkgroupShape, workgroupSizeAttr } from '../../../core/ir/workgroup.js';
-import {
-  MAX_WRITTEN_WORKGROUP_SIZE,
-  overDefaultWorkgroupLimit,
-  workgroupRangeNote,
-} from './workgroup-limits.js';
+import { overDefaultWorkgroupLimit, workgroupRangeNote } from './workgroup-limits.js';
 import { kernelWorkgroups } from '../../../core/kernel-workgroup.js';
 import { hasNoWrittenResult } from '../abstract-const.js';
 import { checkAttributeName } from '../builtin-check.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { authorTypeText } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { refuseOptionalAt, logicalTypeKey as typeKey } from '../optional.js';
@@ -41,19 +31,20 @@ import { markMadeResult } from './made-array/lower.js';
 import { pushDiag } from './push-diag.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { parseParams } from './function-signature/parameters.js';
+import {
+  isExported,
+  kernelWorkgroupOf,
+  settleKernelWorkgroup,
+  type ScopedConst,
+  type KernelWorkgroupAttr,
+} from './function-signature/workgroup.js';
+export { settleInferredEntryResult } from './function-signature/workgroup.js';
+export type {
+  FunctionNode,
+  ScopedConst,
+  KernelWorkgroupAttr,
+} from './function-signature/workgroup.js';
 export { parseParams, hasRefusedIoParam } from './function-signature/parameters.js';
-
-export type FunctionNode =
-  | ts.FunctionDeclaration
-  | ts.MethodDeclaration
-  /** A getter or a setter, which is a method of its class once lowered (Rule 8.11). */
-  | ts.AccessorDeclaration
-  | ts.ConstructorDeclaration
-  /** A local function: `const f = (x: f32): f32 => ...` and the `function (x) { ... }` spelling
-   *  of it (roadmap 0.3 item T7, #92). Both carry `parameters`, an optional `type` and a
-   *  `body`, and an arrow's body may be an expression rather than a block. */
-  | ts.ArrowFunction
-  | ts.FunctionExpression;
 
 export function parseReturnType(
   typeNode: ts.TypeNode | undefined,
@@ -100,10 +91,6 @@ export function parseReturnType(
     checkStructBuiltinFields(diagnostics, sourceFile, typeNode, ret.name, structs, stage, 'output');
   }
   return ret;
-}
-
-function isExported(node: ts.FunctionDeclaration): boolean {
-  return (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0;
 }
 
 export function parseSignature(
@@ -265,211 +252,6 @@ export function parseSignature(
     refuseVertexWithoutPosition(ret, node, name, sourceFile, diagnostics, structs);
   }
   return decl;
-}
-
-export interface ScopedConst {
-  readonly name: string;
-  readonly type: ShaderType;
-  readonly cpuValue?: number | boolean;
-  readonly wgslValue?: number;
-  readonly valueExpr?: Expr;
-}
-
-export interface KernelWorkgroupAttr {
-  readonly anchor: ts.Decorator | ts.CallExpression;
-  readonly size?: number;
-  readonly further?: readonly ts.Decorator[];
-}
-
-function kernelWorkgroupOf(
-  d: ts.Decorator | ts.CallExpression,
-  consts: readonly ScopedConst[],
-): KernelWorkgroupAttr {
-  const unwrap = (e: ts.Expression): ts.Expression => {
-    let out = e;
-    while (
-      ts.isParenthesizedExpression(out) ||
-      ts.isAsExpression(out) ||
-      ts.isSatisfiesExpression(out)
-    )
-      out = out.expression;
-    return out;
-  };
-  const args = ts.isDecorator(d)
-    ? ts.isCallExpression(d.expression)
-      ? d.expression.arguments
-      : undefined
-    : d.arguments.slice(0, 1);
-  if (args === undefined || args.length !== 1) return { anchor: d };
-  const arg = unwrap(args[0]!);
-  if (!ts.isArrayLiteralExpression(arg) || arg.elements.length !== 1) return { anchor: d };
-  const element = unwrap(arg.elements[0]!);
-  if (ts.isNumericLiteral(element)) {
-    const n = Number(element.text);
-    return Number.isInteger(n) && n > 0 && n <= MAX_WRITTEN_WORKGROUP_SIZE
-      ? { anchor: d, size: n }
-      : { anchor: d };
-  }
-  if (ts.isIdentifier(element)) {
-    const constant = consts.find((c) => c.name === element.text);
-    const value = constant?.cpuValue;
-    if (
-      constant?.type.kind === 'scalar' &&
-      (constant.type.scalar === 'u32' || constant.type.scalar === 'i32') &&
-      typeof value === 'number' &&
-      Number.isInteger(value) &&
-      value > 0
-    )
-      return { anchor: d, size: value };
-  }
-  return { anchor: d };
-}
-
-function settleKernelWorkgroup(
-  attr: KernelWorkgroupAttr,
-  node: ts.FunctionDeclaration,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  kernel: boolean,
-): number | undefined {
-  const d = attr.anchor;
-  const call = ts.isCallExpression(d);
-  const once = (
-    message: string,
-    code: TsCode,
-    category: TsCompilerDiagnostic['category'] = 'error',
-    at: ts.Node = d,
-  ) => {
-    const start = at.getStart(sourceFile);
-    if (diagnostics.some((x) => x.start === start && x.message === message)) return;
-    diagnostics.push(makeDiagnostic(sourceFile, at, message, code, category));
-  };
-  const further = attr.further ?? [];
-  if (!kernel || !isExported(node)) {
-    for (const at of [d, ...further])
-      once(
-        `"workgroup_size" applies to a kernel function only: an exported function that takes an array with no size (Rule 8.22). Declare "${node.name?.text ?? 'this function'}" without it.`,
-        TS_CODES.ATTRIBUTE_NAME,
-        'error',
-        at,
-      );
-    return undefined;
-  }
-  for (const second of further) {
-    const written = second.getText(sourceFile);
-    once(
-      `"${written}" is a second "@workgroup_size" on "${node.name?.text ?? 'this function'}", ` +
-        `after "${d.getText(sourceFile)}": a function takes at most one "@workgroup_size([n])"; ` +
-        `delete "${written}" (Rule 8.22).`,
-      TS_CODES.ATTRIBUTE_NAME,
-      'error',
-      second,
-    );
-  }
-  if (attr.size === undefined) {
-    const args = call
-      ? d.arguments.slice(0, 1)
-      : ts.isCallExpression(d.expression)
-        ? d.expression.arguments
-        : [];
-    const written =
-      args.length === 0 ? d.getText(sourceFile) : args.map((a) => a.getText(sourceFile)).join(', ');
-    once(
-      `workgroup_size takes an array of one whole number, as "@workgroup_size([64])", or a module constant in it, as "@workgroup_size([TILE])"; "${written}" is not one.`,
-      TS_CODES.WORKGROUP_ARG,
-    );
-    return undefined;
-  }
-  const shape: WorkgroupShape = [attr.size, 1, 1];
-  const over = overDefaultWorkgroupLimit(shape);
-  if (over !== undefined)
-    once(
-      `workgroup_size shape [${attr.size}, 1, 1] ${over}. WebGPU guarantees no more, so a device requested without raising that limit refuses the pipeline.`,
-      TS_CODES.WORKGROUP_SHAPE,
-      'warning',
-    );
-  return attr.size;
-}
-
-export function settleInferredEntryResult(
-  stub: FuncDecl,
-  node: FunctionNode,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  structs: readonly CollectedStruct[],
-  failed: boolean,
-): void {
-  const ret = stub.ret;
-  const anchor = node.name ?? node;
-  const decl = stub as {
-    retAttr?: string;
-    retBuiltin?: string;
-  };
-  if (stub.stage === 'compute') {
-    if (typeKey(ret) !== 'void') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        anchor,
-        `Entry function "${stub.name}" is a compute entry, and a compute entry returns nothing ` +
-          `(WGSL): it returns ${authorTypeText(ret)}. Write the value to a storage binding.`,
-        TS_CODES.RETURN_SHAPE,
-      );
-    }
-    return;
-  }
-  if (typeKey(ret) === 'void') {
-    if (stub.stage === 'vertex' && !failed) {
-      refuseVertexWithoutPosition(ret, node, stub.name, sourceFile, diagnostics, structs);
-    }
-    return;
-  }
-  const declOf = (n: string): StructDecl | undefined =>
-    structs.find((c) => c.decl.name === n)?.decl;
-  if (
-    refuseOptionalAt(
-      ret,
-      anchor,
-      "an entry point's result",
-      sourceFile,
-      diagnostics,
-      authorTypeText,
-      declOf,
-    )
-  )
-    return;
-  if (
-    refuseF64EntryIo(
-      ret,
-      `The return of entry "${stub.name}"`,
-      'varying',
-      anchor,
-      sourceFile,
-      diagnostics,
-    )
-  )
-    return;
-  if (ret.kind === 'struct') {
-    checkStructBuiltinFields(
-      diagnostics,
-      sourceFile,
-      anchor,
-      ret.name,
-      structs,
-      stub.stage!,
-      'output',
-    );
-  }
-  if (stub.stage === 'vertex' && typeKey(ret).startsWith('vec4')) {
-    decl.retAttr = '@builtin(position)';
-    decl.retBuiltin = 'position';
-  }
-  if (stub.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
-    decl.retAttr = '@location(0)';
-  }
-  if (stub.stage === 'vertex') {
-    refuseVertexWithoutPosition(ret, node, stub.name, sourceFile, diagnostics, structs);
-  }
 }
 
 function parseStage(
