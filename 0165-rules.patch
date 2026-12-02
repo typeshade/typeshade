@@ -1,0 +1,148 @@
+diff --git a/docs/language-design.md b/docs/language-design.md
+index 0e60e54a..f0093904 100644
+--- a/docs/language-design.md
++++ b/docs/language-design.md
+@@ -341,6 +341,7 @@ A key type takes `===`, `!==` and `switch` over its members, and no other operat
+ 
+ **Rule 4.2.** A type alias is another name for its target.
+ An alias of a scalar, a vector, an array, or a struct must resolve wherever a type may stand, and an alias, an interface, or a class over an object type is one struct.
++An object type literal written where a type stands (a parameter, a result, a local, a field, an array element, a type argument, the argument of `uniform<…>` or `storage<…>`) is one struct for each set of field names and types, whatever the order of the fields. A literal and a named struct of the same field set are one struct.
+ A builtin type name must win over an alias of the same name, so `type vec3 = f32` does not make `vec3` a scalar.
+ 
+ - Rationale: the first two clauses are what a type alias means in TypeScript and in WGSL alike.
+@@ -560,7 +561,7 @@ An integer varying needs `@interpolate(flat)` on WGSL, and the compiler derives
+ - Derives from: [Memory Layout](https://gpuweb.github.io/gpuweb/wgsl/#memory-layouts) ("it is a dynamic error if buffer producers and consumers do not agree on the memory layout").
+ - Enforced by: `examples/emit-reflection-conformance.test.ts` for bindings, locations, and entry points, `src/core/manifest.test.ts`, which holds every example's manifest to `reflect()`'s slots, struct offsets and vertex layout, and the one layout engine behind `reflect()` in `src/core/reflect.ts` (its code is in the directory `src/core/reflect/`) that the GLSL writer also uses, whose layout checks are the two-row matrix of Rule 4.8 and the uniform-address-space rules of surface §51 (#156): an array in a uniform is padded to a 16-byte stride and `reflect()` agrees; a `bool`, alone or in a vector, in a uniform or storage binding (a struct field, a runtime array's element or the binding's whole type, `"U.b" is a vec3b; a uniform binding holds no bool, alone or in a vector (WGSL's host-shareable rule). Use vec3u.`), a runtime-sized array in a uniform, and one that is not a struct's last field are `TS8051 LAYOUT`; a field `@align` is `TS8010` (`@align on a field is not applied.`) and a field `@size` is `TS8028`; pinned by `src/compiler/ts/uniform-layout.test.ts`.
+ 
+-**Rule 6.9.** A struct must be the members written in it, in one of three spellings (`class`, `interface`, a `type` over an object literal).
++**Rule 6.9.** A struct must be the members written in it, in one of four spellings (`class`, `interface`, a `type` over an object literal, an object type literal written where a type stands).
+ On a class or an interface with an `extends` clause it must be the base's members first and its own after, through a chain of any depth.
+ A class's members include the fields its constructor's parameter properties declare, and a field written without a type takes the one its initializer names (Rule 8.14).
+ An interface that declares a method is a contract and not a struct: a class may name it in `implements` and a type parameter in its constraint (`<T extends Shape>`), and a value typed by it must be refused with the remedy, once, where the interface declares the method.
+@@ -1045,7 +1046,7 @@ An exported `interface` or `type` is a type of the host face, as is a struct ano
+ - Derives from: `docs/roadmap.md` item 16 ("The run layer has no import"); change `0009` in `changes/`; change `0109` (an exported class); Rule 8.9; Rule 8.16; Rule 8.18.
+ - Enforced by: `hostFace` in `src/compiler/ts/host-face.ts`, which computes the callable set and the reason for each other export, and each exported class's members with the reason for each it refuses (`classFace`); pinned by `src/compiler/ts/host-face.test.ts`, one case per exclusion, and by its host programs type-checked against the view, in which a call of an export declared `never` is TS2349; the class by `src/compiler/ts/host-class.test.ts`, which holds the view, `new`, each kind of member, each refusal and a host program type-checked against the view (change 0109), and by the import journey, which builds instances with `new` and calls their methods on the CPU tier from the packed tarball.
+ 
+-**Rule 8.21.** A host call passes and returns host values: an `f32`, `f64`, `i32` or `u32` is a `number`, a `bool` a `boolean`, a vector a tuple of its components, `readonly` in the host view as an argument and as a result (change 0116, decision D1), a matrix a flat column-major array of its components, an `array<T, N>` an array of `N` host values of `T`, a struct an object of its fields, an instance of its exported class among them (change 0109), an `enum` member its number, and a value of a key type (Rule 4.1), as a parameter or a result, one of its members as a string, which the call refuses when it is none of them, and a `Record` over a key type, as a parameter or a result, an object with one property for each member, which the call refuses when one is missing or another is there (change 0081); in a binding and in an array with no size, a key is its id, a number, and a `Record` the array of its values in id order.
++**Rule 8.21.** A host call passes and returns host values: an `f32`, `f64`, `i32` or `u32` is a `number`, a `bool` a `boolean`, a vector a tuple of its components, `readonly` in the host view as an argument and as a result (change 0116, decision D1), a matrix a flat column-major array of its components, an `array<T, N>` an array of `N` host values of `T`, a struct an object of its fields, an instance of its exported class among them (change 0109), an `enum` member its number, and a value of a key type (Rule 4.1), as a parameter or a result, one of its members as a string, which the call refuses when it is none of them, and a `Record` over a key type, as a parameter or a result, an object with one property for each member, which the call refuses when one is missing or another is there (change 0081); in a binding and in an array with no size, a key is its id, a number, and a `Record` the array of its values in id order. A parameter or a result written as an object type literal is a host value of the same form as an alias of that literal.
+ The host view spells each host value with the name the shader writes, from the host type family that `typeshade/runtime` exports as types (change 0116): `f32`, `f64`, `i32` and `u32` are each a `number`, and `bool` a `boolean`, with the name as an optional phantom property, so that a plain literal is a value of each and no name is another; a vector is a `readonly` tuple of its scalar (`vec3`, `vec3u`), and a matrix a `readonly` tuple of its components, column-major, with its name as a scalar has its name (`mat4x4`, `mat4x4<f64>`, decision D9); `array<T, N>` is a `readonly T[]`; and an array with no size, which a kernel function and an entry's binding take, is `array<T>`, its typed array or its array of objects below, and for a scalar or a vector `T` a `Buffer` of it, and for a vector also a `Buffer` of its scalar (Rule 11.8, decision D3; change 0138, Amendments A10, Q-I, and A11, Q5). A struct is spelled with the name the view declares for it, as an argument and as a result (decision D7): the object of its fields for an `interface` or a `type`, and the class for an exported class, whose instance a host builds with `new`, while the call still takes a plain object of the fields, a struct with a private field apart (below); a struct is spelled by its fields where the view declares no name for it, in a result of an abstract class's struct, which is an object of its fields, in a constant, which is a frozen object of its fields, and in a binding and an array with no size where it holds a key or a `Record`, which they hold as ids; a binding of a struct type in the manifest's `Pack` is the struct's name, where the view declares one, beside the packed forms the runtime takes (decision D8). An enum, a key type and a `Record` keep the spelling the view gives them. The view imports the names it writes from the runtime it imports `Pack` from, and the family has one name for each value type the ambient library declares, and no other (Rule 12.7).
+ Null-only and three-state optionals, nullable classes and nested nullable fields also have no host representation (change 0098); optional storage cannot cross a host or entry boundary.
+ A struct is checked by the fields it declares, wherever its object is taken (a parameter, a field, an element of an `array<T, N>`, an element of a kernel function's array or a binding of an entry), and the check ignores the prototype; a struct a result holds is an instance of its class when the module exports the class as a value and the class is not abstract (Rule 8.20, change 0109, decision D1), with the fields its own properties and its constructor not run, and a plain object of its fields otherwise. A method of an instance takes and returns host values as a helper call does, and one that changes its object (Rule 8.10) writes the instance's fields back in place.
+diff --git a/docs/use-typeshade-surface.md b/docs/use-typeshade-surface.md
+index 6816c1f8..8ad7f3d2 100644
+--- a/docs/use-typeshade-surface.md
++++ b/docs/use-typeshade-surface.md
+@@ -184,6 +184,21 @@ type Camera = {
+ a type alias over an object type, and an interface all produce one `StructDecl`; the compiler
+ accepts all three.
+ 
++An object type literal stands wherever a type stands, with no alias (change 0165):
++
++```ts
++function area(s: { width: f32; height: f32 }): f32 { return s.width * s.height; }
++function box(): { a: f32; b: f32 } { return { a: 1, b: 2 }; }
++const local: { a: f32; b: f32 } = box();
++declare const frame: uniform<{ size: vec2; time: f32 }>;
++```
++
++The compiler makes one struct for each set of field names and types. The order of the fields does
++not matter, and a literal and a named struct of the same fields are one struct, so a write through
++a parameter written as a literal reaches the caller's value. The emitted struct has a name that the
++compiler chooses from the field set. A method signature and an index signature stay refused
++(`TS8010`).
++
+ A type alias over anything else is another name for its target, which is what it means in
+ TypeScript (roadmap 0.3 item T2):
+ 
+@@ -6809,18 +6824,16 @@ forms skipped. A measurement over every constructor and conversion row of Tint's
+ whose types are scalars and vectors (92 instances) found these three shapes and nothing else;
+ `coredef-overloads.test.ts` now holds every one of those instances to both halves.
+ 
+-### A binding still needs a named type
++### A binding takes an object type literal
+ 
+ ```ts
+ interface P { m: mat4 }
+ declare const U: uniform<P>; // fine
+-declare const V: uniform<{ m: mat4 }>; // TS8002: Unsupported type syntax "{ m: mat4 }". An object type needs a name…
++declare const V: uniform<{ m: mat4 }>; // fine: one anonymous struct (change 0165)
+ ```
+ 
+-Both layers refuse the literal, so nothing disagrees — but the refusal is a gap rather than a
+-rule. Accepting it means synthesising an anonymous struct: a name, a place in the module's
+-structs, a layout. That is a compiler feature and not an editor-parity fix, and it is pinned
+-here as it stands so both layers move together the day it lands.
++Both layers take the literal. The compiler synthesises one anonymous struct for each field set, and
++a binding holds it with the layout of a named struct.
+ 
+ ### The type the editor gives an expression
+ 
+@@ -8385,6 +8398,10 @@ export function fs(p: builtin<"position">): vec4 {
+ }
+ ```
+ 
++A parameter written as an object type literal is a host value of the same form as an alias of it:
++`function area(s: { width: f32; height: f32 }): f32` takes `{ width: 2, height: 3 }` from the host
++(change 0165).
++
+ That module is `terrain.shade.ts`. A host file calls it like any other module:
+ 
+ ```ts
+diff --git a/reqs/rules/RULE-0402.md b/reqs/rules/RULE-0402.md
+index d70cf5ef..0286bd1a 100644
+--- a/reqs/rules/RULE-0402.md
++++ b/reqs/rules/RULE-0402.md
+@@ -9,6 +9,9 @@ references:
+ - keyword: Rule 4.2
+   path: src/compiler/ts/type-alias.test.ts
+   type: file
++- keyword: Rule 4.2
++  path: src/compiler/ts/type-map/shapes.test.ts
++  type: file
+ - keyword: Rule 4.2
+   path: src/compiler/ts/type-structs.test.ts
+   type: file
+@@ -18,6 +21,7 @@ verification: test
+ 
+ **Rule 4.2.** A type alias is another name for its target.
+ An alias of a scalar, a vector, an array, or a struct must resolve wherever a type may stand, and an alias, an interface, or a class over an object type is one struct.
++An object type literal written where a type stands (a parameter, a result, a local, a field, an array element, a type argument, the argument of `uniform<…>` or `storage<…>`) is one struct for each set of field names and types, whatever the order of the fields. A literal and a named struct of the same field set are one struct.
+ A builtin type name must win over an alias of the same name, so `type vec3 = f32` does not make `vec3` a scalar.
+ 
+ - Rationale: the first two clauses are what a type alias means in TypeScript and in WGSL alike.
+diff --git a/reqs/rules/RULE-0609.md b/reqs/rules/RULE-0609.md
+index c22157d5..f0083556 100644
+--- a/reqs/rules/RULE-0609.md
++++ b/reqs/rules/RULE-0609.md
+@@ -28,7 +28,7 @@ reviewed: auVNLK3A26on81cvFxw3wj19sqrwLyBIOjL7zb_r8qM=
+ verification: test
+ ---
+ 
+-**Rule 6.9.** A struct must be the members written in it, in one of three spellings (`class`, `interface`, a `type` over an object literal).
++**Rule 6.9.** A struct must be the members written in it, in one of four spellings (`class`, `interface`, a `type` over an object literal, an object type literal written where a type stands).
+ On a class or an interface with an `extends` clause it must be the base's members first and its own after, through a chain of any depth.
+ A class's members include the fields its constructor's parameter properties declare, and a field written without a type takes the one its initializer names (Rule 8.14).
+ An interface that declares a method is a contract and not a struct: a class may name it in `implements` and a type parameter in its constraint (`<T extends Shape>`), and a value typed by it must be refused with the remedy, once, where the interface declares the method.
+diff --git a/reqs/rules/RULE-0821.md b/reqs/rules/RULE-0821.md
+index a42eb821..12431075 100644
+--- a/reqs/rules/RULE-0821.md
++++ b/reqs/rules/RULE-0821.md
+@@ -127,7 +127,7 @@ reviewed: K4Yfz5AYleCckdplInF8XIzI7eYfGJdYVo26dbEaO08=
+ verification: test
+ ---
+ 
+-**Rule 8.21.** A host call passes and returns host values: an `f32`, `f64`, `i32` or `u32` is a `number`, a `bool` a `boolean`, a vector a tuple of its components, `readonly` in the host view as an argument and as a result (change 0116, decision D1), a matrix a flat column-major array of its components, an `array<T, N>` an array of `N` host values of `T`, a struct an object of its fields, an instance of its exported class among them (change 0109), an `enum` member its number, and a value of a key type (Rule 4.1), as a parameter or a result, one of its members as a string, which the call refuses when it is none of them, and a `Record` over a key type, as a parameter or a result, an object with one property for each member, which the call refuses when one is missing or another is there (change 0081); in a binding and in an array with no size, a key is its id, a number, and a `Record` the array of its values in id order.
++**Rule 8.21.** A host call passes and returns host values: an `f32`, `f64`, `i32` or `u32` is a `number`, a `bool` a `boolean`, a vector a tuple of its components, `readonly` in the host view as an argument and as a result (change 0116, decision D1), a matrix a flat column-major array of its components, an `array<T, N>` an array of `N` host values of `T`, a struct an object of its fields, an instance of its exported class among them (change 0109), an `enum` member its number, and a value of a key type (Rule 4.1), as a parameter or a result, one of its members as a string, which the call refuses when it is none of them, and a `Record` over a key type, as a parameter or a result, an object with one property for each member, which the call refuses when one is missing or another is there (change 0081); in a binding and in an array with no size, a key is its id, a number, and a `Record` the array of its values in id order. A parameter or a result written as an object type literal is a host value of the same form as an alias of that literal.
+ The host view spells each host value with the name the shader writes, from the host type family that `typeshade/runtime` exports as types (change 0116): `f32`, `f64`, `i32` and `u32` are each a `number`, and `bool` a `boolean`, with the name as an optional phantom property, so that a plain literal is a value of each and no name is another; a vector is a `readonly` tuple of its scalar (`vec3`, `vec3u`), and a matrix a `readonly` tuple of its components, column-major, with its name as a scalar has its name (`mat4x4`, `mat4x4<f64>`, decision D9); `array<T, N>` is a `readonly T[]`; and an array with no size, which a kernel function and an entry's binding take, is `array<T>`, its typed array or its array of objects below, and for a scalar or a vector `T` a `Buffer` of it, and for a vector also a `Buffer` of its scalar (Rule 11.8, decision D3; change 0138, Amendments A10, Q-I, and A11, Q5). A struct is spelled with the name the view declares for it, as an argument and as a result (decision D7): the object of its fields for an `interface` or a `type`, and the class for an exported class, whose instance a host builds with `new`, while the call still takes a plain object of the fields, a struct with a private field apart (below); a struct is spelled by its fields where the view declares no name for it, in a result of an abstract class's struct, which is an object of its fields, in a constant, which is a frozen object of its fields, and in a binding and an array with no size where it holds a key or a `Record`, which they hold as ids; a binding of a struct type in the manifest's `Pack` is the struct's name, where the view declares one, beside the packed forms the runtime takes (decision D8). An enum, a key type and a `Record` keep the spelling the view gives them. The view imports the names it writes from the runtime it imports `Pack` from, and the family has one name for each value type the ambient library declares, and no other (Rule 12.7).
+ Null-only and three-state optionals, nullable classes and nested nullable fields also have no host representation (change 0098); optional storage cannot cross a host or entry boundary.
+ A struct is checked by the fields it declares, wherever its object is taken (a parameter, a field, an element of an `array<T, N>`, an element of a kernel function's array or a binding of an entry), and the check ignores the prototype; a struct a result holds is an instance of its class when the module exports the class as a value and the class is not abstract (Rule 8.20, change 0109, decision D1), with the fields its own properties and its constructor not run, and a plain object of its fields otherwise. A method of an instance takes and returns host values as a helper call does, and one that changes its object (Rule 8.10) writes the instance's fields back in place.
+diff --git a/src/compiler/ts/type-map/shapes.test.ts b/src/compiler/ts/type-map/shapes.test.ts
+index 49be5543..86397293 100644
+--- a/src/compiler/ts/type-map/shapes.test.ts
++++ b/src/compiler/ts/type-map/shapes.test.ts
+@@ -1,3 +1,5 @@
++// Verifies: Rule 4.2 (docs/language-design.md; traced in reqs/).
++
+ import { describe, expect, it } from 'vitest';
+ import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+ 
