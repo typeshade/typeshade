@@ -67,7 +67,7 @@
   "src/compiler/ts/operators-statements.test.ts": 721,
   "src/compiler/ts/optional-values.test.ts": 1774,
   "src/compiler/ts/reference-parameters.test.ts": 549,
-  "src/compiler/ts/remedy-lines.test.ts": 634,
+  "src/compiler/ts/remedy-lines.test.ts": 631,
   "src/compiler/ts/return-inference.test.ts": 606,
   "src/compiler/ts/semantic.ts": 686,
   "src/compiler/ts/sequence.ts": 576,
