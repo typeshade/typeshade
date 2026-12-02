@@ -19,6 +19,11 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **An object type literal stands wherever a type stands** (change 0165, Rule 4.2). A parameter, a
+  result, a local, a field, an array element, a type argument and the argument of `uniform<…>` or
+  `storage<…>` take `{ width: f32; height: f32 }` with no alias. The compiler makes one anonymous
+  struct for each set of field names and types, and a literal of the fields of a named struct is
+  that struct. `TS8002` no longer says that an object type needs a name.
 - **A host call may omit a trailing parameter that has a default** (change 0164, Rules 8.20 and
   8.21). `export function fillRandom(xs: array<f32>, seed: f32 = 0): void` is declared
   `seed?: f32` in each overload, and `fillRandom(xs)` or `fillRandom(xs, undefined)` runs with the

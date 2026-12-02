@@ -2000,7 +2000,7 @@ function memberNameDiag(
   );
 }
 
-function signatureFields(
+export function signatureFields(
   members: readonly ts.TypeElement[],
   owner: string,
   sourceFile: ts.SourceFile,

@@ -72,7 +72,7 @@
   "src/compiler/ts/texture-sampler.test.ts": 418,
   "src/compiler/ts/texture-wgsl-only.test.ts": 421,
   "src/compiler/ts/ts-syntax.test.ts": 764,
-  "src/compiler/ts/type-map.ts": 1308,
+  "src/compiler/ts/type-map.ts": 1302,
   "src/compiler/ts/type-spelling.test.ts": 793,
   "src/compiler/ts/type-structs.test.ts": 568,
   "src/compiler/ts/use-inference-module.test.ts": 645,
