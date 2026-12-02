@@ -45,7 +45,7 @@ import {
 } from '../fp64/df64-lib.js';
 import { DF64_FNS_INT, DF64_ORDER_INT } from '../fp64/df64-int.js';
 import { intElemOf, keyOf } from './opt/expr-utils.js';
-import { exprHasEffect, fnWrites, type FnWrites } from './effects.js';
+import { exprHasEffect, fnWrites } from './effects.js';
 
 /** Which arithmetic primitives back the emulated-double (`df64`) helper functions that
  *  {@link fp64Lower} injects. Both flavours compute the same values; they differ in what a
@@ -80,6 +80,7 @@ export interface Fp64LowerOptions {
 import { isKnownIntrinsic } from '../intrinsics.js';
 import { containsF64, moduleUsesF64, helperClosure } from './fp64-lower/usage.js';
 import { guardFetch, passGuard, bodyHas, guardPlan, injectGuard } from './fp64-lower/guard.js';
+import type { LowerCtx } from './fp64-lower/context.js';
 export { foldGuardChain, hoistGuardFetch } from './fp64-lower/guard.js';
 
 const litF32 = (v: number): Expr => ({ op: 'lit', type: f32T, value: v });
@@ -144,16 +145,6 @@ const splatPair = (pair: Expr, n: 2 | 3 | 4): Expr => {
   const fill = (c: 'x' | 'y'): Expr => ({ op: 'construct', type: vecFT(n), args: [comp(c)] });
   return { op: 'construct', type: structT(vec64StructName(n)), args: [fill('x'), fill('y')] };
 };
-
-interface LowerCtx {
-  readonly used: Set<string>;
-  readonly vecWidths: Set<2 | 3 | 4>;
-  readonly matWidths: Set<2 | 3 | 4>;
-  readonly writes: FnWrites;
-  readonly runtimeNames: ReadonlyMap<string, string>;
-  readonly constTypes: ReadonlySet<string>;
-  readonly fnNames: ReadonlySet<string>;
-}
 
 function callHelper(ctx: LowerCtx, name: string, type: ShaderType, args: Expr[]): Expr {
   ctx.used.add(name);
