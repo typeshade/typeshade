@@ -1,11 +1,22 @@
 // Implements: Rule 6.11, Rule 11.9 (docs/language-design.md; traced in reqs/).
 
-import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/index.js';
+import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { boolT, f32T, u32T, vec3uT, type ShaderType } from '../ir/types.js';
 import type { SourceSpan } from '../ir/span.js';
 import { stageOf } from '../ir/index.js';
 import { reachFrom } from './stage-bindings.js';
 import type { ConsoleLog, ConsoleShape, ConsoleSite, ConsoleMethod } from '../console.js';
+import { isReason, consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
+import {
+  lit,
+  call,
+  member,
+  index,
+  COMPONENTS,
+  wordsOfValue,
+  structTable,
+} from './console-buffer/words.js';
+export { consoleShapeOf, consoleWordsOf } from './console-buffer/shape.js';
 
 export const CONSOLE_NAMES = {
   binding: '_console',
@@ -32,150 +43,15 @@ export interface ConsoleBufferResult {
 
 const wordsT: ShaderType = { kind: 'array', elem: u32T };
 const NONE = 0xffffffff;
-
-const lit = (value: number): Expr => ({ op: 'lit', type: u32T, value });
 const ref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
-const call = (fn: string, type: ShaderType, args: Expr[]): Expr => ({
-  op: 'call',
-  type,
-  fn,
-  args,
-});
 const add = (a: Expr, b: Expr): Expr => ({ op: 'binop', type: u32T, bop: '+', a, b });
 const cmp = (cop: string, a: Expr, b: Expr): Expr =>
   ({ op: 'compare', type: boolT, cop, a, b }) as Expr;
-const member = (base: Expr, field: string, type: ShaderType): Expr => ({
-  op: 'member',
-  type,
-  base,
-  field,
-});
-const index = (base: Expr, idx: Expr, type: ShaderType): Expr => ({
-  op: 'index',
-  type,
-  base,
-  idx,
-});
 
 const buffer = (): Expr =>
   ref(CONSOLE_NAMES.binding, { kind: 'struct', name: CONSOLE_NAMES.struct });
 const words = (): Expr => member(buffer(), 'words', wordsT);
 const word = (at: Expr): Expr => index(words(), at, u32T);
-
-const isReason = (
-  s: ConsoleShape | { readonly reason: string },
-): s is { readonly reason: string } => typeof s === 'object' && 'reason' in s;
-
-export function consoleShapeOf(
-  t: ShaderType,
-  structs: ReadonlyMap<string, StructDecl>,
-): ConsoleShape | { readonly reason: string } {
-  switch (t.kind) {
-    case 'scalar':
-      return t.scalar;
-    case 'f64':
-      return 'f64';
-    case 'vec':
-      return { vec: t.n, of: t.elem };
-    case 'vec64':
-      return { vec: t.n, of: 'f64' };
-    case 'mat':
-      return { mat: [t.cols, t.rows], of: t.elem };
-    case 'array': {
-      if (t.size === undefined)
-        return { reason: 'a runtime-sized array has no fixed size to write' };
-      const elem = consoleShapeOf(t.elem, structs);
-      return isReason(elem) ? elem : { array: elem, n: t.size };
-    }
-    case 'struct': {
-      const decl = structs.get(t.name);
-      if (!decl) return { reason: `struct "${t.name}" is not declared` };
-      const fields: [string, ConsoleShape][] = [];
-      for (const f of decl.fields) {
-        const s = consoleShapeOf(f.type, structs);
-        if (isReason(s)) return s;
-        fields.push([f.name, s]);
-      }
-      return { struct: fields };
-    }
-    case 'atomic':
-      return { reason: 'an atomic is a location, not a value' };
-    default:
-      return { reason: `a ${t.kind} is not a value` };
-  }
-}
-
-export function consoleWordsOf(shape: ConsoleShape): number {
-  if (typeof shape === 'string') return shape === 'f64' ? 2 : 1;
-  if ('vec' in shape) return shape.vec * (shape.of === 'f64' ? 2 : 1);
-  if ('mat' in shape) return shape.mat[0] * shape.mat[1] * (shape.of === 'f64' ? 2 : 1);
-  if ('array' in shape) return shape.n * consoleWordsOf(shape.array);
-  return shape.struct.reduce((n, [, s]) => n + consoleWordsOf(s), 0);
-}
-
-const COMPONENTS = ['x', 'y', 'z', 'w'] as const;
-
-function wordsOfValue(e: Expr, shape: ConsoleShape): Expr[] {
-  if (typeof shape === 'string') {
-    switch (shape) {
-      case 'u32':
-        return [e];
-      case 'i32':
-        return [call('u32', u32T, [e])];
-      case 'f32':
-        return [call('bitcastU32', u32T, [e])];
-      case 'bool':
-        return [{ op: 'select', type: u32T, cond: e, ifTrue: lit(1), ifFalse: lit(0) }];
-      case 'f64': {
-        const hi = call('f32', f32T, [e]);
-        const lo = call('f32', f32T, [
-          {
-            op: 'binop',
-            type: { kind: 'f64' },
-            bop: '-',
-            a: e,
-            b: call('f64', { kind: 'f64' }, [hi]),
-          },
-        ]);
-        return [call('bitcastU32', u32T, [hi]), call('bitcastU32', u32T, [lo])];
-      }
-    }
-  }
-  if ('vec' in shape) {
-    const elemT: ShaderType =
-      shape.of === 'f64' ? { kind: 'f64' } : { kind: 'scalar', scalar: shape.of };
-    return COMPONENTS.slice(0, shape.vec).flatMap((c) =>
-      wordsOfValue(member(e, c, elemT), shape.of),
-    );
-  }
-  if ('mat' in shape) {
-    const [cols, rows] = shape.mat;
-    const colT: ShaderType =
-      shape.of === 'f64' ? { kind: 'vec64', n: rows } : { kind: 'vec', n: rows, elem: 'f32' };
-    const out: Expr[] = [];
-    for (let j = 0; j < cols; j++)
-      out.push(...wordsOfValue(index(e, lit(j), colT), { vec: rows, of: shape.of }));
-    return out;
-  }
-  if ('array' in shape) {
-    const out: Expr[] = [];
-    const elemT = (e.type as Extract<ShaderType, { kind: 'array' }>).elem;
-    for (let i = 0; i < shape.n; i++)
-      out.push(...wordsOfValue(index(e, lit(i), elemT), shape.array));
-    return out;
-  }
-  const structName = (e.type as Extract<ShaderType, { kind: 'struct' }>).name;
-  return shape.struct.flatMap(([name, s]) =>
-    wordsOfValue(member(e, name, fieldType(s, structName, name)), s),
-  );
-}
-
-let structTable: ReadonlyMap<string, StructDecl> = new Map();
-function fieldType(_s: ConsoleShape, struct: string, field: string): ShaderType {
-  const f = structTable.get(struct)?.fields.find((x) => x.name === field);
-  if (!f) throw new Error(`typeshade: console buffer: no field ${struct}.${field}`);
-  return f.type;
-}
 
 function reserveFn(): FuncDecl {
   const at = ref('at', u32T);
@@ -238,7 +114,7 @@ export function hasConsoleCall(m: ModuleDecl): boolean {
 }
 
 export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
-  structTable = new Map(m.structs.map((s) => [s.name, s]));
+  structTable.current = new Map(m.structs.map((s) => [s.name, s]));
   const notRecorded: ConsoleNotRecorded[] = [];
   const entries = m.funcs.filter((f) => stageOf(f) !== undefined);
   const reach = new Map(entries.map((e) => [e.name, reachFrom(m, [e])]));
@@ -288,7 +164,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
     }
     const shapes: ConsoleShape[] = [];
     for (const a of c.args) {
-      const s = consoleShapeOf(a.type, structTable);
+      const s = consoleShapeOf(a.type, structTable.current);
       if (isReason(s)) {
         notRecorded.push({ span: at, method, reason: s.reason });
         return undefined;
@@ -389,7 +265,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
     if (own) source = { op: 'param', type: own.type, name: own.name } as Expr;
     for (const p of f.params) {
       if (source || p.type.kind !== 'struct') continue;
-      const field = structTable.get(p.type.name)?.fields.find((x) => x.builtin === builtin);
+      const field = structTable.current.get(p.type.name)?.fields.find((x) => x.builtin === builtin);
       if (field)
         source = member(
           { op: 'param', type: p.type, name: p.name } as Expr,
