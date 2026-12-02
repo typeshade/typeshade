@@ -21,7 +21,6 @@ import {
   refuseTwoReadings,
   twoReadingsOf,
 } from '../abstract-const.js';
-import type { Carried, AbstractConst } from '../abstract-const/types.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { writtenIntegerTree, writtenTypeOf } from './written-type.js';
 import { listValueOf } from './expression-array/list-values.js';
@@ -39,7 +38,6 @@ import {
   refusedDeclarationsOf,
   authorTypeText,
   irNameOf,
-  type Binding,
   writtenText,
 } from '../context.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
@@ -53,7 +51,6 @@ import { lowerChainPrelude } from './chains.js';
 import { checkFieldAccess, destructuredGetter, visibleField } from './class-access.js';
 import { lowerUserCall } from './expression-misc.js';
 import { localFunctionOf } from './local-functions.js';
-import { declaringNode } from './closures.js';
 import { isBarrierIntrinsic } from '../../../core/intrinsics.js';
 import { recordLoweredExpression } from '../symbols.js';
 import {
@@ -109,6 +106,7 @@ import { isComposite } from './statement/composite.js';
 import { assignOp, lowerAssignOp } from './statement/compound-assign.js';
 import { bitwiseAssignOp, lowerBitwiseAssignOp } from './statement/bitwise-assign.js';
 import { splitSwizzleWrite, lowerListAssign, lowerAssign } from './statement/assign.js';
+import { defineLocal } from './statement/define-local.js';
 
 export function lowerStatements(
   statements: readonly ts.Statement[],
@@ -1245,51 +1243,6 @@ function readField(
     return undefined;
   }
   return { op: 'member', type: sw.type, base, field: sw.field };
-}
-
-function defineLocal(
-  name: string,
-  type: ShaderType,
-  mutable: boolean,
-  constValue: number | boolean | undefined,
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  aliasOf?: string,
-  nameNode: ts.Node = decl.name,
-  indexConstValue?: number,
-  abstract?: AbstractConst,
-  carries?: Carried,
-  inferred?: InferredValue,
-): Binding | undefined {
-  let bound: Binding;
-  try {
-    bound = scope.define({
-      kind: 'local',
-      name,
-      type,
-      mutable,
-      constValue,
-      indexConstValue,
-      ...(aliasOf !== undefined ? { aliasOf } : {}),
-      ...(abstract !== undefined ? { abstract } : {}),
-      ...(carries !== undefined ? { carries } : {}),
-      ...(inferred !== undefined ? { inferred } : {}),
-    });
-  } catch (e) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      nameNode,
-      e instanceof Error ? e.message : String(e),
-      TS_CODES.DUPLICATE_SYMBOL,
-    );
-    return undefined;
-  }
-  scope.recordDeclaration(sourceFile, nameNode, { name, kind: 'local', type, mutable });
-  scope.bindDeclaration(declaringNode(decl, name), bound);
-  return bound;
 }
 
 function lowerExpressionStatement(
