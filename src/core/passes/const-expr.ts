@@ -209,7 +209,11 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     return valueExpr === undefined ? c : { ...c, valueExpr };
   });
   const env: Env = { consts, memo: new WeakMap() };
-  const floating: Env = { consts, memo: new WeakMap(), floats: true };
+  const floating: Env[] = [Number, Math.fround].map((round) => ({
+    consts,
+    memo: new WeakMap(),
+    round,
+  }));
   const f = (e: Expr): Expr => settleNode(e, env, writes);
   return {
     ...m,

@@ -9,10 +9,12 @@ export type Components = readonly number[];
 export interface Env {
   readonly consts: ReadonlyMap<string, Components>;
   readonly memo?: WeakMap<Expr, Components | null>;
-  readonly floats?: boolean;
+  readonly round?: (x: number) => number;
 }
 
-const R1: Readonly<Record<string, ((a: number, b: number) => number) | undefined>> = Object.assign(
+type Lane = (a: number, b: number) => number;
+
+const R1: Readonly<Record<string, Lane | undefined>> = Object.assign(
   Object.create(null) as object,
   {
     exp: Math.exp,
@@ -92,7 +94,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return env.consts.get(e.name);
     case 'construct': {
       const t = e.type;
-      if (t.kind !== 'vec' && !(t.kind === 'mat' && env.floats)) return undefined;
+      if (t.kind !== 'vec' && !(t.kind === 'mat' && !!env.round)) return undefined;
       const n = t.kind === 'vec' ? t.n : t.kind === 'mat' ? t.cols * t.rows : 0;
       const from = e.args.length === 1 ? e.args[0]!.type : undefined;
       if (int !== undefined && from?.kind === 'vec' && from.elem === 'f32' && from.n === n)
@@ -112,9 +114,14 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return a?.map((v) => (int === undefined ? -v : wrapInt(-v, int)));
     }
     case 'binop': {
-      if (e.type.kind === 'mat' || (int === undefined && !env.floats)) return undefined;
+      const R = env.round;
+      if (e.type.kind === 'mat' || (int === undefined && !R)) return undefined;
       const a = constValue(e.a, env);
       const b = a && constValue(e.b, env);
+      if (int === undefined)
+        return (
+          a && b && zip(a, b, (x, y) => floatOp(R!, scalarBin(e.bop, R!(x), R!(y), int), x, y))
+        );
       return a && b && zip(a, b, (x, y) => scalarBin(e.bop, x, y, int));
     }
     case 'member': {
@@ -139,19 +146,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
     }
     case 'call': {
       if (e.declRef !== undefined) return undefined;
-      if (int === undefined) {
-        const args = env.floats ? e.args.map((a) => constValue(a, env)) : [undefined];
-        if (args.includes(undefined)) return undefined;
-        const [a, b = a] = args as Components[];
-        const d = OUTSIDE_DOMAIN[e.fn];
-        const f = R1[e.fn];
-        const outside =
-          e.fn === 'normalize'
-            ? a!.every((x) => x === 0)
-            : d &&
-              zip(a!, b, (x, y) => +(d(x, y) || d(Math.fround(x), Math.fround(y))))?.includes(1);
-        return outside ? [NaN] : f && zip(a!, b, f);
-      }
+      if (int === undefined) return env.round && floatCall(e, env.round, env);
       if ((e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1 && e.type.kind === 'scalar') {
         const arg = e.args[0]!;
         if (arg.type.kind === 'scalar' && arg.type.scalar === 'f32')
@@ -171,6 +166,37 @@ function evaluate(e: Expr, env: Env): Components | undefined {
     default:
       return undefined;
   }
+}
+
+function floatOp(R: Env['round'] & {}, v: number, x: number, y: number): number {
+  return v !== v && x === x && y === y ? Infinity : R(v);
+}
+
+function floatCall(
+  e: Extract<Expr, { op: 'call' }>,
+  R: (x: number) => number,
+  env: Env,
+): Components | undefined {
+  const args = e.args.map((a) => constValue(a, env));
+  if (args.includes(undefined)) return undefined;
+  const [a, b = a] = args as Components[];
+  const { fn } = e;
+  const d = OUTSIDE_DOMAIN[fn];
+  const f: Lane | undefined =
+    R1[fn] ??
+    (Object.hasOwn(Math, fn) && fn !== 'round' && args.length < 3
+      ? (Math as unknown as Record<string, Lane>)[fn]
+      : undefined);
+  if (fn === 'normalize') {
+    const out = a!.every((x) => !R(x)) ? Infinity : NaN;
+    return a!.map(() => out);
+  }
+  return zip(a!, b, (x, y) => {
+    x = R(x);
+    y = R(y);
+    const unknown = x !== x || y !== y;
+    return (d || R1[fn]) && (unknown || d?.(x, y)) ? Infinity : f ? R(f(x, y)) : NaN;
+  });
 }
 
 function floatToInt(v: number, int: 'i32' | 'u32', literal: boolean): number | undefined {
