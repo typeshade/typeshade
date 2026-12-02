@@ -790,11 +790,12 @@ decided question 5 on the same day (decision D9). No question is open.
 
 ### Amendment A1. The measurement of decision D7, and what it shows (2026-12-02)
 
-**Status of this amendment: DRAFT for the owner.** A Claude Code agent session drafted it on
-2026-12-02 (UTC). That session is the measurement session of decision D7. This line is attribution,
-not approval. The owner has not decided any question of this amendment. Nothing below is approved
-text until the owner decides it in the conversation and a pull request merges it. The status of the
-proposal stays `accepted`. Decisions D1 to D12 and P1 to P8 are not changed by this draft.
+**Status of this amendment.** A Claude Code agent session drafted it on 2026-12-02 (UTC). That
+session is the measurement session of decision D7. This line is attribution, not approval. The
+owner decided questions Q1 to Q5 on 2026-12-02 (decisions D13 to D17, in A1.6). The corrections of
+A1.3, the plan of A1.4 and the split of A1.5 are proposals. They become approved text when the
+owner says "merge" for the pull request that carries this amendment (#1896). The status of the
+proposal stays `accepted`. Decisions D1 to D12 and P1 to P8 are not changed by this amendment.
 
 **Measurement configuration (A1.1 to A1.4).** Prototype branch `prototype/0156-settle-measurement`,
 draft pull request #1884, head `27f4abd40cd37287751ea3d17facbcc02c04ad56`. Baseline: `main` at
@@ -919,14 +920,39 @@ The cost figures are estimates, not measurements. Each pull request carries `Cha
 
 Total estimate: 25 to 37 US dollars.
 
-#### A1.6 Questions for the owner (open; none decided)
+#### A1.6 Questions for the owner (decided 2026-12-02: decisions D13 to D17)
 
 Each item gives its action, its reason, its risk and whether it can be undone. A recommendation is
 a proposal of the drafting session. It is not a decision. Where two rules or decisions conflict, the
 item names both and gives no recommendation. No recommendation reverses an entry of
 `docs/owner-decisions.md` or a decision D1 to D12.
 
-1. Q1. The GLSL ES 3.00 form of the scalar helper.
+**Decisions D13 to D17 (the owner, 2026-12-02, relayed by the orchestrating session).** The
+orchestrating session showed the owner questions Q1 to Q5, each with its recommendation. The owner
+answered "추천대로" (as recommended). Each recommendation holds, with its condition:
+
+- D13 (Q1): option 1. The GLSL ES 3.00 helper for a scalar is the ternary of the accepted text.
+  Not chosen: `mix(a, b, bool)`. Its cost: a value at equal edges that was not measured.
+- D14 (Q2): option 2. A module constant, and a local that the optimizer bound to a constant, is a
+  constant edge. Condition: pull request 3 measures the count of helper calls before it merges.
+  Not chosen: literals only. Its cost: run-time work for a call whose edges are known.
+- D15 (Q3): option 1. A vector call whose constant edges are equal in some components takes the
+  helper for the whole call. Condition: Tint is measured on that constant form first. Not chosen:
+  the bound `lo` with the bare call (it has no settled value for the equal component), and one
+  scalar form for each component (more text).
+- D16 (Q4): option 1. The helper is inserted at the writer or in `postLower`. Condition: the value
+  of `grad` at equal edges is read and measured first. Not chosen: an IR rewrite before the
+  analyses. Its cost: a larger IR, with an effect that was not measured.
+- D17 (Q5): option 1. The pass binds when the exact value or the `f32` value is outside the
+  domain. Condition: Tint is measured at the boundary. Not chosen: the `f32` value only, and the
+  criterion of the front end. Their cost: a refused constant may remain at the boundary.
+
+If a measurement that is a condition contradicts its decision, the implementing session stops and
+reports to the owner before it goes on (`CLAUDE.md`, The language design rules are normative). The
+session that drafted this text did not hear the owner. It records each decision as the
+orchestrating session relayed it.
+
+1. Decided (D13): option 1. Q1. The GLSL ES 3.00 form of the scalar helper.
    - Action: choose the text of the helper's body for GLSL ES 3.00.
    - Facts. The accepted text (table of decision D4, row C2) gives
      `(lo == hi) ? float(x > lo) : smoothstep(lo, hi, x)`. The prototype emits
@@ -947,7 +973,7 @@ item names both and gives no recommendation. No recommendation reverses an entry
    - **Recommendation (proposal): option 1.** Reason: it is the accepted text, and its values are
      measured.
 
-2. Q2. Which edges count as "constant and different", so that the call stays bare.
+2. Decided (D14): option 2. Q2. Which edges count as "constant and different", so that the call stays bare.
    - Action: choose what the compiler reads as a constant edge.
    - Fact. The accepted text says an edge "the compiler cannot prove different from the other"
      takes the helper. The prototype reads only literals, negated literals and constructors of
@@ -976,7 +1002,7 @@ item names both and gives no recommendation. No recommendation reverses an entry
    - **Recommendation (proposal): option 2**, with the count measured in pull request 3 before it
      merges. Reason: the cost of option 1 is run-time work for a call whose edges are known.
 
-3. Q3. Vector edges that are constant and equal in some components only.
+3. Decided (D15): option 1. Q3. Vector edges that are constant and equal in some components only.
    - Action: choose the form for a vector call whose constant edges are equal in some components.
    - Example an author writes: `smoothstep(vec2(0., 0.5), vec2(1., 0.5), uv)`.
    - Gap. The accepted text covers "both edges constant and equal" (the settled value alone) and
@@ -996,7 +1022,7 @@ item names both and gives no recommendation. No recommendation reverses an entry
    - Undo: possible before the implementation.
    - **Recommendation (proposal): option 1**, after the Tint measurement above.
 
-4. Q4. Where the helper is inserted.
+4. Decided (D16): option 1. Q4. Where the helper is inserted.
    - Action: choose the stage that inserts the helper.
    - Accepted text: "the call goes through a helper function the writer emits once for each
      operand type, in the manner of Rule 11.12's helpers". Surface §38's determinism row gives
@@ -1019,7 +1045,7 @@ item names both and gives no recommendation. No recommendation reverses an entry
    - **Recommendation (proposal): option 1**, with the value of `grad` at equal edges read and
      measured first. Reason: it is the accepted text, and the cost of option 2 is not measured.
 
-5. Q5. The criterion of the pass at a class D boundary.
+5. Decided (D17): option 1. Q5. The criterion of the pass at a class D boundary.
    - Action: choose the criterion by which the pass decides that a class D operation is outside
      its domain.
    - Fact (read in `src/compiler/ts/loop-bound/const-proofs.ts`). `constCallOutsideDomain` folds
@@ -1046,8 +1072,8 @@ item names both and gives no recommendation. No recommendation reverses an entry
 
 | Deviation                                                                                                          | Disposition                                                                                                                          |
 | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| The GLSL ES 3.00 helper uses `mix`, not the ternary of row C2                                                      | Open (Q1).                                                                                                                           |
-| The helper is inserted in `postLower`, not before the analyses                                                     | Open (Q4).                                                                                                                           |
+| The GLSL ES 3.00 helper uses `mix`, not the ternary of row C2                                                      | Closed by D13: the implementation writes the ternary.                                                                                |
+| The helper is inserted in `postLower`, not before the analyses                                                     | Closed by D16: the place of the prototype holds.                                                                                     |
 | `constCallOutsideDomain` is kept                                                                                   | Proposed correction A1.3 (b).                                                                                                        |
 | Matrix constants are not read as constants                                                                         | Proposed correction A1.3 (a). It is an implementation gap of the prototype.                                                          |
 | The pass binds the first operand. The text says "one" operand                                                      | Closed: inside the text.                                                                                                             |
@@ -1058,8 +1084,8 @@ item names both and gives no recommendation. No recommendation reverses an entry
 - Status: `status: accepted` does not change.
 - Decisions D1 to D12 and P1 to P8 stay as written. A1.3 proposes corrections of fact to P4 and to
   three sections. They take effect only when the owner approves them.
-- The open questions of this amendment are listed in the first lines of "Open" in "Open items and
-  out of scope".
+- Questions Q1 to Q5 are decided (D13 to D17). What stays open is listed in the first lines of
+  "Open" in "Open items and out of scope".
 
 ### Approval and plan record
 
@@ -1094,8 +1120,11 @@ ANGLE, and each deviation with its disposition.
 
 Open:
 
-- No question for the owner is open. The follow-ups below are recorded, each out of scope here.
-- Amendment A1 (draft, 2026-12-02) has open questions Q1 to Q5 for the owner, and proposes corrections of fact A1.3 (a) to (d). No question of it is decided.
+- No question for the owner is open: the owner decided Q1 to Q5 of amendment A1 on 2026-12-02
+  (decisions D13 to D17). The follow-ups below are recorded, each out of scope here.
+- Amendment A1 leaves open: the measurements that are conditions of D14 to D17; the measurement of
+  P2 at module scope (A1.3 d); and the bundle sizes above their ceilings (A1.4). Next action: pull
+  requests 2 and 3 of A1.5 make them.
 - Follow-up F7 (decision D9): whether the range sentence (`constF32OutOfRange`) goes, with the two
   readings of question 5. A separate question for the owner.
 - Issue #1876 (decision D11) is open. The implementation of this proposal closes it.
