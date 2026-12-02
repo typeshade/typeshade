@@ -516,7 +516,7 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'quotes a member shape: a field annotation (`name: T`, `name: T = ...`), a `this.name` access, or a static method (`static name(...) { ... }`)',
     },
     {
-      file: 'lower/expression-prop.ts',
+      file: 'lower/expression-prop/object-literal.ts',
       sites: 1,
       lines: 0,
       note: 'quotes `name: ...`, the property shape a shorthand should be written as',
