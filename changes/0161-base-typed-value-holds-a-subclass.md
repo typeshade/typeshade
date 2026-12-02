@@ -12,9 +12,7 @@ rules:
 surface:
   - 28
   - 64
-exports:
-  - CompileResult
-  - Stmt
+exports: []
 exports-removed: []
 codes: []
 examples: []
