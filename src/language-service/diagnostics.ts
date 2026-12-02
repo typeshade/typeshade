@@ -102,7 +102,7 @@ export function mergeDiagnostics(
       return false;
     if (repeatsRefusal(context, diagnostic, refusals, compilerErrors)) return false;
     if (repeatsStrictModeRefusal(context, diagnostic, compilerErrors)) return false;
-    if (repeatsReadonlyWrite(diagnostic, compilerErrors)) return false;
+    if (repeatsReadonlyWrite(context, diagnostic, compilerErrors)) return false;
     if (repeatsRefusedListUses(context, diagnostic, compilerErrors)) return false;
     if (readsDeclarationAsValue(context, diagnostic, compilerErrors)) return false;
     if (
