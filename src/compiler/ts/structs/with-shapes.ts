@@ -1,9 +1,10 @@
 import type ts from 'typescript';
 import type { StructField } from '../../../core/ir/nodes.js';
-import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
+import { TS_CODES } from '../codes.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import type { CollectedStruct } from '../struct-model.js';
-import { shapeUsesOf, shownShape } from '../type-map/shapes.js';
+import { shapeAmbiguitiesOf, shapeUsesOf, shownShape, writtenShape } from '../type-map/shapes.js';
 import { collectStructs as collectNamedStructs, signatureFields } from '../structs.js';
 
 export { emittedStructDecls } from '../structs.js';
@@ -14,6 +15,18 @@ export function collectStructs(
   symbols?: DeclaredSymbolSink,
 ): CollectedStruct[] {
   const named = collectNamedStructs(sourceFile, diagnostics, symbols);
+  for (const { literal, candidates } of shapeAmbiguitiesOf(sourceFile)) {
+    const names = candidates.map((n) => `"${n}"`);
+    const both = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    diagnostics.push(
+      makeDiagnostic(
+        sourceFile,
+        literal,
+        `The object type ${writtenShape(literal, sourceFile)} has the fields of ${both}, and nothing here says which one it is. Choosing between structs of one field set is not supported yet (change 0165). Write the name of the struct you mean.`,
+        TS_CODES.UNSUPPORTED,
+      ),
+    );
+  }
   const shapes: CollectedStruct[] = [];
   const held = new Set(named.map((s) => s.decl.name));
   for (const { name, members } of shapeUsesOf(sourceFile)) {

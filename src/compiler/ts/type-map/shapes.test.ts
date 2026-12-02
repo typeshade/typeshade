@@ -130,4 +130,58 @@ ${FS('1')}`,
       ],
     );
   });
+
+  it('is one struct when a field type is written through an alias (change 0165, point 2)', () => {
+    const { result } = bothTake(`"use typeshade";
+type V = vec2;
+type W = V;
+function a(s: { p: V, t: f32 }): f32 { return s.t; }
+function b(s: { p: vec2, t: f32 }): f32 { return a(s); }
+function c(s: { p: W; t: f32 }): f32 { return b(s); }
+${FS('c({ p: vec2(1, 2), t: 3 })')}`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(1);
+  });
+
+  it('is the named struct when a field type is written through an alias', () => {
+    const { result } = bothTake(`"use typeshade";
+type V = vec2;
+type S = { p: vec2, t: f32 };
+function a(s: { p: V, t: f32 }): f32 { return s.t; }
+${FS('a({ p: vec2(1, 2), t: 3 })')}`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(0);
+  });
+
+  it('is one struct for a nested literal and the named struct of its fields', () => {
+    const { result } = bothTake(`"use typeshade";
+type P = { x: f32 };
+type S = { p: P, y: f32 };
+function a(s: { p: { x: f32 }, y: f32 }): f32 { return s.y; }
+${FS('a({ p: { x: 1 }, y: 2 })')}`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(0);
+  });
+});
+
+describe('an object type literal of the field set of two named structs (change 0165, point 8)', () => {
+  const TWO = `type A = { x: f32, y: f32 };\ntype B = { y: f32, x: f32 };\n`;
+  const SENTENCE =
+    'The object type { x: f32; y: f32 } has the fields of "A" and "B", and nothing here says which one it is. Choosing between structs of one field set is not supported yet (change 0165). Write the name of the struct you mean.';
+
+  it('is refused with a sentence that names both structs, when no context names one', () => {
+    bothRefuse(
+      `"use typeshade";\n${TWO}function f(s: { x: f32; y: f32 }): f32 { return s.x; }\n${FS('1')}`,
+      'TS8099',
+      SENTENCE,
+    );
+  });
+
+  it('takes the struct the context names', () => {
+    const { result } = bothTake(`"use typeshade";
+${TWO}export function run(): f32 {
+  const a: A = { x: 1, y: 2 };
+  const t: { x: f32; y: f32 } = a;
+  return t.x + t.y;
+}
+${FS('1')}`);
+    expect(result.eval('run', [])).toBe(3);
+  });
 });
