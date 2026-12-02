@@ -16,6 +16,7 @@ import { run as palette } from './palette/host.js';
 import { run as bouncingBalls } from './bouncing-balls/host.js';
 import { run as doubleArray } from './double-array/host.js';
 import { run as imageBlur } from './image-blur/host.js';
+import { run as sumArray } from './sum-array/host.js';
 import { run as parallelSum } from './parallel-sum/host.js';
 import { run as histogram } from './histogram/host.js';
 import { run as rayTracer } from './ray-tracer/host.js';
@@ -55,6 +56,9 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
       INPUTS.blur.width * 2,
       INPUTS.blur.height,
     ),
+  'sum-array': async (surface) => ({
+    values: [await sumArray(...argsOf<typeof sumArray>('sum-array', surface.canvas(1, 1)))],
+  }),
   'parallel-sum': async (surface) => ({
     values: [
       await parallelSum(...argsOf<typeof parallelSum>('parallel-sum', surface.canvas(1, 1))),
