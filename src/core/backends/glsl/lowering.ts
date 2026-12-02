@@ -1,4 +1,5 @@
 import { selectAsMix } from '../glsl-select.js';
+import { smoothstepEqualEdges } from '../smoothstep-helper.js';
 import type { ModuleDecl } from '../../ir/index.js';
 import { isPortableComputeEntry } from '../../passes/portable-kernel.js';
 import { lowerForBackend, applyIRPlugins } from '../../emit.js';
@@ -65,7 +66,7 @@ export function lowerForGlsl(authored: ModuleDecl, opts?: GlslEmitOptions): Modu
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- preserve the deprecated option's existing loose-uniform contract.
   const blocks = opts?.emulateCompute ? plugged : lowerBareUniforms(plugged, plan.glsl);
   const legalized = hoistDiscardingCtorArgs(lowerUniformBlockValues(blocks));
-  return lowerSwitchContinues(selectAsMix(legalized));
+  return lowerSwitchContinues(smoothstepEqualEdges(selectAsMix(legalized)));
 }
 
 export function withPortableLowering<T extends GlslEmitOptions>(

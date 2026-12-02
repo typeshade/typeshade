@@ -15,11 +15,11 @@ describe('smoothstep-edge-order (X-GIS #841)', () => {
     expect(ds[0]?.code).toBe('SD0108');
   });
 
-  it('flags equal edges (division by zero inside the ramp)', () => {
+  it('does not flag equal edges (they have one value, Rule 11.27)', () => {
     const m = module({
       funcs: [fn('eq', { x: f32T }, f32T, ({ x }) => smoothstep(0.5, 0.5, x))],
     });
-    expect(run(m).map((d) => d.ruleId)).toContain('smoothstep-edge-order');
+    expect(run(m)).toEqual([]);
   });
 
   it('does not flag ascending edges', () => {

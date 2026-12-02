@@ -182,6 +182,23 @@ function settleStmt(s: Stmt, f: (e: Expr) => Expr, env: Env): Stmt {
   return expr === r.expr ? r : { ...r, expr };
 }
 
+function constEntry(c: ModuleDecl['consts'][number], valueExpr: Expr | undefined, env: Env) {
+  return valueExpr !== undefined
+    ? constValue(valueExpr, env)
+    : c.type.kind === 'scalar' && c.type.scalar !== 'bool'
+      ? [c.wgslValue]
+      : undefined;
+}
+
+export function constTable(m: ModuleDecl): ReadonlyMap<string, Components> {
+  const consts = new Map<string, Components>();
+  for (const c of m.consts) {
+    const v = constEntry(c, c.valueExpr, { consts });
+    if (v !== undefined) consts.set(c.name, v);
+  }
+  return consts;
+}
+
 export function settleConstExprs(m: ModuleDecl): ModuleDecl {
   const consts = new Map<string, Components>();
   let table: FnWrites | undefined;
@@ -192,12 +209,7 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
       c.valueExpr === undefined
         ? undefined
         : mapExpr(c.valueExpr, (e) => settleNode(e, early, writes));
-    const value =
-      valueExpr !== undefined
-        ? constValue(valueExpr, early)
-        : c.type.kind === 'scalar' && c.type.scalar !== 'bool'
-          ? [c.wgslValue]
-          : undefined;
+    const value = constEntry(c, valueExpr, early);
     if (value !== undefined) consts.set(c.name, value);
     return valueExpr === undefined ? c : { ...c, valueExpr };
   });

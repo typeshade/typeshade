@@ -118,6 +118,7 @@ const F32_ACCURACY: Readonly<Record<string, DeterminismAccuracy>> = {
   smoothstep: {
     kind: 'inherited',
     bound: 'inherited from t * t * (3 - 2 * t), t = clamp((x - edge0) / (edge1 - edge0), 0, 1)',
+    note: 'with edge0 equal to edge1 the formula divides by zero, so the compiler fixes the value on every target and on the CPU oracle: 1 where x is above the edge, and 0 elsewhere (Rule 11.27)',
   },
   sqrt: { kind: 'inherited', bound: 'inherited from 1 / inverseSqrt(x)' },
   tan: { kind: 'inherited', bound: 'inherited from sin(x) / cos(x)' },

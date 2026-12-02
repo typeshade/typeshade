@@ -6,8 +6,12 @@ struct Brush {
   vec3 paint;
   vec3 tint;
 };
+float _smoothstep_f32(float lo, float hi, float x) {
+  return ((lo == hi) ? float((x > lo)) : smoothstep(lo, hi, x));
+}
+
 void Brush_strokes_dab(inout Brush self_, vec2 p, vec2 c, float r) {
-  self_.paint += (self_.tint * (1.0 - smoothstep((r * 0.8), r, length((p - c)))));
+  self_.paint += (self_.tint * (1.0 - _smoothstep_f32((r * 0.8), r, length((p - c)))));
 }
 
 vec3 Brush_strokes(inout Brush self_, vec2 p) {
@@ -17,7 +21,7 @@ vec3 Brush_strokes(inout Brush self_, vec2 p) {
 }
 
 void fs_ring(inout float glow, float width, vec2 p, float r) {
-  glow += (1.0 - smoothstep((width * 0.5), width, abs((length(p) - r))));
+  glow += (1.0 - _smoothstep_f32((width * 0.5), width, abs((length(p) - r))));
 }
 
 void fs_rings(inout float glow, float width, vec2 p, float first, float gap) {

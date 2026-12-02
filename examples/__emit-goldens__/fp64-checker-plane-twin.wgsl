@@ -18,6 +18,10 @@ struct DF64Vec2 {
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var _fp64: texture_2d<f32>;
 
+fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let x = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -55,7 +59,7 @@ fn fs_checker(vo: VsOut) -> @location(0) vec4<f32> {
   let chk = step(0.25, par);
   let edge = min(min(fx, (1.0 - fx)), min(fy, (1.0 - fy)));
   let pixw = (span / (u.resolution.x * 0.5));
-  let line = smoothstep(0.0, ((pixw * 1.5) + 1e-9), edge);
+  let line = _smoothstep_f32(0.0, ((pixw * 1.5) + 1e-9), edge);
   let ivory = vec3<f32>(0.93, 0.9, 0.82);
   let slate = vec3<f32>(0.23, 0.29, 0.36);
   let rgb = (mix(ivory, slate, chk) * mix(0.35, 1.0, line));

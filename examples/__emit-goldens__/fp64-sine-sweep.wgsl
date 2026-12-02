@@ -12,6 +12,10 @@ struct VsOut {
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var _fp64: texture_2d<f32>;
 
+fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let _cse0 = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -40,14 +44,14 @@ fn fs_sweep(vo: VsOut) -> @location(0) vec4<f32> {
   let _v12 = min(_v10, (1.0 - _v10));
   let _v13 = (30.0 / u.resolution.x);
   let _v14 = (20.0 / u.resolution.y);
-  let _v15 = ((1.0 - smoothstep(0.0, _v13, _v11)) + (1.0 - smoothstep(0.0, _v14, _v12)));
+  let _v15 = ((1.0 - _smoothstep_f32(0.0, _v13, _v11)) + (1.0 - _smoothstep_f32(0.0, _v14, _v12)));
   let _v16 = mix(vec3<f32>(0.96, 0.94, 0.88), vec3<f32>(0.72, 0.78, 0.86), (min(_v15, 1.0) * 0.45));
   let _v17 = step(_v7, _v6);
   let _v18 = mix(_v16, vec3<f32>(0.62, 0.74, 0.9), (_v17 * 0.4));
-  let _v19 = (1.0 - smoothstep((_v8 * 1.2), (_v8 * 3.0), abs((_v6 - _v7))));
+  let _v19 = (1.0 - _smoothstep_f32((_v8 * 1.2), (_v8 * 3.0), abs((_v6 - _v7))));
   let _v20 = mix(_v18, vec3<f32>(0.13, 0.16, 0.3), (_v19 * 0.85));
   let _lc0 = (_v8 * 1.5);
-  let _v21 = min(smoothstep(0.0, _lc0, abs(_v7)), smoothstep(0.0, _lc0, (abs((_v1 - 0.5)) * 2.0)));
+  let _v21 = min(_smoothstep_f32(0.0, _lc0, abs(_v7)), _smoothstep_f32(0.0, _lc0, (abs((_v1 - 0.5)) * 2.0)));
   let _v22 = mix(vec3<f32>(0.35, 0.33, 0.3), _v20, _v21);
   return vec4<f32>(_v22, 1.0);
 }

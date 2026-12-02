@@ -367,6 +367,26 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **`smoothstep` with equal edges has one value: 1 where `x` is above the edge, 0 elsewhere** (change
+  0156, step 3 of 4; Rule 11.27, decisions D4, D5, D13 to D16, D22 to D25). Before: `smoothstep(lo, hi, x)`
+  with `lo == hi` was NaN at `x == lo` on the oracle, and Tint refused the constant form (`smoothstep
+called with 'low' (0.25) equal to 'high' (0.25)`), also through a helper. After: edges that are
+  constant and equal in every component write `f32(x > lo)` and no `smoothstep`; constant edges that
+  differ keep the bare call; any other call goes through `_smoothstep_f32`, `_smoothstep_vec2`,
+  `_smoothstep_vec3` or `_smoothstep_vec4`, written once for each operand type (WGSL `select`, GLSL
+  ES 3.00 ternary for a scalar and `mix` with a `bvec` for a vector). A module constant and a local
+  that the optimizer bound to a constant count as constant edges. The oracle gives the same value. `grad` of `smoothstep` is 0 at equal edges (decision D22); it was NaN.
+  The 0.25 / 0.25 call, `band(0.25, 0.25, uv.x)`, was a Tint refusal and is now `f32((uv.x > 0.25))`.
+  The lint rule `smoothstep-edge-order` (`SD0108`) no longer reports equal edges and reports crossed
+  edges only (decision D23). The rule's sentence covers `f32` operands; an `f16` `smoothstep` is a
+  follow-up. Budgets of `scripts/bundle-budget.json` rise to the sizes measured on this branch merged
+  with `main` `b3a9abbe`, gzipped: `typeshade/runtime` `bytes` 180805 to 181426 and `split.total`
+  182476 to 183077; `typeshade/emit` `bytes`, `split.initial` and `split.total` 125811 to 126357;
+  `typeshade/fuse` `bytes` 124367 to 124933 and `split.total` 124858 to 125450; `typeshade/random`
+  `bytes` 52782 to 52789. The owner raised the ceilings of `scripts/bundle-ceiling.json` to the same
+  measured numbers on 2026-12-02 ("승인"): `typeshade/runtime` `bytes` 180805 to 181426 and
+  `split.total` 182611 to 183077; `typeshade/emit` 125895 to 126357; `typeshade/fuse` `bytes` 124367
+  to 124933 and `split.total` 124888 to 125450.
 - **The `typeshade/emit` bundle budget rises by 82 bytes, from 125563 to 125645** (bytes,
   `split.initial` and `split.total`, gzipped). The GLSL ES 3.00 storage emulation now reads a single
   struct (`storage<{ a: f32; b: vec2 }>` or a named struct) through the data texture, as OD-11 asks

@@ -420,7 +420,7 @@ export function lowerCall(
     }
     if (name === 'array') return lowerArrayCtor(node, sourceFile, scope, diagnostics);
     if (!isValueConstructor(name)) {
-      const decl = scope.resolveFileCallee(name);
+      const decl = scope.isFileGenericFunction(name) ? undefined : scope.resolveFileCallee(name);
       if (decl) {
         const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
         if (leading === undefined) return undefined;
