@@ -47,6 +47,19 @@ import {
   type GlTexture,
   type GlStorageTexture,
 } from './gl-compute/constants.js';
+import {
+  lit,
+  ref,
+  bin,
+  call,
+  member,
+  index,
+  assign,
+  cmp,
+  texU32,
+  fetchIn,
+} from './gl-compute/expr.js';
+export { call, index } from './gl-compute/expr.js';
 export {
   GL_COMPUTE_WIDTH,
   GL_COMPUTE_LAYER_ROWS,
@@ -62,69 +75,6 @@ export type {
   GlTexture,
   GlStorageTexture,
 } from './gl-compute/constants.js';
-
-const lit = (v: number, t: ShaderType = u32T): Expr => ({ op: 'lit', type: t, value: v });
-const ref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
-const bin = (
-  bop: '+' | '-' | '*' | '/' | '%' | '<<' | '|' | '&',
-  a: Expr,
-  b: Expr,
-  t: ShaderType = u32T,
-): Expr => ({
-  op: 'binop',
-  type: t,
-  bop,
-  a,
-  b,
-});
-export const call = (fn: string, type: ShaderType, args: Expr[]): Expr => ({
-  op: 'call',
-  type,
-  fn,
-  args,
-});
-const member = (base: Expr, field: string, type: ShaderType): Expr => ({
-  op: 'member',
-  type,
-  base,
-  field,
-});
-export const index = (base: Expr, idx: Expr, type: ShaderType): Expr => ({
-  op: 'index',
-  type,
-  base,
-  idx,
-});
-const assign = (target: Expr, expr: Expr): Stmt => ({ s: 'assign', target, expr });
-const cmp = (cop: '<' | '>=' | '==' | '!=', a: Expr, b: Expr): Expr => ({
-  op: 'compare',
-  type: boolT,
-  cop,
-  a,
-  b,
-});
-
-const texU32: ShaderType = { kind: 'texture', dim: '2d-array', elem: 'u32' } as ShaderType;
-
-const fetchIn =
-  ({ width, layerRows }: GlComputeLayout) =>
-  (tex: string, w: Expr): Expr => {
-    const row = bin('/', w, lit(width));
-    const coords: Expr = {
-      op: 'construct',
-      type: vec2iT,
-      args: [
-        call('i32', i32T, [bin('%', w, lit(width))]),
-        call('i32', i32T, [bin('%', row, lit(layerRows))]),
-      ],
-    };
-    const layer = call('i32', i32T, [bin('/', row, lit(layerRows))]);
-    return member(
-      call('textureLoadArray', vec4uT, [ref(tex, texU32), coords, layer, lit(0, i32T)]),
-      'x',
-      u32T,
-    );
-  };
 
 export class Lanes {
   constructor(private readonly structs: ReadonlyMap<string, StructDecl>) {}
