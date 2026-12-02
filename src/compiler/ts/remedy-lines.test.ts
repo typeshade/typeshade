@@ -516,7 +516,7 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'quotes a member shape: a field annotation (`name: T`, `name: T = ...`), a `this.name` access, or a static method (`static name(...) { ... }`)',
     },
     {
-      file: 'lower/expression-prop.ts',
+      file: 'lower/expression-prop/object-literal.ts',
       sites: 1,
       lines: 0,
       note: 'quotes `name: ...`, the property shape a shorthand should be written as',
@@ -535,7 +535,7 @@ describe('every refusal that names a line is pinned above', () => {
     },
     { file: 'lower/array-methods.ts', sites: 1, lines: 0, note: 'a captured name to write (0079)' },
     { file: 'lower/array-methods/value-refusals.ts', sites: 1, lines: 0, note: 'a findIndex call' },
-    { file: 'lower/class-access.ts', sites: 2, lines: 0, note: 'a member access to write' },
+    { file: 'lower/class-access/super-access.ts', sites: 2, lines: 0, note: 'a member access' },
     { file: 'lower/static-field-access.ts', sites: 1, lines: 0, note: 'a member access to write' },
     {
       file: 'lower/function.ts',

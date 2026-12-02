@@ -20,7 +20,6 @@ import { isConsoleMethod } from '../../../core/console.js';
 import { isMixinApplication } from '../mixins.js';
 import { isCallerClassThis, isStaticMember, staticThisClass } from '../class-names.js';
 import { namespaceMember, qualifiedParts } from '../namespaces.js';
-import { declarationOf } from './closures.js';
 import { namesInScope, unknownNameSentence } from '../unknown-names.js';
 import { arrayNewVerdict } from './array-constructor/form.js';
 import {
@@ -29,6 +28,8 @@ import {
   namedStatics,
   namespaceStaticSentence,
 } from './new-target/statics.js';
+import { unparen, namePath, scopedDeclaration, typeNamed } from './new-target/scope.js';
+export { scopedDeclaration } from './new-target/scope.js';
 
 export type NewTarget =
   | {
@@ -55,8 +56,7 @@ const BUILTIN_CALLEES: ReadonlySet<string> = new Set([
   'workgroupUniformLoad',
 ]);
 
-const NO_CONSTRUCTOR: ReadonlySet<string> = new Set([
-  ...HANDLE_TYPE_NAMES,
+const NO_CONSTRUCTOR_NAMES: ReadonlySet<string> = new Set([
   'atomic',
   'ptr',
   'uniform',
@@ -65,52 +65,8 @@ const NO_CONSTRUCTOR: ReadonlySet<string> = new Set([
   'override',
 ]);
 
-function unparen(e: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;
-}
-
-function namePath(e: ts.Expression): ts.Identifier[] | undefined {
-  if (ts.isIdentifier(e)) return [e];
-  if (!ts.isPropertyAccessExpression(e) || !ts.isIdentifier(e.name)) return undefined;
-  const head = namePath(unparen(e.expression));
-  return head === undefined ? undefined : [...head, e.name];
-}
-
-const within = (outer: ts.Node, inner: ts.Node): boolean =>
-  inner.pos >= outer.pos && inner.end <= outer.end;
-
-export function scopedDeclaration(id: ts.Identifier): ts.Node | undefined {
-  const found = declarationOf(id);
-  for (let at: ts.Node | undefined = id.parent; at !== undefined; at = at.parent) {
-    if (!ts.isModuleDeclaration(at)) continue;
-    if (found !== undefined && within(at, found)) return found;
-    const hit = namespaceMember(at, id.text, id);
-    if (hit !== undefined) return hit;
-  }
-  return found;
-}
-
-function typeNamed(
-  at: ts.Node,
-  name: string,
-): ts.InterfaceDeclaration | ts.TypeAliasDeclaration | 'type parameter' | undefined {
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    const params = (n as { typeParameters?: ts.NodeArray<ts.TypeParameterDeclaration> })
-      .typeParameters;
-    if (params?.some((p) => p.name.text === name)) return 'type parameter';
-    if (ts.isSourceFile(n) || ts.isModuleBlock(n) || ts.isBlock(n)) {
-      for (const st of n.statements) {
-        if (
-          (ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st)) &&
-          st.name.text === name
-        ) {
-          return st;
-        }
-      }
-    }
-  }
-  return undefined;
-}
+const hasNoConstructor = (name: string): boolean =>
+  HANDLE_TYPE_NAMES.has(name) || NO_CONSTRUCTOR_NAMES.has(name);
 
 const refused = (message: string, code: TsCode = TS_CODES.CLASS_MEMBER): NewTarget => ({
   kind: 'refused',
@@ -347,7 +303,7 @@ function undeclared(
         `${asCall(node, name, sourceFile)}.`,
     );
   }
-  if (NO_CONSTRUCTOR.has(name)) {
+  if (hasNoConstructor(name)) {
     return refused(`"${name}" is a type, not a value, and WGSL gives it no constructor.`);
   }
   const library = libraryNameSentence(name, 'class');
