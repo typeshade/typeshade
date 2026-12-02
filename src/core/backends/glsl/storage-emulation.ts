@@ -33,7 +33,7 @@ export function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
       );
     if (b.type.kind !== 'array' && b.type.kind !== 'struct')
       throw new UnsupportedFeatureError(
-        `glsl-es300 storage-emul: storage binding '${b.name}' is not an array or a struct — ${SUPPORTED_STORAGE_SHAPES}`,
+        `glsl-es300 storage-emul: storage binding '${b.name}' is not an array — ${SUPPORTED_STORAGE_SHAPES}`,
       );
     const single = b.type.kind === 'struct';
     const elem = b.type.kind === 'array' ? b.type.elem : b.type;
@@ -144,22 +144,19 @@ export function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
             throw new UnsupportedFeatureError(
               `glsl-es300 storage-emul: field '${e.field}' of storage binding '${name}' — mat / vec<u32> / nested-struct fields not supported (only scalar + vecN<f32> lanes); ${SUPPORTED_STORAGE_SHAPES}`,
             );
-          const baseLane: Expr =
-            b.op === 'index'
-              ? {
-                  op: 'binop',
-                  type: u32T,
-                  bop: '+',
-                  a: {
-                    op: 'binop',
-                    type: u32T,
-                    bop: '*',
-                    a: laneIndex(b.idx),
-                    b: u32lit(ss.stride),
-                  },
-                  b: u32lit(fl.lane),
-                }
-              : u32lit(fl.lane);
+          const baseLane: Expr = {
+            op: 'binop',
+            type: u32T,
+            bop: '+',
+            a: {
+              op: 'binop',
+              type: u32T,
+              bop: '*',
+              a: laneIndex(b.op === 'index' ? b.idx : u32lit(0)),
+              b: u32lit(ss.stride),
+            },
+            b: u32lit(fl.lane),
+          };
           const floatLane = (lane: Expr): Expr =>
             ss.integer
               ? {
@@ -199,7 +196,7 @@ export function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
       case 'varref':
         if (structStorage.get(e.name)?.single === true)
           throw new UnsupportedFeatureError(
-            `glsl-es300 storage-emul: storage struct '${e.name}' used without a .field access — a whole-struct read has no lane; read one field at a time (e.g. ${e.name}.someField)`,
+            `glsl-es300 storage-emul: storage struct '${e.name}' used without a .field access`,
           );
         break;
       case 'index':
