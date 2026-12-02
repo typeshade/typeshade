@@ -12,28 +12,34 @@ import {
   SUBGROUP_INTRINSICS,
 } from '../intrinsics.js';
 import { argAccess, eachOperand } from './access.js';
-import type { SourceSpan } from '../ir/span.js';
 import type { ShaderType } from '../ir/types.js';
-
-export type Uniformity = 'uniform' | 'non-uniform' | 'unknown';
+import type {
+  Uniformity,
+  Via,
+  UniformityViolation,
+  UniformityObservation,
+  Known,
+  Env,
+  Summary,
+  ReturnDeps,
+  UniformitySource,
+  Cx,
+  Flow,
+  Exit,
+} from './uniformity/types.js';
+export type {
+  Uniformity,
+  Via,
+  UniformityViolation,
+  UniformityObservation,
+  UniformitySource,
+} from './uniformity/types.js';
 
 // Why: `workgroupUniformLoad` has a barrier on each side (wgsl.txt:26057), and Tint applies the
 // barrier's rule to it (measured). It stays apart from `BARRIER_INTRINSICS`, which the CPU oracle
 // reads as a statement to wait at.
 const isWorkgroupUniformCall = (fn: string): boolean =>
   BARRIER_INTRINSICS.has(fn) || fn === 'workgroupUniformLoad';
-
-export type Via =
-  | 'branch'
-  | 'short-circuit'
-  | 'conditional'
-  | 'loop'
-  | 'return'
-  | 'loop-return'
-  | 'bound-return'
-  | 'break'
-  | 'continue'
-  | 'switch-break';
 
 const isUniformBuiltin = (name: string): boolean =>
   name === 'workgroup_id' ||
@@ -44,28 +50,6 @@ const isUniformBuiltin = (name: string): boolean =>
 function join(a: Uniformity, b: Uniformity): Uniformity {
   if (a === 'non-uniform' || b === 'non-uniform') return 'non-uniform';
   return a === 'uniform' && b === 'uniform' ? 'uniform' : 'unknown';
-}
-
-export interface UniformityViolation {
-  readonly fn: string;
-  readonly callee: string;
-  readonly kind: 'derivative' | 'barrier' | 'subgroup';
-  readonly isDerivativeBuiltin: boolean;
-  readonly cause: string;
-  readonly via: Via;
-  readonly span?: SourceSpan;
-  readonly call: Extract<Expr, { op: 'call' }>;
-}
-
-export interface UniformityObservation {
-  readonly stmt: Map<Stmt, Uniformity>;
-  readonly call: Map<Expr, Uniformity>;
-}
-
-interface Known {
-  readonly at: Uniformity;
-  readonly why: string;
-  readonly via?: Via;
 }
 
 const UNKNOWN: Known = { at: 'unknown', why: 'a value this compiler cannot classify' };
@@ -79,8 +63,6 @@ function joinKnown(a: Known, b: Known): Known {
 function degrade(flow: Known, by: Known | undefined): Known {
   return by === undefined ? flow : joinKnown(flow, by);
 }
-
-type Env = Map<string, Known>;
 
 function sameEnv(a: Env, b: Env): boolean {
   if (a.size !== b.size) return false;
@@ -156,19 +138,6 @@ function fieldUniformity(
   }
   return undefined;
 }
-
-// Why: Tint accepts a helper whose result does not depend on its non-uniform argument (measured on
-// Chromium 141: five shapes), so a call site joins only the arguments the summary names. Locals are
-// flow-insensitive on purpose: a larger summary can only refuse more (#180).
-
-interface Summary {
-  readonly params: ReadonlySet<number>;
-  // Why: Tint refuses a helper that returns a `private`, `workgroup` or `read_write` storage value
-  // and accepts one that returns a `uniform` (measured), so one bit carries the address space out.
-  readonly nonUniform: boolean;
-}
-
-type ReturnDeps = ReadonlyMap<string, Summary>;
 
 const sameSummary = (a: Summary, b: Summary | undefined): boolean =>
   b !== undefined &&
@@ -376,20 +345,6 @@ function returnDependencies(
   return out;
 }
 
-export interface UniformitySource {
-  readonly builtIfs?: ReadonlyMap<Stmt, 'short-circuit' | 'conditional'>;
-  readonly calleeText?: (call: Extract<Expr, { op: 'call' }>) => string | undefined;
-  readonly observe?: UniformityObservation;
-}
-
-interface Cx {
-  readonly m: ModuleDecl;
-  readonly f: FuncDecl;
-  readonly paramAt: ReadonlyMap<string, Known>;
-  readonly retDeps: ReturnDeps;
-  readonly source: UniformitySource;
-}
-
 function classify(cx: Cx, env: Env, e: Expr): Known {
   switch (e.op) {
     case 'lit':
@@ -505,23 +460,6 @@ function joinAll(cx: Cx, env: Env, es: readonly Expr[], fallback: string): Known
   let out: Known = { at: 'uniform', why: fallback };
   for (const e of es) out = joinKnown(out, classify(cx, env, e));
   return out;
-}
-
-interface Flow {
-  env: Env;
-  at: Uniformity;
-  why: string;
-  via?: Via;
-  // Why: Tint accepts a `discard` under a non-uniform condition above a derivative, since the
-  // invocation is demoted to a helper, so only a `return` diverges (measured).
-  diverged: Known | undefined;
-  broke?: Exit;
-  continued?: Exit;
-}
-
-interface Exit {
-  readonly env: Env;
-  readonly at?: Known;
 }
 
 function joinExit(a: Exit | undefined, b: Exit | undefined): Exit | undefined {
