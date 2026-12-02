@@ -14,7 +14,7 @@ export function tagEligible(
   const names = hierarchyOf(base, origins);
   if (names.length < 2) return false;
   const members = origins.filter((s) => names.includes(s.decl.name));
-  if (members.some((s) => s.spelling !== 'class' || s.binding !== undefined)) return false;
+  if (members.some((s) => s.spelling !== 'class' || s.binding !== undefined || (s.members?.accessors.length ?? 0) > 0)) return false;
   const baseFields = scope.structByName(base)?.fields ?? [];
   const compatible = names.every((n) =>
     baseFields.every((f) => {

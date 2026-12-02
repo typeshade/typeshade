@@ -196,19 +196,20 @@ return vec4(base.response(), shadow(), source.transmission(), 1.);`,
 });
 
 describe('an unsafe base view keeps a truthful refusal', () => {
-  it('rejects a direct override', () => {
-    refused(
+  it('accepts a direct override with a tag', () => {
+    agrees(
       shader(
         `class Base { x: f32 = 1.; value(): f32 { return this.x; } }
 class Derived extends Base { value(): f32 { return 2.; } }
 `,
         'const b: Base = new Derived(); return vec4(b.value());',
       ),
+      [2, 2, 2, 2],
     );
   });
 
-  it('rejects an override called indirectly by an inherited method', () => {
-    refused(
+  it('accepts an override called indirectly by an inherited method with a tag', () => {
+    agrees(
       shader(
         `class Base { x: f32 = 1.; inner(): f32 { return this.x; }
 outer(): f32 { return this.inner(); } }
@@ -216,6 +217,7 @@ class Derived extends Base { inner(): f32 { return 2.; } }
 `,
         'const b: Base = new Derived(); return vec4(b.outer());',
       ),
+      [2, 2, 2, 2],
     );
   });
 
