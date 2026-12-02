@@ -1,96 +1,6 @@
-// ═══ Derivative uniformity: the control flow a sample may be reached under (§54) ═══
-//
-// WGSL's `derivative_uniformity` rule (wgsl.txt:17477-17482) says that `textureSample`,
-// `textureSampleBias`, `textureSampleCompare` and the screen-space derivatives must be called
-// from UNIFORM control flow — every invocation of the quad reaches the call, or none does —
-// because the implicit level of detail is a difference between neighbouring invocations, and
-// an invocation that did not run has no value to difference against. Its default severity is
-// `error` (wgsl.txt:1646-1648). `workgroupBarrier` has the same shape for a different reason:
-// a workgroup where some invocations reach the barrier and some do not waits forever.
-//
-// Measured on the two Chromium builds this repository compiles against — 141
-// (`chromium_headless_shell-1194`) and 153 (`chromium_headless_shell-1243`, what CI installs)
-// — with the broken-shader instrument check passing first. IDENTICAL on both:
-//
-//   textureSample under `if (uv.x > 0.5)` on a fragment input
-//     'textureSample' must only be called from uniform control flow
-//   the same with `diagnostic(off, derivative_uniformity);` at module scope   ACCEPTED
-//   the same with `@diagnostic(off, derivative_uniformity)` on the entry      ACCEPTED
-//   textureSample under `if (k > 0.5)` on a uniform buffer value              ACCEPTED
-//   textureSampleLevel under a condition on a fragment input                  ACCEPTED
-//   dpdx under a condition on a fragment input
-//     'dpdx' must only be called from uniform control flow
-//   workgroupBarrier under a condition on a uniform buffer value              ACCEPTED
-//   workgroupBarrier under `if (id.x > 4u)` on local_invocation_id
-//     'workgroupBarrier' must only be called from uniform control flow
-//   workgroupBarrier under a non-uniform condition WITH `diagnostic(off, …)`
-//     'workgroupBarrier' must only be called from uniform control flow — the filter is the
-//     DERIVATIVE rule's; a barrier's requirement is not filterable, so the off switch must
-//     not silence it either
-//
-// Every one of those is reported by `createShaderModule`, not only by `createRenderPipeline`,
-// so the compile gate already runs this check on every example; #161's acceptance item asking
-// for a pipeline leg rests on a premise the measurement disproves.
-//
-// THREE-VALUED, deliberately. A two-valued analysis has to choose which way to be wrong, and
-// the two callers want opposite answers:
-//
-//   • A DERIVATIVE is refused only when its control flow is DEFINITELY non-uniform. Anything
-//     this walk cannot follow stays `unknown` and is allowed through to Tint, which owns the
-//     complete rule. A false positive here would refuse a program both targets run.
-//   • A BARRIER is reported unless its control flow is DEFINITELY uniform. The rule it
-//     replaces refused every branch outright, so `unknown` keeps that refusal and the
-//     relaxation can only ever admit a condition this walk has proven.
-//
-// FLOW-SENSITIVE, and that is not a refinement — it is what makes both thresholds true. An
-// earlier version joined every write to a name regardless of order, which is wrong in both
-// directions at once: `let g = uv.x; g = 0.25; if (g > 0.5) { textureSample(…) }` was refused
-// though Tint accepts it, and a copy chain three deep (`a = b; b = c; c = f32(lid.x)`) settled
-// at `uniform` for a name that is not, so a barrier under it was ADMITTED though Tint refuses
-// it. An environment threaded in statement order, with branches merged at their join, answers
-// both correctly, and a loop body is iterated to a fixpoint so a value carried round the loop
-// is seen.
-//
-// INTERPROCEDURAL, for the same reason. A barrier at a helper's top level is uniform only if
-// every call of that helper is. The walk therefore runs to a fixpoint over the call graph, and
-// each call site hands its callee TWO things: the control flow the call is reached under, and
-// the class of each ARGUMENT, joined per parameter position. Entries start at `uniform`; a
-// helper nothing calls starts there too, on its own terms, since there is no caller to claim
-// anything wrong about.
-//
-// Both halves of that are a hole when missing, and each was measured. Dropping the arguments
-// at the CALL made `if (edge(v.uv.x)) { textureSample(…) }` compile, where `edge` is
-// `x > 0.5`; seeding a helper's PARAMETERS `unknown` regardless made `shade(v.uv.x, v.uv)`
-// compile, where `shade` samples under `if (x > 0.5)`. Tint refuses both, and refuses the
-// inline form of each — which the walk already caught, so the same program passed or failed on
-// whether it went through a one-line helper. A helper is not a policy boundary.
-//
-// And joining EVERY argument at a call is the mirror-image mistake: see the return-dependency
-// summary below, which is what makes a call read only the arguments its result depends on.
-//
-// WHAT IT DOES NOT REACH, stated rather than implied, and kept true of the tree:
-//
-//   • It runs in the `"use typeshade"` front end only, so an EDSL-assembled `ModuleDecl` is
-//     not checked here — the front end is where a diagnostic can point at the authoring line,
-//     and an EDSL module reaches Tint, which owns the complete rule, unchanged.
-//   • A `raw` statement's text is opaque to it.
-//   • The seeds are the spec's: anything outside them is `unknown`, never `uniform`.
-//   • A read of `private`, `workgroup` or `read_write` storage is NON-UNIFORM, by address
-//     space and with no regard for what was written — which is Tint's own rule, measured, down
-//     to refusing a read of a variable nothing in the module writes. `workgroupUniformLoad`
-//     is the carve-out and the only way left to branch on workgroup memory.
-//   • The locals' half of the return-dependency summary is flow-insensitive too, so
-//     `gate(x, y) { let acc = x * 2.; acc = y; return acc }` keeps `x` in its summary and is
-//     refused where the same statements inline are accepted. Filed as #180 rather than fixed
-//     here, with its measurement.
-//   • A barrier under a condition this walk cannot PROVE uniform keeps the refusal the old
-//     rule had, so `if (edge(k)) { workgroupBarrier() }` on a uniform `k` is refused where
-//     Tint accepts it: a user call's floor is `unknown`, and the barrier threshold takes
-//     nothing less than `uniform`. Also #180 — the summary could answer it. Only where an old
-//     rule refused, though: a `break` or `continue` under such a condition narrows nothing, and
-//     a `workgroupUniformLoad` takes `unknown` as a refusal only inside an `if` or `switch`.
-//   • An `inout` parameter is not modelled: `classify` answers a call's RESULT, so a value a
-//     callee writes back through one does not reach the caller's class for it.
+// Why: WGSL's `derivative_uniformity` rule (wgsl.txt:17477-17482) and Tint, measured on Chromium 141 and 153,
+// set every threshold below: a derivative is refused only in definitely non-uniform flow,
+// a barrier unless the flow is definitely uniform.
 
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
@@ -107,23 +17,9 @@ import type { ShaderType } from '../ir/types.js';
 
 export type Uniformity = 'uniform' | 'non-uniform' | 'unknown';
 
-/** The calls every invocation of the workgroup has to reach together, which the BARRIER
- *  threshold below applies to: the barriers, and `workgroupUniformLoad`, a read with a barrier
- *  on each side of it (wgsl.txt:26057). Measured on Tint, it is "'workgroupUniformLoad' must
- *  only be called from uniform control flow" after a `return` taken under `local_invocation_id`,
- *  in a helper called under a branch on it, and in a loop bounded by it, and it is accepted
- *  under `if (k > 0.5)` on a uniform: the barrier's rule, to the row.
- *
- *  One difference, at `unknown`. A barrier's refusal of a flow this walk cannot classify is the
- *  one its old rule had; the load's old rule refused an `if` or `switch` the author wrote around
- *  it and nothing else, so the load takes `unknown` as a refusal only inside one (see
- *  `armDepth`). Outside, an early `return` under `opaque()`, a loop bounded by `count()` and
- *  the right side of `opaque() > 0.5 && bump(…)`, which the sequencing pass writes as an `if`,
- *  compiled before and Tint accepts all three, measured, so they still compile.
- *
- *  A sibling of `BARRIER_INTRINSICS`, read here and nowhere else, and not that set itself: the
- *  CPU oracle, the debugger and the JS codegen read `isBarrierIntrinsic` as "a statement to
- *  wait at", and to them `workgroupUniformLoad` is a value. */
+// Why: `workgroupUniformLoad` has a barrier on each side (wgsl.txt:26057), and Tint applies the
+// barrier's rule to it (measured). It stays apart from `BARRIER_INTRINSICS`, which the CPU oracle
+// reads as a statement to wait at.
 const WORKGROUP_UNIFORM_CALLS: ReadonlySet<string> = new Set([
   ...BARRIER_INTRINSICS,
   'workgroupUniformLoad',
@@ -306,52 +202,17 @@ function fieldUniformity(
   return undefined;
 }
 
-// ═══ The return-dependency summary: which parameters a function's RESULT depends on ═══
-//
-// A call site needs to know how uniform a call's VALUE is, and that is not "as uniform as the
-// least uniform thing handed to it". Joining every argument was the second wrong answer in a
-// row on the same arm, in the opposite direction from the first:
-//
-//   function lightingMode(uv: vec2, mode: f32): bool { return mode > 0.5 }
-//   if (lightingMode(v.uv, k)) { textureSample(…) }        // k is a uniform
-//
-// The answer comes from `mode`. `uv` is handed over and never reaches the result. Tint ACCEPTS
-// that program — measured on Chromium 141 with the broken-shader instrument reporting first,
-// along with four more of the same shape: a helper that ignores both arguments, one that
-// returns the uniform of two, one that spends the non-uniform argument on an unread local, and
-// one that spends it on a branch the return does not sit under. Joining every argument refused
-// all five.
-//
-// So the fixpoint computes a SUMMARY per function — the parameter POSITIONS its return value
-// depends on — and a call site joins only the arguments at those positions. Both directions
-// come out right from the one rule: the laundering helpers of the round before
-// (`edge(x) { return x > 0.5 }`) have their parameter IN the summary, so they still refuse;
-// the five above do not, so they compile.
-//
-// DATA and CONTROL dependence both count. `function pick(x: f32, y: f32) { if (x > 0.5)
-// { return 1. } return y }` returns a value that differs by `x` even though no `return`
-// mentions it, so a `return` carries the parameters of every condition it sits under.
-//
-// Flow-INSENSITIVE over the locals, deliberately: a name's dependency set only ever grows, so
-// a parameter written to a local and then overwritten stays in the set. That can only make a
-// summary larger, which can only refuse more — the safe direction for a threshold whose other
-// side is a false proof — and it costs one lattice instead of two.
+// Why: Tint accepts a helper whose result does not depend on its non-uniform argument (measured on
+// Chromium 141: five shapes), so a call site joins only the arguments the summary names. Locals are
+// flow-insensitive on purpose: a larger summary can only refuse more (#180).
 
 /** The parameter positions a function's return value depends on, keyed by function name. A
  *  function absent from the map is one this walk has no summary for (an extern, a name it
  *  cannot resolve), and a call of it joins EVERY argument, which is where this arm began. */
 interface Summary {
   readonly params: ReadonlySet<number>;
-  /** Whether the return value is read out of an address space that is non-uniform on sight —
-   *  `private`, `workgroup`, or a `read_write` storage buffer.
-   *
-   *  ONE BIT, and it has to be here: a call's class floors at `unknown` and never looks inside
-   *  a body, so `function peek(): f32 { return stash }` with no parameters had an empty
-   *  summary and `if (peek() > 0.25) { textureSample(…) }` went through. Tint refuses it, and
-   *  refuses the same helper returning a `read_write` storage element, and ACCEPTS one
-   *  returning a `uniform` — measured. A read of those spaces classifies non-uniform with no
-   *  regard for what was written, so nothing more than this bit is needed to carry it out of
-   *  a function: no set of names, and no join over the module's writes. */
+  // Why: Tint refuses a helper that returns a `private`, `workgroup` or `read_write` storage value
+  // and accepts one that returns a `uniform` (measured), so one bit carries the address space out.
   readonly nonUniform: boolean;
 }
 
@@ -610,27 +471,9 @@ function classify(cx: Cx, env: Env, e: Expr): Known {
       return cx.paramAt.get(e.name) ?? { at: 'unknown', why: `"${e.name}"` };
     }
     case 'varref': {
-      // ═══ The ADDRESS SPACE decides, and nothing else ═══
-      //
-      // Measured on Chromium 141, each as a complete program with the instrument reporting
-      // first. Tint's rule does not look at what was written into a location, only at where
-      // the location lives — it refuses a read of a `private` variable NOTHING writes:
-      //
-      //   var<private>, read in a branch condition
-      //     `reading from module-scope private variable 'mode' may result in a non-uniform
-      //     value` — whether it was written a constant, written a uniform by a helper, or
-      //     never written at all
-      //   var<workgroup>              `reading from workgroup storage variable 'flag' …`
-      //   read_write storage          `reading from read_write storage buffer 'scratch' …`
-      //   uniform, READ-ONLY storage, a module const, an override      ACCEPTED
-      //
-      // An earlier version of this pass classified those three spaces by the join of every
-      // write in the module. That was four false acceptances against this table, and the
-      // machinery is gone with it: a write's value cannot make a read of shared memory
-      // uniform, so there is nothing to join.
-      //
-      // The ENVIRONMENT is not consulted for any of them. It holds what this invocation did to
-      // its own locals, and none of these is one.
+      // Why: Tint classifies a read by address space and ignores what was written (measured on Chromium
+      // 141): `private`, `workgroup` and `read_write` storage are refused even when nothing writes them;
+      // `uniform`, read-only storage, a module const and an override are accepted.
       const v = (cx.m.vars ?? []).find((x) => x.name === e.name);
       if (v !== undefined) {
         return v.space === 'workgroup'
@@ -701,24 +544,9 @@ function classify(cx: Cx, env: Env, e: Expr): Known {
       if (summary?.nonUniform === true) {
         return { at: 'non-uniform', why: `${callee}, which reads memory the invocations share` };
       }
-      // A call into a USER function is AT LEAST `unknown` and AT MOST as uniform as its
-      // arguments. Both halves are load-bearing and each was wrong on its own:
-      //
-      //   • Never `uniform`, whatever the arguments say, because the body can read a module
-      //     `var`, a storage buffer or a built-in value this walk never sees — so reading the
-      //     arguments alone would PROVE uniform a call that is not one, and that proof is what
-      //     the barrier rule rests on.
-      //   • Never MORE uniform than its arguments either. Returning a bare `unknown` laundered
-      //     a definitely non-uniform value: a one-line `function edge(x: f32): bool { return x
-      //     > 0.5 }` put `if (edge(v.uv.x)) { textureSample(…) }` straight past this walk,
-      //     while the same condition written inline was refused — the same program passing or
-      //     failing on whether its condition went through a helper. Measured on Chromium 141,
-      //     with the broken-shader instrument reporting first: Tint refuses all four shapes
-      //     (the sample inside the branch and after it, an identity helper, and `dpdx`), and
-      //     accepts `edge(k)` on a uniform.
-      //
-      // Joining `unknown` with the arguments is exactly those two rules: `edge(k)` stays
-      // `unknown` (allowed through, as Tint allows it), and `edge(v.uv.x)` is `non-uniform`.
+      // Why: Tint refuses `edge(v.uv.x)` for `edge(x) { return x > 0.5 }` and accepts `edge(k)` on a
+      // uniform (measured, Chromium 141), so a user call is at least `unknown` and at most as uniform
+      // as the arguments its result depends on.
       return {
         at: join('unknown', fromArgs.at),
         why: fromArgs.at === 'non-uniform' ? fromArgs.why : callee,
@@ -759,18 +587,8 @@ interface Flow {
   at: Uniformity;
   why: string;
   via?: Via;
-  /** Set once a `return` runs under control flow that is not uniform: those invocations are
-   *  gone, so everything after is reached by a subset of them. Measured — `if (id.x > 4u)
-   *  { return }` above a barrier is `'workgroupBarrier' must only be called from uniform
-   *  control flow`, and above a `textureSample` the same of it.
-   *
-   *  `return` ONLY, which is also measured and is not an omission. A `discard` under the same
-   *  condition is ACCEPTED above both a `fwidth` and a `textureSample`: the invocation is
-   *  demoted to a helper rather than ended, so it goes on contributing the neighbour a
-   *  derivative differences against — which is why `discard` beside `fwidth` is the ordinary
-   *  antialiased-cutout idiom and `examples/gallery/cutout/cutout.shade.ts` compiles on Tint. A `break` or
-   *  `continue` is not here either: it leaves a loop or a case, not the function, and
-   *  {@link Flow.broke} carries it. */
+  // Why: Tint accepts a `discard` under a non-uniform condition above a derivative, since the
+  // invocation is demoted to a helper, so only a `return` diverges (measured).
   diverged: Known | undefined;
   broke?: Exit;
   continued?: Exit;
@@ -979,9 +797,7 @@ function walkFunction(
         });
       }
     } else if (SUBGROUP_INTRINSICS.has(x.fn)) {
-      // A subgroup function takes the barrier's rule, measured on Tint (change 0117): under
-      // `if (gid.x > 4u)` a `subgroupAdd` is "'subgroupAdd' must only be called from uniform
-      // control flow", and under a condition on a uniform it is accepted.
+      // Why: Tint gives a subgroup function the barrier's rule (change 0117, measured).
       if (at === 'non-uniform' || at === 'unknown') {
         found.push({
           fn: f.name,
@@ -1105,18 +921,8 @@ function walkFunction(
           break;
         }
         case 'for': {
-          // The init runs once, before the condition; the body and the update run under it.
-          // A value carried round the loop is seen by iterating to a fixpoint, which is what
-          // makes `a = b; b = c; c = <non-uniform>` reach `a` however long the chain is.
-          //
-          // So is the class an iteration STARTS at. The first starts at the loop's own; once
-          // one has taken a `break` or a `continue` under control flow that is not uniform, or
-          // the condition has read a value the invocations do not share, the next is reached
-          // by a subset of the invocations, and so is every statement of the body, the ones
-          // above the jump included (see `Exit`), and the condition itself: Tint refuses the
-          // `workgroupUniformLoad` in `i < lid.x + workgroupUniformLoad(w)`, measured, since
-          // the condition is a `break` at the top of the body. The flow after the loop is the
-          // loop's own again, with what a `break` carried out of it.
+          // Why: Tint refuses a `workgroupUniformLoad` in `i < lid.x + workgroupUniformLoad(w)`, since the
+          // condition is a `break` at the top of the body (measured).
           const outer = walk([s.init], cur);
           let env = outer.env;
           let enter: Known = { at: outer.at, why: outer.why, via: outer.via };
@@ -1214,12 +1020,8 @@ function walkFunction(
           break;
         case 'break':
         case 'continue': {
-          // Only a jump under DEFINITELY non-uniform control flow narrows what follows it. No
-          // old rule refused a barrier beside `if (done(i)) { break; }`, where `done` is a
-          // helper this walk cannot see through, and Tint accepts it, measured; so `unknown`
-          // keeps no refusal here. Named for the jump, and `degrade` keeps the flow it lands in
-          // when that was already as non-uniform, so a `break` on a uniform in a loop `lid.x`
-          // bounds leaves the loop named.
+          // Why: Tint accepts a barrier beside `if (done(i)) { break; }` for a `done` this walk cannot
+          // see through (measured), so only a jump in definitely non-uniform flow narrows what follows.
           const exit: Exit = {
             env: cur.env,
             ...(cur.at === 'non-uniform'
@@ -1283,19 +1085,8 @@ function pickedBySelect(t: ShaderType): boolean {
   return t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'f64';
 }
 
-/** Every INDEX expression a write's target evaluates on its way to the root: `i` for `a[i]`,
- *  and `i` and `j` for `a[i].b[j]`.
- *
- *  A write's target is not only a place, it is a computation, and WGSL taints the written
- *  variable with it. `a[u32(x)] = y` makes every element of `a` depend on `x`, because WHICH
- *  element took `y` is what `x` decided — so a later `a[0]` is only as uniform as `x` is.
- *  Reading the assigned value alone accepted `if (idx(v.uv.x, k) > 0.5) { textureSample(…) }`
- *  for an `idx` that writes `a[u32(x)] = y` and returns `a[0]`, where Tint answers
- *  `'textureSample' must only be called from uniform control flow` and names `v` as the
- *  possibly non-uniform parameter. Triangulated when it was found: the READ-side index
- *  (`return a[u32(x)]`) was already refused, and the same program with no index depending on
- *  the parameter (`a[0] = y`) is accepted by Tint too, so the write-side index was exactly
- *  the gap. */
+// Why: WGSL taints a written variable with every index of the target, and Tint refuses
+// `a[u32(x)] = y` followed by a read of `a[0]` on a non-uniform `x` (measured).
 function targetIndices(target: Expr): Expr[] {
   switch (target.op) {
     case 'index':
