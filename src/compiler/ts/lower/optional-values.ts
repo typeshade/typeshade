@@ -1,13 +1,27 @@
+import {
+  skipParens,
+  optionalBindingOf,
+  isMemberPath,
+  optionalPathOf,
+  narrowedStateOf,
+  rawRead,
+} from './optional-values/bindings.js';
+export {
+  optionalBindingOf,
+  isMemberPath,
+  optionalPathOf,
+  narrowedStateOf,
+  rawRead,
+} from './optional-values/bindings.js';
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
-import { peekingReads } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { authorTypeText, irNameOf, type Binding, type LoweringScope } from '../context.js';
+import { authorTypeText, type Binding, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import {
   absentOf,
@@ -31,74 +45,12 @@ import { narrowingAt } from '../narrowing.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { placeOf } from './place-of.js';
 import { pushDiag } from './optional-values/diagnostic.js';
-import { noteValueType, recordedValueType } from './optional-values/value-types.js';
+import { noteValueType } from './optional-values/value-types.js';
 export {
   captureValueTypes,
   noteValueType,
   recordedValueType,
 } from './optional-values/value-types.js';
-
-const skipParens = (e: ts.Expression): ts.Expression => {
-  let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
-  return x;
-};
-
-export function optionalBindingOf(node: ts.Expression, scope: LoweringScope): Binding | undefined {
-  const x = skipParens(node);
-  if (!ts.isIdentifier(x)) return undefined;
-  const b = scope.resolve(x.text);
-  if (b === undefined || (b.kind !== 'local' && b.kind !== 'param')) return undefined;
-  return isOptional(b.type) ? b : undefined;
-}
-
-export function isMemberPath(e: ts.Expression): e is ts.PropertyAccessExpression {
-  const x = skipParens(e);
-  if (!ts.isPropertyAccessExpression(x) || x.questionDotToken !== undefined) return false;
-  let base = skipParens(x.expression);
-  while (ts.isPropertyAccessExpression(base) && base.questionDotToken === undefined) {
-    base = skipParens(base.expression);
-  }
-  return ts.isIdentifier(base);
-}
-
-export function optionalPathOf(
-  node: ts.Expression,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-): { readonly type: ShaderType; readonly text: string } | undefined {
-  const b = optionalBindingOf(node, scope);
-  if (b !== undefined) return { type: b.type, text: node.getText(sourceFile) };
-  if (!isMemberPath(node)) return undefined;
-  const value = peekingReads(() => scope.lower.expression(node, sourceFile, scope, []));
-  if (value === undefined || !isOptional(value.type)) return undefined;
-  return { type: value.type, text: node.getText(sourceFile) };
-}
-
-export function narrowedStateOf(
-  sourceFile: ts.SourceFile,
-  id: ts.Identifier | ts.PropertyAccessExpression,
-  type?: ShaderType,
-): 'present' | 'absent' | undefined {
-  const n = narrowingAt(sourceFile, id);
-  if (n === undefined) return undefined;
-  if (n === 'absent') return n;
-  if (typeof n === 'number') {
-    const states = n & ((optionalAbsence(type) ?? 1) | 4);
-    return states === 4 ? 'present' : (states & 4) === 0 ? 'absent' : undefined;
-  }
-  for (const source of n.sources) {
-    if (source === null) continue;
-    const from = recordedValueType(source);
-    if (from === undefined || isOptional(from)) return undefined;
-  }
-  return 'present';
-}
-
-export const rawRead = (b: Binding): Expr =>
-  b.kind === 'param'
-    ? { op: 'param', type: b.type, name: irNameOf(b) }
-    : { op: 'varref', type: b.type, name: irNameOf(b) };
 
 function positionPhrase(node: ts.Node, sourceFile: ts.SourceFile): string {
   let at: ts.Node = node;
