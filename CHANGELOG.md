@@ -370,6 +370,13 @@ called with 'low' (0.25) equal to 'high' (0.25)`), also through a helper. After:
   +595; `typeshade/emit` +532; `typeshade/fuse` `bytes` +592, `split.total` +591;
   `typeshade/algorithms` `bytes` +8; `typeshade/random` `bytes` +7. The rise of `runtime` is above its
   ceiling.
+- **The `typeshade/emit` bundle budget rises by 82 bytes, from 125563 to 125645** (bytes,
+  `split.initial` and `split.total`, gzipped). The GLSL ES 3.00 storage emulation now reads a single
+  struct (`storage<{ a: f32; b: vec2 }>` or a named struct) through the data texture, as OD-11 asks
+  of the WebGL2 tier; it was `TS8015` before. The new number is the measurement of
+  `bun scripts/bundle-boundary.ts` on this branch merged with `main` `bcef78c9`, under the ceiling
+  of `scripts/bundle-ceiling.json` (125895). The owner approved the rise in the conversation on
+  2026-12-02 ("승인").
 
 - **A constant operand that Tint evaluates when it creates the shader is bound to a `let`** (change
   0156, step 2 of 4; Rule 11.27; #1876). Before: a constant passed through a helper (`root(-1.)`
