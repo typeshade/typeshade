@@ -95,6 +95,7 @@ import type {
   ClassMembers,
 } from './struct-model.js';
 import { initializerType } from './initializer-type.js';
+import type { Candidate } from './structs/candidate.js';
 
 const refusedIoFields = new WeakSet<StructField>();
 
@@ -104,15 +105,6 @@ export function hasRefusedIoAttribute(field: StructField): boolean {
 
 export const emittedStructDecls = (structs: readonly CollectedStruct[]): StructDecl[] =>
   structs.filter((s) => !s.namespace).map((s) => s.decl);
-
-type Candidate = {
-  readonly name: string;
-  readonly nameNode: ts.Identifier;
-  readonly members: readonly ts.TypeElement[];
-  readonly spelling: 'interface' | 'type';
-  readonly generic: boolean;
-  readonly heritage: readonly ts.HeritageClause[] | undefined;
-};
 
 export function collectStructs(
   sourceFile: ts.SourceFile,
