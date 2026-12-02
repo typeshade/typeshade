@@ -30,8 +30,9 @@ import { compare, reference } from './path/_reference.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PATH = join(HERE, 'path');
 const ids = [...PATH_ORDER];
-const COMPUTE = ['double-array', 'image-blur', 'parallel-sum', 'histogram'];
-const drawing = ids.filter((id) => !COMPUTE.includes(id));
+const COMPUTE = ['double-array', 'parallel-sum', 'histogram'];
+const COMPUTE_SHADERS = [...COMPUTE, 'image-blur'];
+const drawing = ids.filter((id) => !COMPUTE_SHADERS.includes(id));
 
 describe('pathExamples: the directories, in order, with their text', () => {
   it('lists every step directory, in the order of _order.ts', () => {
@@ -103,7 +104,7 @@ describe('both halves read each module the same way (Rule 12.7)', () => {
     },
   );
 
-  it.each(COMPUTE)(
+  it.each(COMPUTE_SHADERS)(
     '%s: no diagnostic from compile() or the language service, one compute entry',
     (id) => {
       expect(stages(id).filter((s) => s === 'compute')).toHaveLength(1);
