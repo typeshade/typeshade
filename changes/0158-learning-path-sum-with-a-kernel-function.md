@@ -25,7 +25,7 @@ downstream:
 | Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and made the checks below on 2026-12-02. The direction is the owner's, given in the conversation on 2026-12-02 (Owner's decisions). The owner has not yet read this text.                   |
 | Applicability / Effectivity   | `examples/path/` (one new step directory, `_order.ts`, the generated `index.ts`), `examples/run-calls.ts`, `examples/path/_reference.ts`, `examples/path/_drive.ts`, `examples/path-examples.test.ts`, the `parallel-sum` and `histogram` step numbers. No release version is assigned. |
 | Review baseline               | `origin/main` at `20422cddf93485be301722816cfc763698fa705f`. Every fact below was checked in a worktree of that commit.                                                                                                                                                                 |
-| Review and revision authority | No pull request is assigned yet. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                |
+| Review and revision authority | The pull request is #1882. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                      |
 
 Each statement below is labelled where the difference matters: **Fact** (checked, with its
 configuration), **Inference**, **Proposal** or **Decision**.
