@@ -6,6 +6,7 @@ import type { CollectionState } from './collection-state.js';
 import { refuseStructCycles } from './cycles.js';
 import { checkLocationSlots } from './entry-io.js';
 import { applyInheritance } from './inheritance.js';
+import { withTaggedUnions } from '../tagged/union-fields.js';
 
 export function finaliseStructs(
   state: CollectionState,
@@ -34,7 +35,14 @@ export function finaliseStructs(
   }
   checkOverrideKinds(sourceFile, diagnostics);
   return refuseStructCycles(
-    withUnimplementedAbstracts(promoteClassValues(inherited, sourceFile), sourceFile, diagnostics),
+    withTaggedUnions(
+      withUnimplementedAbstracts(
+        promoteClassValues(inherited, sourceFile),
+        sourceFile,
+        diagnostics,
+      ),
+      sourceFile,
+    ),
     candidates,
     reachable,
     nodeOf,

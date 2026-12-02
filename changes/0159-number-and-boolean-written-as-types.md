@@ -125,6 +125,7 @@ The compiler cannot accept `number` without a rule. Rule 4.6 is the rule that re
 - **Estimate** (basis: the number of positions in the table, five; no measurement of the inference code): item 1 and `number` where an annotation may be omitted, a small change, about a day. Item 3 now needs the parameter inference and the specialisation of rule 2: large, about one to two weeks. The basis is the generic-function machinery (Rule 8.9), which it reuses, and the code size of the annotation reader, which was not measured; the size of the fixed-point step for cycles is **unknown**.
 - **Compatibility.** A program that compiles today compiles the same. A program that was refused now compiles or gets a new sentence.
 - **Decisions before acceptance:** none open. Q1 is decided (above).
+- **Decision after acceptance (2026-12-02).** Decision rule 3 says a parameter with no call site is `f32`; the rule's first sentence says `number` is inferred from its uses. For an exported function that no call in the program decides, the two disagree: `export function at(xs: array<f32, 4>, n: number): f32 { return xs[n]; }` is refused under the first reading and compiles under the second. The owner chose the second ("승인", 2026-12-02, on the recommendation that rests on OD-12 and OD-7): the copy of an exported function that the host calls is inferred from the uses in its body, as an entry point's parameter is, and is `f32` where none decides. Rule 4.6, decision rule 4, states it.
 
 ### Independent review record
 

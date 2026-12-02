@@ -57,7 +57,8 @@ takes it, with the reason.
 | `v ?? d`, `o?.f`, `v ??= d`, `v === undefined` | supported |                    | §76                                                                 |
 | `v!` (a non-null assertion), `o?.m()`, `f?.()` | refused   | `TS8003`, `TS8099` | §76: a shader cannot check the assertion, and has no function value |
 | `typeof v === "undefined"`                     | refused   | `TS8099`           | §76: write `v === undefined`                                        |
-| `d instanceof B`, `'x' in b`                   | none      | `TS8099`           | §28: no runtime type tags                                           |
+| `d instanceof B`                               | none      | none               | a tag read (change 0161); narrows a then-branch to B                |
+| `'x' in b`                                     | none      | `TS8099`           | §28: the answer is in the type                                      |
 | a template string                              | none      | `TS8099`           | a string has no GPU value (§28)                                     |
 | `Math.sin`, `Math.PI` and the §9.3 aliases     | supported |                    | §9: the aliases of the WGSL builtins and constants                  |
 | division or a shift by a value proven zero     | refused   | `TS8003`           | §7 (#68): WGSL refuses it and GLSL leaves it undefined              |
@@ -113,7 +114,8 @@ takes it, with the reason.
 | a method that changes its object                                               | divergent |                     | Rule 8.10: the object is passed by reference                                                      |
 | accessors, `#x`, parameter properties, `private`, `protected`                  | supported |                     | roadmap 0.3 T19, T20, Rule 8.12, 8.15                                                             |
 | `extends`, `abstract`, `implements`, `super`, mixins                           | supported |                     | roadmap 0.3 T5, T8, T20; dispatch is static (#92)                                                 |
-| a base-typed value, a downcast, dynamic dispatch                               | none      | `TS8003`            | §28: no runtime type tags; a read-only base view is proved (§26)                                  |
+| a base-typed value that holds a subclass, a call on it                         | none      | none                | a tag and a `switch` (change 0161); a read-only base view needs no tag (§26)                      |
+| a downcast `a as B` that no `instanceof` proved                                | none      | `TS8099`            | needs the run-time error flag of change 0161: not supported yet                                   |
 | `namespace`, nested                                                            | supported |                     | roadmap 0.3 T4                                                                                    |
 | a field that holds a function                                                  | divergent |                     | Rule 8.16: a method under the field's name                                                        |
 | `this` in a static member                                                      | supported |                     | roadmap 0.3 T19: the class                                                                        |

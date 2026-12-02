@@ -7,6 +7,9 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { structT } from '../../core/ir/types.js';
 import type { LoweringScope } from './context.js';
 import { mapTsTypeToShaderType } from './type-map.js';
+import { isTaggedBase, wantTag } from './tagged/state.js';
+import { liftToTagged } from './tagged/convert.js';
+import { mayTag, tagEligible } from './tagged/eligible.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { declarationOf } from './lower/closures.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
@@ -97,7 +100,7 @@ function constructorInitialization(node: ts.PropertyAccessExpression): boolean {
   return false;
 }
 
-function projectedWrites(
+export function projectedWrites(
   base: string,
   fields: ReadonlySet<string>,
   scope: LoweringScope,
@@ -202,10 +205,17 @@ export function readonlyClassUpcast(
   const derived = expr.type.name;
   const base = want.name;
   if (!scope.extendsStruct(derived, base)) return expr;
+  if (isTaggedBase(sourceFile, base))
+    return (
+      (mayTag(expr, base, scope, sourceFile)
+        ? liftToTagged(expr, derived, base, scope)
+        : undefined) ?? expr
+    );
   const origin = scope.classOrigins().find((s) => s.decl.name === base);
   const concrete = scope.classOrigins().find((s) => s.decl.name === derived);
   if (origin?.spelling !== 'class' || concrete?.spelling !== 'class') return expr;
-  if (!equivalentMethods(base, derived, scope)) return expr;
+  if (!equivalentMethods(base, derived, scope))
+    return tagged(expr, derived, base, scope, sourceFile);
   const fields = scope.structByName(base)?.fields;
   if (
     fields === undefined ||
@@ -243,4 +253,16 @@ export function readonlyClassUpcast(
   return helper === undefined
     ? expr
     : { op: 'call', type: want, fn: helper.name, declRef: helper, args: [expr] };
+}
+
+function tagged(
+  expr: Expr,
+  derived: string,
+  base: string,
+  scope: LoweringScope,
+  sourceFile: ts.SourceFile,
+): Expr {
+  if (tagEligible(base, scope) && mayTag(expr, base, scope, sourceFile)) wantTag(sourceFile, base);
+  void derived;
+  return expr;
 }

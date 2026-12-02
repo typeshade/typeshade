@@ -7,7 +7,7 @@ import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
 import { accessorFnName, emittedMemberName } from '../class-names.js';
-import { classFunctionOf, isCollidedFunction } from './class-methods/model.js';
+import { classFunctionOf, isCollidedFunction, type ClassFunction } from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import {
   inheritedPrivateStaticField,
@@ -18,7 +18,6 @@ import {
   staticOwnerOf,
   unparen,
 } from './static-field-access.js';
-import type { ClassFunction } from './class-methods/model.js';
 import {
   checkFunctionAccess,
   checkPrivateAccess,
@@ -29,6 +28,7 @@ import {
   pushDiag,
   visibleField,
 } from './class-access/checks.js';
+import { getterOf } from '../tagged/dispatch.js';
 import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
 import { callOf } from './class-access/accessor-call.js';
 import type { AccessorTarget } from './class-access/accessor-target.js';
@@ -56,7 +56,7 @@ export function lowerAccessorRead(
 ): Expr | undefined | 'none' {
   const written = node.name.text;
   const isStatic = base === undefined;
-  const getter = memberFunctionOf(struct, written, 'get', scope);
+  const getter = getterOf(struct, written, node, sourceFile, scope, diagnostics);
   const setter = memberFunctionOf(struct, written, 'set', scope);
   const pick = (f: { cf: ClassFunction } | undefined): boolean =>
     f !== undefined && (f.cf.kind === 'static') === isStatic;

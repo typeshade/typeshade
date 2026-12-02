@@ -1344,10 +1344,8 @@ class Presets extends Material { static SHINY = 0.1; }
       ),
     ).toBeCloseTo(1.1, 6);
     expect(
-      only(PRESETS + `export function run(): f32 { return new Presets().score() }${RUN_TAIL}`),
-    ).toBe(
-      `${TS_CODES.TYPE_MISMATCH} Argument 1 of "weigh" type mismatch. "Presets" extends "Material", and a name typed as the base cannot hold a derived value here without a proven read-only, dispatch-equivalent base view. Keep "Presets" as the type to preserve its methods and receiver writes.`,
-    );
+      runAll(PRESETS + `export function run(): f32 { return new Presets().score() }${RUN_TAIL}`),
+    ).toBeCloseTo(1, 6);
   });
 
   it('a write into a static a base declares changes the one object both classes read', () => {

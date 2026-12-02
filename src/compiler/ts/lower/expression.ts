@@ -65,6 +65,8 @@ import { TS_CODES } from '../codes.js';
 import { refuseIdentityKind, refuseNegationKind, refuseOperatorKind } from './operator-kinds.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
+import { lowerTypeTest } from '../tagged/type-test.js';
+import { narrowedIdentifier, pushClaimMismatch } from '../tagged/narrow.js';
 import { refuseConstCall } from './const-call.js';
 import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
@@ -114,7 +116,6 @@ import {
   divisorIsZero,
   refuseF32OutOfRange,
 } from './expression/operand-reads.js';
-import { lowerIdentifier } from './expression/identifier.js';
 export { pair, divisorIsZero } from './expression/operand-reads.js';
 export { keyMismatchSentence } from './expression/key-operands.js';
 export { exprType } from './expression/operand-shapes.js';
@@ -140,15 +141,7 @@ function lowerTypeClaim(
   const lowered = lowerExpression(operand, sourceFile, scope, diagnostics, claimed ?? contextual);
   if (!lowered || claimed === undefined) return lowered;
   if (typeKey(lowered.type) !== typeKey(claimed)) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `"${keyword}" states a type, it does not convert: "${node.getText(sourceFile)}" is ` +
-        `${authorTypeText(lowered.type)}, not ${typeNode.getText(sourceFile)}. Write ` +
-        `${typeNode.getText(sourceFile)}(...) to convert, or drop the "${keyword}".`,
-      TS_CODES.TYPE_MISMATCH,
-    );
+    pushClaimMismatch(node, typeNode, keyword, lowered, claimed, sourceFile, scope, diagnostics);
     return undefined;
   }
   return lowered;
@@ -212,7 +205,7 @@ function lowerExpressionNode(
   if (ts.isParenthesizedExpression(node))
     return lowerExpression(node.expression, sourceFile, scope, diagnostics, contextual);
   if (ts.isIdentifier(node))
-    return lowerIdentifier(node, sourceFile, scope, diagnostics, contextual);
+    return narrowedIdentifier(node, sourceFile, scope, diagnostics, contextual);
   const innerCtx = optionalInner(contextual) ?? contextual;
   if (node.kind === ts.SyntaxKind.NullKeyword)
     return lowerUndefinedValue(node, contextual, sourceFile, scope, diagnostics);
@@ -458,10 +451,7 @@ function lowerBinary(
   contextual?: ShaderType,
 ): Expr | undefined {
   const asked = runtimeTypeTestSentence(node.operatorToken.kind);
-  if (asked !== undefined) {
-    pushDiag(diagnostics, sourceFile, node, asked, TS_CODES.UNSUPPORTED);
-    return undefined;
-  }
+  if (asked !== undefined) return lowerTypeTest(node, asked, sourceFile, scope, diagnostics);
   if (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
     return lowerNullish(node, sourceFile, scope, diagnostics, contextual);
   }
