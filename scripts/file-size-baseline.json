@@ -67,7 +67,7 @@
   "src/compiler/ts/stage3.test.ts": 1517,
   "src/compiler/ts/storage-textures.test.ts": 518,
   "src/compiler/ts/struct-cycle.test.ts": 748,
-  "src/compiler/ts/structs.ts": 2317,
+  "src/compiler/ts/structs.ts": 2099,
   "src/compiler/ts/texture-dims.test.ts": 603,
   "src/compiler/ts/texture-sampler.test.ts": 418,
   "src/compiler/ts/texture-wgsl-only.test.ts": 421,
