@@ -395,8 +395,8 @@ refused by Tint (the rows in bold; `dot(vec2(3e38, 3e38), vec2(3e38, 3e38))` com
 accepts it; measured on 2026-12-02 with the other rows, and not explained). The defect of this
 proposal therefore exists with no helper too. P1 and P2 cover
 these forms as they cover the helper forms, and no diagnostic changes for them. They are defects
-on `main` today, so they are also recorded as an issue of their own (decision D11); the
-orchestrating session opens it, and no number is assigned at the time of this text.
+on `main` today, so they are also recorded as an issue of their own (decision D11): #1876, which the
+orchestrating session opened on 2026-12-02.
 
 #### The refusals that go (proposal, from D8)
 
@@ -807,8 +807,7 @@ Open:
 - No question for the owner is open. The follow-ups below are recorded, each out of scope here.
 - Follow-up F7 (decision D9): whether the range sentence (`constF32OutOfRange`) goes, with the two
   readings of question 5. A separate question for the owner.
-- The issue of decision D11 is not opened at the time of this text. Next action: the orchestrating
-  session opens it and records its number here.
+- Issue #1876 (decision D11) is open. The implementation of this proposal closes it.
 - Follow-up F3 (decision D8): whether a warning takes the place of the refusal that goes. A
   separate question for the owner; out of scope here.
 - Follow-up F4: a `clamp` with crossed constant bounds is refused where the author writes it and
