@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { compileModule } from '../../core/oracle.js';
+import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const program = (body: string): string => `"use typeshade"\n${body}\n`;
@@ -104,5 +106,20 @@ describe('a number that one use makes an integer and that "/" divides stays refu
       'TS8003',
       '"n" is a u32 where another line reads it, and no operand of "n / 2" has a declared type, so the "/" does not say which division it is. Write "f32(n) / 2" for the float division.',
     );
+  });
+});
+
+describe('the CPU oracle runs each copy of a parameter inferred from the calls', () => {
+  it('gives the value JavaScript gives, on both CPU paths', () => {
+    const h = bothTake(
+      program(
+        'function scale(v, k) { return v * k; }\n' +
+          'export function run(): f32 { const i: i32 = 7; return scale(1.5, 2) + f32(scale(i, 2)); }\n' +
+          '@fragment export function fs(): vec4 { return vec4(run()); }',
+      ),
+    );
+    for (const make of [compileModule, compileModuleJs]) {
+      expect(make(h.result.module).fns.run!(), make.name).toBe(17);
+    }
   });
 });
