@@ -1,4 +1,3 @@
-import type { CheckStmt } from './nodes/check-stmt.js';
 import type { ShaderType } from './types.js';
 import type { SourceSpan } from './span.js';
 import type { DeclarableCapability } from './nodes/capabilities.js';
@@ -268,7 +267,6 @@ export type Stmt =
        *  an EDSL-authored or pass-synthesised statement. Read it with {@link sourceSpanOf}. */
       readonly span?: SourceSpan;
     }
-  | CheckStmt
   | { readonly s: 'break'; readonly span?: SourceSpan }
   | { readonly s: 'continue'; readonly span?: SourceSpan }
   | { readonly s: 'discard'; readonly span?: SourceSpan }

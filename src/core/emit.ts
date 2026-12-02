@@ -6,7 +6,7 @@
 // in `backend.ts`). Backends provide those fragments; they do NOT re-implement
 // the control-flow walk (no duplicated if/for/switch/return logic that can drift).
 
-import { checkUnsupported } from './check-message.js';
+import { checkUnsupported, isCheckCall } from './check-message.js';
 import { withoutKernels } from './ir/kernels.js';
 import { UnsupportedFeatureError, type Backend } from './backend.js';
 import type { Expr, Stmt, ModuleDecl, ShaderType, FuncDecl } from './ir/index.js';
@@ -207,6 +207,7 @@ function emitLeaf(
       // CPU/debug backend delivers them to ConsoleSink. Keeping a comment here preserves valid
       // WGSL/GLSL output without inventing a shader-side console API.
       if (e.fn.startsWith('console.')) return `/* typeshade ${e.fn} */`;
+      if (isCheckCall(e)) throw checkUnsupported(be.id);
       // A CPU-only id (the rounding step, an internal operation of the libm) has no shader
       // spelling. A module that declares a function under the name calls that function.
       if (CPU_ONLY_IDS.has(e.fn) && !declaredByName.has(e.fn)) {
@@ -313,8 +314,6 @@ export function emitStmt(s: Stmt, depth: number, be: Backend, parens: ParenMode 
       return `${p}continue;`;
     case 'discard':
       return `${p}discard;`;
-    case 'check':
-      throw checkUnsupported(be.id);
     case 'call': {
       // A user function's dropped result is bare on both targets. A value-returning builtin,
       // and a value a pass folded the call into, take the backend's phony assignment where it

@@ -1,6 +1,7 @@
 import type ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { boolT, u32T } from '../../../core/ir/types.js';
+import { boolT, u32T, voidT } from '../../../core/ir/types.js';
+import { CHECK_FN, checkLabels } from '../../../core/check-message.js';
 import type { LoweringScope } from '../context.js';
 import { spanOf } from '../span.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -53,7 +54,17 @@ export function lowerCheckedCast(
       params: [{ name: 'value', type: from }],
       ret: inside.type,
       body: [
-        { s: 'check', fail, code: 2, site, tag, classes: names, expected: cls, span },
+        {
+          s: 'call',
+          expr: {
+            op: 'call',
+            type: voidT,
+            fn: CHECK_FN,
+            args: [fail, tag],
+            labels: checkLabels({ code: 2, site, expected: cls, classes: names }),
+            span,
+          },
+        },
         { s: 'return', expr: inside },
       ],
     }),

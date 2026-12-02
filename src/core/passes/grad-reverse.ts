@@ -594,7 +594,6 @@ class Reverse {
       }
       case 'for':
         return this.loop(s);
-      case 'check':
       case 'raw':
       case 'placeholder':
         throw refuse(`"${this.f.name}" contains a ${s.s} statement, which grad cannot read`);

@@ -1,7 +1,7 @@
 // Why: this oracle is an f64 ALGEBRA oracle, not an f32-precision oracle. Its f32 mode rounds per
 // operation but is not an f32 hardware oracle; the GPU gates hold the f32 half of the contract.
 
-import { checkOrThrow } from './check-message.js';
+import { checkFacts, checkOrThrow, isCheckCall } from './check-message.js';
 import type { Expr, Stmt, ModuleDecl, StructDecl, ShaderType, FuncDecl } from './ir/index.js';
 import { validate } from './passes/validate.js';
 import { autoVars } from './passes/opt/index.js';
@@ -226,6 +226,8 @@ function evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: Ctx): CpuValue {
         }
         return evalExpr(a, env, ctx);
       });
+      if (isCheckCall(e))
+        return checkOrThrow(checkFacts(e), args[0], args[1]) as unknown as CpuValue;
       if (e.declRef === undefined && e.fn.startsWith('console.')) {
         const method = e.fn.slice('console.'.length);
         if (ctx.consoleSink)
@@ -631,9 +633,6 @@ function execBody(body: readonly Stmt[], env: Map<string, CpuValue>, ctx: Ctx): 
         return { kind: 'continue' };
       case 'discard':
         return { kind: 'discard' };
-      case 'check':
-        checkOrThrow(s, evalExpr(s.fail, env, ctx), evalExpr(s.tag, env, ctx));
-        break;
       case 'call':
         // Evaluated for its effect (a binding write inside the callee); the value is dropped.
         evalExpr(s.expr, env, ctx);

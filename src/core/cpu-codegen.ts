@@ -62,7 +62,7 @@
 // `unsafe-eval` host) throws so the caller can fall the whole module back to the
 // interpreter.
 
-import { checkSource } from './check-message.js';
+import { checkFacts, checkSource, isCheckCall } from './check-message.js';
 import type {
   Expr,
   Stmt,
@@ -423,7 +423,7 @@ function callKind(e: Call, fnNames: ReadonlySet<string>): CallKind {
   const intrinsic = e.declRef === undefined;
   if (intrinsic && isBarrierIntrinsic(e.fn)) return 'barrier';
   if (intrinsic && isAtomicIntrinsic(e.fn)) return 'atomic';
-  if (intrinsic && e.fn.startsWith('console.')) return 'console';
+  if (intrinsic && (isCheckCall(e) || e.fn.startsWith('console.'))) return 'console';
   // f32→u32/i32 SATURATES per WGSL — the SAME static-type branch the interpreter takes
   // (oracle.ts 'call'), baked at compile time so the twins stay bit-identical. Integer sources
   // fall through to the wrapping BUILTINS forms.
@@ -1165,6 +1165,7 @@ function emitCall(e: Call, S: FnCtx): Js {
   });
   switch (kind) {
     case 'console': {
+      if (isCheckCall(e)) return { js: checkSource(checkFacts(e), args[0]!, args[1]!) };
       const method = e.fn.slice('console.'.length);
       const rows = consoleTableRows(
         method,
@@ -1473,8 +1474,6 @@ function emitStmt(s: Stmt, S: FnCtx): string {
     case 'discard':
       // The interpreter's discard signal propagates out of the fn as `undefined`.
       return `return undefined;`;
-    case 'check':
-      return checkSource(s, (e) => emitExpr(e, S));
     case 'call':
       // Evaluated for its effect; the value is dropped, as the GPU drops it.
       return `${emitExpr(s.expr, S)};`;

@@ -113,8 +113,6 @@ export function lowerStmt(s: Stmt, ctx: LowerCtx): Stmt {
         cases: s.cases.map((c) => ({ ...c, body: c.body.map((b) => lowerStmt(b, ctx)) })),
         ...(s.defaultBody ? { defaultBody: s.defaultBody.map((b) => lowerStmt(b, ctx)) } : {}),
       };
-    case 'check':
-      return { ...s, fail: walk(s.fail) };
     case 'break':
     case 'continue':
     case 'discard':

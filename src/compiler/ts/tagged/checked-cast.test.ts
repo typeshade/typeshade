@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bothHalves } from '../../../testing/both-halves.js';
+import { collectCheckSites } from '../../../core/check-sites.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 
@@ -46,13 +47,13 @@ describe('an unproved downcast reads the tag', () => {
 
   it('lists the checked operation in the site table', () => {
     const both = bothHalves(cast('new Square()'));
-    expect(both.result.sites).toEqual([
+    expect(collectCheckSites(both.result.module.funcs)).toEqual([
       { site: 0, file: 'a.shade.ts', line: 14, operation: 'as Square' },
     ]);
   });
 
   it('gives a program with no checked operation an empty site table', () => {
     const both = bothHalves(program('return vec4(1.);'));
-    expect(both.result.sites).toEqual([]);
+    expect(collectCheckSites(both.result.module.funcs)).toEqual([]);
   });
 });
