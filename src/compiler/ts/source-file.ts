@@ -40,6 +40,7 @@ import {
 } from './decorated-form.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
+import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
 import { lowerSourceFunctions } from './lower/function.js';
 import { settleInference, settleLoweredStorageAccess } from './storage-access.js';
@@ -383,15 +384,16 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
       ),
     );
   }
+  const shape = (): ModuleDecl => ({
+    consts: [...consts],
+    structs: emittedStructDecls(structs),
+    bindings: [...bindings],
+    funcs: [...funcs],
+    overrides: [...overrides],
+    vars: [...vars],
+  });
+  diagnostics.push(...arrayLimitDiagnostics(shape(), sourceFile, symbols));
   if (!compilingCheckedEdit()) {
-    const shape = (): ModuleDecl => ({
-      consts: [...consts],
-      structs: emittedStructDecls(structs),
-      bindings: [...bindings],
-      funcs: [...funcs],
-      overrides: [...overrides],
-      vars: [...vars],
-    });
     const rewrite = rewriteDerivatives(shape(), {
       builtIfs,
       calleeText: calleesAsWritten(sourceFile, funcs),
@@ -419,19 +421,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
     funcs.some((f) => f.kernel === true) &&
     !diagnostics.some((d) => d.category === 'error')
   ) {
-    diagnostics.push(
-      ...kernelLoopDiagnostics(
-        {
-          consts: [...consts],
-          structs: emittedStructDecls(structs),
-          bindings: [...bindings],
-          funcs: [...funcs],
-          overrides: [...overrides],
-          vars: [...vars],
-        },
-        () => sourceFile,
-      ),
-    );
+    diagnostics.push(...kernelLoopDiagnostics(shape(), () => sourceFile));
   }
   reportUndeclaredValues(sourceFile, diagnostics);
   const exported = exportedConstantNames(sourceFile);
