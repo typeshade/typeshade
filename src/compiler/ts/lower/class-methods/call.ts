@@ -34,6 +34,7 @@ import {
   declaringClassOf,
 } from './model.js';
 import { pushDiag } from './push-diag.js';
+import { dispatchOr, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
 
 function noStaticFunction(
@@ -306,7 +307,7 @@ export function lowerClassCall(
   const name = recv.type.name;
   const written = authorTypeText(recv.type);
   const shown = `${written}.${member}`;
-  const found = memberFunctionOf(name, member, 'method', scope);
+  const found = methodOrFirst(name, member, sourceFile, scope);
   const withheld = scope.isWithheld(name, emittedMemberName(member));
   if (found === undefined) {
     if (withheld) return undefined;
@@ -359,7 +360,8 @@ export function lowerClassCall(
     );
     return undefined;
   }
-  const { decl, cf } = found;
+  const { cf } = found;
+  const decl = dispatchOr(name, member, found.decl, node, sourceFile, scope, diagnostics);
   if (!checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics))
     return undefined;
   if (!checkFunctionAccess(cf, name, callee.name, sourceFile, scope, diagnostics)) return undefined;

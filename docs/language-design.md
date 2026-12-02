@@ -381,7 +381,7 @@ A parameter's width must come from the places that call the function:
 1. One call site, or call sites of one width: the parameter has the width of the values the calls pass.
 2. Call sites of different widths: the function is compiled once for each set of widths the calls use, as a generic function is (Rule 8.9, Rule 3.9); no call is refused for its width.
 3. No call site: the parameter is `f32`.
-4. An exported function: a call of it from any file of the program (Rule 3.9) is a call site and rules 1 to 3 apply; a call from outside the program is not read. A parameter of an entry point or a kernel function is inferred from the uses in its body only, and is `f32` where none decides.
+4. An exported function: a call of it from any file of the program (Rule 3.9) is a call site and rules 1 to 3 apply; a call from outside the program is not read, and a parameter of the function that the host calls is inferred from the uses in its body, and is `f32` where none decides. A parameter of an entry point or a kernel function is inferred from the uses in its body only, and is `f32` where none decides.
 5. A recursive function: the width of a parameter of a call cycle is the width the calls from outside the cycle pass, and the calls inside the cycle must agree with it or the cycle is compiled once for each such width (recursion itself stays under Rule 8.4).
 6. A value whose uses in one function demand two widths, and a `number` that one use makes an integer and that `/` divides, must be refused as Rule 5.1 refuses them.
 
@@ -713,7 +713,7 @@ The check closes over the call graph, and `discard()` is not a call the surface 
 - Derives from: [Discard Statement](https://gpuweb.github.io/gpuweb/wgsl/#discard-statement) ("must only be used in a fragment shader stage"); surface §10; `declare const discard: void` in `src/language-service/ambient.ts`.
 - Enforced by: `src/compiler/ts/builtins.test.ts` (`discard`: lowers to the discard statement, emits it on both targets); `TS8099` names the entry, or the helper and the entry, on the wrong stage; `discard()` is `TS8004`, which says that `discard` is a statement and is written without the parentheses (`src/compiler/ts/unknown-names.test.ts`).
 
-**Rule 7.8.** The refusals of surface §28 (a union of two GPU types, a string type, an absent literal outside the positions of Rule 7.10, a mixed tuple, a rest tuple, `symbol`, an intersection of carriers, `instanceof`, `in`) must apply to expressions as they do to types, each in one sentence.
+**Rule 7.8.** The refusals of surface §28 (a union of two GPU types, a string type, an absent literal outside the positions of Rule 7.10, a mixed tuple, a rest tuple, `symbol`, an intersection of carriers, `in`) must apply to expressions as they do to types, each in one sentence.
 `T | undefined`, `T | null` and `T | null | undefined` are accepted where Rule 7.10 admits them. An absent literal needs a payload type from its context; `null` or `undefined` alone is not a payload type (change 0098).
 The one string an expression may be is a string literal written as an argument of a `console` call: it is a label, which the host keeps and the event carries in its place, and it never reaches a target (surface §66).
 A template with a value in it is refused there with the arguments to write instead.
@@ -892,7 +892,7 @@ A kernel function's parameter of an array with no size is the caller's storage (
   input and distinct local by `src/compiler/ts/tint-invalid.test.ts`; the packed-package
   path by `journeys/mutable-parameters/`.
 
-**Rule 8.9.** Method dispatch must be static, and a generic function or class must be compiled once per set of type arguments the program uses (Rule 3.9).
+**Rule 8.9.** A method call must be resolved at compile time where the class of the receiver is known, and by a branch on the receiver's tag where it is not; a generic function or class must be compiled once per set of type arguments the program uses (Rule 3.9).
 A derived class value may occupy a base-typed position when its base view is proved read-only
 and dispatch-equivalent: every base-visible method or accessor has the same body on the concrete
 class, no receiver writes or receiver escape are lost, and the projected fields cannot observably
@@ -900,15 +900,22 @@ change through an alias after construction. The proof is conservative across the
 unknown receivers and unproved alias writes do not establish safety. Arguments, initializers,
 assignments, returns and contextual composite elements use the same conversion. A generated
 function takes the concrete value once and constructs its base representation, preserving effects
-and source evaluation order. A view that needs runtime override selection or receiver retention
-remains refused with the concrete type to keep; no general dynamic-dispatch restriction is imposed
-by WGSL itself.
+and source evaluation order. A value whose base view is not proved is accepted and carries a tag: a base-typed local,
+parameter, result, field or array element holds the base's fields, the fields of each subclass of
+the program and a tag, a call on the base type is a `switch` on the tag that runs the concrete
+method of the concrete class, a getter is dispatched the same way, and a method that writes `this`
+writes the concrete fields back and keeps the tag. `a instanceof B` reads the tag, and inside its
+then-branch `a` is read as a `B`. A downcast `a as B` whose class no `instanceof` test proved
+needs the run-time error flag of change 0161 and is not supported yet. A base-typed value in a
+binding or in the signature of a stage or a kernel function is refused (`TS8002`): the tag and the
+subclass fields have no host layout. The closed set of classes of the program makes the branch
+finite; no general dynamic-dispatch restriction is imposed by WGSL itself.
 A class with no instance fields remains a constructible value, including method-only, static-only,
 inherited, mixin and generic classes. Its authored field list remains empty; GPU lowering provides
 an internal carrier without adding source members or inherited fields.
 A body a class inherits is compiled again for that class; what fails only there (a call that takes the base, a static the class does not have) must be refused when a function that is not a class's own reaches it through calls, and must not be when nothing does, the body being dropped with every function that calls it.
 
-- Rationale: this representation settles generic arguments and concrete receiver classes during compilation. A read-only base projection is accepted only when it preserves that receiver's behavior; a value requiring runtime selection needs a retained concrete representation and generated dispatch.
+- Rationale: this representation settles generic arguments and concrete receiver classes during compilation. A read-only base projection is accepted only when it preserves that receiver's behavior; a value requiring runtime selection carries a tag, and the closed set of classes of the program makes the generated dispatch finite.
 - Derives from: [Functions](https://gpuweb.github.io/gpuweb/wgsl/#functions) ("each user-defined function only has one overload"); surface §26, §30, §32 (design #92).
 - Enforced by: `TS8035 CLASS_MEMBER` and `examples/gallery/generic-class/generic-class.shade.ts`; `src/compiler/ts/class-syntax.test.ts` for a body a class inherits that fails for it alone, said when a call reaches it and dropped when none does.
   Read-only base views and unsafe overrides, accessors, receiver writes and alias mutation are
@@ -1706,11 +1713,11 @@ Constants selected by an entry call (Rule 8.24, change 0084) are captured when t
 - Derives from: `changes/0119-subgroup-reduction-variant.md` (sections 2 to 5, decisions O1, O3 and O4); `docs/compiler-owns-performance.md`; changes 0073 and 0085 (the flavor axis); #536.
 - Enforced by: `src/core/subgroup-probe.ts` (the probe's text, its known answers and `probeSubgroups`), pinned by `src/core/subgroup-probe.test.ts`; `createDevice` and `DeviceImpl` in `src/runtime/device.ts` and `gpuDevice` in `src/core/host-entry.ts` (the probe at open, the option, the observation and the statistics), pinned by `src/runtime/device.test.ts` (a device that passes, fails, lacks the feature or keeps it off, and the default owner); `textOf` in `src/core/host-kernel.ts` (the dispatch's choice); `journeys/subgroup-folds/` (equal bits on a device that selects the variant).
 
-**Rule 11.27.** A function of an emitted module must hold no constant expression that its target refuses to evaluate, or evaluates to another value than the operation has at run time: the pass that settles constant expressions binds an operand of such an operation to a `let`, and the operation is evaluated when the shader runs.
+**Rule 11.27.** A function of an emitted module must hold no constant expression that its target refuses to evaluate, or evaluates to a value outside what the stated accuracy of the operation allows at run time: the pass that settles constant expressions binds an operand of such an operation to a `let`, and the operation is evaluated when the shader runs. A `smoothstep` of `f32` operands (a scalar or a vector) whose edges are equal must have one value on every target and on the oracle: 1 where `x` is above the edge, and 0 elsewhere.
 
 - Rationale: WGSL evaluates a constant expression when it creates the shader and makes one outside a builtin's domain or past the range of its type an error; the compiler can give such an operation its run-time value by evaluating it when the shader runs, so the form is not refused (OD-9), whether the author wrote the constants in the call or passed them through a helper, and the same source does not compile or fail by optimization level. A WebGL2 driver accepts such an expression and folds it to a value of its own (`pow(-2.0, 2.0)` to 0).
 - Derives from: `changes/0156-optimizer-makes-no-refused-constant.md` (P1 to P5, amendment A1); #368; #613; #1789; #1876; OD-3; OD-9.
-- Enforced by: `settleConstExprs` (`src/core/passes/const-expr.ts`) and `constFold` (`src/core/passes/opt/const-fold.ts`), pinned by `src/core/passes/const-bind.test.ts` (each class of the scope table, and what stays unbound), `src/core/passes/const-bind-emit.test.ts` (each emit path) and `src/core/backends/glsl-const-bind.test.ts` (the operand in a local on GLSL ES 3.00); both halves read the helper forms and the twelve forms of #1876 in `src/compiler/ts/const-bind-forms.test.ts`, and the refusals that stay in `src/compiler/ts/const-bind-refusals.test.ts`; the const-bind leg of `scripts/compile-gate.ts` judges the programs on Tint and WebGL2 and hands Tint the text that the baseline emitted for each class (Rule 13.3).
+- Enforced by: `settleConstExprs` (`src/core/passes/const-expr.ts`) and `constFold` (`src/core/passes/opt/const-fold.ts`), pinned by `src/core/passes/const-bind.test.ts` (each class of the scope table, and what stays unbound), `src/core/passes/const-bind-emit.test.ts` (each emit path) and `src/core/backends/glsl-const-bind.test.ts` (the operand in a local on GLSL ES 3.00); the equal edges of `smoothstep` are settled by `smoothstepEqualEdges` (`src/core/backends/smoothstep-helper.ts`) and the oracle's `smoothstep` (`src/core/cpu-runtime/builtin-tables.ts`), pinned by `src/core/backends/smoothstep-helper.test.ts`, `src/core/backends/smoothstep-equal-edges.test.ts` and `src/core/passes/grad-smoothstep-equal-edges.test.ts`; both halves read the helper forms and the twelve forms of #1876 in `src/compiler/ts/const-bind-forms.test.ts`, and the refusals that stay in `src/compiler/ts/const-bind-refusals.test.ts`; the const-bind leg of `scripts/compile-gate.ts` judges the programs on Tint and WebGL2 and hands Tint the text that the baseline emitted for each class (Rule 13.3).
 
 ## 12. Diagnostics
 

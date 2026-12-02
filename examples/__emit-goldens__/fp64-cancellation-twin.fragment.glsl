@@ -9,6 +9,10 @@ layout(std140) uniform Uniforms {
 } u;
 
 uniform highp sampler2D _fp64;
+float _smoothstep_f32(float lo, float hi, float x) {
+  return ((lo == hi) ? float((x > lo)) : smoothstep(lo, hi, x));
+}
+
 vec2 df64_twoSum(float a, float b, float _fp64_g) {
   float _v0 = (a + b);
   float _v1 = (((_v0 * _fp64_g) - a) * _fp64_g);
@@ -122,17 +126,17 @@ void main() {
   float dgy = min(gyf, (1.0 - gyf));
   float aaCx = (30.0 / u.resolution.x);
   float aaCy = (15.0 / u.resolution.y);
-  float grid = ((1.0 - smoothstep(0.0, aaCx, dgx)) + (1.0 - smoothstep(0.0, aaCy, dgy)));
+  float grid = ((1.0 - _smoothstep_f32(0.0, aaCx, dgx)) + (1.0 - _smoothstep_f32(0.0, aaCy, dgy)));
   vec3 paper = vec3(0.96, 0.94, 0.88);
   vec3 rgb0 = mix(paper, vec3(0.72, 0.78, 0.86), (min(grid, 1.0) * 0.45));
   float fill = step(py, v);
   vec3 rgb1 = mix(rgb0, vec3(0.62, 0.74, 0.9), (fill * 0.5));
-  float ink = (1.0 - smoothstep((px * 1.2), (px * 3.0), abs((v - py))));
+  float ink = (1.0 - _smoothstep_f32((px * 1.2), (px * 3.0), abs((v - py))));
   vec3 rgb2 = mix(rgb1, vec3(0.13, 0.16, 0.3), (ink * 0.85));
-  float refLine = (1.0 - smoothstep((px * 0.8), (px * 2.2), abs((truth - py))));
+  float refLine = (1.0 - _smoothstep_f32((px * 0.8), (px * 2.2), abs((truth - py))));
   vec3 rgb3 = mix(rgb2, vec3(0.8, 0.25, 0.2), (refLine * 0.65));
   float _lc0 = (px * 1.5);
-  float axis = min(smoothstep(0.0, _lc0, abs(py)), smoothstep(0.0, _lc0, (abs(_gv0) * 2.0)));
+  float axis = min(_smoothstep_f32(0.0, _lc0, abs(py)), _smoothstep_f32(0.0, _lc0, (abs(_gv0) * 2.0)));
   vec3 rgb = mix(vec3(0.35, 0.33, 0.3), rgb3, axis);
   _ret = vec4(rgb, 1.0);
 }

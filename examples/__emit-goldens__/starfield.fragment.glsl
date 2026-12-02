@@ -10,6 +10,10 @@ layout(std140) uniform Uniforms {
 int _f2i(float x) {
   return int(mix(clamp(x, -2147483648.0, 2147483520.0), 0.0, isnan(x)));
 }
+float _smoothstep_f32(float lo, float hi, float x) {
+  return ((lo == hi) ? float((x > lo)) : smoothstep(lo, hi, x));
+}
+
 uint hash32(uint x) {
   uint _v0 = ((x ^ (x >> 16u)) * 2246822519u);
   uint _v1 = ((_v0 ^ (_v0 >> 13u)) * 3266489917u);
@@ -38,7 +42,7 @@ void main() {
     vec2 _gv1 = ((vec2((_cse0 + (_licm0 * ((_gv0 * 0.014) + 0.01))), _cse1) * ((_gv0 * 14.0) + 18.0)) + (_gv0 * 37.7));
     vec2 _v2 = floor(_gv1);
     float _v3 = hash(_v2);
-    float _v4 = (1.0 - smoothstep(0.0, (0.06 - (_gv0 * 0.012)), distance(fract(_gv1), ((vec2(hash((_v2 + _licm1)), hash((_v2 + _licm2))) * 0.7) + 0.15))));
+    float _v4 = (1.0 - _smoothstep_f32(0.0, (0.06 - (_gv0 * 0.012)), distance(fract(_gv1), ((vec2(hash((_v2 + _licm1)), hash((_v2 + _licm2))) * 0.7) + 0.15))));
     _v0 = (_v0 + (mix(_licm3, _licm4, _v3) * ((((_v4 * _v4) * ((sin(((_licm0 * ((_v3 * 4.0) + 2.0)) + (_v3 * 40.0))) * 0.4) + 0.6)) * step(_licm5, _v3)) * (1.0 - (_gv0 * 0.25)))));
   }
   float _v5 = (_cse1 + (_cse0 * 0.35));

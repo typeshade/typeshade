@@ -470,14 +470,14 @@ describe('every PORTABLE id survives both writers under its own name', () => {
     });
   };
 
-  const returnedCall = (text: string): string => /return ([^;]*);/.exec(text)?.[1] ?? '<no return>';
+  const returnedCall = (t: string): string => /probe\(.*\{\s*return ([^;]*);/.exec(t)?.[1] ?? '';
 
   it('spells every portable id the same way on WGSL and on GLSL ES 3.00, and that way is the id', () => {
     const wrong: string[] = [];
     for (const id of [...PORTABLE_INTRINSICS].sort()) {
       const arity = MATH_FN_ARITY[id] ?? 1;
       const m = probeModule(id, arity);
-      const expected = `${id}(${ARG_NAMES.slice(0, arity).join(', ')})`;
+      const expected = `${id === 'smoothstep' ? '_smoothstep_f32' : id}(${ARG_NAMES.slice(0, arity).join(', ')})`;
       const wgsl = returnedCall(emitModule(m));
       const glsl = returnedCall(emitGlslModule(m, 'fragment'));
       if (wgsl !== expected || glsl !== expected) {

@@ -109,7 +109,11 @@ export const RULES: Readonly<Record<string, Rule>> = {
     if (dt === null) return null;
     const u = call('saturate', [t], T);
     const k = bin('*', bin('*', lit(6), u, T), bin('-', lit(1), u, T), T);
-    return bin('*', k, bin('/', dt, w, T), T);
+    return pick(
+      cmp('>', call('abs', [w], T), zero(T)),
+      bin('*', k, bin('/', dt, w, T), T),
+      zero(T),
+    );
   },
   pow: (a, d, T) => {
     const [x, y] = a as [Expr, Expr];

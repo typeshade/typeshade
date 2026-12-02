@@ -359,7 +359,7 @@ describe('X-GIS #763 X — type-surface sweep', () => {
 
   it('X15: smoothstep has a K-preserving vector overload; mixed swizzle sets throw', () => {
     const g = fn('x15', { e: vec2fT, x: vec2fT }, ({ e, x }) => smoothstep(e, e, x).x);
-    expect(emitF(g)).toContain('smoothstep(e, e, x)');
+    expect(emitF(g)).toContain('_smoothstep_vec2(e, e, x)');
     const v = vec4(1, 2, 3, 4);
     expect(() => v.swizzle('xg')).toThrow(/mixes xyzw and rgba/);
   });

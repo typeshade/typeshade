@@ -15,6 +15,10 @@ struct Capped {
 };
 const float Disc_SIZE = 0.2;
 const float Capped_SIZE = 0.35;
+float _smoothstep_f32(float lo, float hi, float x) {
+  return ((lo == hi) ? float((x > lo)) : smoothstep(lo, hi, x));
+}
+
 Disc Disc_at(inout Disc self_, vec2 c) {
   self_.center = c;
   return self_;
@@ -35,7 +39,7 @@ Disc Disc_tinted(inout Disc self_, vec3 c) {
 }
 
 float Disc_coverage(Disc self_, vec2 p) {
-  return (1.0 - smoothstep((self_.radius - 0.01), self_.radius, length((p - self_.center))));
+  return (1.0 - _smoothstep_f32((self_.radius - 0.01), self_.radius, length((p - self_.center))));
 }
 
 Disc Disc_unit() {
@@ -83,7 +87,7 @@ void main() {
   Disc_sized(_chain, 0.1);
   Disc c = Disc_tinted(_chain, vec3(0.9, 0.3, 0.4));
   vec3 col = mix(vec3(0.07, 0.08, 0.14), a.tint, Disc_coverage(a, uv));
-  col = mix(col, b.tint, (1.0 - smoothstep((b.radius - 0.01), b.radius, length((uv - b.center)))));
+  col = mix(col, b.tint, (1.0 - _smoothstep_f32((b.radius - 0.01), b.radius, length((uv - b.center)))));
   col = mix(col, c.tint, Disc_coverage(c, uv));
   color = vec4(col, 1.0);
 }

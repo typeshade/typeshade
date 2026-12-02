@@ -19,6 +19,10 @@ struct DF64Vec2 {
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var _fp64: texture_2d<f32>;
 
+fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let x = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -52,8 +56,8 @@ fn fs_rtc(vo: VsOut) -> @location(0) vec4<f32> {
   let r = length(vec2<f32>(ex, ey));
   let pixw = (span / (u.resolution.x * 0.5));
   let tri = (((-abs((fract((r / rw)) - 0.5))) + 0.5) * rw);
-  let ring = (1.0 - smoothstep(0.0, ((pixw * 1.6) + 1e-9), tri));
-  let cross = (1.0 - smoothstep(0.0, ((pixw * 1.4) + 1e-9), min(abs(ex), abs(ey))));
+  let ring = (1.0 - _smoothstep_f32(0.0, ((pixw * 1.6) + 1e-9), tri));
+  let cross = (1.0 - _smoothstep_f32(0.0, ((pixw * 1.4) + 1e-9), min(abs(ex), abs(ey))));
   let dotGlow = exp((-(r / ((pixw * 6.0) + 1e-9))));
   let vignette = max(0.0, (1.0 - (r / (span * 0.75))));
   let bg = mix(vec3<f32>(0.01, 0.04, 0.02), vec3<f32>(0.02, 0.09, 0.045), vignette);

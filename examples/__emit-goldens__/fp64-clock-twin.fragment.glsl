@@ -11,6 +11,10 @@ layout(std140) uniform Uniforms {
 } U;
 
 uniform highp sampler2D _fp64;
+float _smoothstep_f32(float lo, float hi, float x) {
+  return ((lo == hi) ? float((x > lo)) : smoothstep(lo, hi, x));
+}
+
 vec2 df64_twoSum(float a, float b, float _fp64_g) {
   float _v0 = (a + b);
   float _v1 = (((_v0 * _fp64_g) - a) * _fp64_g);
@@ -98,13 +102,13 @@ void main() {
   float r = length(c);
   float a01 = fract((0.25 - (atan(_cse2, _gv0) / 6.283185307179586)));
   float px = (2.0 / U.resolution.y);
-  float bezel = (1.0 - smoothstep((px * 1.5), (px * 3.0), (abs((r - 0.82)) - 0.012)));
+  float bezel = (1.0 - _smoothstep_f32((px * 1.5), (px * 3.0), (abs((r - 0.82)) - 0.012)));
   float tickA = ((-abs((fract((a01 * 12.0)) - 0.5))) + 0.5);
   float tick = (((1.0 - smoothstep(0.0, 0.035, tickA)) * smoothstep(0.62, 0.66, r)) * (1.0 - smoothstep(0.78, 0.8, r)));
   float behind = fract(((phase - a01) + 1.0));
   float hand = (((1.0 - smoothstep(0.0, 0.006, min(behind, (1.0 - behind)))) * step(r, 0.6)) * smoothstep(0.05, 0.1, r));
   float trail = ((exp((behind * -5.0)) * 0.35) * step(r, 0.58));
-  float hub = (1.0 - smoothstep((px * 2.0), (px * 5.0), r));
+  float hub = (1.0 - _smoothstep_f32((px * 2.0), (px * 5.0), r));
   vec3 face = mix(vec3(0.03, 0.045, 0.08), vec3(0.05, 0.075, 0.12), r);
   vec3 rgb = (((((face + (vec3(0.85, 0.9, 1.0) * (bezel * 0.35))) + (vec3(0.8, 0.85, 0.95) * (tick * 0.5))) + (vec3(1.0, 0.72, 0.2) * hand)) + (vec3(1.0, 0.6, 0.15) * trail)) + (vec3(1.0, 0.85, 0.5) * hub));
   _ret = vec4(rgb, 1.0);
