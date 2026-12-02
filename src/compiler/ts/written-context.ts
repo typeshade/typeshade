@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
+import { shownShape } from './type-map/shapes.js';
 import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
 import { logicalTypeKey as typeKey, optionalInner, optionalAbsence } from './optional.js';
 import { authorTypeName } from './type-map/scalar-names.js';
@@ -133,7 +134,7 @@ export function authorTypeText(t: ShaderType): string {
       if (cas !== undefined) {
         return `{ ${cas.fields.map((f) => `${f.name}: ${authorTypeText(f.type)}`).join('; ')} }`;
       }
-      return t.name;
+      return shownShape(t.name) ?? t.name;
     }
     case 'array':
       return t.size !== undefined
