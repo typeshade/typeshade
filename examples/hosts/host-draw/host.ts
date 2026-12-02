@@ -3,7 +3,8 @@
 // The first draw into a canvas picks its tier: WebGPU, then WebGL2, then the CPU tier.
 import { fs } from './host-draw.shade.ts';
 
-/** Draw one frame at `time` seconds. The promise resolves when the frame is submitted. */
+/** Draw one frame at `time` seconds. The promise resolves when the frame is submitted. A host vector
+ *  is a readonly tuple: `size` is built whole each frame, never written one component at a time. */
 export async function run(canvas: HTMLCanvasElement | OffscreenCanvas, time = 0): Promise<void> {
   await fs(canvas, { frame: { time, size: [canvas.width, canvas.height] } });
 }
