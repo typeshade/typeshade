@@ -59,8 +59,8 @@ describe('a type alias used more than once', () => {
   });
 
   it('reports a refused alias as often as a single use does', () => {
-    const { diagnostics } = mapCounting(doubling(2, 'number'));
-    const once = mapCounting(doubling(0, 'number')).diagnostics;
+    const { diagnostics } = mapCounting(doubling(2, 'string'));
+    const once = mapCounting(doubling(0, 'string')).diagnostics;
     expect(once.length).toBeGreaterThan(0);
     expect(diagnostics.map((d) => d.code)).toEqual(once.map((d) => d.code));
   });

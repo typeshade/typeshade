@@ -96,7 +96,7 @@ const xs = array<f32, 2>(1., 2.);
     expect(typed.editor).toContain(typed.compiler[0]);
   });
 
-  it('a parameter it cannot take is the one sentence, and the call adds nothing', () => {
+  it('a parameter it cannot take is the one sentence, and an unannotated one says nothing', () => {
     const halves = bothHalves(
       inFs('  const f = (x: string): f32 => 1.;\n  return vec4(f(1.), 0., 0., 1.);'),
     );
@@ -105,9 +105,7 @@ const xs = array<f32, 2>(1., 2.);
     const unannotated = bothHalves(
       inFs('  const f = (x) => x;\n  return vec4(f(1.), 0., 0., 1.);'),
     );
-    expect(unannotated.compiler).toEqual([
-      'typeshade TS8002: Parameter "x" requires a TypeShade type annotation.',
-    ]);
+    expect(unannotated.compiler).toEqual([]);
   });
 });
 

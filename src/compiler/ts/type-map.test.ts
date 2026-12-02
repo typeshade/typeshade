@@ -123,8 +123,17 @@ describe('Phase 2 - type mapping', () => {
     expect(diagnostics).toHaveLength(1);
   });
 
-  it('rejects keyword types (number, boolean, string, any)', () => {
-    for (const kw of ['number', 'boolean', 'string', 'any', 'unknown', 'void']) {
+  it('maps number to f32 and boolean to bool with no diagnostic', () => {
+    const number = map('number');
+    expect(number.type).toEqual({ kind: 'scalar', scalar: 'f32' });
+    expect(number.diagnostics).toEqual([]);
+    const boolean = map('boolean');
+    expect(boolean.type).toEqual({ kind: 'scalar', scalar: 'bool' });
+    expect(boolean.diagnostics).toEqual([]);
+  });
+
+  it('rejects keyword types (string, any, unknown, void, bigint, symbol)', () => {
+    for (const kw of ['string', 'any', 'unknown', 'void', 'bigint', 'symbol']) {
       const { type, diagnostics } = map(kw);
       expect(type).toBeUndefined();
       expect(diagnostics).toHaveLength(1);
@@ -157,13 +166,13 @@ describe('Phase 2 - type mapping', () => {
   });
 
   it('records fileName and 1-based line/character on diagnostics', () => {
-    const { diagnostics } = map('number');
+    const { diagnostics } = map('string');
     expect(diagnostics[0]!.fileName).toBe('type-map-test.ts');
     expect(diagnostics[0]!.line).toBeGreaterThanOrEqual(1);
   });
 
   it('works without a diagnostics array (silent failure)', () => {
-    const { typeNode, sourceFile } = parseType('number');
+    const { typeNode, sourceFile } = parseType('string');
     expect(mapTsTypeToShaderType(typeNode, sourceFile)).toBeUndefined();
   });
 });

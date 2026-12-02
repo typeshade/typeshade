@@ -374,6 +374,24 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   of `scripts/bundle-ceiling.json` (125895). The owner approved the rise in the conversation on
   2026-12-02 ("승인").
 
+- **A constant call nested in another is bound when the target refuses it, and so is a vector
+  `bitcast` of an infinity or a NaN** (change 0156, decision D21, deviation (g); draft, measured for
+  size). Before: `h(0.)` with `h(a) = sqrt(sin(a) - 2.)`, `g(4.)` with `g(a) = acos(sqrt(a))`,
+  `q(0.)` with `q(a) = 1. / sin(a)`, `p(1.)` with `p(a) = (cos(a) + 3.) * 3e38 * 10.` and
+  `bitcast<vec2>(vec2u(0x7f800000, 0)).x` reached the WGSL as written, and Tint refused each. After:
+  the evaluator of `settleConstExprs` reads a float call and a float operator over constants, in an
+  exact mode and in an `f32` mode, and binds one operand when either mode gives a value that the
+  target refuses (`let _c1 = (sin(0.0) - 2.0);` and `sqrt(_c1)`). A checked call or a float operator over a
+  builtin that has no value in the pass is bound too, and the `Math` functions the evaluator reads
+  are an allowlist. A call that Tint accepts keeps its text: no golden changes.
+  The bundle budgets rise to the measured sizes (gzip bytes, on this change merged with `main`
+  `5b0bedb6`): `typeshade/runtime` `bytes` 180637 to 180805 and `split.total` 182309 to 182476;
+  `typeshade/emit` `bytes`, `split.initial` and `split.total` 125645 to 125811; `typeshade/fuse`
+  `bytes` 124180 to 124367 and `split.total` 124694 to 124858. Two ceilings of
+  `scripts/bundle-ceiling.json` rise to the measured sizes by the owner's decisions of 2026-12-02
+  ("승인", then "추천대로" for the 168 bytes): `typeshade/runtime` `bytes` 180637 to 180805, and
+  `typeshade/fuse` `bytes` 124297 to 124367. No other ceiling changes.
+
 - **A constant operand that Tint evaluates when it creates the shader is bound to a `let`** (change
   0156, step 2 of 4; Rule 11.27; #1876). Before: a constant passed through a helper (`root(-1.)`
   with `root(a) = sqrt(a)`, `new R(-1.).root()`, `mul(3e38, 10.)`) reached the WGSL as

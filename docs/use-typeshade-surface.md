@@ -4785,7 +4785,7 @@ way. `tsc` is what enforces the distinction, which is where it belongs.
 | `symbol` | a symbol is a JS runtime value. Only a brand key is erased. |
 | `f32 & vec3` | two carriers have different layouts, so no one value is both. |
 | `'x' in b` | a struct has exactly the fields its type declares, so the answer is in the type. Write the field access. |
-| `number`, `boolean` | a number on the GPU has a width: `f32`, `i32`, `u32`. The boolean is spelled `bool`. |
+| `number`, `boolean` | are not refused (Rule 4.6, change 0159). `boolean` is `bool`. `number` is inferred from its uses, and `f32` where none decides; a parameter takes its width from the calls. `f32`, `i32` and `u32` fix a width. |
 
 **And one operator with nothing to be either.** `a >>> b` is refused for a cast and `>>`: a GPU shift is one
 operator whose meaning the **operand's** kind fixes — `>>` on a `u32` is already the logical

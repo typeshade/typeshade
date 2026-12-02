@@ -75,7 +75,7 @@ class V extends Base { b: location<0, vec4> = vec4(0.); }`,
 
   it('are left alone on an exported interface whose fields are not all shader types', () => {
     bothRead(
-      `${header}export interface Config { seed: number; a: location<0, vec4>; b: location<0, vec4> }\n`,
+      `${header}export interface Config { seed: string; a: location<0, vec4>; b: location<0, vec4> }\n`,
       [],
     );
   });

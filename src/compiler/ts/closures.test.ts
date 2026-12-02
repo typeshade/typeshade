@@ -577,8 +577,8 @@ export function run(k: f32): f32 {
   const d = new D();
   return d.m(k);
 }`);
-    expect(only(inherited('const h = (y: number): f32 => y;'))).toBe(
-      `${TS_CODES.UNKNOWN_TYPE} A number on the GPU has a width. Write f32 for a float, i32 or u32 for an integer.`,
+    expect(only(inherited('const h = (y: string): f32 => 1.;'))).toBe(
+      `${TS_CODES.UNKNOWN_TYPE} A string has no GPU representation: there is nothing for it to be at run time. Text that picks between cases is a key type, a union of string literals such as "a" | "b", whose values the GPU holds as ids.`,
     );
     expect(only(inherited('const h = (y: f32): f32 => nope;'))).toBe(
       `${TS_CODES.UNKNOWN_NAME} Unknown identifier "nope".`,

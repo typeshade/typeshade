@@ -92,25 +92,19 @@ function settleRight(bop: BinOp, b: Expr, env: Env): Expr {
   if (intElemOf(b.type) === undefined) return b;
   const v = constValue(b, env);
   if (v === undefined) return b;
-  if ((bop === '/' || bop === '%') && v.includes(0))
-    return spell(
-      v.map((x) => (x === 0 ? 1 : x)),
-      b.type,
-    );
-  if ((bop === '<<' || bop === '>>') && v.some((x) => x > 31))
-    return spell(
-      v.map((x) => x & 31),
-      b.type,
-    );
-  return b;
+  const fix =
+    (bop === '/' || bop === '%') && v.includes(0)
+      ? (x: number) => x || 1
+      : (bop === '<<' || bop === '>>') && v.some((x) => x > 31)
+        ? (x: number) => x & 31
+        : undefined;
+  return fix ? spell(v.map(fix), b.type) : b;
 }
 
 function settleNode(e: Expr, env: Env, writes: () => FnWrites): Expr {
   const int = intElemOf(e.type);
-  if (int === undefined) {
-    if (e.op === 'call' && e.fn === 'clamp') return settleClamp(e, env);
-    return e;
-  }
+  if (e.op === 'call' && e.fn === 'clamp') return settleClamp(e, env);
+  if (int === undefined) return e;
   switch (e.op) {
     case 'binop': {
       const b = settleRight(e.bop, e.b, env);
@@ -137,7 +131,6 @@ function settleNode(e: Expr, env: Env, writes: () => FnWrites): Expr {
       );
     }
     case 'call': {
-      if (e.fn === 'clamp') return settleClamp(e, env);
       if (e.fn !== 'u32' || e.declRef !== undefined || e.args.length !== 1) return e;
       const arg = e.args[0]!;
       if (arg.op === 'select' && arg.type.kind === 'scalar') {
@@ -209,7 +202,11 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     return valueExpr === undefined ? c : { ...c, valueExpr };
   });
   const env: Env = { consts, memo: new WeakMap() };
-  const floating: Env = { consts, memo: new WeakMap(), floats: true };
+  const floating: Env[] = [Number, Math.fround].map((round) => ({
+    consts,
+    memo: new WeakMap(),
+    round,
+  }));
   const f = (e: Expr): Expr => settleNode(e, env, writes);
   return {
     ...m,

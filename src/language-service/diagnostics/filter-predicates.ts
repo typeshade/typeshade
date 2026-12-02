@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { isImplicitParameter } from '../../compiler/ts/implicit-parameters.js';
 import { isRemovedCall } from '../../compiler/ts/removed-names.js';
 import { QUALIFIER_DECORATORS } from '../../compiler/ts/decorated-form.js';
 import { nodeAtPosition } from '../positions.js';
@@ -206,5 +207,20 @@ export function isNullableImplicitReturn(
     result.isUnion() &&
     result.types.some((t) => (t.flags & ts.TypeFlags.Null) !== 0) &&
     result.types.some((t) => (t.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) === 0)
+  );
+}
+
+export function isUnannotatedParameter(
+  context: DiagnosticFilterContext,
+  diagnostic: ts.Diagnostic,
+): boolean {
+  const node = nodeAtPosition(context.sourceFile, diagnostic.start ?? 0);
+  return (
+    node !== undefined &&
+    node.parent !== undefined &&
+    ts.isParameter(node.parent) &&
+    node.parent.name === node &&
+    node.parent.type === undefined &&
+    isImplicitParameter(node.parent)
   );
 }

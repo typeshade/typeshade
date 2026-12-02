@@ -10,6 +10,9 @@ import {
   readIoAttributes,
 } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
+import { boundTypeArgument } from '../../generics.js';
+import { implicitParameterName, isImplicitParameter } from '../../implicit-parameters.js';
+import { f32T } from '../../../../core/ir/types.js';
 import { authorTypeText } from '../../context.js';
 import { optionalDeclaredType, refuseOptionalAt } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -143,7 +146,10 @@ export function parseParams(
       );
       return undefined;
     }
-    if (p.type === undefined) {
+    const implicit = isImplicitParameter(p)
+      ? (boundTypeArgument(implicitParameterName(p)) ?? f32T)
+      : undefined;
+    if (p.type === undefined && implicit === undefined) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -154,11 +160,12 @@ export function parseParams(
       return undefined;
     }
     const referenced = opts.references === true ? referenceOf(p, sourceFile) : undefined;
-    const written = p.type;
+    const written = p.type ?? p;
     const pMapped =
-      opts.mayBeKernel === true && referenced === undefined
-        ? withCollections(() => mapTsTypeToShaderType(written, sourceFile, diagnostics))
-        : mapTsTypeToShaderType(written, sourceFile, diagnostics);
+      implicit ??
+      (opts.mayBeKernel === true && referenced === undefined
+        ? withCollections(() => mapTsTypeToShaderType(p.type!, sourceFile, diagnostics))
+        : mapTsTypeToShaderType(p.type!, sourceFile, diagnostics));
     if (refuseAtomicDeclaration(pMapped, written, sourceFile, diagnostics, 'a parameter'))
       return undefined;
     const pType = optionalDeclaredType(
@@ -206,7 +213,7 @@ export function parseParams(
       refuseRuntimeArraySignature(
         pType,
         { kind: 'parameter', name: p.name.text },
-        p.type,
+        written,
         sourceFile,
         diagnostics,
         (n) => structs.find((c) => c.decl.name === n)?.decl,

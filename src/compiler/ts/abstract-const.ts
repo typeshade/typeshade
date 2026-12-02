@@ -1,5 +1,6 @@
 // Implements: Rule 5.1, Rule 5.2 (docs/language-design.md; traced in reqs/).
 
+import { hasNoWrittenResult, hasNoWrittenType } from './written-annotation.js';
 import ts from 'typescript';
 import { divisionOrigin, writtenDivisionsOf } from './abstract-const/written-divisions.js';
 import type { Expr } from '../../core/ir/nodes.js';
@@ -239,26 +240,7 @@ const projectedSpans = new WeakMap<
   readonly { readonly at: number; readonly length: number }[]
 >();
 
-export function hasNoWrittenType(
-  decl: { readonly type?: ts.TypeNode; readonly name: ts.Node },
-  sourceFile: ts.SourceFile,
-): boolean {
-  return (
-    decl.type === undefined ||
-    projectedAnnotations.get(sourceFile)?.has(decl.name.getEnd()) === true
-  );
-}
-
-export function hasNoWrittenResult(
-  fn: ts.SignatureDeclaration,
-  sourceFile: ts.SourceFile,
-): boolean {
-  if (fn.type === undefined) return true;
-  const starts = projectedAnnotations.get(sourceFile);
-  if (starts === undefined) return false;
-  const colon = sourceFile.text.lastIndexOf(':', fn.type.getStart(sourceFile));
-  return starts.has(colon);
-}
+export { hasNoWrittenType, hasNoWrittenResult };
 
 export function recordModuleAbstractConst(
   sourceFile: ts.SourceFile,

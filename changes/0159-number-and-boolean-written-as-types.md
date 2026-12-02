@@ -146,6 +146,20 @@ Re-review: the orchestrating session's reviewer, 2026-12-02, reading the head `8
 
 The orchestrating session relayed on 2026-12-02 that the owner approved with the words "네 승인할게요", conditional on the independent review, which found no blocking finding (above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
 
+### Deviations
+
+Delivered by pull request #1905 at head `967e7c4a`. Each difference between the accepted text and the delivered work, with its disposition:
+
+| #   | Difference                                                                                                                                                                            | Disposition                                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | An exported function's parameter reads `f32`; calls inside the program of another width are not read (decision rule 4).                                                               | Open; follow-up PR in progress (a separate session), until then the case reads f32 and is never refused.                            |
+| 2   | An entry point's or kernel function's parameter reads `f32`; the uses in its body are not read (decision rule 4, last sentence).                                                      | Open; follow-up PR in progress (a separate session), until then the case reads f32 and is never refused.                            |
+| 3   | A method and a local function read a `number` or unannotated parameter as `f32`; only file-level functions are inferred from their calls.                                             | Open; follow-up PR in progress (a separate session), until then the case reads f32 and is never refused.                            |
+| 4   | An integer-written literal argument takes the width of the typed `number` arguments of its call when they agree, else `f32`; the uses in the body do not decide it (decision rule 1). | Open; follow-up PR in progress (a separate session), until then the case reads f32 and is never refused.                            |
+| 5   | A recursive function's parameter (decision rule 5).                                                                                                                                   | Staged on proposal 0163, which changes Rule 8.4, as the accepted text says. The delivered work reads such a parameter as any other. |
+| 6   | The copy for the widths `f32, f32` is named `scale_f32_f32`, not `scale`.                                                                                                             | Closed by design: a compiler-internal name (Rule 8.9 naming).                                                                       |
+| 7   | A function that no call reaches is not emitted and its body is not checked.                                                                                                           | Closed by design: the emit holds no dead code (OD-9).                                                                               |
+
 ### Configuration and validation record
 
 This record does not yet apply. Delivery will require the implementing commits, the delivered configuration and the observed results of the functional and document checks.
