@@ -57,10 +57,16 @@ downstream:
 | A `number` whose uses disagree (one use needs `i32`, another needs `f32`)                                                                 | The refusal that OD-7 already gives for a value with conflicting uses.                                       | Write the width, or split the value. |
 | A `number` that `/` divides after a use made it an integer                                                                                | The refusal of OD-7 (proposal 0134 question 6).                                                              | Convert with `f32(...)`.             |
 
-**Open (Q1).** The refusal of an unannotated parameter (`TS8002: Parameter "a" requires a TypeShade type annotation.`) shows that parameter inference from call sites does not exist today. Item 3 above needs it for `function g(a: number)`. Two ways to meet this exist. Which one holds is the owner's decision.
+**Decision (Q1).** The owner chose option 1 on 2026-12-02 with the words "추천안으로", relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`: build the parameter inference from call sites. `number` as a parameter type and an unannotated parameter then mean the same thing. This accepts `function g(a) { … }`, which `compile()` refuses today with `TS8002: Parameter "a" requires a TypeShade type annotation.` The proposal states these rules for the cases that the decision leaves open:
 
-1. Build the parameter inference. `number` as a parameter type and an unannotated parameter then mean the same thing. Cost: the size of item 3 (unknown, see the estimate). Risk: a recursive or exported function has no call site to read.
-2. Accept `number` as a parameter type only where each call site fixes one width, and refuse the rest with a new sentence. Cost: less work, a second rule to learn.
+1. **One call site, or call sites of one width.** The parameter has the width of the values the calls pass.
+2. **Call sites of different widths.** The compiler compiles the function once for each set of widths the calls use, as it compiles a generic function (Rule 8.9, Rule 3.9). `scale(a, 2.0)` and `scale(i, 2)` give two functions. No call is refused for its width.
+3. **No call site.** A function that no call reaches (a function the host cannot call either) has no use that decides. The compiler chooses `f32`, as OD-7 says where no use decides.
+4. **An exported function.** A function that the module exports for another module has call sites the compiler cannot read. The compiler chooses `f32` for each parameter that no read call decides and the module's own calls do not decide; an author who needs another width writes it. A parameter of an entry point, a kernel function, a binding or a uniform field is not inferred: its layout is fixed (the refusal table above).
+5. **A recursive function.** The width of a parameter of a call cycle is the width the calls from outside the cycle pass. The calls inside the cycle must agree with it, or the compiler compiles the cycle once for each such width. Recursion itself stays under Rule 8.4 (proposal 0163 changes it).
+6. **A value that conflicts in one function.** Where uses inside one function demand two widths of one value, OD-7's refusal stands (the row above). Rule 2 is the only place where two widths make two functions.
+
+The owner's wording reaches the editor too: where the compiler gives a parameter a width, the editor's hover shows it.
 
 ## Why
 
@@ -80,7 +86,7 @@ downstream:
 This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none of them.
 
 - OD-7: a number's type is inferred from its uses. `number` is the way to write "no choice made".
-- OD-12 (PR #1887, not yet on `main` at the review baseline): a form TypeScript accepts is not refused for the compiler's convenience.
+- OD-12 (PR #1887, merged as `d1b8d3b1` after the review baseline): a form TypeScript accepts is not refused for the compiler's convenience.
 - OD-3: the compiler's work is not pushed onto the author. The inference is the compiler's.
 - OD-9: a program need not translate one-to-one. `number` leaves no trace in the emit: the emit holds the inferred width.
 - OD-8 is not touched.
@@ -113,9 +119,9 @@ The compiler cannot accept `number` without a rule. Rule 4.6 is the rule that re
 ### Draft impact estimate
 
 - **Known.** One reader of type annotations changes (`src/compiler/ts/`). The ambient type declarations in `src/language-service/` change for the `f32`/`number` assignability. The `TS8003` cascade in the `numField` row disappears as a result.
-- **Estimate** (basis: the number of positions in the table, five; no measurement of the inference code): for item 1 and for `number` where an annotation may be omitted, a small change, about a day. For item 3 (parameters, fields), the size depends on Q1 and is **unknown**. The estimate for item 3 is not given.
+- **Estimate** (basis: the number of positions in the table, five; no measurement of the inference code): item 1 and `number` where an annotation may be omitted, a small change, about a day. Item 3 now needs the parameter inference and the specialisation of rule 2: large, about one to two weeks. The basis is the generic-function machinery (Rule 8.9), which it reuses; the size of the fixed-point step for cycles is **unknown**.
 - **Compatibility.** A program that compiles today compiles the same. A program that was refused now compiles or gets a new sentence.
-- **Decisions before acceptance:** Q1.
+- **Decisions before acceptance:** none open. Q1 is decided (above).
 
 ### Independent review record
 
@@ -149,4 +155,4 @@ export function f(x: f32): f32 {
 ```
 
 - **Before:** `TS8002: A number on the GPU has a width. Write f32 for a float, i32 or u32 for an integer.` (three times: both parameters and the result), in both halves.
-- **After:** the program compiles. The inference reads `f32` from the call `scale(x, 2)`. The WGSL has `fn scale(v: f32, k: f32) -> f32`. This example rests on Q1 option 1.
+- **After:** the program compiles. The inference reads `f32` from the call `scale(x, 2)`. A second call `scale(i, 2)` with an `i32` makes a second copy of `scale` for `i32`. The unannotated form `function scale(v, k)` means the same. The WGSL has `fn scale(v: f32, k: f32) -> f32`.
