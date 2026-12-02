@@ -114,6 +114,11 @@
     // in the same way.
     "examples/path/*/*.ts",
     "examples/path/_*.ts",
+    // The gallery's host files (change 0145, M4.7) are checked by `examples/gallery/tsconfig.json`
+    // in the same way. A gallery directory holds modules and manifests, which the lines above
+    // exclude by extension.
+    "examples/gallery/*/host.ts",
+    "examples/gallery/_*.ts",
     // The one list of the arguments of each host example's `run()`, which the two `_drive.ts`
     // harnesses and the website read; `typeshade/examples` does not reach it.
     "examples/run-calls.ts",

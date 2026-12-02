@@ -101,7 +101,9 @@ export function corpus(): Case[] {
       bindings: p.bindings,
     });
   }
-  const gallery = readdirSync('examples/gallery').map((id) => `gallery/${id}/${id}.shade.ts`);
+  const gallery = readdirSync('examples/gallery', { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => `gallery/${d.name}/${d.name}.shade.ts`);
   for (const f of [...readdirSync('examples').filter((x) => x.endsWith('.shade.ts')), ...gallery]) {
     const src = readFileSync(join('examples', f), 'utf8');
     if (!src.includes('@compute') && !/\bcompute\(/.test(src)) continue;

@@ -748,6 +748,47 @@ Configuration: `main` at `98e0dcd4`. Labels: [fact] was observed, [proposal] is 
 5. [fact] The order of `examples` changes: it is by group, then id. The pull request body shows
    the before and after.
 
+### Status record, 2026-12-02 (M4.7, batch 1)
+
+Configuration: `main` at `6b22e9e0`. Labels: [fact] was observed, [proposal] is planned work,
+[decision] is the owner's.
+
+| Item                 | Status      | Identifier                                                                   |
+| -------------------- | ----------- | ---------------------------------------------------------------------------- |
+| M4.4                 | done        | #1918, merge commit `6b22e9e0`.                                              |
+| M4.7, batch 1        | in progress | The draft pull request of branch `claude/site-errors-performance-xx4je4`.    |
+| M4.7, later batches  | not started | The 15 modules in the list below, in batches of about five.                  |
+| M4.7, owner's review | delegated   | The decision below. The owner sees one before and after in the conversation. |
+
+1. [decision, owner, 2026-12-02] The owner delegated the review of the form of the first batch to
+   the orchestrating agent: "검토는 직접 진행하세요" and "네 해도 됩니다". The orchestrating agent
+   reads the batch and the form against the text of "The host.ts form". The owner sees one before
+   and after in the conversation. This is the owner's go-ahead of O6 for this batch only.
+2. [fact] Batch 1 holds five modules that have no entry point and that the gallery shows today as
+   "No entry point": `kernel-push`, `kernel-set-unique`, `kernel-array-methods`, `loop-kernel` and
+   `loop-reduction`. Each gets a `host.ts` that calls its kernel functions with real data and
+   returns the values. Each `example.json` says `"host": "run"` and has no `waitsFor`.
+3. [fact] The form is the one of `examples/path/sum-array/host.ts` (surface §65, Rule 8.22): one
+   export `run`, a leading comment of one to three lines, the module imported by its own name,
+   and no pipeline code. `run` has defaults, and `RUN_CALLS` names the inputs of each.
+4. [fact] The gallery gains what the path has: `examples/gallery/tsconfig.json` (the host views
+   and `tsc`), `examples/gallery/_drive.ts` (the driver of the registry, C4) and
+   `examples/gallery/_reference.ts` (a plain-JavaScript reference for C6, optional as O5 says).
+   The root `tsconfig.json` and `tsconfig.tests.json` leave the gallery's host files to that project.
+5. [fact] C4 runs the five hosts on the CPU tier through `examples/_driver.ts`. C5 lists them in
+   `UNCOVERED`: a kernel function has no entry for the oracle call. `examples/gallery-hosts.test.ts`
+   holds each result to the reference on the CPU tier and type-checks each host. `bun run
+gate:journeys` gets a gallery arm that holds WebGPU and WebGL2 to the same reference (C6),
+   in both directions, as the arm of the host examples does.
+6. [fact] Remaining M4.7 modules, for later batches: `array-length`, `atomic-histogram`,
+   `compute-reduction-twin`, `compute-sync`, `gpu-console`, `kernel-image-invert`,
+   `loop-on-cpu`, `loop-struct-array`, `particle-step`, `storage-texture`, `subgroup-reduce`,
+   `workgroup-override`, `workgroup-reduce`, `workgroup-scratch` and `workgroup-tile-2d`. `kernel-image-invert`
+   waits for a form that makes a storage texture without pipeline code (host form item 4).
+7. [fact] Deviation M4.7-D1: the proposal says "the 21 modules, less those that M4.1 marks `none`".
+   The tree has 20 files with `"waitsFor": "0145 M4.7"`, and five are done here. Open: the count of
+   the table above is 15, and the owner decides if the missing one is a module that M4.1 marked `none`.
+
 ## Open questions for the owner
 
 Each question has a recommended answer. The owner chose every recommended answer on 2026-11-23
