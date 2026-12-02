@@ -13,6 +13,7 @@ interface StructStorage {
   stride: number;
   fields: Map<string, StructField>;
   integer: boolean;
+  single: boolean;
 }
 
 const SUPPORTED_STORAGE_SHAPES =
@@ -30,11 +31,12 @@ export function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
       throw new UnsupportedFeatureError(
         `glsl-es300 storage-emul: storage binding '${b.name}' is read_write — the data-texture emulation is read-only (gather); a compute kernel's output lowers via the compute→fragment path instead (declare the kernel { stage: 'compute', portable: true } — X-GIS #1812 — or pass the legacy emitGlslModule({ emulateCompute: true }) opt-in); a storage write here is not supported yet on the WebGL2 tier (Rule 10.5)`,
       );
-    if (b.type.kind !== 'array')
+    if (b.type.kind !== 'array' && b.type.kind !== 'struct')
       throw new UnsupportedFeatureError(
         `glsl-es300 storage-emul: storage binding '${b.name}' is not an array — ${SUPPORTED_STORAGE_SHAPES}`,
       );
-    const elem = b.type.elem;
+    const single = b.type.kind === 'struct';
+    const elem = b.type.kind === 'array' ? b.type.elem : b.type;
     if (elem.kind === 'scalar' && elem.scalar === 'f32') {
       f32Names.add(b.name);
       continue;
@@ -77,6 +79,7 @@ export function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
         stride: layout.size / 4,
         fields,
         integer: structHasIntegerLane(sd),
+        single,
       });
       continue;
     }
@@ -132,21 +135,28 @@ export function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
     switch (e.op) {
       case 'member': {
         const b = e.base;
-        if (b.op === 'index' && b.base.op === 'varref' && structStorage.has(b.base.name)) {
-          const ss = structStorage.get(b.base.name)!;
+        const holder = b.op === 'index' ? b.base : b;
+        const ss = holder.op === 'varref' ? structStorage.get(holder.name) : undefined;
+        if (holder.op === 'varref' && ss !== undefined && (b.op === 'index') !== ss.single) {
+          const name = holder.name;
           const fl = ss.fields.get(e.field);
           if (!fl)
             throw new UnsupportedFeatureError(
-              `glsl-es300 storage-emul: field '${e.field}' of storage binding '${b.base.name}' — mat / vec<u32> / nested-struct fields not supported (only scalar + vecN<f32> lanes); ${SUPPORTED_STORAGE_SHAPES}`,
+              `glsl-es300 storage-emul: field '${e.field}' of storage binding '${name}' — mat / vec<u32> / nested-struct fields not supported (only scalar + vecN<f32> lanes); ${SUPPORTED_STORAGE_SHAPES}`,
             );
           const baseLane: Expr = {
             op: 'binop',
             type: u32T,
             bop: '+',
-            a: { op: 'binop', type: u32T, bop: '*', a: laneIndex(b.idx), b: u32lit(ss.stride) },
+            a: {
+              op: 'binop',
+              type: u32T,
+              bop: '*',
+              a: laneIndex(b.op === 'index' ? b.idx : u32lit(0)),
+              b: u32lit(ss.stride),
+            },
             b: u32lit(fl.lane),
           };
-          const name = b.base.name;
           const floatLane = (lane: Expr): Expr =>
             ss.integer
               ? {
@@ -183,6 +193,12 @@ export function lowerStorageToDataTexture(m: ModuleDecl): ModuleDecl {
         }
         break;
       }
+      case 'varref':
+        if (structStorage.get(e.name)?.single === true)
+          throw new UnsupportedFeatureError(
+            `glsl-es300 storage-emul: storage struct '${e.name}' used without a .field access`,
+          );
+        break;
       case 'index':
         if (e.base.op === 'varref' && f32Names.has(e.base.name))
           return fetch(e.base.name, rE(e.idx));
