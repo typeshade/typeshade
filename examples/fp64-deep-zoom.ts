@@ -96,6 +96,7 @@ const fp64DeepZoomModule = module({
 
 export const fp64DeepZoom: ShaderExample = {
   id: 'fp64-deep-zoom',
+  group: 'precision',
   title: 'fp64 deep zoom',
   blurb:
     'Emulated double precision (two-f32 df64): a world coordinate rendered as fract() stripes. Drag the DISTANCE slider out from the origin — near 10⁶ both halves stripe cleanly, but past ~10⁷·² one f32 ulp swallows a whole stripe and the plain-f32 left half collapses flat, while the f64 right half keeps the stripes to 10⁹, identical authoring syntax. Flip the fp64 toggle off to watch the right half collapse too. The auto-injected _fp64 guard uniform must be set to 1.0.',

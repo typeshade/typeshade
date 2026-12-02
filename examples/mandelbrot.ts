@@ -94,6 +94,7 @@ const mandelbrotModule = module({
 
 export const mandelbrot: ShaderExample = {
   id: 'mandelbrot',
+  group: 'works',
   title: 'Mandelbrot set',
   blurb:
     'The Mandelbrot set with smooth escape-time colouring — log₂ log₂ |z|² removes the iteration banding — breathing in and out of the seahorse valley. Move the pointer to pan the view; the zoom slider sets how deep the breath goes (f32 bounds the floor).',

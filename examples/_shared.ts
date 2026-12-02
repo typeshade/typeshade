@@ -88,6 +88,12 @@ export interface ShaderExample {
   readonly id: string;
   readonly title: string;
   readonly blurb: string;
+  /** One id of `groups.json` (change 0145, M4.4). The registry orders `examples` by the group's
+   *  `order`, then by id. A builder example states it in its literal; the `"use typeshade"`
+   *  corpus states it in `example.json`. */
+  readonly group?: string;
+  /** Free words for search and filter (change 0145, M4.4). Optional. */
+  readonly tags?: readonly string[];
   /**
    * What the example is FOR, and — for `source` — what surface it is authored on.
    *

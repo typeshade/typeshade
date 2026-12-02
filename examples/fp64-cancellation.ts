@@ -157,6 +157,7 @@ const fp64CancellationModule = module({
 
 export const fp64Cancellation: ShaderExample = {
   id: 'fp64-cancellation',
+  group: 'precision',
   title: 'fp64 catastrophic cancellation',
   blurb:
     'The numerics-textbook plot on a GPU: (x−1)⁷ evaluated in EXPANDED form near x = 1 — eight ~1-sized terms must cancel to nine digits. f32 (left) returns pure noise thousands of times the plot range; emulated f64 (right) hugs the true curve. The thin red reference is the FACTORED form, which even f32 nails — restructure the math when you can, reach for fp64 when you can’t. Narrow the width slider and watch df64 hit its own wall two decades later.',
