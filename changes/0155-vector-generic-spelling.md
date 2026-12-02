@@ -1,7 +1,7 @@
 ---
 id: '0155'
 title: The editor accepts vec2, vec3 and vec4 written with an element type argument, as the compiler already does
-status: accepted
+status: implemented
 rules:
   - '2.1'
   - '12.7'
@@ -22,7 +22,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                                                                                                                          |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0155, `status: accepted` (set when the pull request merges). The front matter is the identity and lifecycle authority.                                                                                                                 |
+| Identity and status           | Proposal 0155, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                                                                 |
 | Date and attribution          | 2026-12-01, Asia/Seoul (the drafting date). An AI agent (Claude, for the owner) drafted it. The owner's decision below is attribution of a decision, not approval of this text.                                                                 |
 | Applicability / Effectivity   | The vector declarations of the ambient library (`src/language-service/ambient/vector-types.ts` and the declarations it uses), `docs/use-typeshade-surface.md` §1 and §44, `docs/language-design.md` Appendix A. No release version is assigned. |
 | Review baseline               | `origin/main` at `d82133f859c02fc4da596d8b447a1f042deac430`. Every "today" claim was read from the files of that commit, and measured with `bothHalves` of `src/testing/both-halves.ts`, on 2026-12-01.                                         |
@@ -90,7 +90,19 @@ The owner decided reading A on 2026-12-01 ("승인", given to a question that re
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing pull request, its commits and the results of the tests named above.
+Accepted revision: #1837, merged as `status: accepted` at `a91a620`.
+
+Delivered configuration: the implementing pull request (`Change: 0155`), based on `a91a620`.
+
+- `src/language-service/projection/vector-type-arguments.ts` (`vectorTypeArgumentsAsShortNames`) rewrites a written `vecN<f32>`, `vecN<i32>`, `vecN<u32>` or `vecN<f64>` to the short name before TypeScript reads the file. The rewrite keeps the length of the text, so no position moves. `src/language-service/host.ts` (`programText`) applies it.
+- `docs/use-typeshade-surface.md` §1 and §44 and `docs/language-design.md` Appendix A say that the spelling is taken.
+- Tests: `src/language-service/projection/vector-type-arguments.test.ts` reads both halves with `bothTake` for `vec2`, `vec3` and `vec4` with `f32`, `i32` and `u32` in a field, a local, a parameter and a result, checks the arithmetic of the short name, and checks that an element outside the list is the compiler's `TS8002` sentence, once.
+
+Deviation 1 (closed, made part of the delivered text here). "What it touches" named the ambient vector declarations. A generic `interface vecN<E = f32>` was built and measured first. TypeScript prints it as `vec3<f32>` in every hover and diagnostic, which changed 15 existing tests and the names an author reads. The change would then not be the one this proposal declares. The delivered fix reads the written type as the short name, so no name an author reads changes and `SHADE_DTS` is unchanged.
+
+Deviation 2 (open). The editor reads `vec3<f64>` as `vec3f64`, as the compiler does. The compiler's `vec3<f64>` path was not re-measured beyond that.
+
+Functional validation and document audit are listed on the pull request with their commands, commit and results.
 
 ## What it owes downstream
 
