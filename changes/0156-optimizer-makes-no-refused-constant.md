@@ -20,13 +20,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Proposal 0156, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                |
-| Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and made the measurements below on 2026-12-01 and 2026-12-02. The orchestrating session relayed the owner's decisions (below). This row is attribution, not approval.                                                                                                                                                                                                        |
-| Applicability / Effectivity   | `src/core/passes/const-expr.ts` (`settleConstExprs`), `src/core/passes/opt/const-fold.ts`, the WGSL and the GLSL writers under `src/core/backends/`, `src/compiler/ts/loop-bound/const-proofs.ts` (`constCallOutsideDomain`), `scripts/compile-gate.ts`, `scripts/mutant-arm-known.ts`, `scripts/gpu-differential.ts`, `docs/language-design.md` (a new Rule 11.27), `docs/use-typeshade-surface.md` §52. Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
-| Review baseline               | `origin/main` at `64328857cd719ac8b5cffacb9cdf6dfb6a99b239`. The scope table was measured at `d82133f` on 2026-12-01 and again at the baseline on 2026-12-02, with the same result.                                                                                                                                                                                                                                                                                      |
-| Review and revision authority | The pull request is #1845. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                                                                                                                                                                                                       |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0156, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and made the measurements below on 2026-12-01 and 2026-12-02. The orchestrating session relayed the owner's decisions (below). This row is attribution, not approval.                                                                                                                                                                                                                                                                              |
+| Applicability / Effectivity   | `src/core/passes/const-expr.ts` (`settleConstExprs`), `src/core/passes/opt/const-fold.ts`, the WGSL and the GLSL writers under `src/core/backends/`, `src/compiler/ts/loop-bound/const-proofs.ts` (`constCallOutsideDomain`), `scripts/compile-gate.ts`, `scripts/mutant-arm-known.ts`, `scripts/gpu-differential.ts`, `src/core/cpu-runtime/builtin-tables.ts` (the oracle's `smoothstep`), `docs/language-design.md` (a new Rule 11.27), `docs/use-typeshade-surface.md` §52. Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
+| Review baseline               | `origin/main` at `64328857cd719ac8b5cffacb9cdf6dfb6a99b239`. The scope table was measured at `d82133f` on 2026-12-01 and again at the baseline on 2026-12-02, with the same result.                                                                                                                                                                                                                                                                                                                                                            |
+| Review and revision authority | The pull request is #1845. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Each statement below is labelled where the difference matters: **Fact** (measured, with its
 configuration), **Inference**, **Proposal** or **Decision**.
@@ -170,10 +170,10 @@ it), and Dawn's D3D and Metal backends.
   a call the author wrote with constants outside the domain (`TS8003`, Rule 12.6): there the
   author sees the constants at the call, and the refusal names the edit.
 - P7. The value at run time. The bound operation has the value its target computes at run time.
-  For every measured row but one, SwiftShader and the CPU oracle agree, apart from the oracle's
-  missing rounding to `f32` (`3e+39` against Infinity). The one row is `smoothstep` with equal
-  edges at `x` equal to the edge: **this part waits on open question Q2 below**, and P7 states no
-  value for it.
+  `smoothstep` with equal edges is settled to one value on each target and on the oracle (decision
+  D4, and the section on that value below). The section "The other classes at run time" gives the
+  measured value of each other class beside the oracle's, and names what this proposal does not
+  settle.
 
 ### Example before and after (OD-4)
 
@@ -200,35 +200,98 @@ export function fs(uv: location<0, vec2>): vec4 {
 | ANGLE        | accepts with a warning; `sqrt(-1.0)` is 0                                       | accepts; `sqrt(_c0)` is NaN, as on WGSL and on the oracle                                                         |
 | Both halves  | accept                                                                          | accept, unchanged                                                                                                 |
 
-### Open question Q2: the value of `smoothstep` with equal edges (waits for the owner)
+### Decision D4 and the value of `smoothstep` with equal edges
 
-Two principles point different ways. `CLAUDE.md` (The language design rules are normative) asks
-that the proposal does not choose. The owner has not decided this as of 2026-12-02.
+**Decision D4 (the owner, 2026-12-02, relayed by the orchestrating session).** Two principles
+pointed different ways, and the first revision of this proposal put the question to the owner as
+Q2 (`CLAUDE.md`, The language design rules are normative):
 
 - Principle A. OD-9: "The only bound is the program's meaning: the same result, the same values the
   host sees". `changes/README.md`: "the GPU computes what the CPU oracle computes".
 - Principle B. WGSL gives `smoothstep(low, high, x)` with `low` equal to `high` no defined result.
-  Decision D1 names this as the risk of the chosen option: "the value at run time may differ by
-  device, and the differential against the CPU oracle must say how it treats that value".
-- The example (fact): `band(1, 1, x)`. At `x = 0.5` the oracle, WGSL and GLSL give 0. At `x = 1.5`
-  each gives 1. At `x = 1` the oracle gives NaN, and SwiftShader gives 0 in WGSL and in GLSL.
-- What A does: a writer settles the value, as Rule 11.12 settles an integer division on GLSL ES
-  3.00. For example, each target and the oracle give `smoothstep` with equal edges the value of
-  `step(low, x)`. Cost: more emitted text for each `smoothstep` whose edges the compiler cannot
-  prove different, a changed definition in the oracle, and changed goldens.
-- What B does: the writers emit the bound call of P2 and nothing more. The differential gates
-  (`scripts/gpu-differential.ts`) carry no claim on that value. Cost: a program may show another
-  value at the edge on another device, and no gate reports it.
-- What this proposal does until the owner answers: P1 to P6 hold under both answers. Under A, an
-  amendment adds the settled form and its rule text before that part is implemented. Under B, the
-  implementation adds the exclusion to the differential gate and says so in Rule 11.27.
+- The example shown (fact): `band(1, 1, x)` at `x = 1`. The oracle gives NaN. SwiftShader gives 0 in
+  WGSL and in GLSL ES 3.00.
+
+The owner chose "A: 컴파일러가 값을 정함" (A: the compiler fixes the value). The option not chosen
+is B: the writers emit the bound call and the differential gates carry no claim on the value. Its
+cost: a program may show another value at the edge on another device, and no gate reports it.
+
+**The decision does not fix which value.** The candidates, measured with the edges read at run
+time (`lo` and `hi` both 1):
+
+| Candidate                                       | `x = 0.5` | `x = 1` | `x = 1.5` | Oracle today | WGSL form, measured on Tint                            | GLSL ES 3.00 form, measured on ANGLE                 |
+| ----------------------------------------------- | --------- | ------- | --------- | ------------ | ------------------------------------------------------ | ---------------------------------------------------- |
+| Today: the bare call                            | 0         | 0       | 1         | 0, NaN, 1    | `smoothstep(lo, hi, x)`                                | `smoothstep(lo, hi, x)`                              |
+| C2: 1 above the edge, 0 at it and below         | 0         | 0       | 1         | 0, NaN, 1    | `select(smoothstep(lo, hi, x), f32(x > lo), lo == hi)` | `(lo == hi) ? float(x > lo) : smoothstep(lo, hi, x)` |
+| C1: `step(lo, x)`, 1 at the edge and above      | 0         | 1       | 1         | 0, NaN, 1    | `select(smoothstep(lo, hi, x), step(lo, x), lo == hi)` | `(lo == hi) ? step(lo, x) : smoothstep(lo, hi, x)`   |
+| C3: NaN at the edge, the oracle's formula today | 0         | NaN     | 1         | 0, NaN, 1    | none measured: WGSL lets a GPU compute a NaN otherwise | none measured                                        |
+
+- Each form gave the values of its row in WGSL and in GLSL ES 3.00 (fact). With edges 0 and 1, and
+  with crossed edges 2 and 1, C1's form and the bare call gave the same values (0.5 and 1; 1 and
+  0.5), and the oracle gives the same for the crossed edges.
+- **Recommendation (proposal): C2.** Reasons: it is the limit of `smoothstep(low, high, x)` as
+  `high` comes down to `low` (at `x = low` the ramp's parameter is 0, so the value is 0); it is
+  what both measured targets compute today, so no program that runs today changes its value on
+  them; the oracle changes at one input only, from NaN to 0. C1 changes the value the measured
+  targets give at `x = low` from 0 to 1. C3 cannot be held: `scripts/gpu-differential.ts` carries no
+  claim on a NaN (`noClaim`), since WGSL lets a GPU give another value there.
+- The owner confirms the value when reading this proposal. Until then the value is not approved.
+
+What the settled form costs (proposal, with what is measured):
+
+- Both edges constant and different: the bare call, as today. No cost.
+- Both edges constant and equal (the defect's case): the pass writes the settled value alone,
+  `f32(x > lo)`, and no `smoothstep`. P2's binding is not needed for this call. Tint accepted the
+  form with a constant edge (fact, for C1's `step(1.0, x)`; C2's form with a constant edge is
+  measured by the implementation).
+- An edge the compiler cannot prove different from the other: the `select` form of the table, about
+  35 bytes more than the bare call, with `lo`, `hi` and `x` each evaluated once (the pass binds one
+  that is not a name or a literal). The number of such calls in the examples and the goldens is
+  unknown, not zero; the implementation measures it. **Inference:** the run-time cost is one
+  comparison and one select for each such call.
+- A `smoothstep` over vectors takes the same form for each component (`select` with a vector of
+  `bool` in WGSL, `mix` with a `bvec` in GLSL ES 3.00). This form was not measured.
+- The oracle: `smoothstep` of `src/core/cpu-runtime/builtin-tables.ts` gives the settled value
+  where the edges are equal. This changes the oracle's definition at that input, from NaN.
+
+### The other classes at run time (fact)
+
+The same question was asked of each class: with the operands read at run time, does the device
+give what the oracle gives? SwiftShader, WGSL from a compute pipeline, GLSL ES 3.00 where noted.
+
+| Operation at run time                                                                                            | Oracle                                                | SwiftShader                             | Does principle A hold                                                             |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
+| `pow(-2, 2)`; `pow(0, 0)`; `extractBits(7, 30, 5)`                                                               | 4; 1; 0                                               | 4; 1; 0 (WGSL and GLSL)                 | yes                                                                               |
+| `smoothstep(2, 1, x)`, crossed edges, at 0.5 and 1.5                                                             | 1; 0.5                                                | 1; 0.5                                  | yes                                                                               |
+| `sqrt(-1)`, `normalize(0)`, `acos(1.5)`, `asin(-1.5)`                                                            | NaN                                                   | NaN                                     | equal here; the gate carries no claim on a NaN                                    |
+| `log(0)`, `inverseSqrt(0)`, `atanh(1)`, `1 / 0`, the `bitcast`, `quantizeToF16(1e10)`, `unpack2x16float(0x7c00)` | an infinity                                           | the same infinity                       | equal here; the gate carries no claim on an infinity                              |
+| `log2(-1)`                                                                                                       | NaN                                                   | 0 (WGSL and GLSL)                       | differs; no claim today, since the oracle's value is a NaN                        |
+| `acosh(0.5)`                                                                                                     | NaN                                                   | 89.128…                                 | differs; no claim today, since the oracle's value is a NaN                        |
+| `3e38 * 10`, `exp(100)`, `ldexp(0.5, 200)`                                                                       | `3e+39`, `2.69e+43`, `8.03e+59` from `compile().eval` | Infinity                                | the oracle's `eval` did not round to `f32` here; how the gate rounds was not read |
+| `insertBits(7, 1, 30, 5)`                                                                                        | 1073741831                                            | 1073741824 after `f32(…)`               | not distinguished: the conversion to `f32` drops the low bits                     |
+| `pack2x16float(vec2(1e10, 0))`                                                                                   | 31744                                                 | 65535 (the low 16 bits, after `f32(…)`) | **no**: both values are finite and they differ                                    |
+| `vec2(1, x)[2]`, an index past the end                                                                           | `undefined`                                           | the last component (WGSL and GLSL)      | **no**: the oracle has no value                                                   |
+
+- This proposal settles `smoothstep` with equal edges (decision D4) and nothing else in this table.
+- Follow-up F1 (not in this proposal): `pack2x16float` of a value no `f16` holds, and an index past
+  the end of a vector at run time, each have a finite or a missing oracle value that differs from
+  the device. Each needs its own measurement and settled value. They are not made by this defect:
+  the same difference exists with operands the author computes at run time.
+- Follow-up F2 (not in this proposal, a question for the owner): the builtins whose oracle value is
+  a NaN outside the domain (`log2`, `acosh` and the rest of class D) give another value on the
+  device, and `scripts/gpu-differential.ts` carries no claim there (`noClaim`: "A value WGSL lets a
+  GPU compute otherwise: NaN, an infinity, or an f32 subnormal"). Whether decision D4's principle
+  asks the compiler to settle those too is not decided. It would touch every such builtin call with
+  a run-time argument, which is much wider than this defect, so this proposal does not grow to it.
 
 ### The text of Rule 11.27 (proposal)
 
 > **Rule 11.27.** An emitted module must hold no constant expression that a pass of the compiler
 > made and that its target refuses to evaluate, or evaluates to another value than the operation
 > has at run time: the pass that settles constant expressions binds an operand of such an
-> operation to a local value, and the operation is evaluated when the shader runs.
+> operation to a local value, and the operation is evaluated when the shader runs. `smoothstep` whose
+> edges are equal must have one value on every target and on the oracle: 1 where `x` is above the
+> edge, and 0 elsewhere.
 >
 > - Rationale: WGSL evaluates a constant expression when it creates the shader and makes one
 >   outside a builtin's domain or past the range of its type an error; the front end refuses one
@@ -238,7 +301,8 @@ that the proposal does not choose. The owner has not decided this as of 2026-12-
 > - Derives from: change `0156`; #368; #613; #1789; OD-3; OD-9.
 > - Enforced by: named by the implementation (below, The tests).
 
-The sentence on `smoothstep` with equal edges joins the rule after Q2 is answered.
+The value in the rule's last sentence is candidate C2. It follows the owner's confirmation of the
+value (decision D4).
 
 The number is 11.27 since `docs/language-design.md` ends at Rule 11.23 at the baseline, proposals
 0042 and 0133 claim Rule 11.24, 0144 claims 11.25 and 0154 claims 11.26.
@@ -265,6 +329,9 @@ constant and passes, as Tint takes it", stays.
   entry for this cause is listed before the implementation merges, the implementation removes it.
 - The WebGL2 value: a case of `scripts/gpu-differential.ts`, or a test beside the GLSL writer, holds
   `pow(-2.0, 2.0)` through a helper to 4 on WebGL2.
+- `smoothstep` with equal edges: the oracle, the WGSL and the GLSL ES 3.00 each give the settled
+  value at `x` below, at and above the edge, for constant edges and for edges read at run time, for
+  a scalar and for a vector; `scripts/gpu-differential.ts` holds the devices to the oracle there.
 
 ## Why
 
@@ -296,6 +363,11 @@ reported that WebGL2 folds the constant form to another value, and recommended t
 proposal covers it. The owner answered "추천대로". The option not chosen: a separate change. Cost:
 WebGL2 keeps a value that differs from the oracle until that change, with the same cause and fix.
 
+**Decision D4 (the owner, 2026-12-02, relayed by the orchestrating session).** `smoothstep` with
+equal edges: the compiler fixes the value. The words, the option not chosen and its cost are in
+"Decision D4 and the value of `smoothstep` with equal edges" above. The value itself (candidate
+C2) is this proposal's recommendation, and the owner has not confirmed it.
+
 The session that drafted this text did not hear the owner. It records each decision as the
 orchestrating session relayed it. The first report of this session gave the count of refused
 programs as 38 of 48; the count is 40 of 48, measured again at the baseline.
@@ -310,8 +382,8 @@ and GLSL ES 3.00.
 
 - OD-3: a validation the compiler can satisfy by rewriting is the compiler's work. The author
   gets no new refusal and writes nothing new.
-- OD-9: the emitted code need not look like the source; the bound is the program's meaning. Open
-  question Q2 is a question about that bound, and the proposal does not answer it.
+- OD-9: the emitted code need not look like the source; the bound is the program's meaning: the same
+  result on each target. Decision D4 applies it to `smoothstep` with equal edges.
 - OD-4: the example before and after is above, with the options and their costs.
 - OD-11: the WebGL2 tier gets the same value by the compiler's work (decision D3).
 - OD-6: no release is assigned, and no warning release is owed.
@@ -345,8 +417,8 @@ The author writes nothing.
   The number of goldens and examples that change is unknown, not zero.
 - Unknown: the bundle size change (`scripts/bundle-budget.json`), the duration of the work, and its
   cost.
-- To resolve before acceptance: open question Q2, or the owner's word that the proposal is accepted
-  with Q2 open and that part held.
+- To resolve before acceptance: the owner's confirmation of the value of `smoothstep` with equal
+  edges (candidate C2 is recommended), and the independent review.
 
 ### Independent review record
 
@@ -357,7 +429,7 @@ findings and the answers goes here.
 ### Approval and plan record
 
 This record does not yet apply. Acceptance will require: the owner's decision on this text and on
-Q2 (or on holding Q2), the pull request that merges it as `accepted`, the approved revision, and
+the value of `smoothstep` with equal edges, the pull request that merges it as `accepted`, the approved revision, and
 the assigned responsibilities.
 
 ### Configuration and validation record
@@ -371,11 +443,13 @@ ANGLE, and each deviation with its disposition.
 
 Open:
 
-- Q2, above. Next action: the orchestrating session asks the owner.
+- The value of `smoothstep` with equal edges: C2 is recommended and not confirmed. Next action: the
+  owner confirms or names another candidate.
+- Follow-up F1 and follow-up F2 (The other classes at run time). Next action: the orchestrating
+  session opens an issue for F1 and asks the owner about F2.
 - The independent review. Next action: the orchestrating session assigns a reviewer.
-- Not read: how `scripts/gpu-differential.ts` treats a NaN or an Infinity that a program computes at
-  run time. P7 assumes the standing treatment and adds no claim. The implementation reads it and
-  records the result.
+- Not read: how `scripts/gpu-differential.ts` rounds the oracle's value to `f32` before it compares
+  (the range rows of The other classes at run time).
 - Not measured: a hardware GPU, Dawn's D3D and Metal backends, and the value of an index past a
   vector's end in GLSL ES 3.00 with the index in a local.
 
