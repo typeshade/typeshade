@@ -45,7 +45,6 @@ import { isHandle, glslSamplerOf, sampledTextures } from './gl-compute/textures.
 import { renameSamplers, legalize } from './gl-compute/legalize.js';
 import { storageTexturesAsRoots } from './gl-compute/storage-textures.js';
 export { Lanes } from './gl-compute/lanes.js';
-export { call, index } from './gl-compute/expr.js';
 export {
   GL_COMPUTE_WIDTH,
   GL_COMPUTE_LAYER_ROWS,
