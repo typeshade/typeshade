@@ -38,7 +38,7 @@ downstream:
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `const g = sq; g(x)`                              | `TS8099: "sq" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. …`      |
 | `function mk(k): (a: f32) => f32 { … }; mk(2)(x)` | `TS8002: "(a: f32) => f32" is a function type, and nothing a shader holds is a function: …`, then `TS8004: Unknown function "mk(2)".`         |
-| `const fs = [sq, neg]; fs[0](x)`                  | `TS8099` for each of `sq` and `neg`, then `TS8004: Unknown function "fs[0]".`                                                                 |
+| `const fs = [sq, neg]` and a call of `fs[0]`      | `TS8099` for each of `sq` and `neg`, then `TS8004: Unknown function "fs[0]".`                                                                 |
 | `ap(x > 0 ? sq : neg, x)`                         | `TS8099: "g" of "ap" takes a function, … "x > 0 ? sq : neg" would choose one at run time, and a shader has no function value to choose with.` |
 | `ap(sq, x)` with `ap(g: (a: f32) => f32, …)`      | accepted by both (Rule 8.18)                                                                                                                  |
 
