@@ -9,11 +9,10 @@ import type { SourceSpan } from '../../../core/ir/span.js';
 import { structT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct, FieldInit } from '../struct-model.js';
-import { authorTypeText, type SuperCtor } from '../context.js';
+import { authorTypeText } from '../context.js';
 import { qualifiedParts } from '../namespaces.js';
 import { pushTypeArguments } from '../generics.js';
-import { isGenericClass, newInstanceName, writtenInstanceArgs } from '../generic-structs.js';
-import { newTargetOf } from './new-target.js';
+import { isGenericClass, writtenInstanceArgs } from '../generic-structs.js';
 import { spanOf } from '../span.js';
 export {
   zeroExprOf,
@@ -25,23 +24,11 @@ export {
 import { parseParams, parseReturnType } from './function-signature.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { functionParams } from './function-types.js';
-import {
-  buildsCallerClass,
-  callerClassForm,
-  returnsThis,
-  staticThisClass,
-} from '../class-names.js';
+import { buildsCallerClass, callerClassForm, returnsThis } from '../class-names.js';
 import type { MemberFunction, ClassFunction } from './class-methods/model.js';
-import {
-  methodFnName,
-  ctorFnName,
-  registry,
-  collided,
-  MISSING_HALF,
-  unparen,
-} from './class-methods/model.js';
+import { methodFnName, ctorFnName, registry, collided } from './class-methods/model.js';
 import { pushDiag } from './class-methods/push-diag.js';
-import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './class-methods/super-refs.js';
+import { ancestorsOf } from './class-methods/super-refs.js';
 import type { ClassBody } from './class-methods/collected-types.js';
 import { mutatingBodiesOfAll } from './class-methods/mutation-analysis.js';
 import {
@@ -50,108 +37,17 @@ import {
   inheritedBinding,
 } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
+import {
+  namesConstructed,
+  callsSuper,
+  returnsBuiltThis,
+  ctorSuperMethods,
+  superCtorOf,
+} from './class-methods/constructor-analysis.js';
 export { superKey } from './class-methods/super-refs.js';
 export type { SuperRef } from './class-methods/super-refs.js';
 export { abstractBuilderText, lowerClassCall } from './class-methods/call.js';
 export { accessorHalf, selfRef } from './class-methods/member-lookup.js';
-
-function namesConstructed(
-  sourceFile: ts.SourceFile,
-  structs: readonly CollectedStruct[],
-  byName: ReadonlyMap<string, CollectedStruct>,
-): Set<string> {
-  const out = new Set<string>();
-  const throughThis = new Set<string>();
-  const walk = (n: ts.Node): void => {
-    const target = ts.isNewExpression(n) ? newTargetOf(n, sourceFile) : undefined;
-    if (ts.isNewExpression(n) && target?.kind === 'class') {
-      out.add(newInstanceName(n, target.flat, sourceFile) ?? target.flat);
-    }
-    if (ts.isNewExpression(n) && n.expression.kind === ts.SyntaxKind.ThisKeyword) {
-      const cls = staticThisClass(n.expression)?.name?.text;
-      if (cls !== undefined) {
-        out.add(newInstanceName(n, cls, sourceFile) ?? cls);
-        throughThis.add(cls);
-      }
-    }
-    ts.forEachChild(n, walk);
-  };
-  walk(sourceFile);
-  for (const s of structs) {
-    if (ancestorsOf(s.decl.name, byName).some((a) => throughThis.has(a.decl.name))) {
-      out.add(s.decl.name);
-    }
-  }
-  return out;
-}
-
-function callsSuper(node: ts.Node): boolean {
-  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword) return true;
-  if (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) return false;
-  return ts.forEachChild(node, callsSuper) ?? false;
-}
-
-function returnsBuiltThis(node: MemberFunction): boolean {
-  const isNewThis = (e: ts.Expression): boolean => {
-    const x = unparen(e);
-    return ts.isNewExpression(x) && x.expression.kind === ts.SyntaxKind.ThisKeyword;
-  };
-  const built = new Set<string>();
-  let returns = 0;
-  let others = 0;
-  const walk = (n: ts.Node): void => {
-    if (ts.isFunctionLike(n) && !ts.isArrowFunction(n)) return;
-    if (
-      ts.isVariableDeclaration(n) &&
-      ts.isIdentifier(n.name) &&
-      n.initializer !== undefined &&
-      isNewThis(n.initializer)
-    ) {
-      built.add(n.name.text);
-    }
-    if (ts.isReturnStatement(n)) {
-      returns++;
-      const e = n.expression !== undefined ? unparen(n.expression) : undefined;
-      if (!(e !== undefined && (isNewThis(e) || (ts.isIdentifier(e) && built.has(e.text))))) {
-        others++;
-      }
-    }
-    ts.forEachChild(n, walk);
-  };
-  if (node.body !== undefined) ts.forEachChild(node.body, walk);
-  return returns > 0 && others === 0;
-}
-
-function ctorSuperMethods(
-  struct: CollectedStruct,
-  declaredIn: string,
-  byName: ReadonlyMap<string, CollectedStruct>,
-  ctor: ts.ConstructorDeclaration | undefined,
-): ReadonlyMap<string, string> {
-  const out = new Map<string, string>();
-  if (!ctor?.body) return out;
-  eachSuperRef(ctor.body, (ref) => {
-    const found = superTargetOf(struct.decl.name, declaredIn, ref, byName);
-    if (found !== undefined && !(typeof found === 'object' && 'field' in found)) {
-      out.set(superKey(ref), found === MISSING_HALF ? MISSING_HALF : found.fnName);
-    }
-  });
-  return out;
-}
-
-function superCtorOf(
-  owner: CollectedStruct,
-  byName: ReadonlyMap<string, CollectedStruct>,
-): SuperCtor | undefined {
-  for (const base of owner.bases ?? []) {
-    const found = effectiveCtor(byName.get(base) ?? owner, byName);
-    if (!found) continue;
-    const filled = byName.get(base);
-    if (!filled) continue;
-    return { fn: ctorFnName(base), type: structT(base), fields: filled.decl.fields };
-  }
-  return undefined;
-}
 
 function methodSignature(
   method: MemberFunction,
