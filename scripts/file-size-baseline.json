@@ -12,7 +12,7 @@
   "src/compiler/ts/builtin-check.ts": 538,
   "src/compiler/ts/builtins.test.ts": 743,
   "src/compiler/ts/class-methods.test.ts": 703,
-  "src/compiler/ts/class-syntax.test.ts": 1957,
+  "src/compiler/ts/class-syntax.test.ts": 1955,
   "src/compiler/ts/closures.test.ts": 680,
   "src/compiler/ts/context.ts": 981,
   "src/compiler/ts/convert-ctor.test.ts": 404,

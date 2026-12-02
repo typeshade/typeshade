@@ -221,25 +221,27 @@ class Derived extends Base { inner(): f32 { return 2.; } }
     );
   });
 
-  it('rejects an accessor override', () => {
-    refused(
+  it('accepts an accessor override with a tag', () => {
+    agrees(
       shader(
         `class Base { x: f32 = 1.; get value(): f32 { return this.x; } }
 class Derived extends Base { get value(): f32 { return 2.; } }
 `,
         'const b: Base = new Derived(); return vec4(b.value);',
       ),
+      [2, 2, 2, 2],
     );
   });
 
-  it('rejects receiver mutation and a receiver returned by a method', () => {
-    refused(
+  it('accepts receiver mutation with a tag and rejects a receiver returned by a method', () => {
+    agrees(
       shader(
         `class Base { x: f32 = 1.; bump(): f32 { this.x += 1.; return this.x; } }
 class Derived extends Base { y: f32 = 2.; }
 `,
         'const b: Base = new Derived(); return vec4(b.x);',
       ),
+      [1, 1, 1, 1],
     );
     refused(
       shader(
