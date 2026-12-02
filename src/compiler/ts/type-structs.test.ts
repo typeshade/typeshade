@@ -362,7 +362,7 @@ describe('shapes a WGSL struct has no form for', () => {
 });
 
 describe('only a CONSUMPTION site makes a candidate reachable', () => {
-  const HOST = 'type Config = { seed: number }\n';
+  const HOST = 'type Config = { seed: string }\n';
   const TAIL = '\nexport function f(): f32 {\n  return 1.;\n}';
 
   it('a declaration that only NAMES a candidate does not reach it', () => {

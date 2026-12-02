@@ -70,12 +70,13 @@ describe('Phase 5 - function lowering', () => {
     expect(typeKey(fn!.ret)).toBe('void');
   });
 
-  it('rejects missing param type', () => {
+  it('takes a missing param type as f32', () => {
     const { node, sourceFile } = parseFn('function f(a): f32 { return a; }');
     const diagnostics: TsCompilerDiagnostic[] = [];
     const fn = lowerFunctionDeclaration(node, sourceFile, diagnostics);
-    expect(fn).toBeUndefined();
-    expect(diagnostics.length).toBeGreaterThan(0);
+    expect(fn).toBeDefined();
+    expect(fn!.params[0]!.type).toEqual({ kind: 'scalar', scalar: 'f32' });
+    expect(diagnostics).toEqual([]);
   });
 
   it('lowerSourceFunctions collects all top-level functions (export optional)', () => {

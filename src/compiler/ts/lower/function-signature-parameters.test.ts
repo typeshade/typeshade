@@ -254,11 +254,10 @@ describe('the parameters and the return type of a signature', () => {
     bothRefuse(program(body), code, sentences);
   });
 
-  it('says a missing annotation once, in the compiler sentence', () => {
+  it('takes a missing annotation without a sentence in either half', () => {
     const halves = bothHalves(program(`function f(x): f32 { return 1. }\n${FS}`));
-    const sentence = 'Parameter "x" requires a TypeShade type annotation.';
-    expect(halves.compiler).toEqual([`typeshade TS8002: ${sentence}`]);
-    expect(halves.editor).toContain(`typeshade TS8002: ${sentence}`);
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor).toEqual([]);
   });
 
   it('reads the interpolate option next to a location written wrong', () => {
