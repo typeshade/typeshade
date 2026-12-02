@@ -5,13 +5,8 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { stageOf } from '../ir/nodes.js';
 import { eachStmtExpr, mapChildren } from '../ir/visit.js';
-import {
-  BARRIER_INTRINSICS,
-  DERIVATIVE_INTRINSICS,
-  isKnownIntrinsic,
-  SUBGROUP_INTRINSICS,
-} from '../intrinsics.js';
-import { argAccess, eachOperand } from './access.js';
+import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS, SUBGROUP_INTRINSICS } from '../intrinsics.js';
+import { eachOperand } from './access.js';
 import type { ShaderType } from '../ir/types.js';
 import type {
   Uniformity,
@@ -37,6 +32,7 @@ import {
   sameArgs,
   mergeEnv,
 } from './uniformity/lattice.js';
+import { classify } from './uniformity/classify.js';
 export { sameArgs } from './uniformity/lattice.js';
 export type {
   Uniformity,
@@ -51,63 +47,6 @@ export type {
 // reads as a statement to wait at.
 const isWorkgroupUniformCall = (fn: string): boolean =>
   BARRIER_INTRINSICS.has(fn) || fn === 'workgroupUniformLoad';
-
-const isUniformBuiltin = (name: string): boolean =>
-  name === 'workgroup_id' ||
-  name === 'num_workgroups' ||
-  name === 'subgroup_size' ||
-  name === 'num_subgroups';
-
-function paramUniformity(
-  m: ModuleDecl,
-  f: FuncDecl,
-  p: FuncDecl['params'][number],
-): Known | undefined {
-  const stage = stageOf(f);
-  if (stage === undefined) return undefined;
-  if (p.builtin !== undefined) {
-    return isUniformBuiltin(p.builtin)
-      ? { at: 'uniform', why: `"${p.name}" (@builtin(${p.builtin}), uniform across the group)` }
-      : { at: 'non-uniform', why: `"${p.name}" (@builtin(${p.builtin}))` };
-  }
-  if (p.location !== undefined) {
-    return {
-      at: 'non-uniform',
-      why: `"${p.name}" (a ${stage} input at @location(${String(p.location)}))`,
-    };
-  }
-  const t = p.type;
-  if (t.kind === 'struct' && m.structs.some((s) => s.name === t.name)) {
-    return { at: 'unknown', why: `"${p.name}"` };
-  }
-  return undefined;
-}
-
-function fieldUniformity(
-  m: ModuleDecl,
-  structName: string,
-  field: string,
-  stage: string,
-): Known | undefined {
-  const s = m.structs.find((x) => x.name === structName);
-  const f = s?.fields.find((x) => x.name === field);
-  if (!f) return undefined;
-  if (f.builtin !== undefined) {
-    return isUniformBuiltin(f.builtin)
-      ? {
-          at: 'uniform',
-          why: `"${structName}.${field}" (@builtin(${f.builtin}), uniform across the group)`,
-        }
-      : { at: 'non-uniform', why: `"${structName}.${field}" (@builtin(${f.builtin}))` };
-  }
-  if (f.location !== undefined) {
-    return {
-      at: 'non-uniform',
-      why: `"${structName}.${field}" (a ${stage} input at @location(${String(f.location)}))`,
-    };
-  }
-  return undefined;
-}
 
 const sameSummary = (a: Summary, b: Summary | undefined): boolean =>
   b !== undefined &&
@@ -312,123 +251,6 @@ function returnDependencies(
     }
     if (!changed) break;
   }
-  return out;
-}
-
-function classify(cx: Cx, env: Env, e: Expr): Known {
-  switch (e.op) {
-    case 'lit':
-    case 'constref':
-      return { at: 'uniform', why: 'a constant' };
-    case 'overrideref':
-      return { at: 'uniform', why: `override "${e.name}"` };
-    case 'param': {
-      const p = cx.f.params.find((x) => x.name === e.name);
-      const own = p && paramUniformity(cx.m, cx.f, p);
-      if (own) return own;
-      return cx.paramAt.get(e.name) ?? { at: 'unknown', why: `"${e.name}"` };
-    }
-    case 'varref': {
-      // Why: Tint classifies a read by address space and ignores what was written (measured on Chromium
-      // 141): `private`, `workgroup` and `read_write` storage are refused even when nothing writes them;
-      // `uniform`, read-only storage, a module const and an override are accepted.
-      const v = (cx.m.vars ?? []).find((x) => x.name === e.name);
-      if (v !== undefined) {
-        return v.space === 'workgroup'
-          ? {
-              at: 'non-uniform',
-              why: `"${e.name}" (workgroup memory, which the whole workgroup writes; read it with workgroupUniformLoad to branch on it)`,
-            }
-          : {
-              at: 'non-uniform',
-              why: `"${e.name}" (a module variable, which each invocation owns)`,
-            };
-      }
-      const b = cx.m.bindings.find((x) => x.name === e.name);
-      if (b !== undefined) {
-        if (b.space === 'uniform') return { at: 'uniform', why: `uniform "${e.name}"` };
-        if (b.space === 'storage') {
-          return b.access === 'read_write'
-            ? { at: 'non-uniform', why: `"${e.name}" (a read_write storage buffer)` }
-            : { at: 'uniform', why: `read-only storage "${e.name}"` };
-        }
-        return { at: 'unknown', why: `"${e.name}"` };
-      }
-      const local = env.get(e.name);
-      if (local) return local;
-      return { at: 'unknown', why: `"${e.name}"` };
-    }
-    case 'member': {
-      const base = e.base;
-      if (base.op === 'param') {
-        const p = cx.f.params.find((x) => x.name === base.name);
-        const stage = stageOf(cx.f);
-        if (p?.type.kind === 'struct' && stage !== undefined) {
-          const known = fieldUniformity(cx.m, p.type.name, e.field, stage);
-          if (known) return known;
-        }
-      }
-      return classify(cx, env, base);
-    }
-    case 'call': {
-      const builtin = e.declRef === undefined;
-      if (builtin && e.fn === 'workgroupUniformLoad') {
-        return { at: 'uniform', why: 'workgroupUniformLoad(…), one value for the workgroup' };
-      }
-      if (builtin && e.args.length > 0 && e.args.every((_, k) => argAccess(e.fn, k) === 'length')) {
-        return { at: 'uniform', why: `${e.fn}(…), the size of the bound buffer` };
-      }
-      if (builtin && DERIVATIVE_INTRINSICS.has(e.fn)) {
-        return { at: 'non-uniform', why: `${e.fn}(…), which differences neighbouring invocations` };
-      }
-      if (builtin && isKnownIntrinsic(e.fn)) {
-        return e.args.length === 0
-          ? { at: 'unknown', why: `${e.fn}(…)` }
-          : joinAll(cx, env, e.args, `${e.fn}(…)`);
-      }
-      const summary = cx.retDeps.get(e.fn);
-      const reaching =
-        summary === undefined ? e.args : e.args.filter((_a, i) => summary.params.has(i));
-      const callee = `${cx.source.calleeText?.(e) ?? e.fn}(…)`;
-      const fromArgs = joinAll(cx, env, reaching, callee);
-      if (summary?.nonUniform === true) {
-        return { at: 'non-uniform', why: `${callee}, which reads memory the invocations share` };
-      }
-      // Why: Tint refuses `edge(v.uv.x)` for `edge(x) { return x > 0.5 }` and accepts `edge(k)` on a
-      // uniform (measured, Chromium 141), so a user call is at least `unknown` and at most as uniform
-      // as the arguments its result depends on.
-      return {
-        at: join('unknown', fromArgs.at),
-        why: fromArgs.at === 'non-uniform' ? fromArgs.why : callee,
-      };
-    }
-    case 'binop':
-    case 'compare':
-    case 'logical':
-      return joinAll(cx, env, [e.a, e.b], 'the expression');
-    case 'unop':
-      return classify(cx, env, e.a);
-    case 'construct':
-      return e.args.length === 0 ? UNKNOWN : joinAll(cx, env, e.args, 'the expression');
-    case 'index':
-      return joinAll(cx, env, [e.base, e.idx], 'the expression');
-    case 'select':
-      return joinAll(cx, env, [e.cond, e.ifTrue, e.ifFalse], 'the expression');
-    case 'matchExpr':
-      return joinAll(
-        cx,
-        env,
-        [e.scrutinee, ...e.cases.map(([, v]) => v), e.default],
-        'the expression',
-      );
-    default:
-      return UNKNOWN;
-  }
-}
-
-function joinAll(cx: Cx, env: Env, es: readonly Expr[], fallback: string): Known {
-  let out: Known = { at: 'uniform', why: fallback };
-  for (const e of es) out = joinKnown(out, classify(cx, env, e));
   return out;
 }
 
