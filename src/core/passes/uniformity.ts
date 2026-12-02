@@ -20,10 +20,8 @@ export type Uniformity = 'uniform' | 'non-uniform' | 'unknown';
 // Why: `workgroupUniformLoad` has a barrier on each side (wgsl.txt:26057), and Tint applies the
 // barrier's rule to it (measured). It stays apart from `BARRIER_INTRINSICS`, which the CPU oracle
 // reads as a statement to wait at.
-const WORKGROUP_UNIFORM_CALLS: ReadonlySet<string> = new Set([
-  ...BARRIER_INTRINSICS,
-  'workgroupUniformLoad',
-]);
+const isWorkgroupUniformCall = (fn: string): boolean =>
+  BARRIER_INTRINSICS.has(fn) || fn === 'workgroupUniformLoad';
 
 export type Via =
   | 'branch'
@@ -37,12 +35,11 @@ export type Via =
   | 'continue'
   | 'switch-break';
 
-const UNIFORM_BUILTINS: ReadonlySet<string> = new Set([
-  'workgroup_id',
-  'num_workgroups',
-  'subgroup_size',
-  'num_subgroups',
-]);
+const isUniformBuiltin = (name: string): boolean =>
+  name === 'workgroup_id' ||
+  name === 'num_workgroups' ||
+  name === 'subgroup_size' ||
+  name === 'num_subgroups';
 
 function join(a: Uniformity, b: Uniformity): Uniformity {
   if (a === 'non-uniform' || b === 'non-uniform') return 'non-uniform';
@@ -117,7 +114,7 @@ function paramUniformity(
   const stage = stageOf(f);
   if (stage === undefined) return undefined;
   if (p.builtin !== undefined) {
-    return UNIFORM_BUILTINS.has(p.builtin)
+    return isUniformBuiltin(p.builtin)
       ? { at: 'uniform', why: `"${p.name}" (@builtin(${p.builtin}), uniform across the group)` }
       : { at: 'non-uniform', why: `"${p.name}" (@builtin(${p.builtin}))` };
   }
@@ -144,7 +141,7 @@ function fieldUniformity(
   const f = s?.fields.find((x) => x.name === field);
   if (!f) return undefined;
   if (f.builtin !== undefined) {
-    return UNIFORM_BUILTINS.has(f.builtin)
+    return isUniformBuiltin(f.builtin)
       ? {
           at: 'uniform',
           why: `"${structName}.${field}" (@builtin(${f.builtin}), uniform across the group)`,
@@ -731,7 +728,7 @@ function walkFunction(
         });
       }
     } else if (
-      WORKGROUP_UNIFORM_CALLS.has(x.fn) &&
+      isWorkgroupUniformCall(x.fn) &&
       (at === 'non-uniform' ||
         (at === 'unknown' && (x.fn !== 'workgroupUniformLoad' || armDepth > 0)))
     ) {
