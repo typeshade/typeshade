@@ -10,6 +10,7 @@ import {
   emittedMemberName,
   isPrivateName,
   isReadonlyMember,
+  isStaticMember,
   keywordAccessOf,
 } from '../class-names.js';
 import { writtenText } from '../context.js';
@@ -20,9 +21,55 @@ import { recordDeclaration } from '../symbols.js';
 import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
 import type { ClassBuild } from './class-build.js';
 import { classDiag, diag } from './diagnostics.js';
+import { twoBodies } from './class-wording.js';
 import { setEntryAttributes } from './entry-io.js';
-import { inferredFieldType } from './field-shapes.js';
+import { inferredFieldType, methodOfField } from './field-shapes.js';
 import { optionalFieldType } from './optional-field.js';
+
+export function functionFieldRefusal(
+  member: ts.PropertyDeclaration,
+  fn: ts.ArrowFunction | ts.FunctionExpression,
+  structName: string,
+  memberName: string,
+): { at: ts.Node; message: string } | undefined {
+  const shown = `${structName}.${memberName}`;
+  if (isStaticMember(member)) {
+    return {
+      at: member,
+      message:
+        `A static field holding a function is a static method: write ` +
+        `"static ${memberName}(...) { ... }".`,
+    };
+  }
+  if ((fn.typeParameters?.length ?? 0) > 0) {
+    return {
+      at: fn,
+      message:
+        `"${shown}" takes type parameters, and a method does not; write it as a generic ` +
+        `function of the module.`,
+    };
+  }
+  return undefined;
+}
+
+export function collectFunctionField(
+  build: ClassBuild,
+  member: ts.PropertyDeclaration,
+  memberName: string,
+): void {
+  const fn = member.initializer as ts.ArrowFunction | ts.FunctionExpression;
+  const why = functionFieldRefusal(member, fn, build.structName, memberName);
+  if (why !== undefined) {
+    build.state.diagnostics.push(classDiag(build.state.sourceFile, why.at, why.message));
+    build.withheldFunctions.add(emittedMemberName(memberName));
+    return;
+  }
+  const twice = twoBodies(build.ownerOf(member), memberName);
+  const shownAs = build.shownMember(member, memberName);
+  if (!build.claimFunction(emittedMemberName(memberName), shownAs, member.name, twice)) return;
+  if (!build.claimKind(memberName, 'method', member.name, memberName)) return;
+  build.methods.push(methodOfField(member, fn));
+}
 
 export function collectStaticField(
   build: ClassBuild,

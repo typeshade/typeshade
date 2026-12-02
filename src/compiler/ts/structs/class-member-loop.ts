@@ -3,9 +3,13 @@ import { holdsFunction, isStaticMember, writtenMemberName } from '../class-names
 import type { ClassBuild } from './class-build.js';
 import { classDiag } from './diagnostics.js';
 import { collectConstructor } from './constructor-member.js';
-import { collectAccessor, collectFunctionField, collectMethod } from './function-member.js';
+import { collectAccessor, collectMethod } from './function-member.js';
 import { memberNameDiag } from './member-name-diag.js';
-import { collectInstanceField, collectStaticField } from './property-member.js';
+import {
+  collectFunctionField,
+  collectInstanceField,
+  collectStaticField,
+} from './property-member.js';
 
 export function collectMember(build: ClassBuild, member: ts.ClassElement): void {
   const { sourceFile, diagnostics } = build.state;
