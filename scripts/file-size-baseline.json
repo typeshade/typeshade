@@ -56,7 +56,7 @@
   "src/compiler/ts/lower/expression.ts": 1789,
   "src/compiler/ts/lower/function-signature.ts": 1170,
   "src/compiler/ts/lower/function.ts": 2629,
-  "src/compiler/ts/lower/local-functions.ts": 487,
+  "src/compiler/ts/lower/local-functions.ts": 460,
   "src/compiler/ts/lower/new-target.ts": 434,
   "src/compiler/ts/lower/optional-values.ts": 898,
   "src/compiler/ts/lower/statement.ts": 2141,

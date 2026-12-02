@@ -6,7 +6,6 @@ import { voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { TS_CODES } from '../codes.js';
-import { makeDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { isAsyncOrGenerator } from '../semantic.js';
 import {
@@ -21,36 +20,28 @@ import { recordLocalFunction, recordNamespaceFunction } from '../namespaces.js';
 import { parseParams, parseReturnType } from './function-signature.js';
 import type { Receiver } from './class-methods/model.js';
 import { closureUse, declarationOf, functionAround, type ClosureUse } from './closures.js';
-import { functionParams, functionTypeOf } from './function-types.js';
+import { functionParams } from './function-types.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
-
-export function declaresFunction(decl: ts.Node): boolean {
-  if (ts.isVariableDeclaration(decl) || ts.isFunctionDeclaration(decl)) {
-    return localFunctionOf(decl) !== undefined;
-  }
-  return ts.isParameter(decl) && functionTypeOf(decl.type) !== undefined;
-}
+import {
+  declaresFunction,
+  localFunctionOf,
+  push,
+  type LocalFunctionDecl,
+  type LocalFunction,
+} from './local-functions/model.js';
+export { declaresFunction, localFunctionOf } from './local-functions/model.js';
+export type {
+  LocalFunctionNode,
+  LocalFunctionDecl,
+  LocalFunction,
+} from './local-functions/model.js';
 
 export function namesLocalFunction(id: ts.Identifier): boolean {
   const declared = declarationOf(id);
   return (
     declared !== undefined && functionAround(declared) !== undefined && declaresFunction(declared)
   );
-}
-
-export type LocalFunctionNode = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;
-
-export type LocalFunctionDecl = ts.VariableDeclaration | ts.FunctionDeclaration;
-
-export interface LocalFunction {
-  readonly node: LocalFunctionNode;
-  readonly stub: FuncDecl;
-  readonly localName: string;
-  readonly ownerName: string;
-  readonly decl: LocalFunctionDecl;
-  readonly infers: boolean;
-  readonly takesFunctions?: ReadonlySet<number>;
 }
 
 export const localFnName = (owner: string, local: string): string =>
@@ -62,14 +53,6 @@ export function declaredInFunction(decl: ts.Node): boolean {
     if (ts.isFunctionLike(at)) return true;
   }
   return false;
-}
-
-export function localFunctionOf(decl: LocalFunctionDecl): LocalFunctionNode | undefined {
-  if (ts.isFunctionDeclaration(decl)) return decl.body !== undefined ? decl : undefined;
-  const init = decl.initializer;
-  if (!init) return undefined;
-  if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return init;
-  return undefined;
 }
 
 export function collectLocalFunctions(
@@ -205,16 +188,6 @@ function isVar(decl: ts.VariableDeclaration): boolean {
 function isConst(decl: ts.VariableDeclaration): boolean {
   const list = decl.parent;
   return ts.isVariableDeclarationList(list) && (list.flags & ts.NodeFlags.Const) !== 0;
-}
-
-function push(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: (typeof TS_CODES)[keyof typeof TS_CODES],
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
 }
 
 export interface Lifted {
