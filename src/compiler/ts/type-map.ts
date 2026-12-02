@@ -561,6 +561,9 @@ function mapType(
     return mapIntersection(typeNode, sourceFile, diagnostics, resolving, sizeOverrides);
   }
 
+  if (typeNode.kind === ts.SyntaxKind.BooleanKeyword) return boolT;
+  if (typeNode.kind === ts.SyntaxKind.NumberKeyword) return f32T;
+
   if (isKeywordTypeSyntax(typeNode)) {
     const text = typeNode.getText(sourceFile);
     pushDiag(
@@ -596,9 +599,6 @@ function mapType(
 }
 
 const KEYWORD_ADVICE: Readonly<Partial<Record<ts.SyntaxKind, string>>> = {
-  [ts.SyntaxKind.NumberKeyword]:
-    'A number on the GPU has a width. Write f32 for a float, i32 or u32 for an integer.',
-  [ts.SyntaxKind.BooleanKeyword]: 'TypeShade spells the boolean "bool".',
   [ts.SyntaxKind.StringKeyword]:
     'A string has no GPU representation: there is nothing for it to be at run time. Text that ' +
     'picks between cases is a key type, a union of string literals such as "a" | "b", whose ' +
@@ -1077,8 +1077,6 @@ function isKeywordTypeSyntax(node: ts.TypeNode): boolean {
   switch (node.kind) {
     case ts.SyntaxKind.AnyKeyword:
     case ts.SyntaxKind.UnknownKeyword:
-    case ts.SyntaxKind.NumberKeyword:
-    case ts.SyntaxKind.BooleanKeyword:
     case ts.SyntaxKind.StringKeyword:
     case ts.SyntaxKind.VoidKeyword:
     case ts.SyntaxKind.NeverKeyword:

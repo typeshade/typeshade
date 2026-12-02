@@ -3,7 +3,6 @@
 import ts from 'typescript';
 import { sharedObjects } from '../object-share.js';
 import { reassignedObjects } from '../object-share/reassigned.js';
-import { isBarrierIntrinsic } from '../../../core/intrinsics.js';
 import type {
   BindingDecl,
   Expr,
@@ -59,6 +58,7 @@ import {
 import { calleeNamesOf } from '../function-call-graph.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
+import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst } from '../index-bound.js';
 import { kernelSourceNames, type KernelNames } from '../kernel-loops.js';
@@ -160,6 +160,7 @@ import {
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
+import { callsVoidFunction } from './calls-void-function.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { classFunctionOf, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
@@ -285,11 +286,7 @@ export function lowerSourceFunctions(
       continue;
     }
     const fnAt = functionParams(stmt);
-    if (
-      ((stmt.typeParameters?.length ?? 0) > 0 || fnAt.size > 0) &&
-      stmt.body &&
-      stmt.name !== undefined
-    ) {
+    if ((takesTypeArguments(stmt) || fnAt.size > 0) && stmt.body && stmt.name !== undefined) {
       const base = irName ?? stmt.name.text;
       const isEntry = decoratorsOf(stmt).length > 0 || stageCallOfDeclaration(stmt) !== undefined;
       if (isEntry && (stmt.typeParameters?.length ?? 0) > 0) {
@@ -1018,7 +1015,7 @@ export function lowerSourceFunctions(
       return local === undefined ? undefined : copyLocal(name, local, node, sf, diags, scope);
     }
     const fnAt = fns.fnParams.get(name) ?? new Set<number>();
-    const order = (generic.node.typeParameters ?? []).map((p) => p.name.text);
+    const order = typeParameterOrder(generic.node);
     const named = new Map<number, { params: readonly ShaderType[]; ret: ShaderType }>();
     for (const i of fnAt) {
       const arg = node.arguments[i];
@@ -1108,6 +1105,8 @@ export function lowerSourceFunctions(
       if (keys.length > 0) file.captures.set(emitted, keys);
       instances.set(key, stub);
       callees.set(emitted, stub);
+      defaulted.push({ stub, prefix: generic.prefix });
+      lowerAll(diagnostics, true);
       writtenAs.set(emitted, name);
       making.push(name);
       const saidBefore = diags.length;
@@ -2103,20 +2102,6 @@ function inferredArrowValue(
     return lowered.op === 'call' ? [withSpan({ s: 'call', expr: lowered }, sourceFile, expr)] : [];
   }
   return [withSpan({ s: 'return', expr: lowered }, sourceFile, expr)];
-}
-
-function callsVoidFunction(
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const callee = skipParens(call.expression);
-  if (!ts.isIdentifier(callee)) return false;
-  const decl = scope.resolveCallee(callee.text);
-  if (decl === undefined) return isBarrierIntrinsic(callee.text);
-  if (!scope.calleeReady(decl, call, sourceFile, diagnostics)) return false;
-  return typeKey(decl.ret) === 'void';
 }
 
 function lowerArrowValue(

@@ -221,14 +221,14 @@ function f(x: f32 | vec3): f32 {
     expect(errs.join('\n')).not.toContain('Unknown function');
   });
 
-  it('a parameter with no annotation at all still says so', () => {
+  it('a parameter with no annotation is accepted and says nothing', () => {
     expect(
       errorsOf(`"use typeshade"
 function f(x): f32 {
   return 1.
 }
-${FS}`)[0],
-    ).toBe('Parameter "x" requires a TypeShade type annotation.');
+${FS}`),
+    ).toEqual([]);
   });
 
   it('a refused return annotation does not also say the return is unsupported', () => {
@@ -429,24 +429,24 @@ export function f(x: f32): f32 {
 });
 
 describe('the keyword types a TypeScript habit reaches for name the one that is meant', () => {
-  it('number has a width', () => {
+  it('number written as a type is accepted and says nothing', () => {
     expect(
       errorsOf(`"use typeshade"
 function f(x: number): f32 {
   return 1.
 }
-${FS}`)[0],
-    ).toBe('A number on the GPU has a width. Write f32 for a float, i32 or u32 for an integer.');
+${FS}`),
+    ).toEqual([]);
   });
 
-  it('boolean is spelled bool', () => {
+  it('boolean written as a type is accepted and says nothing', () => {
     expect(
       errorsOf(`"use typeshade"
 function f(x: boolean): f32 {
   return 1.
 }
-${FS}`)[0],
-    ).toBe('TypeShade spells the boolean "bool".');
+${FS}`),
+    ).toEqual([]);
   });
 
   it('a string expression says why there is nothing for it to be', () => {

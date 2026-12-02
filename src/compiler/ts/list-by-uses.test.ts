@@ -246,12 +246,7 @@ describe('Rule 5.1: a list of integer-written numbers takes its element type fro
           one,
         ),
       );
-      const width =
-        'A number on the GPU has a width. Write f32 for a float, i32 or u32 for an integer.';
-      expect(halves.compiler).toEqual([
-        `typeshade TS8003: ${conflict}`,
-        `typeshade TS8002: ${width}`,
-      ]);
+      expect(halves.compiler).toEqual([`typeshade TS8003: ${conflict}`]);
       expect(halves.editor.filter((line) => !line.startsWith('typescript 2345'))).toEqual(
         halves.compiler,
       );
