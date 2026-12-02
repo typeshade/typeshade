@@ -1,7 +1,7 @@
 ---
 id: '0159'
 title: An author can write `number` and `boolean` as types; `number` reads as "inferred from its uses"
-status: draft
+status: accepted
 rules:
   - '4.6'
 surface:
@@ -63,7 +63,7 @@ Refusals that remain, each with its remedy:
 1. **One call site, or call sites of one width.** The parameter has the width of the values the calls pass.
 2. **Call sites of different widths.** The compiler compiles the function once for each set of widths the calls use, as it compiles a generic function (Rule 8.9, Rule 3.9). `scale(a, 2.0)` and `scale(i, 2)` give two functions. No call is refused for its width.
 3. **No call site.** A function that no call reaches (a function the host cannot call either) has no use that decides. The compiler chooses `f32`, as OD-7 says where no use decides.
-4. **An exported function.** A function that the module exports for another module has call sites the compiler cannot read. The compiler chooses `f32` for each parameter that no read call decides and the module's own calls do not decide; an author who needs another width writes it. A parameter of an entry point or a kernel function is inferred from the uses in its body only, since its calls come from the pipeline or the host, and is `f32` where none decides.
+4. **An exported function.** A shader file that a compile starts from, and every shader file it imports, are one program (Rule 3.9). A call of an exported function from any file of the program is a call site, and rules 1 to 3 apply to it. A call from outside the program (a later program that imports the file) is not read, so a parameter that no call of the program decides is `f32` (rule 3). An author who needs another width writes it. A parameter of an entry point or a kernel function is inferred from the uses in its body only, since its calls come from the pipeline or the host, and is `f32` where none decides.
 5. **A recursive function.** The width of a parameter of a call cycle is the width the calls from outside the cycle pass. The calls inside the cycle must agree with it, or the compiler compiles the cycle once for each such width. Recursion itself stays under Rule 8.4 (proposal 0163 changes it).
 6. **A value that conflicts in one function.** Where uses inside one function demand two widths of one value, OD-7's refusal stands (the row above). Rule 2 is the only place where two widths make two functions.
 
@@ -140,9 +140,11 @@ Reviewer: the orchestrating session's reviewer, 2026-12-02, reading the head bef
 8. Name the rule or surface row of the unannotated-parameter refusal. Fixed: no rule paragraph states it; the proposal names its pins and adds a sentence to Rule 4.6.
 9. Track the editor's `typescript 7006` divergence. Fixed: a tracked item in What it touches.
 
+Re-review: the orchestrating session's reviewer, 2026-12-02, reading the head `821c567f`. Verdict: no blocking finding. One non-blocking note: reword the exported-function rule. Fixed: rule 4 of the decision now rests on Rule 3.9 (one program) and says which calls are read.
+
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's decision, the PR and merge reference, the approved revision and the agreed milestones.
+The orchestrating session relayed on 2026-12-02 that the owner approved with the words "네 승인할게요", conditional on the independent review, which found no blocking finding (above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
 
 ### Configuration and validation record
 
