@@ -1,4 +1,4 @@
-// Implements: Rule 2.3, Rule 8.3 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 2.3, Rule 8.3, Rule 8.8, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
 import { sharedObjects } from '../object-share.js';
@@ -2173,7 +2173,7 @@ export function fillFunctionBody(
   else inCopy(home, fill);
   settleMadeArray(args[1], args[2], args[3]);
 }
-// Implements: Rule 8.8
+
 function reportSharedObjects(
   node: FunctionNode,
   sourceFile: ts.SourceFile,
