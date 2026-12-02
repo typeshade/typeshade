@@ -125,6 +125,8 @@ import {
 } from './optional-values.js';
 import { unknownValueSentence } from '../unknown-sentences.js';
 import { carriedOf } from '../inferred-origin.js';
+import { skipParens } from './expression/parentheses.js';
+export { skipParens } from './expression/parentheses.js';
 export { unknownIdentifierSentence } from '../unknown-sentences.js';
 
 function arithOperator(kind: ts.SyntaxKind): BinOp | undefined {
@@ -1739,9 +1741,6 @@ function keyLiteral(
   }
   return { op: 'lit', type: t, value: id };
 }
-
-export const skipParens = (e: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(e) ? skipParens(e.expression) : e;
 
 function isEqualityOperator(kind: ts.SyntaxKind): boolean {
   switch (kind) {
