@@ -45,11 +45,6 @@
   "src/compiler/ts/link.ts": 1132,
   "src/compiler/ts/lit-coerce.ts": 747,
   "src/compiler/ts/loop-shapes.test.ts": 710,
-<<<<<<< HEAD
-  "src/compiler/ts/lower/class-access.ts": 816,
-=======
-  "src/compiler/ts/lower/array-methods.ts": 954,
->>>>>>> origin/refactor/m3
   "src/compiler/ts/lower/class-methods.ts": 1728,
   "src/compiler/ts/lower/control.ts": 1093,
   "src/compiler/ts/lower/expression-call.ts": 1739,
