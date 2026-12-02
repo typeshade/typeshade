@@ -20,7 +20,8 @@ import { I32_MAX, KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 export { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
-type Method = 'map' | 'forEach' | 'some' | 'every' | 'reduce' | 'findIndex' | 'findLastIndex';
+export type Method =
+  'map' | 'forEach' | 'some' | 'every' | 'reduce' | 'findIndex' | 'findLastIndex';
 
 const METHODS: ReadonlyMap<string, string> = new Map([
   ['map', 'f'],
