@@ -12,6 +12,10 @@ struct Brush {
   tint: vec3<f32>,
 }
 
+fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 fn Brush_strokes(self_: ptr<function, Brush>, p: vec2<f32>) -> vec3<f32> {
   Brush_strokes_dab(self_, p, vec2<f32>(-0.5, 0.35), 0.18);
   Brush_strokes_dab(self_, p, vec2<f32>(0.5, -0.35), 0.14);
@@ -43,7 +47,7 @@ fn fs(v: VsOut) -> FsOut {
 }
 
 fn fs_ring(glow: ptr<function, f32>, width: f32, p: vec2<f32>, r: f32) {
-  (*glow) += (1.0 - smoothstep((width * 0.5), width, abs((length(p) - r))));
+  (*glow) += (1.0 - _smoothstep_f32((width * 0.5), width, abs((length(p) - r))));
 }
 
 fn fs_rings(glow: ptr<function, f32>, width: f32, p: vec2<f32>, first: f32, gap: f32) {
@@ -53,5 +57,5 @@ fn fs_rings(glow: ptr<function, f32>, width: f32, p: vec2<f32>, first: f32, gap:
 }
 
 fn Brush_strokes_dab(self_: ptr<function, Brush>, p: vec2<f32>, c: vec2<f32>, r: f32) {
-  (*self_).paint += ((*self_).tint * (1.0 - smoothstep((r * 0.8), r, length((p - c)))));
+  (*self_).paint += ((*self_).tint * (1.0 - _smoothstep_f32((r * 0.8), r, length((p - c)))));
 }

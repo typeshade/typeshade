@@ -28,6 +28,7 @@ import { aggregateLetsAsVars } from './wgsl-let-places.js';
 import { returnInto } from './wgsl-return-into.js';
 import { modOperandsOnce } from './wgsl-mod.js';
 import { selectComposite } from '../passes/select-composite.js';
+import { smoothstepEqualEdges } from './smoothstep-helper.js';
 import { settleConstExprs } from '../passes/const-expr.js';
 import {
   REQUIRES_DIRECTIVE,
@@ -135,7 +136,9 @@ export const wgslBackend: Backend = {
     ),
   optimize: (m) => fixpoint(m),
   postLower: (m) =>
-    pointerSpaces(returnInto(aggregateLetsAsVars(readLocalsInPlace(modOperandsOnce(m))))),
+    pointerSpaces(
+      returnInto(aggregateLetsAsVars(readLocalsInPlace(modOperandsOnce(smoothstepEqualEdges(m))))),
+    ),
   modulePreamble: (m) => {
     const dirs = requiredCaps(m)
       .map((c) => wgslBackend.capProfile[c]?.directive)
@@ -214,7 +217,11 @@ export function emitFuncs(funcs: readonly FuncDecl[]): string {
       aggregateLetsAsVars(
         readLocalsInPlace(
           modOperandsOnce(
-            selectComposite(settleConstExprs(fixpoint(fp64Lower(lowerModule(autoVars(renamed)))))),
+            smoothstepEqualEdges(
+              selectComposite(
+                settleConstExprs(fixpoint(fp64Lower(lowerModule(autoVars(renamed))))),
+              ),
+            ),
           ),
         ),
       ),

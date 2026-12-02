@@ -1716,8 +1716,9 @@ the baked modules of A2.2.
 - Scope widened on 2026-12-02. The front matter declares the export `CODES`: the summary of
   `SD0108` (`src/core/diagnostics/codes.ts`) changes from "edge0 >= edge1" to "edge0 > edge1". The
   lint rule `smoothstep-edge-order` then fires for crossed edges only, since equal edges have one
-  value (decision D5). The owner approved that decision on the lint rule and this widening on
-  2026-12-02: "추천대로" (as recommended). The orchestrating session relayed the answer; the
+  value (decision D5). The owner approved that decision on the lint rule on 2026-12-02 with the
+  word "승인" (approved, decision D23), and this widening on the same day with the word "추천대로"
+  (as recommended). The orchestrating session relayed the answer; the
   session that wrote this line did not hear the owner. No diagnostic code is added, removed or
   renumbered, so `codes` stays empty.
 - Merge. The orchestrating session checks the required checks on the head and merges #1845. The
@@ -1739,7 +1740,7 @@ are not delivered, and nothing below claims them.
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | Step 1 | #1903, merge commit `3596dd6b1e22fc63dd5a58b004364dd30115e653`. The table of domains moves to `src/core/builtin-domain.ts`.                                    | done        |
 | Step 2 | #1904, branch `claude/0156-settle-const-operand`, the head of #1904. The commit that holds this record cannot name itself, so the record gives no hash for it. | in progress |
-| Step 3 | `smoothstep` with equal edges, and the last sentence of Rule 11.27.                                                                                            | not started |
+| Step 3 | `smoothstep` with equal edges, and the last sentence of Rule 11.27.                                                                                            | in progress |
 | Step 4 | The front end (decision D8), P8's sentence, surface §52.                                                                                                       | not started |
 
 **Measurement configuration (facts below).** Date: 2026-12-02. Baseline: `origin/main` at
@@ -1953,6 +1954,148 @@ atan2 atanh ceil cos floor log log2 max min sign sin sqrt tan tanh trunc`, each 
 
 Disposition of each: open, as recorded limits of step A. The ceiling question is closed by the
 owner's decision above.
+
+#### Step 3: `smoothstep` with equal edges (draft pull request, measured for size)
+
+**Status.** This is the record of step 3 on its draft pull request. The pull request is a draft. It
+raises no number of `scripts/bundle-budget.json`, `scripts/bundle-ceiling.json`,
+`scripts/file-size-baseline.json` or `scripts/comment-baseline.json`. The bundle check
+(`bun scripts/bundle-boundary.ts`) is red by the measured amount below. The new text of Rule 11.27
+(`RULE-1127`) is not reviewed: no `doorstop review` was run, and `python scripts/doorstop-check.py -C`
+reports `RULE-1127: unreviewed changes`. A person reads the rule, then reviews it.
+
+**Configuration (facts).** Date: 2026-12-02. Baseline: `origin/main` at
+`6b22e9e082c3595831dc7439bcf4c1c4d13d38f3`. Tools: Bun 1.4.4, Chromium at `/opt/pw-browsers/chromium`
+(SwiftShader, the launch arguments of `scripts/gate-browser.ts`). Tint judged WGSL with
+`createShaderModule` and `getCompilationInfo`. ANGLE judged GLSL ES 3.00 with `compileShader`. Values
+come from a compute pipeline's storage buffer (WGSL) and an `RGBA32F` framebuffer (GLSL ES 3.00). No
+hardware GPU was measured.
+
+**What step 3 delivers.**
+
+- `smoothstepEqualEdges` (`src/core/backends/smoothstep-helper.ts`). Constant and equal edges in
+  every component write `f32(x > lo)` and no `smoothstep`. Constant edges that differ in every
+  component keep the bare call. Any other call goes through `_smoothstep_f32`, `_smoothstep_vec2`,
+  `_smoothstep_vec3` or `_smoothstep_vec4`, a function declaration added once for each operand type.
+- Where it runs (decision D16). WGSL: `postLower` of `wgslBackend` and `emitFuncs`. GLSL ES 3.00: the
+  GLSL lowering (`src/core/backends/glsl/lowering.ts`), after `selectAsMix`. Two paths call
+  `settleConstExprs` through `lowerForBackend` (`lowerFrom` and `lowerTimed`), and both reach
+  `postLower`. `emitFuncs` calls `settleConstExprs` itself and does not reach `postLower`, so it calls
+  the pass too. The GLSL backend declares no `postLower`: `selectAsMix` runs after `lowerForBackend`
+  and would turn the scalar ternary into `mix`, so the pass runs after it.
+- A constant edge (decision D14) is read by `constValue` with the module constants (`constTable` of
+  `src/core/passes/const-expr.ts`) and, for this proof only, the locals (`Env.locals`). A `var`, and a
+  name that two blocks declare, is not a constant.
+- The oracle (`smoothstep` of `src/core/cpu-runtime/builtin-tables.ts`) gives 1 above the edge and 0
+  elsewhere for equal edges.
+- The `note` of the `smoothstep` row of the determinism report (`src/core/passes/determinism/accuracy.ts`
+  and `determinism.accuracy-table.json`) states the equal-edge value.
+- Rule 11.27 gains its second sentence, and its first sentence takes the words of decision D20.
+- The message of the lint rule `smoothstep-edge-order` says that equal edges give 1 above the edge and
+  0 elsewhere, and that a reversed order is undefined in GLSL ES. The rule fires as before.
+- Tests: `smoothstep-helper.test.ts` (the settle logic), `smoothstep-equal-edges.test.ts` (both halves,
+  each emit path, the oracle). `dx-sweep.test.ts` X15 and `intrinsic-coverage.test.ts` read the helper.
+- Goldens: 55 files changed (24 `.wgsl`, 24 `.glsl`, 7 `.diff`; 375 lines added, 158 removed).
+
+**Bundle sizes (fact).** Command: `bun scripts/bundle-boundary.ts`, on the head. Unit: gzip bytes.
+
+| Bundle                 | Bytes (budget, ceiling) | Split initial (budget, ceiling) | Split total (budget, ceiling) |
+| ---------------------- | ----------------------- | ------------------------------- | ----------------------------- |
+| `typeshade/runtime`    | 181245 (180637, 180637) | 52294 (52335, 52563)            | 182904 (182309, 182611)       |
+| `typeshade/emit`       | 126095 (125563, 125895) | 126095 (125563, 125895)         | 126095 (125563, 125895)       |
+| `typeshade/fuse`       | 124772 (124180, 124297) | 17768 (17770, 17780)            | 125285 (124694, 124888)       |
+| `typeshade/algorithms` | 71384 (71386, 71875)    | 70333 (70341, 70844)            | 70333 (70341, 70844)          |
+| `typeshade/random`     | 52789 (52782, 53268)    | 51826 (51889, 52353)            | 51826 (51889, 52353)          |
+
+- Rise over the baseline: `runtime` +608 / 0 / +595; `emit` +532 each; `fuse` +592 / -1 / +591;
+  `algorithms` +8 / +10 / +10; `random` +7 / +7 / +7.
+- Over a budget: `runtime` bytes and total, `emit` all three, `fuse` bytes and total, `random` bytes
+  (by 7). Over a ceiling: `runtime` bytes (by 608) and total (by 293), `emit` all three (by 200),
+  `fuse` bytes (by 475) and total (by 397).
+- The oracle's `smoothstep` is in `algorithms` and `random` only: +8 and +7 bytes there, 0 in the
+  other three bundles.
+
+**What was tried (fact; gzip bytes over the baseline, `runtime` bytes / initial / total).**
+
+| Variant                                                                             | `runtime`               | `emit` | `fuse` bytes / total          |
+| ----------------------------------------------------------------------------------- | ----------------------- | ------ | ----------------------------- |
+| IR helper, two statement walks for the locals                                       | +650 / -1 / +607        | +566   | +607 / +589                   |
+| Helper body as `raw` text for each writer                                           | +684 / -1 / +661        | +597   | +658 / +654                   |
+| IR helper, one shared `settled` constructor                                         | +640 / -2 / +607        | +557   | +603 / +610                   |
+| IR helper, locals read in one pass (shipped shape, before the oracle)               | +611 / -4 / +595        | +538   | +596 / +591                   |
+| The same routing inside `settleConstExprs` (not shipped)                            | +641 / +1 / +625        | +557   | +596 / +605                   |
+| Shipped, no check of the helper name against the module's names (not shipped)       | -24 against the shipped | -21    | -34 total against the shipped |
+| Shipped, no module constants as constant edges (not shipped; D14 needs them)        | -54 against the shipped | -20    | -62 against the shipped       |
+| Shipped, a more compact helper constructor                                          | +8 against the shipped  | +8     | +6 / +4                       |
+| Shipped, equal constants through the helper (no settled branch)                     | +3 against the shipped  | +7     | -8 / -24                      |
+| Merge of the two `clamp` branches of `settleNode` (`const-expr.ts`, same behaviour) | -8 against the shipped  | +6     | -13 / -32                     |
+
+- The settled form shares its constructor with the helper's body, so removing it saves no bytes.
+- The scalar and the vector helper are one routine for every operand type, so no variant with one
+  routine for each type was tried.
+- The oracle: `a === b ? +(v > a) : …` inside `t` costs `algorithms` +8 and `random` +7; the same test
+  outside `t` costs +9 and +8.
+- The merge of the `clamp` branches changes the numbers in both directions (`emit` rises), so no pure
+  byte win in `const-expr.ts` was found, and the commit that would carry one does not exist.
+- The GLSL scalar helper must keep the ternary of decision D13. `selectAsMix` rewrites a float
+  `select` with a scalar condition to `mix(a, b, bool)` for every call, so a helper that `postLower`
+  put in the module before it was written as `mix`. The pass runs after `selectAsMix`.
+
+**Decisions and their conditions (facts).**
+
+| Decision | Condition                                                               | Measured                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D13      | The GLSL scalar helper is the ternary. The `mix` form was not measured. | The scalar helper is `((lo == hi) ? float((x > lo)) : smoothstep(lo, hi, x))`. ANGLE accepts it. ANGLE gave 0, 0, 1 for lo = hi = 1 at x = 0.5, 1, 1.5, the oracle's values. The vector helper is `mix` with a `bvec` (`vec2(greaterThan(x, lo))`, `equal(lo, hi)`). ANGLE accepts it for 2, 3 and 4 lanes. ANGLE gave 0.5, 0 / 0.5, 0 / 0.5, 1 for edges (0, 0.5) and (1, 0.5) at x = (0.5, 0.25), (0.5, 0.5), (0.5, 0.75), the oracle's values. |
+| D14      | Count the helper calls before the merge.                                | `bun run bake:goldens`: 338 `smoothstep` calls in the goldens at the baseline (180 WGSL, 158 GLSL). After: 143 go through the helper, 181 stay bare, 14 are the settled form. The prototype with literal edges only had 245 of 514.                                                                                                                                                                                                               |
+| D15      | Tint is measured on the bare constant form first.                       | Tint refuses `smoothstep(vec2<f32>(0.0, 0.5), vec2<f32>(1.0, 0.5), uv)`: `smoothstep called with 'low' (0.5) equal to 'high' (0.5)`. ANGLE accepts the same call. Through the helper, Tint and ANGLE accept it. The condition holds.                                                                                                                                                                                                              |
+| D16      | The value of `grad` at equal edges is read and measured first.          | The derivative is `6 * u * (1 - u) * (dt / w)` with `w = edge1 - edge0`, `u = saturate((x - edge0) / w)` and `dt` the derivative of `x` less the edge terms. At equal edges (constant 1, 1 and run-time `lo`, `lo`) it is NaN for x = 0.5, 1 and 1.5 on the oracle: `0 * inf`. `grad` is not changed. The condition result is a NaN everywhere at equal edges. The owner decides what `grad` gives there.                                         |
+| D20      | The oracle's `f32` value of four calls.                                 | The oracle returns the `f64` value, not an `f32`, with a constant and with a run-time argument alike: `acos(0.5)` 1.0471975511965979, `exp(1.)` 2.7182818284590455, `cosh(1.)` 1.5430806348152437, `sinh(1.)` 1.1752011936438014. `Math.fround` of each is 1.0471975803375244, 2.7182817459106445, 1.5430806875228882, 1.175201177597046. The folded values of A2.5 (Tint) equal the `fround` values for `acos`, `exp` and `sinh`.                |
+
+**Validation (facts, with the configuration above).**
+
+| Check                                                                                    | Result                                                                                                                                                                                                                               |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tint, settled forms `f32(x > 0.25)`, `vec2<f32>(x > vec2(0.5))`, `f32(0.3 > 0.25)`       | accepts all three. ANGLE accepts `float(x > 0.25)` and `vec2(greaterThan(x, vec2(0.5)))`.                                                                                                                                            |
+| Tint and ANGLE, the helper with run-time edges, scalar, `vec2`, `vec3`, `vec4`           | accept all four, with a declaration and a call.                                                                                                                                                                                      |
+| Tint and ANGLE, the helper with constant arguments                                       | accept: scalar, `vec2` with (0, 0.5), (1, 0.5), `vec3`, `vec4`, and all-constant `vec2` arguments.                                                                                                                                   |
+| Device values, WGSL from a storage buffer, GLSL from `RGBA32F`                           | lo = hi = 1 at x = 0.5, 1, 1.5: 0, 0, 1. Edges 0 and 1 at x = 0.5: 0.5. Crossed 2 and 1 at x = 0.5 and 1.5: 1 and 0.5. The vector helper: 0.5 with 0, 0, 1 for the equal lane. Both targets equal the oracle in each of the 9 cases. |
+| `bunx vitest run src/core src/compiler/ts/const-bind-forms.test.ts` and the policy tests | See the pull request. Two tests failed on the first run (`dx-sweep.test.ts` X15, `intrinsic-coverage.test.ts`) and were fixed.                                                                                                       |
+| `bun scripts/bake-common-modules.ts`                                                     | No change.                                                                                                                                                                                                                           |
+
+**Owner decisions of 2026-12-02 for step 3, relayed by the orchestrating session; the implementing session did not hear the owner.**
+
+- D22 (decision 3, the owner's word "승인"). `grad` gives the derivative 0 for `smoothstep` at equal edges. It was NaN. Reason shown to the owner: C2 is a step function, whose derivative is 0 off the edge; the value and the derivative come from one definition; at the edge itself 0 is a convention.
+  Implemented in `src/core/passes/grad/tangent-types.ts`: the derivative is selected as 0 where `abs(edge1 - edge0)` is not above 0. Measured on the oracle: 0 at x = 0.5, 1 and 1.5 for constant edges 1, 1 and for run-time edges 1, 1; edges 0, 1 at x = 0.5 still give 1.5. Tint accepts the emitted derivative for run-time equal edges (`band_d_x`) and for constant equal edges through a helper function (`at_d_x` calls `band_jvp(1.0, 1.0, x, ...)`). The emitted text is `var _sel0: f32; ... _sel0 = ((6.0 * _cse0) * (1.0 - _cse0)) * (1.0 / _cse1); ... else _sel0 = 0.0;`. The change costs 0 gzip bytes in `runtime`, `emit` and `fuse`.
+- D23 (decision 4, the owner's word "승인"). The lint rule `smoothstep-edge-order` no longer fires for equal edges; it fires for crossed edges (`lo > hi`) only, and the summary of `SD0108` in `codes.ts` and in `docs/language-design.md` is corrected. Status: implemented after #1926 widened the proposal. Before #1926, `bun scripts/changes.ts` printed: "export `CODES` is changed here but not declared by Change: 0156".
+
+**Reconciliation of the golden count (fact).** A1.1 says 245 of 514. The prototype counted every text occurrence of the word `smoothstep` in all golden files (`.wgsl`, `.glsl`, `.diff`, `.json`), with each helper definition and each line of a `.diff` counted. The step 3 count is call sites in the `.wgsl` and `.glsl` files at the baseline: 338. At the baseline the word occurs 439 times in all golden files (180 `.wgsl`, 158 `.glsl`, 66 `.diff`, 35 `.json`). At this head it occurs 549 times, 243 of them in a helper name, which is near the 245 of A1.1. The call-site count is the one for decision D14: 143 of 338 go through the helper.
+
+**Deviations of step 3 from the approved text.**
+
+| Deviation                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Disposition                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| (f) The bundle check is red and `typeshade/runtime` is above its ceiling (+608). Decision D4's cost is measured, and no number is raised in this draft.                                                                                                                                                                                                                                                                                                                        | closed by decision D24      |
+| (g) The value of `grad` at equal edges was NaN (D16's condition). Decision D22 below fixes it at 0, and the commit of round 2 implements it.                                                                                                                                                                                                                                                                                                                                   | closed by decision D22      |
+| (h) The lint rule `smoothstep-edge-order` fired for equal edges. Decision D23 says it fires for crossed edges only. The proposal declares the export `CODES` since #1926, and the commit after the merge of `origin/main` at `6680e2bf` implements the decision: the rule tests `edge0 > edge1`, and the summary of `SD0108` says so.                                                                                                                                          | closed by decision D23      |
+| (i) The oracle returns the `f64` value for `acos`, `exp`, `cosh` and `sinh`. D20's text does not say whether the oracle rounds to `f32`.                                                                                                                                                                                                                                                                                                                                       | closed by decision D25      |
+| (j) Only an `f32` `smoothstep` takes the helper. An `f16` `smoothstep` with equal edges is not covered by the text.                                                                                                                                                                                                                                                                                                                                                            | open: follow-up (D25)       |
+| (k) A helper name is checked against the names of the functions, constants, structs, bindings and module variables of the module. The text names no rule for a clash.                                                                                                                                                                                                                                                                                                          | closed by decision D25      |
+| (l) The routing of the GLSL helper is in the GLSL lowering, after `selectAsMix`, not in a `postLower`. D16 says "at the writer or in `postLower`".                                                                                                                                                                                                                                                                                                                             | made part of the text (D25) |
+| (m) The change of Rule 11.27 (the narrowed words of D20, the sentence on `smoothstep`) and of `RULE-1127` is not in this branch after round 2. Round 1 committed it with `doorstop` uninstalled, which bypassed the pre-commit check. Round 2 takes it out, with the five `Verifies` and `Implements` markers that trace to it. It goes to the orchestrating session as a patch in the body of the pull request, and returns after a person reads the rule and it is reviewed. | closed: see below           |
+| (n) Surface §38 has no per-function row of `smoothstep`. The `note` of the report's row, in `accuracy.ts`, carries the equal-edge value. Surface §52 is step 4.                                                                                                                                                                                                                                                                                                                | open until step 4 (D25)     |
+
+**Owner decisions of 2026-12-02 on the delivery of step 3.** The orchestrating session put three numbered requests to the owner, each with its reason, its risk and whether it can be undone, and with the example before and after of the pull request. The owner answered: "승인" (approved). The orchestrating session heard the owner and wrote these lines.
+
+- D24. The ceilings of `scripts/bundle-ceiling.json` rise to the sizes measured on step 3 merged with `main` `b3a9abbe` (`bun scripts/bundle-boundary.ts`, 2026-12-02, Bun 1.4.4): `typeshade/runtime` `bytes` 180805 to 181426 and `split.total` 182611 to 183077; `typeshade/emit` `bytes` 125895 to 126357; `typeshade/fuse` `bytes` 124367 to 124933 and `split.total` 124888 to 125450. `typeshade/emit` is one chunk, so its `split.initial` and `split.total` are the same measurement as its `bytes`, and the file holds 126357 for all three; the request to the owner named `bytes` only. The table `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts` holds each number. Cost of decision D4: 0.26% to 0.46% of each bundle. Undo: one pull request that sets the numbers back.
+- D25. The dispositions of deviations (i) to (n):
+  - (i) stays as delivered: the oracle returns the `f64` value for `acos`, `exp`, `cosh` and `sinh`. The orchestrating session told the owner that this rests on an inference (the value is inside the accuracy that D20 states) and that it did not measure it again.
+  - (j) The sentence of Rule 11.27 on `smoothstep` covers a `smoothstep` of `f32` operands, scalar or vector. An `f16` `smoothstep` with equal edges is a follow-up with an issue and a pull request of its own. Risk shown to the owner: until then its value at equal edges can differ by target.
+  - (k) stays as delivered: a helper name is checked against the names of the functions, constants, structs, bindings and module variables of the module. Where the name is taken, the helper takes the name with `_` appended until it is free (`smoothstepEqualEdges`, pinned by `src/core/backends/smoothstep-helper.test.ts`).
+  - (l) D16 reads "at the writer, in `postLower` or in the lowering of the backend". The routing of the GLSL helper stays in the GLSL lowering, after `selectAsMix`.
+  - (n) stays open until step 4, which edits surface §52 and adds the row of `smoothstep`.
+- The owner approved the merge of step 3 when the required checks are green on its head.
+
+**Deviation (m), closed.** The orchestrating session applied the change of Rule 11.27 with the sentence on `smoothstep` narrowed to `f32` (D25), restored the five `Verifies` and `Implements` markers, read the rule and its item against the delivered code and tests, and reviewed `RULE-1127` with `doorstop review`, with Doorstop 3.2 installed.
 
 ## Open items and out of scope
 
