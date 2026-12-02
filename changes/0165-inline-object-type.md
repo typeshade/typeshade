@@ -29,7 +29,7 @@ downstream:
 | Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and checked the facts below on 2026-12-02. The direction is the owner's, recorded as OD-12 on `main` (merge `d1b8d3b1`). The owner has not yet read this text. |
 | Applicability / Effectivity   | The type mapper (`src/compiler/ts/type-map/`, `unsupported-syntax.ts`), struct synthesis in the front end, both emitters (WGSL and GLSL), the language service's hover and the host view (`src/compiler/ts/host-view.ts`). No release version is assigned. |
 | Review baseline               | `origin/main` at `0245f26e` (merge of pull request #1890). Every fact below was checked in a worktree of that commit.                                                                                                                                      |
-| Review and revision authority | No pull request is assigned yet. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                   |
+| Review and revision authority | The pull request is #1898. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                         |
 
 Each statement below is labelled where the difference matters: **Fact** (checked, with its
 configuration), **Inference**, **Proposal** or **Decision**.
