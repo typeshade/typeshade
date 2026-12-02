@@ -1,7 +1,7 @@
 ---
 id: '0162'
 title: A function is a value an author can hold, return and choose; a call of a function value is a branch on a tag
-status: draft
+status: accepted
 rules:
   - '8.17'
   - '8.18'
@@ -54,14 +54,14 @@ downstream:
 
 **Refusals that remain**, each with its remedy:
 
-| Form                                                                                               | Refusal                                                                                                                  | Remedy                                                             |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| A function value in a binding, an entry's I/O or a kernel function's I/O                           | `TS8002`: a tag and captures have no host layout                                                                         | Branch on a `u32` the host passes                                  |
-| A function value whose set is open (an `export` taken by the host, an import the file cannot read) | `TS8002`: the set of functions must be known in the program                                                              | Declare the functions in the file                                  |
-| A call cycle through a function value                                                              | `TS8031`, worded by proposal 0163                                                                                        | See proposal 0163 for recursion                                    |
-| `===` or `!==` of two function values                                                              | `TS8002`: `comparing function values is not supported yet` (open work: the identity of a closure has no value form here) | Compare a field the functions share, or the tags the program holds |
+| Form                                                                                               | Refusal                                                                                                                                                                                                                     | Remedy                                                             |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| A function value in a binding, an entry's I/O or a kernel function's I/O                           | `TS8002`: a tag and captures have no host layout                                                                                                                                                                            | Branch on a `u32` the host passes                                  |
+| A function value whose set is open (an `export` taken by the host, an import the file cannot read) | `TS8002`: the set of functions must be known in the program                                                                                                                                                                 | Declare the functions in the file                                  |
+| A call cycle through a function value                                                              | `TS8031`, worded by proposal 0163                                                                                                                                                                                           | See proposal 0163 for recursion                                    |
+| `===` or `!==` of two function values                                                              | `TS8002`: `comparing function values is not supported yet` (open work: the identity of a closure has no value form here; next action: a later proposal defines closure identity and its equality, and the owner decides it) | Compare a field the functions share, or the tags the program holds |
 
-**By-reference captures that outlive their scope.** A by-value capture fits in the struct. A by-reference capture (Rule 8.17: a variable that a local function writes) is accepted wherever the function value goes. The compiler promotes the captured variable to a cell: a slot in storage the compiler owns (OD-10: the compiler handles the storage; OD-11: a tier lacks nothing the compiler cannot provide). The function value holds the index of the cell and every access to the variable, in the enclosing body too, goes through it (OD-5: the variable is one object). Where one closure alone holds the variable, the compiler may embed the variable in that closure's slot instead. A cell lives until the invocation ends. The count of cells is the number of promoted variables the invocation creates; a loop that creates cells uses the dynamic storage of OD-10. Where a tier does not provide that storage yet, the form is refused as "not supported yet" with no remedy that changes the program's meaning, and the gap is recorded as open work. This closes the question raised in the first draft: it is no owner question.
+**By-reference captures that outlive their scope.** A by-value capture fits in the struct. A by-reference capture (Rule 8.17: a variable that a local function writes) is accepted wherever the function value goes. The compiler promotes the captured variable to a cell: a slot in storage the compiler owns (OD-10: the compiler handles the storage; OD-11: a tier lacks nothing the compiler cannot provide). The function value holds the index of the cell and every access to the variable, in the enclosing body too, goes through it (OD-5: the variable is one object). Where one closure alone holds the variable, the compiler may embed the variable in that closure's slot instead. A cell lives as long as the shader invocation that created it, and ends with it. The count of cells is the number of promoted variables the invocation creates; a loop that creates cells uses the dynamic storage of OD-10. Where a tier does not provide that storage yet, the form is refused as "not supported yet" with no remedy that changes the program's meaning, and the gap is recorded as open work. This closes the question raised in the first draft: it is no owner question.
 
 **Function types with different capture shapes.** The type of a function value is its signature: `(a: f32) => f32`. Two functions of one signature with different captures (`sq`, and `(a) => a * k`) are two members of one set and share one struct. The struct holds the largest capture shape; the layout is the compiler's work.
 
@@ -122,9 +122,11 @@ Reviewer: the orchestrating session's reviewer, 2026-12-02, reading the head bef
 6. Define `===`. Fixed: "not supported yet", recorded as open work.
 7. Say which proposal owns the cycle diagnostic. Fixed: proposal 0163.
 
+Re-review: the orchestrating session's reviewer, 2026-12-02, reading the head `b0166fb8`. Verdict: no blocking finding. Non-blocking notes: say a cell lives as long as the shader invocation; record `===` and `!==` as open work with its next action; word the binding refusal as "not supported yet". Fixed: the cell sentence, the `===` row with its next action, and the binding row, which already says "not supported yet" and now says it for the host layout of a tag and captures.
+
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's decision, the PR and merge reference, the approved revision and the agreed milestones.
+The orchestrating session relayed on 2026-12-02 that the owner approved with the words "네 승인할게요", conditional on the independent review, which found no blocking finding (above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
 
 ### Configuration and validation record
 
