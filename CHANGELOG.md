@@ -354,6 +354,7 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   a list whose length an override gives and a parameter keep compiling. A program that Tint
   accepted still compiles, except a function that returns a list of 65536 elements or more out of
   storage and that the optimizer inlines.
+
 - **A bare fragment result takes the location it states** (bug fix, `Change: none`; Rules 6.6 and
   12.6). The front end wrote `@location(0)` for every bare fragment result and dropped the written
   number. Before: `fs(): location<3, vec4>` compiled to `-> @location(0) vec4<f32>`, and
