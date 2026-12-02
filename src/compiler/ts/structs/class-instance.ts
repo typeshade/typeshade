@@ -1,0 +1,138 @@
+import ts from 'typescript';
+import { structT } from '../../../core/ir/types.js';
+import { checkAttributeName } from '../builtin-check.js';
+import { isStaticMember } from '../class-names.js';
+import { authorTypeText } from '../context.js';
+import type { StructInstance } from '../generic-structs.js';
+import { pushTypeArguments } from '../generics.js';
+import { mixedMembers } from '../mixins.js';
+import type { ClassMembers } from '../struct-model.js';
+import { recordDeclaration } from '../symbols.js';
+import { addStruct } from './add-struct.js';
+import { ClassBuild } from './class-build.js';
+import { collectMember } from './class-member-loop.js';
+import { checkClassMemberShapes } from './class-member-check.js';
+import type { CollectionState } from './collection-state.js';
+import { diag } from './diagnostics.js';
+import { basesOf } from './inheritance.js';
+
+function refuseClassDecorators(state: CollectionState, stmt: ts.ClassDeclaration): void {
+  const { sourceFile, diagnostics } = state;
+  for (const d of stmt.modifiers ?? []) {
+    if (!ts.isDecorator(d)) continue;
+    checkAttributeName(diagnostics, sourceFile, d, 'a class');
+    const text = d.getText(sourceFile);
+    if (/@std140/.test(text) || /@align/.test(text)) {
+      diagnostics.push(diag(sourceFile, d, `${text.split('(')[0]} on a class is not applied.`));
+    }
+    if (/@compute|@vertex|@fragment/.test(text)) {
+      diagnostics.push(diag(sourceFile, d, `${text} does not belong on a data class.`));
+    }
+  }
+}
+
+function classMembersOf(stmt: ts.ClassDeclaration, build: ClassBuild): ClassMembers | undefined {
+  const { methods, accessors, ctor, fieldInits, paramProps } = build;
+  return methods.length > 0 || accessors.length > 0 || ctor !== undefined || fieldInits.length > 0
+    ? { node: stmt, methods, accessors, ctor, fieldInits, paramProps }
+    : undefined;
+}
+
+function isNamespaceClass(build: ClassBuild): true | undefined {
+  return build.fields.length === 0 &&
+    build.staticFunctions + build.staticFields > 0 &&
+    [...build.methods, ...build.accessors].every(isStaticMember) &&
+    build.ctor === undefined
+    ? (true as const)
+    : undefined;
+}
+
+export function collectClassInstance(
+  state: CollectionState,
+  stmt: ts.ClassDeclaration & { name: ts.Identifier },
+  written: string,
+  instance: StructInstance,
+  isFirstCase: boolean,
+): void {
+  const { sourceFile, diagnostics, symbols, genericParams, refusedFunctions } = state;
+  const structName = instance.name;
+  const shownName = authorTypeText(structT(structName));
+  const unbind = pushTypeArguments(instance.binding);
+  try {
+    recordDeclaration(symbols, sourceFile, stmt.name, {
+      name: structName,
+      kind: 'struct',
+      type: structT(structName),
+    });
+    refuseClassDecorators(state, stmt);
+    const heritage = basesOf(structName, stmt.heritageClauses, sourceFile, diagnostics);
+    if (heritage === undefined) return;
+    for (const body of heritage.bodies) checkClassMemberShapes(state, body);
+    const isAbstract =
+      (stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false) || undefined;
+    const before = diagnostics.length;
+    const build = new ClassBuild(state, structName, shownName);
+    for (const member of mixedMembers(
+      heritage.bodies,
+      stmt.members,
+      sourceFile,
+      diagnostics,
+      shownName,
+    )) {
+      collectMember(build, member);
+    }
+    const members = classMembersOf(stmt, build);
+    addStruct(state, {
+      name: structName,
+      node: stmt.name,
+      fields: build.fields,
+      spelling: 'class',
+      before: before + build.sentences,
+      members,
+      isNamespace: isNamespaceClass(build),
+      bases: heritage.bases,
+      isAbstract,
+      binding: instance.binding,
+      klass: {
+        node: stmt,
+        privateFields: build.privateFields,
+        withheld: build.withheld,
+        withheldFunctions: build.withheldFunctions,
+        readonlyFields: build.readonlyFields,
+        restrictedFields: build.restrictedFields,
+        ...(instance.binding !== undefined ? { staticHolder: written } : {}),
+      },
+    });
+    refusedFunctions.set(structName, build.refused);
+    if (isFirstCase && genericParams.has(written) && build.staticFunctions > 0) {
+      addStruct(state, {
+        name: written,
+        node: stmt.name,
+        fields: [],
+        spelling: 'class',
+        before: diagnostics.length,
+        members: members && {
+          node: members.node,
+          methods: members.methods.filter(isStaticMember),
+          accessors: members.accessors.filter(isStaticMember),
+          ctor: undefined,
+          fieldInits: [],
+          paramProps: [],
+        },
+        isNamespace: true,
+        bases: [],
+        klass: {
+          node: stmt,
+          privateFields: new Map(),
+          withheld: new Set(),
+          withheldFunctions: new Set(),
+          readonlyFields: new Map(),
+          restrictedFields: new Map(),
+        },
+      });
+      refusedFunctions.set(written, build.refused);
+    }
+  } finally {
+    unbind();
+  }
+}

@@ -4,7 +4,8 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { shapeUsesOf, shownShape } from '../type-map/shapes.js';
-import { collectStructs as collectNamedStructs, signatureFields } from '../structs.js';
+import { collectStructs as collectNamedStructs } from '../structs.js';
+import { signatureFields } from './field-shapes.js';
 
 export { emittedStructDecls } from '../structs.js';
 
