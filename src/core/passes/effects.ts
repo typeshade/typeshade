@@ -1,7 +1,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../ir/visit.js';
 import { ATOMIC_INTRINSICS, BARRIER_INTRINSICS, isAtomicIntrinsic } from '../intrinsics.js';
-import { bodyHasRaw, collectLocals } from './opt/expr-utils.js';
+import { bodyHasRaw, collectLocals } from './opt/expr-utils/statements.js';
 
 export const EFFECTFUL_INTRINSICS: ReadonlySet<string> = new Set<string>([
   ...Object.keys(ATOMIC_INTRINSICS),
