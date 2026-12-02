@@ -1136,6 +1136,381 @@ Read on 2026-12-02 with `gh api` and from `origin/main` at
   takes the measured number to the owner before it raises a number (`CLAUDE.md`, Merging: a rise
   above a ceiling waits for the owner). This amendment raises no number and proposes no rise.
 
+**Measurement configuration (A2.2 to A2.5).** Date: 2026-12-02. Baseline: `origin/main` at
+`5a397f81d6fa49d2d492c6d6b39f0fcb0129c3f7`. Tools: Bun 1.4.4, the Chromium of
+`/opt/pw-browsers/chromium-1243/chrome-linux64/chrome` with the launch arguments of
+`scripts/gate-browser.ts` (SwiftShader). Tint judged WGSL with `createShaderModule` and
+`getCompilationInfo`. ANGLE judged GLSL ES 3.00 with `compileShader`. No hardware GPU was measured.
+Sonnet sub-agents of the drafting session made the measurements. The drafting session ran again,
+with the same results: the seven `bitcast<f32>` verdicts of A2.2, the eight WGSL values of A2.5,
+`bun scripts/bundle-boundary.ts` on each prototype commit, and `bun run bake:goldens` on the two
+commits of option 2. The prototypes are drafts that are never merged:
+
+| Prototype                       | Pull request | Branch                                   | Commits                                                                                 |
+| ------------------------------- | ------------ | ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| Option 1 of A2.4 (an evaluator) | #1913        | `prototype/0156-a2-option1-evaluator`    | `c523785d` (reuses the oracle's table), `1ed793ba` (a table of its own, the head)       |
+| Option 2 of A2.4 (a binding)    | #1914        | `prototype/0156-a2-option2-bind-unknown` | `5d3a6495` (variant 2a), `caada0b9` (variant 2b, the head; it replaces the logic of 2a) |
+
+#### A2.2 Deviation (a): `bitcast<f32>` of a constant is bound with a proof (proposal for the owner)
+
+**Proposal.** In P4's table, `bitcast<f32>` leaves the last row ("no proof"). Its new row reads:
+checked operand, the argument; the pass proves "accepted" when the bits are no infinity and no NaN
+(the exponent field, bits 23 to 30, is not all ones). The pass binds the call only when the bits are
+an infinity or a NaN. This is what step 2 delivered (`checkedOperand` of
+`src/core/passes/const-bind.ts`).
+
+**Facts.**
+
+- Tint on a constant `bitcast<f32>` in a function body, hand-written WGSL:
+
+  | Constant                    | The bits          | Tint                                                 |
+  | --------------------------- | ----------------- | ---------------------------------------------------- |
+  | `bitcast<f32>(1065353216u)` | 1.0               | accepts                                              |
+  | `bitcast<f32>(2147483648u)` | -0.0              | accepts                                              |
+  | `bitcast<f32>(2139095039u)` | the largest `f32` | accepts                                              |
+  | `bitcast<f32>(1u)`          | a subnormal       | accepts                                              |
+  | `bitcast<f32>(2139095040u)` | an infinity       | refuses: `value inf cannot be represented as 'f32'`  |
+  | `bitcast<f32>(4286578688u)` | minus infinity    | refuses: `value -inf cannot be represented as 'f32'` |
+  | `bitcast<f32>(2143289344u)` | a NaN             | refuses: `value nan cannot be represented as 'f32'`  |
+
+- The example an author writes. The compiler makes the finite constants itself: the identity of a
+  reduction, which a kernel reads through its bits.
+
+  ```ts
+  export function k(xs: array<f32>): f32 {
+    let s: f32 = 0;
+    for (let i: u32 = 0; i < xs.length; i++) {
+      s += xs[i];
+    }
+    return s;
+  }
+  ```
+
+  |                          | With the proof (delivered)                    | With no proof (P4's last row as accepted)                            |
+  | ------------------------ | --------------------------------------------- | -------------------------------------------------------------------- |
+  | WGSL of the kernel entry | `var _i0_s: f32 = bitcast<f32>(2147483648u);` | `let _c29 = 2147483648u;` and `var _i0_s: f32 = bitcast<f32>(_c29);` |
+  | Tint                     | accepts                                       | accepts                                                              |
+
+- With no proof, `bun scripts/bake-common-modules.ts` rewrites `src/algorithms/face.ts` (3 lines,
+  each a baked module). Four tests then fail:
+  `src/core/passes/kernel-lower-entries.test.ts` "is -0 for an f32 sum, through its bits" and "is
+  the largest finite f32 for an f32 min, and its negative for a max, through their bits",
+  `src/fuse.test.ts` "holds a vec4f scratch array in the helper of a group that ends in a reduction
+  (F6)", and `src/core/fuse-entry.test.ts` "runs the calls before the last as a prologue of the
+  helper, which takes the index as its parameter". The delivery record names a fifth, the baked
+  algorithms face of `src/common-modules.test.ts`. This measurement baked the face again first, so
+  that test passed here; it was not run against the face of `main`.
+- An author can also write the call: `bitcast<f32>(u32(0x3f800000))`. With the proof the WGSL holds
+  `bitcast<f32>(1065353216u)`, and Tint accepts it.
+
+**The item for the owner.**
+
+1. Q6. Accept the proof as part of P4.
+   - Action: approve the new row above.
+   - Reason: P4's first sentence already says that the pass binds "unless it proves that the target
+     accepts it". Tint accepts every finite bit pattern that was measured. With no proof, the pass
+     binds calls that need no binding and changes the baked modules.
+   - Risk: four bit patterns were measured, not every one. **Inference:** Tint refuses a
+     `bitcast<f32>` only for an infinity or a NaN, as its three messages say.
+   - Undo: possible. The other form has the same value and Tint accepts it.
+   - Rests on: P1, P4 (first sentence), OD-3. It reverses no entry of `docs/owner-decisions.md` and
+     no decision D1 to D17.
+   - **Recommendation (proposal): accept.** No two rules or decisions point different ways here.
+
+#### A2.3 Deviation (b): the `let` is declared at the top of the function (proposal for the owner)
+
+**Proposal.** P2's words "a `let` declared before the statement that holds it" read: "a `let`
+declared at the top of the function that holds it". The rest of P2 stays.
+
+**Facts.**
+
+- The example an author writes:
+
+  ```ts
+  function root(a: f32): f32 {
+    return sqrt(a);
+  }
+  @fragment
+  export function fs(uv: location<0, vec2>): vec4 {
+    let c = uv.x * 2;
+    if (uv.y > 0.5) {
+      for (let i = 0; i < 3; i++) {
+        c = c + root(-1) * f32(i);
+      }
+    }
+    return vec4(c, 0, 0, 1);
+  }
+  ```
+
+- Before, the text P2 describes (hand-written from the delivered text; Tint accepts it):
+
+  ```wgsl
+  var c: f32 = (uv.x * 2.0);
+  if ((uv.y > 0.5)) {
+    let _c3 = -1.0;
+    let _cse0 = sqrt(_c3);
+    c = (c + (_cse0 * 0.0));
+    c = (c + _cse0);
+    c = (c + (_cse0 * 2.0));
+  }
+  return vec4<f32>(c, 0.0, 0.0, 1.0);
+  ```
+
+- After, the text step 2 emits (Tint accepts it):
+
+  ```wgsl
+  let _c3 = -1.0;
+  var c: f32 = (uv.x * 2.0);
+  if ((uv.y > 0.5)) {
+    let _cse0 = sqrt(_c3);
+    c = (c + (_cse0 * 0.0));
+    c = (c + _cse0);
+    c = (c + (_cse0 * 2.0));
+  }
+  return vec4<f32>(c, 0.0, 0.0, 1.0);
+  ```
+
+- The GLSL ES 3.00 has the same place: `float _c3 = -1.0;` is the first statement of `main`.
+- The delivery record says "The choice is for size." No measured number is recorded for the
+  difference, in the record or in the bodies of #1904 and #1907. This amendment did not measure it.
+- **Inference:** the size meant is the size of the compiler. A `let` at the top needs no code that
+  finds the statement of an operation and inserts before it in a nested block.
+
+**The item for the owner.**
+
+1. Q7. Accept the top of the function as the place of P2.
+   - Action: approve the new words above.
+   - Reason: P2 already says that a constant "has no effect and one value, so its `let` is correct
+     before any statement". The top of the function is before every statement.
+   - Risk: the emitted text is harder to read, since the `let` is far from its use. OD-9 records
+     that cost already ("the emitted code does not have to look like the source"). No value changes.
+   - Undo: possible. It changes no value and, as measured in step 2, no golden.
+   - Rests on: P2, OD-9. It reverses no entry and no decision D1 to D17.
+   - **Recommendation (proposal): accept.** No two rules or decisions point different ways here.
+
+#### A2.4 Deviation (e): a constant call that the evaluator does not know (question for the owner)
+
+**The defect (fact).** The pass reads an operand as a constant only when `constValue`
+(`src/core/passes/const-value.ts`) gives it a value. For a float builtin, `constValue` knows `exp`,
+`exp2`, `pow`, `cosh`, `sinh`, `ldexp` and `degrees`, and the domains of class D. An operand such as
+`sin(0.)` has no value, so the pass does not check the call that holds it. Both halves accept the
+programs below, and Tint refuses the WGSL of `main`. P1 and the first sentence of Rule 11.27 are not
+met for them.
+
+```ts
+function h(a: f32): f32 {
+  return sqrt(sin(a) - 2);
+}
+function g(a: f32): f32 {
+  return acos(sqrt(a));
+}
+// in the entry: h(0) and g(4)
+```
+
+| Call   | WGSL on `main`           | Tint on `main`                                                                 |
+| ------ | ------------------------ | ------------------------------------------------------------------------------ |
+| `h(0)` | `sqrt((sin(0.0) - 2.0))` | refuses: `sqrt must be called with a value >= 0`                               |
+| `g(4)` | `acos(sqrt(4.0))`        | refuses: `acos must be called with a value in the range [-1 .. 1] (inclusive)` |
+
+Two in-domain calls show what each option does to a program that works today: `w(1)` with
+`w(a) = sin(a) * 2`, and `v(0)` with `v(a) = sqrt(cos(a))`.
+
+**The options, as measured.** Each prototype changes only the pass. ANGLE accepted every text below.
+
+| Option                                                                                                | WGSL of `h(0)`; of `g(4)`                                                     | WGSL of `w(1)`; of `v(0)`                                              | Tint on the two examples | Still refused by Tint (measured)                                              |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------- |
+| 1. A general evaluator: `constValue` gives a value to the float builtins, in `f32` steps (`1ed793ba`) | `let _c1 = (sin(0.0) - 2.0);` `sqrt(_c1)`; `let _c1 = sqrt(4.0);` `acos(_c1)` | unchanged: `(sin(1.0) * 2.0)`; `sqrt(cos(0.0))`                        | accepts both             | `g(1.0000000001)`: the text `acos(sqrt(1.0000000001))`                        |
+| 2a. Bind the last argument of any float builtin call over constants that has no value (`5d3a6495`)    | `let _c1 = 0.0;` `sqrt((sin(_c1) - 2.0))`; `let _c1 = 4.0;` `acos(sqrt(_c1))` | `let _c1 = 1.0;` `(sin(_c1) * 2.0)`; `let _c1 = 0.0;` `sqrt(cos(_c1))` | accepts both             | none found                                                                    |
+| 2b. Bind an operand of no value only where the pass checks the call that holds it (`caada0b9`)        | as option 1                                                                   | `(sin(1.0) * 2.0)` unchanged; `let _c1 = cos(0.0);` `sqrt(_c1)`        | accepts both             | `(cos(1.0) + 3.0) * 3e+38 * 10.0` and `1.0 / sin(0.0)`, each through a helper |
+| 3. Leave it, as a recorded limit with an issue                                                        | as on `main`                                                                  | unchanged                                                              | refuses both             | both examples                                                                 |
+
+- The form option 1 leaves. The evaluator rounds each step to `f32`, so `sqrt(1.0000000001)` is 1
+  for it, inside the domain of `acos`. Tint evaluates the literals more exactly and refuses:
+  `acos must be called with a value in the range [-1 .. 1] (inclusive)`. Decision D17 has the same
+  boundary for one call; here it is nested. **Inference:** an evaluator that also keeps the exact
+  value at each step would close it. That was not tried.
+- Option 1 leaves these builtins with no value (read in the code of `1ed793ba`, not run):
+  `pack…` and `unpack…`, `quantizeToF16`, `determinant`, `transpose`, `refract`, `modf`, `frexp`, a
+  vector conversion, and the integer builtins other than `abs`, `sign`, `min`, `max`, `clamp` and
+  `~`. A nested call over one of them stays as on `main`.
+- The forms option 2b leaves. It does not look at a float operator whose operand has no value.
+  Tint's messages: `value 10620906917604418588973852943679657869312.0 cannot be represented as
+'f32'` and `'1.0 / 0.0' cannot be represented as 'abstract-float'`. **Inference:** a 2b that also
+  binds for an operator comes close to 2a in the goldens it changes. That was not tried.
+- Option 2a accepted each form that 2b and option 1 leave, except `g(1.0000000001)`, which was not
+  run on it. **Inference:** 2a binds it, since `sqrt` of a constant has no value in the pass.
+
+**The measured cost.** `bun scripts/bundle-boundary.ts`, gzip bytes; `bun run bake:goldens`.
+
+| Number                                                     | `main` (budget) | Ceiling | Option 1 (`1ed793ba`) | Option 2a (`5d3a6495`)           | Option 2b (`caada0b9`)     |
+| ---------------------------------------------------------- | --------------- | ------- | --------------------- | -------------------------------- | -------------------------- |
+| `typeshade/runtime` `bytes`                                | 180637          | 180637  | 181231 (594 over)     | 180802 (165 over)                | 180858 (221 over)          |
+| `typeshade/runtime` `split.total`                          | 182309          | 182611  | 182845 (234 over)     | 182438 (inside)                  | 182484 (inside)            |
+| `typeshade/emit` `bytes`                                   | 125563          | 125895  | 126049 (154 over)     | 125703 (inside)                  | 125731 (inside)            |
+| `typeshade/fuse` `bytes`                                   | 124180          | 124297  | 124694 (397 over)     | 124296 (inside, 1 left)          | 124340 (43 over)           |
+| `typeshade/fuse` `split.total`                             | 124694          | 124888  | 125190 (302 over)     | 124776 (inside)                  | 124847 (inside)            |
+| Golden files changed                                       | 0               |         | 0                     | 47 (178 lines added, 85 removed) | 38 (108 added, 50 removed) |
+| `src/algorithms/face.ts` baked                             | no change       |         | not run               | changes (3 lines)                | no change                  |
+| Tests of `src/core/passes` and the const-bind tests (2067) | pass            |         | pass                  | 10 fail                          | 3 fail                     |
+
+- "Over" and "inside" are against the ceiling. Each of the options 1, 2a and 2b is over the budget of
+  each number it raises. Option 3 changes no number.
+- `typeshade/algorithms` and `typeshade/random` do not change under any option.
+- Option 1 with the oracle's table (`c523785d`) measures 194608 bytes for `typeshade/runtime`,
+  13971 over the ceiling. The table of its own (`1ed793ba`) is the smaller form.
+- The 47 files of option 2a are 21 `.wgsl`, 20 `.glsl` and 6 `.diff`. The 38 files of option 2b are
+  16, 16 and 6. An example of 2a, from the golden `bit-bump`: `let toLight = normalize(vec3<f32>(-0.4,
+0.5, 0.75));` becomes `let _c31 = vec3<f32>(-0.4, 0.5, 0.75);` and `let toLight = normalize(_c31);`.
+  An example of 2b, from `capsule-corp-namek-class`: `sqrt((1.0 - (BELLY_Y * BELLY_Y)))` becomes
+  `let _c43 = (1.0 - (BELLY_Y * BELLY_Y));` and `sqrt(_c43)`.
+- The failing tests of 2a and 2b expect the text of `main` (for example
+  `bitcast<f32>(bitcast<u32>(0.0))` of the `fp64` lowering). An implementation changes those
+  expectations or narrows the binding. Neither was done. The prototypes were not written for size.
+- Not run for any option: the whole unit suite, `bun run gate:compile` over the examples,
+  `scripts/gpu-differential.ts`, and any device value.
+
+**The cost at run time of a bound in-domain call.** Under 2a, a call over constants that Tint
+folds today (`normalize(vec3<f32>(-0.4, 0.5, 0.75))`, `sin(1.0)`) is evaluated when the shader runs.
+
+- **Inference:** the cost is one evaluation of the builtin for each run of the statement, unless the
+  compiler of the driver folds the `let`. No device time was measured. The accepted text makes the
+  same inference for one `let` ("a driver's compiler folds it", The candidate emit forms).
+- **Fact (A2.5):** for `acos`, `exp`, `cosh` and `sinh` the value at run time differs from the
+  folded value by 2 to 388 units in the last place on SwiftShader. A bound in-domain call therefore
+  may change its value in the last bits. The goldens hold text, not values, so they do not show it.
+- `docs/compiler-owns-performance.md` proposes that a program "never becomes slower without a
+  signal". It is a proposal, not a rule (that document: "No rule states the other half").
+
+**What each option rests on, its risk and its undo.**
+
+| Option | Rests on                                                                                                                 | Risk                                                                                                                                                                                                                              | Undo                                                                 |
+| ------ | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1      | P1 and Rule 11.27; OD-3 and OD-9 (the compiler does the work); P4 ("the same evaluator, over the builtin's formula")     | Five numbers of the table go over their ceilings. A nested call at a boundary stays refused, and so does a call over a builtin with no value. P1 is still not met in full                                                         | Possible. It changes no golden and no value                          |
+| 2a     | P1 and Rule 11.27; OD-3 and OD-9; form (a1) of the accepted text                                                         | One number goes over its ceiling. 47 goldens change. In-domain calls move to run time, with the cost and the last-bit change above                                                                                                | Possible. The goldens are baked again                                |
+| 2b     | P1 and Rule 11.27 in part; OD-3 and OD-9                                                                                 | Two numbers go over their ceilings. 38 goldens change. The operator forms stay refused, so P1 is still not met                                                                                                                    | Possible. The goldens are baked again                                |
+| 3      | The ceilings (`CLAUDE.md`, Merging: "Never raise a number of `scripts/bundle-ceiling.json`"; a rise waits for the owner) | Both halves accept a program that fails when the device creates the shader, with Tint's words and no diagnostic of TypeShade. OD-9 allows a refusal only with a diagnostic that says so. The mutant arm (#1789) can find it again | Possible. An issue records the limit, and an option can follow later |
+
+**The item for the owner.**
+
+1. Q8. Choose how the compiler treats a constant call that its evaluator does not know.
+   - Action: choose option 1, 2a, 2b or 3.
+   - **No recommendation: two rules point different ways** (`CLAUDE.md`, The language design rules
+     are normative).
+     - Rule 11.27 and P1: "A function of an emitted module must hold no constant expression that its
+       target refuses to evaluate". OD-3 and OD-9 make this the compiler's work. Options 1, 2a and
+       2b follow it. Only 2a met it for every form that was measured.
+     - The ceilings of `scripts/bundle-ceiling.json`, which only the owner raises (`CLAUDE.md`,
+       Merging). `typeshade/runtime` `bytes` has 0 bytes of room, so options 1, 2a and 2b each need a
+       rise: 594, 165 or 221 bytes as the prototypes measure. Only option 3 follows the ceilings.
+   - The example for each side: `h(0)` above. Under Rule 11.27 it compiles and Tint accepts it, at
+     the cost of the row of the option. Under the ceilings it stays as on `main`: both halves accept
+     it and Tint refuses the WGSL.
+   - A second question follows from 2a and is the owner's too: 2a moves in-domain calls to run
+     time (47 goldens). No rule forbids it; the proposal of `docs/compiler-owns-performance.md`
+     reads against it.
+   - If the owner chooses 1, 2a or 2b: the implementing pull request first measures a size-reduced
+     form, and takes the measured number to the owner before it raises a ceiling. This amendment
+     raises no number.
+   - Checked against OD-1 to OD-12: no option reverses an entry. Option 3 has the cost under OD-9
+     that its row states. OD-12 speaks of a form the front end refuses; no option adds a refusal.
+   - Undo: each option can be undone, as its row says. No release exists (OD-6).
+
+#### A2.5 (f): a constant call inside its domain is folded to another value in the last bits (question for the owner)
+
+**Facts.**
+
+- The delivery record measured four builtins on ANGLE (P5: the values inside the domains). This
+  amendment measured the same four in WGSL, from a compute pipeline on SwiftShader, as a constant
+  and with the argument read from a storage buffer:
+
+  | Call        | WGSL constant      | ANGLE constant (the record) | Run time, WGSL and GLSL ES 3.00 | Constant against run time | `Math.fround` of the exact value |
+  | ----------- | ------------------ | --------------------------- | ------------------------------- | ------------------------- | -------------------------------- |
+  | `acos(0.5)` | 1.0471975803375244 | 1.0471975803375244          | 1.0471513271331787              | 388 units (4.63e-5)       | 1.0471975803375244               |
+  | `exp(1.)`   | 2.7182817459106445 | 2.7182817459106445          | 2.7182822227478027              | 2 units                   | 2.7182817459106445               |
+  | `cosh(1.)`  | 1.5430806875228882 | 1.5430805683135986          | 1.5430808067321777              | 1 unit (WGSL), 2 (ANGLE)  | 1.5430806875228882               |
+  | `sinh(1.)`  | 1.175201177597046  | 1.175201177597046           | 1.175201416015625               | 2 units                   | 1.175201177597046                |
+
+  A unit is one unit in the last place of an `f32` at that value.
+
+- Tint folds too. The difference is not one that "only ANGLE" makes, as P5 words it. For `cosh(1.)`
+  the two targets fold to values one unit apart.
+- The folded value is the more exact one. For each call, Tint's constant equals `Math.fround` of
+  the exact value. The delivery record wrote "a few units in the last place"; for `acos(0.5)` the
+  measured difference is 388 units.
+- The stated accuracy, WGSL (https://www.w3.org/TR/WGSL/, section 15.7.4 "Floating Point Accuracy",
+  the table of concrete floating point built-in functions, read on 2026-12-02), for `f32`:
+  - `acos(x)`: "The worse of: Absolute error 6.77×10⁻⁵; Inherited from atan2(sqrt(1.0 - x \* x), x)".
+  - `exp(x)`: "3 + 2 \* |x| ULP".
+  - `cosh(x)`: "Inherited from (exp(x) + exp(-x)) \* 0.5". `sinh(x)`: "Inherited from (exp(x) -
+    exp(-x)) \* 0.5".
+- The stated accuracy, GLSL ES 3.00 (The OpenGL ES Shading Language 3.00, section 4.5.1 "Range and
+  Precision"). The Khronos registry refused the request (HTTP 403), so the text was read from the
+  copy in `KhronosGroup/OpenGL-Registry` on GitHub (`specs/es/3.0/GLSL_ES_Specification_3.00.pdf`):
+  - `exp (x), exp2 (x)`: "(3 + 2 \* |x|) ULP".
+  - "Built-in functions not listed above and not defined as equations of the above have undefined
+    precision. These include, for example, the trigonometric functions and determinant."
+  - Section 8.1 gives `sinh` and `cosh` as equations of `exp`, and gives `acos` no accuracy.
+    **Inference:** `sinh` and `cosh` inherit the bound of `exp`, and `acos` has no stated bound.
+- Each measured value is inside the WGSL bound. `acos(0.5)` at run time is 4.62e-5 from the exact
+  value, below 6.77e-5. `exp(1.)` at run time is 2 units from the rounded exact value, inside 5. For
+  `cosh` and `sinh` the bound is an expression. **Inference:** about 6 units at 1; the measured 1
+  and 2 are inside.
+- The oracle calls `LIBM.acosF64` and its like (`src/core/cpu-runtime/builtin-tables.ts`). Its
+  `f32` value for the four calls was not measured here.
+- What the options of A2.4 do to these four calls (**inference**, read in the code of the
+  prototypes, not run): option 2a binds `acos(0.5)`, since `acos` inside its domain has no value in
+  the pass. It does not bind `exp(1.)`, `cosh(1.)` and `sinh(1.)`, since the pass evaluates them.
+  Options 1, 2b and 3 bind none of the four.
+
+**The item for the owner.**
+
+1. Q9. Decide whether such a constant call is inside P5 and Rule 11.27.
+   - Action: choose option 1 or option 2.
+   - Option 1. Bind these too. The pass binds an operand of every constant float builtin call
+     whose folded value can differ from its run-time value. The author's `acos(0.5)` emits
+     `let _c0 = 0.5;` and `acos(_c0)`, and gives 1.0471513271331787 on the measured device, where
+     it gives 1.0471975803375244 today.
+   - Option 2. Leave them, and narrow the words. P5 and Rule 11.27 say "evaluates to another value
+     than the operation has at run time". The new words: "evaluates to a value outside what the
+     stated accuracy of the operation allows at run time". The author's `acos(0.5)` emits
+     `acos(0.5)` as today, with the folded value. `pow(-2.0, 2.0)` folded to 0 stays inside the
+     rule: the operation has the value 4.
+   - Cost of 1: not measured. **Inference:** at least the 47 goldens of option 2a of A2.4, more
+     bytes in the pass, and each such call evaluated when the shader runs. Cost of 2: an edit of
+     the sentence of Rule 11.27 and of P5, in the pull request of step 3 or step 4; no code changes.
+   - **No recommendation: two texts point different ways.**
+     - Rule 11.27 as written: a function holds no constant expression that its target "evaluates to
+       another value than the operation has at run time". Read by the letter, 388 units are
+       another value, and option 1 follows.
+     - Principle A of decision D4 (OD-9: "the same result, the same values the host sees";
+       `changes/README.md`: "the GPU computes what the CPU oracle computes"). The folded value is
+       the exactly rounded one, and the run-time value is the less exact one. Option 1 replaces the
+       first with the second. The stated accuracy of WGSL allows both values, so neither is wrong
+       for the target. Option 2 follows.
+   - Risk of 1: the value of a program that runs today changes in the last bits, towards the less
+     exact value, and by device. Risk of 2: one program gives two values for one call, by whether
+     its argument is a constant or a value of run time; the difference was 388 units for `acos(0.5)`
+     on the measured device. No gate reports it today.
+   - Tie to Q8: under option 2a of A2.4, `acos(0.5)` is bound and `exp(1.)` is not, so 2a answers
+     Q9 for some builtins and not for others. If the owner chooses 2a, Q9 decides whether that is
+     wanted.
+   - Checked against OD-1 to OD-12: neither option reverses an entry.
+   - Undo: possible for both. Option 2 changes a sentence. Option 1 changes goldens.
+
+#### A2.6 Effect on the status of the proposal
+
+- Status: `status: accepted` does not change.
+- Decisions D1 to D17, P1 to P8 and amendment A1 stay as written. A2.2 and A2.3 propose new words
+  for one row of P4 and for one clause of P2. They take effect when the owner approves them.
+- Open for the owner: Q6 (A2.2, recommended: accept), Q7 (A2.3, recommended: accept), Q8 (A2.4, no
+  recommendation: Rule 11.27 against the ceilings), Q9 (A2.5, no recommendation: the letter of Rule
+  11.27 against principle A).
+- Deviations of the delivery record after this amendment: (a) and (b) wait for Q6 and Q7; (c) and
+  (d) are open until steps 3 and 4; (e) waits for Q8. The four builtins of P5 wait for Q9.
+- No independent review of this amendment is recorded. `changes/README.md` asks for one before the
+  owner decides on a proposal. Next action: the orchestrating session decides whether a reviewer
+  reads A2 before the questions go to the owner.
+
 ### Approval and plan record
 
 - Decision. The orchestrating session showed the owner the final list of this proposal: the helper
@@ -1284,6 +1659,10 @@ that a literal initializes, and as uniforms (the run-time value). The framebuffe
 
 Open:
 
+- Amendment A2 (2026-12-02) puts four items to the owner: Q6 and Q7 (deviations (a) and (b), each
+  with a recommendation), Q8 (deviation (e)) and Q9 (the four builtins of P5). A2.6 lists them. The
+  bullets below were written before A2. Where one names #1904, A2.1 gives the identifiers of the
+  delivered step 2.
 - No question for the owner is open: the owner decided Q1 to Q5 of amendment A1 on 2026-12-02
   (decisions D13 to D17). The follow-ups below are recorded, each out of scope here.
 - Amendment A1 leaves open: the measurements that are conditions of D14 to D17; the measurement of
