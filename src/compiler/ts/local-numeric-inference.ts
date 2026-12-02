@@ -22,7 +22,11 @@ function stripParens(node: ts.Expression): ts.Expression {
   return ts.isParenthesizedExpression(node) ? stripParens(node.expression) : node;
 }
 function candidate(decl: ts.VariableDeclaration): boolean {
-  if (decl.type !== undefined || decl.initializer === undefined || !ts.isIdentifier(decl.name))
+  if (
+    (decl.type !== undefined && decl.type.kind !== ts.SyntaxKind.NumberKeyword) ||
+    decl.initializer === undefined ||
+    !ts.isIdentifier(decl.name)
+  )
     return false;
   if (!isIntegerLiteralNode(decl.initializer) || functionAround(decl) === undefined) return false;
   const list = decl.parent;

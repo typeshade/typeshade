@@ -23,9 +23,18 @@ import {
   isPhonyAssignmentTarget,
   isLostBrandMember,
   isNullableImplicitReturn,
+  isUnannotatedParameter,
 } from './filter-predicates.js';
 
 const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
+  {
+    code: 7006,
+    reason:
+      'A parameter that writes no type or writes `number` is inferred from its uses and from the ' +
+      'calls (Rule 4.6, change 0159), so the compiler accepts it and TypeScript\'s implicit-any ' +
+      'report is the same form.',
+    when: isUnannotatedParameter,
+  },
   {
     code: 2322,
     reason: 'A bare return in a nullable result yields its absent value (0099 D3).',

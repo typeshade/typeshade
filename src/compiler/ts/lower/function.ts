@@ -59,6 +59,7 @@ import {
 import { calleeNamesOf } from '../function-call-graph.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
+import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst } from '../index-bound.js';
 import { kernelSourceNames, type KernelNames } from '../kernel-loops.js';
@@ -285,11 +286,7 @@ export function lowerSourceFunctions(
       continue;
     }
     const fnAt = functionParams(stmt);
-    if (
-      ((stmt.typeParameters?.length ?? 0) > 0 || fnAt.size > 0) &&
-      stmt.body &&
-      stmt.name !== undefined
-    ) {
+    if ((takesTypeArguments(stmt) || fnAt.size > 0) && stmt.body && stmt.name !== undefined) {
       const base = irName ?? stmt.name.text;
       const isEntry = decoratorsOf(stmt).length > 0 || stageCallOfDeclaration(stmt) !== undefined;
       if (isEntry && (stmt.typeParameters?.length ?? 0) > 0) {
@@ -1018,7 +1015,7 @@ export function lowerSourceFunctions(
       return local === undefined ? undefined : copyLocal(name, local, node, sf, diags, scope);
     }
     const fnAt = fns.fnParams.get(name) ?? new Set<number>();
-    const order = (generic.node.typeParameters ?? []).map((p) => p.name.text);
+    const order = typeParameterOrder(generic.node);
     const named = new Map<number, { params: readonly ShaderType[]; ret: ShaderType }>();
     for (const i of fnAt) {
       const arg = node.arguments[i];
