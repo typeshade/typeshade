@@ -115,6 +115,7 @@ const fp64RtcModule = module({
 
 export const fp64Rtc: ShaderExample = {
   id: 'fp64-rtc',
+  group: 'precision',
   title: 'fp64 relative-to-center',
   blurb:
     'Why planet-scale engines render relative-to-eye: a reticle marks a survey point a few fractional units from the eye. Drag the DISTANCE slider out from the origin — near 10⁶ both halves put the reticle dead centre, but past ~10⁷·² the eye and marker land on the same f32 ulp grid, their difference quantizes, and the f32 left half snaps the reticle off-target in whole-ulp jumps. The f64 right half subtracts eye from marker in extended precision FIRST, then narrows the small delta — crisp to 10⁹. Wheel drives the distance; flip the fp64 toggle to compare.',

@@ -80,6 +80,7 @@ const fbmModule = module({
 
 export const fbmClouds: ShaderExample = {
   id: 'fbm-clouds',
+  group: 'works',
   title: 'fBm clouds',
   blurb:
     'Fractal Brownian motion — value noise summed over octaves of doubling frequency / halving amplitude, drifting over time. The classic procedural cloud field, octave count live-tunable.',

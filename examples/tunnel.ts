@@ -65,6 +65,7 @@ const tunnelModule = module({
 
 export const tunnel: ShaderExample = {
   id: 'tunnel',
+  group: 'works',
   title: 'Tunnel',
   blurb:
     'The demoscene tunnel — the screen remapped to polar coordinates (angle around, 1/radius into the depth) so a checker pattern flies past forever. atan2 + length + fog, with a live twist control.',

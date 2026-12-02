@@ -86,6 +86,7 @@ const raymarchModule = module({
 
 export const raymarchSphere: ShaderExample = {
   id: 'raymarch-sphere',
+  group: 'works',
   title: 'Raymarched sphere',
   blurb:
     'A sphere signed-distance field, sphere-traced from a camera ray and Blinn-Phong shaded with an orbiting light. The "hello world" of raymarching — built on normalize / length / dot + a Loop march.',

@@ -52,7 +52,7 @@
   //
   // The fourteen named examples files are everything in that directory NOT reachable from
   // `examples/index.ts`, which is what the `./examples` subpath resolves to: repository-local
-  // gates (`_example-file`, `_goldens`, `_order`, `_scan`, `_twin-diff`, `_mrt-gate`, `_shade`,
+  // gates (`_example-file`, `_goldens`, `_scan`, `_twin-diff`, `_mrt-gate`, `_shade`,
   //   `_compare`, `_driver`, `_oracle`), CLIs
   // (`print`, `measure`) and two host-integration snippets nothing imports. The list is not
   // hand-curated — `scripts/publish-manifest.test.ts` D4 recomputes the closure with the
@@ -124,7 +124,6 @@
     "examples/_manifest.ts",
     "examples/_mrt-gate.ts",
     "examples/_oracle.ts",
-    "examples/_order.ts",
     "examples/_scan.ts",
     "examples/_shade.ts",
     "examples/_twin-diff.ts",

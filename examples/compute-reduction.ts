@@ -68,6 +68,7 @@ const reductionModule = module({
 
 export const computeReduction: ShaderExample = {
   id: 'compute-reduction',
+  group: 'feature',
   title: 'Compute reduction',
   blurb:
     'A @workgroup_size compute kernel folding a window of an input storage buffer into one output element with reduce(). A compute kernel draws nothing, so this shows WGSL + reflection.',

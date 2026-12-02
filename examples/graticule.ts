@@ -62,6 +62,7 @@ const graticuleModule = module({
 
 export const graticule: ShaderExample = {
   id: 'graticule',
+  group: 'works',
   title: 'Graticule',
   blurb:
     'The lon/lat grid every map draws — anti-aliased with screen-constant width via fwidth, gold equator, slowly spinning over time. Adjust the spacing in degrees.',

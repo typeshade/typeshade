@@ -155,6 +155,7 @@ const fp64MandelbrotDeModule = module({
 
 export const fp64MandelbrotDe: ShaderExample = {
   id: 'fp64-mandelbrot-de',
+  group: 'precision',
   title: 'fp64 distance estimate',
   blurb:
     'Mandelbrot boundary rendered by DISTANCE ESTIMATE (d = ½·|z|·ln|z|/|dz|) with precision split mid-formula: the orbit z iterates in emulated f64 (its absolute position is what deep zoom destroys) while the derivative dz iterates in plain f32 (the estimate needs |dz| to a few digits only). Filaments keep glowing at any depth on the right; the all-f32 left half collapses past a ~1e-7 span. Drag to pan, wheel to zoom, flip the fp64 toggle to compare.',

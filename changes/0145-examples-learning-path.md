@@ -92,13 +92,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0145, `status: accepted` (owner, 2026-11-23, Approval and plan record). Numbers 0145 and above were free on `main` at `64593b03` and in the open pull requests on 2026-11-23 (checked: `changes/` listing and `gh api repos/typeshade/typeshade/pulls?state=open`).                                                                                                                                                                                          |
-| Date and attribution          | 2026-11-23, UTC. The date is the drafting date. An AI agent session (Claude Code) drafted the text for the session that works for the repository owner. The owner's decisions in `## Why` are quoted from the conversation of 2026-11-23. They are decisions about the direction. They are not an approval of this text.                                                                                                                                              |
-| Applicability / Effectivity   | `examples/` (the `*.shade.ts` files, `examples/hosts/`, `_order.ts`, `_shade.ts`, `_scan.ts`, `index.ts`, `__emit-goldens__/`), `examples/hosts/_order.ts`, `_registry.ts`, `_drive.ts`, `_reference.ts`, the generator that `examples/_order.ts` names, `scripts/compile-gate.ts`, `scripts/user-journey.ts`, `scripts/changes.ts`, the docs that list examples, and the site and Playground repository. No release version is assigned (OD-6: nothing is released). |
-| Review baseline               | `main` at `64593b038fc8d8b201174f482474d5374b395e55`. Proposal 0138 (`accepted`) and proposal 0142 (`accepted`) are read at that commit.                                                                                                                                                                                                                                                                                                                              |
-| Review and revision authority | Pull request #1415. Git records the revisions. The review and merge records of the pull request will record the decision. This text does not name the hash of the commit that contains it.                                                                                                                                                                                                                                                                            |
+| Field                         | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0145, `status: accepted` (owner, 2026-11-23, Approval and plan record). Numbers 0145 and above were free on `main` at `64593b03` and in the open pull requests on 2026-11-23 (checked: `changes/` listing and `gh api repos/typeshade/typeshade/pulls?state=open`).                                                                                                                                                                                                                  |
+| Date and attribution          | 2026-11-23, UTC. The date is the drafting date. An AI agent session (Claude Code) drafted the text for the session that works for the repository owner. The owner's decisions in `## Why` are quoted from the conversation of 2026-11-23. They are decisions about the direction. They are not an approval of this text.                                                                                                                                                                      |
+| Applicability / Effectivity   | `examples/` (the `*.shade.ts` files, `examples/hosts/`, `_order.ts`, `_shade.ts`, `_scan.ts`, `index.ts`, `__emit-goldens__/`), `examples/hosts/_order.ts`, `_registry.ts`, `_drive.ts`, `_reference.ts`, the generator that `_order.ts` of `examples/` (deleted by M4.4) names, `scripts/compile-gate.ts`, `scripts/user-journey.ts`, `scripts/changes.ts`, the docs that list examples, and the site and Playground repository. No release version is assigned (OD-6: nothing is released). |
+| Review baseline               | `main` at `64593b038fc8d8b201174f482474d5374b395e55`. Proposal 0138 (`accepted`) and proposal 0142 (`accepted`) are read at that commit.                                                                                                                                                                                                                                                                                                                                                      |
+| Review and revision authority | Pull request #1415. Git records the revisions. The review and merge records of the pull request will record the decision. This text does not name the hash of the commit that contains it.                                                                                                                                                                                                                                                                                                    |
 
 ## What changes
 
@@ -164,14 +164,14 @@ Rules of the path:
 ### The gallery
 
 The gallery holds every example in the tree at `64593b03`, so nothing is deleted. Counts below
-come from `find examples -name '*.shade.ts'` and `examples/_order.ts`, run on 2026-11-23 at
+come from `find examples -name '*.shade.ts'` and `_order.ts` of `examples/` (deleted by M4.4), run on 2026-11-23 at
 `26c38ae5`:
 
 - 102 files `examples/*.shade.ts`.
 - 9 files `examples/hosts/<id>/<id>.shade.ts` (`host-draw`, `host-compute`, `host-kernel`,
   `host-resident`, `host-helper`, `host-program`, `loop-fuse`, `string-keys-record`,
   `host-set-unique`), each with a `host.ts`.
-- 36 builder examples `examples/*.ts` that `examples/_order.ts` lists (`CURATED_ORDER`). The
+- 36 builder examples `examples/*.ts` that `_order.ts` of `examples/` (deleted by M4.4) lists (`CURATED_ORDER`). The
   site reads them at build time from `examples/index.ts`. 23 of the 102 `.shade.ts` files are
   twins of these (`twinOf`). The other 13 builder examples have no `.shade.ts` form.
 - 3 support modules, which are not examples: `noise.shade.ts` (once in
@@ -364,7 +364,7 @@ On 2026-11-23 the owner decided the direction (quoted in Korean as said):
 
 Evidence for the problem, read at `64593b03`:
 
-- `examples/_order.ts` orders 36 builder examples editorially: "cartographic first, then generic,
+- `_order.ts` of `examples/` (deleted by M4.4) orders 36 builder examples editorially: "cartographic first, then generic,
   then compute". Its order follows the site's first purpose (a map site), not a reader's
   progress.
 - `examples/_shade.ts` (line 22 and nearby) records that the 102 `.shade.ts` files are not in
@@ -439,20 +439,20 @@ Front matter, one line each:
 
 Files and subsystems at `64593b03` (the implementation touches each):
 
-| Item                                                                         | Change                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `examples/path/<id>/` (new)                                                  | 17 directories with `<id>.shade.ts` and `host.ts`.                                                                                                                                                                                                                                                                                                                                                                 |
-| `examples/gallery/` (new, Q2)                                                | The 147 examples (124 entries, twins once) regrouped in the groups (four with amendment A1). Each gets a `host.ts` as The gallery rules say. The 3 support modules move with their importers.                                                                                                                                                                                                                      |
-| `examples/_order.ts`, `examples/index.ts`, `examples/hosts/_order.ts`        | Split in two: the path order (hand-written, by step) and the gallery order (by group). The two `_order.ts` lists and `examples/hosts/_registry.ts` merge or are replaced.                                                                                                                                                                                                                                          |
-| the script `gen-example-registry`                                            | [fact] The file named in `examples/_order.ts`, `_scan.ts` and `index.ts` does not exist in the tree at `64593b03` (`git ls-files`). M1 finds which script writes `examples/index.ts` and updates it.                                                                                                                                                                                                               |
-| `examples/_shade.ts`, `examples/_scan.ts`, `examples/registry-drift.test.ts` | Discover the new directories. The drift gate reports an id in the order lists that has no file, and a file that no list names.                                                                                                                                                                                                                                                                                     |
-| `examples/__emit-goldens__/` (423 files)                                     | Names follow the id, so a move changes no name. 17 new modules add goldens. A changed module changes its golden.                                                                                                                                                                                                                                                                                                   |
-| `scripts/compile-gate.ts`                                                    | Its example set (`examples`, `shadeExamples`) grows by 17 modules and keeps all the others. Each new step is judged on Tint and ANGLE as the others are.                                                                                                                                                                                                                                                           |
-| `scripts/user-journey.ts`                                                    | Journeys that name `host-draw`, `host-compute` and the other hosts read the new `run` of each.                                                                                                                                                                                                                                                                                                                     |
-| `examples/hosts/_drive.ts`, `examples/hosts/_reference.ts`                   | M4 rewrites both: they call `draw` and `runSpecialized`, which the new form removes. The reference of each new step is computed in plain JavaScript.                                                                                                                                                                                                                                                               |
-| `examples/host-examples.test.ts`, `examples/examples.test.ts`                | Run each new `host.ts` on the CPU tier. A listed tier must pass, an unlisted tier must not pass (as `HOST_ORDER` does today).                                                                                                                                                                                                                                                                                      |
-| Docs that name examples                                                      | Verified by `grep` on 2026-11-23: `README.md` (names `hello.shade.ts`, lines 221 to 229), `docs/language-service-api.md` (`hello.shade.ts`, `hello-uniform-struct.shade.ts`), `AUTHORING.md`, `journeys/README.md`, `docs/capability-coverage.md`, `docs/debugging.md`, `docs/performance.md`, `docs/language-design.md`, `docs/use-typeshade-surface.md`. `bun run docs:impact` lists the rest at each milestone. |
-| `examples/README.md`, `examples/PORTING.md`                                  | Rewritten for the two places and the host form.                                                                                                                                                                                                                                                                                                                                                                    |
+| Item                                                                                          | Change                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `examples/path/<id>/` (new)                                                                   | 17 directories with `<id>.shade.ts` and `host.ts`.                                                                                                                                                                                                                                                                                                                                                                 |
+| `examples/gallery/` (new, Q2)                                                                 | The 147 examples (124 entries, twins once) regrouped in the groups (four with amendment A1). Each gets a `host.ts` as The gallery rules say. The 3 support modules move with their importers.                                                                                                                                                                                                                      |
+| `_order.ts` of `examples/` (deleted by M4.4), `examples/index.ts`, `examples/hosts/_order.ts` | Split in two: the path order (hand-written, by step) and the gallery order (by group). The two `_order.ts` lists and `examples/hosts/_registry.ts` merge or are replaced.                                                                                                                                                                                                                                          |
+| the script `gen-example-registry`                                                             | [fact] The file named in `_order.ts` of `examples/` (deleted by M4.4), `_scan.ts` and `index.ts` does not exist in the tree at `64593b03` (`git ls-files`). M1 finds which script writes `examples/index.ts` and updates it.                                                                                                                                                                                       |
+| `examples/_shade.ts`, `examples/_scan.ts`, `examples/registry-drift.test.ts`                  | Discover the new directories. The drift gate reports an id in the order lists that has no file, and a file that no list names.                                                                                                                                                                                                                                                                                     |
+| `examples/__emit-goldens__/` (423 files)                                                      | Names follow the id, so a move changes no name. 17 new modules add goldens. A changed module changes its golden.                                                                                                                                                                                                                                                                                                   |
+| `scripts/compile-gate.ts`                                                                     | Its example set (`examples`, `shadeExamples`) grows by 17 modules and keeps all the others. Each new step is judged on Tint and ANGLE as the others are.                                                                                                                                                                                                                                                           |
+| `scripts/user-journey.ts`                                                                     | Journeys that name `host-draw`, `host-compute` and the other hosts read the new `run` of each.                                                                                                                                                                                                                                                                                                                     |
+| `examples/hosts/_drive.ts`, `examples/hosts/_reference.ts`                                    | M4 rewrites both: they call `draw` and `runSpecialized`, which the new form removes. The reference of each new step is computed in plain JavaScript.                                                                                                                                                                                                                                                               |
+| `examples/host-examples.test.ts`, `examples/examples.test.ts`                                 | Run each new `host.ts` on the CPU tier. A listed tier must pass, an unlisted tier must not pass (as `HOST_ORDER` does today).                                                                                                                                                                                                                                                                                      |
+| Docs that name examples                                                                       | Verified by `grep` on 2026-11-23: `README.md` (names `hello.shade.ts`, lines 221 to 229), `docs/language-service-api.md` (`hello.shade.ts`, `hello-uniform-struct.shade.ts`), `AUTHORING.md`, `journeys/README.md`, `docs/capability-coverage.md`, `docs/debugging.md`, `docs/performance.md`, `docs/language-design.md`, `docs/use-typeshade-surface.md`. `bun run docs:impact` lists the rest at each milestone. |
+| `examples/README.md`, `examples/PORTING.md`                                                   | Rewritten for the two places and the host form.                                                                                                                                                                                                                                                                                                                                                                    |
 
 Evidence the implementation will give (each milestone below): `bun run gate:compile`,
 `bun run bake:goldens` with its diff, `vitest` runs for the example suites, `bun run
@@ -475,7 +475,7 @@ this repository at `26c38ae5`.
 - The `host.ts` exports `draw` and `animate` in the old form (`examples/hosts/host-draw/host.ts`)
   and `runSpecialized` (`examples/hosts/host-compute/host.ts`). `animate` stays in the new form
   with a new meaning (host form item 3). `draw` and `runSpecialized` go.
-- The single `CURATED_ORDER` list in `examples/_order.ts`. Two lists replace it (the path and
+- The single `CURATED_ORDER` list in `_order.ts` of `examples/` (deleted by M4.4). Two lists replace it (the path and
   the gallery).
 - The `HOST_ORDER` list in `examples/hosts/_order.ts` and `examples/hosts/_registry.ts`
   (merged or replaced).
@@ -644,15 +644,15 @@ are in the records above.
 
 #### Status of the milestones
 
-| Item                           | Status      | Identifier                                                                    |
-| ------------------------------ | ----------- | ----------------------------------------------------------------------------- |
-| M4.3a (modules `a` to `h`)     | done        | #1472, merge commit `d31bfbff`                                                |
-| M4.3b (27 modules `i` to `z`)  | done        | #1488, merge commit `b013281e`                                                |
-| A3 (the path edits)            | accepted    | #1485, merge commit `1876866d`                                                |
-| M4.6 (one driver)              | done        | #1464, merge commit `c0814b4e`                                                |
-| M4.3c                          | done, held  | A patch. It waits for the owner's Doorstop review. Base `main` at `b013281e`. |
-| M4.4, M4.5 rest, M4.7 to M4.10 | not started | The table "Not started" below                                                 |
-| M5, M6, M7                     | not started | The same table                                                                |
+| Item                           | Status      | Identifier                                                                     |
+| ------------------------------ | ----------- | ------------------------------------------------------------------------------ |
+| M4.3a (modules `a` to `h`)     | done        | #1472, merge commit `d31bfbff`                                                 |
+| M4.3b (27 modules `i` to `z`)  | done        | #1488, merge commit `b013281e`                                                 |
+| A3 (the path edits)            | accepted    | #1485, merge commit `1876866d`                                                 |
+| M4.6 (one driver)              | done        | #1464, merge commit `c0814b4e`                                                 |
+| M4.3c                          | done        | #1518, merge commit `989e6bde` (merged 2026-11-24). The record below is stale. |
+| M4.4, M4.5 rest, M4.7 to M4.10 | not started | The table "Not started" below                                                  |
+| M5, M6, M7                     | not started | The same table                                                                 |
 
 [fact] M4.1 and M4.2 have no merge commit in this record, so it states no status for them.
 [inference] The tree suggests that both were delivered (`examples/_manifest.ts`, and D-3 closed by M4.1). A later record names their commits.
@@ -722,6 +722,31 @@ review` and `doorstop clear`. This section changes no code, no rule and no examp
 - Not verified: the content of the M4.3c patch. The Doorstop lists are as the orchestrating
   session gave them. They are not re-derived with `bun run reqs:sync` here.
 - Deviations: none open from this section. D-1, D-4, D-5 and D-7 stay open as above.
+
+### Status record, 2026-12-02 (M4.4)
+
+Configuration: `main` at `98e0dcd4`. Labels: [fact] was observed, [proposal] is planned work,
+[decision] is the owner's.
+
+| Item                   | Status      | Identifier                                                                  |
+| ---------------------- | ----------- | --------------------------------------------------------------------------- |
+| M4.3c                  | done        | #1518, merge commit `989e6bde`, merged 2026-11-24. Corrects the line above. |
+| M4.4                   | in progress | The draft pull request of branch `claude/site-errors-performance-xx4je4`.   |
+| M4.4, judgement call 1 | open        | The owner reads the group of each example in the pull request body.         |
+| M4.4, judgement call 2 | open        | The owner decides the label "0145 M4.7" in the pull request body.           |
+
+1. [fact] Every `example.json` (116) carried `group` before M4.4 (M4.2 #1449 and M4.3c #1518). None carried `tags`.
+2. [fact] M4.4 adds `group` to the literal of each of the 36 builder examples, deletes
+   `CURATED_ORDER` and its file, and makes the generator sort `examples/index.ts` by the `order`
+   of the group in `groups.json`, then by id.
+3. Deviation M4.4-D1: [fact] the field `rank` is named in item 5 of the registry text and in no
+   field table. M4.4 adds no `rank`. Open: the order inside a group is the id only. A builder example
+   that must lead its group (`graticule` and `hillshade` led the old order) needs `rank`, which
+   the owner decides.
+4. Deviation M4.4-D2: [fact] no `tags` are added. The proposal names no tag vocabulary, and no
+   existing metadata gives one. The field stays optional and the schema reads it. Open.
+5. [fact] The order of `examples` changes: it is by group, then id. The pull request body shows
+   the before and after.
 
 ## Open questions for the owner
 
@@ -1060,7 +1085,7 @@ Until then the count of examples with `host: "pending"` states the gap, and the 
 
 #### The layout
 
-Today five files carry order and metadata. [fact] `examples/_order.ts` (`CURATED_ORDER`, 36 builder
+Today five files carry order and metadata. [fact] `_order.ts` of `examples/` (deleted by M4.4) (`CURATED_ORDER`, 36 builder
 ids), `examples/hosts/_order.ts` (`HOST_ORDER`, 9 ids and tiers), `examples/path/_order.ts`
 (`PATH_ORDER`, 13 entries with part, step and tiers), the `@example` header block of each
 `.shade.ts` (title, blurb, `renderable`, `reason`, `twinOf`, `passes`) and the builder object of
@@ -1140,15 +1165,15 @@ examples/
 
 5. **What the registry replaces.**
 
-   | Today                                                       | After A2                                                                                                                                                |
-   | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `examples/_order.ts`, `CURATED_ORDER`                       | Deleted. The builder example's literal gains `group` and `tags`. Order inside a group is the id, then `rank`.                                           |
-   | `examples/hosts/_order.ts`, `HOST_ORDER`                    | Deleted. `tiers` and `tierNotes` move into each `example.json`. The notes of the file become `tierNotes` text.                                          |
-   | `examples/path/_order.ts`, `PATH_ORDER`                     | Keeps the ids in reading order. `part`, `step` and `tiers` move into each `example.json`. A test checks `step` rises.                                   |
-   | `examples/hosts/_registry.ts`, `examples/path/_registry.ts` | Deleted. scripts/gen-example-registry.ts writes all of it.                                                                                              |
-   | the missing scripts/gen-example-registry.ts (D-3)           | Written.                                                                                                                                                |
-   | `examples/hosts/_drive.ts`, `examples/path/_drive.ts`       | One driver reads the registry (Verification).                                                                                                           |
-   | `examples/hosts/index.ts`, `examples/path/index.ts`         | Folded into `examples/index.ts`. The names `hostExamples` and `pathExamples` stay exported until the site pin moves (OD-6: no warning release is owed). |
+   | Today                                                         | After A2                                                                                                                                                |
+   | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `_order.ts` of `examples/` (deleted by M4.4), `CURATED_ORDER` | Deleted. The builder example's literal gains `group` and `tags`. Order inside a group is the id, then `rank`.                                           |
+   | `examples/hosts/_order.ts`, `HOST_ORDER`                      | Deleted. `tiers` and `tierNotes` move into each `example.json`. The notes of the file become `tierNotes` text.                                          |
+   | `examples/path/_order.ts`, `PATH_ORDER`                       | Keeps the ids in reading order. `part`, `step` and `tiers` move into each `example.json`. A test checks `step` rises.                                   |
+   | `examples/hosts/_registry.ts`, `examples/path/_registry.ts`   | Deleted. scripts/gen-example-registry.ts writes all of it.                                                                                              |
+   | the missing scripts/gen-example-registry.ts (D-3)             | Written.                                                                                                                                                |
+   | `examples/hosts/_drive.ts`, `examples/path/_drive.ts`         | One driver reads the registry (Verification).                                                                                                           |
+   | `examples/hosts/index.ts`, `examples/path/index.ts`           | Folded into `examples/index.ts`. The names `hostExamples` and `pathExamples` stay exported until the site pin moves (OD-6: no warning release is owed). |
 
    The path keeps its own ordered list because a reader's progress is editorial. The gallery has no
    list: its order is data in the manifests, and a new example touches no shared line.

@@ -152,6 +152,7 @@ const fp64BurningShipModule = module({
 
 export const fp64BurningShip: ShaderExample = {
   id: 'fp64-burning-ship',
+  group: 'precision',
   title: 'fp64 Burning Ship',
   blurb:
     'The Burning Ship fractal (fold |Re z|, |Im z| before squaring) zoomed onto its needle spike — the fold runs as df64 abs INSIDE the extended-precision iteration, exact by construction. The plain-f32 left half collapses flat past a ~1e-7 span; the emulated-double right half keeps the flame filaments down to the df64 floor. Drag to pan, wheel to zoom, flip the fp64 toggle to collapse the right half in place.',

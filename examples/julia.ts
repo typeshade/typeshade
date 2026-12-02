@@ -83,6 +83,7 @@ const juliaModule = module({
 
 export const julia: ShaderExample = {
   id: 'julia',
+  group: 'works',
   title: 'Julia set',
   blurb:
     'Escape-time Julia fractal — z ← z² + c iterated per pixel, coloured by iteration count through a cosine palette. The constant c orbits on autopilot; move the pointer over the canvas to steer it by hand.',

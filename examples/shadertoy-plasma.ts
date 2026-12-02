@@ -40,6 +40,7 @@ const plasmaModule = module({
 
 export const plasma: ShaderExample = {
   id: 'plasma',
+  group: 'works',
   title: 'Plasma',
   blurb:
     'The classic sum-of-sines plasma folded through an RGB palette — the "hello shader". One DSL source, animated by a single time uniform.',

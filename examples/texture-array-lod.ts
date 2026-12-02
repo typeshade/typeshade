@@ -101,6 +101,7 @@ const textureArrayModule = module({
 
 export const textureArrayLod: ShaderExample = {
   id: 'texture-array-lod',
+  group: 'feature',
   title: '2D array texture',
   blurb:
     'A tile atlas as ONE `texture_2d_array<f32>` binding — the layer is a per-sample argument, not a bind-group switch. Shows all three array reads (implicit-LOD sample, explicit-LOD sample, unfiltered load); WGSL appends the layer, GLSL folds it into a `vec3` coordinate on a `sampler2DArray`.',
