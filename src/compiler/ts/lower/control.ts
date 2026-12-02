@@ -375,21 +375,26 @@ function comparedBound(node: ts.ForStatement, name: string): ts.Expression | und
       return compared(e.left) ?? compared(e.right);
     }
     const counted = isCounter(e.left) || isCounter(e.right);
-    return COMPARISONS.has(e.operatorToken.kind) && counted ? e : undefined;
+    return isComparison(e.operatorToken.kind) && counted ? e : undefined;
   };
   const cond = node.condition && compared(node.condition);
   if (!cond) return undefined;
   return isCounter(cond.left) ? cond.right : cond.left;
 }
 
-const COMPARISONS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.LessThanToken,
-  ts.SyntaxKind.LessThanEqualsToken,
-  ts.SyntaxKind.GreaterThanToken,
-  ts.SyntaxKind.GreaterThanEqualsToken,
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-]);
+function isComparison(kind: ts.SyntaxKind): boolean {
+  switch (kind) {
+    case ts.SyntaxKind.LessThanToken:
+    case ts.SyntaxKind.LessThanEqualsToken:
+    case ts.SyntaxKind.GreaterThanToken:
+    case ts.SyntaxKind.GreaterThanEqualsToken:
+    case ts.SyntaxKind.EqualsEqualsEqualsToken:
+    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+      return true;
+    default:
+      return false;
+  }
+}
 
 function lowerHeaderCounter(
   node: ts.ForStatement,
@@ -831,12 +836,20 @@ function isPlace(e: Expr): boolean {
   }
 }
 
-const FOR_UPDATE_OP: Readonly<Record<number, BinOp>> = {
-  [ts.SyntaxKind.PlusEqualsToken]: '+',
-  [ts.SyntaxKind.MinusEqualsToken]: '-',
-  [ts.SyntaxKind.AsteriskEqualsToken]: '*',
-  [ts.SyntaxKind.SlashEqualsToken]: '/',
-};
+function forUpdateOp(kind: ts.SyntaxKind): BinOp | undefined {
+  switch (kind) {
+    case ts.SyntaxKind.PlusEqualsToken:
+      return '+';
+    case ts.SyntaxKind.MinusEqualsToken:
+      return '-';
+    case ts.SyntaxKind.AsteriskEqualsToken:
+      return '*';
+    case ts.SyntaxKind.SlashEqualsToken:
+      return '/';
+    default:
+      return undefined;
+  }
+}
 
 export function lowerUpdate(
   expr: ts.Expression,
@@ -1034,7 +1047,7 @@ function stepOf(
 ):
   | { bop: BinOp; by: ts.Expression; sum: ts.BinaryExpression | undefined; first: boolean }
   | undefined {
-  const compound = FOR_UPDATE_OP[expr.operatorToken.kind];
+  const compound = forUpdateOp(expr.operatorToken.kind);
   if (compound !== undefined) {
     return { bop: compound, by: expr.right, sum: undefined, first: false };
   }
