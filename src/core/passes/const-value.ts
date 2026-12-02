@@ -10,10 +10,17 @@ export interface Env {
   readonly consts: ReadonlyMap<string, Components>;
   readonly locals?: ReadonlyMap<string, Components>;
   readonly memo?: WeakMap<Expr, Components | null>;
-  readonly floats?: boolean;
+  readonly round?: (x: number) => number;
 }
 
-const R1: Readonly<Record<string, ((a: number, b: number) => number) | undefined>> = Object.assign(
+const SAME =
+  'abs,acos,acosh,asin,asinh,atan,atan2,atanh,ceil,cos,floor,log,log2,max,min,sign,sin,sqrt,tan,tanh,trunc'.split(
+    ',',
+  );
+
+type Lane = (a: number, b: number) => number;
+
+const R1: Readonly<Record<string, Lane | undefined>> = Object.assign(
   Object.create(null) as object,
   {
     exp: Math.exp,
@@ -22,6 +29,7 @@ const R1: Readonly<Record<string, ((a: number, b: number) => number) | undefined
     cosh: Math.cosh,
     sinh: Math.sinh,
     ldexp: (a: number, b: number) => a * 2 ** b,
+    f32: Number,
     degrees: (a: number) => a * (180 / Math.PI),
   },
 );
@@ -95,11 +103,11 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return env.locals?.get(e.name);
     case 'construct': {
       const t = e.type;
-      if (t.kind !== 'vec' && !(t.kind === 'mat' && env.floats)) return undefined;
+      if (t.kind !== 'vec' && !(t.kind === 'mat' && env.round)) return undefined;
       const n = t.kind === 'vec' ? t.n : t.kind === 'mat' ? t.cols * t.rows : 0;
       const from = e.args.length === 1 ? e.args[0]!.type : undefined;
       if (int !== undefined && from?.kind === 'vec' && from.elem === 'f32' && from.n === n)
-        return convertedVector(e.args[0]!, int, env);
+        return converted(e.args[0]!, int, env);
       const parts: number[] = [];
       for (const a of e.args) {
         if (elemOf(a.type) !== t.elem) return undefined;
@@ -115,10 +123,18 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return a?.map((v) => (int === undefined ? -v : wrapInt(-v, int)));
     }
     case 'binop': {
-      if (e.type.kind === 'mat' || (int === undefined && !env.floats)) return undefined;
+      const R = int === undefined ? env.round : Number;
+      if (e.type.kind === 'mat' || !R) return undefined;
       const a = constValue(e.a, env);
       const b = a && constValue(e.b, env);
-      return a && b && zip(a, b, (x, y) => scalarBin(e.bop, x, y, int));
+      return (
+        a &&
+        b &&
+        zip(a, b, (x, y) => {
+          const v = scalarBin(e.bop, R(x), R(y), int);
+          return v !== v ? Infinity : R(v);
+        })
+      );
     }
     case 'member': {
       if (e.base.type.kind !== 'vec') return undefined;
@@ -142,23 +158,11 @@ function evaluate(e: Expr, env: Env): Components | undefined {
     }
     case 'call': {
       if (e.declRef !== undefined) return undefined;
-      if (int === undefined) {
-        const args = env.floats ? e.args.map((a) => constValue(a, env)) : [undefined];
-        if (args.includes(undefined)) return undefined;
-        const [a, b = a] = args as Components[];
-        const d = OUTSIDE_DOMAIN[e.fn];
-        const f = R1[e.fn];
-        const outside =
-          e.fn === 'normalize'
-            ? a!.every((x) => x === 0)
-            : d &&
-              zip(a!, b, (x, y) => +(d(x, y) || d(Math.fround(x), Math.fround(y))))?.includes(1);
-        return outside ? [NaN] : f && zip(a!, b, f);
-      }
+      if (int === undefined) return env.round && floatCall(e, env.round, env);
       if ((e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1 && e.type.kind === 'scalar') {
         const arg = e.args[0]!;
         if (arg.type.kind === 'scalar' && arg.type.scalar === 'f32')
-          return truncated(arg, int, env);
+          return converted(arg, int, env);
       }
       const args: Components[] = [];
       for (const a of e.args) {
@@ -176,6 +180,27 @@ function evaluate(e: Expr, env: Env): Components | undefined {
   }
 }
 
+function floatCall(
+  e: Extract<Expr, { op: 'call' }>,
+  R: (x: number) => number,
+  env: Env,
+): Components | undefined {
+  const args = e.args.map((a) => constValue(a, env));
+  const [a, b = a] = args as Components[];
+  if (!a || args.includes(undefined)) return undefined;
+  const { fn } = e;
+  const d = OUTSIDE_DOMAIN[fn] as ((a: number, b: number) => boolean) | undefined;
+  const f =
+    R1[fn] ?? (SAME.includes(fn) ? (Math as unknown as Record<string, Lane>)[fn] : undefined);
+  if (fn === 'normalize') return a.map(() => (a.every((x) => !R(x)) ? Infinity : NaN));
+  return zip(a, b, (x, y) => {
+    x = R(x);
+    y = R(y);
+    const unknown = x !== x || y !== y;
+    return (unknown ? d || R1[fn] : d?.(x, y)) ? Infinity : f ? R(f(x, y)) : NaN;
+  });
+}
+
 function floatToInt(v: number, int: 'i32' | 'u32', literal: boolean): number | undefined {
   if (!Number.isFinite(v)) return undefined;
   const lo = int === 'i32' ? I32_MIN : 0;
@@ -186,22 +211,9 @@ function floatToInt(v: number, int: 'i32' | 'u32', literal: boolean): number | u
   return held(Math.fround(v), hi) === t ? t : undefined;
 }
 
-function truncated(arg: Expr, int: 'i32' | 'u32', env: Env): Components | undefined {
-  const v = constValue(arg, env);
-  if (v === undefined || v.length !== 1) return undefined;
-  const literal = arg.op === 'lit' || (arg.op === 'unop' && arg.a.op === 'lit');
-  const t = floatToInt(v[0]!, int, literal);
-  return t === undefined ? undefined : [t];
-}
-
-function convertedVector(arg: Expr, int: 'i32' | 'u32', env: Env): Components | undefined {
-  const v = constValue(arg, env);
-  if (v === undefined) return undefined;
-  const out: number[] = [];
-  for (const x of v) {
-    const t = floatToInt(x, int, false);
-    if (t === undefined) return undefined;
-    out.push(t);
-  }
-  return out;
+function converted(arg: Expr, int: 'i32' | 'u32', env: Env): Components | undefined {
+  const literal =
+    arg.type.kind === 'scalar' && (arg.op === 'lit' || (arg.op === 'unop' && arg.a.op === 'lit'));
+  const out = constValue(arg, env)?.map((x) => floatToInt(x, int, literal));
+  return out?.includes(undefined) ? undefined : (out as number[]);
 }
