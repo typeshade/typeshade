@@ -20,6 +20,7 @@ export const PATH_ORDER: readonly string[] = [
   'bouncing-balls',
   'double-array',
   'image-blur',
+  'sum-array',
   'parallel-sum',
   'histogram',
   'ray-tracer',
