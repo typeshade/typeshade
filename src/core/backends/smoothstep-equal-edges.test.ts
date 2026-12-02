@@ -8,7 +8,7 @@ import { lowerForBackend } from '../emit.js';
 import { emitFuncs, emitModuleAt, wgslBackend } from './wgsl.js';
 import { emitGlslModule } from './glsl.js';
 
-const BANDS = `"use typeshade"
+const BANDS = `"use typeshade";
 const EDGE = 0.25;
 function band(lo: f32, hi: f32, x: f32): f32 { return smoothstep(lo, hi, x); }
 function bandv(lo: vec2, hi: vec2, x: vec2): vec2 { return smoothstep(lo, hi, x); }
@@ -20,7 +20,7 @@ function level(lo: f32, x: f32): f32 { return band(lo, lo, x); }
 `;
 const entry = (call: string): string =>
   `@fragment export function fs(uv: location<0, vec2>): vec4 { return ${call}; }\n`;
-const BAND = `"use typeshade"
+const BAND = `"use typeshade";
 const EDGE = 0.25;
 function band(lo: f32, hi: f32, x: f32): f32 { return smoothstep(lo, hi, x); }
 `;
