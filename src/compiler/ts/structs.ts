@@ -93,6 +93,7 @@ import type { Candidate } from './structs/candidate.js';
 import { classDiag, diag } from './structs/diagnostics.js';
 import { refuseStructCycles } from './structs/cycles.js';
 import { eachTypeName } from './structs/type-names.js';
+import { INTERPOLATE_PLACE, INVARIANT_PLACE } from './structs/io-place-messages.js';
 
 const refusedIoFields = new WeakSet<StructField>();
 
@@ -1935,9 +1936,6 @@ function exportsDeclaration(sourceFile: ts.SourceFile, stmt: ts.Statement, name:
       st.exportClause.elements.some((el) => (el.propertyName ?? el.name).text === name),
   );
 }
-
-const INTERPOLATE_PLACE = 'The interpolate option belongs on a location<…> field:';
-const INVARIANT_PLACE = 'The invariant option belongs on builtin<"position">:';
 
 function checkUnusedExportedIo(
   candidate: Candidate,
