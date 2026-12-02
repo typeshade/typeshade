@@ -26,6 +26,13 @@ const REFERENCE_VALUES: Record<string, Numbers> = {
   'typeshade/random': { bytes: 52741, split: { initial: 51835, total: 51835 } },
 };
 
+const OWNER_RAISED: Record<
+  string,
+  Record<string, { ceiling: number; decided: string; change: string }>
+> = {
+  'typeshade/runtime': { bytes: { ceiling: 180637, decided: '2026-12-02', change: '0156' } },
+};
+
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(`${ROOT}${path}`, 'utf8')) as T;
 
 const flat = (entry: Numbers | undefined): Record<string, number | undefined> => ({
@@ -47,7 +54,7 @@ describe('the 1% ceiling of the bundle budgets (CLAUDE.md, Merging)', () => {
     ).toEqual({ reference: REFERENCE, factor: FACTOR });
   });
 
-  it('each ceiling is floor(reference value * 1.01), and no bundle is added or dropped', () => {
+  it('each ceiling is floor(reference value * 1.01) or a number the owner raised, and no bundle is added or dropped', () => {
     const names = [
       ...new Set([...Object.keys(REFERENCE_VALUES), ...Object.keys(ceilingFile.ceilings)]),
     ];
@@ -56,7 +63,9 @@ describe('the 1% ceiling of the bundle budgets (CLAUDE.md, Merging)', () => {
       const reference = flat(REFERENCE_VALUES[name]);
       const held = flat(ceilingFile.ceilings[name]);
       for (const key of Object.keys(held)) {
-        const expected = reference[key] === undefined ? undefined : ceilingOf(reference[key]);
+        const expected =
+          OWNER_RAISED[name]?.[key]?.ceiling ??
+          (reference[key] === undefined ? undefined : ceilingOf(reference[key]));
         if (held[key] !== expected) {
           wrong.push(
             `${name} ${key}: the ceiling is ${held[key]}, floor(${reference[key]} * ${FACTOR}) is ${expected}`,

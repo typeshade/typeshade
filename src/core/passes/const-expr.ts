@@ -1,3 +1,5 @@
+// Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 /* Why: WGSL evaluates a const-expression when it creates the shader and makes some of them an
 error (#368): an integer division by zero, a shift amount past 31, a shift left, sum, difference,
 product, division or negation of abstract integers whose value its type cannot hold, `u32(-1)`,
@@ -18,176 +20,9 @@ import { scalarBin } from '../scalar-arith.js';
 import { exprHasEffect, fnWrites, type FnWrites } from './effects.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { intElemOf, wrapInt } from './opt/expr-utils.js';
-
-type Components = readonly number[];
-
-interface Env {
-  readonly consts: ReadonlyMap<string, Components>;
-  readonly memo?: WeakMap<Expr, Components | null>;
-}
-
-const SWIZZLE = 'xyzwrgba';
-const I32_MIN = -2147483648;
-const I32_MAX = 2147483647;
-const U32_MAX = 4294967295;
-const I32_MAX_F32 = 2147483520;
-const U32_MAX_F32 = 4294967040;
-
-function elemOf(t: ShaderType): string | undefined {
-  return t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
-}
-
-function zip(
-  a: Components,
-  b: Components,
-  f: (x: number, y: number) => number,
-): number[] | undefined {
-  if (a.length !== b.length && a.length !== 1 && b.length !== 1) return undefined;
-  const n = Math.max(a.length, b.length);
-  return Array.from({ length: n }, (_, i) =>
-    f(a[a.length === 1 ? 0 : i]!, b[b.length === 1 ? 0 : i]!),
-  );
-}
-
-function builtinValue(
-  fn: string,
-  args: readonly Components[],
-  int: 'i32' | 'u32',
-): number[] | undefined {
-  const [a, b, c] = args;
-  switch (fn) {
-    case 'abs':
-      return args.length === 1 ? a!.map((v) => wrapInt(Math.abs(v), int)) : undefined;
-    case 'sign':
-      return args.length === 1 ? a!.map((v) => wrapInt(Math.sign(v), int)) : undefined;
-    case '~':
-      return args.length === 1 ? a!.map((v) => wrapInt(~v, int)) : undefined;
-    case 'min':
-      return args.length === 2 ? zip(a!, b!, Math.min) : undefined;
-    case 'max':
-      return args.length === 2 ? zip(a!, b!, Math.max) : undefined;
-    case 'clamp': {
-      const lo = args.length === 3 ? zip(a!, b!, Math.max) : undefined;
-      return lo === undefined ? undefined : zip(lo, c!, Math.min);
-    }
-    default:
-      return undefined;
-  }
-}
-
-function constValue(e: Expr, env: Env): Components | undefined {
-  const hit = env.memo?.get(e);
-  if (hit !== undefined) return hit ?? undefined;
-  const v = evaluate(e, env);
-  env.memo?.set(e, v ?? null);
-  return v;
-}
-
-function evaluate(e: Expr, env: Env): Components | undefined {
-  const int = intElemOf(e.type);
-  switch (e.op) {
-    case 'lit':
-      if (typeof e.value !== 'number') return undefined;
-      return e.type.kind === 'vec' ? Array<number>(e.type.n).fill(e.value) : [e.value];
-    case 'constref':
-      return env.consts.get(e.name);
-    case 'construct': {
-      if (e.type.kind !== 'vec') return undefined;
-      const from = e.args.length === 1 ? e.args[0]!.type : undefined;
-      if (int !== undefined && from?.kind === 'vec' && from.elem === 'f32' && from.n === e.type.n)
-        return convertedVector(e.args[0]!, int, env);
-      const parts: number[] = [];
-      for (const a of e.args) {
-        if (elemOf(a.type) !== e.type.elem) return undefined;
-        const v = constValue(a, env);
-        if (v === undefined) return undefined;
-        parts.push(...v);
-      }
-      if (parts.length === 1) return Array<number>(e.type.n).fill(parts[0]!);
-      return parts.length === e.type.n ? parts : undefined;
-    }
-    case 'unop': {
-      const a = constValue(e.a, env);
-      return a?.map((v) => (int === undefined ? -v : wrapInt(-v, int)));
-    }
-    case 'binop': {
-      if (int === undefined) return undefined;
-      const a = constValue(e.a, env);
-      const b = a && constValue(e.b, env);
-      return a && b && zip(a, b, (x, y) => scalarBin(e.bop, x, y, int));
-    }
-    case 'member': {
-      if (e.base.type.kind !== 'vec') return undefined;
-      const base = constValue(e.base, env);
-      if (base === undefined) return undefined;
-      const picked = [...e.field].map((ch) => base[SWIZZLE.indexOf(ch) % 4]);
-      return picked.every((v) => v !== undefined) ? (picked as number[]) : undefined;
-    }
-    case 'index': {
-      if (e.base.type.kind !== 'vec') return undefined;
-      const base = constValue(e.base, env);
-      const i = base && constValue(e.idx, env);
-      const v = base !== undefined && i?.length === 1 ? base[i[0]!] : undefined;
-      return v === undefined ? undefined : [v];
-    }
-    case 'select': {
-      if (e.cond.op !== 'lit' || typeof e.cond.value !== 'boolean') return undefined;
-      const t = constValue(e.ifTrue, env);
-      const f = t && constValue(e.ifFalse, env);
-      return t && f && (e.cond.value ? t : f);
-    }
-    case 'call': {
-      if (e.declRef !== undefined || int === undefined) return undefined;
-      if ((e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1 && e.type.kind === 'scalar') {
-        const arg = e.args[0]!;
-        if (arg.type.kind === 'scalar' && arg.type.scalar === 'f32')
-          return truncated(arg, int, env);
-      }
-      const args: Components[] = [];
-      for (const a of e.args) {
-        if (intElemOf(a.type) === undefined) return undefined;
-        const v = constValue(a, env);
-        if (v === undefined) return undefined;
-        args.push(v);
-      }
-      if ((e.fn === 'i32' || e.fn === 'u32') && args.length === 1 && e.type.kind === 'scalar')
-        return args[0]!.length === 1 ? [wrapInt(args[0]![0]!, int)] : undefined;
-      return builtinValue(e.fn, args, int);
-    }
-    default:
-      return undefined;
-  }
-}
-
-function floatToInt(v: number, int: 'i32' | 'u32', literal: boolean): number | undefined {
-  if (!Number.isFinite(v)) return undefined;
-  const lo = int === 'i32' ? I32_MIN : 0;
-  const held = (x: number, hi: number): number => Math.min(hi, Math.max(lo, Math.trunc(x) + 0));
-  if (literal) return held(v, int === 'i32' ? I32_MAX : U32_MAX);
-  const hi = int === 'i32' ? I32_MAX_F32 : U32_MAX_F32;
-  const t = held(v, hi);
-  return held(Math.fround(v), hi) === t ? t : undefined;
-}
-
-function truncated(arg: Expr, int: 'i32' | 'u32', env: Env): Components | undefined {
-  const v = constValue(arg, env);
-  if (v === undefined || v.length !== 1) return undefined;
-  const literal = arg.op === 'lit' || (arg.op === 'unop' && arg.a.op === 'lit');
-  const t = floatToInt(v[0]!, int, literal);
-  return t === undefined ? undefined : [t];
-}
-
-function convertedVector(arg: Expr, int: 'i32' | 'u32', env: Env): Components | undefined {
-  const v = constValue(arg, env);
-  if (v === undefined) return undefined;
-  const out: number[] = [];
-  for (const x of v) {
-    const t = floatToInt(x, int, false);
-    if (t === undefined) return undefined;
-    out.push(t);
-  }
-  return out;
-}
+import { constValue, I32_MIN, zip, type Components, type Env } from './const-value.js';
+import { checkedOperand } from './const-bind.js';
+import { mapChildren } from '../ir/visit.js';
 
 function spell(values: Components, t: ShaderType): Expr {
   if (t.kind !== 'vec') return { op: 'lit', type: t, value: values[0]! };
@@ -374,6 +209,7 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     return valueExpr === undefined ? c : { ...c, valueExpr };
   });
   const env: Env = { consts, memo: new WeakMap() };
+  const floating: Env = { consts, memo: new WeakMap(), floats: true };
   const f = (e: Expr): Expr => settleNode(e, env, writes);
   return {
     ...m,
@@ -383,6 +219,21 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
           vars: m.vars.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) })),
         }
       : {}),
-    funcs: m.funcs.map((fn) => ({ ...fn, body: fn.body.map((s) => settleStmt(s, f, env)) })),
+    funcs: m.funcs.map((fn) => {
+      const lets: Stmt[] = [];
+      const taken = fn.body.length;
+      const g = (x: Expr): Expr => {
+        const e = f(x);
+        const operand = checkedOperand(e, floating);
+        if (operand === undefined) return e;
+        const name = `_c${taken + lets.length}`;
+        lets.push({ s: 'let', name, expr: operand });
+        return mapChildren(e, (c) =>
+          c === operand ? { op: 'varref', type: operand.type, name } : c,
+        );
+      };
+      const body = fn.body.map((s) => settleStmt(s, g, env));
+      return { ...fn, body: [...lets, ...body] };
+    }),
   };
 }
