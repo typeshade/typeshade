@@ -31,6 +31,8 @@ export interface ComputeCase {
   readonly workgroups: WorkgroupCount;
   readonly bindings: () => Readonly<Record<string, CpuValue>>;
   readonly read: (bindings: Readonly<Record<string, CpuValue>>) => number[];
+  /** The part `read` gives: `values` unless the host draws what it computed. */
+  readonly part?: 'pixels';
 }
 
 export type OracleCase = FragmentCase | ComputeCase;
@@ -51,7 +53,7 @@ export function oracleOutputs(
   const exact = result.determinism.length === 0;
   if (c.kind === 'compute') {
     oracle.dispatch(c.entry, c.workgroups);
-    return { outputs: { values: c.read(bindings) }, exact };
+    return { outputs: { [c.part ?? 'values']: c.read(bindings) }, exact };
   }
   const pixels: number[] = [];
   const entry = oracle.fns[c.entry]!;
