@@ -8,7 +8,6 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, irNameOf, type Binding, type LoweringScope } from '../context.js';
-import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import {
   absentOf,
@@ -31,16 +30,7 @@ import { optionalHelper } from '../optional/helpers.js';
 import { narrowingAt } from '../narrowing.js';
 import { retargetIntLitCtx } from '../lit-coerce.js';
 import { placeOf } from './place-of.js';
-
-const pushDiag = (
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: (typeof TS_CODES)[keyof typeof TS_CODES] = TS_CODES.TYPE_MISMATCH,
-): void => {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
-};
+import { pushDiag } from './optional-values/diagnostic.js';
 
 const skipParens = (e: ts.Expression): ts.Expression => {
   let x = e;
