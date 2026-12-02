@@ -269,9 +269,12 @@ oracle take a module with no entry is unknown (Q2). The WebGPU run is not done (
 
 ### Independent review record
 
-Not yet performed. `README.md` (Independent review) asks for one review by an agent or a person
-that did not write this proposal, before the owner decides. The record stays empty until that
-review runs. No finding is claimed here.
+- Reviewer: the orchestrating Claude Code session `session_017fz53SGjwDwHVKa9RHKiEm`. It did not write this proposal.
+- Date: 2026-12-02. Revision reviewed: `a7359cfe` (head of pull request #1882). The review arrived as a cross-session message.
+- Findings: no blocking finding.
+- What the reviewer checked: the front matter declares `examples: [sum-array]` and no rule, export, code or name; the before and after example is present; each fact is labelled and carries its configuration; the citations of owner decisions fit.
+- Answers: Q1 is accepted with the recommended answer as the default (renumber the written steps only, `ray-tracer` stays 17). Q2 stays open for the implementation. If the implementation widens the proposal, the proposal is amended first.
+- Limit: the review is a message, not a review on the pull request. The owner decides the merge.
 
 ### Approval and plan record
 
