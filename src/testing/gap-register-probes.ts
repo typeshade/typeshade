@@ -1,0 +1,149 @@
+export interface GapProbeSpec {
+  readonly id: string;
+  readonly decls?: string;
+  readonly body: string;
+}
+
+export function probeSource(spec: GapProbeSpec): string {
+  return `"use typeshade";
+class S { w: f32; h: f32; }
+declare const s: uniform<S>;
+declare const a: uniform<array<vec4, 3>>;
+${spec.decls ?? ''}
+@fragment export function fs(): location<0, vec4> {
+  ${spec.body}
+  return vec4(0.);
+}
+`;
+}
+
+export const GAP_PROBES: readonly GapProbeSpec[] = [
+  { id: 'ACCEPT-struct', body: 'const x = s.w + a[0].x;' },
+  {
+    id: 'ACCEPT-function',
+    decls: 'function f(x: f32): f32 { return x * 2.; }',
+    body: 'const x = f(1.);',
+  },
+  { id: 'ACCEPT-for', body: 'let t = 0.; for (let i = 0; i < 3; i++) { t += a[i].x; }' },
+  {
+    id: 'ACCEPT-switch',
+    body: 'const k: i32 = 1; let t = 0.; switch (k) { case 1: t = 1.; break; default: t = 2.; }',
+  },
+  {
+    id: 'ACCEPT-generic',
+    decls: 'function id<T>(x: T): T { return x; }',
+    body: 'const x = id(1.);',
+  },
+  {
+    id: 'G-01',
+    decls: 'function f(p: { w: f32, h: f32 }): f32 { return p.w; }',
+    body: 'const x = f({ w: 1., h: 2. });',
+  },
+  { id: 'G-02', decls: 'type A = S & { y: f32 }; function f(p: A): f32 { return p.y; }', body: '' },
+  { id: 'G-03', decls: 'function f(p: Readonly<S>): f32 { return p.w; }', body: 'const x = f(s);' },
+  {
+    id: 'G-04',
+    decls: 'type M = { [K in "x" | "y"]: f32 }; function f(p: M): f32 { return p.x; }',
+    body: '',
+  },
+  { id: 'G-05', decls: 'function f(p: readonly [f32, f32]): f32 { return p[0]; }', body: '' },
+  {
+    id: 'G-06',
+    decls: 'interface Box<T> { v: T }\nfunction f(b: Box<f32>): f32 { return b.v; }',
+    body: '',
+  },
+  { id: 'G-07', decls: 'function f(p: typeof s): f32 { return p.w; }', body: 'const x = f(s);' },
+  { id: 'G-08', body: 'const C = { a: 1., b: 2. }; const x = C.a;' },
+  { id: 'G-09', body: 'const C = { ["w"]: 1. };' },
+  { id: 'G-10', body: 'const x = s["w"];' },
+  { id: 'G-11', body: 'const o = Object.freeze(s); const x = o.w;' },
+  { id: 'G-12', decls: 'function f({ w, h }: S): f32 { return w + h; }', body: 'const x = f(s);' },
+  { id: 'G-13', body: 'const { w, h = 5. } = s;' },
+  { id: 'G-14', body: 'const [x, ...r] = a;' },
+  { id: 'G-15', decls: 'function f(...xs: f32[]): f32 { return xs[0]; }', body: '' },
+  {
+    id: 'G-16',
+    decls: 'function g(p: f32, q: f32 = p * 2.): f32 { return q; }',
+    body: 'const x = g(1.);',
+  },
+  { id: 'G-17', body: 'const l: f32[] = [1., 2., 3.]; const x = l[0];' },
+  { id: 'G-18', body: 'const l = a.filter((v) => v > 0.);' },
+  { id: 'G-19', decls: 'function g(l: f32[]): f32 { return l[0]; }', body: '' },
+  { id: 'G-20', body: 'const m: array<array<f32, 2>, 2> = [[1., 2.], [3., 4.]];' },
+  { id: 'G-21', body: 'let t = 0.; for (const v of [1., 2.]) { t += v; }' },
+  { id: 'G-22', body: 'const b = [...a, 3.];' },
+  { id: 'G-23', body: 'a.length = 2;' },
+  { id: 'G-24', body: 'const m = new Map<i32, f32>();' },
+  {
+    id: 'G-25',
+    body: 'outer: for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) { if (j == 1) continue outer; } }',
+  },
+  { id: 'G-26', body: 'let i = 0; do { i++; } while (i < 3);' },
+  {
+    id: 'G-27',
+    body: 'const k: i32 = 1; let t = 0.; switch (k) { case 1: t = 1.; case 2: t += 2.; break; default: t = 3.; }',
+  },
+  { id: 'G-28', body: 'let q = 2.; q **= 3.;' },
+  { id: 'G-29', body: 'let t = 0.; for (const k in s) { t += 1.; }' },
+  {
+    id: 'G-30',
+    decls: 'class A { v: f32 = 1.; f(): f32 { return this.v; } }',
+    body: 'const o: A | undefined = new A(); const x = o?.f();',
+  },
+  { id: 'G-31', decls: 'class A { constructor() { } }', body: 'new A();' },
+  {
+    id: 'G-32',
+    decls: 'function mk(k: f32) { return (x: f32): f32 => x * k; }',
+    body: 'const g = mk(2.); const x = g(1.);',
+  },
+  {
+    id: 'G-33',
+    decls: 'interface I { f(): f32 }\nfunction h(i: I): f32 { return i.f(); }',
+    body: '',
+  },
+  { id: 'G-34', decls: 'const A = class { w: f32; };', body: '' },
+  {
+    id: 'G-35',
+    decls: 'class A { v: f32 = 1.; id<T>(x: T): T { return x; } }',
+    body: 'const o = new A(); const x = o.id(1.);',
+  },
+  { id: 'G-36', body: 'const x = Math.max(1., 2., 3.);' },
+  { id: 'G-37', body: 'const x = Infinity;' },
+  { id: 'G-38', body: 'const x = Number(1.);' },
+  { id: 'G-39', body: 'const x = Array.isArray(a);' },
+  { id: 'G-40', decls: 'enum E { A = "a" }', body: '' },
+  { id: 'G-41', body: 'const x = Math.random();' },
+  {
+    id: 'G-42',
+    decls: 'function dbl<T extends f32 | vec2>(x: T): T { return x * 2.; }',
+    body: 'const x = dbl(1.);',
+  },
+  {
+    id: 'B-1',
+    decls: 'function mk(k: f32) { return (x: f32): f32 => x * k; }',
+    body: 'const g = mk(2.);',
+  },
+  {
+    id: 'B-2',
+    decls:
+      'class B1 { v: f32 = 1.; f(): f32 { return this.v; } }\nclass D1 extends B1 { f(): f32 { return 2.; } }',
+    body: 'const d: B1 = new D1(); const x = d.f();',
+  },
+  { id: 'B-3', decls: 'type N = f32 | i32;', body: 'declare const n: N;' },
+  { id: 'B-4', decls: 'function f(x: number): number { return x; }', body: '' },
+  { id: 'B-5', decls: '@entity class E { v: f32; }', body: '' },
+  { id: 'A-1', body: 'const t = "abc";' },
+  { id: 'A-2', body: 'try { } catch (e) { }' },
+  { id: 'A-3', body: 'const t = typeof s;' },
+  { id: 'A-4', decls: 'function g(p: [f32, vec3]): f32 { return p[0]; }', body: '' },
+  { id: 'A-5', decls: 'function g(r: Record<string, f32>): f32 { return r["a"]; }', body: '' },
+  {
+    id: 'A-6',
+    decls: 'function r(x: f32): f32 { return x > 0. ? r(x - 1.) : 0.; }',
+    body: 'const x = r(2.);',
+  },
+  { id: 'A-7', decls: 'declare function ext(x: f32): f32;', body: '' },
+  { id: 'A-8', body: 'const t = 1n;' },
+  { id: 'A-9', body: 'const t = Date.now();' },
+  { id: 'A-10', body: 'const l = [1., , 3.];' },
+];

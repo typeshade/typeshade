@@ -25,7 +25,7 @@ lists each refusal found, its class and its citation.
    read.
 4. Not run. The host view (a host calling an exported function) was not probed: every probe
    exercises `compile()` and the language service only. Counts of the inventory are tool output,
-   not hand-checked. The probe corpus is not committed (see §5).
+   not hand-checked. The probe corpus is committed with the ratchet (see §7).
 
 Rule 12.7 result: the halves agree on all but four probes.
 
@@ -169,14 +169,17 @@ Each rests on a rule that names the program's meaning on the GPU. Rows are conde
 2. Q-2 (action: decide B-1, B-2, B-3 together). Is defunctionalisation (a tag and a branch) accepted as the compiler's answer to function values, a base-typed value that holds a subclass, and a union of GPU types? Reason: three refusals share one lowering. Risk: L work, new IR node. Reversible: yes, before any code.
 3. Q-3 (action: decide B-4). Is `number` accepted as "type inferred from uses" (OD-7)? Reason: TypeScript developers write `number` first.
 
-## 7. Proposed ratchet
+## 7. The ratchet
 
-Add a ratchet test and a baseline file (proposed names: gap-register-ratchet test in `src/`, gap-register baseline in `scripts/`) in a separate pull request.
+The ratchet is `src/gap-register-ratchet.test.ts`. Its probe corpus is `src/testing/gap-register-probes.ts`.
+Its baseline is `scripts/gap-register-baseline.json`. It runs each probe through `bothHalves` of
+`src/testing/both-halves.ts`, per CLAUDE.md "A test reads both halves".
 
-1. The baseline lists the class-(c) ids with one probe source each (the sources of this register's probes) and the code each probe is refused with.
-2. The test runs each source through `bothHalves` and asserts the listed code from both halves (`bothRefuse`), per CLAUDE.md "A test reads both halves".
-3. A probe that is now accepted fails the test until the id leaves the baseline; the author then adds a `bothTake` test beside the fix.
-4. A new id may not enter the baseline except in a pull request that changes `docs/gap-register.md`, and `docs/owner-decisions.md` must be cited for it. This keeps the baseline from growing, as `scripts/comment-baseline.json` does.
-5. Each row of this register must name its probe ids, and the test fails if a class-(c) row has none.
+1. The corpus holds one small program for each row of this register (G, B and A rows), named by the row id. It also holds five `ACCEPT-` programs of forms that both halves take.
+2. The baseline gives each row a status: `open` (G and B rows), `closed` (a G row marked "Closed by change") or `stands` (A rows). It records the diagnostic codes that each half gives the probe.
+3. A `closed` row or an `ACCEPT-` probe must give no diagnostic in either half. A refusal of one fails the test. This catches a regression of a closed row.
+4. An `open` or `stands` row must give the recorded codes in both halves. A probe that both halves now accept fails the test until the row is closed here and in the baseline, and a `bothTake` test is added beside the fix. A changed code fails the test too.
+5. The test compares the row ids and statuses of the baseline with the tables of this file. A row that is in one and not the other fails the test. A new row therefore needs a probe, an entry and an OD-12 citation in the same pull request.
+6. G-43 has no probe: a host call is not a program that `compile()` or the language service reads. Its baseline entry says so in `unprobed`. Any other unprobed row fails the test.
 
-The probe corpus (276 programs) is in the author's worktree only. The ratchet pull request is the place to commit it, because a test file must satisfy `scripts/file-size-policy.test.ts` and `src/both-halves-policy.test.ts`.
+The probe corpus is a sample, not proof that no other refusal exists. A refusal of a TypeScript-accepted form that has no probe is found only when a probe is added. A new probe goes into the corpus, and its row goes into this register, in the pull request that finds it.

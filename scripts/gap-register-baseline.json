@@ -1,0 +1,316 @@
+{
+  "ACCEPT-struct": {
+    "status": "accepted",
+    "compiler": [],
+    "editor": []
+  },
+  "ACCEPT-function": {
+    "status": "accepted",
+    "compiler": [],
+    "editor": []
+  },
+  "ACCEPT-for": {
+    "status": "accepted",
+    "compiler": [],
+    "editor": []
+  },
+  "ACCEPT-switch": {
+    "status": "accepted",
+    "compiler": [],
+    "editor": []
+  },
+  "ACCEPT-generic": {
+    "status": "accepted",
+    "compiler": [],
+    "editor": []
+  },
+  "G-01": {
+    "status": "closed",
+    "compiler": [],
+    "editor": []
+  },
+  "G-02": {
+    "status": "open",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typeshade TS8002"]
+  },
+  "G-03": {
+    "status": "open",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typeshade TS8002"]
+  },
+  "G-04": {
+    "status": "open",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typeshade TS8002"]
+  },
+  "G-05": {
+    "status": "open",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typeshade TS8002"]
+  },
+  "G-06": {
+    "status": "open",
+    "compiler": ["typeshade TS8010"],
+    "editor": ["typeshade TS8010"]
+  },
+  "G-07": {
+    "status": "open",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typeshade TS8002"]
+  },
+  "G-08": {
+    "status": "open",
+    "compiler": ["typeshade TS8022"],
+    "editor": ["typeshade TS8022"]
+  },
+  "G-09": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-10": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-11": {
+    "status": "open",
+    "compiler": ["typeshade TS8022"],
+    "editor": ["typeshade TS8022"]
+  },
+  "G-12": {
+    "status": "open",
+    "compiler": ["typeshade TS8020"],
+    "editor": ["typeshade TS8020"]
+  },
+  "G-13": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-14": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-15": {
+    "status": "open",
+    "compiler": ["typeshade TS8020"],
+    "editor": ["typeshade TS8020"]
+  },
+  "G-16": {
+    "status": "open",
+    "compiler": ["typeshade TS8020"],
+    "editor": ["typeshade TS8020"]
+  },
+  "G-17": {
+    "status": "open",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typeshade TS8002"]
+  },
+  "G-18": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typescript 2339", "typescript 7006", "typeshade TS8099"]
+  },
+  "G-19": {
+    "status": "open",
+    "compiler": ["typeshade TS8020"],
+    "editor": ["typeshade TS8020"]
+  },
+  "G-20": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-21": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-22": {
+    "status": "open",
+    "compiler": ["typeshade TS8013"],
+    "editor": ["typeshade TS8013"]
+  },
+  "G-23": {
+    "status": "open",
+    "compiler": ["typeshade TS8018"],
+    "editor": ["typescript 2540", "typeshade TS8018"]
+  },
+  "G-24": {
+    "status": "open",
+    "compiler": ["typeshade TS8035"],
+    "editor": ["typeshade TS8035"]
+  },
+  "G-25": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-26": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-27": {
+    "status": "open",
+    "compiler": ["typeshade TS8017"],
+    "editor": ["typeshade TS8017"]
+  },
+  "G-28": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-29": {
+    "status": "open",
+    "compiler": ["typeshade TS8013"],
+    "editor": ["typeshade TS8013"]
+  },
+  "G-30": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-31": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-32": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-33": {
+    "status": "open",
+    "compiler": ["typeshade TS8010"],
+    "editor": ["typeshade TS8010"]
+  },
+  "G-34": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-35": {
+    "status": "open",
+    "compiler": ["typeshade TS8003"],
+    "editor": ["typeshade TS8003"]
+  },
+  "G-36": {
+    "status": "open",
+    "compiler": ["typeshade TS8019"],
+    "editor": ["typeshade TS8019"]
+  },
+  "G-37": {
+    "status": "open",
+    "compiler": ["typeshade TS8022"],
+    "editor": ["typeshade TS8022"]
+  },
+  "G-38": {
+    "status": "open",
+    "compiler": ["typeshade TS8004"],
+    "editor": ["typeshade TS8004"]
+  },
+  "G-39": {
+    "status": "open",
+    "compiler": ["typeshade TS8022"],
+    "editor": ["typescript 2339", "typeshade TS8022"]
+  },
+  "G-40": {
+    "status": "open",
+    "compiler": ["typeshade TS8003"],
+    "editor": ["typeshade TS8003"]
+  },
+  "G-41": {
+    "status": "open",
+    "compiler": ["typeshade TS8019"],
+    "editor": ["typeshade TS8019"]
+  },
+  "G-42": {
+    "status": "open",
+    "compiler": [],
+    "editor": ["typescript 2322", "typescript 2362"]
+  },
+  "B-1": {
+    "status": "open",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "B-2": {
+    "status": "open",
+    "compiler": ["typeshade TS8003"],
+    "editor": ["typeshade TS8003"]
+  },
+  "B-3": {
+    "status": "open",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typescript 1184", "typeshade TS8002"]
+  },
+  "B-4": {
+    "status": "open",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typeshade TS8002"]
+  },
+  "B-5": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "A-1": {
+    "status": "stands",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "A-2": {
+    "status": "stands",
+    "compiler": ["typeshade TS8013"],
+    "editor": ["typeshade TS8013"]
+  },
+  "A-3": {
+    "status": "stands",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "A-4": {
+    "status": "stands",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typeshade TS8002"]
+  },
+  "A-5": {
+    "status": "stands",
+    "compiler": ["typeshade TS8002"],
+    "editor": ["typeshade TS8002"]
+  },
+  "A-6": {
+    "status": "stands",
+    "compiler": ["typeshade TS8031"],
+    "editor": ["typeshade TS8031"]
+  },
+  "A-7": {
+    "status": "stands",
+    "compiler": ["typeshade TS8020"],
+    "editor": ["typeshade TS8020"]
+  },
+  "A-8": {
+    "status": "stands",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "A-9": {
+    "status": "stands",
+    "compiler": ["typeshade TS8022"],
+    "editor": ["typeshade TS8022"]
+  },
+  "A-10": {
+    "status": "stands",
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
+  },
+  "G-43": {
+    "status": "open",
+    "unprobed": "A host call is not a program that compile() or the language service reads; change 0164 point 5 stages it."
+  }
+}
