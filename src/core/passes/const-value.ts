@@ -8,6 +8,7 @@ export type Components = readonly number[];
 
 export interface Env {
   readonly consts: ReadonlyMap<string, Components>;
+  readonly locals?: ReadonlyMap<string, Components>;
   readonly memo?: WeakMap<Expr, Components | null>;
   readonly floats?: boolean;
 }
@@ -90,6 +91,8 @@ function evaluate(e: Expr, env: Env): Components | undefined {
       return e.type.kind === 'vec' ? Array<number>(e.type.n).fill(e.value) : [e.value];
     case 'constref':
       return env.consts.get(e.name);
+    case 'varref':
+      return env.locals?.get(e.name);
     case 'construct': {
       const t = e.type;
       if (t.kind !== 'vec' && !(t.kind === 'mat' && env.floats)) return undefined;
