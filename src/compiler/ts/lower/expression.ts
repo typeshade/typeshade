@@ -98,9 +98,10 @@ import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js'
 import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
 import { lowerObjectLiteral, lowerPropertyAccess } from './expression-prop.js';
 import { makeDiagnostic } from '../diagnostic.js';
+import { pushDiag } from './push-diag.js';
 import { withSpan } from '../span.js';
 import { workgroupStageMessage } from '../stage-restrictions.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { refuseIdentityKind, refuseNegationKind, refuseOperatorKind } from './operator-kinds.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { recordLoweredExpression } from '../symbols.js';
@@ -818,7 +819,7 @@ function treeQuotientEdit(
 ): string {
   const type = peer === undefined ? 'f32' : typeKey(peer);
   const written = (n: ts.Expression): boolean => {
-    const inner = skipParensNode(n);
+    const inner = skipParens(n);
     return isIntegerLiteralTree(inner) || (ts.isNumericLiteral(inner) && peer === undefined);
   };
   const valueOf = (n: ts.Expression): number | undefined => {
@@ -864,9 +865,9 @@ function treeQuotientEdit(
   };
   let byValue = false;
   const twoReadings = (n: ts.Expression): boolean => {
-    const inner = skipParensNode(n);
+    const inner = skipParens(n);
     const big = (k: ts.Expression) => {
-      const x = skipParensNode(k);
+      const x = skipParens(k);
       return ts.isNumericLiteral(x) && Number(x.text) > 2147483647;
     };
     const bits =
@@ -886,7 +887,7 @@ function treeQuotientEdit(
     return bits && v !== undefined && v < 0;
   };
   const convert = (n: ts.Expression): string => {
-    const text = skipParensNode(n).getText(sourceFile).replace(/\s+/g, ' ');
+    const text = skipParens(n).getText(sourceFile).replace(/\s+/g, ' ');
     const reads = type === 'f32' && twoReadings(n);
     if (subjects !== undefined && !byValue) {
       const at = valueOf(n);
@@ -1016,9 +1017,9 @@ function quotientDiagnostic(
 
 function bitOperandLeaf(expr: Expr, node: ts.Expression, scope: LoweringScope): Expr {
   if (isKindlessBitwise(expr) || !writtenIntegerOperand(node)) return expr;
-  const inner = skipParensNode(node);
+  const inner = skipParens(node);
   if (ts.isNumericLiteral(inner) || isIntegerWrittenRead(inner)) return expr;
-  if (ts.isPrefixUnaryExpression(inner) && ts.isNumericLiteral(skipParensNode(inner.operand))) {
+  if (ts.isPrefixUnaryExpression(inner) && ts.isNumericLiteral(skipParens(inner.operand))) {
     return expr;
   }
   const lit = foldNumericLit(abstractLiteralOf(expr) ?? expr);
@@ -1027,10 +1028,6 @@ function bitOperandLeaf(expr: Expr, node: ts.Expression, scope: LoweringScope): 
   return v !== undefined && Number.isInteger(v)
     ? markKindlessLeaf({ op: 'lit', type: i32T, value: v })
     : expr;
-}
-
-function skipParensNode(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? skipParensNode(node.expression) : node;
 }
 
 function integerOperand(expr: Expr, node: ts.Expression): Expr {
@@ -1587,7 +1584,7 @@ function lowerBinary(
       ] as const) {
         readKindlessExactly(e);
         refuseHeldComparison(e);
-        if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParensNode(n), sourceFile, 'read');
+        if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
       }
     }
     if (f64WidenResultType(left.type, right.type, '-') !== undefined) {
@@ -1671,16 +1668,6 @@ function isWholeF32Pair(a: Expr, b: Expr, scope: LoweringScope): boolean {
   });
 }
 
-function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
-}
-
 export function exprType(expr: Expr): ShaderType {
   return expr.type;
 }
@@ -1696,7 +1683,7 @@ function keyLiteral(
   if (id < 0) {
     const p = node.parent;
     const at =
-      ts.isBinaryExpression(p) && KEY_OPERATORS.has(p.operatorToken.kind) ? p : placeOf(node);
+      ts.isBinaryExpression(p) && isKeyOperator(p.operatorToken.kind) ? p : placeOf(node);
     pushDiag(
       diagnostics,
       sourceFile,
@@ -1710,15 +1697,20 @@ function keyLiteral(
   return { op: 'lit', type: t, value: id };
 }
 
-const skipParens = (e: ts.Expression): ts.Expression =>
+export const skipParens = (e: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(e) ? skipParens(e.expression) : e;
 
-const KEY_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-]);
+function isKeyOperator(kind: ts.SyntaxKind): boolean {
+  switch (kind) {
+    case ts.SyntaxKind.EqualsEqualsEqualsToken:
+    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
+    case ts.SyntaxKind.EqualsEqualsToken:
+    case ts.SyntaxKind.ExclamationEqualsToken:
+      return true;
+    default:
+      return false;
+  }
+}
 
 function refuseKeyOperands(
   node: ts.BinaryExpression,
@@ -1731,7 +1723,7 @@ function refuseKeyOperands(
   const kb = keysOf(b);
   if (ka === undefined && kb === undefined) return false;
   const op = node.operatorToken.getText(sourceFile);
-  if (!KEY_OPERATORS.has(node.operatorToken.kind)) {
+  if (!isKeyOperator(node.operatorToken.kind)) {
     const keys = (ka ?? kb)!;
     pushDiag(
       diagnostics,
