@@ -1,0 +1,11 @@
+{
+  "title": "Sum an array",
+  "blurb": "Step 14 of the learning path. A function that takes an array and returns a number is a kernel function. Its `for` loop that adds up the numbers runs on the GPU, many invocations at a time, and the host calls `sum(numbers)` and awaits the number. The author writes no workgroup, no barrier and no binding. Step 15 shows what the compiler writes underneath.",
+  "group": "path",
+  "part": "GPU compute",
+  "step": 14,
+  "tiers": ["webgpu", "webgl2", "cpu"],
+  "host": "run",
+  "renderable": false,
+  "reason": "no entry point"
+}

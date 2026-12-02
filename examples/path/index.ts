@@ -162,33 +162,48 @@ export const pathExamples: readonly PathExample[] = [
     tiers: ['webgpu', 'webgl2', 'cpu'],
   },
   {
-    id: 'parallel-sum',
+    id: 'sum-array',
     step: 14,
+    part: 'GPU compute',
+    title: 'Sum an array',
+    blurb:
+      'Step 14 of the learning path. A function that takes an array and returns a number is a kernel function. Its `for` loop that adds up the numbers runs on the GPU, many invocations at a time, and the host calls `sum(numbers)` and awaits the number. The author writes no workgroup, no barrier and no binding. Step 15 shows what the compiler writes underneath.',
+    shadeFile: 'path/sum-array/sum-array.shade.ts',
+    shadeSource:
+      '"use typeshade";\n\n// Step 14. A function that takes an array and returns a number is a kernel function. Its loop runs on the GPU.\nexport function sum(xs: array<f32>): f32 {\n  let s = 0.;\n  for (const x of xs) {\n    s += x;\n  }\n  return s;\n}\n',
+    hostFile: 'path/sum-array/host.ts',
+    hostSource:
+      "// Step 14. Call the kernel function like any async function. The host passes no workgroup count.\nimport { sum } from './sum-array.shade.ts';\n\nexport async function run(count = 1000): Promise<number> {\n  const numbers = Float32Array.from({ length: count }, (_, i) => (i % 10) + 1);\n  const total = await sum(numbers);\n  return total;\n}\n",
+    tiers: ['webgpu', 'webgl2', 'cpu'],
+  },
+  {
+    id: 'parallel-sum',
+    step: 15,
     part: 'GPU compute',
     title: 'Parallel sum',
     blurb:
-      'Step 14 of the learning path. One workgroup of 64 invocations adds up an array. Each invocation adds every 64th number, then the workgroup halves its partial sums in rounds through `workgroup` memory. `workgroupBarrier()` makes every invocation wait, so a round reads only what the round before wrote. The CPU tier refuses a barrier, so this step lists WebGPU and WebGL2, which runs the barrier in its pass program.',
+      'Step 15 of the learning path. It shows what a kernel function such as the `sum` of step 14 does underneath. One workgroup of 64 invocations adds up an array. Each invocation adds every 64th number, then the workgroup halves its partial sums in rounds through `workgroup` memory. `workgroupBarrier()` makes every invocation wait, so a round reads only what the round before wrote. The CPU tier refuses a barrier, so this step lists WebGPU and WebGL2, which runs the barrier in its pass program.',
     shadeFile: 'path/parallel-sum/parallel-sum.shade.ts',
     shadeSource:
-      '"use typeshade";\n\n// Step 14. Workgroup memory is shared by the 64 invocations of one workgroup. A barrier orders the rounds.\ndeclare const numbers: storage<array<f32>>;\ndeclare const total: storage<array<f32>, "read_write">;\n\nlet partial: workgroup<array<f32, 64>>;\n\n@compute([64])\nexport function sum(lid: builtin<"local_invocation_id">) {\n  let mine = 0.0;\n  for (let i: u32 = lid.x; i < numbers.length; i += 64) {\n    mine += numbers[i];\n  }\n  partial[lid.x] = mine;\n  workgroupBarrier();\n  for (let stride: u32 = 32; stride > 0; stride /= 2) {\n    if (lid.x < stride) {\n      partial[lid.x] = partial[lid.x] + partial[lid.x + stride];\n    }\n    workgroupBarrier();\n  }\n  if (lid.x === 0) {\n    total[0] = partial[0];\n  }\n}\n',
+      '"use typeshade";\n\n// Step 15. Workgroup memory is shared by the 64 invocations of one workgroup. A barrier orders the rounds.\ndeclare const numbers: storage<array<f32>>;\ndeclare const total: storage<array<f32>, "read_write">;\n\nlet partial: workgroup<array<f32, 64>>;\n\n@compute([64])\nexport function sum(lid: builtin<"local_invocation_id">) {\n  let mine = 0.0;\n  for (let i: u32 = lid.x; i < numbers.length; i += 64) {\n    mine += numbers[i];\n  }\n  partial[lid.x] = mine;\n  workgroupBarrier();\n  for (let stride: u32 = 32; stride > 0; stride /= 2) {\n    if (lid.x < stride) {\n      partial[lid.x] = partial[lid.x] + partial[lid.x + stride];\n    }\n    workgroupBarrier();\n  }\n  if (lid.x === 0) {\n    total[0] = partial[0];\n  }\n}\n',
     hostFile: 'path/parallel-sum/host.ts',
     hostSource:
-      "// Step 14. One workgroup does the whole sum, so the call dispatches one workgroup and reads one number.\n// The CPU tier does not run a barrier yet (Rule 8.24). WebGL2 runs it as a pass program (Rule 11.8). This host runs on WebGPU.\nimport { sum } from './parallel-sum.shade.ts';\n\nexport async function run(count = 1000): Promise<number> {\n  const numbers = Float32Array.from({ length: count }, (_, i) => (i % 10) + 1);\n  const total = new Float32Array(1);\n  await sum({ numbers, total }, 1);\n  return total[0]!;\n}\n",
+      "// Step 15. One workgroup does the whole sum, so the call dispatches one workgroup and reads one number.\n// The CPU tier does not run a barrier yet (Rule 8.24). WebGL2 runs it as a pass program (Rule 11.8). This host runs on WebGPU.\nimport { sum } from './parallel-sum.shade.ts';\n\nexport async function run(count = 1000): Promise<number> {\n  const numbers = Float32Array.from({ length: count }, (_, i) => (i % 10) + 1);\n  const total = new Float32Array(1);\n  await sum({ numbers, total }, 1);\n  return total[0]!;\n}\n",
     tiers: ['webgpu', 'webgl2'],
   },
   {
     id: 'histogram',
-    step: 15,
+    step: 16,
     part: 'GPU compute',
     title: 'Histogram',
     blurb:
-      'Step 15 of the learning path. Many invocations count into the same bin at once. `bins[bin] = bins[bin] + 1` would lose counts, because two invocations read the same old value. `atomicAdd` is one indivisible step, so no count is lost. The host reads eight counts, and each count is the height of one bar. Atomics run on WebGPU, on WebGL2 as the pass program of Rule 11.8 and on the CPU tier, so this step lists all three.',
+      'Step 16 of the learning path. Many invocations count into the same bin at once. `bins[bin] = bins[bin] + 1` would lose counts, because two invocations read the same old value. `atomicAdd` is one indivisible step, so no count is lost. The host reads eight counts, and each count is the height of one bar. Atomics run on WebGPU, on WebGL2 as the pass program of Rule 11.8 and on the CPU tier, so this step lists all three.',
     shadeFile: 'path/histogram/histogram.shade.ts',
     shadeSource:
-      '"use typeshade";\n\n// Step 15. A value from 0 to 1 lands in one of eight bins. The atomic add counts it without a lost update.\ndeclare const values: storage<array<f32>>;\ndeclare const bins: storage<array<atomic<u32>>, "read_write">;\n\n@compute([64])\nexport function histogram(gid: builtin<"global_invocation_id">) {\n  if (gid.x >= values.length) {\n    return;\n  }\n  const bin = u32(clamp(values[gid.x], 0.0, 0.999) * 8.0);\n  atomicAdd(bins[bin], 1);\n}\n',
+      '"use typeshade";\n\n// Step 16. A value from 0 to 1 lands in one of eight bins. The atomic add counts it without a lost update.\ndeclare const values: storage<array<f32>>;\ndeclare const bins: storage<array<atomic<u32>>, "read_write">;\n\n@compute([64])\nexport function histogram(gid: builtin<"global_invocation_id">) {\n  if (gid.x >= values.length) {\n    return;\n  }\n  const bin = u32(clamp(values[gid.x], 0.0, 0.999) * 8.0);\n  atomicAdd(bins[bin], 1);\n}\n',
     hostFile: 'path/histogram/host.ts',
     hostSource:
-      "// Step 15. An array of atomics is passed as a typed array of its integers.\n// The eight counts are the heights of the eight bars of the chart.\nimport { histogram } from './histogram.shade.ts';\n\nexport async function run(count = 1000): Promise<Uint32Array> {\n  const values = Float32Array.from({ length: count }, (_, i) => ((i * 37) % 100) / 100);\n  const bins = new Uint32Array(8);\n  await histogram({ values, bins }, Math.ceil(count / 64));\n  return bins;\n}\n",
+      "// Step 16. An array of atomics is passed as a typed array of its integers.\n// The eight counts are the heights of the eight bars of the chart.\nimport { histogram } from './histogram.shade.ts';\n\nexport async function run(count = 1000): Promise<Uint32Array> {\n  const values = Float32Array.from({ length: count }, (_, i) => ((i * 37) % 100) / 100);\n  const bins = new Uint32Array(8);\n  await histogram({ values, bins }, Math.ceil(count / 64));\n  return bins;\n}\n",
     tiers: ['webgpu', 'webgl2', 'cpu'],
   },
   {

@@ -3,6 +3,7 @@ import type { LoweringScope } from '../context.js';
 import { shiftAmountOutOfRange } from '../lit-coerce.js';
 import { intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
 import { F32_MAX } from '../../../core/f32-max.js';
+import { OUTSIDE_DOMAIN } from '../../../core/builtin-domain.js';
 import { foldConstNumber } from './fold-const.js';
 import { isF32Valued, foldConstComponents } from './const-components.js';
 
@@ -17,25 +18,6 @@ export function constShiftAmountOutOfRange(amount: Expr, scope: LoweringScope): 
   return parts.map((v) => (int === undefined ? v : wrapInt(v, int))).find(shiftAmountOutOfRange);
 }
 
-/* Why: WGSL evaluates a call whose arguments are all constant when it creates the shader, and an
- *  argument outside the domain is a shader-creation error (WGSL §15.7.2, #613, Rule 12.6).
- *  Measured on Tint (Chromium 141.0.7390.37, SwiftShader):
- *
- *    pow(-2.0, 0.5), pow(-2.0, 2.0)   '-2.0 ^ 2.0' cannot be represented as 'abstract-float'
- *    pow(0.0, -1.0), pow(0.0, 0.0)    '0.0 ^ 0.0' cannot be represented as 'abstract-float'
- *    sqrt(-1.0)                       sqrt must be called with a value >= 0
- *    inverseSqrt(0.0)                 inverseSqrt must be called with a value > 0
- *    log(0.0), log2(-1.0)             log must be called with a value > 0
- *    acos(1.5), asin(-1.5)            acos must be called with a value in the range [-1 .. 1] (inclusive)
- *    acosh(0.5)                       acosh must be called with a value >= 1.0
- *    atanh(1.0)                       atanh must be called with a value in the range (-1 .. 1) (exclusive)
- *    smoothstep(1.0, 1.0, x)          smoothstep called with 'low' (1.0) equal to 'high' (1.0),
- *                                     with a constant `x` and with a run-time one
- *    normalize(vec2(0.0, 0.0))        zero length vector can not be normalized
- *
- *  and accepted: pow(-0.0, 2.0), pow(0.0, 2.0), pow(2.0, 0.5), sqrt(-0.0), log(1.0), acos(-1.0),
- *  acosh(1.0), atanh(0.5), smoothstep(2.0, 1.0, 0.5) (crossed edges are not refused), and every
- *  other call with a run-time argument (`pow(-2.0, x)`, `pow(x, -1.0)`). */
 export function constCallOutsideDomain(
   fn: string,
   args: readonly Expr[],
@@ -56,28 +38,27 @@ export function constCallOutsideDomain(
     cs.map((c) => c![c!.length === 1 ? 0 : i]!);
   const why = (xs: readonly number[]): string | undefined => {
     const [a, b] = xs as [number, number];
+    if (!OUTSIDE_DOMAIN[fn]?.(a, b)) return undefined;
     switch (fn) {
       case 'pow':
-        if (a < 0) return `the base ${show(a)} is below 0`;
-        if (a === 0 && b <= 0) return `the base is 0 and the exponent ${show(b)} is not above 0`;
-        return undefined;
+        return a < 0
+          ? `the base ${show(a)} is below 0`
+          : `the base is 0 and the exponent ${show(b)} is not above 0`;
       case 'sqrt':
-        return a < 0 ? `${show(a)} is below 0` : undefined;
+        return `${show(a)} is below 0`;
       case 'inverseSqrt':
       case 'log':
       case 'log2':
-        return a <= 0 ? `${show(a)} is not above 0` : undefined;
+        return `${show(a)} is not above 0`;
       case 'acos':
       case 'asin':
-        return Math.abs(a) > 1 ? `${show(a)} is outside [-1, 1]` : undefined;
+        return `${show(a)} is outside [-1, 1]`;
       case 'acosh':
-        return a < 1 ? `${show(a)} is below 1` : undefined;
+        return `${show(a)} is below 1`;
       case 'atanh':
-        return Math.abs(a) >= 1 ? `${show(a)} is outside (-1, 1)` : undefined;
-      case 'smoothstep':
-        return a === b ? `the low and the high edge are both ${show(a)}` : undefined;
+        return `${show(a)} is outside (-1, 1)`;
       default:
-        return undefined;
+        return `the low and the high edge are both ${show(a)}`;
     }
   };
   if (fn === 'normalize') {

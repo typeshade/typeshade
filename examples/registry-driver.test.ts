@@ -52,6 +52,8 @@ const UNCOVERED: Readonly<Record<string, string>> = {
   'hosts/loop-fuse': NOT_PROBED,
   'hosts/host-set-unique': NOT_PROBED,
   'hosts/string-keys-record': NOT_PROBED,
+  'path/sum-array':
+    'a kernel function has no entry; examples/path-examples.test.ts holds its oracle sum',
 };
 
 const key = (r: Runnable): string => `${r.group}/${r.id}`;
@@ -141,7 +143,11 @@ describe('C5: the CPU run() is held to the f64 oracle of the same IR', () => {
     );
     expect(stale, 'a case or a reason for an example that is gone').toEqual([]);
     expect(Object.keys(CASES).filter((n) => UNCOVERED[n] !== undefined)).toEqual([]);
-    expect(names.filter((n) => n.startsWith('path/') && CASES[n] === undefined)).toEqual([]);
+    expect(
+      names.filter(
+        (n) => n.startsWith('path/') && CASES[n] === undefined && UNCOVERED[n] === undefined,
+      ),
+    ).toEqual([]);
   });
 
   it('names the examples that list no CPU tier, which neither C4 nor C5 runs', () => {
