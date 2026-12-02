@@ -1,6 +1,6 @@
 ---
 id: '0156'
-title: A program that passes constants to a helper compiles on Tint and has its run-time value on WebGL2, since the optimizer leaves no constant expression that a target refuses or folds to another value
+title: A constant outside a builtin's domain compiles, written in the call or passed through a helper, and has its run-time value on each target, since no emitted module holds a constant expression that a target refuses or folds to another value
 status: draft
 rules:
   - '11.27'
@@ -13,8 +13,10 @@ codes: []
 examples: []
 names: []
 downstream:
+  - repo: vscode-typeshade
+    what: The skill's and the docs' text that says a constant call outside a builtin's domain is refused follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0156
   - repo: typeshade.github.io
-    what: A page that quotes the bullet of surface §52 on a constant call outside its domain (issue #613) follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0156
+    what: A page that quotes the bullet of surface §52 on a constant call outside its domain (issue #613), or that shows its `TS8003` sentence as an example of a refusal, follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0156
 ---
 
 <!-- doc-refs: skip-file — the proposal names Rule 11.27, which its implementation adds -->
@@ -93,8 +95,8 @@ refused the `O2` WGSL of 40. None was refused at `O0` or `O1`.
 - `vec2<f32>(1.0, uv.x)[2]` is also refused by ANGLE:
   `'[]' : vector field selection out of range`. It is the only class WebGL2 refuses.
 - The front end's own checks cover class D (`constCallOutsideDomain`) and part of R1 and R2
-  (`constF32OutOfRange`, surface §52) for a call the author wrote with constants. Whether it has
-  a check for each row of M and B was not read.
+  (`constF32OutOfRange`, surface §52) for a call the author wrote with constants. The section
+  "Decision D8" gives the measured answer for each class, M and B included.
 
 ### WebGL2 folds the constant form to another value (fact)
 
@@ -144,8 +146,9 @@ it), and Dawn's D3D and Metal backends.
 
 ### Proposal: the behaviour after the change
 
-- P1. An emitted module holds no constant expression that a pass of the compiler made and that the
-  module's target refuses to evaluate. This is the text of the owner's decision D1 below.
+- P1. An emitted module holds no constant expression that its target refuses to evaluate, whether
+  a pass of the compiler made it (decision D1) or the author wrote it (decision D8, and the
+  section "Decision D8" below).
 - P2. The emit form is (a1). `settleConstExprs` (`src/core/passes/const-expr.ts`), which runs after
   every optimizer tier, binds one constant operand of such an operation to a `let` declared before
   the statement that holds it (in GLSL ES 3.00, a local variable). The operand it binds is one
@@ -189,11 +192,18 @@ it), and Dawn's D3D and Metal backends.
   local, and gives 4. A constant form that only ANGLE folds to another value, and that Tint
   accepts, is not in the measured set; the implementation measures the builtins of class D and R1
   inside their domains on ANGLE (Rule 13.3) and records the result.
-- P6. The author's source does not change, and no diagnostic changes in this proposal. The front
-  end's refusal of a call the author wrote with constants outside the domain (`TS8003`, Rule 12.6,
-  surface §52) is untouched here. **Whether that refusal stays is question 2 of The questions for
-  the owner**: after this change the compiler can compile such a call, so the refusal's reason is
-  no longer "the target cannot take it". The proposal does not choose.
+- P6. The author's source does not change. The front end no longer refuses a constant call outside
+  a builtin's domain (decision D8). The section "Decision D8: the refusals that go and the refusals
+  that stay" lists each refusal, its text and what the program compiles to.
+- P8. A module constant. `const K: f32 = sqrt(-1.);` at module scope has no statement before it, so
+  P2 cannot bind there, and WGSL evaluates a module `const` and a module `var`'s initializer when it
+  creates the shader. **Proposal, not measured:** the compiler emits no WGSL `const` for such a
+  constant; each function that reads `K` gets the bound operation of P2 in its place. Where the
+  language needs the value at compile time (an array's length, a loop bound the compiler counts, a
+  `@compute` size), the constant has no usable value, and the front end refuses that use and says
+  why. If the implementation finds this form larger than the rest of the proposal, the module
+  constant stays refused with a text that says "not supported yet" (OD-9), and an amendment
+  records it.
 - P7. The value at run time. A bound operation is evaluated by its target when the shader runs.
   `smoothstep` with equal edges has one value on each target and on the oracle (decision D4, and
   the section on that value below). For the other classes, the section "The other classes at run
@@ -324,6 +334,100 @@ give what the oracle gives? SwiftShader, WGSL from a compute pipeline, GLSL ES 3
   asks the compiler to settle those too is not decided. It would touch every such builtin call with
   a run-time argument, which is much wider than this defect, so this proposal does not grow to it.
 
+### Decision D8: the refusals that go and the refusals that stay
+
+**Decision D8 (the owner, 2026-12-02, relayed by the orchestrating session).** Question 2 of this
+proposal asked whether the front end keeps `TS8003` for a constant call the author wrote directly,
+with two principles and no recommendation. Asked to choose, the owner asked "추천안은?" (what is
+the recommendation?). The orchestrating session recommended that the refusal goes. The owner
+answered "승인". Principle 2 of question 2 holds. The option not chosen: the refusal stays (Rule
+12.6 and surface §52 as they are). Its cost: one program is refused or accepted by where its
+constants are written. The cost of the choice, as shown to the owner: an author's mistake compiles
+with no word, and the `TS8003` sentences and the text of surface §52 go. A warning in place of the
+refusal was named as a separate question and is not part of this proposal (follow-up F3).
+
+The grounds the orchestrating session gave, checked against `docs/owner-decisions.md` by the
+drafting session:
+
+- OD-9 ("A form is refused for one of two reasons only. The compiler does not implement it yet …
+  Or no compilation can give it its meaning.") supports the decision directly: after P2 the
+  compiler compiles the form.
+- OD-3 ("a validation the compiler can satisfy by rewriting is the compiler's work") supports it
+  directly.
+- `CLAUDE.md` (The owner's decisions): "Where another document can be read against an entry, follow
+  the entry and fix the other document". Rule 12.6 and surface §52 are the other documents.
+- OD-5's sentence "A program never runs with a meaning JavaScript would not give it" is written
+  about how an object is passed. Its use here is a reading, not the entry's subject. It also cuts
+  both ways: `Math.sqrt(-1)` is NaN and the measured device gives NaN, but `Math.log2(-1)` is NaN
+  and the measured device gives 0 (The other classes at run time). `smoothstep` has no JavaScript
+  meaning. The decision does not need this ground, and this proposal does not rest on it.
+
+#### What the front end says today (fact, measured 2026-12-02 at the baseline, both halves)
+
+Each form was written in a `@fragment` entry and, where it reads no run-time value, as a module
+constant `const K: f32 = …`. The language service gave the same diagnostics as `compile()` for
+every row.
+
+| Class | Form written directly                                                                                                                                                                               | In a function body                                                                                                   | As a module constant                                                            | The check                                                     |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| D     | `(-2.) ** 0.5`, `0. ** 0.`, `sqrt(-1.)`, `inverseSqrt(0.)`, `log(0.)`, `log2(-1.)`, `acos(1.5)`, `asin(-1.5)`, `acosh(0.5)`, `atanh(1.)`, `normalize(vec2(0., 0.))`, `smoothstep(0.25, 0.25, uv.x)` | `TS8003` `"…" is outside the domain of …`                                                                            | the same `TS8003`                                                               | `constCallOutsideDomain` through `refuseConstCall`            |
+| R1    | `exp(100.)`, `exp2(200.)`, `10. ** 40.`, `cosh(100.)`, `sinh(100.)`, `ldexp(1., 200)`, `degrees(3e38)`, `fma(3e38, 10., 0.)`                                                                        | `TS8003` `"…" is about …, outside the range of f32 (about ±3.4e38), and there is no wider type here for it to take.` | the same `TS8003`                                                               | `constF32OutOfRange` through `refuseConstCall`                |
+| R2    | `3e38 * 10.`, `3e38 + 3e38`; the literal `1e40`                                                                                                                                                     | the same range sentence                                                                                              | the same                                                                        | `constF32OutOfRange` in `src/compiler/ts/lower/expression.ts` |
+| R2    | `1. / 0.`, `1. % 0.`, `uv.x / 0.`                                                                                                                                                                   | `TS8003` `Division by zero: "0." is 0 on every invocation. …`                                                        | the same                                                                        | Rule 7.4                                                      |
+| R1    | `length(vec2(3e38, 3e38))`, `distance(…)`, `cross(…).x`, `mix(0., 3e38, 3.)`, `determinant(…)`                                                                                                      | **accepts; Tint refuses the WGSL**                                                                                   | `mix` accepts, and Tint refuses; the others are refused as no foldable constant | none                                                          |
+| M     | `ldexp(uv.x, 200)`, `extractBits(u32(uv.x), 30, 5)`, `insertBits(u32(uv.x), 1, 30, 5)`                                                                                                              | **accepts; Tint refuses the WGSL**                                                                                   | not a constant                                                                  | none                                                          |
+| M     | `vec2(1., uv.x)[2]`                                                                                                                                                                                 | `TS8016` `Index 2 is out of range for length 2.`                                                                     | not a constant                                                                  | the index check                                               |
+| B     | `quantizeToF16(1e10)`, `pack2x16float(vec2(1e10, 0.))`, `unpack2x16float(0x7c00).x`, `bitcast<f32>(u32(0x7f800000))`                                                                                | **accepts; Tint refuses the WGSL**                                                                                   | refused as no foldable constant                                                 | none                                                          |
+| —     | `clamp(uv.x, 2., 1.)`; `i32(uv.x) / 0`; `u32(uv.x) << 32`                                                                                                                                           | `TS8003` (crossed bounds; division by zero; shift amount)                                                            | not measured                                                                    | `crossedClampBounds`; Rule 7.4                                |
+
+New fact from this table: twelve directly written forms compile in both halves today and are
+refused by Tint (the rows in bold; `dot(vec2(3e38, 3e38), vec2(3e38, 3e38))` compiles and Tint
+accepts it). The defect of this proposal therefore exists with no helper too. P1 and P2 cover
+these forms as they cover the helper forms, and no diagnostic changes for them.
+
+#### The refusals that go (proposal, from D8)
+
+- Class D, all twelve forms and every other spelling `constCallOutsideDomain` refuses (a local
+  `const` as the argument, a vector component: `in .y, …`). The sentences that go, each `TS8003`:
+  `"<call>" is outside the domain of <builtin>: <why>. WGSL evaluates a call whose arguments are
+all constant when it creates the shader, and refuses this one. <remedy>` and, for `smoothstep`,
+  `… WGSL refuses two equal constant edges when it creates the shader, whatever x is. Give the
+edges two different values.`
+- The code that goes: the domain branch of `refuseConstCall`
+  (`src/compiler/ts/lower/const-call.ts`) and `constCallOutsideDomain`
+  (`src/compiler/ts/loop-bound/const-proofs.ts`, re-exported by `src/compiler/ts/loop-bound.ts`).
+  The table of domains moves to `src/core/`, where the pass of P4 reads it; the front end no longer
+  reads it.
+- `TS8003` stays a code. No diagnostic code is added, removed or renumbered.
+
+#### The refusals that stay
+
+| Refusal                                                                                                | Why it stays                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The range sentence (`constF32OutOfRange`): `exp(100.)`, `10. ** 40.`, `3e38 * 10.`, the literal `1e40` | **Open question 5.** The decision D8 was asked and answered about a call outside the domain. The range sentence gives another reason ("there is no wider type here for it to take"), and the proposal does not extend D8 to it without the owner's word. |
+| A float or an integer division by a constant zero; a shift amount outside 0 to 31                      | Rule 7.4 requires each. The proposal does not touch Rule 7.4.                                                                                                                                                                                            |
+| A `clamp` with crossed constant bounds (`crossedClampBounds`)                                          | Not in the measured scope of D8. It has the same shape as question 2: the helper form compiles today, since `settleConstExprs` settles it. Follow-up F4.                                                                                                 |
+| `TS8016` for a constant index past the end                                                             | Decision D6 left the index out: the oracle has no value there (follow-up F1).                                                                                                                                                                            |
+| A module constant that is no foldable constant (`length(…)`, `bitcast<f32>(…)` as an initializer)      | Another refusal, with another reason. Not touched.                                                                                                                                                                                                       |
+
+#### Example before and after for a call the author wrote directly (OD-4)
+
+```ts
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  return vec4(smoothstep(0.25, 0.25, uv.x), sqrt(-1), 0, 1);
+}
+```
+
+|             | Before (fact, at the baseline)                                                                                                                                                                                                                                                                                                                                                                                                                                              | After (proposal)                                                                                                                                                                          |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Both halves | `TS8003: "smoothstep(0.25, 0.25, uv.x)" is outside the domain of smoothstep: the low and the high edge are both 0.25. WGSL refuses two equal constant edges when it creates the shader, whatever x is. Give the edges two different values.` and `TS8003: "sqrt(-1)" is outside the domain of sqrt: -1 is below 0. WGSL evaluates a call whose arguments are all constant when it creates the shader, and refuses this one. It has no value to write; change the argument.` | no diagnostic                                                                                                                                                                             |
+| WGSL        | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `let _c0 = -1.0;` `return vec4<f32>(f32(uv.x > 0.25), sqrt(_c0), 0.0, 1.0);` (the names are the implementation's)                                                                         |
+| Value       | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | red: 0 where `uv.x` is at or below 0.25, 1 above it (decision D5). green: `sqrt` of -1 at run time: NaN on the oracle and on SwiftShader; the differential gate carries no claim on a NaN |
+
+The helper form of the first example (`band(0.25, 0.25, uv.x)`, `root(-1)`) compiles to the same
+operations and the same values.
+
 ### The text of Rule 11.27 (proposal)
 
 > **Rule 11.27.** An emitted module must hold no constant expression that a pass of the compiler
@@ -334,9 +438,10 @@ give what the oracle gives? SwiftShader, WGSL from a compute pipeline, GLSL ES 3
 > the edge, and 0 elsewhere.
 >
 > - Rationale: WGSL evaluates a constant expression when it creates the shader and makes one
->   outside a builtin's domain or past the range of its type an error; the front end refuses one
->   the author wrote (Rule 12.6), but a helper called with constants is no mistake of the author,
->   and the same source must not compile or fail by optimization level. A WebGL2 driver accepts
+>   outside a builtin's domain or past the range of its type an error; the compiler can give such an
+>   operation its run-time value by evaluating it when the shader runs, so the form is not refused
+>   (OD-9), whether the author wrote the constants in the call or passed them through a helper,
+>   and the same source does not compile or fail by optimization level. A WebGL2 driver accepts
 >   such an expression and folds it to a value of its own (`pow(-2.0, 2.0)` to 0).
 > - Derives from: change `0156`; #368; #613; #1789; OD-3; OD-9.
 > - Enforced by: named by the implementation (below, The tests).
@@ -349,21 +454,36 @@ The number is 11.27 since `docs/language-design.md` ends at Rule 11.23 at the ba
 ### The surface sentence that changes (proposal)
 
 Surface §52, the bullet "A constant call of a builtin outside its domain is refused (issue #613)",
-gains one sentence: a call that takes such constants through a function or a method compiles, and
-is evaluated when the shader runs. Its last sentence, "A call with a run-time argument is no
-constant and passes, as Tint takes it", stays.
+is rewritten (decision D8). The new text says: a constant call of a builtin outside its domain
+compiles, written in the call or passed through a function, and is evaluated when the shader runs;
+`smoothstep` with equal edges is 1 where `x` is above the edge and 0 elsewhere; a value the oracle
+gives as a NaN or an infinity may differ by device. The sentences that list the refused calls and
+quote `"pow(-2., 2.)" is outside the domain of pow: the base -2 is below 0` go. The bullet's
+sentence on a constant call past the range of `f32` stays as it is (open question 5).
 
 ### The tests (not written in this proposal)
 
 - Both halves, with `bothTake` of `src/testing/both-halves.ts`: each source of the defect table and
   one source for each class of the scope table is accepted by `compile()` and by the language
-  service. `bothRefuse` holds that the directly written calls keep `TS8003` and its sentence.
+  service. The same for each directly written form of class D (decision D8), with `bothTake`, and
+  `getHover` where the type is the point. `bothRefuse` holds the refusals that stay, each with its
+  sentence: the range sentence, the division by a constant zero, the shift amount, the crossed
+  `clamp` and `TS8016`.
+- The tests that change: `src/compiler/ts/const-call-domain.test.ts` asserts the `TS8003` of each
+  form of class D in both halves today; each of those cases becomes a case that both halves take,
+  with the emitted operation and the value. `src/compiler/ts/loop-bound-fold.test.ts` tests
+  `constCallOutsideDomain` directly; those cases move with the table of domains to its test in
+  `src/core/`. `CHANGELOG.md` gains the entry.
+- A directly written form that both halves accept today and Tint refuses (the twelve forms of
+  "Decision D8") gets a case in the new leg of the compile gate.
 - The pass, beside `src/core/passes/const-expr.test.ts`: for each class, the settled module holds
   the bound operand; an operation inside its domain is left as it is; `O0`, `O1` and `O2` each
   give a module with no refused constant expression.
 - Tint and ANGLE (Rule 13.3): a new leg of `scripts/compile-gate.ts` beside the const-call leg
-  judges the helper programs as examples. Its instrument hands Tint the `O2` WGSL of the baseline
-  for each class, which Tint must refuse with its recorded message.
+  judges the helper programs and the directly written programs as examples. Its instrument hands
+  Tint the `O2` WGSL of the baseline for each class, which Tint must refuse with its recorded
+  message. The const-call leg's `CONST_CALL_REFUSED` stays as an instrument; its comment, which
+  says the front end refuses each source, follows the new text.
 - The mutant arm: `KNOWN_REFUSALS` of `scripts/mutant-arm-known.ts` is empty at the baseline. If an
   entry for this cause is listed before the implementation merges, the implementation removes it.
 - The WebGL2 value: a case of `scripts/gpu-differential.ts`, or a test beside the GLSL writer, holds
@@ -417,7 +537,12 @@ recommended options, approved). That answer decides the three questions that had
 - D7 (question 4): the count of changed goldens is measured as the first step of the
   implementation, with an amendment if it is large. Not chosen: measure before acceptance.
 
-Question 2 had no recommendation, so the answer does not decide it. It is open.
+Question 2 had no recommendation, so that answer did not decide it.
+
+**Decision D8 (the owner, 2026-12-02, relayed by the orchestrating session).** Question 2: the
+front end no longer refuses a constant call outside a builtin's domain. The words, the grounds as
+checked against `docs/owner-decisions.md`, the option not chosen and its cost are in "Decision D8:
+the refusals that go and the refusals that stay" above.
 
 The session that drafted this text did not hear the owner. It records each decision as the
 orchestrating session relayed it. The first report of this session gave the count of refused
@@ -452,7 +577,16 @@ rewrite (option 1) over a refusal (option 2).
 ## What it touches
 
 - Rule 11.27 (new): the duty of P1 and P5, with the place that enforces it.
-- Surface §52: one sentence on a call that takes its constants through a function.
+- Surface §52: the bullet on a constant call outside its domain (issue #613) is rewritten (decision
+  D8).
+- Rule 12.6 ("A requirement the front end can check must be checked at the front end") is read, not
+  edited: its text and its `Enforced by` list do not name the domain check. After D8 a call
+  outside the domain is no requirement of the target that the author must meet, so the rule has
+  nothing to check there (**inference**; the second review tests it).
+- The front end: the domain branch of `refuseConstCall` and `constCallOutsideDomain` go
+  (`src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/loop-bound/const-proofs.ts`,
+  `src/compiler/ts/loop-bound.ts`, and the callers in `src/compiler/ts/lower/expression-call.ts`
+  and `src/compiler/ts/lower/expression.ts`, which keep the range check).
 - Surface §38 (the determinism report): its table gives `smoothstep` as `inherited`, with the
   formula `t = clamp((x - edge0) / (edge1 - edge0), 0, 1)`. The row and
   `src/core/passes/determinism.ts` gain the equal-edge value.
@@ -476,7 +610,8 @@ rewrite (option 1) over a refusal (option 2).
   The number of goldens and examples that change is unknown, not zero.
 - Unknown: the bundle size change (`scripts/bundle-budget.json`), the duration of the work, and its
   cost.
-- To resolve before acceptance: question 2 of the questions for the owner below.
+- To resolve before acceptance: open question 5 of the questions for the owner below, or the
+  owner's word that the range sentence stays as it is.
 
 ### Independent review record
 
@@ -521,15 +656,16 @@ of The other classes at run time.
 ### The questions for the owner
 
 Each item gives its action, its reason, its risk and whether it can be undone. On 2026-12-02 the
-owner answered questions 1, 3 and 4 as recommended (decisions D5, D6 and D7 in Why). **Question 2
-is open**: it had no recommendation, and the orchestrating session asks the owner.
+owner answered questions 1, 3 and 4 as recommended (decisions D5, D6 and D7 in Why). The owner
+decided question 2 on the same day after asking for a recommendation (decision D8). **Question 5
+is open.**
 
 1. Decided (D5): C2. Confirm the value of `smoothstep` with equal edges. Recommended: C2 (1 above the edge, 0 at it
    and below).
    - Reason: it is what the measured targets give today, and the oracle changes at one input.
    - Risk: only SwiftShader was measured; a hardware device may give 1 at the edge today.
    - Undo: possible before the implementation; after it, a change of the value moves goldens.
-2. Open. Decide whether the front end keeps `TS8003` for a call the author wrote with constants outside
+2. Decided (D8): principle 2 holds, and the refusal of a call outside the domain goes. Decide whether the front end keeps `TS8003` for a call the author wrote with constants outside
    the domain (#613), now that the compiler can compile it. No recommendation: two principles point
    different ways (`CLAUDE.md`, The language design rules are normative).
    - Principle 1. Rule 12.6 and surface §52: the front end refuses, in the author's words, what
@@ -561,10 +697,30 @@ is open**: it had no recommendation, and the orchestrating session asks the owne
    - Risk: the accepted text may need an amendment that narrows P4's last row.
    - Undo: possible.
 
+5. Open. Decide whether decision D8 also removes the range sentence (`constF32OutOfRange`:
+   `exp(100.)`, `10. ** 40.`, `3e38 * 10.`, the literal `1e40`). No recommendation: two readings
+   point different ways.
+   - Reading 1. OD-9 and decision D8: after P2 and P3 the compiler can compile `3e38 * 10.` and
+     `exp(100.)` (the operation runs on the device and gives an infinity), so the refusal's reason
+     "the target cannot take it" is gone, as for class D.
+   - Reading 2. The sentence gives another reason: "there is no wider type here for it to take".
+     OD-7: a number's type is inferred from its uses. In JavaScript `3e38 * 10` is `3e39`, a finite
+     number; as `f32` it is an infinity. The refusal tells the author that the value does not fit,
+     and OD-5's sentence ("a program never runs with a meaning JavaScript would not give it") reads
+     against compiling it to an infinity.
+   - Example: `const big = 3e38 * 10.;`. Under reading 1 it compiles, and `big` is an infinity on
+     the device while JavaScript and the oracle's `eval` give `3e+39`. Under reading 2 it stays
+     `TS8003`, while `scale(3e38, 10.)` through a helper compiles to the infinity (decision D1).
+   - The literal `1e40` has no operation to bind, so no form of this proposal compiles it; under
+     either reading it stays refused unless another change gives it a form.
+   - Risk of 1: a value that JavaScript holds becomes an infinity with no word. Risk of 2: one
+     program is refused or accepted by where its constants are written, for the range classes.
+   - Undo: possible; no release exists (OD-6).
+
 ### Approval and plan record
 
 This record does not yet apply. Acceptance will require: the owner's decision on this text and on
-question 2, the pull request that merges it as `accepted`, the approved revision, and
+question 5, the pull request that merges it as `accepted`, the approved revision, and
 the assigned responsibilities.
 
 ### Configuration and validation record
@@ -578,8 +734,14 @@ ANGLE, and each deviation with its disposition.
 
 Open:
 
-- Question 2 of the questions for the owner (above). Next action: the orchestrating session asks
+- Question 5 of the questions for the owner (above). Next action: the orchestrating session asks
   the owner.
+- Follow-up F3 (decision D8): whether a warning takes the place of the refusal that goes. A
+  separate question for the owner; out of scope here.
+- Follow-up F4: a `clamp` with crossed constant bounds is refused where the author writes it and
+  compiles through a helper. It has the shape of question 2. Next action: the orchestrating
+  session asks the owner, or opens an issue.
+- P8, the module constant, is a proposal that was not measured.
 - Follow-up F1 (decision D6). Next action: the orchestrating session opens an issue.
 - Follow-up F2 (decision D6). Next action: the orchestrating session asks the owner as a separate
   question.
@@ -588,8 +750,9 @@ Open:
 
 Out of scope:
 
-- A change to the front end's refusals of a call the author wrote with constants (`TS8003`, #613),
-  unless the owner's answer to question 2 brings it in by an amendment.
+- The refusals listed under "The refusals that stay": the range sentence (open question 5), Rule
+  7.4's division and shift, the crossed `clamp`, `TS8016`.
+- A warning in place of the refusal that goes (follow-up F3).
 - `smoothstep` with crossed edges.
 - Interprocedural constant propagation in the front end (option 3).
 - A check of the optimized module that refuses (option 2).
