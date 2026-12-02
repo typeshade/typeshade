@@ -50,36 +50,45 @@ downstream:
 5. A union may be a local, a parameter or the result of a function that is no entry point and no kernel function, a field of a function-scope struct, and an element of a fixed-size array: the positions Rule 7.10 gives an optional. A binding, a module variable, an override, an entry point's parameter or result, and a kernel function's parameter or result stay refused with the same `TS8002` sentence as the optional's, since the layout would carry a tag the host did not declare.
 6. A union of an optional member (`f32 | vec3 | undefined`) flattens: the absent state is one more tag value.
 
+**Definitions** (answers to the review of 2026-12-02; each is a rule of the proposal):
+
+1. **Tag from a literal.** A literal written with a decimal point or an exponent is the float member of the union. An integer-written literal is the first integer member (`i32` before `u32`), or the float member where the union has no integer member. Where the union has none of these (`vec3 | mat3x3`), the literal is refused as today.
+2. **Tag from an arithmetic result.** The result of an operator takes the tag by the operand tags. Equal tags give that tag. Mixed tags follow the float-wins rule: a float with an integer is a float, as numbers are in TypeScript. An `i32` with a `u32` is refused with `TS8003` (the sentence names both and says to convert one with `i32(n)` or `u32(n)`), since neither holds the other's range.
+3. **Division.** `/` on a union with an integer member is refused for that case as OD-7 refuses an integer value that `/` divides: write `f32(n) / m`. A builtin or a conversion applied to a union dispatches on the tag: `f32(n)` of a union converts each case.
+4. **The result type.** The type of `n + m` for unions is the union of the case results, in TypeScript's own type. Where every case has one type, the type is that member, and no tag is stored.
+5. **Tag from a parameter and a member read.** The tag travels with the value. An argument carries the tag of the value passed. A read of a field or an element that holds a union gives the stored tag. A value of a plain member type written into a union-typed parameter, field or element takes the tag of that member.
+6. **A union of structs with no discriminant.** `A | B` of two classes is narrowed by `instanceof` (proposal 0161). A union of object types with a literal-typed field is narrowed by that field. A union of plain structs with neither has no test TypeScript knows, and is held and passed but not tested, as for `f32 | i32` (open point below).
+
 **Semantics.** The WGSL and the GLSL ES 3.00 emit hold the struct and a branch on `tag`. The CPU oracle holds a JS value and the tag the same way, so the three give one result (Rule 11.7). A union that every use narrows at compile time may be reduced to the one member, since OD-9 allows any code with the same result.
 
 **Refusals that remain**, each with its remedy:
 
-| Form                                                                        | Refusal                                                   | Remedy                             |
-| --------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------- |
-| A union in a binding, an entry's I/O or a kernel function's I/O             | `TS8002`, the optional's sentence with the union's name   | Carry a `u32` tag beside the value |
-| A union that holds a texture, a sampler, an atomic or an array with no size | `TS8002` as for the optional                              | Hold the member apart              |
-| A string-literal union                                                      | unchanged: a key type (Rule 4.1) or `TS8002` for `string` | none                               |
+| Form                                                                        | Refusal                                                                                                                          | Remedy                                         |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| A union in a binding, an entry's I/O or a kernel function's I/O             | `TS8002`: `a union in a binding is not supported yet` (open work, not a design refusal; the host layout of a tag is not written) | Until then, carry a `u32` tag beside the value |
+| A union that holds a texture, a sampler, an atomic or an array with no size | `TS8002` as for the optional (the member has no value form)                                                                      | Hold the member apart                          |
+| A string-literal union                                                      | unchanged: a key type (Rule 4.1) or `TS8002` for `string`                                                                        | none                                           |
 
-**Decision (Q1).** The owner chose on 2026-12-02 with the words "추천안으로", relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`: accept `f32 | i32`. The tag comes from the value's origin at the assignment, and arithmetic on the union dispatches on the tag (items 3 and 4 above). This proposal therefore does not refuse number-like members that share a TypeScript type.
+**Decision (Q1).** The owner chose on 2026-12-02 with the words "추천안으로" (after the earlier "네" to accept B-3), relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`: accept `f32 | i32`. The tag comes from the value's origin at the assignment, and arithmetic on the union dispatches on the tag (items 3 and 4 above). This proposal therefore does not refuse number-like members that share a TypeScript type.
 
 **Open point (not decided here).** A developer has no spelling to branch on the member of `f32 | i32`: TypeScript's `typeof x === "number"` is true for both. A union of `f32` and `i32` can be built and computed with, but not tested. A later proposal gives that spelling. It adds an author-facing name or a form TypeScript does not know (Rule 1.7), so it needs its own proposal and the owner's decision. Until then, a program that must branch on the member wraps the members in structs with a discriminant field.
 
 ## Why
 
-**Fact.** The gap register (PR #1890, not yet on `main`: section 4 item B-3) lists the refusal as resting on Rule 7.8, with no owner-decision text behind it.
+**Fact.** The gap register (item B-3) records for this refusal: "OD-9 allows a tag and a branch, which is how `T | undefined` already works (Rule 7.10)."
 
 **Decision.** The owner answered "네" on 2026-12-02 to the recommendation to accept B-3 with a tag, "as `T | undefined` already works (Rule 7.10)", relayed by the orchestrating session.
 
 **Inference.** The refusal says "the emitted code would have to pick". OD-9 says that a tag and a branch are allowed rewrites, and Rule 7.10 is the working precedent.
 
-**Alternatives.** Keep the refusal: contradicts OD-12. Accept a union and monomorphise each use: fails where a union is stored in a struct or an array.
+**Alternatives.** Keep the refusal: contradicts OD-12. Refuse number-like members that TypeScript cannot tell apart: rejected by the owner's decision (Q1). Accept a union and monomorphise each use: fails where a union is stored in a struct or an array.
 
 ## Owner's decisions
 
 This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
 
 - OD-9: a tag and a branch are allowed rewrites; the program need not translate one-to-one.
-- OD-12 (PR #1887, merged as `d1b8d3b1`): a form TypeScript accepts is not refused for the compiler's convenience.
+- OD-12 (merged as `d1b8d3b1`): a form TypeScript accepts is not refused for the compiler's convenience.
 - OD-3: the tag is the compiler's work, not the author's.
 - OD-7 is kept: no default type is added. OD-8 is not touched.
 
@@ -89,23 +98,34 @@ The compiler cannot accept a union without a rule, since Rule 7.8 refuses it. Th
 
 ## What it touches
 
-- `rules: 7.8, 7.10`. Rule 7.8 drops "a union of two GPU types" from its list. Rule 7.10 names the union's tag beside the optional's flag.
+- `rules: 7.8, 7.10`. The edited sentences, by their place: Rule 7.8, first sentence (the list of refusals loses "a union of two GPU types", so "must apply to expressions as they do to types" no longer covers it); Rule 7.10, the narrowing paragraph (the walk reads `typeof` and a discriminant as well as `undefined` and `null`) and the paragraph on a read that nothing narrowed (`TS8003`, now for a union member); Rule 7.10's first sentence, which names the union's tag beside the optional's flag.
 - `surface: 28, 76`. The `f32 | vec3` row of §28 moves out of the refused types. §76 (the optional) gets the tag and the shared absent state.
 - `codes`: none. `TS8002` keeps its sentence for the positions that stay refused. `TS8003` gets the new "read a member that nothing narrowed" sentence.
 - `names`: none.
 
-**Host view.** A union never reaches a binding, so `reflect()` and the host see no union. **Both halves.** The editor reads TypeScript's union and narrowing natively. The compiler's narrowing walk (Rule 7.10) is extended to `typeof` and a discriminant. A test uses `bothTake` and `bothRefuse` of `src/testing/both-halves.ts` on each row above, and measures against Tint only the WGSL of the emitted branch, with its valid neighbours (Rule 13.3).
+**Host view.** A union does not reach a binding until the "not supported yet" work is done, so `reflect()` and the host see no union. **Both halves.** The editor reads TypeScript's union and narrowing natively. The compiler's narrowing walk (Rule 7.10) is extended to `typeof` and a discriminant. A test uses `bothTake` and `bothRefuse` of `src/testing/both-halves.ts` on each row above, and measures against Tint only the WGSL of the emitted branch, with its valid neighbours (Rule 13.3).
 
 ### Draft impact estimate
 
 - **Known.** A new internal struct (as change 0088), the narrowing walk of change 0093, three emit paths and the oracle.
-- **Estimate** (basis: change 0088, which did the optional for one payload; no measurement): large, one to two weeks. The size of a union of many members and of generic specialization is **unknown**.
+- **Estimate** (basis: change 0088, which did the optional for one payload, plus the three definitions of operators, conversions and mixed tags; no measurement): large, one to two weeks. The size of a union of many members and of generic specialization is **unknown**.
 - **Compatibility.** No program that compiles today changes.
 - **Decisions before acceptance:** none open in this proposal. Q1 is decided (above). The spelling to branch on a number-like member is an open point for a later proposal.
 
 ### Independent review record
 
-This record does not yet apply. No reviewer has read this draft. The review is required before the owner decides.
+Reviewer: the orchestrating session's reviewer, 2026-12-02, reading the head before this revision. Verdict: blocked. Answers of the author:
+
+1. Record the decisions with their words. Fixed ("네", "추천안으로", with date and relay).
+2. Drop "OD-12 not yet on main"; cite the register's content. Fixed.
+3. Give estimate bases. Fixed.
+4. Accept `f32 | i32`; remove the refusal that rests on TypeScript's narrowing. Fixed: the refusal row and Q1 option 1 are gone.
+5. Define the tag from a literal, an arithmetic result, a parameter and a member read. Fixed: Definitions 1, 2 and 5.
+6. Define mixed-tag arithmetic, `/` and the result type. Fixed: Definitions 2, 3 and 4.
+7. Record "no spelling to branch on the member" as open work. Fixed: the open point, now worded as open work for a later proposal.
+8. Cover unions of structs with no discriminant. Fixed: Definition 6.
+9. Name the edited sentences. Fixed: the `rules` entry of What it touches. The expression refusal is the first sentence of Rule 7.8.
+10. A union in a binding or an entry's I/O is "not supported yet". Fixed: the table row.
 
 ### Approval and plan record
 
