@@ -1,0 +1,207 @@
+import ts from 'typescript';
+import type { StructField } from '../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { structT } from '../../../core/ir/types.js';
+import { attributeDecoratorsOf } from '../attribute-types.js';
+import { hasNoWrittenType } from '../abstract-const.js';
+import { checkAttributeName } from '../builtin-check.js';
+import { isUntypedBuiltin } from '../builtin-type-form.js';
+import {
+  emittedMemberName,
+  isPrivateName,
+  isReadonlyMember,
+  isStaticMember,
+  keywordAccessOf,
+} from '../class-names.js';
+import { writtenText } from '../context.js';
+import { initializerType } from '../initializer-type.js';
+import { isIntegerLiteralTree } from '../lit-coerce.js';
+import { markOmittableField } from '../optional.js';
+import { recordDeclaration } from '../symbols.js';
+import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
+import type { ClassBuild } from './class-build.js';
+import { classDiag, diag } from './diagnostics.js';
+import { twoBodies } from './class-wording.js';
+import { setEntryAttributes } from './entry-io.js';
+import { inferredFieldType, methodOfField } from './field-shapes.js';
+import { optionalFieldType } from './optional-field.js';
+
+export function functionFieldRefusal(
+  member: ts.PropertyDeclaration,
+  fn: ts.ArrowFunction | ts.FunctionExpression,
+  structName: string,
+  memberName: string,
+): { at: ts.Node; message: string } | undefined {
+  const shown = `${structName}.${memberName}`;
+  if (isStaticMember(member)) {
+    return {
+      at: member,
+      message:
+        `A static field holding a function is a static method: write ` +
+        `"static ${memberName}(...) { ... }".`,
+    };
+  }
+  if ((fn.typeParameters?.length ?? 0) > 0) {
+    return {
+      at: fn,
+      message:
+        `"${shown}" takes type parameters, and a method does not; write it as a generic ` +
+        `function of the module.`,
+    };
+  }
+  return undefined;
+}
+
+export function collectFunctionField(
+  build: ClassBuild,
+  member: ts.PropertyDeclaration,
+  memberName: string,
+): void {
+  const fn = member.initializer as ts.ArrowFunction | ts.FunctionExpression;
+  const why = functionFieldRefusal(member, fn, build.structName, memberName);
+  if (why !== undefined) {
+    build.state.diagnostics.push(classDiag(build.state.sourceFile, why.at, why.message));
+    build.withheldFunctions.add(emittedMemberName(memberName));
+    return;
+  }
+  const twice = twoBodies(build.ownerOf(member), memberName);
+  const shownAs = build.shownMember(member, memberName);
+  if (!build.claimFunction(emittedMemberName(memberName), shownAs, member.name, twice)) return;
+  if (!build.claimKind(memberName, 'method', member.name, memberName)) return;
+  build.methods.push(methodOfField(member, fn));
+}
+
+export function collectStaticField(
+  build: ClassBuild,
+  member: ts.PropertyDeclaration,
+  memberName: string,
+): void {
+  const { structName } = build;
+  if (!build.claimKind(`static ${memberName}`, 'field', member.name, memberName)) return;
+  const emitted = emittedMemberName(memberName);
+  const prior = build.staticFieldNames.get(emitted);
+  if (prior !== undefined && prior !== memberName) {
+    build.state.diagnostics.push(
+      classDiag(
+        build.state.sourceFile,
+        member.name,
+        `"${structName}.${prior}" and "${structName}.${memberName}" would both be the ` +
+          `module constant "${structName}_${emitted}": a private name is emitted ` +
+          `without its "#". Rename one of them.`,
+      ),
+    );
+    return;
+  }
+  build.staticFieldNames.set(emitted, memberName);
+  build.staticFields++;
+}
+
+function fieldTypeOf(
+  build: ClassBuild,
+  member: ts.PropertyDeclaration,
+  memberName: string,
+): { mapped: ShaderType | undefined; type: ShaderType | undefined } {
+  const { sourceFile, diagnostics } = build.state;
+  const projected =
+    member.type !== undefined &&
+    member.initializer !== undefined &&
+    isIntegerLiteralTree(member.initializer) &&
+    hasNoWrittenType(member, sourceFile);
+  const mapped =
+    member.type && !projected
+      ? (mapTsTypeToShaderType(member.type, sourceFile, diagnostics) ??
+        (writesRefusedType(member.type, sourceFile) || isUntypedBuiltin(member.type, sourceFile)
+          ? undefined
+          : structT(writtenText(member.type))))
+      : member.initializer !== undefined
+        ? (inferredFieldType(
+            member,
+            build.structName,
+            emittedMemberName(memberName),
+            sourceFile,
+            diagnostics,
+          ) ?? initializerType(member.initializer, sourceFile))
+        : undefined;
+  const type = optionalFieldType(
+    mapped,
+    member.questionToken,
+    memberName,
+    build.shownName,
+    sourceFile,
+    diagnostics,
+  );
+  return { mapped, type };
+}
+
+function refuseUntypedField(
+  build: ClassBuild,
+  member: ts.PropertyDeclaration,
+  memberName: string,
+): void {
+  const { sourceFile, diagnostics } = build.state;
+  const { shownName } = build;
+  diagnostics.push(
+    diag(
+      sourceFile,
+      member.name,
+      member.initializer === undefined
+        ? `Field "${memberName}" on "${shownName}" needs a type: write "${memberName}: T".`
+        : `Field "${memberName}" on "${shownName}" needs a type, which ` +
+            `"${member.initializer.getText(sourceFile)}" does not name. Write ` +
+            `"${memberName}: T = ...".`,
+    ),
+  );
+}
+
+export function collectInstanceField(
+  build: ClassBuild,
+  member: ts.PropertyDeclaration,
+  memberName: string,
+): void {
+  const { sourceFile, diagnostics, symbols } = build.state;
+  let unknownAttribute = false;
+  for (const d of attributeDecoratorsOf(member)) {
+    if (checkAttributeName(diagnostics, sourceFile, d, 'a struct field')) unknownAttribute = true;
+    const text = d.getText(sourceFile);
+    if (/@align/.test(text)) {
+      diagnostics.push(diag(sourceFile, d, `@align on a field is not applied.`));
+    }
+  }
+  const { mapped, type } = fieldTypeOf(build, member, memberName);
+  if (type !== undefined && member.questionToken !== undefined) {
+    markOmittableField(sourceFile, build.structName, emittedMemberName(memberName));
+  }
+  if (!type) {
+    build.withheld.add(emittedMemberName(memberName));
+    if (member.type === undefined && mapped === undefined) {
+      refuseUntypedField(build, member, memberName);
+    }
+    return;
+  }
+  if (!build.claimField(memberName, member.name)) return;
+  if (!build.claimKind(memberName, 'field', member.name, memberName)) return;
+  if (isPrivateName(memberName)) {
+    build.privateFields.set(emittedMemberName(memberName), {
+      written: memberName,
+      owner: member.parent,
+    });
+  }
+  if (isReadonlyMember(member))
+    build.readonlyFields.set(emittedMemberName(memberName), member.parent);
+  const access = keywordAccessOf(member);
+  if (access !== undefined) {
+    build.restrictedFields.set(emittedMemberName(memberName), { access, owner: member.parent });
+  }
+  const field: StructField = { name: emittedMemberName(memberName), type };
+  setEntryAttributes(field, member, type, sourceFile, diagnostics, unknownAttribute);
+  build.fields.push(field);
+  if (member.initializer !== undefined) {
+    build.fieldInits.push({ name: field.name, type: field.type, init: member.initializer });
+  }
+  recordDeclaration(symbols, sourceFile, member.name, {
+    name: field.name,
+    kind: 'field',
+    type: field.type,
+    struct: build.structName,
+  });
+}
