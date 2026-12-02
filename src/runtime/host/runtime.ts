@@ -90,6 +90,8 @@ export {
   type MemberSpec,
 } from '../../core/host-values.js';
 
+export { arityRange } from '../../core/host-defaults.js';
+
 export function hostConsole(e: ConsoleEvent): void {
   printConsole(e, 'CPU');
 }

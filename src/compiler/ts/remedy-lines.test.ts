@@ -516,7 +516,7 @@ describe('every refusal that names a line is pinned above', () => {
       note: 'quotes a member shape: a field annotation (`name: T`, `name: T = ...`), a `this.name` access, or a static method (`static name(...) { ... }`)',
     },
     {
-      file: 'lower/expression-prop.ts',
+      file: 'lower/expression-prop/object-literal.ts',
       sites: 1,
       lines: 0,
       note: 'quotes `name: ...`, the property shape a shorthand should be written as',
@@ -535,7 +535,7 @@ describe('every refusal that names a line is pinned above', () => {
     },
     { file: 'lower/array-methods.ts', sites: 1, lines: 0, note: 'a captured name to write (0079)' },
     { file: 'lower/array-methods/value-refusals.ts', sites: 1, lines: 0, note: 'a findIndex call' },
-    { file: 'lower/class-access.ts', sites: 2, lines: 0, note: 'a member access to write' },
+    { file: 'lower/class-access/super-access.ts', sites: 2, lines: 0, note: 'a member access' },
     { file: 'lower/static-field-access.ts', sites: 1, lines: 0, note: 'a member access to write' },
     {
       file: 'lower/function.ts',
@@ -549,14 +549,11 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'quotes a paired return-expression edit around a newline; it is no complete declaration to replace',
     },
+    { file: 'lower/function-signature.ts', sites: 1, lines: 0, note: 'a parameter type left open' },
+    { file: 'lower/function-signature/parameters.ts', sites: 3, lines: 0, note: 'shapes' },
+    { file: 'lower/function-signature/stage.ts', sites: 1, lines: 0, note: 'an attribute edit' },
     {
-      file: 'lower/function-signature.ts',
-      sites: 5,
-      lines: 0,
-      note: 'the four optional-parameter remedies quote parameter shapes with types left open or reorder a parameter; the stage-attribute remedy replaces an attribute, not a declaration. These are the five existing signature sites moved from lower/function.ts; stage3.test.ts applies the attribute edits and compiles both halves',
-    },
-    {
-      file: 'lower/expression.ts',
+      file: 'lower/expression/kindless-division.ts',
       sites: 3,
       lines: 0,
       note: "names `u32(0xF0000000) >> 28` for a `>>` over a written number only a u32 holds whose u32 and TypeScript readings differ: an expression, not a declaration; `use-inference.test.ts` applies it and holds the result to compile clean in both halves with the u32 value (issue 1261, the owner's decision of 2026-11-11). The second names the edit for a `/` of a tree of written integers whose quotient is no integer (verdict 4 of THE RULE in `lit-coerce.ts`): `f32(1 | 2) / 2`, or `i32(1 << 3) / 3` beside an integer peer; `use-inference.test.ts` applies each and holds it to compile clean in both halves (D-b). The third names the one edit that chooses the division of a tree whose operand no integer type holds, `f32(4294967296)/3`, where the module's edits do not compile together (the owner's decision of 2026-11-12); `use-inference.test.ts` applies it and holds that the refusal is gone and no error is added in both halves.",

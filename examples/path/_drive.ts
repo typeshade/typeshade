@@ -16,6 +16,7 @@ import { run as palette } from './palette/host.js';
 import { run as bouncingBalls } from './bouncing-balls/host.js';
 import { run as doubleArray } from './double-array/host.js';
 import { run as imageBlur } from './image-blur/host.js';
+import { run as sumArray } from './sum-array/host.js';
 import { run as parallelSum } from './parallel-sum/host.js';
 import { run as histogram } from './histogram/host.js';
 import { run as rayTracer } from './ray-tracer/host.js';
@@ -48,8 +49,15 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
       ...(await doubleArray(...argsOf<typeof doubleArray>('double-array', surface.canvas(1, 1)))),
     ],
   }),
-  'image-blur': async (surface) => ({
-    values: [...(await imageBlur(...argsOf<typeof imageBlur>('image-blur', surface.canvas(1, 1))))],
+  'image-blur': (surface) =>
+    drawn(
+      surface,
+      (canvas) => imageBlur(...argsOf<typeof imageBlur>('image-blur', canvas)),
+      INPUTS.blur.width * 2,
+      INPUTS.blur.height,
+    ),
+  'sum-array': async (surface) => ({
+    values: [await sumArray(...argsOf<typeof sumArray>('sum-array', surface.canvas(1, 1)))],
   }),
   'parallel-sum': async (surface) => ({
     values: [
@@ -66,8 +74,10 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
 async function drawn(
   surface: Surface,
   draw: (canvas: HTMLCanvasElement | OffscreenCanvas) => Promise<void>,
+  width: number = INPUTS.size,
+  height: number = INPUTS.size,
 ): Promise<Outputs> {
-  const canvas = surface.canvas(INPUTS.size, INPUTS.size);
+  const canvas = surface.canvas(width, height);
   await draw(canvas);
   return { pixels: await surface.pixels(canvas) };
 }

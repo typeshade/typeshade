@@ -110,8 +110,8 @@ refused declaration is still COLLECTED, so the one sentence is not buried under 
   The remedy names the form the file uses and the type as an AUTHOR spells it: a call-form
   binding is answered with `Write "const src = storage<array<f32>, "read_write">()" to write to
   it.`, and a vector, a matrix or an emulated double is named `vec4`, `mat2x3`, `vec2f64` and
-  not by the compiler's internal key (`vec4<f32>`, which the editor answers with
-  `TS2315 Type 'vec4' is not generic`). `src.length = 2` gets no remedy at all, because it is
+  not by the compiler's internal key (`vec4<f32>`). `vec4<f32>` is also a spelling an author may
+  write (change 0155), and the editor takes it. `src.length = 2` gets no remedy at all, because it is
   `TS8018` under either mode.
 
 **The editor says the same thing.** The ambient library resolves `uniform<T>` and `storage<T, "read">`
@@ -184,6 +184,21 @@ type Camera = {
 a type alias over an object type, and an interface all produce one `StructDecl`; the compiler
 accepts all three.
 
+An object type literal stands wherever a type stands, with no alias (change 0165):
+
+```ts
+function area(s: { width: f32; height: f32 }): f32 { return s.width * s.height; }
+function box(): { a: f32; b: f32 } { return { a: 1, b: 2 }; }
+const local: { a: f32; b: f32 } = box();
+declare const frame: uniform<{ size: vec2; time: f32 }>;
+```
+
+The compiler makes one struct for each set of field names and types. The order of the fields does
+not matter, and a literal and a named struct of the same fields are one struct, so a write through
+a parameter written as a literal reaches the caller's value. The emitted struct has a name that the
+compiler chooses from the field set. A method signature and an index signature stay refused
+(`TS8010`).
+
 A type alias over anything else is another name for its target, which is what it means in
 TypeScript (roadmap 0.3 item T2):
 
@@ -201,7 +216,7 @@ than a recursion. A builtin name wins over an alias of the same name, so `type v
 does not make `vec3` a scalar. A generic alias has no one target type and keeps its refusal;
 generics are roadmap 0.3 item T9.
 
-A struct is the members written in it, whichever of the three spellings declared it: a call
+A struct is the members written in it, whichever spelling declared it (an object type literal among them): a call
 signature, an index signature and an optional (`a?: f32`) member are each rejected, since a
 WGSL struct has no form for them and silently dropping one would change the buffer layout the
 host fills. An interface that declares a method is not a struct but a contract, which a class
@@ -544,8 +559,9 @@ export function fs(v: VsOut) {
 
 The return type stays the author's to write where it says what the body cannot: a result that
 is another built-in value (`builtin<"frag_depth">`, `builtin<"sample_mask">`), the
-position with an option (`builtin<"position", { invariant: true }>`), or a location with an
-option (`location<0, vec4, { blend_src: 1 }>`). A returned `f32` is a colour at location 0 unless
+position with an option (`builtin<"position", { invariant: true }>`), or a location with a
+fixed number (`location<2, vec4>`). `blend_src` is written on the two fields of a returned struct
+(§53). A bare result that writes it is `TS8028`. A returned `f32` is a colour at location 0 unless
 the signature says it is the depth. The editor shows the inferred result where the type would be
 written: a hover on `vs` reads `vs(vi: builtin<"vertex_index">): VsOut` (Rule 12.7). A
 compute entry returns nothing, and one that returns a value with no return type is `TS8021`.
@@ -1830,6 +1846,9 @@ TypeScript's own rule.
 One thing the fill changes beyond the call: a default carries its calls into the body that wrote
 the call, so `g` whose body is `return f()`, where `f` defaults to `g()`, emits `f(g())` and
 calls itself. That is a call cycle, and it is refused as one, at the call that closes it.
+
+A call from host code (§64) fills a trailing run of constant defaults in the same way: the generated declaration writes each parameter of that run optional, `export declare function fillRandom(xs: Float32Array, seed?: f32): Promise<void>`, and `fillRandom(xs)` and `fillRandom(xs, undefined)` run with the default (change 0164, Rule 8.21). A default that reads a binding, an `override` or a module variable, or calls a function, is not filled by a host call yet, so its parameter stays required there.
+
 ### A local function is a function of the module
 
 `const f = (x: f32): f32 => x * 2.` is how a TypeScript developer writes a helper needed once,
@@ -6186,7 +6205,10 @@ and is taken:
 vec3u<f32> names two element types; vec3u is already u32. Write vec3<f32> or vec3u.
 ```
 
-The type-argument spelling takes scalar components, and the zero form. Composing a vector out of
+The type-argument spelling takes scalar components, and the zero form. It is also a type:
+`vec3<f32>`, `vec3<i32>` and `vec3<u32>`, written where a type stands, are the types `vec3`,
+`vec3i` and `vec3u` in the compiler and in the editor alike (change 0155). The editor reads the
+written type as the short name. Composing a vector out of
 a shorter one, or converting a whole one, keeps the short name — `vec3i(v)`, not `vec3<i32>(v)` —
 so that the editor and the compiler say the same thing about the same program: an ambient
 parameter has to be a concrete type for the vector-arithmetic rule of §17 to read a shape off
@@ -6805,18 +6827,16 @@ forms skipped. A measurement over every constructor and conversion row of Tint's
 whose types are scalars and vectors (92 instances) found these three shapes and nothing else;
 `coredef-overloads.test.ts` now holds every one of those instances to both halves.
 
-### A binding still needs a named type
+### A binding takes an object type literal
 
 ```ts
 interface P { m: mat4 }
 declare const U: uniform<P>; // fine
-declare const V: uniform<{ m: mat4 }>; // Unsupported type syntax "{ m: mat4 }"
+declare const V: uniform<{ m: mat4 }>; // fine: one anonymous struct (change 0165)
 ```
 
-Both layers refuse the literal, so nothing disagrees — but the refusal is a gap rather than a
-rule. Accepting it means synthesising an anonymous struct: a name, a place in the module's
-structs, a layout. That is a compiler feature and not an editor-parity fix, and it is pinned
-here as it stands so both layers move together the day it lands.
+Both layers take the literal. The compiler synthesises one anonymous struct for each field set, and
+a binding holds it with the layout of a named struct.
 
 ### The type the editor gives an expression
 
@@ -7450,7 +7470,8 @@ carries its own rule, and WGSL has no interpolation to give it.
 | `x: location<0, f32>` or `x: f32` on a compute entry | a compute shader has no user IO: it reads its work from resources and the built-in invocation ids. Both spellings — a bare parameter and a struct member. |
 | `i: builtin<"vertex_index", f32>` | each built-in value has one type, which `WGSL_BUILTIN_TYPES` holds; this one is `u32`. |
 | `{ interpolate: "perspective" }` on a `u32` varying | an integer has one interpolation and it is `flat`. Tint: `interpolation type must be 'flat' for integral user-defined IO types`, while GLSL answers from the type and emits `flat` whatever the attribute says. |
-| `{ blend_src: 0 }` with no `{ blend_src: 1 }` | a dual-source blend mixes two colours, so both sit at the same location. Stated from the spec: the gate's adapter has no `dual-source-blending` feature, so Tint refuses the directive before reaching the rule. |
+| `{ blend_src: 0 }` with no `{ blend_src: 1 }` | a dual-source blend mixes two colours, so both sit at the same location. Stated from the spec: the gate's adapter has no `dual-source-blending` feature, so Tint refuses the directive before reaching the rule. A bare fragment result that writes one `blend_src` is refused by the next row. |
+| `{ blend_src: 0 }` or `{ blend_src: 1 }` on a bare fragment result: `fs(): location<0, vec4, { blend_src: 1 }>` | `TS8028`: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.` A bare result is one output, and a dual-source blend needs two. Write the struct pair. The option was dropped with no word (change 0157). |
 | a vertex output and a fragment input that disagree at one location | an interstage slot is one type, interpolated one way, on both sides. Compared in WGSL's canonical form, so `@interpolate(flat)` and `@interpolate(flat, first)` are one answer, and so are `@interpolate(perspective, center)` and no attribute at all. |
 
 The interstage rule is the one that needed somewhere new to live. When both stages share a
@@ -8358,6 +8379,8 @@ entry runs on takes the limits and features that `configure({ limits, features }
 `callDevice()` reports it (§65, change 0051). `configure()` is deprecated (change 0138, Amendment
 A1): a device is opened by `createDevice({ limits, features })`.
 
+A trailing parameter that has a constant default is optional in the host call, as it is in TypeScript: `scale(x: f32, k: f32 = 2)` is declared `scale(x: f32, k?: f32)`, and `scale(3)` and `scale(3, undefined)` use `2`. A parameter whose default reads a binding, an `override` or a module variable, or calls a function, stays required, and the declaration's doc comment says so (change 0164, Rule 8.21).
+
 ```ts
 "use typeshade";
 
@@ -8379,6 +8402,10 @@ export function fs(p: builtin<"position">): vec4 {
   return vec4(normal(p.xy * 0.01, vec4(1., 0.5, 2., 0.25)) * 0.5 + 0.5, 1.);
 }
 ```
+
+A parameter written as an object type literal is a host value of the same form as an alias of it:
+`function area(s: { width: f32; height: f32 }): f32` takes `{ width: 2, height: 3 }` from the host
+(change 0165).
 
 That module is `terrain.shade.ts`. A host file calls it like any other module:
 
@@ -8525,6 +8552,10 @@ function and an entry's binding take: the typed array of the scalar of `T`, or a
 structs, and for a scalar or a vector `T` a `Buffer` of it (§65; change 0138, Amendment A10, Q-I). Two names are two types: an `f32` is not a `u32`, and a
 `vec3` is not a `vec2`. A result is `readonly`, as an argument is (decision D1), so copy a result
 before you write into it.
+
+A host vector is a `readonly` tuple, so `frame.size[0] = w` is a type error and `frame.size.x` does not exist.
+To change one component, pass a new tuple: a host builds the whole value each frame, `fs(canvas, { frame: { time, size: [w, h] } })`.
+`examples/hosts/host-draw/host.ts` is that pattern.
 
 A struct goes by its name, as an argument and as a result (decision D7). An `interface` or a
 `type` is the object of its fields. An exported class is the class, so a host passes an instance
@@ -9132,6 +9163,8 @@ calls. Its array is the caller's storage, read and written in place (§70, chang
 top level of its body is a loop that can run on the GPU, one invocation per iteration, when the
 compiler proves that no iteration touches what another one does. No `compute` call, no binding and no
 `global_invocation_id` is written:
+
+A kernel function's trailing parameter that has a constant default is optional in the call too: `fillRandom(xs: array<f32>, seed: f32 = 0)` is declared `fillRandom(xs: Float32Array, seed?: f32)` in each overload, and `fillRandom(xs)` runs with `seed` 0 (change 0164, Rule 8.21).
 
 ```ts
 "use typeshade";

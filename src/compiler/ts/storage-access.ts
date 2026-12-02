@@ -7,6 +7,7 @@ import { atomicWithin } from './lower/atomics.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
 import type { CompileTsSourceResult } from './source-file.js';
+import type { DeclaredSymbol } from './symbols.js';
 import { settleUseInference } from './use-inference.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 
@@ -21,7 +22,33 @@ export function inferredStorageAccess(sourceFile: ts.SourceFile, name: string): 
   return table.get(name)!;
 }
 
-export function dropDeadStorageWriters(
+export function settleLoweredStorageAccess(
+  sourceFile: ts.SourceFile,
+  lowered: { funcs: FuncDecl[]; bindings: BindingDecl[]; symbols: DeclaredSymbol[] },
+  diagnostics: readonly TsCompilerDiagnostic[],
+): void {
+  if (!diagnostics.some((d) => d.category === 'error')) giveSettledAccess(sourceFile, lowered);
+  dropDeadStorageWriters(sourceFile, lowered.funcs, lowered.bindings);
+}
+
+function giveSettledAccess(
+  sourceFile: ts.SourceFile,
+  { funcs, bindings, symbols }: Parameters<typeof settleLoweredStorageAccess>[1],
+): void {
+  settleStorageAccess(sourceFile, { funcs, bindings });
+  const table = DECISIONS.get(sourceFile);
+  if (table === undefined) return;
+  for (const [i, b] of bindings.entries()) {
+    const access = table.get(b.name);
+    if (access !== undefined) bindings[i] = { ...b, access };
+  }
+  for (const [i, s] of symbols.entries()) {
+    const access = s.kind === 'binding' ? table.get(s.name) : undefined;
+    if (access !== undefined) symbols[i] = { ...s, mutable: access === 'read_write' };
+  }
+}
+
+function dropDeadStorageWriters(
   sourceFile: ts.SourceFile,
   funcs: FuncDecl[],
   bindings: readonly BindingDecl[],
@@ -69,7 +96,10 @@ function writtenByRoots(
   return written;
 }
 
-export function settleStorageAccess(sourceFile: ts.SourceFile, result: CompileTsSourceResult) {
+function settleStorageAccess(
+  sourceFile: ts.SourceFile,
+  result: Pick<CompileTsSourceResult, 'funcs' | 'bindings'>,
+) {
   const table = DECISIONS.get(sourceFile);
   if (table === undefined) return false;
   const written = writtenByRoots(

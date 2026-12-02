@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../ir/nodes.js';
-import { boolT, u32T, type ShaderType } from '../../ir/types.js';
+import { boolT, i32T, u32T, vec2iT, vec4uT, type ShaderType } from '../../ir/types.js';
+import type { GlComputeLayout } from './constants.js';
 
 export const lit = (v: number, t: ShaderType = u32T): Expr => ({ op: 'lit', type: t, value: v });
 export const ref = (name: string, type: ShaderType): Expr => ({ op: 'varref', type, name });
@@ -41,3 +42,25 @@ export const cmp = (cop: '<' | '>=' | '==' | '!=', a: Expr, b: Expr): Expr => ({
   a,
   b,
 });
+
+export const texU32: ShaderType = { kind: 'texture', dim: '2d-array', elem: 'u32' } as ShaderType;
+
+export const fetchIn =
+  ({ width, layerRows }: GlComputeLayout) =>
+  (tex: string, w: Expr): Expr => {
+    const row = bin('/', w, lit(width));
+    const coords: Expr = {
+      op: 'construct',
+      type: vec2iT,
+      args: [
+        call('i32', i32T, [bin('%', w, lit(width))]),
+        call('i32', i32T, [bin('%', row, lit(layerRows))]),
+      ],
+    };
+    const layer = call('i32', i32T, [bin('/', row, lit(layerRows))]);
+    return member(
+      call('textureLoadArray', vec4uT, [ref(tex, texU32), coords, layer, lit(0, i32T)]),
+      'x',
+      u32T,
+    );
+  };

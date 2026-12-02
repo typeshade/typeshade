@@ -1,5 +1,7 @@
 // Implements: Rule 4.1, Rule 4.8, Rule 6.6 (docs/language-design.md; traced in reqs/).
 
+import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
+import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
 import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
@@ -45,9 +47,11 @@ import { collectionKeyT, keyTypeT, keysOf, numericDomainT, recordT } from './key
 import { LIBRARY_TYPE_NAMES } from './type-map/library-type-names.js';
 export { LIBRARY_TYPE_NAMES };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
+import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { writtenName } from './written-context.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
+import { refuseArrayLength, writtenLength } from './array-limits/written-length.js';
 
 const MAT_SHAPE: Readonly<Record<string, readonly [2 | 3 | 4, 2 | 3 | 4]>> = Object.fromEntries(
   ([2, 3, 4] as const).flatMap((cols) =>
@@ -407,7 +411,9 @@ export function mapTsTypeToShaderType(
     { readonly type: ShaderType; readonly default: number | boolean }
   >,
 ): ShaderType | undefined {
-  return mapType(typeNode, sourceFile, diagnostics, undefined, sizeOverrides);
+  return withAliasMemo(sizeOverrides === undefined, () =>
+    mapType(typeNode, sourceFile, diagnostics, undefined, sizeOverrides),
+  );
 }
 
 function mapType(
@@ -512,12 +518,8 @@ function mapType(
         );
         return undefined;
       }
-      return mapType(
-        alias,
-        sourceFile,
-        diagnostics,
-        new Set([...(resolving ?? []), name]),
-        sizeOverrides,
+      return memoizedAlias(`${name}\u0000${String(collectionsHere)}`, diagnostics, (into) =>
+        mapType(alias, sourceFile, into, new Set([...(resolving ?? []), name]), sizeOverrides),
       );
     }
     const ns = namespaceStructsOf(sourceFile);
@@ -574,6 +576,8 @@ function mapType(
     return undefined;
   }
 
+  if (isShapeLiteral(typeNode)) return structT(shapeNameOf(typeNode, sourceFile));
+
   if (ts.isFunctionTypeNode(typeNode)) {
     const text = typeNode.getText(sourceFile);
     pushDiag(
@@ -587,12 +591,7 @@ function mapType(
     return undefined;
   }
 
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    typeNode,
-    `Unsupported type syntax "${typeNode.getText(sourceFile)}".`,
-  );
+  pushDiag(diagnostics, sourceFile, typeNode, unsupportedTypeSyntax(typeNode, sourceFile));
   return undefined;
 }
 
@@ -768,15 +767,6 @@ function mapTuple(
   return arrayT(head, elements.length);
 }
 
-function isBrandType(node: ts.TypeNode): boolean {
-  if (!ts.isTypeLiteralNode(node)) return false;
-  return node.members.every(
-    (m) =>
-      ts.isPropertySignature(m) &&
-      (ts.isComputedPropertyName(m.name) || (m.type !== undefined && isStringLiteralType(m.type))),
-  );
-}
-
 function mapIntersection(
   typeNode: ts.IntersectionTypeNode,
   sourceFile: ts.SourceFile,
@@ -862,26 +852,8 @@ function mapGeneric(
       mapType(args[0], sourceFile, diagnostics, resolving, sizeOverrides),
     );
     const nNode = args[1];
-    const nLiteral = nNode && ts.isLiteralTypeNode(nNode) ? nNode.literal : undefined;
-    const n =
-      nLiteral && ts.isNumericLiteral(nLiteral)
-        ? Number(nLiteral.text)
-        : nLiteral &&
-            ts.isPrefixUnaryExpression(nLiteral) &&
-            nLiteral.operator === ts.SyntaxKind.MinusToken &&
-            ts.isNumericLiteral(nLiteral.operand)
-          ? -Number(nLiteral.operand.text)
-          : undefined;
-    if (n !== undefined && (!Number.isInteger(n) || n < 1 || n > 2147483647)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        nNode ?? typeNode,
-        `array<T, ${String(n)}> is not a list. A list's length is a whole number from 1 to ` +
-          `2147483647; a list whose length the shader does not know is array<T> in storage.`,
-      );
-      return undefined;
-    }
+    const n = writtenLength(nNode);
+    if (refuseArrayLength(n, elem, nNode, typeNode, sourceFile, diagnostics)) return undefined;
     if (nNode !== undefined && ts.isTypeReferenceNode(nNode) && ts.isIdentifier(nNode.typeName)) {
       const sizeName = nNode.typeName.text;
       const size = sizeOverrides?.get(sizeName);

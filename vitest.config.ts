@@ -67,6 +67,7 @@ export const MOCKS = [
   'src/runtime/gl-compute-textures.test.ts',
   'src/move-declarations-placement.test.ts',
   'src/language-service/hover-definition-queries.test.ts',
+  'src/compiler/ts/source-file-passes.test.ts',
 ];
 
 // This file ran slower after other tests in the shared-worker measurements.

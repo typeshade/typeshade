@@ -19,6 +19,24 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **An object type literal stands wherever a type stands** (change 0165, Rule 4.2). A parameter, a
+  result, a local, a field, an array element, a type argument and the argument of `uniform<…>` or
+  `storage<…>` take `{ width: f32; height: f32 }` with no alias. The compiler makes one anonymous
+  struct for each set of field names and types, and a literal of the fields of a named struct is
+  that struct. `TS8002` no longer says that an object type needs a name.
+- **A host call may omit a trailing parameter that has a default** (change 0164, Rules 8.20 and
+  8.21). `export function fillRandom(xs: array<f32>, seed: f32 = 0): void` is declared
+  `seed?: f32` in each overload, and `fillRandom(xs)` or `fillRandom(xs, undefined)` runs with the
+  default, as JavaScript does. A constant default is a literal, a module `const`, arithmetic of
+  these, or a vector or struct built of these. A default that reads a binding, an `override` or a
+  module variable, or calls a function, keeps its parameter required; the declaration and the
+  arity error say so (`docs/gap-register.md` G-43).
+- **The learning path sums an array with a kernel function before it shows workgroup memory** (change 0158).
+  New step 14, `sum-array`: `export function sum(xs: array<f32>): f32` with a `for…of` loop, and a host
+  that calls `const total = await sum(numbers)`. `parallel-sum` becomes step 15 and `histogram`
+  step 16; `ray-tracer` stays step 17. The step lists `webgpu`, `webgl2` and `cpu`; the WebGL2 tier
+  runs the loop that reduces on the CPU tier (Rule 11.8).
+
 - **A kernel function grows the array it returns with `push`** (change 0114, S5d).
   `const out: f32[] = []` at the top of an exported kernel function's body, `out.push(v)` in its
   top-level `for` and `for…of` loops, and `return out` resolve the call to a new `Float32Array`
@@ -336,6 +354,82 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   and `tshc migrate`, which rewrites it. The release after this one refuses the written type.
 
 ### Changed
+
+- **A constant operand that Tint evaluates when it creates the shader is bound to a `let`** (change
+  0156, step 2 of 4; Rule 11.27; #1876). Before: a constant passed through a helper (`root(-1.)`
+  with `root(a) = sqrt(a)`, `new R(-1.).root()`, `mul(3e38, 10.)`) reached the WGSL as
+  `sqrt(-1.0)` or as the literal `3e+39`, and Tint refused it; ANGLE folded `pow(-2.0, 2.0)` to 0.
+  Twelve calls the author writes in the entry (`length(vec2(3e38, 3e38))`, `mix(0., 3e38, 3.)`,
+  `ldexp(uv.x, 200)`, `quantizeToF16(1e10)`, `bitcast<f32>(u32(0x7f800000))` and seven more) compiled
+  in both halves and Tint refused them. After: `settleConstExprs` binds one constant operand of such
+  an operation to a `let _cN` at the top of the function (a local variable in GLSL ES 3.00), so
+  `sqrt(-1.0)` is `let _c1 = -1.0;` and `sqrt(_c1)`, and `constFold` keeps `3e+38 * 10.0` in place of
+  `3e+39`. The operation is evaluated when the shader runs; `pow(-2.0, 2.0)` through a helper is 4 on
+  WebGL2. The classes are a builtin outside its domain, a result no `f32` holds, one constant
+  argument that Tint checks (`ldexp`, `extractBits`, `insertBits`, an index), and the `f16` and bit
+  pattern calls. No golden changes. The author's source does not change. The refusals that stay are
+  unchanged: the range sentence, a division by a constant zero, a shift amount, crossed `clamp`
+  bounds, `TS8016`, and `TS8003` for a class D call written in the call (a later step of 0156
+  removes it). `smoothstep` with equal edges through a helper is still refused by Tint until step 3.
+  The compile gate gains a const-bind leg that judges the helper forms and the twelve forms on Tint
+  and WebGL2, and hands Tint the text that was emitted before. The bundle budgets rise to the
+  measured sizes (gzip bytes): `typeshade/runtime` `bytes` 179792 to 180637 and `split.total` 181628
+  to 182309; `typeshade/emit` `bytes`, `split.initial` and `split.total` 124800 to 125563;
+  `typeshade/fuse` `bytes` 123346 to 124180 and `split.total` 123982 to 124694. The ceiling of
+  `typeshade/runtime` `bytes` in `scripts/bundle-ceiling.json` rises from 180484 to 180637, the
+  measured size, by the owner's decision of 2026-12-02 ("승인"); no other ceiling changes.
+
+- **A `blend_src` option on a bare fragment result is refused** (change 0157; surface §3 and §53).
+  Before: `fs(): location<0, vec4, { blend_src: 1 }>` compiled with no diagnostic, and the option
+  was dropped: `-> @location(0) vec4<f32>`, with no `@blend_src` and no
+  `enable dual_source_blending;`. After: both halves report `TS8028` on the `blend_src` member.
+  The sentence names the entry and the number written, and tells the author to return a struct
+  that declares `{ blend_src: 0 }` and `{ blend_src: 1 }`. The struct pair is unchanged. A bare
+  vertex result is unchanged. Tint was not run: the gate's adapter has no `dual-source-blending`
+  feature.
+
+- **Bundle budgets follow the M3 batch 3 splits** (structure refactoring, PR #1873: #1863, #1868,
+  #1869, #1872, #1871). Their tool-made pure moves grow three bundles in gzip bytes:
+  `typeshade/runtime` 179787 to 179792, `typeshade/emit` 124662 to 124800 (split initial and total
+  the same), and `typeshade/fuse` 123335 to 123346, measured at `origin/main` `fab39933` merged with
+  `refactor/m3` `1af4e5d4`. Each stays under its ceiling in `scripts/bundle-ceiling.json` (180484,
+  125895 and 124297).
+
+- **Bundle budgets follow the split of `core/passes/fp64-lower.ts`** (structure refactoring M3,
+  PR #1868). Its tool-made pure moves put the pass into eight modules, and two bundles grow in
+  gzip bytes: `typeshade/runtime` 179770 to 179787 and `typeshade/fuse` 123324 to 123335,
+  measured at `origin/main` `e62b8e29` merged with #1868 head `b8cf0fbe`. Both stay under their
+  ceilings in `scripts/bundle-ceiling.json` (180484 and 124297).
+
+- **A list above 4294967295 bytes, and a list of 65536 elements or more outside storage, are
+  refused** (bug fix, `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint
+  refuses. Before: `let p: array<f32, 65536>;` compiled, and so did the same list in a
+  `workgroup<…>`, a `uniform<…>`, a module constant, a local constant, a result type, or a struct
+  that sits there (a class constructor gives its struct back as a result). Tint answered
+  `array count (65536) must be less than 65536`. A list in `storage<…>` above 4294967295 bytes,
+  such as `array<f32, 1073741824>`, compiled too, and so did a struct above that size. Tint
+  answered `array byte size (0x100000000) must not exceed 0xffffffff bytes`. The editor reported
+  no error. After: both halves report `TS8002`. The sentences are
+  `array<f32, 65536> has 65536 elements, and a list outside storage holds at most 65535: larger lists are not supported yet outside storage<…>.`,
+  the same with `S holds array<f32, 65536>, which has …` for a struct,
+  `array<f32, 1073741824> takes 4294967296 bytes, and a list takes at most 4294967295.` and
+  `S takes 4294967296 bytes, and a struct takes at most 4294967295.` The limits are Tint's.
+  A list of 65535 elements, a list in `storage<…>`, a field of a struct that only storage holds,
+  a list whose length an override gives and a parameter keep compiling. A program that Tint
+  accepted still compiles, except a function that returns a list of 65536 elements or more out of
+  storage and that the optimizer inlines.
+
+- **A bare fragment result takes the location it states** (bug fix, `Change: none`; Rules 6.6 and
+  12.6). The front end wrote `@location(0)` for every bare fragment result and dropped the written
+  number. Before: `fs(): location<3, vec4>` compiled to `-> @location(0) vec4<f32>`, and
+  `location<-1, vec4>` and `location<2147483648, vec4>` compiled too. `reflect()` and the editor
+  hover said 0. After: `location<3, vec4>` compiles to `-> @location(3) vec4<f32>` and to
+  `layout(location = 3) out vec4`, and `reflect()` and the hover say 3, as the struct field
+  `c: location<3, vec4>` does. An invalid number reports `TS8028` in both halves, with the sentence
+  of the struct field: `@location takes one non-negative integer literal: @location(0).` for `-1`
+  and `0.5`, and `@location takes one integer literal from 0 to 2147483647: @location(0).` above
+  the bound. `location<0, vec4>`, an unwritten type and an inferred result keep `@location(0)`.
+  Tint accepts the emit for 0, 1, 3 and 2147483647.
 
 - **The largest finite `f32` is defined once, and one bundle budget rises** (internal cleanup,
   `Change: none`). `3.4028234663852886e38` had five definitions under three names:
@@ -2923,6 +3017,21 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   `exchanged: false`. An entry that reaches more than 16 storage buffers, storage textures and
   workgroup variables together is not supported yet on this tier (Rule 11.8): the write log numbers
   16, and a 17th was built and shared the number of the first.
+
+- **The program runtime's buffer pool keeps at most 64 MiB of free buffers** (bug fix, part of
+  #1794). Past that, it destroys the buffers returned longest ago, and it destroys a buffer larger
+  than that when it comes back. Before, sizes that changed at every call kept one buffer for each size
+  until `destroy()`. The pool and the device's array pool now share one policy. The amount is an
+  internal constant, not an option.
+
+- **A submit gives the console staging buffers back only after it has read them** (bug fix, part of
+  #1794). `rt.submit()` and a frame's `submit()` returned the buffers they took to the pool as soon as
+  the queue was done, before the console read had mapped them, so the next frame could take and
+  overwrite a staging buffer that was still to be read. They now return them once the read has
+  settled, as an entry call of the call layer already did. The bundle
+  `typeshade/runtime` grows from 179662 to 179770 gzip bytes (split initial 52217 to 52335, total
+  181547 to 181628, measured by CI); its budgets take those numbers, under their ceilings
+  (approved by the owner on 2026-12-01).
 
 - **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
   A function reached by a back edge, and every helper when one body is raw, got a forward prototype

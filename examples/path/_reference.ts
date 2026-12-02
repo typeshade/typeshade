@@ -6,10 +6,11 @@
 // The pixels follow `hosts/_reference.ts`: RGBA, one byte to a channel, the top row first, each
 // colour taken at the pixel's centre.
 //
-// The only import is `../_compare.ts`, which has none, so a gate can read this file under Bun and
-// the test under Vitest.
+// The only imports are `../_compare.ts` and `./image-blur/painting.ts`, which have none, so a gate can
+// read this file under Bun and the test under Vitest.
 
 import { compareValues, type Outputs, type Tolerance } from '../_compare.js';
+import { painting } from './image-blur/painting.js';
 
 export type { Drive, Outputs, Surface } from '../_compare.js';
 
@@ -18,7 +19,7 @@ export const INPUTS = {
   size: 16,
   time: 1.25,
   double: { count: 100 },
-  blur: { width: 16, height: 16 },
+  blur: { width: painting.width, height: painting.height },
   sum: { count: 1000 },
   histogram: { count: 1000 },
 } as const;
@@ -120,21 +121,36 @@ const rayTrace = (u: number, v: number): readonly number[] => {
   return [Math.sqrt(color[0]), Math.sqrt(color[1]), Math.sqrt(color[2]), 1];
 };
 
-/** The brightness of each pixel of the image `image-blur` starts from: a bright square. */
-export function blurInput(width: number, height: number): number[] {
-  return Array.from({ length: width * height }, (_, i) => {
-    const x = i % width;
-    const y = Math.floor(i / width);
-    return x >= width / 4 && x < width / 2 && y >= height / 4 && y < height / 2 ? 1 : 0;
-  });
+/** The blur of `image-blur`, as RGBA pixels: the painting on the left, its 3 by 3 average on
+ *  the right. A pixel at an edge reads the nearest pixel inside the image. */
+export function blurPicture(): number[] {
+  const { width, height, grey } = painting;
+  const out: number[] = [];
+  for (let y = 0; y < height; y++) {
+    const average = (x: number): number => {
+      let total = 0;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = Math.min(width - 1, Math.max(0, x + dx));
+          const ny = Math.min(height - 1, Math.max(0, y + dy));
+          total += grey[ny * width + nx]! / 255;
+        }
+      return Math.round((total / 9) * 255);
+    };
+    for (let x = 0; x < width; x++)
+      out.push(grey[y * width + x]!, grey[y * width + x]!, grey[y * width + x]!, 255);
+    for (let x = 0; x < width; x++) {
+      const v = average(x);
+      out.push(v, v, v, 255);
+    }
+  }
+  return out;
 }
 
 /** What each step's run gives back, by id: the pixels of a drawing step, the numbers of a
  *  compute step. */
 export function reference(): Readonly<Record<string, readonly number[]>> {
   const { size, time } = INPUTS;
-  const { width, height } = INPUTS.blur;
-  const image = blurInput(width, height);
   return {
     'first-color': frame(size, () => [0.2, 0.6, 1, 1]),
     'uv-gradient': frame(size, (x, y) => [x / size, y / size, 0.5, 1]),
@@ -200,16 +216,10 @@ export function reference(): Readonly<Record<string, readonly number[]>> {
       return [0.1 + 0.8 * a, 0.1 + 0.3 * a + 0.3 * b, 0.15 + 0.8 * b, 1];
     }),
     'double-array': Array.from({ length: INPUTS.double.count }, (_, i) => 2 * i),
-    'image-blur': image.map((_, i) => {
-      let total = 0;
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const x = Math.min(width - 1, Math.max(0, (i % width) + dx));
-          const y = Math.min(height - 1, Math.max(0, Math.floor(i / width) + dy));
-          total += image[y * width + x]!;
-        }
-      return total / 9;
-    }),
+    'image-blur': blurPicture(),
+    'sum-array': [
+      Array.from({ length: INPUTS.sum.count }, (_, i) => (i % 10) + 1).reduce((a, b) => a + b, 0),
+    ],
     'parallel-sum': [
       Array.from({ length: INPUTS.sum.count }, (_, i) => (i % 10) + 1).reduce((a, b) => a + b, 0),
     ],

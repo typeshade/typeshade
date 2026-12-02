@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { packModule } from '../../compiler/ts/pack.js';
+import { bothTake } from '../../testing/both-halves.js';
+import { createRuntime } from '../runtime.js';
+import { cpuDevice } from '../../rhi/cpu.js';
+import { BufferPool } from './buffer-pool.js';
+import { poolDevice } from './testing/pool-device.js';
+
+const LOGS = `"use typeshade";
+declare const xs: storage<array<f32>, "read_write">;
+@compute([1]) export function main(gid: builtin<"global_invocation_id">) {
+  console.log("i", gid.x);
+  xs[gid.x] = 1.0;
+}
+`;
+
+const DRAW = `"use typeshade";
+interface VsIn { pos: location<0, vec2>; }
+interface VsOut { p: builtin<"position">; }
+interface Color { c: location<0, vec4>; }
+@vertex export function vs(v: VsIn): VsOut { return { p: vec4(v.pos, 0., 1.) }; }
+@fragment export function fs(v: VsOut): Color { return { c: vec4(1., 0., 0., 1.) }; }
+`;
+
+const MIB = 1024 * 1024;
+const FREE_BUDGET = 64 * MIB;
+const VERTEX_USAGE = 0x20;
+
+const manifestOf = (source: string, fileName: string) =>
+  packModule(bothTake(source, { fileName }).result.module!);
+
+async function computing(console: boolean) {
+  const fake = poolDevice();
+  const rt = await createRuntime({ device: fake.device, console: () => undefined });
+  const pipeline = await rt.load(manifestOf(LOGS, 'logs.shade.ts'), { console }).compute('main');
+  const bindings = () => ({ xs: new Float32Array(4) });
+  return { fake, rt, pipeline, bindings };
+}
+
+describe('a staging buffer a submit reads back', () => {
+  it.each(['a frame', "the host's own encoder"] as const)(
+    'is not handed out again before the read of %s has settled',
+    async (owner) => {
+      const { fake, rt, pipeline, bindings } = await computing(true);
+      const held = fake.holdNextMap();
+      let first: Promise<unknown>;
+      if (owner === 'a frame') {
+        const frame = rt.frame();
+        frame.dispatch(pipeline, bindings(), 1);
+        first = frame.submit();
+      } else {
+        const encoder = fake.device.createCommandEncoder();
+        pipeline.dispatch(encoder, bindings(), 1);
+        first = rt.submit(encoder);
+      }
+      const unread = await held.mapping;
+      const second = rt.frame();
+      second.dispatch(pipeline, bindings(), 1);
+      await second.submit();
+      expect(fake.staged).toHaveLength(2);
+      expect(fake.staged[1]).not.toBe(unread);
+      held.open();
+      await first;
+      const buffers = fake.made.length;
+      const third = rt.frame();
+      third.dispatch(pipeline, bindings(), 1);
+      await third.submit();
+      expect(fake.made).toHaveLength(buffers);
+    },
+  );
+});
+
+describe('the free buffers of the pool', () => {
+  it('stay at or under 64 MiB, and the least recently returned are destroyed', async () => {
+    const fake = poolDevice();
+    const rt = await createRuntime({ device: fake.device });
+    const pipeline = await rt.load(manifestOf(DRAW, 'draw.shade.ts')).render();
+    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const bytes = new ArrayBuffer(65 * MIB);
+    const draw = async (size: number): Promise<void> => {
+      const frame = rt.frame();
+      frame.pass({ color: [target] }, (pass) =>
+        pass.draw(pipeline, {}, { vertices: new Float32Array(bytes, 0, size / 4), count: 3 }),
+      );
+      await frame.submit();
+    };
+    const vertexBuffers = () => fake.made.filter((b) => (b.usage & VERTEX_USAGE) !== 0);
+    const sizes = Array.from({ length: 12 }, (_, i) => 8 * MIB + 16 * i);
+    for (const size of sizes) await draw(size);
+    const live = vertexBuffers().filter((b) => !b.destroyed);
+    expect(live.reduce((sum, b) => sum + b.size, 0)).toBeLessThanOrEqual(FREE_BUDGET);
+    expect(live).toHaveLength(7);
+    expect(vertexBuffers().map((b) => b.destroyed)).toEqual(sizes.map((_, i) => i < 5));
+
+    await draw(sizes.at(-1)!);
+    expect(vertexBuffers()).toHaveLength(sizes.length);
+
+    await draw(65 * MIB);
+    expect(vertexBuffers().at(-1)!.destroyed).toBe(true);
+    expect(vertexBuffers().filter((b) => !b.destroyed)).toEqual(live);
+  });
+});
+
+describe('a submit the device rejects', () => {
+  it('gives its buffers back to the pool', async () => {
+    const pool = new BufferPool(cpuDevice());
+    const taken = pool.take(16, ['storage']);
+    const rejected = Promise.reject(new Error('the code threw'));
+    pool.release(rejected);
+    await expect(rejected).rejects.toThrow('the code threw');
+    expect(pool.take(16, ['storage'])).toBe(taken);
+  });
+});

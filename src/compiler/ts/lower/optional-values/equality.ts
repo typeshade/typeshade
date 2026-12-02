@@ -1,0 +1,230 @@
+import { logicalTypeKey as typeKey } from '../../optional.js';
+import ts from 'typescript';
+import type { Expr } from '../../../../core/ir/nodes.js';
+import { boolT } from '../../../../core/ir/types.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { authorTypeText, type LoweringScope } from '../../context.js';
+import {
+  isOptional,
+  isUndefinedLiteral,
+  notOf,
+  optionalInner,
+  optionalAbsence,
+  optionalTestOperand,
+  presentFlagOf,
+  valueOf,
+} from '../../optional.js';
+import { optionalHelper } from '../../optional/helpers.js';
+import { pushDiag } from './diagnostic.js';
+import { unnarrowedReadSentence, anOf } from './sentences.js';
+import { lowerOptionalOperand, once, readsOnce } from './operands.js';
+
+const isEqualityOp = (k: ts.SyntaxKind): boolean =>
+  k === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+  k === ts.SyntaxKind.EqualsEqualsToken ||
+  k === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+  k === ts.SyntaxKind.ExclamationEqualsToken;
+
+const isEqualsOp = (k: ts.SyntaxKind): boolean =>
+  k === ts.SyntaxKind.EqualsEqualsEqualsToken || k === ts.SyntaxKind.EqualsEqualsToken;
+
+export function lowerUndefinedTest(
+  node: ts.BinaryExpression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined | 'not-a-test' {
+  if (!isEqualityOp(node.operatorToken.kind)) return 'not-a-test';
+  const tested = optionalTestOperand(node);
+  if (tested === undefined) return 'not-a-test';
+  const value = lowerOptionalOperand(tested, sourceFile, scope, diagnostics);
+  if (value === undefined) return undefined;
+  if (!isOptional(value.type)) {
+    const literal =
+      isUndefinedLiteral(node.left) || isUndefinedLiteral(node.right) ? 'undefined' : 'null';
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `"${tested.getText(sourceFile)}" is ${anOf(authorTypeText(value.type))}, which is always ` +
+        `there, so comparing it with ${literal} is never true. Declare it ` +
+        `"${authorTypeText(value.type)} | undefined" if it may be absent, or drop the test.`,
+    );
+    return undefined;
+  }
+  const k = node.operatorToken.kind;
+  const loose = k === ts.SyntaxKind.EqualsEqualsToken || k === ts.SyntaxKind.ExclamationEqualsToken;
+  const absent = isUndefinedLiteral(node.left) || isUndefinedLiteral(node.right) ? 1 : 2;
+  const mask = optionalAbsence(value.type)!;
+  if (loose || mask === absent) {
+    const flag = presentFlagOf(value);
+    return isEqualsOp(k) ? notOf(flag) : flag;
+  }
+  const predicate = (v: Expr): Expr => {
+    if ((mask & absent) === 0) return { op: 'lit', type: boolT, value: !isEqualsOp(k) };
+    const tag: Expr = { op: 'member', type: boolT, base: v, field: 'isNull' };
+    const equal: Expr = {
+      op: 'logical',
+      type: boolT,
+      lop: '&&',
+      a: notOf(presentFlagOf(v)),
+      b: absent === 2 ? tag : notOf(tag),
+    };
+    return isEqualsOp(k) ? equal : notOf(equal);
+  };
+  return readsOnce(value)
+    ? predicate(value)
+    : optionalHelper(`test_${absent}_${isEqualsOp(k) ? 'eq' : 'ne'}`, [value], ([v]) =>
+        predicate(v!),
+      );
+}
+
+export function lowerOptionalEquality(
+  node: ts.BinaryExpression,
+  left: Expr,
+  right: Expr,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined | 'not-optional' {
+  const lo = optionalInner(left.type);
+  const ro = optionalInner(right.type);
+  if (lo === undefined && ro === undefined) return 'not-optional';
+  if (!isEqualityOp(node.operatorToken.kind)) {
+    const bad = lo !== undefined ? node.left : node.right;
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      bad,
+      unnarrowedReadSentence(bad, lo !== undefined ? left.type : right.type, sourceFile),
+    );
+    return undefined;
+  }
+  const inner = lo ?? ro!;
+  if (
+    typeKey(inner) !== typeKey(lo === undefined ? left.type : ro === undefined ? right.type : ro!)
+  ) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `Type mismatch in compare: ${authorTypeText(left.type)} and ${authorTypeText(right.type)}.`,
+    );
+    return undefined;
+  }
+  if (inner.kind !== 'scalar' && inner.kind !== 'vec' && inner.kind !== 'f64') {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `Cannot ${node.operatorToken.getText(sourceFile)} ${authorTypeText(inner)}: WGSL has no ` +
+        `equality on ${anOf(inner.kind === 'struct' ? 'struct' : inner.kind === 'array' ? 'array' : 'matrix')}. Compare the fields, or test the flag alone, "v !== undefined".`,
+    );
+    return undefined;
+  }
+  const l = lo !== undefined ? once(left, node.left, sourceFile, scope, diagnostics) : left;
+  const r = ro !== undefined ? once(right, node.right, sourceFile, scope, diagnostics) : right;
+  if (l === undefined || r === undefined) return undefined;
+  const negated = !isEqualsOp(node.operatorToken.kind);
+  const lv = lo !== undefined ? valueOf(l, inner) : l;
+  const rv = ro !== undefined ? valueOf(r, inner) : r;
+  const sameValue: Expr =
+    inner.kind === 'vec'
+      ? { op: 'compare', type: { kind: 'vec', n: inner.n, elem: 'bool' }, cop: '==', a: lv, b: rv }
+      : { op: 'compare', type: boolT, cop: '==', a: lv, b: rv };
+  let both: Expr;
+  if (lo !== undefined && ro !== undefined) {
+    const flags: Expr = {
+      op: 'compare',
+      type: boolT,
+      cop: '==',
+      a: presentFlagOf(l),
+      b: presentFlagOf(r),
+    };
+    let absentEqual: Expr = notOf(presentFlagOf(l));
+    const strict =
+      node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+      node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+    if (strict && (optionalAbsence(l.type) !== 1 || optionalAbsence(r.type) !== 1)) {
+      const tag = (v: Expr): Expr =>
+        optionalAbsence(v.type) === 3
+          ? { op: 'member', type: boolT, base: v, field: 'isNull' }
+          : { op: 'lit', type: boolT, value: optionalAbsence(v.type) === 2 };
+      absentEqual = {
+        op: 'logical',
+        type: boolT,
+        lop: '&&',
+        a: absentEqual,
+        b: { op: 'compare', type: boolT, cop: '==', a: tag(l), b: tag(r) },
+      };
+    }
+    if (inner.kind === 'vec') {
+      const all: Expr = { op: 'call', type: boolT, fn: 'all', args: [sameValue] };
+      both = {
+        op: 'logical',
+        type: boolT,
+        lop: '&&',
+        a: flags,
+        b:
+          strict && (optionalAbsence(l.type) !== 1 || optionalAbsence(r.type) !== 1)
+            ? {
+                op: 'select',
+                type: boolT,
+                cond: presentFlagOf(l),
+                ifTrue: all,
+                ifFalse: absentEqual,
+              }
+            : { op: 'logical', type: boolT, lop: '||', a: absentEqual, b: all },
+      };
+    } else {
+      both = {
+        op: 'logical',
+        type: boolT,
+        lop: '&&',
+        a: flags,
+        b:
+          strict && (optionalAbsence(l.type) !== 1 || optionalAbsence(r.type) !== 1)
+            ? {
+                op: 'select',
+                type: boolT,
+                cond: presentFlagOf(l),
+                ifTrue: sameValue,
+                ifFalse: absentEqual,
+              }
+            : { op: 'logical', type: boolT, lop: '||', a: absentEqual, b: sameValue },
+      };
+    }
+  } else {
+    const flag = presentFlagOf(lo !== undefined ? l : r);
+    if (inner.kind === 'vec') {
+      const no: Expr = { op: 'lit', type: boolT, value: false };
+      const falses: Expr = {
+        op: 'construct',
+        type: { kind: 'vec', n: inner.n, elem: 'bool' },
+        args: Array.from({ length: inner.n }, () => no),
+      };
+      const picked: Expr = {
+        op: 'select',
+        type: falses.type,
+        cond: flag,
+        ifTrue: sameValue,
+        ifFalse: falses,
+      };
+      return negated ? notVec(picked) : picked;
+    }
+    both = { op: 'logical', type: boolT, lop: '&&', a: flag, b: sameValue };
+  }
+  return negated ? notOf(both) : both;
+}
+
+const notVec = (m: Expr): Expr => {
+  const t = m.type as { kind: 'vec'; n: 2 | 3 | 4 };
+  const no: Expr = { op: 'lit', type: boolT, value: false };
+  return {
+    op: 'compare',
+    type: m.type,
+    cop: '==',
+    a: m,
+    b: { op: 'construct', type: m.type, args: Array.from({ length: t.n }, () => no) },
+  };
+};

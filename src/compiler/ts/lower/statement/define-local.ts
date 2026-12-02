@@ -1,0 +1,54 @@
+import type { InferredValue } from '../../use-inference.js';
+import type { Carried, AbstractConst } from '../../abstract-const/types.js';
+import type ts from 'typescript';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import type { LoweringScope, Binding } from '../../context.js';
+import { declaringNode } from '../closures.js';
+import { TS_CODES } from '../../codes.js';
+import { pushDiag } from '../push-diag.js';
+
+export function defineLocal(
+  name: string,
+  type: ShaderType,
+  mutable: boolean,
+  constValue: number | boolean | undefined,
+  decl: ts.VariableDeclaration,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+  aliasOf?: string,
+  nameNode: ts.Node = decl.name,
+  indexConstValue?: number,
+  abstract?: AbstractConst,
+  carries?: Carried,
+  inferred?: InferredValue,
+): Binding | undefined {
+  let bound: Binding;
+  try {
+    bound = scope.define({
+      kind: 'local',
+      name,
+      type,
+      mutable,
+      constValue,
+      indexConstValue,
+      ...(aliasOf !== undefined ? { aliasOf } : {}),
+      ...(abstract !== undefined ? { abstract } : {}),
+      ...(carries !== undefined ? { carries } : {}),
+      ...(inferred !== undefined ? { inferred } : {}),
+    });
+  } catch (e) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      nameNode,
+      e instanceof Error ? e.message : String(e),
+      TS_CODES.DUPLICATE_SYMBOL,
+    );
+    return undefined;
+  }
+  scope.recordDeclaration(sourceFile, nameNode, { name, kind: 'local', type, mutable });
+  scope.bindDeclaration(declaringNode(decl, name), bound);
+  return bound;
+}

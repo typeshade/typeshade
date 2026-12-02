@@ -20,18 +20,21 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { runCli, type CliHost } from '../src/cli/run.js';
+import { compile, compileModule } from '../src/index.js';
 import { bothTake } from '../src/testing/both-halves.js';
 import { pathExamples } from './index.js';
 import { PATH_ORDER } from './path/_order.js';
 import { REGISTRY, renderPathRegistry } from './path/_registry.js';
 import { cpuSurface, driveOf, withCpuCanvas } from './_driver.js';
-import { compare, reference } from './path/_reference.js';
+import { compare, reference, INPUTS } from './path/_reference.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PATH = join(HERE, 'path');
 const ids = [...PATH_ORDER];
-const COMPUTE = ['double-array', 'image-blur', 'parallel-sum', 'histogram'];
-const drawing = ids.filter((id) => !COMPUTE.includes(id));
+const COMPUTE = ['double-array', 'sum-array', 'parallel-sum', 'histogram'];
+const KERNEL_FUNCTIONS = ['sum-array'];
+const COMPUTE_SHADERS = [...COMPUTE, 'image-blur'].filter((id) => !KERNEL_FUNCTIONS.includes(id));
+const drawing = ids.filter((id) => !COMPUTE_SHADERS.includes(id) && !KERNEL_FUNCTIONS.includes(id));
 
 describe('pathExamples: the directories, in order, with their text', () => {
   it('lists every step directory, in the order of _order.ts', () => {
@@ -103,13 +106,30 @@ describe('both halves read each module the same way (Rule 12.7)', () => {
     },
   );
 
-  it.each(COMPUTE)(
+  it.each(COMPUTE_SHADERS)(
     '%s: no diagnostic from compile() or the language service, one compute entry',
     (id) => {
       expect(stages(id).filter((s) => s === 'compute')).toHaveLength(1);
       expect(stages(id).filter((s) => s === 'vertex' || s === 'fragment')).toEqual([]);
     },
   );
+
+  it('sum-array: both halves take the kernel function, and the oracle sum is the JavaScript sum', () => {
+    const step = pathExamples.find((s) => s.id === 'sum-array')!;
+    const halves = bothTake(step.shadeSource, { fileName: 'sum-array.shade.ts' });
+    expect(halves.result.module.funcs.map((f) => String(f.stage))).not.toContain('compute');
+    expect(halves.hover('function sum')).toContain('sum(xs: array<f32>): f32');
+    const oracle = compileModule(
+      compile(step.shadeSource, { fileName: 'sum-array.shade.ts' }).module,
+      {
+        precision: 'f64',
+      },
+    );
+    const numbers = Array.from({ length: INPUTS.sum.count }, (_, i) => (i % 10) + 1);
+    const sum = oracle.fns['sum'] as unknown as (xs: number[]) => number;
+    expect(sum(numbers)).toBe(numbers.reduce((a, b) => a + b, 0));
+    expect(sum(numbers)).toBe(5500);
+  });
 
   it('the editor types the position builtin and the uniform field as the compiler does', () => {
     const halves = bothTake(pathExamples.find((s) => s.id === 'uv-gradient')!.shadeSource, {
@@ -143,7 +163,9 @@ describe('the CPU tier: each step draws the reference where example.json lists c
   });
 
   it('the steps draw different pictures', () => {
-    const pictures = Object.values(reference()).map((p) => p.join(','));
+    const pictures = Object.entries(reference())
+      .filter(([id]) => !KERNEL_FUNCTIONS.includes(id))
+      .map(([, p]) => p.join(','));
     expect(new Set(pictures).size).toBe(pictures.length);
   });
 });
