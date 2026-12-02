@@ -170,9 +170,9 @@ function wordsOfValue(e: Expr, shape: ConsoleShape): Expr[] {
   );
 }
 
-let structTable: ReadonlyMap<string, StructDecl> = new Map();
+const structTable: { current: ReadonlyMap<string, StructDecl> } = { current: new Map() };
 function fieldType(_s: ConsoleShape, struct: string, field: string): ShaderType {
-  const f = structTable.get(struct)?.fields.find((x) => x.name === field);
+  const f = structTable.current.get(struct)?.fields.find((x) => x.name === field);
   if (!f) throw new Error(`typeshade: console buffer: no field ${struct}.${field}`);
   return f.type;
 }
@@ -238,7 +238,7 @@ export function hasConsoleCall(m: ModuleDecl): boolean {
 }
 
 export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
-  structTable = new Map(m.structs.map((s) => [s.name, s]));
+  structTable.current = new Map(m.structs.map((s) => [s.name, s]));
   const notRecorded: ConsoleNotRecorded[] = [];
   const entries = m.funcs.filter((f) => stageOf(f) !== undefined);
   const reach = new Map(entries.map((e) => [e.name, reachFrom(m, [e])]));
@@ -288,7 +288,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
     }
     const shapes: ConsoleShape[] = [];
     for (const a of c.args) {
-      const s = consoleShapeOf(a.type, structTable);
+      const s = consoleShapeOf(a.type, structTable.current);
       if (isReason(s)) {
         notRecorded.push({ span: at, method, reason: s.reason });
         return undefined;
@@ -389,7 +389,7 @@ export function consoleBuffer(m: ModuleDecl): ConsoleBufferResult {
     if (own) source = { op: 'param', type: own.type, name: own.name } as Expr;
     for (const p of f.params) {
       if (source || p.type.kind !== 'struct') continue;
-      const field = structTable.get(p.type.name)?.fields.find((x) => x.builtin === builtin);
+      const field = structTable.current.get(p.type.name)?.fields.find((x) => x.builtin === builtin);
       if (field)
         source = member(
           { op: 'param', type: p.type, name: p.name } as Expr,
