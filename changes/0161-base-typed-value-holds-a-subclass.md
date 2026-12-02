@@ -1,7 +1,7 @@
 ---
 id: '0161'
 title: A base-typed variable or array can hold a subclass; a method call dispatches over the known subclasses by a tag
-status: draft
+status: accepted
 rules:
   - '7.8'
   - '8.9'
@@ -23,7 +23,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                            |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0161, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                         |
+| Identity and status           | Proposal 0161, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                      |
 | Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent drafted it. The direction is the owner's, relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`. The owner has not yet read this text. |
 | Applicability / Effectivity   | The class lowering and the base-view proof of `src/compiler/ts/`, the three backends, the CPU oracle, `src/language-service/`. No release version is assigned.                                                    |
 | Review baseline               | `origin/main` at `db2979bf9bb9da4e1ac0148f04487e7ac79abf9d`. Every fact below was checked in a worktree of that commit.                                                                                           |
@@ -53,7 +53,17 @@ downstream:
 
 **Rule 8.9 rewritten** (answer to the review of 2026-12-02). The first sentence of Rule 8.9, "Method dispatch must be static", is false after this change: a call on a base-typed value that holds a tag is dispatched at run time by the tag, as a `switch`. The proposal rewrites it: "A method call must be resolved at compile time where the class of the receiver is known, and by a branch on the receiver's tag where it is not; a generic function or class must be compiled once per set of type arguments the program uses." The rationale of Rule 8.9 ("no general dynamic-dispatch restriction is imposed by WGSL itself") loses its sentence on the refused view and says that the closed set of classes of the program makes the branch finite. The paragraph on the proved read-only base view stays as the case that needs no tag.
 
-**`a as B`.** An assertion `a as B` is accepted where an `instanceof B` test has narrowed `a` to `B`, as TypeScript narrows. An assertion that no test proved is TypeScript's own unchecked cast: it reads the tag, and a value of another class is refused at run time as a defined error of the tag check, not silently reinterpreted.
+**`a as B`.** An assertion `a as B` is accepted where an `instanceof B` test has narrowed `a` to `B`, as TypeScript narrows. An assertion that no test proved reads the tag. If the tag names `B` or a class that extends `B`, the assertion gives `a` as a `B`. If it does not, the work item sets the run-time error flag below with a `TypeError` ("a value of class X is not a B") and stops. The CPU tier throws the same `TypeError`.
+
+**The run-time error flag** (owner decision of 2026-12-02, below). This text is shared by proposals 0161 and 0163; whichever merges first owns it and the other cites it.
+
+1. **Where it lives.** The runtime owns one error record for each call. It has two `u32` words: word 0 is the error code (`0` none, `1` `RangeError`, `2` `TypeError`), and word 1 is the source line of the operation that failed. The record is a runtime binding that the compiler adds only to a program that contains a checked operation (a recursion on the stack, or an unproved `a as B`). A program with none gets no record and no read-back, so it pays nothing.
+2. **WGSL.** The record is a storage buffer of two `u32`. A failing work item sets word 0 with `atomicCompareExchangeWeak` from `0`, so the first error wins, and writes word 1 only if its exchange won. The work item then stops: WGSL has no unwinding, so the compiler lowers the stop to a private flag that the work item tests after each call that can fail, and the entry returns when it is set.
+3. **GLSL ES 3.00 and the WebGL2 tier.** The record is held in the fallback storage of Rule 11.8 (OD-11: the compiler provides what WebGL2 lacks). The pass program sets the words in the same first-wins order of the phased passes, and stops the work item with the same private flag.
+4. **The CPU tier.** It throws the error directly at the failing operation, with the same class and the same message.
+5. **How the host reads it.** After the call, before the awaited result resolves, the runtime reads the record. If word 0 is not `0`, the call rejects with `RangeError` (code 1) or `TypeError` (code 2), and the message names the source line of word 1 and its operation.
+6. **What the failed call wrote.** The values that a failed call wrote are unspecified. The host must not read them.
+7. **Cost.** One read-back for each call of such a program, and the work item tests a flag after each call that can fail. `reflect()` does not list the record.
 
 **Two names of one object (OD-5).** `const a: Shape = new Disc(); const b: Shape = a; b.r = 2;` leaves `a.r` equal to `2`: both names hold the one tagged object, and the write reaches the concrete fields. Today the program is refused, because it needs a tag.
 
@@ -69,6 +79,8 @@ downstream:
 **Decision (instanceof).** The owner said "네 승인할게요" on 2026-12-02, relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`: `instanceof` is accepted with the tag, and Rule 7.8 changes for it, under OD-12 (merged as `d1b8d3b1`). The owner also decides at the merge of the whole proposal.
 
 **Proposal.** `a instanceof B` is accepted. It reads the tag: it is true where the tag names `B` or a class that extends `B`. A downcast `a as B` is TypeScript's assertion and is accepted where a narrowing by `instanceof` has proved the class, as TypeScript narrows. The proposal changes Rule 7.8 for it: the list of refusals loses `instanceof`. The `in` refusal of Rule 7.8 is untouched.
+
+**Decision (run-time error).** The owner said "승인" on 2026-12-02, on the recommendation, relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`: a GPU run-time error is reported to the host after the call. The shader sets an error flag and stops that work item. After the call the runtime reads the flag and throws, `TypeError` for a failed unproved `a as B` here and `RangeError` for a stack overflow in proposal 0163, naming the source line. The values the failed call wrote are unspecified. The CPU tier throws the same.
 
 **Compiler's choice (not an owner question).** Where the class of a value is known at compile time, the compiler monomorphises: it calls the concrete method and emits no tag. Where it is not known, the compiler uses the tagged struct. Both give one result (OD-3, OD-9).
 
@@ -103,14 +115,14 @@ The compiler cannot accept the form without a rule: Rule 8.9 and surface §28 re
 - `codes`: none. `TS8003` keeps its sentence for the positions that stay refused.
 - `names`: none.
 
-**Host view.** No tagged class reaches a binding, so `reflect()` is unchanged. **Both halves.** The editor reads TypeScript's assignability natively and accepts the form; today both halves refuse. A test uses `bothTake` and `bothRefuse` on each row above, and a CPU-oracle run against the emitted WGSL checks the three targets.
+**Host view.** No tagged class reaches a binding, so `reflect()` is unchanged. A call that fails an unproved `a as B` rejects with `TypeError` (the flag above): a new error the host can see. **Both halves.** The editor reads TypeScript's assignability natively and accepts the form; today both halves refuse. A test uses `bothTake` and `bothRefuse` on each row above, and a CPU-oracle run against the emitted WGSL checks the three targets.
 
 ### Draft impact estimate
 
 - **Known.** A new lowering of a class value as a tagged struct, a `switch` emit, the extension of the proof of Rule 8.9, and three backends.
 - **Estimate** (basis: change 0088, which added the optional's struct and walk, and the existing base-view proof of Rule 8.9; no measurement): large, one to two weeks. The size of the tagged struct for a base with many subclasses is **unknown**.
 - **Compatibility.** No program that compiles today changes.
-- **Decisions before acceptance:** none open. The `instanceof` decision is recorded above for the owner at merge.
+- **Decisions before acceptance:** none open. The `instanceof` decision and the run-time error decision are recorded in this proposal.
 
 ### Independent review record
 
@@ -125,9 +137,13 @@ Reviewer: the orchestrating session's reviewer, 2026-12-02, reading the head bef
 7. Define `a as B`. Fixed: the `a as B` paragraph.
 8. Add the OD-5 two-names example. Fixed.
 
+Re-review: the orchestrating session's reviewer, 2026-12-02, reading the head `6c90bd9d`. Verdict: blocked on one finding.
+
+9. The unproved `a as B` has "a defined error" with no semantics: how a GPU dispatch reports it, who sees it, and what the CPU oracle does. Fixed: the owner decided the report (above), and "The run-time error flag" defines the flag, its layout, how the host reads it, and WGSL, GLSL and CPU behaviour. The error is `TypeError`.
+
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's decision, the PR and merge reference, the approved revision and the agreed milestones.
+The orchestrating session relayed on 2026-12-02 two owner statements: "네 승인할게요" (approval of the proposal, conditional on the independent review, which found no blocking finding after this revision) and "승인" on the recommendation that a GPU run-time error is reported to the host through an error flag (the decision above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
 
 ### Configuration and validation record
 
