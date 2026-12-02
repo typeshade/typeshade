@@ -199,7 +199,7 @@ is not checked.
 
 - Reviewer: the reviewer of the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`, who
   did not write this proposal. Date: 2026-12-02. Revision reviewed: `c1af2fc0`.
-- Verdict: blocked. The findings and the answers:
+- Verdict at `c1af2fc0`: blocked. The findings and the answers:
 
 | #   | Finding                                                                                                           | Answer                                                                                                                   |
 | --- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -210,6 +210,10 @@ is not checked.
 | 5   | State the call layer's check for `undefined` on a required parameter.                                             | Fixed. Point 3: it stays an error, with the sentence.                                                                    |
 | 6   | Give a downstream search command in the pending obligations.                                                      | Fixed. What it owes downstream names the command.                                                                        |
 | 7   | Confirm the change to `gap-register.md` is only a status entry.                                                   | The pull request changes no file but this proposal. The implementing pull request records the gap of point 5 there.      |
+
+**Re-review.** The same reviewer, 2026-12-02, at head `bd17a221`: no blocking finding. Its
+non-blocking note was to update the verdict of the table above, which this record now does. The
+status stays `draft`. The owner decides on acceptance.
 
 ### Approval and plan record
 
