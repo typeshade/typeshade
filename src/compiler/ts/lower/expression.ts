@@ -1,26 +1,13 @@
 // Implements: Rule 7.4, Rule 7.10 (docs/language-design.md; traced in reqs/).
-import {
-  isUndecidedRead,
-  markInferredRead,
-  noteDemand,
-  quietDemands,
-  softDemands,
-} from '../use-inference.js';
+import { noteDemand, softDemands } from '../use-inference.js';
 import {
   carriedByCall,
   abstractLiteralOf,
-  genericDivisionRemedy,
-  isAbstractRead,
-  isIntegerWrittenRead,
-  markAbstractRead,
   markCarriedRead,
   noteAbstractDivision,
-  noteCheckedRefusal,
   noteZeroDivision,
   noteWrittenDivision,
   noteWrittenDivisionRead,
-  noteForcedRead,
-  readTypeFor,
   kindlessSource,
   provenTyped,
   refuseTwoReadings,
@@ -30,7 +17,7 @@ import { logicalTypeKey as typeKey } from '../optional.js';
 import { placeOf } from './place-of.js';
 import ts from 'typescript';
 import { F32_MAX } from '../../../core/f32-max.js';
-import type { Expr, BinOp, CmpOp, LogOp } from '../../../core/ir/nodes.js';
+import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f32T, boolT, i32T, u32T, isF64, isVec64 } from '../../../core/ir/types.js';
 import {
@@ -43,26 +30,12 @@ import {
 } from './integer-quotient.js';
 import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { authorTypeText, dropsRecoveredUse, irNameOf, type LoweringScope } from '../context.js';
-import { resolveLangConst, resolveMathConst } from '../math-alias.js';
-import { mathBindingOf } from '../math-binding.js';
-import { removedConstantSentence } from '../removed-names.js';
+import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
-import {
-  constF32OutOfRange,
-  constShiftAmountOutOfRange,
-  foldConstComponents,
-  foldConstNumber,
-} from '../loop-bound.js';
-import {
-  broadcastResultType,
-  f64WidenResultType,
-  numericMismatch,
-  retargetLit,
-} from '../numeric.js';
+import { constShiftAmountOutOfRange, foldConstNumber } from '../loop-bound.js';
+import { broadcastResultType, f64WidenResultType, numericMismatch } from '../numeric.js';
 import {
   foldNumericLit,
-  isIntegerLiteralTree,
   isKindlessBitwise,
   isKindlessModuleConst,
   kindlessOrigin,
@@ -73,46 +46,32 @@ import {
   foldKindless,
   markKindlessLeaf,
   noteKindlessDivision,
-  noteKindlessRefusal,
-  replaceRefusal,
-  type RefusalCell,
   retractKindlessRefusal,
-  integerQuotientAt,
   isIntegerQuotient,
   readKindlessExactly,
-  markQuotientRead,
-  retractOperandRefusals,
-  intLiteralRangeMessage,
   retargetIntLitCtx,
   shiftAmountMessage,
 } from '../lit-coerce.js';
-import { foldF64ModuleConst } from '../module-const-f64.js';
 import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
-import { refuseBareAtomic } from './atomics.js';
-import { declarationOf } from './closures.js';
 import { lowerThis } from './class-methods.js';
-import { readModuleConst } from './module-read.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
 import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
 import { lowerObjectLiteral, lowerPropertyAccess } from './expression-prop.js';
-import { makeDiagnostic } from '../diagnostic.js';
+import { pushDiag } from './push-diag.js';
 import { withSpan } from '../span.js';
-import { workgroupStageMessage } from '../stage-restrictions.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import { refuseIdentityKind, refuseNegationKind, refuseOperatorKind } from './operator-kinds.js';
-import { unknownNameAlreadyReported } from '../refused-names.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
-import { f32RangeSentence, refuseConstCall } from './const-call.js';
-import { keyTypeText, keysOf, sameKeys } from '../key-types.js';
+import { refuseConstCall } from './const-call.js';
+import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
 import {
   lowerNullish,
   lowerOptionalEquality,
   lowerOptionalOperand,
-  lowerOptionalRead,
   lowerUndefinedTest,
   lowerUndefinedValue,
   convertOptional,
@@ -122,45 +81,45 @@ import {
   refuseOptionalUse,
   refuseOptionalWhereInnerWanted,
 } from './optional-values.js';
-import { unknownValueSentence } from '../unknown-sentences.js';
-import { carriedOf } from '../inferred-origin.js';
+import { skipParens } from './expression/parentheses.js';
+import {
+  arithOperator,
+  bitwiseOperator,
+  logicalOperator,
+  compareOperator,
+  runtimeTypeTestSentence,
+  isValueSensitive,
+  isEqualityOperator,
+} from './expression/operators.js';
+import {
+  intElem,
+  laneCount,
+  isFloatPowOperand,
+  isWholeF32Pair,
+} from './expression/operand-shapes.js';
+import {
+  keyLiteral,
+  refuseKeyOperands,
+  isNumberLiteral,
+  keysDisagree,
+  keyMismatchSentence,
+} from './expression/key-operands.js';
+import { foldKindlessOrRefuse, type KindlessDivision } from './expression/kindless-division.js';
+import {
+  pair,
+  writtenIntegerOperand,
+  bitOperandLeaf,
+  integerOperand,
+  noKindOperand,
+  divisorIsZero,
+  refuseF32OutOfRange,
+} from './expression/operand-reads.js';
+import { lowerIdentifier } from './expression/identifier.js';
+export { pair, divisorIsZero } from './expression/operand-reads.js';
+export { keyMismatchSentence } from './expression/key-operands.js';
+export { exprType } from './expression/operand-shapes.js';
+export { skipParens } from './expression/parentheses.js';
 export { unknownIdentifierSentence } from '../unknown-sentences.js';
-
-const ARITH: Readonly<Record<number, BinOp>> = {
-  [ts.SyntaxKind.PlusToken]: '+',
-  [ts.SyntaxKind.MinusToken]: '-',
-  [ts.SyntaxKind.AsteriskToken]: '*',
-  [ts.SyntaxKind.SlashToken]: '/',
-  [ts.SyntaxKind.PercentToken]: '%',
-};
-
-const BITWISE: Readonly<Record<number, BinOp>> = {
-  [ts.SyntaxKind.AmpersandToken]: '&',
-  [ts.SyntaxKind.BarToken]: '|',
-  [ts.SyntaxKind.CaretToken]: '^',
-  [ts.SyntaxKind.LessThanLessThanToken]: '<<',
-  [ts.SyntaxKind.GreaterThanGreaterThanToken]: '>>',
-};
-const LOGICAL: Readonly<Record<number, LogOp>> = {
-  [ts.SyntaxKind.AmpersandAmpersandToken]: '&&',
-  [ts.SyntaxKind.BarBarToken]: '||',
-};
-const EQUALITY_OPS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-]);
-const COMPARE: Readonly<Record<number, CmpOp>> = {
-  [ts.SyntaxKind.LessThanToken]: '<',
-  [ts.SyntaxKind.GreaterThanToken]: '>',
-  [ts.SyntaxKind.LessThanEqualsToken]: '<=',
-  [ts.SyntaxKind.GreaterThanEqualsToken]: '>=',
-  [ts.SyntaxKind.EqualsEqualsEqualsToken]: '==',
-  [ts.SyntaxKind.ExclamationEqualsEqualsToken]: '!=',
-  [ts.SyntaxKind.EqualsEqualsToken]: '==',
-  [ts.SyntaxKind.ExclamationEqualsToken]: '!=',
-};
 
 function lowerTypeClaim(
   node: ts.Expression,
@@ -369,177 +328,6 @@ function lowerExpressionNode(
   return undefined;
 }
 
-function declaresValue(decl: ts.Node | undefined): boolean {
-  if (decl === undefined) return false;
-  if (!ts.isModuleDeclaration(decl)) return true;
-  const body = decl.body;
-  if (body === undefined) return false;
-  if (ts.isModuleDeclaration(body)) return declaresValue(body);
-  if (!ts.isModuleBlock(body)) return false;
-  return body.statements.some(
-    (st) =>
-      !ts.isInterfaceDeclaration(st) &&
-      !ts.isTypeAliasDeclaration(st) &&
-      (!ts.isModuleDeclaration(st) || declaresValue(st)),
-  );
-}
-
-const RUNTIME_TYPE_TEST: Readonly<Partial<Record<ts.SyntaxKind, string>>> = {
-  [ts.SyntaxKind.InstanceOfKeyword]:
-    '"instanceof" asks what a value is at run time. A struct on the GPU is its fields and ' +
-    'nothing else — no type tag to read — and every call this file emits is resolved at ' +
-    'compile time, so a base-typed value is its base. Give the struct a field saying which ' +
-    'kind it holds, and branch on that.',
-  [ts.SyntaxKind.InKeyword]:
-    '"in" asks which fields a value has at run time. A struct on the GPU has exactly the ' +
-    'fields its type declares, known at compile time, so the answer is already in the type: ' +
-    'write the field access.',
-};
-
-function lowerIdentifier(
-  node: ts.Identifier,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  contextual?: ShaderType,
-): Expr | undefined {
-  const mathBound = mathBindingOf(node);
-  if (mathBound !== undefined) {
-    const value = resolveMathConst(mathBound.member);
-    if (value !== undefined) return { op: 'lit', type: f32T, value };
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `"${node.text}" is Math.${mathBound.member}, a function alias. Call it.`,
-      TS_CODES.UNSUPPORTED,
-    );
-    return undefined;
-  }
-  const binding = scope.resolve(node.text);
-  if (!binding) {
-    if (node.text === 'undefined') {
-      return lowerUndefinedValue(node, contextual, sourceFile, scope, diagnostics);
-    }
-    const removedConst = removedConstantSentence(node.text);
-    if (removedConst !== undefined && !declaresValue(declarationOf(node))) {
-      pushDiag(diagnostics, sourceFile, node, removedConst, TS_CODES.UNKNOWN_NAME);
-      return undefined;
-    }
-    const c = resolveLangConst(node.text);
-    const declared = c === undefined ? undefined : declarationOf(node);
-    if (c !== undefined && !declaresValue(declared)) return { op: 'lit', type: f32T, value: c };
-    if (
-      scope.resolveCallee(node.text) !== undefined ||
-      scope.isGenericFunction(node.text) ||
-      (declared !== undefined &&
-        ts.isFunctionDeclaration(declared) &&
-        !scope.declarationRefused(node.text))
-    ) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `"${node.text}" is a function, and a shader has no function values: nothing at run ` +
-          `time can hold one, return one or choose between two. Call it where its value is ` +
-          `needed, "${node.text}(...)", or hand it to a parameter that takes a function ` +
-          `(Rule 8.18).`,
-        TS_CODES.UNSUPPORTED,
-      );
-      return undefined;
-    }
-    if (scope.declarationRefused(node.text)) return undefined;
-    if (unknownNameAlreadyReported(node, node.text, sourceFile, diagnostics)) return undefined;
-    const sentence = unknownValueSentence(node);
-    if (sentence !== undefined) {
-      pushDiag(diagnostics, sourceFile, node, sentence, TS_CODES.UNKNOWN_NAME);
-    }
-    return undefined;
-  }
-  switch (binding.kind) {
-    case 'param':
-      if (isOptional(binding.type)) {
-        return lowerOptionalRead(node, binding, contextual, sourceFile, diagnostics);
-      }
-      return markInferredRead(
-        markCarriedRead(
-          markAbstractRead(
-            { op: 'param', type: binding.type, name: irNameOf(binding) },
-            node,
-            binding.abstract,
-          ),
-          node,
-          carriedOf(binding.carries, binding.inferred),
-        ),
-        node,
-        binding.inferred,
-      );
-    case 'module':
-      return readModuleConst(binding, node);
-    case 'modvar': {
-      const stage = scope.currentStage();
-      if (binding.space === 'workgroup' && (stage === 'vertex' || stage === 'fragment')) {
-        pushDiag(
-          diagnostics,
-          sourceFile,
-          node,
-          workgroupStageMessage(node.text, stage),
-          TS_CODES.MODULE_VAR,
-        );
-        return undefined;
-      }
-      if (refuseBareAtomic(binding.type, node, sourceFile, scope, diagnostics)) return undefined;
-      const ref: Expr = { op: 'varref', type: binding.type, name: irNameOf(binding) };
-      return markInferredRead(
-        markCarriedRead(
-          binding.space === 'workgroup' ? withSpan(ref, sourceFile, node) : ref,
-          node,
-          carriedOf(undefined, binding.inferred),
-        ),
-        node,
-        binding.inferred,
-      );
-    }
-    case 'binding':
-    case 'local':
-      if (dropsRecoveredUse(sourceFile, binding)) return undefined;
-      if (refuseBareAtomic(binding.type, node, sourceFile, scope, diagnostics)) return undefined;
-      if (binding.kind === 'local' && isOptional(binding.type)) {
-        return lowerOptionalRead(node, binding, contextual, sourceFile, diagnostics);
-      }
-      {
-        const forced = readTypeFor(binding.abstract);
-        if (forced !== undefined && binding.abstract !== undefined) {
-          noteForcedRead(node, binding.abstract, forced);
-          return { op: 'lit', type: forced, value: binding.abstract.value };
-        }
-      }
-      return markInferredRead(
-        markCarriedRead(
-          markAbstractRead(
-            markQuotientRead(
-              { op: 'varref', type: binding.type, name: irNameOf(binding) },
-              binding,
-              node,
-            ),
-            node,
-            binding.abstract,
-          ),
-          node,
-          carriedOf(binding.carries, binding.inferred),
-        ),
-        node,
-        binding.inferred,
-      );
-    case 'override':
-      return { op: 'overrideref', type: binding.type, name: binding.name };
-    default: {
-      const never: never = binding.kind;
-      throw new Error(`typeshade: unhandled BindingKind ${String(never)}`);
-    }
-  }
-}
-
 function lowerPrefixUnary(
   node: ts.PrefixUnaryExpression,
   sourceFile: ts.SourceFile,
@@ -662,417 +450,6 @@ function lowerPrefixUnary(
   return undefined;
 }
 
-function pair(left: Expr, right: Expr, lNode: ts.Expression, rNode: ts.Expression): [Expr, Expr] {
-  return [
-    lendsNoType(rNode)
-      ? quietDemands(() => retargetLit(left, lNode, right.type))
-      : retargetLit(left, lNode, right.type),
-    lendsNoType(lNode)
-      ? quietDemands(() => retargetLit(right, rNode, left.type))
-      : retargetLit(right, rNode, left.type),
-  ];
-}
-
-function writtenIntegerOperand(node: ts.Expression): boolean {
-  if (isIntegerLiteralTree(node) || isIntegerWrittenRead(node)) return true;
-  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
-  if (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.MinusToken) {
-    return writtenIntegerOperand(inner.operand);
-  }
-  const k = ts.isBinaryExpression(inner) ? inner.operatorToken.kind : undefined;
-  return (
-    ts.isBinaryExpression(inner) &&
-    (k === ts.SyntaxKind.PercentToken ||
-      k === ts.SyntaxKind.PlusToken ||
-      k === ts.SyntaxKind.MinusToken ||
-      k === ts.SyntaxKind.AsteriskToken) &&
-    writtenIntegerOperand(inner.left) &&
-    writtenIntegerOperand(inner.right)
-  );
-}
-
-function foldKindlessOrRefuse(
-  tree: Expr,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const verdict = foldKindless(tree);
-  if (verdict === undefined) return tree;
-  retractOperandRefusals(tree);
-  let cell: RefusalCell | undefined;
-  const pending = (
-    diagnostic: TsCompilerDiagnostic,
-    at?: (peer: ShaderType) => TsCompilerDiagnostic,
-  ): Expr => {
-    cell = noteKindlessRefusal(verdict.lit, {
-      diagnostic,
-      into: diagnostics,
-      kind: verdict.kind,
-      value: 'value' in verdict ? verdict.value : 0,
-      ...(at !== undefined ? { at } : {}),
-    });
-    return verdict.lit;
-  };
-  switch (verdict.kind) {
-    case 'int':
-      return verdict.lit;
-    case 'readings': {
-      const bin = node as ts.BinaryExpression;
-      const left = bin.left.getText(sourceFile);
-      const right = bin.right.getText(sourceFile);
-      return pending(
-        makeDiagnostic(
-          sourceFile,
-          node,
-          `Bitwise ">>" over ${left}, which only a u32 holds, gives ${String(verdict.u32)} on ` +
-            `its u32 bits and ${String(verdict.ts)} in TypeScript, so it does not say which it ` +
-            `means. Write "u32(${left}) >> ${right}" for the u32 shift.`,
-          TS_CODES.TYPE_MISMATCH,
-        ),
-      );
-    }
-    case 'outside':
-      return pending(
-        makeDiagnostic(
-          sourceFile,
-          node,
-          intLiteralRangeMessage(verdict.value, verdict.value < 0 ? i32T : u32T),
-          TS_CODES.TYPE_MISMATCH,
-        ),
-        (peer) =>
-          makeDiagnostic(
-            sourceFile,
-            node,
-            intLiteralRangeMessage(verdict.value, peer),
-            TS_CODES.TYPE_MISMATCH,
-          ),
-      );
-    case 'quotient': {
-      const root = node as ts.Expression;
-      const state: { peer?: ShaderType; edit?: string | null; allowed?: readonly string[] } = {};
-      const known = new Map<string, string>();
-      const editIn = (type: ShaderType | undefined): string => {
-        const key = type === undefined ? '' : typeKey(type);
-        let edit = known.get(key);
-        if (edit === undefined) known.set(key, (edit = treeQuotientEdit(root, sourceFile, type)));
-        return edit;
-      };
-      const diagnostic = (): TsCompilerDiagnostic =>
-        quotientDiagnostic(
-          root,
-          sourceFile,
-          state.edit === undefined ? editIn(state.peer) : state.edit,
-          state.peer,
-          treeQuotientEdit(root, sourceFile, state.peer, false),
-          state.allowed,
-        );
-      const lit = pending(diagnostic(), (peer) => {
-        state.peer = peer;
-        state.edit = undefined;
-        return diagnostic();
-      });
-      const held = cell!;
-      noteCheckedRefusal(sourceFile, {
-        node: root,
-        peer: () => (state.peer === undefined ? undefined : typeKey(state.peer)),
-        edit: (type) => editIn(type === 'f32' ? undefined : { kind: 'scalar', scalar: type }),
-        current: () => held.diagnostic,
-        restate: (edit, allowed) => {
-          state.edit = edit;
-          state.allowed = allowed;
-          replaceRefusal(held, diagnostic());
-        },
-      });
-      return lit;
-    }
-  }
-}
-
-const VALUE_SENSITIVE: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.SlashToken,
-  ts.SyntaxKind.PercentToken,
-  ts.SyntaxKind.LessThanToken,
-  ts.SyntaxKind.GreaterThanToken,
-  ts.SyntaxKind.LessThanEqualsToken,
-  ts.SyntaxKind.GreaterThanEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-]);
-
-interface KindlessDivision {
-  readonly node: ts.BinaryExpression;
-  readonly sourceFile: ts.SourceFile;
-  readonly left: boolean;
-  readonly right: boolean;
-}
-
-function treeQuotientEdit(
-  root: ts.Expression,
-  sourceFile: ts.SourceFile,
-  peer?: ShaderType,
-  value = true,
-  subjects?: { text: string; value?: number; readings?: boolean }[],
-): string {
-  const type = peer === undefined ? 'f32' : typeKey(peer);
-  const written = (n: ts.Expression): boolean => {
-    const inner = skipParensNode(n);
-    return isIntegerLiteralTree(inner) || (ts.isNumericLiteral(inner) && peer === undefined);
-  };
-  const valueOf = (n: ts.Expression): number | undefined => {
-    if (ts.isParenthesizedExpression(n)) return valueOf(n.expression);
-    if (ts.isNumericLiteral(n)) return Number(n.text);
-    if (ts.isPrefixUnaryExpression(n)) {
-      const a = valueOf(n.operand);
-      if (a === undefined) return undefined;
-      return n.operator === ts.SyntaxKind.MinusToken
-        ? -a
-        : n.operator === ts.SyntaxKind.TildeToken
-          ? ~a
-          : undefined;
-    }
-    if (!ts.isBinaryExpression(n)) return undefined;
-    const a = valueOf(n.left);
-    const b = valueOf(n.right);
-    if (a === undefined || b === undefined) return undefined;
-    switch (n.operatorToken.kind) {
-      case ts.SyntaxKind.PlusToken:
-        return a + b;
-      case ts.SyntaxKind.MinusToken:
-        return a - b;
-      case ts.SyntaxKind.AsteriskToken:
-        return a * b;
-      case ts.SyntaxKind.SlashToken:
-        return a / b;
-      case ts.SyntaxKind.PercentToken:
-        return a % b;
-      case ts.SyntaxKind.BarToken:
-        return a | b;
-      case ts.SyntaxKind.AmpersandToken:
-        return a & b;
-      case ts.SyntaxKind.CaretToken:
-        return a ^ b;
-      case ts.SyntaxKind.LessThanLessThanToken:
-        return a << b;
-      case ts.SyntaxKind.GreaterThanGreaterThanToken:
-        return a >> b;
-      default:
-        return undefined;
-    }
-  };
-  let byValue = false;
-  const twoReadings = (n: ts.Expression): boolean => {
-    const inner = skipParensNode(n);
-    const big = (k: ts.Expression) => {
-      const x = skipParensNode(k);
-      return ts.isNumericLiteral(x) && Number(x.text) > 2147483647;
-    };
-    const bits =
-      (ts.isBinaryExpression(inner) &&
-        [
-          ts.SyntaxKind.BarToken,
-          ts.SyntaxKind.AmpersandToken,
-          ts.SyntaxKind.CaretToken,
-          ts.SyntaxKind.LessThanLessThanToken,
-          ts.SyntaxKind.GreaterThanGreaterThanToken,
-        ].includes(inner.operatorToken.kind) &&
-        (big(inner.left) || big(inner.right))) ||
-      (ts.isPrefixUnaryExpression(inner) &&
-        inner.operator === ts.SyntaxKind.TildeToken &&
-        big(inner.operand));
-    const v = valueOf(n);
-    return bits && v !== undefined && v < 0;
-  };
-  const convert = (n: ts.Expression): string => {
-    const text = skipParensNode(n).getText(sourceFile).replace(/\s+/g, ' ');
-    const reads = type === 'f32' && twoReadings(n);
-    if (subjects !== undefined && !byValue) {
-      const at = valueOf(n);
-      subjects.push(
-        at !== undefined && Number.isInteger(at) && (at < -(2 ** 31) || at > 2 ** 32 - 1)
-          ? { text, value: at }
-          : twoReadings(n)
-            ? { text, readings: true }
-            : { text },
-      );
-    }
-    const v = byValue ? valueOf(n) : undefined;
-    return v !== undefined && Number.isInteger(v) && (v < -(2 ** 31) || v > 2 ** 32 - 1)
-      ? `${type}(${String(v)})`
-      : reads
-        ? `f32(i32(${text}))`
-        : `${type}(${text})`;
-  };
-  const edit = (both: boolean): string => {
-    const walk = (n: ts.Expression): { text: string; typed: boolean } => {
-      if (ts.isParenthesizedExpression(n)) {
-        const r = walk(n.expression);
-        return { text: `(${r.text})`, typed: r.typed };
-      }
-      if (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.MinusToken) {
-        const r = walk(n.operand);
-        return { text: `-${r.text}`, typed: r.typed };
-      }
-      if (ts.isBinaryExpression(n)) {
-        const k = n.operatorToken.kind;
-        const arith =
-          k === ts.SyntaxKind.PlusToken ||
-          k === ts.SyntaxKind.MinusToken ||
-          k === ts.SyntaxKind.AsteriskToken ||
-          k === ts.SyntaxKind.PercentToken;
-        const between = sourceFile.text.slice(n.left.getEnd(), n.right.getStart(sourceFile));
-        if (k === ts.SyntaxKind.SlashToken) {
-          let l = walk(n.left);
-          let r = walk(n.right);
-          if (!l.typed && !r.typed) {
-            if (written(n.left) && written(n.right) && peer === undefined) {
-              return { text: `${l.text}${between}${r.text}`, typed: true };
-            }
-            if (both || !written(n.left)) l = { text: convert(n.left), typed: true };
-            if (both || !written(n.right) || !l.typed) r = { text: convert(n.right), typed: true };
-          } else if (l.typed !== r.typed) {
-            if (!r.typed && !written(n.right)) r = { text: convert(n.right), typed: true };
-            if (!l.typed && !written(n.left)) l = { text: convert(n.left), typed: true };
-          }
-          return { text: `${l.text}${between}${r.text}`, typed: true };
-        }
-        if (arith) {
-          let l = walk(n.left);
-          let r = walk(n.right);
-          if (l.typed && !r.typed && !written(n.right)) r = { text: convert(n.right), typed: true };
-          if (r.typed && !l.typed && !written(n.left)) l = { text: convert(n.left), typed: true };
-          return { text: `${l.text}${between}${r.text}`, typed: l.typed || r.typed };
-        }
-      }
-      return { text: n.getText(sourceFile), typed: false };
-    };
-    return walk(root).text.replace(/\s+/g, ' ');
-  };
-  const first = edit(false);
-  if (!value) return first;
-  byValue = true;
-  return edit(false) === first ? first : edit(false);
-}
-
-function quotientDiagnostic(
-  root: ts.Expression,
-  sourceFile: ts.SourceFile,
-  edit: string | null,
-  peer: ShaderType | undefined,
-  written0: string,
-  allowed?: readonly string[],
-): TsCompilerDiagnostic {
-  const written = root.getText(sourceFile).replace(/\s+/g, ' ');
-  const type = peer === undefined ? 'f32' : typeKey(peer);
-  const subject = (new RegExp(`${type}\\((.*)$`).exec(written0)?.[1] ?? written).replace(
-    /^i32\(/,
-    '',
-  );
-  let depth = 0;
-  let end = subject.length;
-  for (let i = 0; i < subject.length; i++) {
-    if (subject[i] === '(') depth++;
-    else if (subject[i] === ')') {
-      if (depth === 0) {
-        end = i;
-        break;
-      }
-      depth--;
-    }
-  }
-  let remedy: string;
-  if (edit !== null) {
-    remedy = `Write "${edit}" for the ${edit.includes('f32(') ? 'float' : 'integer'} division.`;
-  } else {
-    const subjects: { text: string; value?: number; readings?: boolean }[] = [];
-    treeQuotientEdit(root, sourceFile, undefined, false, subjects);
-    const big = subjects.find((s) => s.value !== undefined);
-    const float = allowed === undefined || allowed.includes('f32');
-    remedy =
-      big === undefined
-        ? genericDivisionRemedy(
-            subjects.map((s) => s.text),
-            subjects.some((s) => s.readings === true)
-              ? (allowed ?? ['i32', 'u32', 'f32']).map((t) => (t === 'f32' ? 'f32(i32' : t))
-              : allowed,
-            { node: root },
-          )
-        : float
-          ? `No integer type holds "${big.text}" (${String(big.value)}), so only the float ` +
-            `division chooses it: write "${treeQuotientEdit(root, sourceFile)}".`
-          : `No integer type holds "${big.text}" (${String(big.value)}), and the quotient is ` +
-            `read as an integer here, so no division of it computes this value.`;
-  }
-  return makeDiagnostic(
-    sourceFile,
-    root,
-    `"${subject.slice(0, end)}" is an integer by its bit operator, and no operand of "${written}" ` +
-      `has a declared type, so the "/" does not say which division it is. ${remedy}`,
-    TS_CODES.TYPE_MISMATCH,
-  );
-}
-
-function bitOperandLeaf(expr: Expr, node: ts.Expression, scope: LoweringScope): Expr {
-  if (isKindlessBitwise(expr) || !writtenIntegerOperand(node)) return expr;
-  const inner = skipParensNode(node);
-  if (ts.isNumericLiteral(inner) || isIntegerWrittenRead(inner)) return expr;
-  if (ts.isPrefixUnaryExpression(inner) && ts.isNumericLiteral(skipParensNode(inner.operand))) {
-    return expr;
-  }
-  const lit = foldNumericLit(abstractLiteralOf(expr) ?? expr);
-  const v =
-    lit.op === 'lit' && typeof lit.value === 'number' ? lit.value : foldConstNumber(expr, scope);
-  return v !== undefined && Number.isInteger(v)
-    ? markKindlessLeaf({ op: 'lit', type: i32T, value: v })
-    : expr;
-}
-
-function skipParensNode(node: ts.Expression): ts.Expression {
-  return ts.isParenthesizedExpression(node) ? skipParensNode(node.expression) : node;
-}
-
-function integerOperand(expr: Expr, node: ts.Expression): Expr {
-  void node;
-  return integerQuotientAt(expr, i32T, true) ?? expr;
-}
-
-function noKindOperand(expr: Expr, node: ts.Expression): boolean {
-  return (
-    isKindlessBitwise(expr) || (intElem(expr.type) === undefined && writtenIntegerOperand(node))
-  );
-}
-
-function lendsNoType(node: ts.Expression): boolean {
-  return isIntegerLiteralTree(node) || isAbstractRead(node) || isUndecidedRead(node);
-}
-
-export function divisorIsZero(e: Expr, scope: LoweringScope): boolean {
-  if (scope.preservesConstantF32()) return foldF64ModuleConst(e, scope) === 0;
-  const parts = foldConstComponents(e, scope);
-  return parts !== undefined && parts.some((v) => v === 0);
-}
-
-function refuseF32OutOfRange(
-  e: Expr,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const v = constF32OutOfRange(e, scope);
-  if (v === undefined) return e;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    f32RangeSentence(node.getText(sourceFile), v),
-    TS_CODES.TYPE_MISMATCH,
-  );
-  return undefined;
-}
-
 function lowerBinary(
   node: ts.BinaryExpression,
   sourceFile: ts.SourceFile,
@@ -1080,7 +457,7 @@ function lowerBinary(
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
 ): Expr | undefined {
-  const asked = RUNTIME_TYPE_TEST[node.operatorToken.kind];
+  const asked = runtimeTypeTestSentence(node.operatorToken.kind);
   if (asked !== undefined) {
     pushDiag(diagnostics, sourceFile, node, asked, TS_CODES.UNSUPPORTED);
     return undefined;
@@ -1091,7 +468,7 @@ function lowerBinary(
   const test = lowerUndefinedTest(node, sourceFile, scope, diagnostics);
   if (test !== 'not-a-test') return test;
   const typeofOperand = [node.left, node.right].map(skipParens).find(ts.isTypeOfExpression);
-  if (typeofOperand !== undefined && EQUALITY_OPS.has(node.operatorToken.kind)) {
+  if (typeofOperand !== undefined && isEqualityOperator(node.operatorToken.kind)) {
     const tested = typeofOperand.expression.getText(sourceFile);
     pushDiag(
       diagnostics,
@@ -1103,7 +480,7 @@ function lowerBinary(
     );
     return undefined;
   }
-  if (LOGICAL[node.operatorToken.kind] !== undefined) {
+  if (logicalOperator(node.operatorToken.kind) !== undefined) {
     for (const side of [node.left, node.right]) {
       const sentence = optionalConditionSentence(side, scope, sourceFile);
       if (sentence !== undefined) {
@@ -1114,7 +491,7 @@ function lowerBinary(
   }
   const literalLeft = ts.isStringLiteralLike(skipParens(node.left));
   const literalRight = ts.isStringLiteralLike(skipParens(node.right));
-  const whole = EQUALITY_OPS.has(node.operatorToken.kind);
+  const whole = isEqualityOperator(node.operatorToken.kind);
   const operand = (side: ts.Expression, ctx: ShaderType | undefined): Expr | undefined =>
     whole && ctx === undefined
       ? lowerOptionalOperand(side, sourceFile, scope, diagnostics)
@@ -1126,11 +503,11 @@ function lowerBinary(
     right = operand(node.right, literalRight ? left?.type : undefined);
   }
   const rightSetup =
-    LOGICAL[node.operatorToken.kind] !== undefined ? scope.takeHoisted(rightMark) : [];
+    logicalOperator(node.operatorToken.kind) !== undefined ? scope.takeHoisted(rightMark) : [];
   if (!left || !right) return undefined;
   const opKind = node.operatorToken.kind;
   const site: QuotientSite = { node, sourceFile, diagnostics };
-  if (VALUE_SENSITIVE.has(opKind) || opKind === ts.SyntaxKind.GreaterThanGreaterThanToken) {
+  if (isValueSensitive(opKind) || opKind === ts.SyntaxKind.GreaterThanGreaterThanToken) {
     const resolve = (n: string) => scope.resolveIr(n);
     for (const [e, other, n, m] of [
       [left, right, node.left, node.right],
@@ -1187,7 +564,7 @@ function lowerBinary(
   ) {
     [left, right] = pair(left, right, node.left, node.right);
   }
-  const arith = ARITH[node.operatorToken.kind];
+  const arith = arithOperator(node.operatorToken.kind);
   if (arith !== undefined) {
     if ((arith === '/' || arith === '%') && divisorIsZero(right, scope)) {
       retractKindlessRefusal(left);
@@ -1390,7 +767,7 @@ function lowerBinary(
     if (refuseConstCall(call, '**', node, sourceFile, scope, diagnostics)) return undefined;
     return call;
   }
-  const bit = BITWISE[node.operatorToken.kind];
+  const bit = bitwiseOperator(node.operatorToken.kind);
   if (bit !== undefined) {
     {
       const [l0, r0] = [left, right];
@@ -1558,7 +935,7 @@ function lowerBinary(
     const result: Expr = { op: 'binop', type: left.type, bop: bit, a: left, b: right };
     return kindlessPair ? foldKindlessOrRefuse(result, node, sourceFile, diagnostics) : result;
   }
-  const log = LOGICAL[node.operatorToken.kind];
+  const log = logicalOperator(node.operatorToken.kind);
   if (log !== undefined) {
     if (typeKey(left.type) !== 'bool' || typeKey(right.type) !== 'bool') {
       pushDiag(
@@ -1578,7 +955,7 @@ function lowerBinary(
     }
     return { op: 'logical', type: boolT, lop: log, a: left, b: right };
   }
-  const cmp = COMPARE[node.operatorToken.kind];
+  const cmp = compareOperator(node.operatorToken.kind);
   if (cmp !== undefined) {
     if (typeKey(left.type) === 'f32' && typeKey(right.type) === 'f32') {
       for (const [e, n] of [
@@ -1587,7 +964,7 @@ function lowerBinary(
       ] as const) {
         readKindlessExactly(e);
         refuseHeldComparison(e);
-        if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParensNode(n), sourceFile, 'read');
+        if (isIntegerQuotient(e)) noteWrittenDivisionRead(skipParens(n), sourceFile, 'read');
       }
     }
     if (f64WidenResultType(left.type, right.type, '-') !== undefined) {
@@ -1647,143 +1024,4 @@ function lowerBinary(
   }
   pushDiag(diagnostics, sourceFile, node, 'Unsupported binary operator.', TS_CODES.UNSUPPORTED);
   return undefined;
-}
-
-function intElem(t: ShaderType): 'i32' | 'u32' | undefined {
-  const k = t.kind === 'vec' ? t.elem : typeKey(t);
-  return k === 'i32' || k === 'u32' ? k : undefined;
-}
-
-function laneCount(t: ShaderType): 1 | 2 | 3 | 4 {
-  return t.kind === 'vec' ? t.n : 1;
-}
-
-function isFloatPowOperand(t: ShaderType): boolean {
-  if (t.kind === 'vec') return t.elem === 'f32';
-  return typeKey(t) === 'f32';
-}
-
-function isWholeF32Pair(a: Expr, b: Expr, scope: LoweringScope): boolean {
-  return [a, b].every((e) => {
-    if (typeKey(e.type) !== 'f32') return false;
-    const v = foldConstNumber(e, scope);
-    return v !== undefined && Number.isInteger(v);
-  });
-}
-
-function pushDiag(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  message: string,
-  code: TsCode,
-): void {
-  diagnostics.push(makeDiagnostic(sourceFile, node, message, code));
-}
-
-export function exprType(expr: Expr): ShaderType {
-  return expr.type;
-}
-
-function keyLiteral(
-  node: ts.StringLiteralLike,
-  t: ShaderType,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const keys = keysOf(t)!;
-  const id = keys.indexOf(node.text);
-  if (id < 0) {
-    const p = node.parent;
-    const at =
-      ts.isBinaryExpression(p) && KEY_OPERATORS.has(p.operatorToken.kind) ? p : placeOf(node);
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      at,
-      `${JSON.stringify(node.text)} is not a member of ${keyTypeText(keys)}, so it has no id ` +
-        `there. Write one of the members.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
-  return { op: 'lit', type: t, value: id };
-}
-
-const skipParens = (e: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(e) ? skipParens(e.expression) : e;
-
-const KEY_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-]);
-
-function refuseKeyOperands(
-  node: ts.BinaryExpression,
-  a: ShaderType,
-  b: ShaderType,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const ka = keysOf(a);
-  const kb = keysOf(b);
-  if (ka === undefined && kb === undefined) return false;
-  const op = node.operatorToken.getText(sourceFile);
-  if (!KEY_OPERATORS.has(node.operatorToken.kind)) {
-    const keys = (ka ?? kb)!;
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `A value of ${keyTypeText(keys)} is one of its members, and "${op}" has nothing to do ` +
-        `with one: compare it with === or !==, or switch over it.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return true;
-  }
-  if (ka !== undefined && kb !== undefined && sameKeys(ka, kb)) return false;
-  const text = (t: ShaderType): string => {
-    const k = keysOf(t);
-    return k === undefined ? authorTypeText(t) : keyTypeText(k);
-  };
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `"${op}" compares ${text(a)} with ${text(b)}, and the two have no value in common. ` +
-      `Compare a key with a member of its own union.`,
-    TS_CODES.TYPE_MISMATCH,
-  );
-  return true;
-}
-
-const isNumberLiteral = (e: ts.Expression): boolean =>
-  ts.isNumericLiteral(e) ||
-  (ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(skipParens(e.operand)));
-
-function keysDisagree(want: ShaderType | undefined, got: ShaderType): boolean {
-  if (want === undefined || typeKey(want) !== 'u32' || typeKey(got) !== 'u32') return false;
-  const kw = keysOf(want);
-  const kg = keysOf(got);
-  if (kw === undefined && kg === undefined) return false;
-  return kw === undefined || kg === undefined || !sameKeys(kw, kg);
-}
-
-function keyMismatchSentence(text: string, want: ShaderType, got: ShaderType | undefined): string {
-  const kw = keysOf(want);
-  const kg = got === undefined ? undefined : keysOf(got);
-  const gotText =
-    kg !== undefined ? keyTypeText(kg) : got !== undefined ? authorTypeText(got) : 'a number';
-  if (kw !== undefined) {
-    return (
-      `"${text}" is ${gotText}, and a place of ${keyTypeText(kw)} holds one of its members. ` +
-      `Write a member as a string.`
-    );
-  }
-  return (
-    `"${text}" is ${gotText}, a key and not a number, and this place is ` +
-    `${authorTypeText(want)}. Compare it with a member, or switch over it.`
-  );
 }
