@@ -77,15 +77,8 @@ import {
   declaringClassOf,
 } from './class-methods/model.js';
 import { pushDiag } from './class-methods/push-diag.js';
-
-export const accessorHalf = (node: ts.Node): 'get' | 'set' | undefined =>
-  ts.isGetAccessorDeclaration(node) ? 'get' : ts.isSetAccessorDeclaration(node) ? 'set' : undefined;
-
-export const selfRef = (type: ShaderType, scope?: LoweringScope): Expr => ({
-  op: 'varref',
-  type,
-  name: scope?.resolve('this') ? irNameOf(scope.resolve('this')!) : 'self_',
-});
+import { accessorHalf, selfRef, memberFunctionsOf } from './class-methods/member-lookup.js';
+export { accessorHalf, selfRef } from './class-methods/member-lookup.js';
 
 function noStaticFunction(
   name: string,
@@ -518,11 +511,6 @@ function superTargetOf(
   }
   return undefined;
 }
-
-const memberFunctionsOf = (struct: CollectedStruct): readonly MemberFunction[] =>
-  [...(struct.members?.methods ?? []), ...(struct.members?.accessors ?? [])]
-    .filter((m) => m.body !== undefined)
-    .sort((a, b) => a.pos - b.pos);
 
 function effectiveMembers(
   struct: CollectedStruct,
