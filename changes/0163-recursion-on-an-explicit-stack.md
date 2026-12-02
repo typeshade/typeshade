@@ -49,7 +49,7 @@ downstream:
 
 **Decision (run-time error).** The owner said "승인" on 2026-12-02, on the recommendation, relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`: a GPU run-time error is reported to the host after the call. The shader sets an error flag and stops that work item. After the call the runtime reads the flag and throws, `RangeError` for a recursion stack overflow here and `TypeError` for a failed unproved `a as B` in proposal 0161, naming the source line. The values the failed call wrote are unspecified. The CPU tier throws the same.
 
-**The run-time error flag.** Proposal 0161 owns the definition of the flag: the packed record, the `atomicMax` write, the mechanism for each stage and tier, the "not supported yet" cases, the host read after the call, and the changes to Rules 8.21, 11.7 and 11.8 and surface §64. This proposal cites it and adds one thing: a stack overflow sets code `1` (`RangeError`). A stack overflow in a vertex stage, or in a WebGL2 pass with no free draw buffer, is refused as 0161 words it ("not supported yet"). The capacity of the explicit stack differs from the capacity of JavaScript's call stack, so the depth at which `RangeError` is raised is not the depth at which JavaScript raises it. Only the error class and the message mirror JavaScript.
+**The run-time error flag.** Proposal 0161 owns the definition of the flag: the packed record (a site that names file and line), the `atomicMax` write, the mechanism for each stage and tier, the "not supported yet" cases, the host read after the call, and the changes to Rules 8.21, 11.7 and 11.8 and surface §64. This proposal merges after proposal 0161, which defines the flag it cites. It adds one thing: a stack overflow sets code `1` (`RangeError`). A stack overflow in a vertex stage, or in a WebGL2 pass with no free draw buffer, is refused as 0161 words it ("not supported yet"). The capacity of the explicit stack differs from the capacity of JavaScript's call stack, so the depth at which `RangeError` is raised is not the depth at which JavaScript raises it. Only the error class and the message mirror JavaScript.
 
 **Semantics.** The three targets run the unrolled or the stacked code. The CPU oracle runs the same code, so the three give one result (Rule 11.7), including the overflow error.
 
@@ -137,6 +137,10 @@ Second re-review: the orchestrating session's reviewer, 2026-12-02, reading the 
 13. The read-back cost. Fixed in 0161, item 8.
 14. The approval record wording. Fixed: the quotes are as relayed, and "conditional on the independent review" is removed.
 15. The `RangeError` capacity. Fixed: the capacity differs from JavaScript's, so the depth differs (above).
+
+Third review: the orchestrating session's reviewer, 2026-12-02, reading the head `cb8543ff`. Verdict: no blocking finding. One note for this proposal:
+
+16. State that it merges after 0161. Fixed: the sentence under "The run-time error flag". The notes on the flag itself are fixed in proposal 0161.
 
 ### Approval and plan record
 
