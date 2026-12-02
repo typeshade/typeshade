@@ -178,24 +178,24 @@ function floatCall(
   env: Env,
 ): Components | undefined {
   const args = e.args.map((a) => constValue(a, env));
-  if (args.includes(undefined)) return undefined;
   const [a, b = a] = args as Components[];
+  if (!a || args.includes(undefined)) return undefined;
   const { fn } = e;
-  const d = OUTSIDE_DOMAIN[fn];
+  const d = OUTSIDE_DOMAIN[fn] as ((a: number, b: number) => boolean) | undefined;
   const f: Lane | undefined =
     R1[fn] ??
     (Object.hasOwn(Math, fn) && fn !== 'round' && args.length < 3
       ? (Math as unknown as Record<string, Lane>)[fn]
       : undefined);
   if (fn === 'normalize') {
-    const out = a!.every((x) => !R(x)) ? Infinity : NaN;
-    return a!.map(() => out);
+    const out = a.every((x) => !R(x)) ? Infinity : NaN;
+    return a.map(() => out);
   }
-  return zip(a!, b, (x, y) => {
+  return zip(a, b, (x, y) => {
     x = R(x);
     y = R(y);
     const unknown = x !== x || y !== y;
-    return (d || R1[fn]) && (unknown || d?.(x, y)) ? Infinity : f ? R(f(x, y)) : NaN;
+    return (unknown ? d || R1[fn] : d?.(x, y)) ? Infinity : f ? R(f(x, y)) : NaN;
   });
 }
 
