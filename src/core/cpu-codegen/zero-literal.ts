@@ -2,6 +2,8 @@ import type { ModuleDecl, ShaderType, StructDecl } from '../ir/index.js';
 
 const q = (s: string): string => JSON.stringify(s);
 
+const LITERAL_ELEMENTS = 16;
+
 export function zeroLit(t: ShaderType, structs: ReadonlyMap<string, StructDecl>): string {
   if (t.kind === 'vec' || t.kind === 'vec64') return `new Array(${t.n}).fill(0)`;
   if (t.kind === 'mat') return `new Array(${t.cols * t.rows}).fill(0)`;
@@ -12,7 +14,10 @@ export function zeroLit(t: ShaderType, structs: ReadonlyMap<string, StructDecl>)
     return `{${fields.join(', ')}}`;
   }
   if (t.kind === 'array') {
-    return `[${Array.from({ length: t.size ?? 0 }, () => zeroLit(t.elem, structs)).join(', ')}]`;
+    const size = t.size ?? 0;
+    const elem = zeroLit(t.elem, structs);
+    if (size > LITERAL_ELEMENTS) return `Array.from({ length: ${size} }, () => (${elem}))`;
+    return `[${Array.from({ length: size }, () => elem).join(', ')}]`;
   }
   if (t.kind === 'scalar' && t.scalar === 'bool') return 'false';
   return '0';

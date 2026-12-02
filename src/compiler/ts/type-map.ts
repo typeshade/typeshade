@@ -45,6 +45,7 @@ import { collectionKeyT, keyTypeT, keysOf, numericDomainT, recordT } from './key
 import { LIBRARY_TYPE_NAMES } from './type-map/library-type-names.js';
 export { LIBRARY_TYPE_NAMES };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
+import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
 import { writtenName } from './written-context.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
@@ -407,7 +408,9 @@ export function mapTsTypeToShaderType(
     { readonly type: ShaderType; readonly default: number | boolean }
   >,
 ): ShaderType | undefined {
-  return mapType(typeNode, sourceFile, diagnostics, undefined, sizeOverrides);
+  return withAliasMemo(sizeOverrides === undefined, () =>
+    mapType(typeNode, sourceFile, diagnostics, undefined, sizeOverrides),
+  );
 }
 
 function mapType(
@@ -512,12 +515,8 @@ function mapType(
         );
         return undefined;
       }
-      return mapType(
-        alias,
-        sourceFile,
-        diagnostics,
-        new Set([...(resolving ?? []), name]),
-        sizeOverrides,
+      return memoizedAlias(`${name}\u0000${String(collectionsHere)}`, diagnostics, (into) =>
+        mapType(alias, sourceFile, into, new Set([...(resolving ?? []), name]), sizeOverrides),
       );
     }
     const ns = namespaceStructsOf(sourceFile);
