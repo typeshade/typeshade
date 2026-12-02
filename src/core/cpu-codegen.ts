@@ -62,7 +62,7 @@
 // `unsafe-eval` host) throws so the caller can fall the whole module back to the
 // interpreter.
 
-import { checkFacts, checkSource, isCheckCall } from './check-message.js';
+import { checkSource, isCheckCall } from './check-message.js';
 import type {
   Expr,
   Stmt,
@@ -1165,7 +1165,7 @@ function emitCall(e: Call, S: FnCtx): Js {
   });
   switch (kind) {
     case 'console': {
-      if (isCheckCall(e)) return { js: checkSource(checkFacts(e), args[0]!, args[1]!) };
+      if (isCheckCall(e)) return { js: checkSource(e, args[0]!, args[1]!) };
       const method = e.fn.slice('console.'.length);
       const rows = consoleTableRows(
         method,

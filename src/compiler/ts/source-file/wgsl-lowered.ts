@@ -1,5 +1,7 @@
 import { wgslBackend } from '../../../core/backends/wgsl.js';
 import { emitModuleLowered } from '../../../core/emit.js';
+import { glslEs300Backend } from '../../../core/backends/glsl/backend.js';
+import { errorRecord, refuseChecks } from '../../../core/passes/error-record.js';
 import type { FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
 import type { CompileTsSourceResult } from '../source-file.js';
 import { emittedStructDecls } from '../structs.js';
@@ -8,6 +10,14 @@ type Parts = Pick<
   CompileTsSourceResult,
   'consts' | 'structs' | 'bindings' | 'funcs' | 'overrides' | 'vars' | 'enables'
 >;
+
+const lowered = wgslBackend.preOptimize;
+
+wgslBackend.preOptimize = (m) => errorRecord(lowered?.(m) ?? m).module;
+
+const glslLowered = glslEs300Backend.preOptimize;
+
+glslEs300Backend.preOptimize = (m) => refuseChecks(glslLowered?.(m) ?? m, glslEs300Backend.id);
 
 const kept = new WeakMap<
   readonly FuncDecl[],

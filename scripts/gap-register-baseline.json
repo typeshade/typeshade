@@ -250,8 +250,8 @@
     "editor": ["typeshade TS8003"]
   },
   "B-7": {
-    "status": "open",
-    "compiler": ["typeshade TS8015"],
+    "status": "accepted",
+    "compiler": [],
     "editor": []
   },
   "B-3": {

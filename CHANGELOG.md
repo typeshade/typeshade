@@ -19,11 +19,11 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
-- **An unproved `a as B` runs on the CPU tier and throws a `TypeError` when the value is not a `B`**
-  (change 0161, part 2). `compile()` gives the program a `sites` table of its checked operations.
-  The GPU tiers refuse the check as not supported yet. Bundle budgets rise: `typeshade/runtime`
-  180637 to 180824 (split total 182309 to 182469), `typeshade/emit` 125645 to 125778 and
-  `typeshade/fuse` 124180 to 124330 (split total 124694 to 124860).
+- **An unproved `a as B` throws a `TypeError` when the value is not a `B`** (change 0161, part 2).
+  The CPU tier throws it at once. A WebGPU `@compute` entry call rejects with it after the call:
+  the WGSL binds one atomic `u32` record, raises it with `atomicMax`, and the runtime reads it
+  and names the file and line of the operation. The WebGL2 tier, a fragment draw, a kernel
+  function, a `fuse` scope and a vertex entry are not supported yet. No bundle budget rises.
 
 - **An object type literal stands wherever a type stands** (change 0165, Rule 4.2). A parameter, a
   result, a local, a field, an array element, a type argument and the argument of `uniform<…>` or

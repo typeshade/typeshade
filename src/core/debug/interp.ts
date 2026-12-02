@@ -1,4 +1,4 @@
-import { checkFacts, checkOrThrow, isCheckCall } from '../check-message.js';
+import { checkOrThrow, isCheckCall } from '../check-message.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
@@ -155,8 +155,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         } else args.push(yield* evalExpr(a, env, ctx));
         argStubbed.push(ctx.stubHits > before);
       }
-      if (isCheckCall(e))
-        return checkOrThrow(checkFacts(e), args[0], args[1]) as unknown as CpuValue;
+      if (isCheckCall(e)) return checkOrThrow(e, args[0], args[1]) as unknown as CpuValue;
       if (e.declRef === undefined && e.fn.startsWith('console.')) {
         ctx.consoleSink?.({
           method: e.fn.slice('console.'.length) as ConsoleMethod,

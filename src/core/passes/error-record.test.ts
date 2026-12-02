@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { bothHalves, bothTake } from '../../testing/both-halves.js';
+import { createTypeshadeLanguageService } from '../../language-service/service.js';
+
+const shapes = `abstract class Shape {
+  r: f32 = 1;
+  abstract area(): f32;
+}
+class Disc extends Shape {
+  area(): f32 { return 3. * this.r * this.r; }
+}
+class Square extends Shape {
+  side: f32 = 2;
+  area(): f32 { return this.side * this.side; }
+}
+`;
+const out = 'declare const out: storage<array<f32>, "read_write">;';
+const castBody = 'const s: Shape = new Disc(); const q = s as Square; out[g.x] = q.side;';
+const compute = (body: string) => `"use typeshade";
+${shapes}
+${out}
+@compute([4]) export function pick(g: builtin<"global_invocation_id">) { ${body} }
+`;
+const wgslOf = (source: string): string => bothTake(source).result.wgsl!;
+
+describe('the error record of a program with an unproved cast (change 0161)', () => {
+  it('binds one atomic u32 past the module bindings and raises it with atomicMax', () => {
+    const wgsl = wgslOf(compute(castBody));
+    expect(wgsl).toContain('@group(0) @binding(1) var<storage, read_write> _err: _Err;');
+    expect(wgsl).toContain('word: atomic<u32>');
+    expect(wgsl).toContain('atomicMax(&_err.word, 33554432u);');
+  });
+
+  it('sets a private stop flag and returns after the call that can fail', () => {
+    const wgsl = wgslOf(compute(castBody));
+    expect(wgsl).toContain('var<private> _err_stop: bool;');
+    expect(wgsl).toMatch(/if \(_err_stop\) \{\s*return;\s*\}/);
+  });
+
+  it('returns a zero value from a fragment entry', () => {
+    const halves = bothHalves(`"use typeshade";
+${shapes}
+@fragment export function fs(): vec4 { const s: Shape = new Disc(); const q = s as Square; return vec4(q.side, 0., 0., 1.); }
+`);
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor).toEqual([]);
+    expect(halves.result.diagnostics.map((d) => `${d.category} ${d.code}: ${d.message}`)).toEqual([
+      'warning TS8015: Backend emit failed: An unproved "as" cast is not supported yet on the glsl-es300 target (change 0161).',
+    ]);
+    expect(halves.result.wgsl).toMatch(/if \(_err_stop\) \{\s*return vec4<f32>\(0\.0\);\s*\}/);
+  });
+
+  it('adds no record to a program with no checked operation', () => {
+    const wgsl = wgslOf(compute('out[g.x] = 1.;'));
+    expect(wgsl).not.toContain('_err');
+    expect(wgsl).not.toContain('atomic');
+  });
+
+  it('keeps a program with no checked operation byte for byte', () => {
+    const plain = compute('const s: Shape = new Square(); out[g.x] = s.area();');
+    expect(wgslOf(plain)).not.toMatch(/_err|atomicMax/);
+  });
+});
+
+describe('the stages that cannot hold the record yet', () => {
+  it('refuses a vertex entry with "not supported yet"', () => {
+    const source = `"use typeshade";
+${shapes}
+@vertex export function vs(i: builtin<"vertex_index">): vec4 { const s: Shape = new Disc(); const q = s as Square; return vec4(q.side, 0., 0., 1.); }
+`;
+    const halves = bothHalves(source);
+    expect(halves.compiler).toEqual([
+      'typeshade TS8015: Backend emit failed: A run-time check in the vertex entry "vs" is not supported yet (change 0161).',
+    ]);
+    const service = createTypeshadeLanguageService();
+    service.openDocument('a.shade.ts', source);
+    expect(
+      service
+        .getCompiledOutput('a.shade.ts', 'wgsl')!
+        .diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`),
+    ).toEqual(halves.compiler);
+  });
+
+  it('refuses an entry that already binds the default number of storage buffers', () => {
+    const names = Array.from({ length: 8 }, (_, i) => `b${i}`);
+    const declared = names.map((n) => `declare const ${n}: storage<array<f32>, "read_write">;`);
+    const reads = names.map((n) => `${n}[g.x] = 1.;`).join(' ');
+    const halves = bothHalves(`"use typeshade";
+${shapes}
+${declared.join('\n')}
+@compute([4]) export function pick(g: builtin<"global_invocation_id">) { ${castBody.replace('out[g.x]', 'b0[g.x]')} ${reads} }
+`);
+    expect(halves.compiler).toEqual([
+      'typeshade TS8015: Backend emit failed: A run-time check in "pick" (it binds 8 storage buffers, the default limit of a stage) is not supported yet (change 0161).',
+    ]);
+  });
+});

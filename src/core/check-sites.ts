@@ -9,6 +9,16 @@ export interface CheckSite {
   readonly operation: string;
 }
 
+export interface WithChecks {
+  readonly errors?: CheckTable;
+}
+
+export interface CheckTable {
+  readonly group: number;
+  readonly binding: number;
+  readonly sites: readonly CheckSite[];
+}
+
 export function collectCheckSites(funcs: readonly FuncDecl[]): readonly CheckSite[] {
   const found = new Map<number, CheckSite>();
   const scan = (s: Stmt): void => {

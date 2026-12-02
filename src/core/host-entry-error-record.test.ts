@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { configure } from './resident.js';
+import { fakeGpu, loadEntries } from './testing/entry-program-harness.js';
+import { hostFace } from '../compiler/ts/host-face.js';
+
+afterEach(() => {
+  configure({ runtime: null });
+  configure({});
+});
+
+const CAST = `"use typeshade";
+abstract class Shape {
+  r: f32 = 1;
+  abstract area(): f32;
+}
+class Disc extends Shape {
+  area(): f32 { return 3. * this.r * this.r; }
+}
+class Square extends Shape {
+  side: f32 = 2;
+  area(): f32 { return this.side * this.side; }
+}
+declare const out: storage<array<f32>, "read_write">;
+@compute([4]) export function pick(g: builtin<"global_invocation_id">) {
+  const s: Shape = new Disc();
+  const q = s as Square;
+  out[g.x] = q.side;
+}
+@compute([4]) export function plain(g: builtin<"global_invocation_id">) {
+  out[g.x] = 1.;
+}
+`;
+
+type Entries = {
+  pick(b: unknown, n: number): Promise<void>;
+  plain(b: unknown, n: number): Promise<void>;
+};
+
+const load = async (onDispatch: (storage: ArrayBuffer[]) => void) => {
+  const gpu = fakeGpu({ onDispatch });
+  configure({ runtime: { device: gpu.device }, prefer: ['webgpu'] });
+  return { gpu, m: (await loadEntries(hostFace, false, CAST)) as unknown as Entries };
+};
+
+const raise = (word: number) => (storage: ArrayBuffer[]) => {
+  const record = storage[storage.length - 1]!;
+  new Uint32Array(record)[0] = word;
+};
+
+describe('the run-time error record of a WebGPU entry call (change 0161)', () => {
+  it('rejects with the TypeError that names the file, the line and the operation', async () => {
+    const { m } = await load(raise((2 << 24) | 0));
+    const out = Float32Array.of(0, 0, 0, 0);
+    await expect(m.pick({ out }, 1)).rejects.toThrow(
+      new TypeError('The run-time check "as Square" failed at /app/m.shade.ts:16 (site 0).'),
+    );
+  });
+
+  it('rejects with a RangeError for code 1', async () => {
+    const { m } = await load(raise((1 << 24) | 0));
+    await expect(m.pick({ out: Float32Array.of(0, 0, 0, 0) }, 1)).rejects.toBeInstanceOf(
+      RangeError,
+    );
+  });
+
+  it('leaves the caller value unwritten when the record is raised', async () => {
+    const { m } = await load((storage) => {
+      new Float32Array(storage[0]!).fill(9);
+      raise((2 << 24) | 0)(storage);
+    });
+    const out = Float32Array.of(0, 0, 0, 0);
+    await m.pick({ out }, 1).catch(() => undefined);
+    expect(out).toEqual(Float32Array.of(0, 0, 0, 0));
+  });
+
+  it('resolves and reads the caller value when the record stays zero', async () => {
+    const { m } = await load((storage) => {
+      new Float32Array(storage[0]!).fill(2);
+    });
+    const out = Float32Array.of(0, 0, 0, 0);
+    await m.pick({ out }, 1);
+    expect(out).toEqual(Float32Array.of(2, 2, 2, 2));
+  });
+
+  it('gives an entry that reaches no check no record and no read-back', async () => {
+    const { gpu, m } = await load(() => undefined);
+    await m.plain({ out: Float32Array.of(0, 0, 0, 0) }, 1);
+    expect(gpu.made.filter((b) => (b.usage & 128) !== 0)).toHaveLength(1);
+  });
+});
