@@ -18,13 +18,13 @@ downstream: []
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                 |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0157, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                              |
-| Date and attribution          | 2026-12-02, Asia/Seoul (the drafting date). An AI agent (Claude, for the owner) drafted it. The orchestrating session reported the owner's word below. The session that drafted this text did not witness that word.   |
-| Applicability / Effectivity   | `src/compiler/ts/lower/return-location.ts` and its test, `docs/use-typeshade-surface.md` §3 and §53, and possibly the hover text of `src/language-service/docs.ts` (decision 4 below). No release version is assigned. |
-| Review baseline               | `origin/main` at `681e90a901a11f6947796b527fccd1c8706e6a8b`. Every "today" claim was read from the files of that commit, and measured with `bothHalves` of `src/testing/both-halves.ts`, on 2026-12-02.                |
-| Review and revision authority | Pull request #1864 adds this file. Git records revisions. PR review and merge records establish decisions.                                                                                                             |
+| Field                         | Record                                                                                                                                                                                                                      |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0157, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                   |
+| Date and attribution          | 2026-12-02, Asia/Seoul (the drafting date). An AI agent (Claude, for the owner) drafted it. The orchestrating session reported the owner's word below. The session that drafted this text did not witness that word.        |
+| Applicability / Effectivity   | `src/compiler/ts/lower/return-location.ts` and its test, `docs/use-typeshade-surface.md` §3 and §53, and the hover text of `location` in `src/language-service/docs.ts` (decision 4 below). No release version is assigned. |
+| Review baseline               | `origin/main` at `681e90a901a11f6947796b527fccd1c8706e6a8b`. Every "today" claim was read from the files of that commit, and measured with `bothHalves` of `src/testing/both-halves.ts`, on 2026-12-02.                     |
+| Review and revision authority | Pull request #1864 adds this file. Git records revisions. PR review and merge records establish decisions.                                                                                                                  |
 
 ## What changes
 
@@ -42,7 +42,7 @@ A struct that holds the option is read differently (fact, `bothHalves`):
 
 Cause (fact, read from the code): `returnLocationAttr` in `src/compiler/ts/lower/return-location.ts` reads the location number of a bare result and nothing else. The struct path is `checkLocationSlots` in `src/compiler/ts/structs.ts`.
 
-Proposal. After this change, both halves refuse a `blend_src` option, `{ blend_src: 0 }` or `{ blend_src: 1 }`, on a bare fragment result. The refusal is an error, under an existing code. Decision 1 below chooses the code and the text. The author writes the struct pair instead. The sentences of the documents that show the bare form change to show the struct pair.
+Proposal. After this change, both halves refuse a `blend_src` option, `{ blend_src: 0 }` or `{ blend_src: 1 }`, on a bare fragment result. The refusal is an error, under the existing code `TS8028`. Decision 1 below gives the text. The author writes the struct pair instead. The sentences of the documents that show the bare form change to show the struct pair.
 
 One example before and after (OD-4):
 
@@ -54,7 +54,7 @@ One example before and after (OD-4):
 ```
 
 - Before: `compile()` and the language service give no diagnostic. The WGSL is `@fragment fn fs() -> @location(0) vec4<f32>`. The program runs with a meaning the author did not write: one colour, and no dual-source blend.
-- After: both halves refuse the function result. The text is the one of decision 1.
+- After: both halves report `typeshade TS8028: The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.`
 
 The author writes the pair as a struct (the same shape that `src/compiler/ts/entry-io-attributes.test.ts` takes today):
 
@@ -102,38 +102,32 @@ Where the approved text shows the bare form as writable (fact, read at `681e90a`
 - `docs/language-design.md` line 514 (the text after the Rule 6.6 paragraph, inside its block for `scripts/changes.ts`): `location<0, vec4, { blend_src: 1 }>` as an example of an option spelling. It does not say "bare result".
 - `docs/language-design.md` Rule 8.19 (line 1015) does not name `blend_src`.
 
-### Unresolved decisions
+### Decisions
 
-The author of this draft does not choose among these. The owner decides. Each item states the effect on the example above.
+The draft listed four decisions as unresolved, each with its options. On 2026-12-02 the orchestrating session showed the owner the example above and the four decisions with their recommendations. It reported the owner's answer: "승인". Each decision is as recommended. The session that edits this file did not witness the answer; the owner's "merge" of this pull request is the record (Approval and plan record).
 
-1. The diagnostic code and text of the refusal on the bare path. No new code in either option.
-   - Recommendation of the independent review: Option 1b. `return-location.ts` already uses `TS8028` for a bare result, and the documented meaning of `TS8028` ("an attribute where the place does not apply it") is the closer one.
-   - Option 1a: `TS8010` (`TS_CODES.STRUCT_FIELD`). Its existing text begins `Struct "O" declares …`, and a bare result has no struct. Candidate sentence: `Entry "fs" declares { blend_src: 1 } on its one result; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.`
-   - Option 1b: `TS8028` (`TS_CODES.ATTRIBUTE_NAME`). The other refusals of a bare result in `return-location.ts` use it (a malformed location argument). Candidate sentence: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.`
-   - Documented meaning (fact): `docs/language-service-api.md` documents `TS8028` as an attribute name outside the vocabulary, an attribute where the place does not apply it, and a malformed location argument. It has no row for `TS8010`. `docs/language-design.md` uses `TS8010` for struct and field problems and for a location the compiler refused to number.
-   - Effect on the example: the code and the first words of the message differ. The refusal position and the struct pair do not change.
-   - Risk: either choice stretches one code to a case its documented meaning does not name. It can be undone: a later proposal can renumber a text.
-2. Whether the Rule 6.6 example at `docs/language-design.md` line 514 changes.
-   - Recommendation: it stays. `location<0, vec4, { blend_src: 1 }>` is valid as a field type, and the line does not say "bare result". `rules` stays empty.
-   - If the owner wants it changed, `rules` gains `'6.6'`, because `scripts/changes.ts` charges that line to Rule 6.6.
-   - Effect on the example: none.
-   - Risk: low. It can be undone.
-3. How the record handles change 0136, whose sentences (lines 131, 374 and 384) name the bare form.
-   - Recommendation: this proposal supersedes those sentences. 0136 is `status: implemented` and historical, and `changes/README.md` asks for no retrospective rewrite of historical proposals. The surface text, which is current, changes (What it touches).
-   - Alternative: amend 0136 in its own pull request. That edit rewrites an implemented record, which the README does not ask for.
-   - Effect on the example: none.
-   - Risk: a reader of 0136 alone sees the old claim. The "Owner's decisions" section here names the supersession. It can be undone.
-4. Whether the one-clause hover text of `src/language-service/docs.ts` line 38 changes (`{ blend_src: 0 | 1 }` on a dual-source fragment output).
-   - Recommendation: it changes to say "a field of a dual-source output struct", so the editor does not suggest the bare form. Line 31 already shows a pair and needs no change.
-   - Effect on the example: the hover of `location` names the struct.
-   - Risk: low. Hover text can be reworded later.
+1. The diagnostic code and text of the refusal on the bare path. Decided: `TS8028` (`TS_CODES.ATTRIBUTE_NAME`), no new code.
+   - The text: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.` The name is the entry's, and the number is the one written.
+   - Reason: `return-location.ts` already uses `TS8028` for a bare result, and `docs/language-service-api.md` documents `TS8028` as an attribute where the place does not apply it. The independent review recommended it.
+   - Not chosen: `TS8010` (`TS_CODES.STRUCT_FIELD`), with the sentence `Entry "fs" declares { blend_src: 1 } on its one result; …`. Its existing text begins `Struct "O" declares …`, and a bare result has no struct.
+   - Cost recorded: the lone option is `TS8010` on a struct and `TS8028` on a bare result. The two texts share the clause "a dual-source blend mixes two colours, so both sit at the same location<…>".
+2. The Rule 6.6 example at `docs/language-design.md` line 514. Decided: it stays, and `rules` stays empty.
+   - Reason: `location<0, vec4, { blend_src: 1 }>` is valid as a field type, and the line does not say "bare result".
+   - Not chosen: a changed example, which adds `'6.6'` to `rules`, because `scripts/changes.ts` charges that line to Rule 6.6.
+3. Change 0136, whose sentences (lines 131, 374 and 384) name the bare form. Decided: this proposal supersedes those sentences, and 0136 is not rewritten.
+   - Reason: 0136 is `status: implemented` and historical, and `changes/README.md` asks for no retrospective rewrite. The surface text, which is current, changes (What it touches).
+   - Not chosen: an amendment of 0136 in its own pull request.
+   - Cost recorded: a reader of 0136 alone sees the old claim.
+4. The hover text of `location` at `src/language-service/docs.ts` line 38 (`{ blend_src: 0 | 1 }` on a dual-source fragment output). Decided: it changes to name a field of a dual-source output struct.
+   - Reason: the editor does not suggest the bare form. Line 31 already shows a pair and needs no change.
+   - Not chosen: the text as it is.
 
 ## Owner's decisions
 
 - OD-9 (a program need not translate one-to-one; a form is refused for two reasons only): the proposal refuses the lone form for the second reason, that no compilation can give it its meaning.
 - OD-3 (the language stays small): the proposal adds no name, rule or code. It removes a form that has no meaning.
 - OD-4 (show the owner what changes before the owner decides): the example above is the before and after.
-- The decision on Alternative A: the orchestrating session reported that the owner chose A on 2026-12-02 with the word "승인". The session that drafted this file did not witness that statement. The owner's decision on this pull request is the record. This text does not claim an approval of itself.
+- Alternative A (refuse) and decisions 1 to 4: the orchestrating session reported the owner's word "승인" on 2026-12-02, twice: for alternative A before the draft, and for the example and the four decisions after it. The session that wrote this file witnessed neither statement. The owner's decision on this pull request is the record. This text does not claim an approval of itself.
 - The proposal reverses no entry of `docs/owner-decisions.md`.
 - Change 0136 (implemented): this proposal supersedes its sentences that show the bare form (decision 3).
 
@@ -165,7 +159,7 @@ Known: one function of the front end changes; one test changes; two tests are ad
 
 Estimates (not measured): the code change is small, a few lines in `return-location.ts` plus the text. The compatibility effect is one error for a program that wrote the lone form. The search for such programs in `examples/` and `src/` was not run by this draft. Unknown: whether an example or a test other than `return-location.test.ts` writes the lone form. The implementation must search for it. Tint cannot check the refusal on the gate's adapter. The text rests on the inference above.
 
-Decisions to resolve before acceptance: items 1 to 4 above.
+Decisions to resolve before acceptance: none is open. The four decisions above are reported as decided.
 
 ### Independent review record
 
@@ -174,7 +168,7 @@ Reviewer: an AI agent (Claude, a sub-agent that did not write this proposal). Da
 Findings, and the answer to each:
 
 1. The `{ blend_src: 0 | 1 }` facts, the `TS8010` text of the struct form and the assertion of `return-location.test.ts` line 28 hold at `6f2ad55`. Answer: no change.
-2. Should fix: decision 1 gave no recommendation. The reviewer recommends Option 1b. Answer: fixed, decision 1 now states it. The owner decides.
+2. Should fix: decision 1 gave no recommendation. The reviewer recommends Option 1b. Answer: fixed. Decision 1 is `TS8028`, as the owner's reported answer of 2026-12-02 says.
 3. Note: the OD-9 ground holds, and the section "Why the compiler cannot do it" did not state the case of a lone `{ blend_src: 0 }`. Answer: fixed, the section states the case and why it fails.
 4. Should fix: `rules: []` is right only while no Rule paragraph changes. Answer: kept. Decision 2 says that a changed line 514 adds `'6.6'`. The proposal puts the new refusal in surface §53 and adds no sentence to a rule.
 5. Should fix: surface §50, line 6949, writes the spelling "on a fragment output". Answer: fixed, "What it touches" names the line.
@@ -193,7 +187,7 @@ The review left open: Tint (not run), the WGSL specification (not read), and the
 This record does not yet apply. Acceptance will require the evidence below.
 
 - The actual decision of the owner on the pull request that adds this file, and its review or merge reference.
-- The approved revision and scope, and the owner's answers to decisions 1 to 4.
+- The approved revision and scope.
 - The assigned responsibilities and agreed milestones, and any duration or cost estimate with its basis. None is established.
 
 ### Configuration and validation record
