@@ -337,6 +337,15 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A `blend_src` option on a bare fragment result is refused** (change 0157; surface §3 and §53).
+  Before: `fs(): location<0, vec4, { blend_src: 1 }>` compiled with no diagnostic, and the option
+  was dropped: `-> @location(0) vec4<f32>`, with no `@blend_src` and no
+  `enable dual_source_blending;`. After: both halves report `TS8028` on the `blend_src` member.
+  The sentence names the entry and the number written, and tells the author to return a struct
+  that declares `{ blend_src: 0 }` and `{ blend_src: 1 }`. The struct pair is unchanged. A bare
+  vertex result is unchanged. Tint was not run: the gate's adapter has no `dual-source-blending`
+  feature.
+
 - **Bundle budgets follow the M3 batch 3 splits** (structure refactoring, PR #1873: #1863, #1868,
   #1869, #1872, #1871). Their tool-made pure moves grow three bundles in gzip bytes:
   `typeshade/runtime` 179787 to 179792, `typeshade/emit` 124662 to 124800 (split initial and total
