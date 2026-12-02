@@ -2,7 +2,6 @@ import { markInferredRead } from '../use-inference.js';
 import { markAbstractRead, peekingReads } from '../abstract-const.js';
 import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
@@ -38,6 +37,8 @@ import {
 } from './class-access/checks.js';
 import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
 import { callOf } from './class-access/accessor-call.js';
+import type { AccessorTarget } from './class-access/accessor-target.js';
+export type { AccessorTarget } from './class-access/accessor-target.js';
 export { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
 export {
   checkPrivateAccess,
@@ -304,12 +305,6 @@ function superAccessorTarget(
       expr: callOf(setter, [...on, v], sourceFile, node),
     }),
   };
-}
-
-export interface AccessorTarget {
-  readonly type: ShaderType;
-  readonly read: Expr | undefined;
-  readonly write: (value: Expr) => Stmt;
 }
 
 function readsOnly(e: Expr): boolean {
