@@ -9,6 +9,7 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
 import { lowerFromTagged } from './convert.js';
 import { hierarchyOf } from './hierarchy.js';
+import { memberFunctionOf } from '../lower/class-access.js';
 import { isTaggedBase } from './state.js';
 
 const strip = (e: ts.Expression): ts.Expression =>
@@ -85,9 +86,9 @@ export function narrowIdentifier(
   const base = value.type.name;
   const cls = narrowedTo(node);
   if (cls === undefined || cls === base || isWriteRoot(node)) return value;
-  const names = hierarchyOf(base, scope.classOrigins());
-  const leaf = names.includes(cls) && !names.some((n) => n !== cls && scope.extendsStruct(n, cls));
-  return leaf ? (lowerFromTagged(value, base, cls, scope) ?? value) : value;
+  if (!hierarchyOf(base, scope.classOrigins()).includes(cls)) return value;
+  if (dispatchedThroughBase(node, base, cls, scope)) return value;
+  return lowerFromTagged(value, base, cls, scope) ?? value;
 }
 
 export function isUnprovedDowncast(
@@ -160,4 +161,22 @@ export function pushClaimMismatch(
         `or drop the "${keyword}".`,
     unproved === undefined ? TS_CODES.TYPE_MISMATCH : TS_CODES.UNSUPPORTED,
   );
+}
+
+function dispatchedThroughBase(
+  node: ts.Identifier,
+  base: string,
+  cls: string,
+  scope: LoweringScope,
+): boolean {
+  const access = node.parent;
+  if (!ts.isPropertyAccessExpression(access) || access.expression !== node) return false;
+  const member = access.name.text;
+  if (scope.fieldType(cls, member) !== undefined) return false;
+  const inBase =
+    memberFunctionOf(base, member, 'method', scope) !== undefined ||
+    memberFunctionOf(base, member, 'get', scope) !== undefined;
+  const names = hierarchyOf(base, scope.classOrigins());
+  const leaf = !names.some((n) => n !== cls && scope.extendsStruct(n, cls));
+  return inBase || !leaf;
 }

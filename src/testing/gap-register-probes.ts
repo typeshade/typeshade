@@ -144,7 +144,7 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
     id: 'B-6',
     decls:
       'class B6 { v: f32 = 1.; bump(): void { this.v = this.v + 1.; } }\nclass D6 extends B6 { bump(): void { this.v = this.v + 2.; } }',
-    body: 'const d: B6 = new D6(); d.bump();',
+    body: 'const x = new D6(); const d: B6 = x; d.bump();',
   },
   {
     id: 'B-7',

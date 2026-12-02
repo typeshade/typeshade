@@ -53,7 +53,7 @@ export function liftToTagged(
     : { op: 'call', type: want, fn: helper.name, declRef: helper, args: [expr] };
 }
 
-function extraOf(
+export function extraOf(
   field: string,
   base: string,
   scope: LoweringScope,
@@ -76,12 +76,34 @@ export function lowerFromTagged(
   const baseNames = new Set(scope.structByName(base)?.fields.map((f) => f.name));
   const to = structT(cls);
   const from = value.type;
-  const arg = (name: string, type: ShaderType): Expr => ({
+  const names = hierarchyOf(base, scope.classOrigins());
+  const subtree = names.filter((n) => n === cls || scope.extendsStruct(n, cls));
+  const tagValue: Expr = { op: 'member', type: u32T, field: TAG_FIELD, base: value };
+  const read = (field: string, type: ShaderType, from_: ShaderType): Expr => ({
     op: 'member',
     type,
-    field: baseNames.has(name) ? name : unionFieldName(cls, name),
-    base: { op: 'param', name: 'value', type: from },
+    field,
+    base: { op: 'param', name: 'value', type: from_ },
   });
+  const arg = (name: string, type: ShaderType): Expr => {
+    if (baseNames.has(name)) return read(name, type, from);
+    return subtree.slice(1).reduceRight<Expr>(
+      (rest, c) => ({
+        op: 'select',
+        type,
+        cond: {
+          op: 'compare',
+          type: boolT,
+          cop: '==',
+          a: { ...tagValue, base: { op: 'param', name: 'value', type: from } },
+          b: lit(names.indexOf(c)),
+        },
+        ifTrue: read(unionFieldName(c, name), type, from),
+        ifFalse: rest,
+      }),
+      read(unionFieldName(cls, name), type, from),
+    );
+  };
   const helper = scope.buildFunction(
     `tag-downcast:${base}:${cls}`,
     `${base}_to_${cls}`,

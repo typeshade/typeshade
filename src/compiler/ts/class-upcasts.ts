@@ -9,7 +9,7 @@ import type { LoweringScope } from './context.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { isTaggedBase, wantTag } from './tagged/state.js';
 import { liftToTagged } from './tagged/convert.js';
-import { tagEligible } from './tagged/eligible.js';
+import { mayTag, tagEligible } from './tagged/eligible.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { declarationOf } from './lower/closures.js';
 import type { ClassFunction } from './lower/class-methods/model.js';
@@ -205,7 +205,12 @@ export function readonlyClassUpcast(
   const derived = expr.type.name;
   const base = want.name;
   if (!scope.extendsStruct(derived, base)) return expr;
-  if (isTaggedBase(sourceFile, base)) return liftToTagged(expr, derived, base, scope) ?? expr;
+  if (isTaggedBase(sourceFile, base))
+    return (
+      (mayTag(expr, base, scope, sourceFile)
+        ? liftToTagged(expr, derived, base, scope)
+        : undefined) ?? expr
+    );
   const origin = scope.classOrigins().find((s) => s.decl.name === base);
   const concrete = scope.classOrigins().find((s) => s.decl.name === derived);
   if (origin?.spelling !== 'class' || concrete?.spelling !== 'class') return expr;
@@ -257,7 +262,7 @@ function tagged(
   scope: LoweringScope,
   sourceFile: ts.SourceFile,
 ): Expr {
-  if (tagEligible(base, scope, sourceFile)) wantTag(sourceFile, base);
+  if (tagEligible(base, scope) && mayTag(expr, base, scope, sourceFile)) wantTag(sourceFile, base);
   void derived;
   return expr;
 }

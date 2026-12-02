@@ -86,7 +86,79 @@ describe('a tag chosen at run time', () => {
   });
 });
 
+const mutable = `class Counter {
+  n: f32 = 1;
+  bump(): void { this.n += 1.; }
+  read(): f32 { return this.n; }
+}
+class Double extends Counter {
+  bump(): void { this.n += 2.; }
+}
+`;
+
+describe('a write through a base-typed name', () => {
+  it('lands in the subclass variant and keeps the tag', () => {
+    agrees(
+      mutable,
+      'const c: Counter = new Double(); c.bump(); c.bump(); return vec4(c.read(), c.n, c instanceof Double ? 1. : 0., 1.);',
+      [5, 5, 1, 1],
+    );
+  });
+  it('shows a write to a second name of one object', () => {
+    agrees(
+      mutable,
+      'const a: Counter = new Double(); const b: Counter = a; b.n = 7.; return vec4(a.n, 0., 0., 1.);',
+      [7, 0, 0, 1],
+    );
+  });
+  it('writes a base field through a base-typed parameter', () => {
+    agrees(
+      `${mutable}function setN(c: Counter): void { c.n = 9.; c.bump(); }`,
+      'const c: Counter = new Double(); setN(c); return vec4(c.read(), 0., 0., 1.);',
+      [11, 0, 0, 1],
+    );
+  });
+});
+
+describe('an accessor override', () => {
+  it('runs the subclass getter', () => {
+    agrees(
+      `class Base { x: f32 = 1.; get value(): f32 { return this.x; } }
+class Derived extends Base { get value(): f32 { return 2.; } }`,
+      'const b: Base = new Derived(); return vec4(b.value, 0., 0., 1.);',
+      [2, 0, 0, 1],
+    );
+  });
+});
+
+describe('narrowing to a class with subclasses', () => {
+  it('reads a field of the middle class when the tag is a deeper class', () => {
+    const head = `class Top { t: f32 = 1.; id(): f32 { return 0.; } }
+class Mid extends Top { m: f32 = 2.; id(): f32 { return 1.; } }
+class Low extends Mid { l: f32 = 3.; id(): f32 { return 2.; } }`;
+    agrees(
+      head,
+      'const x: Top = new Low(); if (x instanceof Mid) { return vec4(x.m, x.id(), x.t, 1.); } return vec4(0.);',
+      [2, 2, 1, 1],
+    );
+  });
+});
+
 describe('what stays refused', () => {
+  it('refuses a base-typed value in a binding', () => {
+    const base = `class Base { x: f32 = 1.; f(): f32 { return this.x; } }
+class Derived extends Base { f(): f32 { return 2.; } }
+`;
+    const use = 'const b: Base = new Derived(); const e = b.f();';
+    const message = (where: string) =>
+      `"Base" is held by ${where}, and a value of a class with subclasses carries a tag and the fields of each subclass, which have no host layout. Use one concrete class, or a struct with a kind field.`;
+    bothRefuse(
+      `"use typeshade";\n${base}declare const g: storage<Base>;\n@fragment export function fs(): vec4 { ${use} return vec4(g.x); }`,
+      'TS8002',
+      message('the binding "g"'),
+    );
+  });
+
   it('refuses an unproved downcast until the run-time error flag exists', () => {
     bothRefuse(
       program(

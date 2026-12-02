@@ -360,7 +360,8 @@ export function lowerClassCall(
     );
     return undefined;
   }
-  const { decl, cf } = found;
+  const { cf } = found;
+  const decl = dispatchOr(name, member, found.decl, node, sourceFile, scope, diagnostics);
   if (!checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics))
     return undefined;
   if (!checkFunctionAccess(cf, name, callee.name, sourceFile, scope, diagnostics)) return undefined;
@@ -387,8 +388,7 @@ export function lowerClassCall(
     if (!target) return undefined;
     return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown, leading: [target] });
   }
-  const target = dispatchOr(name, member, decl, node, sourceFile, scope, diagnostics);
-  return lowerUserCall(node, target, sourceFile, scope, diagnostics, { shown, leading: [recv] });
+  return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown, leading: [recv] });
 }
 
 function staticOnValue(name: string, member: string): string {

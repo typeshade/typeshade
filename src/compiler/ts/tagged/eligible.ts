@@ -1,15 +1,12 @@
-import type ts from 'typescript';
+import ts from 'typescript';
+import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { classFunctionOf } from '../lower/class-methods/model.js';
 import { projectedWrites } from '../class-upcasts.js';
 import { hierarchyOf } from './hierarchy.js';
 
-export function tagEligible(
-  base: string,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-): boolean {
+export function tagEligible(base: string, scope: LoweringScope): boolean {
   const origins = scope.classOrigins();
   const names = hierarchyOf(base, origins);
   if (names.length < 2) return false;
@@ -17,7 +14,9 @@ export function tagEligible(
   if (
     members.some(
       (s) =>
-        s.spelling !== 'class' || s.binding !== undefined || (s.members?.accessors.length ?? 0) > 0,
+        s.spelling !== 'class' ||
+        s.binding !== undefined ||
+        (s.members?.accessors.some((a) => ts.isSetAccessorDeclaration(a)) ?? false),
     )
   )
     return false;
@@ -34,9 +33,37 @@ export function tagEligible(
     (f) =>
       f !== undefined &&
       names.includes(f.struct.decl.name) &&
-      (f.mutates || f.returnsThis === true || f.takesFunctions !== undefined),
+      (f.returnsThis === true || f.takesFunctions !== undefined),
   );
-  if (bad) return false;
+  return !bad;
+}
+
+export function hasWrites(base: string, scope: LoweringScope, sourceFile: ts.SourceFile): boolean {
+  const origins = scope.classOrigins();
+  const names = hierarchyOf(base, origins);
+  const members = origins.filter((s) => names.includes(s.decl.name));
+  const mutating = scope
+    .allCallees()
+    .map(classFunctionOf)
+    .some((f) => f?.mutates === true && names.includes(f.struct.decl.name));
   const fields = new Set(members.flatMap((s) => s.decl.fields.map((f) => f.name)));
-  return !projectedWrites(base, fields, scope, sourceFile);
+  return mutating || projectedWrites(base, fields, scope, sourceFile);
+}
+
+export function isFreshObject(expr: Expr): boolean {
+  if (expr.op === 'construct') return true;
+  return (
+    expr.op === 'call' &&
+    expr.declRef !== undefined &&
+    classFunctionOf(expr.declRef)?.kind === 'ctor'
+  );
+}
+
+export function mayTag(
+  expr: Expr,
+  base: string,
+  scope: LoweringScope,
+  sourceFile: ts.SourceFile,
+): boolean {
+  return isFreshObject(expr) || !hasWrites(base, scope, sourceFile);
 }

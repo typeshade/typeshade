@@ -28,7 +28,7 @@ export function lowerTypeTest(
           scope.extendsStruct(base, tested.name))
       )
         return tagTest(value, base, tested.name, scope);
-      if (tagEligible(base, scope, sourceFile)) {
+      if (tagEligible(base, scope)) {
         wantTag(sourceFile, base);
         return undefined;
       }

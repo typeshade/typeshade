@@ -1,13 +1,95 @@
 import type ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { structT, u32T, voidT } from '../../../core/ir/types.js';
+import { structT, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { lowerFromTagged } from './convert.js';
+import { extraOf, lowerFromTagged } from './convert.js';
 import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
 import { isTaggedBase } from './state.js';
+
+export type Role = 'method' | 'get';
+
+interface Target {
+  readonly cls: string;
+  readonly tag: number;
+  readonly decl: FuncDecl;
+}
+
+function writeBack(
+  base: string,
+  cls: string,
+  scope: LoweringScope,
+  selfName: string,
+  tmp: string,
+): Stmt[] {
+  const self = structT(base);
+  const own = structT(cls);
+  const unionFields = scope.structByName(base)?.fields ?? [];
+  return (scope.structByName(cls)?.fields ?? []).map((f) => {
+    const hit =
+      unionFields.find((u) => u.name === f.name) ??
+      unionFields.find(
+        (u) =>
+          extraOf(u.name, base, scope)?.cls === cls &&
+          extraOf(u.name, base, scope)?.field === f.name,
+      );
+    return {
+      s: 'assign',
+      target: {
+        op: 'member',
+        type: f.type,
+        field: hit?.name ?? f.name,
+        base: { op: 'varref', type: self, name: selfName },
+      },
+      expr: {
+        op: 'member',
+        type: f.type,
+        field: f.name,
+        base: { op: 'varref', type: own, name: tmp },
+      },
+    } as Stmt;
+  });
+}
+
+function caseBody(
+  t: Target,
+  base: string,
+  scope: LoweringScope,
+  params: FuncDecl['params'],
+  inout: boolean,
+  returns: boolean,
+): Stmt[] | undefined {
+  const self = structT(base);
+  const selfName = params[0]!.name;
+  const thisArg: Expr = inout
+    ? { op: 'varref', type: self, name: selfName }
+    : { op: 'param', name: selfName, type: self };
+  const rest: Expr[] = params.slice(1).map((p) => ({ op: 'param', name: p.name, type: p.type }));
+  const call = (receiver: Expr): Expr => ({
+    op: 'call',
+    type: t.decl.ret,
+    fn: t.decl.name,
+    declRef: t.decl,
+    args: [receiver, ...rest],
+  });
+  const finish = (c: Expr): Stmt => (returns ? { s: 'return', expr: c } : { s: 'call', expr: c });
+  if (t.cls === base) return [finish(call(thisArg))];
+  const lifted = lowerFromTagged(thisArg, base, t.cls, scope);
+  if (lifted === undefined) return undefined;
+  if (!inout) return [finish(call(lifted))];
+  const tmp = `${selfName}_as_${t.cls}`;
+  const own = structT(t.cls);
+  const tmpRef: Expr = { op: 'varref', type: own, name: tmp };
+  const back = writeBack(base, t.cls, scope, selfName, tmp);
+  const run: Stmt[] = [{ s: 'var', name: tmp, type: own, init: lifted }];
+  if (returns) {
+    run.push({ s: 'var', name: `${tmp}_result`, type: t.decl.ret, init: call(tmpRef) }, ...back);
+    run.push({ s: 'return', expr: { op: 'varref', type: t.decl.ret, name: `${tmp}_result` } });
+  } else run.push({ s: 'call', expr: call(tmpRef) }, ...back);
+  return run;
+}
 
 export function dispatchDecl(
   base: string,
@@ -17,52 +99,42 @@ export function dispatchDecl(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
+  role: Role = 'method',
 ): FuncDecl | undefined {
-  const names = hierarchyOf(base, scope.classOrigins());
-  const targets = names.flatMap((cls, tag) => {
-    const found = memberFunctionOf(cls, member, 'method', scope);
+  const targets: Target[] = hierarchyOf(base, scope.classOrigins()).flatMap((cls, tag) => {
+    const found = memberFunctionOf(cls, member, role, scope);
     return found === undefined ? [] : [{ cls, tag, decl: found.decl }];
   });
   if (targets.length === 0 || targets.every((t) => t.decl.name === decl.name)) return undefined;
   for (const t of targets)
     if (!scope.calleeReady(t.decl, node, sourceFile, diagnostics)) return undefined;
   const self = structT(base);
+  const inout = decl.params[0]?.mode === 'inout';
   const params = decl.params.map((p, i) => (i === 0 ? { ...p, type: self } : p));
-  const thisArg: Expr = { op: 'param', name: params[0]!.name, type: self };
-  const rest: Expr[] = params.slice(1).map((p) => ({ op: 'param', name: p.name, type: p.type }));
   const returns = typeKey(decl.ret) !== 'void';
-  const caseBody = (cls: string, fn: FuncDecl): Stmt[] | undefined => {
-    const receiver = cls === base ? thisArg : lowerFromTagged(thisArg, base, cls, scope);
-    if (receiver === undefined) return undefined;
-    const call: Expr = {
-      op: 'call',
-      type: fn.ret,
-      fn: fn.name,
-      declRef: fn,
-      args: [receiver, ...rest],
-    };
-    return returns ? [{ s: 'return', expr: call }] : [{ s: 'call', expr: call } as Stmt];
-  };
   const cases: { values: number[]; body: Stmt[] }[] = [];
   for (const t of targets) {
-    const body = caseBody(t.cls, t.decl);
+    const body = caseBody(t, base, scope, params, inout, returns);
     if (body === undefined) return undefined;
     cases.push({ values: [t.tag], body });
   }
   const last = cases.pop()!;
+  const thisRef: Expr = inout
+    ? { op: 'varref', type: self, name: params[0]!.name }
+    : { op: 'param', name: params[0]!.name, type: self };
   return scope.buildFunction(
-    `tag-dispatch:${base}:${member}`,
-    `${base}_dispatch_${member}`,
+    `tag-dispatch:${role}:${base}:${member}`,
+    `${base}_dispatch_${role}_${member}`,
     `${base}.${member}`,
     [],
     (name) => ({
       name,
       params,
-      ret: decl.ret ?? voidT,
+      ret: decl.ret,
       body: [
         {
           s: 'switch',
-          scrut: { op: 'member', type: u32T, field: TAG_FIELD, base: thisArg },
+          scrut: { op: 'member', type: u32T, field: TAG_FIELD, base: thisRef },
           cases,
           defaultBody: last.body,
         },
@@ -76,27 +148,14 @@ export function firstImplementation(
   member: string,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
+  role: Role = 'method',
 ): ReturnType<typeof memberFunctionOf> {
   if (!isTaggedBase(sourceFile, base)) return undefined;
   for (const cls of hierarchyOf(base, scope.classOrigins())) {
-    const found = memberFunctionOf(cls, member, 'method', scope);
+    const found = memberFunctionOf(cls, member, role, scope);
     if (found !== undefined) return found;
   }
   return undefined;
-}
-
-export function dispatchedDecl(
-  base: string,
-  member: string,
-  decl: FuncDecl,
-  node: ts.Node,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): FuncDecl | undefined {
-  return isTaggedBase(sourceFile, base)
-    ? dispatchDecl(base, member, decl, node, sourceFile, scope, diagnostics)
-    : undefined;
 }
 
 export function methodOrFirst(
@@ -120,5 +179,22 @@ export function dispatchOr(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): FuncDecl {
-  return dispatchedDecl(base, member, decl, node, sourceFile, scope, diagnostics) ?? decl;
+  if (!isTaggedBase(sourceFile, base)) return decl;
+  return dispatchDecl(base, member, decl, node, sourceFile, scope, diagnostics) ?? decl;
+}
+
+export function getterOf(
+  base: string,
+  member: string,
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): ReturnType<typeof memberFunctionOf> {
+  const found =
+    memberFunctionOf(base, member, 'get', scope) ??
+    firstImplementation(base, member, sourceFile, scope, 'get');
+  if (found === undefined || !isTaggedBase(sourceFile, base)) return found;
+  const via = dispatchDecl(base, member, found.decl, node, sourceFile, scope, diagnostics, 'get');
+  return via === undefined ? found : { ...found, decl: via };
 }
