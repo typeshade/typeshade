@@ -23,26 +23,17 @@ import {
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { writtenIntegerTree, writtenTypeOf } from './written-type.js';
-import { listValueOf } from './expression-array/list-values.js';
-import { foldIndexConst } from '../index-bound.js';
 import ts from 'typescript';
-import { secondNameOf } from './second-name.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { type ShaderType } from '../../../core/ir/types.js';
-import { mathDeclarationOf } from '../math-binding.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { LoweringScope, authorTypeText, irNameOf, writtenText } from '../context.js';
-import { mapTsTypeToShaderType } from '../type-map.js';
-import { staticThisClass } from '../class-names.js';
-import { refuseAtomicDeclaration } from './atomics.js';
-import { refuseRuntimeArrayLocal, runtimeArrayWithin } from './runtime-array.js';
 import { lowerExpressionStatement } from './statement/expression-statement.js';
 export {
   lowerVoidArrowBody,
   lowerExpressionAsStatement,
 } from './statement/expression-statement.js';
 import { lowerChainPrelude } from './chains.js';
-import { localFunctionOf } from './local-functions.js';
 import {
   absentOf,
   absentLiteral,
@@ -58,7 +49,6 @@ import {
   lowerOptionalInitializer,
   optionalConditionSentence,
 } from './optional-values.js';
-import { numericMismatch } from '../numeric.js';
 import {
   isIntegerQuotient,
   pendingKindlessRefusal,
@@ -72,26 +62,36 @@ import {
   reportIntLitRange,
 } from '../lit-coerce.js';
 import { lowerExpression } from './expression.js';
-import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
-import { lowerUntypedList } from './expression-array/untyped-list.js';
 import { lowerFor, lowerForOf, lowerWhile, mainReadTypes } from './control.js';
 import { lowerSwitch } from './control/switch.js';
 import { refusedBySemantics } from '../semantic.js';
 import { withSpan } from '../span.js';
-import { localNumericInference } from '../local-numeric-inference.js';
-import { foldConstValue } from '../loop-bound.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from './push-diag.js';
 import { unwrapParens } from './statement/roots.js';
 import { truncate } from './statement/truncate.js';
-import { isComposite } from './statement/composite.js';
-import { defineLocal } from './statement/define-local.js';
-import { lowerBindingPattern } from './statement/binding-pattern.js';
 import {
   buildsFreshValue,
   lowerSuperCall,
   lowerMathDeclaration,
 } from './statement/declaration-forms.js';
+import { listValueOf } from './expression-array/list-values.js';
+import { foldIndexConst } from '../index-bound.js';
+import { secondNameOf } from './second-name.js';
+import { mathDeclarationOf } from '../math-binding.js';
+import { mapTsTypeToShaderType } from '../type-map.js';
+import { staticThisClass } from '../class-names.js';
+import { refuseAtomicDeclaration } from './atomics.js';
+import { refuseRuntimeArrayLocal, runtimeArrayWithin } from './runtime-array.js';
+import { localFunctionOf } from './local-functions.js';
+import { numericMismatch } from '../numeric.js';
+import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
+import { lowerUntypedList } from './expression-array/untyped-list.js';
+import { localNumericInference } from '../local-numeric-inference.js';
+import { foldConstValue } from '../loop-bound.js';
+import { isComposite } from './statement/composite.js';
+import { defineLocal } from './statement/define-local.js';
+import { lowerBindingPattern } from './statement/binding-pattern.js';
 
 export function lowerStatements(
   statements: readonly ts.Statement[],
