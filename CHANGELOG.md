@@ -2925,7 +2925,10 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   #1794). `rt.submit()` and a frame's `submit()` returned the buffers they took to the pool as soon as
   the queue was done, before the console read had mapped them, so the next frame could take and
   overwrite a staging buffer that was still to be read. They now return them once the read has
-  settled, as an entry call of the call layer already did.
+  settled, as an entry call of the call layer already did. The bundle
+  `typeshade/runtime` grows from 179662 to 179756 gzip bytes (split initial 52217 to 52335, total
+  181547 to 181611, measured by CI); its budgets take those numbers, under their ceilings
+  (approved by the owner on 2026-12-01).
 
 - **A GLSL prototype keeps the `inout` qualifier of its definition** (bug fix, PR #1776).
   A function reached by a back edge, and every helper when one body is raw, got a forward prototype
