@@ -107,7 +107,7 @@ import { unknownNameAlreadyReported } from '../refused-names.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { f32RangeSentence, refuseConstCall } from './const-call.js';
-import { keyTypeText, keysOf, sameKeys } from '../key-types.js';
+import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
 import {
   lowerNullish,
@@ -141,6 +141,14 @@ import {
   isFloatPowOperand,
   isWholeF32Pair,
 } from './expression/operand-shapes.js';
+import {
+  keyLiteral,
+  refuseKeyOperands,
+  isNumberLiteral,
+  keysDisagree,
+  keyMismatchSentence,
+} from './expression/key-operands.js';
+export { keyMismatchSentence } from './expression/key-operands.js';
 export { exprType } from './expression/operand-shapes.js';
 export { skipParens } from './expression/parentheses.js';
 export { unknownIdentifierSentence } from '../unknown-sentences.js';
@@ -1601,101 +1609,4 @@ function lowerBinary(
   }
   pushDiag(diagnostics, sourceFile, node, 'Unsupported binary operator.', TS_CODES.UNSUPPORTED);
   return undefined;
-}
-
-function keyLiteral(
-  node: ts.StringLiteralLike,
-  t: ShaderType,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const keys = keysOf(t)!;
-  const id = keys.indexOf(node.text);
-  if (id < 0) {
-    const p = node.parent;
-    const at =
-      ts.isBinaryExpression(p) && isEqualityOperator(p.operatorToken.kind) ? p : placeOf(node);
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      at,
-      `${JSON.stringify(node.text)} is not a member of ${keyTypeText(keys)}, so it has no id ` +
-        `there. Write one of the members.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
-  return { op: 'lit', type: t, value: id };
-}
-
-function refuseKeyOperands(
-  node: ts.BinaryExpression,
-  a: ShaderType,
-  b: ShaderType,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  const ka = keysOf(a);
-  const kb = keysOf(b);
-  if (ka === undefined && kb === undefined) return false;
-  const op = node.operatorToken.getText(sourceFile);
-  if (!isEqualityOperator(node.operatorToken.kind)) {
-    const keys = (ka ?? kb)!;
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `A value of ${keyTypeText(keys)} is one of its members, and "${op}" has nothing to do ` +
-        `with one: compare it with === or !==, or switch over it.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return true;
-  }
-  if (ka !== undefined && kb !== undefined && sameKeys(ka, kb)) return false;
-  const text = (t: ShaderType): string => {
-    const k = keysOf(t);
-    return k === undefined ? authorTypeText(t) : keyTypeText(k);
-  };
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `"${op}" compares ${text(a)} with ${text(b)}, and the two have no value in common. ` +
-      `Compare a key with a member of its own union.`,
-    TS_CODES.TYPE_MISMATCH,
-  );
-  return true;
-}
-
-const isNumberLiteral = (e: ts.Expression): boolean =>
-  ts.isNumericLiteral(e) ||
-  (ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(skipParens(e.operand)));
-
-function keysDisagree(want: ShaderType | undefined, got: ShaderType): boolean {
-  if (want === undefined || typeKey(want) !== 'u32' || typeKey(got) !== 'u32') return false;
-  const kw = keysOf(want);
-  const kg = keysOf(got);
-  if (kw === undefined && kg === undefined) return false;
-  return kw === undefined || kg === undefined || !sameKeys(kw, kg);
-}
-
-export function keyMismatchSentence(
-  text: string,
-  want: ShaderType,
-  got: ShaderType | undefined,
-): string {
-  const kw = keysOf(want);
-  const kg = got === undefined ? undefined : keysOf(got);
-  const gotText =
-    kg !== undefined ? keyTypeText(kg) : got !== undefined ? authorTypeText(got) : 'a number';
-  if (kw !== undefined) {
-    return (
-      `"${text}" is ${gotText}, and a place of ${keyTypeText(kw)} holds one of its members. ` +
-      `Write a member as a string.`
-    );
-  }
-  return (
-    `"${text}" is ${gotText}, a key and not a number, and this place is ` +
-    `${authorTypeText(want)}. Compare it with a member, or switch over it.`
-  );
 }
