@@ -47,6 +47,7 @@ export const RUN_CALLS: Readonly<Record<string, RunCall>> = {
   'bouncing-balls': timed,
   'double-array': () => [PATH.double.count],
   'image-blur': drawn,
+  'sum-array': () => [PATH.sum.count],
   'parallel-sum': () => [PATH.sum.count],
   histogram: () => [PATH.histogram.count],
   'ray-tracer': drawn,

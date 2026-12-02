@@ -30,9 +30,10 @@ import { compare, reference } from './path/_reference.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PATH = join(HERE, 'path');
 const ids = [...PATH_ORDER];
-const COMPUTE = ['double-array', 'parallel-sum', 'histogram'];
-const COMPUTE_SHADERS = [...COMPUTE, 'image-blur'];
-const drawing = ids.filter((id) => !COMPUTE_SHADERS.includes(id));
+const COMPUTE = ['double-array', 'sum-array', 'parallel-sum', 'histogram'];
+const KERNEL_FUNCTIONS = ['sum-array'];
+const COMPUTE_SHADERS = [...COMPUTE, 'image-blur'].filter((id) => !KERNEL_FUNCTIONS.includes(id));
+const drawing = ids.filter((id) => !COMPUTE_SHADERS.includes(id) && !KERNEL_FUNCTIONS.includes(id));
 
 describe('pathExamples: the directories, in order, with their text', () => {
   it('lists every step directory, in the order of _order.ts', () => {
