@@ -96,6 +96,7 @@ import type {
 } from './struct-model.js';
 import { initializerType } from './initializer-type.js';
 import type { Candidate } from './structs/candidate.js';
+import { classDiag, diag } from './structs/diagnostics.js';
 
 const refusedIoFields = new WeakSet<StructField>();
 
@@ -1042,10 +1043,6 @@ function promoteClassValues(
     const { namespace: _namespace, ...value } = s;
     return value;
   });
-}
-
-function classDiag(sf: ts.SourceFile, node: ts.Node, message: string): TsCompilerDiagnostic {
-  return makeDiagnostic(sf, node, message, TS_CODES.CLASS_MEMBER);
 }
 
 const a = (kind: string): string => (/^[aeiou]/.test(kind) ? `an ${kind}` : `a ${kind}`);
@@ -2258,10 +2255,6 @@ function numberDecorator(node: ts.Node, name: string): number | undefined {
     if (a && ts.isNumericLiteral(a)) return Number(a.text);
   }
   return undefined;
-}
-
-function diag(sf: ts.SourceFile, node: ts.Node, message: string): TsCompilerDiagnostic {
-  return makeDiagnostic(sf, node, message, TS_CODES.STRUCT_FIELD);
 }
 
 // Why: WGSL refuses two members at one `@location` ("must not contain two entries with the same
