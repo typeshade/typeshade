@@ -8,7 +8,6 @@ import type { UniformityViolation, Known, UniformitySource } from './uniformity/
 import { joinKnown, sameArgs } from './uniformity/lattice.js';
 import { returnDependencies } from './uniformity/summary.js';
 import { walkFunction } from './uniformity/walk.js';
-export { sameArgs } from './uniformity/lattice.js';
 export type {
   Uniformity,
   Via,
