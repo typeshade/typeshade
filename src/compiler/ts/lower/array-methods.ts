@@ -4,25 +4,19 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, i32T, u32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import {
-  THIS_CAPTURE,
-  authorTypeText,
-  writableRemedy,
-  type CaptureKey,
-  type LoweringScope,
-} from '../context.js';
+import { authorTypeText, writableRemedy, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { lowerScalarCast } from '../numeric.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { spanOf } from '../span.js';
 import { captureArguments } from './local-functions.js';
-import { declarationOf } from './closures.js';
 import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
 import { searchElementRefusal, sharedFillRefusal } from './array-methods/value-refusals.js';
 import { push } from './array-methods/push.js';
+import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
 
 type Method = 'map' | 'forEach' | 'some' | 'every' | 'reduce' | 'findIndex' | 'findLastIndex';
 
@@ -52,58 +46,6 @@ export const otherArrayMethod = (name: string): string =>
   `reduce, fill, findIndex, findLastIndex, indexOf, lastIndexOf, includes and slice() with no ` +
   `argument, which copies it. An array's length is fixed, so a change of length is a loop: ` +
   `"for (const x of xs) { … }".`;
-
-function bare(e: ts.Expression): ts.Expression {
-  let x = e;
-  while (ts.isParenthesizedExpression(x)) x = x.expression;
-  return x;
-}
-
-function rootKey(e: ts.Expression, scope: LoweringScope): CaptureKey | undefined {
-  let x = bare(e);
-  while (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) {
-    x = bare(x.expression);
-  }
-  if (x.kind === ts.SyntaxKind.ThisKeyword) {
-    return scope.resolve('this') !== undefined ? THIS_CAPTURE : undefined;
-  }
-  return ts.isIdentifier(x) ? declarationOf(x) : undefined;
-}
-
-function pathRoot(e: Expr): Expr | undefined {
-  switch (e.op) {
-    case 'varref':
-    case 'param':
-    case 'constref':
-      return e;
-    case 'member':
-    case 'index':
-      return pathRoot(e.base);
-    default:
-      return undefined;
-  }
-}
-
-function rebase(
-  e: Expr,
-  root: Expr,
-  fresh: (base: string) => string,
-  hoisted: { name: string; type: ShaderType; arg: Expr }[],
-): Expr {
-  switch (e.op) {
-    case 'member':
-      return { ...e, base: rebase(e.base, root, fresh, hoisted) };
-    case 'index': {
-      const base = rebase(e.base, root, fresh, hoisted);
-      if (e.idx.op === 'lit') return { ...e, base };
-      const name = fresh('at');
-      hoisted.push({ name, type: e.idx.type, arg: e.idx });
-      return { ...e, base, idx: { op: 'param', type: e.idx.type, name } };
-    }
-    default:
-      return root;
-  }
-}
 
 export function lowerArrayMethod(
   node: ts.CallExpression,
@@ -429,21 +371,6 @@ export function lowerArrayMethod(
     declRef: built,
     span: spanOf(sourceFile, node),
   };
-}
-
-function pathKey(e: Expr): string {
-  switch (e.op) {
-    case 'varref':
-    case 'param':
-    case 'constref':
-      return e.name;
-    case 'member':
-      return `${pathKey(e.base)}.${e.field}`;
-    case 'index':
-      return `${pathKey(e.base)}[${e.idx.op === 'lit' ? String(e.idx.value) : '?'}]`;
-    default:
-      return '?';
-  }
 }
 
 function loopFunction(
