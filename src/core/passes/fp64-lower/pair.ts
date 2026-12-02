@@ -13,13 +13,6 @@ export const pairLit = (v: number): Expr => {
 };
 export const widen = (x: Expr): Expr => ({ op: 'construct', type: vec2fT, args: [x, litF32(0)] });
 
-const opaqueF32 = (v: number): Expr => ({
-  op: 'call',
-  type: f32T,
-  fn: 'bitcastF32',
-  args: [{ op: 'call', type: u32T, fn: 'bitcastU32', args: [litF32(v)] }],
-});
-
 const RENORM_ZERO: Expr = {
   op: 'construct',
   type: vec2fT,
