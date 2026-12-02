@@ -323,12 +323,11 @@ const readsOnce = (e: Expr): boolean =>
   (e.op === 'member' && readsOnce(e.base)) ||
   (e.op === 'index' && readsOnce(e.base) && readsOnce(e.idx));
 
-const EQUALITY: ReadonlySet<ts.SyntaxKind> = new Set([
-  ts.SyntaxKind.EqualsEqualsEqualsToken,
-  ts.SyntaxKind.EqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsEqualsToken,
-  ts.SyntaxKind.ExclamationEqualsToken,
-]);
+const isEqualityOp = (k: ts.SyntaxKind): boolean =>
+  k === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+  k === ts.SyntaxKind.EqualsEqualsToken ||
+  k === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+  k === ts.SyntaxKind.ExclamationEqualsToken;
 
 const isEqualsOp = (k: ts.SyntaxKind): boolean =>
   k === ts.SyntaxKind.EqualsEqualsEqualsToken || k === ts.SyntaxKind.EqualsEqualsToken;
@@ -339,7 +338,7 @@ export function lowerUndefinedTest(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined | 'not-a-test' {
-  if (!EQUALITY.has(node.operatorToken.kind)) return 'not-a-test';
+  if (!isEqualityOp(node.operatorToken.kind)) return 'not-a-test';
   const tested = optionalTestOperand(node);
   if (tested === undefined) return 'not-a-test';
   const value = lowerOptionalOperand(tested, sourceFile, scope, diagnostics);
@@ -395,7 +394,7 @@ export function lowerOptionalEquality(
   const lo = optionalInner(left.type);
   const ro = optionalInner(right.type);
   if (lo === undefined && ro === undefined) return 'not-optional';
-  if (!EQUALITY.has(node.operatorToken.kind)) {
+  if (!isEqualityOp(node.operatorToken.kind)) {
     const bad = lo !== undefined ? node.left : node.right;
     pushDiag(
       diagnostics,
