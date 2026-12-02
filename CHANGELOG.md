@@ -19,6 +19,12 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **An object type literal stands wherever a type stands** (change 0165, Rule 4.2). A parameter, a
+  result, a local, a field, an array element, a type argument and the argument of `uniform<…>` or
+  `storage<…>` take `{ width: f32; height: f32 }` with no alias. The compiler makes one anonymous
+  struct for each set of field names and types, and a literal of the fields of a named struct is
+  that struct. `TS8002` no longer says that an object type needs a name.
+
 - **A kernel function grows the array it returns with `push`** (change 0114, S5d).
   `const out: f32[] = []` at the top of an exported kernel function's body, `out.push(v)` in its
   top-level `for` and `for…of` loops, and `return out` resolve the call to a new `Float32Array`
