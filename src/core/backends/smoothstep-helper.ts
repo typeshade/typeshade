@@ -1,3 +1,5 @@
+// Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
+
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { mapStmtExpr } from '../ir/visit.js';
@@ -85,5 +87,5 @@ export function smoothstepEqualEdges(m: ModuleDecl): ModuleDecl {
     };
     return { ...fn, body: fn.body.map(visit) };
   });
-  return helpers.size === 0 ? m : { ...m, funcs: [...helpers.values(), ...funcs] };
+  return { ...m, funcs: [...helpers.values(), ...funcs] };
 }

@@ -3,7 +3,6 @@ import { glslSelect } from '../glsl-select.js';
 import type { ModuleVarDecl, StructDecl } from '../../ir/index.js';
 import { UnsupportedFeatureError, type Backend, type CapProfile } from '../../backend.js';
 import { spellIntrinsic } from '../../intrinsics.js';
-import { smoothstepEqualEdges } from '../smoothstep-helper.js';
 import { floatToIntHelper, glslIntBinop } from '../glsl-int.js';
 import { emitBody, emitExpr as emitExprNeutral } from '../../emit.js';
 import { requiredCaps } from '../../passes/required-caps.js';
@@ -136,7 +135,6 @@ export const glslEs300Backend: Backend = {
     return `${glslType(f.ret)} ${f.name}(${params}) {\n${emitBody(f.body, 1, glslEs300Backend, parens)}\n}`;
   },
   optimize: (m) => fixpoint(m),
-  postLower: smoothstepEqualEdges,
   modulePreamble: (m) => {
     const dirs = requiredCaps(m)
       .map((c) => GLSL_CAP_PROFILE[c]?.directive)
