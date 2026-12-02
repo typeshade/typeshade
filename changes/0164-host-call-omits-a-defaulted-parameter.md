@@ -1,7 +1,7 @@
 ---
 id: '0164'
 title: A host call may omit a trailing parameter that has a default, as a TypeScript call does
-status: draft
+status: accepted
 rules:
   - '8.20'
   - '8.21'
@@ -25,7 +25,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                            |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0164, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                         |
+| Identity and status           | Proposal 0164, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                      |
 | Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and checked the facts below on 2026-12-02. The orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm` relayed the owner's decision. This author did not read the owner's words (Owner's decisions). |
 | Applicability / Effectivity   | `src/compiler/ts/host-view.ts` (the generated declarations), the generated host code of `src/compiler/ts/host-face.ts`, and the call layer that checks the arity of a host call. Kernel functions and other exported functions. No release version is assigned.                                   |
 | Review baseline               | `origin/main` at `0245f26e` (merge of pull request #1890). Every fact below was checked in a worktree of that commit.                                                                                                                                                                             |
@@ -217,8 +217,12 @@ status stays `draft`. The owner decides on acceptance.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's decision on the pull request,
-the finalized impact declarations, the independent review and the agreed milestones.
+- **Decision.** The owner approved the proposal on 2026-12-02 with the word "승인". The owner gave it after being shown the before and after example and the results of the independent review. The orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm` relayed the word to this author. This author did not read the owner's own message.
+- **Independent review.** No blocking finding at the reviewed heads: `cddc9618` for the second review, and the earlier head for the first (Independent review record).
+- **Approved scope.** The front matter of this record: rules, surface sections, examples and downstream work as declared. The approved revision is the one that contains this paragraph and is merged with `status: accepted`. Its commit is not named here, since a document does not name the commit that contains it.
+- **Responsibilities and milestones.** Unassigned. No schedule is agreed. No estimate of time or cost is established.
+- **Validation required.** The list in the Configuration and validation record below.
+- **Merge.** The pull request is merged by the owner's go-ahead or by the review the repository requires. This record does not merge it.
 
 ### Configuration and validation record
 
