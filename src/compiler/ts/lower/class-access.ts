@@ -8,7 +8,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
-import { accessorFnName, emittedMemberName, isPrivateName, privateOwner } from '../class-names.js';
+import { accessorFnName, emittedMemberName } from '../class-names.js';
 import {
   MISSING_HALF,
   NO_SUPER,
@@ -18,7 +18,6 @@ import {
 } from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import {
-  inheritedPrivateStatic,
   inheritedPrivateStaticField,
   inheritedStaticWrite,
   staticConstantWrite,
@@ -38,6 +37,8 @@ import {
   pushDiag,
   visibleField,
 } from './class-access/checks.js';
+import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
+export { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
 export {
   checkPrivateAccess,
   checkKeywordAccess,
@@ -579,42 +580,4 @@ export function lowerStaticFieldTarget(
     node,
     b.inferred,
   );
-}
-
-export function checkPrivateStatic(
-  owner: string,
-  written: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-  scope?: LoweringScope,
-): boolean {
-  if (!isPrivateName(written)) return true;
-  const lexical = privateOwner(at, written);
-  const declaredIn = lexical?.cls.name?.text;
-  if (declaredIn === owner) return true;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    at,
-    declaredIn !== undefined && scope?.extendsStruct(owner, declaredIn) === true
-      ? inheritedPrivateStatic(owner, written, declaredIn)
-      : `"${written}" is private to "${owner}", and this code is outside its class body. Reach ` +
-          `it through a member "${owner}" declares without the "#".`,
-  );
-  return false;
-}
-
-export function checkInheritedPrivateStatic(
-  cf: ClassFunction,
-  owner: string,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): boolean {
-  if (cf.kind !== 'static' || cf.member === undefined || !isPrivateName(cf.member)) return true;
-  const declaredIn = declaringClass(cf)?.name?.text;
-  if (declaredIn === undefined || declaredIn === owner) return true;
-  pushDiag(diagnostics, sourceFile, at, inheritedPrivateStatic(owner, cf.member, declaredIn));
-  return false;
 }
