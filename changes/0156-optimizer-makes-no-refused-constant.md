@@ -182,9 +182,7 @@ it), and Dawn's D3D and Metal backends.
   - The last row binds calls that Tint accepts, such as `length(vec2(3., 4.))` where no earlier
     pass folds it. **Inference:** Tint then does not fold that call, and a driver's compiler does.
   - Not measured: which of these calls `constFold` already folds to a literal at `O2`, and the
-    number of examples and goldens the rule changes. Both are measured before acceptance or as the
-    first step of the implementation; the owner chooses which (question 4 of The questions for the
-    owner). If the count is large, an amendment narrows the last row with an evaluator.
+    number of examples and goldens the rule changes. Both are measured as the first step of the implementation (decision D7). If the count is large, an amendment narrows the last row with an evaluator.
 
 - P5. WebGL2 (decision D3). The GLSL writer's text has the operation's run-time value: the binding
   of P2 is in the module both writers read, so `pow(-2.0, 2.0)` reaches ANGLE as an operand in a
@@ -200,8 +198,8 @@ it), and Dawn's D3D and Metal backends.
   `smoothstep` with equal edges has one value on each target and on the oracle (decision D4, and
   the section on that value below). For the other classes, the section "The other classes at run
   time" gives the device's value beside the oracle's. Where they differ, this proposal makes a
-  program compile whose device value is not the oracle's; question 3 of The questions for the
-  owner asks whether that is accepted.
+  program compile whose device value is not the oracle's. Decision D6 accepts that for this
+  proposal, with follow-ups F1 and F2.
 
 ### Example before and after (OD-4)
 
@@ -268,7 +266,10 @@ time (`lo` and `hi` both 1):
   GPU give another value there.
 - Crossed edges (`low` above `high`) are not settled by this proposal. Tint accepts them as
   constants, and the oracle and SwiftShader agreed on the two inputs measured.
-- The owner confirms the value when reading this proposal. Until then the value is not approved.
+- **Decision D5 (the owner, 2026-12-02, relayed by the orchestrating session).** The value is C2.
+  Shown the four questions of this proposal with their recommendations, the owner answered
+  "추천안 승인". The options not chosen: C1, which changes the value the measured targets give at
+  the edge from 0 to 1, and C3, which no gate can hold.
 
 What the settled form costs (proposal, with what is measured):
 
@@ -311,7 +312,7 @@ give what the oracle gives? SwiftShader, WGSL from a compute pipeline, GLSL ES 3
 | `vec2(1, x)[2]`, an index past the end                                                                           | `undefined`                                           | the last component (WGSL and GLSL)      | **no**: the oracle has no value                                                   |
 
 - This proposal settles `smoothstep` with equal edges (decision D4) and nothing else in this table.
-  Question 3 of The questions for the owner asks whether that is accepted.
+  Decision D6 accepts that for this proposal.
 - Follow-up F1 (not in this proposal): `pack2x16float` of a value no `f16` holds, and an index past
   the end of a vector at run time, each have a finite or a missing oracle value that differs from
   the device. Each needs its own measurement and settled value. They are not made by this defect:
@@ -329,8 +330,8 @@ give what the oracle gives? SwiftShader, WGSL from a compute pipeline, GLSL ES 3
 > made and that its target refuses to evaluate, or evaluates to another value than the operation
 > has at run time: the pass that settles constant expressions binds an operand of such an
 > operation to a `let`, and the operation is evaluated when the shader runs. `smoothstep` whose
-> edges are equal must have one value on every target and on the oracle: [the value the owner
-> confirms; candidate C2 is 1 where `x` is above the edge, and 0 elsewhere].
+> edges are equal must have one value on every target and on the oracle: 1 where `x` is above
+> the edge, and 0 elsewhere.
 >
 > - Rationale: WGSL evaluates a constant expression when it creates the shader and makes one
 >   outside a builtin's domain or past the range of its type an error; the front end refuses one
@@ -340,8 +341,7 @@ give what the oracle gives? SwiftShader, WGSL from a compute pipeline, GLSL ES 3
 > - Derives from: change `0156`; #368; #613; #1789; OD-3; OD-9.
 > - Enforced by: named by the implementation (below, The tests).
 
-The bracket in the rule's last sentence is not approved text. The owner's confirmation of the
-value (question 1 of The questions for the owner) replaces it before acceptance.
+The value in the rule's last sentence is candidate C2, which the owner chose (decision D5).
 
 The number is 11.27 since `docs/language-design.md` ends at Rule 11.23 at the baseline, proposals
 0042 and 0133 claim Rule 11.24, 0144 claims 11.25 and 0154 claims 11.26.
@@ -404,8 +404,20 @@ WebGL2 keeps a value that differs from the oracle until that change, with the sa
 
 **Decision D4 (the owner, 2026-12-02, relayed by the orchestrating session).** `smoothstep` with
 equal edges: the compiler fixes the value. The words, the option not chosen and its cost are in
-"Decision D4 and the value of `smoothstep` with equal edges" above. The value itself (candidate
-C2) is this proposal's recommendation, and the owner has not confirmed it.
+"Decision D4 and the value of `smoothstep` with equal edges" above.
+**Decisions D5, D6 and D7 (the owner, 2026-12-02, relayed by the orchestrating session).** Shown the
+four questions of "The questions for the owner" below, the owner answered "추천안 승인" (the
+recommended options, approved). That answer decides the three questions that had a recommendation:
+
+- D5 (question 1): the value of `smoothstep` with equal edges is C2. Not chosen: C1 and C3.
+- D6 (question 3): decision D4's principle does not extend to the other run-time differences in
+  this proposal. F1 is an issue of its own, and F2 is a separate question. Not chosen: settle them
+  here. Cost of the choice: after this change a program that Tint refused compiles and gives on
+  the device a value that is not the oracle's, in the rows marked in The other classes at run time.
+- D7 (question 4): the count of changed goldens is measured as the first step of the
+  implementation, with an amendment if it is large. Not chosen: measure before acceptance.
+
+Question 2 had no recommendation, so the answer does not decide it. It is open.
 
 The session that drafted this text did not hear the owner. It records each decision as the
 orchestrating session relayed it. The first report of this session gave the count of refused
@@ -464,7 +476,7 @@ rewrite (option 1) over a refusal (option 2).
   The number of goldens and examples that change is unknown, not zero.
 - Unknown: the bundle size change (`scripts/bundle-budget.json`), the duration of the work, and its
   cost.
-- To resolve before acceptance: the questions for the owner below.
+- To resolve before acceptance: question 2 of the questions for the owner below.
 
 ### Independent review record
 
@@ -508,15 +520,16 @@ of The other classes at run time.
 
 ### The questions for the owner
 
-Each item gives its action, its reason, its risk and whether it can be undone. No answer is
-recorded as of 2026-12-02.
+Each item gives its action, its reason, its risk and whether it can be undone. On 2026-12-02 the
+owner answered questions 1, 3 and 4 as recommended (decisions D5, D6 and D7 in Why). **Question 2
+is open**: it had no recommendation, and the orchestrating session asks the owner.
 
-1. Confirm the value of `smoothstep` with equal edges. Recommended: C2 (1 above the edge, 0 at it
+1. Decided (D5): C2. Confirm the value of `smoothstep` with equal edges. Recommended: C2 (1 above the edge, 0 at it
    and below).
    - Reason: it is what the measured targets give today, and the oracle changes at one input.
    - Risk: only SwiftShader was measured; a hardware device may give 1 at the edge today.
    - Undo: possible before the implementation; after it, a change of the value moves goldens.
-2. Decide whether the front end keeps `TS8003` for a call the author wrote with constants outside
+2. Open. Decide whether the front end keeps `TS8003` for a call the author wrote with constants outside
    the domain (#613), now that the compiler can compile it. No recommendation: two principles point
    different ways (`CLAUDE.md`, The language design rules are normative).
    - Principle 1. Rule 12.6 and surface §52: the front end refuses, in the author's words, what
@@ -533,7 +546,7 @@ recorded as of 2026-12-02.
      an author's mistake compiles with no word; the change removes refusals, so this proposal would
      declare it and its tests.
    - Undo: possible; no release exists (OD-6).
-3. Decide whether decision D4's principle also covers the other differences of The other classes
+3. Decided (D6): as recommended. Decide whether decision D4's principle also covers the other differences of The other classes
    at run time. Recommended: no in this proposal, with F1 as an issue of its own and F2 as a
    separate question.
    - Reason: each of those differences exists today for operands computed at run time, so this
@@ -542,7 +555,7 @@ recorded as of 2026-12-02.
      that is not the oracle's (`log2(-1)`: 0 against NaN; `pack2x16float(vec2(1e10, 0))`: 65535
      against 31744). The gate makes no claim where the oracle's value is a NaN or an infinity.
    - Undo: possible; the follow-ups can join later by an amendment.
-4. Choose when the count of changed goldens is measured (P4). Recommended: as the first step of the
+4. Decided (D7): as recommended. Choose when the count of changed goldens is measured (P4). Recommended: as the first step of the
    implementation, with an amendment if the count is large.
    - Reason: the count needs the pass, at least as a prototype.
    - Risk: the accepted text may need an amendment that narrows P4's last row.
@@ -551,7 +564,7 @@ recorded as of 2026-12-02.
 ### Approval and plan record
 
 This record does not yet apply. Acceptance will require: the owner's decision on this text and on
-the value of `smoothstep` with equal edges, the pull request that merges it as `accepted`, the approved revision, and
+question 2, the pull request that merges it as `accepted`, the approved revision, and
 the assigned responsibilities.
 
 ### Configuration and validation record
@@ -565,7 +578,11 @@ ANGLE, and each deviation with its disposition.
 
 Open:
 
-- The four questions for the owner (above). Next action: the orchestrating session asks the owner.
+- Question 2 of the questions for the owner (above). Next action: the orchestrating session asks
+  the owner.
+- Follow-up F1 (decision D6). Next action: the orchestrating session opens an issue.
+- Follow-up F2 (decision D6). Next action: the orchestrating session asks the owner as a separate
+  question.
 - Not measured: a hardware GPU, Dawn's D3D and Metal backends, and the value of an index past a
   vector's end in GLSL ES 3.00 with the index in a local.
 
