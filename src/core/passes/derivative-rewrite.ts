@@ -14,36 +14,22 @@ import {
   type UniformityViolation,
 } from './uniformity.js';
 import { rebuild, deepCopy } from './derivative-rewrite/rebuild.js';
+import {
+  reasonKey,
+  Refusal,
+  refuse,
+  type DerivativeRewriteReason,
+} from './derivative-rewrite/refusal.js';
+export { reasonKey } from './derivative-rewrite/refusal.js';
+export type { DerivativeRewriteReason } from './derivative-rewrite/refusal.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
-
-export type DerivativeRewriteReason =
-  | { readonly kind: 'memory'; readonly name: string }
-  | { readonly kind: 'atomic' }
-  | { readonly kind: 'loop-trips' }
-  | { readonly kind: 'no-gradient'; readonly texture: string; readonly what: 'depth' | '1d' }
-  | { readonly kind: 'loop-variant' }
-  | { readonly kind: 'other' };
 
 export interface DerivativeRewrite {
   readonly module: ModuleDecl;
   readonly builtIfs: ReadonlyMap<Stmt, 'short-circuit' | 'conditional'>;
   readonly unreached: ReadonlyMap<string, DerivativeRewriteReason>;
 }
-
-export function reasonKey(v: Pick<UniformityViolation, 'callee' | 'span'>): string {
-  return `${v.callee}@${v.span === undefined ? '-' : `${v.span.start}:${v.span.length}`}`;
-}
-
-class Refusal extends Error {
-  constructor(readonly reason: DerivativeRewriteReason) {
-    super(`derivative rewrite refused: ${reason.kind}`);
-  }
-}
-
-const refuse = (reason: DerivativeRewriteReason): never => {
-  throw new Refusal(reason);
-};
 
 type TargetPlan =
   | { readonly kind: 'derivative' }
