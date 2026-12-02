@@ -80,7 +80,6 @@ import { foldIndexConst } from '../index-bound.js';
 import { secondNameOf } from './second-name.js';
 import { mathDeclarationOf } from '../math-binding.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
-import { staticThisClass } from '../class-names.js';
 import { refuseAtomicDeclaration } from './atomics.js';
 import { refuseRuntimeArrayLocal, runtimeArrayWithin } from './runtime-array.js';
 import { localFunctionOf } from './local-functions.js';
@@ -92,6 +91,7 @@ import { foldConstValue } from '../loop-bound.js';
 import { isComposite } from './statement/composite.js';
 import { defineLocal } from './statement/define-local.js';
 import { lowerBindingPattern } from './statement/binding-pattern.js';
+import { builtThisType, redeclaresVar } from './statement/declaration-checks.js';
 
 export function lowerStatements(
   statements: readonly ts.Statement[],
@@ -445,50 +445,6 @@ function lowerVariableDeclaration(
     }
   }
   return lowerDeclarationKind(decl, isConst, sourceFile, scope, diagnostics, spanNode);
-}
-
-function builtThisType(
-  annotated: ShaderType,
-  decl: ts.VariableDeclaration,
-  scope: LoweringScope,
-): ShaderType {
-  const init = decl.initializer !== undefined ? unwrapParens(decl.initializer) : undefined;
-  if (
-    annotated.kind !== 'struct' ||
-    init === undefined ||
-    !ts.isNewExpression(init) ||
-    init.expression.kind !== ts.SyntaxKind.ThisKeyword
-  ) {
-    return annotated;
-  }
-  const lexical = staticThisClass(init.expression)?.name?.text;
-  const runsFor = scope.staticClass();
-  return lexical === annotated.name && runsFor !== undefined && runsFor !== lexical
-    ? { kind: 'struct', name: runsFor }
-    : annotated;
-}
-
-function redeclaresVar(decl: ts.VariableDeclaration, name: string): boolean {
-  const fn = ts.findAncestor(decl.parent, ts.isFunctionLike);
-  if (fn === undefined) return false;
-  if (fn.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === name)) return true;
-  let found = false;
-  const visit = (node: ts.Node): void => {
-    if (found || node.pos >= decl.pos || ts.isFunctionLike(node) || ts.isClassLike(node)) return;
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === name &&
-      ts.isVariableDeclarationList(node.parent) &&
-      (node.parent.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0
-    ) {
-      found = true;
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  ts.forEachChild(fn, visit);
-  return found;
 }
 
 function lowerDeclarationKind(
