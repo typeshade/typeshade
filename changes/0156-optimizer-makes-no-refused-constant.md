@@ -1,6 +1,6 @@
 ---
 id: '0156'
-title: A constant outside a builtin's domain compiles, written in the call or passed through a helper, and has its run-time value on each target, since no emitted module holds a constant expression that a target refuses or folds to another value
+title: A constant outside a builtin's domain compiles, written in the call or passed through a helper, and no emitted function holds a constant expression that a target refuses
 status: draft
 rules:
   - '11.27'
@@ -23,13 +23,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0156, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and made the measurements below on 2026-12-01 and 2026-12-02. The orchestrating session relayed the owner's decisions (below). This row is attribution, not approval.                                                                                                                                                                                                                                                                              |
-| Applicability / Effectivity   | `src/core/passes/const-expr.ts` (`settleConstExprs`), `src/core/passes/opt/const-fold.ts`, the WGSL and the GLSL writers under `src/core/backends/`, `src/compiler/ts/loop-bound/const-proofs.ts` (`constCallOutsideDomain`), `scripts/compile-gate.ts`, `scripts/mutant-arm-known.ts`, `scripts/gpu-differential.ts`, `src/core/cpu-runtime/builtin-tables.ts` (the oracle's `smoothstep`), `docs/language-design.md` (a new Rule 11.27), `docs/use-typeshade-surface.md` §52. Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
-| Review baseline               | `origin/main` at `64328857cd719ac8b5cffacb9cdf6dfb6a99b239`. The scope table was measured at `d82133f` on 2026-12-01 and again at the baseline on 2026-12-02, with the same result.                                                                                                                                                                                                                                                                                                                                                            |
-| Review and revision authority | The pull request is #1845. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0156, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and made the measurements below on 2026-12-01 and 2026-12-02. The orchestrating session relayed the owner's decisions (below). This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                                         |
+| Applicability / Effectivity   | `src/core/passes/const-expr.ts` (`settleConstExprs`), `src/core/passes/opt/const-fold.ts`, the WGSL and the GLSL writers under `src/core/backends/`, `src/compiler/ts/loop-bound/const-proofs.ts` (`constCallOutsideDomain`), `src/compiler/ts/lower/const-call.ts` (`refuseConstCall`), `scripts/compile-gate.ts`, `scripts/mutant-arm-known.ts`, `scripts/gpu-differential.ts`, `src/core/cpu-runtime/builtin-tables.ts` (the oracle's `smoothstep`), `docs/language-design.md` (a new Rule 11.27), `docs/use-typeshade-surface.md` §52. Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
+| Review baseline               | `origin/main` at `64328857cd719ac8b5cffacb9cdf6dfb6a99b239`. The scope table was measured at `d82133f` on 2026-12-01 and again at the baseline on 2026-12-02, with the same result.                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Review and revision authority | The pull request is #1845. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 Each statement below is labelled where the difference matters: **Fact** (measured, with its
 configuration), **Inference**, **Proposal** or **Decision**.
@@ -146,7 +146,8 @@ it), and Dawn's D3D and Metal backends.
 
 ### Proposal: the behaviour after the change
 
-- P1. An emitted module holds no constant expression that its target refuses to evaluate, whether
+- P1. A function of an emitted module holds no constant expression that its target refuses to
+  evaluate (a module constant is P8), whether
   a pass of the compiler made it (decision D1) or the author wrote it (decision D8, and the
   section "Decision D8" below).
 - P2. The emit form is (a1). `settleConstExprs` (`src/core/passes/const-expr.ts`), which runs after
@@ -195,15 +196,21 @@ it), and Dawn's D3D and Metal backends.
 - P6. The author's source does not change. The front end no longer refuses a constant call outside
   a builtin's domain (decision D8). The section "Decision D8: the refusals that go and the refusals
   that stay" lists each refusal, its text and what the program compiles to.
-- P8. A module constant. `const K: f32 = sqrt(-1.);` at module scope has no statement before it, so
-  P2 cannot bind there, and WGSL evaluates a module `const` and a module `var`'s initializer when it
-  creates the shader. **Proposal, not measured:** the compiler emits no WGSL `const` for such a
-  constant; each function that reads `K` gets the bound operation of P2 in its place. Where the
-  language needs the value at compile time (an array's length, a loop bound the compiler counts, a
-  `@compute` size), the constant has no usable value, and the front end refuses that use and says
-  why. If the implementation finds this form larger than the rest of the proposal, the module
-  constant stays refused with a text that says "not supported yet" (OD-9), and an amendment
-  records it.
+- P8. A module constant is deferred. `const K: f32 = sqrt(-1.);` at module scope has no statement
+  before it, so P2 cannot bind there, and WGSL evaluates a module `const` and a module `var`'s
+  initializer when it creates the shader. This proposal does not compile that form:
+  - A module constant whose initializer is a call outside the domain stays refused (`TS8003`). Its
+    sentence changes to say that the form is not supported yet at module scope and that the call
+    compiles inside a function (OD-9: "The compiler does not implement it yet, and the diagnostic
+    says so"). The implementation writes the sentence and its test in both halves.
+  - Why it is deferred: a module constant is read outside the pass. The oracle evaluates its
+    `valueExpr` (`src/core/oracle.ts`), as does `src/core/cpu-codegen.ts`; the host face exports it
+    (`src/compiler/ts/host-face.ts`); the language service reads it; another module constant may
+    read it (`const L = K * 2`); and an array's length or a counted loop's bound may need its value
+    at compile time. A form for all of these is a change of its own (follow-up F6).
+  - A known gap stays: `const K: f32 = mix(0., 3e38, 3.);` compiles in both halves today and Tint
+    refuses its WGSL (fact). The front end has no check for it, and P2 cannot bind it. It is an
+    open deviation from P1 until follow-up F6.
 - P7. The value at run time. A bound operation is evaluated by its target when the shader runs.
   `smoothstep` with equal edges has one value on each target and on the oracle (decision D4, and
   the section on that value below). For the other classes, the section "The other classes at run
@@ -343,7 +350,10 @@ the recommendation?). The orchestrating session recommended that the refusal goe
 answered "승인". Principle 2 of question 2 holds. The option not chosen: the refusal stays (Rule
 12.6 and surface §52 as they are). Its cost: one program is refused or accepted by where its
 constants are written. The cost of the choice, as shown to the owner: an author's mistake compiles
-with no word, and the `TS8003` sentences and the text of surface §52 go. A warning in place of the
+with no word, and the `TS8003` sentences and the text of surface §52 go. A cost the relayed record
+does not name, and which the owner reads here: a directly written `log2(-1.)` and `acosh(0.5)`
+compile to 0 and to 89.128… on the measured device, where the oracle gives NaN (The other classes
+at run time). Decision D6 accepted the same values for the helper form. A warning in place of the
 refusal was named as a separate question and is not part of this proposal (follow-up F3).
 
 The grounds the orchestrating session gave, checked against `docs/owner-decisions.md` by the
@@ -382,7 +392,8 @@ every row.
 
 New fact from this table: twelve directly written forms compile in both halves today and are
 refused by Tint (the rows in bold; `dot(vec2(3e38, 3e38), vec2(3e38, 3e38))` compiles and Tint
-accepts it). The defect of this proposal therefore exists with no helper too. P1 and P2 cover
+accepts it; measured on 2026-12-02 with the other rows, and not explained). The defect of this
+proposal therefore exists with no helper too. P1 and P2 cover
 these forms as they cover the helper forms, and no diagnostic changes for them.
 
 #### The refusals that go (proposal, from D8)
@@ -405,7 +416,7 @@ edges two different values.`
 | Refusal                                                                                                | Why it stays                                                                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The range sentence (`constF32OutOfRange`): `exp(100.)`, `10. ** 40.`, `3e38 * 10.`, the literal `1e40` | **Open question 5.** The decision D8 was asked and answered about a call outside the domain. The range sentence gives another reason ("there is no wider type here for it to take"), and the proposal does not extend D8 to it without the owner's word. |
-| A float or an integer division by a constant zero; a shift amount outside 0 to 31                      | Rule 7.4 requires each. The proposal does not touch Rule 7.4.                                                                                                                                                                                            |
+| A float or an integer division by a constant zero; a shift amount outside 0 to 31                      | Not in the scope of D8, and Rule 7.4 requires each today. It has the same shape as question 2: `h(1., 0.)` compiles (class R2, P2) and `1. / 0.` is refused. A change needs an edit of Rule 7.4, which is the owner's. Follow-up F5.                     |
 | A `clamp` with crossed constant bounds (`crossedClampBounds`)                                          | Not in the measured scope of D8. It has the same shape as question 2: the helper form compiles today, since `settleConstExprs` settles it. Follow-up F4.                                                                                                 |
 | `TS8016` for a constant index past the end                                                             | Decision D6 left the index out: the oracle has no value there (follow-up F1).                                                                                                                                                                            |
 | A module constant that is no foldable constant (`length(…)`, `bitcast<f32>(…)` as an initializer)      | Another refusal, with another reason. Not touched.                                                                                                                                                                                                       |
@@ -425,13 +436,21 @@ export function fs(uv: location<0, vec2>): vec4 {
 | WGSL        | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `let _c0 = -1.0;` `return vec4<f32>(f32(uv.x > 0.25), sqrt(_c0), 0.0, 1.0);` (the names are the implementation's)                                                                         |
 | Value       | none                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | red: 0 where `uv.x` is at or below 0.25, 1 above it (decision D5). green: `sqrt` of -1 at run time: NaN on the oracle and on SwiftShader; the differential gate carries no claim on a NaN |
 
-The helper form of the first example (`band(0.25, 0.25, uv.x)`, `root(-1)`) compiles to the same
-operations and the same values.
+The `smoothstep` cell shows decision D4's settled value, not P2's binding: with two equal constant
+edges the pass writes the value alone. The helper form of the first example
+(`band(0.25, 0.25, uv.x)`, `root(-1)`) compiles to the same operations and the same values.
+
+Why the range sentence is kept apart from D8. `refuseConstCall` runs the domain check and then the
+range check, surface §52's bullet covers both under "(issue #613)", and `10. ** 40.` is the same
+`pow` call as `(-2.) ** 0.5`. The question put to the owner named "(#613)", so the answer can be
+read as covering both. The drafting session did not read it that way: the two principles and the
+example shown were about the domain, and the range sentence states another reason. The split is on
+purpose, and question 5 asks the owner to close it.
 
 ### The text of Rule 11.27 (proposal)
 
-> **Rule 11.27.** An emitted module must hold no constant expression that a pass of the compiler
-> made and that its target refuses to evaluate, or evaluates to another value than the operation
+> **Rule 11.27.** A function of an emitted module must hold no constant expression that its target
+> refuses to evaluate, or evaluates to another value than the operation
 > has at run time: the pass that settles constant expressions binds an operand of such an
 > operation to a `let`, and the operation is evaluated when the shader runs. `smoothstep` whose
 > edges are equal must have one value on every target and on the oracle: 1 where `x` is above
@@ -582,7 +601,15 @@ rewrite (option 1) over a refusal (option 2).
 - Rule 12.6 ("A requirement the front end can check must be checked at the front end") is read, not
   edited: its text and its `Enforced by` list do not name the domain check. After D8 a call
   outside the domain is no requirement of the target that the author must meet, so the rule has
-  nothing to check there (**inference**; the second review tests it).
+  nothing to check there (**inference**). The second review read the rule: its text and its list need no edit, and its
+  rationale ("the earliest opportunity is the source line") reads against D8, which holds over
+  it (`CLAUDE.md`, The owner's decisions).
+- Also touched by the implementation: `AGENTS.md`, which says the front end refuses these calls;
+  the `Why:` comment on the table of domains, which moves to `src/core/` with it (then
+  `bun run bake:comment-baseline`); `reqs/rules/RULE-1206.md`, which links
+  `src/compiler/ts/const-call-domain.test.ts` (then `bun run reqs:sync`,
+  `python scripts/doorstop-check.py -C` and a `doorstop review` after a person reads it). The
+  table `CONST_CALLS` of `src/compiler/ts/loop-bound/const-components.ts` stays for the range check.
 - The front end: the domain branch of `refuseConstCall` and `constCallOutsideDomain` go
   (`src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/loop-bound/const-proofs.ts`,
   `src/compiler/ts/loop-bound.ts`, and the callers in `src/compiler/ts/lower/expression-call.ts`
@@ -652,6 +679,29 @@ writers; it rewrites expressions only; `specializeAndInline` runs only at `O2` o
 `KNOWN_REFUSALS` is empty; `noClaim` is as quoted; `scripts/gpu-differential.ts` skips a value where
 the `f32` oracle differs from the `f64` one (counted as `rounded`), which explains the range rows
 of The other classes at run time.
+
+#### Second review, of the part widened by decision D8
+
+Reviewer: a second Claude Code sub-agent (Sonnet) that did not write this proposal, started by the
+drafting session on 2026-12-02. Revision reviewed: commit `e18488e`, the widened part only. It
+could not repeat the measurements or check the relayed words of the owner against a record.
+
+| #   | Severity   | Finding                                                                                                                                                                                                       | Answer                                                                                                                                          |
+| --- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | should-fix | Rule 7.4's refusals were kept as binding with no question, while its rationale is the ground D8 set aside; `h(1., 0.)` compiles and `1. / 0.` does not.                                                       | Fixed: the cell states the shape, and follow-up F5 puts it to the owner. The proposal does not edit Rule 7.4.                                   |
+| 2   | should-fix | The split between the domain and the range sentence is not explained, though one function, one bullet and one issue number cover both. The D8 cost omitted the device values of `log2(-1.)` and `acosh(0.5)`. | Fixed: the reason for the split is written after the example, and the cost is added to the record of D8. Open: question 5.                      |
+| 3   | should-fix | P8 contradicted "the refusals that go", omitted the readers of a module constant, and left `mix(0., 3e38, 3.)` as a module constant uncovered by P1.                                                          | Fixed: P8 is an explicit deferral with its readers named; P1 and Rule 11.27 speak of a function; the gap is an open deviation and follow-up F6. |
+| 4   | should-fix | P1 covered a constant the author wrote, and Rule 11.27 said "that a pass of the compiler made".                                                                                                               | Fixed: the rule's first sentence follows P1.                                                                                                    |
+| 5   | note       | What it touches omitted `AGENTS.md`, the `Why:` comment that moves, `reqs/rules/RULE-1206.md` and `const-call.ts` in the applicability row.                                                                   | Fixed.                                                                                                                                          |
+| 6   | note       | "`dot` written directly compiles and Tint accepts it" sits oddly with P4's last row.                                                                                                                          | Kept: it was measured with the other rows. The text now says it is measured and not explained.                                                  |
+| 7   | note       | The example's `smoothstep` cell uses D4's value, not P2's binding. The title was a sentence of 60 words.                                                                                                      | Fixed: one sentence says so, and the title is shorter.                                                                                          |
+| 8   | note       | "The second review tests it" was a placeholder.                                                                                                                                                               | Fixed: the sentence gives the review's result.                                                                                                  |
+
+Verified by the second reviewer by reading: the quoted sentences of OD-9, OD-3 and OD-5 and of
+`CLAUDE.md` are in those texts, and no entry OD-1 to OD-11 is reversed; Rule 12.6's text and list
+do not name the domain check; `refuseConstCall` has the two branches; the front end has no check
+for the twelve forms; the language service reuses the diagnostics of `compile()`; `scripts/changes.ts`
+catches what the front matter declares.
 
 ### The questions for the owner
 
@@ -741,7 +791,11 @@ Open:
 - Follow-up F4: a `clamp` with crossed constant bounds is refused where the author writes it and
   compiles through a helper. It has the shape of question 2. Next action: the orchestrating
   session asks the owner, or opens an issue.
-- P8, the module constant, is a proposal that was not measured.
+- Follow-up F5: Rule 7.4's refusals of a division by a constant zero and of a shift amount have the
+  shape of question 2. Next action: the orchestrating session asks the owner.
+- Follow-up F6 (P8): a module constant whose initializer is outside the domain, and the module
+  constant `mix(0., 3e38, 3.)` that Tint refuses today. Next action: an issue, then a proposal or
+  an amendment.
 - Follow-up F1 (decision D6). Next action: the orchestrating session opens an issue.
 - Follow-up F2 (decision D6). Next action: the orchestrating session asks the owner as a separate
   question.
@@ -751,7 +805,8 @@ Open:
 Out of scope:
 
 - The refusals listed under "The refusals that stay": the range sentence (open question 5), Rule
-  7.4's division and shift, the crossed `clamp`, `TS8016`.
+  7.4's division and shift (follow-up F5), the crossed `clamp` (follow-up F4), `TS8016`.
+- A module constant outside the domain (P8, follow-up F6).
 - A warning in place of the refusal that goes (follow-up F3).
 - `smoothstep` with crossed edges.
 - Interprocedural constant propagation in the front end (option 3).
