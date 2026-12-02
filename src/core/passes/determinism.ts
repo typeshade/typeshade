@@ -70,17 +70,6 @@ export interface DeterminismEntry {
   readonly note?: string;
 }
 
-const ulp = (bound: string): DeterminismAccuracy => ({ kind: 'ulp', bound });
-const absolute = (bound: string): DeterminismAccuracy => ({ kind: 'absolute', bound });
-const inherited = (from: string, note?: string): DeterminismAccuracy =>
-  note === undefined
-    ? { kind: 'inherited', bound: `inherited from ${from}` }
-    : { kind: 'inherited', bound: `inherited from ${from}`, note };
-const target = (bound: string, note: string): DeterminismAccuracy => ({
-  kind: 'target',
-  bound,
-  note,
-});
 const UNBOUNDED: DeterminismAccuracy = {
   kind: 'unbounded',
   bound: 'no bound: the spec asks only for a pragmatically useful result',
@@ -122,35 +111,42 @@ const QUANTIZE_NOTE =
   'GLSL ES 3.00 has no such builtin and the backend spells it as packHalf2x16 then unpackHalf2x16, one component at a time; measured against a WGSL driver, the two part in three places — a value exactly halfway between two binary16 neighbours (the GLSL round trip rounds to nearest even, the driver moved), a magnitude above the largest finite binary16 (WGSL gives an infinity, the GLSL round trip a NaN), and a magnitude below the smallest normal one (the driver flushed it to zero, the GLSL round trip kept the subnormal)';
 
 const F32_ACCURACY: Readonly<Record<string, DeterminismAccuracy>> = {
-  '/': ulp('2.5 ULP for a divisor with magnitude in [2^-126, 2^126]'),
-  '%': inherited('x - y * trunc(x / y)'),
-  acos: absolute('the worse of 6.77e-5 absolute error and atan2(sqrt(1 - x * x), x)'),
-  acosh: inherited('log(x + sqrt(x * x - 1))'),
-  asin: absolute('the worse of 6.81e-5 absolute error and atan2(x, sqrt(1 - x * x))'),
-  asinh: inherited('log(x + sqrt(x * x + 1))'),
-  atan: ulp('4096 ULP'),
-  atan2: ulp('4096 ULP for |x| in [2^-126, 2^126] and a finite normal y'),
-  atanh: inherited('log((1 + x) / (1 - x)) * 0.5'),
-  cos: absolute('2^-11 absolute error for x in [-π, π]'),
-  cosh: inherited('(exp(x) + exp(-x)) * 0.5'),
-  cross: inherited('x[i] * y[j] - x[j] * y[i]'),
-  degrees: inherited('x * 57.295779513082322865'),
+  '/': { kind: 'ulp', bound: '2.5 ULP for a divisor with magnitude in [2^-126, 2^126]' },
+  '%': { kind: 'inherited', bound: 'inherited from x - y * trunc(x / y)' },
+  acos: {
+    kind: 'absolute',
+    bound: 'the worse of 6.77e-5 absolute error and atan2(sqrt(1 - x * x), x)',
+  },
+  acosh: { kind: 'inherited', bound: 'inherited from log(x + sqrt(x * x - 1))' },
+  asin: {
+    kind: 'absolute',
+    bound: 'the worse of 6.81e-5 absolute error and atan2(x, sqrt(1 - x * x))',
+  },
+  asinh: { kind: 'inherited', bound: 'inherited from log(x + sqrt(x * x + 1))' },
+  atan: { kind: 'ulp', bound: '4096 ULP' },
+  atan2: { kind: 'ulp', bound: '4096 ULP for |x| in [2^-126, 2^126] and a finite normal y' },
+  atanh: { kind: 'inherited', bound: 'inherited from log((1 + x) / (1 - x)) * 0.5' },
+  cos: { kind: 'absolute', bound: '2^-11 absolute error for x in [-π, π]' },
+  cosh: { kind: 'inherited', bound: 'inherited from (exp(x) + exp(-x)) * 0.5' },
+  cross: { kind: 'inherited', bound: 'inherited from x[i] * y[j] - x[j] * y[i]' },
+  degrees: { kind: 'inherited', bound: 'inherited from x * 57.295779513082322865' },
   determinant: UNBOUNDED,
-  distance: inherited('length(x - y)'),
-  dot: inherited('the sum of x[i] * y[i]'),
+  distance: { kind: 'inherited', bound: 'inherited from length(x - y)' },
+  dot: { kind: 'inherited', bound: 'inherited from the sum of x[i] * y[i]' },
   dpdx: UNBOUNDED,
   dpdxCoarse: UNBOUNDED,
   dpdxFine: UNBOUNDED,
   dpdy: UNBOUNDED,
   dpdyCoarse: UNBOUNDED,
   dpdyFine: UNBOUNDED,
-  exp: ulp('3 + 2 * |x| ULP'),
-  exp2: ulp('3 + 2 * |x| ULP'),
-  faceForward: inherited('select(-x, x, dot(z, y) < 0)'),
-  fma: inherited(
-    'x * y + z',
-    'GLSL ES 3.00 has no fma and the backend spells it a * b + c, which its §4.5.1 lets be one fused or two correctly rounded operations, the same room WGSL leaves fma',
-  ),
+  exp: { kind: 'ulp', bound: '3 + 2 * |x| ULP' },
+  exp2: { kind: 'ulp', bound: '3 + 2 * |x| ULP' },
+  faceForward: { kind: 'inherited', bound: 'inherited from select(-x, x, dot(z, y) < 0)' },
+  fma: {
+    kind: 'inherited',
+    bound: 'inherited from x * y + z',
+    note: 'GLSL ES 3.00 has no fma and the backend spells it a * b + c, which its §4.5.1 lets be one fused or two correctly rounded operations, the same room WGSL leaves fma',
+  },
   fract: {
     kind: 'inherited',
     bound:
@@ -159,47 +155,62 @@ const F32_ACCURACY: Readonly<Record<string, DeterminismAccuracy>> = {
   fwidth: UNBOUNDED,
   fwidthCoarse: UNBOUNDED,
   fwidthFine: UNBOUNDED,
-  inverseSqrt: ulp('2 ULP'),
+  inverseSqrt: { kind: 'ulp', bound: '2 ULP' },
   ldexp: EXACT,
-  length: inherited('sqrt(dot(x, x)) for a vector, sqrt(x * x) for a scalar'),
-  log: absolute('2^-21 absolute error for x in [0.5, 2], 3 ULP outside it'),
-  log2: absolute('2^-21 absolute error for x in [0.5, 2], 3 ULP outside it'),
-  mix: inherited('x * (1 - z) + y * z'),
-  mod: inherited(
-    'x - y * floor(x / y)',
-    'spelled x - y * floor(x / y) on WGSL and mod(x, y) on GLSL ES 3.00; both inherit from that formula',
-  ),
-  normalize: inherited('x / length(x)'),
-  pack2x16snorm: target('correct result', HALF_NOTE),
-  pack2x16unorm: target('correct result', HALF_NOTE),
-  pack4x8unorm: target('correct result', UNORM_HALF_NOTE),
-  pack4x8snorm: target('correct result', SNORM_HALF_NOTE),
-  quantizeToF16: target('correct result', QUANTIZE_NOTE),
-  quantizeToF16Vec2: target('correct result', QUANTIZE_NOTE),
-  quantizeToF16Vec3: target('correct result', QUANTIZE_NOTE),
-  quantizeToF16Vec4: target('correct result', QUANTIZE_NOTE),
-  pow: inherited('exp2(y * log2(x))', POW_NOTE),
-  radians: inherited('x * 0.017453292519943295474'),
-  reflect: inherited('x - 2 * dot(x, y) * y'),
-  refract: inherited(
-    'z * x - (z * dot(y, x) + sqrt(k)) * y, k = 1 - z * z * (1 - dot(y, x) * dot(y, x))',
-  ),
-  sin: absolute('2^-11 absolute error for x in [-π, π]'),
-  sinh: inherited('(exp(x) - exp(-x)) * 0.5'),
-  smoothstep: inherited('t * t * (3 - 2 * t), t = clamp((x - edge0) / (edge1 - edge0), 0, 1)'),
-  sqrt: inherited('1 / inverseSqrt(x)'),
-  tan: inherited('sin(x) / cos(x)'),
-  tanh: absolute('the worse of 1e-5 absolute error and sinh(x) / cosh(x)'),
-  unpack2x16snorm: ulp('3 ULP'),
-  unpack2x16unorm: ulp('3 ULP'),
-  unpack4x8snorm: ulp('3 ULP'),
-  unpack4x8unorm: ulp('3 ULP'),
+  length: {
+    kind: 'inherited',
+    bound: 'inherited from sqrt(dot(x, x)) for a vector, sqrt(x * x) for a scalar',
+  },
+  log: { kind: 'absolute', bound: '2^-21 absolute error for x in [0.5, 2], 3 ULP outside it' },
+  log2: { kind: 'absolute', bound: '2^-21 absolute error for x in [0.5, 2], 3 ULP outside it' },
+  mix: { kind: 'inherited', bound: 'inherited from x * (1 - z) + y * z' },
+  mod: {
+    kind: 'inherited',
+    bound: 'inherited from x - y * floor(x / y)',
+    note: 'spelled x - y * floor(x / y) on WGSL and mod(x, y) on GLSL ES 3.00; both inherit from that formula',
+  },
+  normalize: { kind: 'inherited', bound: 'inherited from x / length(x)' },
+  pack2x16snorm: { kind: 'target', bound: 'correct result', note: HALF_NOTE },
+  pack2x16unorm: { kind: 'target', bound: 'correct result', note: HALF_NOTE },
+  pack4x8unorm: { kind: 'target', bound: 'correct result', note: UNORM_HALF_NOTE },
+  pack4x8snorm: { kind: 'target', bound: 'correct result', note: SNORM_HALF_NOTE },
+  quantizeToF16: { kind: 'target', bound: 'correct result', note: QUANTIZE_NOTE },
+  quantizeToF16Vec2: { kind: 'target', bound: 'correct result', note: QUANTIZE_NOTE },
+  quantizeToF16Vec3: { kind: 'target', bound: 'correct result', note: QUANTIZE_NOTE },
+  quantizeToF16Vec4: { kind: 'target', bound: 'correct result', note: QUANTIZE_NOTE },
+  pow: { kind: 'inherited', bound: 'inherited from exp2(y * log2(x))', note: POW_NOTE },
+  radians: { kind: 'inherited', bound: 'inherited from x * 0.017453292519943295474' },
+  reflect: { kind: 'inherited', bound: 'inherited from x - 2 * dot(x, y) * y' },
+  refract: {
+    kind: 'inherited',
+    bound:
+      'inherited from z * x - (z * dot(y, x) + sqrt(k)) * y, k = 1 - z * z * (1 - dot(y, x) * dot(y, x))',
+  },
+  sin: { kind: 'absolute', bound: '2^-11 absolute error for x in [-π, π]' },
+  sinh: { kind: 'inherited', bound: 'inherited from (exp(x) - exp(-x)) * 0.5' },
+  smoothstep: {
+    kind: 'inherited',
+    bound: 'inherited from t * t * (3 - 2 * t), t = clamp((x - edge0) / (edge1 - edge0), 0, 1)',
+  },
+  sqrt: { kind: 'inherited', bound: 'inherited from 1 / inverseSqrt(x)' },
+  tan: { kind: 'inherited', bound: 'inherited from sin(x) / cos(x)' },
+  tanh: { kind: 'absolute', bound: 'the worse of 1e-5 absolute error and sinh(x) / cosh(x)' },
+  unpack2x16snorm: { kind: 'ulp', bound: '3 ULP' },
+  unpack2x16unorm: { kind: 'ulp', bound: '3 ULP' },
+  unpack4x8snorm: { kind: 'ulp', bound: '3 ULP' },
+  unpack4x8unorm: { kind: 'ulp', bound: '3 ULP' },
 };
 
 const MATRIX_PRODUCT: Readonly<Record<string, DeterminismAccuracy>> = {
-  'mat * vec': inherited('dot(transpose(m)[i], v) for component i'),
-  'vec * mat': inherited('dot(v, m[i]) for component i'),
-  'mat * mat': inherited('the matrix product, each element a sum of products'),
+  'mat * vec': {
+    kind: 'inherited',
+    bound: 'inherited from dot(transpose(m)[i], v) for component i',
+  },
+  'vec * mat': { kind: 'inherited', bound: 'inherited from dot(v, m[i]) for component i' },
+  'mat * mat': {
+    kind: 'inherited',
+    bound: 'inherited from the matrix product, each element a sum of products',
+  },
 };
 
 const EXACT_PREFIXES: readonly string[] = [
