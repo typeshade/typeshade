@@ -27,6 +27,17 @@ import type {
   Flow,
   Exit,
 } from './uniformity/types.js';
+import {
+  join,
+  UNKNOWN,
+  rank,
+  joinKnown,
+  degrade,
+  sameEnv,
+  sameArgs,
+  mergeEnv,
+} from './uniformity/lattice.js';
+export { sameArgs } from './uniformity/lattice.js';
 export type {
   Uniformity,
   Via,
@@ -46,50 +57,6 @@ const isUniformBuiltin = (name: string): boolean =>
   name === 'num_workgroups' ||
   name === 'subgroup_size' ||
   name === 'num_subgroups';
-
-function join(a: Uniformity, b: Uniformity): Uniformity {
-  if (a === 'non-uniform' || b === 'non-uniform') return 'non-uniform';
-  return a === 'uniform' && b === 'uniform' ? 'uniform' : 'unknown';
-}
-
-const UNKNOWN: Known = { at: 'unknown', why: 'a value this compiler cannot classify' };
-
-const rank = (u: Uniformity): number => (u === 'uniform' ? 0 : u === 'unknown' ? 1 : 2);
-
-function joinKnown(a: Known, b: Known): Known {
-  return rank(b.at) > rank(a.at) ? b : a;
-}
-
-function degrade(flow: Known, by: Known | undefined): Known {
-  return by === undefined ? flow : joinKnown(flow, by);
-}
-
-function sameEnv(a: Env, b: Env): boolean {
-  if (a.size !== b.size) return false;
-  for (const [k, v] of a) {
-    const o = b.get(k);
-    if (o === undefined || o.at !== v.at) return false;
-  }
-  return true;
-}
-
-export function sameArgs(
-  a: readonly Known[] | undefined,
-  b: readonly Known[] | undefined,
-): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((x, i) => x.at === b[i]?.at);
-}
-
-function mergeEnv(a: Env, b: Env): Env {
-  const out: Env = new Map(a);
-  for (const [k, v] of b) {
-    const prior = out.get(k);
-    out.set(k, prior === undefined ? v : joinKnown(prior, v));
-  }
-  return out;
-}
 
 function paramUniformity(
   m: ModuleDecl,
