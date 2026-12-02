@@ -60,9 +60,7 @@ import { splitF64 } from '../fp64/df64-lib.js';
 /** The width of every texture the executor makes: memory, state and output wrap into rows. */
 export const GL_COMPUTE_WIDTH = 2048;
 
-/** The rows of one layer. Memory, state and output are 2D array textures, so a buffer of any
- *  size is layers of `GL_COMPUTE_WIDTH × GL_COMPUTE_LAYER_ROWS` words; 2048 is the least
- *  `MAX_TEXTURE_SIZE` WebGL2 guarantees. */
+// Why: 2048 is the least `MAX_TEXTURE_SIZE` WebGL2 guarantees.
 export const GL_COMPUTE_LAYER_ROWS = 2048;
 
 /** The shape of the executor's textures (`PackGlCompute['layout']`). A test passes a small one,
@@ -84,8 +82,7 @@ const KEYS_WORD = 5;
 export const GL_FIRST_PASS = 1;
 export const GL_ALL_RUN = 2;
 
-/** The texels one transform feedback draw takes: the 64 interleaved components WebGL2
- *  guarantees. */
+// Why: a transform feedback draw takes 64 interleaved components, as WebGL2 guarantees.
 const SLICE_TEXELS = 16;
 
 /** One memory root, one atomic cut's request, and what the executor runs for one entry: the
@@ -336,12 +333,8 @@ export class Lanes {
 /** A sampled texture the pass program reads (`PackGlCompute['textures']`). */
 export type GlTexture = NonNullable<PackGlCompute['textures']>[number];
 
-/** Why the pass program cannot bind a handle of type `t`, or `undefined` when it binds it as it
- *  is. GLSL ES 3.00 reads every sampler a fragment stage reads in a vertex stage as well: a 2D,
- *  2D array, 3D or cube texture of any element, a depth texture of those dimensions as the shadow
- *  sampler its comparison sampler fuses into, and the sampler. A 1D, cube array or multisampled
- *  texture is not supported yet on the WebGL2 tier (Rule 10.5). A storage
- *  texture is no sampler: `storageTexturesAsRoots` makes it a memory root. */
+// Why: GLSL ES 3.00 reads every sampler a fragment stage reads in a vertex stage as well; a 1D,
+// cube array or multisampled texture is not supported yet on the WebGL2 tier (Rule 10.5).
 function glUnbound(t: ShaderType): string | undefined {
   switch (t.kind) {
     case 'sampler':
