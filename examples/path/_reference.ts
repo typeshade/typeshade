@@ -217,6 +217,9 @@ export function reference(): Readonly<Record<string, readonly number[]>> {
     }),
     'double-array': Array.from({ length: INPUTS.double.count }, (_, i) => 2 * i),
     'image-blur': blurPicture(),
+    'sum-array': [
+      Array.from({ length: INPUTS.sum.count }, (_, i) => (i % 10) + 1).reduce((a, b) => a + b, 0),
+    ],
     'parallel-sum': [
       Array.from({ length: INPUTS.sum.count }, (_, i) => (i % 10) + 1).reduce((a, b) => a + b, 0),
     ],

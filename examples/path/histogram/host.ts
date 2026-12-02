@@ -1,4 +1,4 @@
-// Step 15. An array of atomics is passed as a typed array of its integers.
+// Step 16. An array of atomics is passed as a typed array of its integers.
 // The eight counts are the heights of the eight bars of the chart.
 import { histogram } from './histogram.shade.ts';
 

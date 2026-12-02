@@ -1,6 +1,6 @@
 ---
 id: '0145'
-title: An author learns TypeShade from a path of 17 examples and finds the other examples in a gallery
+title: An author learns TypeShade from a path of 18 examples and finds the other examples in a gallery
 status: accepted
 rules:
   - '4.3'
@@ -65,6 +65,7 @@ examples:
   - textured-cube
   - double-array
   - image-blur
+  - sum-array
   - parallel-sum
   - histogram
   - particle-system
@@ -141,8 +142,9 @@ No id clashes with an existing example id, so no name is changed.
 |                       | 11   | `textured-cube`   | a textured cube        | textures and samplers                                                                         |
 | 4 GPU compute         | 12   | `double-array`    | a list of numbers      | the first compute kernel, a run, reading results back                                         |
 |                       | 13   | `image-blur`      | a blurred image        | an image kernel                                                                               |
-|                       | 14   | `parallel-sum`    | a sum                  | workgroup memory, barriers                                                                    |
-|                       | 15   | `histogram`       | a bar chart            | atomics                                                                                       |
+|                       | 14   | `sum-array`       | a sum                  | a kernel function that takes an array and returns a number (amendment A21, change 0158)       |
+|                       | 15   | `parallel-sum`    | a sum                  | workgroup memory, barriers: what a kernel function does underneath                            |
+|                       | 16   | `histogram`       | a bar chart            | atomics                                                                                       |
 | 5 Putting it together | 16   | `particle-system` | thousands of particles | compute moves them, render draws them. No new concept: it joins steps 9 to 15.                |
 |                       | 17   | `ray-tracer`      | a ray-traced scene     | everything together. No new concept.                                                          |
 
@@ -1775,3 +1777,9 @@ For each repository in `downstream`. This is expected work. No responsibility is
 
 Track the downstream changes, the compiler pins and the proposal-id records separately after
 the compiler's work is done. Keep each undelivered obligation pending.
+
+### A21. A step that sums with a kernel function (2026-12-02, change 0158)
+
+- [fact] Change 0158 adds `sum-array` as step 14. `parallel-sum` is step 15 and `histogram` is step 16. `ray-tracer` stays step 17 (0158 Q1, recommended answer).
+- [fact] The planned `particle-system` keeps the number 16 in the table of the path until milestone M6 writes it. The table above lists `histogram` as 16 and the step as planned in the same column. This collision is open until M6 (0158 Q1).
+- [fact] The step table above, the title count and the front-matter list follow this order. Steps 12 to 15 in the M3 and Part 4 records above are the historical numbers.

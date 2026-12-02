@@ -1,6 +1,6 @@
 "use typeshade";
 
-// Step 14. Workgroup memory is shared by the 64 invocations of one workgroup. A barrier orders the rounds.
+// Step 15. Workgroup memory is shared by the 64 invocations of one workgroup. A barrier orders the rounds.
 declare const numbers: storage<array<f32>>;
 declare const total: storage<array<f32>, "read_write">;
 
