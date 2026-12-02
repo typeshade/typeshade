@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { uniformityViolations } from './uniformity.js';
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
-import { boolT, f32T, u32T, vec3uT, voidT } from '../ir/types.js';
+import { boolT, f32T, u32T, vec3uT, voidT, type ShaderType } from '../ir/types.js';
 
-const callOf = (fn: string, type = voidT): Expr => ({ op: 'call', type, fn, args: [] });
+const callOf = (fn: string, type: ShaderType = voidT): Expr => ({ op: 'call', type, fn, args: [] });
 const onBuiltin = (builtin: string, body: readonly Stmt[]): ModuleDecl => {
   const cond: Expr = {
     op: 'compare',
@@ -21,7 +21,10 @@ const onBuiltin = (builtin: string, body: readonly Stmt[]): ModuleDecl => {
   };
   return { consts: [], structs: [], bindings: [], funcs: [cs] };
 };
-const callStmt = (fn: string, type = voidT): Stmt => ({ s: 'call', expr: callOf(fn, type) });
+const callStmt = (fn: string, type: ShaderType = voidT): Stmt => ({
+  s: 'call',
+  expr: callOf(fn, type),
+});
 
 describe('the call and builtin tables of the uniformity walk', () => {
   it.each(['workgroupBarrier', 'storageBarrier', 'textureBarrier'])(
