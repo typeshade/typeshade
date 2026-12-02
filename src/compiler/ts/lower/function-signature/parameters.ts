@@ -11,7 +11,11 @@ import {
 } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import { boundTypeArgument } from '../../generics.js';
-import { implicitParameterName, isImplicitParameter } from '../../implicit-parameters.js';
+import {
+  implicitParameterName,
+  isImplicitParameter,
+  openWidthName,
+} from '../../implicit-parameters.js';
 import { decidedByBody, markBodyDecided, writesLocationNumber } from './body-decided.js';
 import { f32T } from '../../../../core/ir/types.js';
 import { authorTypeText } from '../../context.js';
@@ -148,8 +152,13 @@ export function parseParams(
       return undefined;
     }
     const bound = isImplicitParameter(p) ? boundTypeArgument(implicitParameterName(p)) : undefined;
+    const open =
+      isImplicitParameter(p) &&
+      boundTypeArgument(openWidthName(implicitParameterName(p))) !== undefined;
     const implicit = isImplicitParameter(p)
-      ? (bound ?? decidedByBody(p, sourceFile) ?? f32T)
+      ? open
+        ? (decidedByBody(p, sourceFile) ?? bound)
+        : (bound ?? decidedByBody(p, sourceFile) ?? f32T)
       : undefined;
     if (p.type === undefined && implicit === undefined) {
       pushDiag(
@@ -333,7 +342,8 @@ export function parseParams(
     };
     if (builtin === undefined && location === undefined && (builtinArg || unknownAttribute))
       refusedIoParams.add(param);
-    if ((isImplicitParameter(p) && bound === undefined) || locationNumber) markBodyDecided(param);
+    if ((isImplicitParameter(p) && (bound === undefined || open)) || locationNumber)
+      markBodyDecided(param);
     params.push(param);
   }
   return params;

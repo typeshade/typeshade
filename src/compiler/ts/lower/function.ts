@@ -57,6 +57,7 @@ import {
 import { calleeNamesOf } from '../function-call-graph.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
+import { copyTagOf } from '../implicit-parameters.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst } from '../index-bound.js';
@@ -110,6 +111,7 @@ import {
   setHomeTag,
   useInferenceActive,
 } from '../use-inference.js';
+import { handedSignatures } from './function/handed-signatures.js';
 import { hiddenCaptures } from './function/hidden-captures.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
@@ -129,7 +131,6 @@ import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './f
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
 import {
-  captureArguments,
   captureBindings,
   capturedName,
   collectLocalFunctions,
@@ -1024,163 +1025,156 @@ export function lowerSourceFunctions(
     }
     const fnAt = fns.fnParams.get(name) ?? new Set<number>();
     const order = typeParameterOrder(generic.node);
-    const named = new Map<number, { params: readonly ShaderType[]; ret: ShaderType }>();
-    for (const i of fnAt) {
-      const arg = node.arguments[i];
-      const x = arg === undefined ? undefined : skipParens(arg);
-      if (x === undefined || !ts.isIdentifier(x)) continue;
-      const decl = scope.resolveCallee(x.text);
-      if (decl === undefined) continue;
-      if (captureArguments(decl, x.text, x, sf, scope, []) === undefined) continue;
-      if (!scope.calleeReady(decl, x, sf, diags)) continue;
-      const captured = file.captures.get(decl.name)?.length ?? 0;
-      named.set(i, { params: decl.params.slice(captured).map((p) => p.type), ret: decl.ret });
-    }
+    const named = handedSignatures(fnAt, node, file.captures, scope, sf, diags);
     const bound = typeArgumentsFor(generic.node, order, node, argTypes, sf, diags, named);
     if (bound === undefined) return undefined;
     const host = hostCopies.get(name);
     if (host !== undefined && isHostCopy(generic.node, host, bound)) return host;
-    return withTypeArguments(bound, (): FuncDecl | undefined => {
-      const targets: { param: ts.ParameterDeclaration; fn: FuncDecl }[] = [];
-      for (const i of [...fnAt].sort((a, b) => a - b)) {
-        const param = generic.node.parameters[i]!;
-        const shape = shapeOf(functionTypeOf(param.type)!, sf, diags);
-        if (shape === undefined) {
+    const tag = copyTagOf(bound);
+    const inTag = <T>(run: () => T): T => (tag === undefined ? run() : inCopy(tag, run));
+    return inTag(() =>
+      withTypeArguments(bound, (): FuncDecl | undefined => {
+        const targets: { param: ts.ParameterDeclaration; fn: FuncDecl }[] = [];
+        for (const i of [...fnAt].sort((a, b) => a - b)) {
+          const param = generic.node.parameters[i]!;
+          const shape = shapeOf(functionTypeOf(param.type)!, sf, diags);
+          if (shape === undefined) {
+            refused.add(name);
+            return undefined;
+          }
+          const fn = functionArgument(node, i, param, shape, name, scope, sf, diags);
+          if (fn === undefined) return undefined;
+          targets.push({ param, fn });
+        }
+        const typed = instanceName(
+          name,
+          order.map((n) => bound.get(n)!),
+        );
+        const key = [typed, ...targets.map((t) => t.fn.name)].join('|');
+        const had = instances.get(key);
+        if (had !== undefined) return had;
+        if (fnAt.size > 0 && making.includes(name)) {
+          pushDiag(
+            diags,
+            sf,
+            node,
+            `"${name}" calls itself, through the functions it is handed, with a function made ` +
+              `anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
+              `stack, so a function must not take part in a call cycle (Rule 8.4).`,
+            TS_CODES.RECURSION,
+          );
+          return undefined;
+        }
+        const emitted =
+          targets.length === 0
+            ? typed
+            : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
+        if (!stub) {
           refused.add(name);
           return undefined;
         }
-        const fn = functionArgument(node, i, param, shape, name, scope, sf, diags);
-        if (fn === undefined) return undefined;
-        targets.push({ param, fn });
-      }
-      const typed = instanceName(
-        name,
-        order.map((n) => bound.get(n)!),
-      );
-      const key = [typed, ...targets.map((t) => t.fn.name)].join('|');
-      const had = instances.get(key);
-      if (had !== undefined) return had;
-      if (fnAt.size > 0 && making.includes(name)) {
-        pushDiag(
-          diags,
-          sf,
-          node,
-          `"${name}" calls itself, through the functions it is handed, with a function made ` +
-            `anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
-            `stack, so a function must not take part in a call cycle (Rule 8.4).`,
-          TS_CODES.RECURSION,
-        );
-        return undefined;
-      }
-      const emitted =
-        targets.length === 0
-          ? typed
-          : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
-      const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
-      if (!stub) {
-        refused.add(name);
-        return undefined;
-      }
-      recordTemplateInstance(stub, generic.node);
-      const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
-      (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
-      if (keys.length > 0) file.captures.set(emitted, keys);
-      instances.set(key, stub);
-      callees.set(emitted, stub);
-      defaulted.push({ stub, prefix: generic.prefix });
-      lowerAll(diagnostics, true);
-      writtenAs.set(emitted, name);
-      making.push(name);
-      const saidBefore = diags.length;
-      try {
-        const handed = new Map<string, string>();
-        for (const t of targets) {
-          if (ts.isIdentifier(t.param.name)) handed.set(t.param.name.text, t.fn.name);
-        }
-        const mine: Lifted[] = [];
-        if (generic.node.body !== undefined) {
-          seeLocals(
-            declarationsIn(generic.node.body),
-            emitted,
-            new Map([[generic.node, stub]]),
-            undefined,
-            handed,
-            mine,
-            diags,
-          );
-          liftCaptures(
-            mine,
-            callees,
-            file,
-            new Map(targets.map((t) => [t.param as ts.Node, t.fn])),
-          );
-          holdLifted(mine, sf, diags);
-        }
-        const fillInstance = (
-          target: FuncDecl,
-          inferring: boolean,
-          aliases?: ReadonlyMap<string, string>,
-        ): void =>
-          track(target, inferring, diags, generic.node, () =>
-            fillFunctionBody(
-              generic.node,
-              target,
-              sf,
+        recordTemplateInstance(stub, generic.node);
+        const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
+        (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
+        if (keys.length > 0) file.captures.set(emitted, keys);
+        instances.set(key, stub);
+        callees.set(emitted, stub);
+        defaulted.push({ stub, prefix: generic.prefix });
+        lowerAll(diagnostics, true);
+        writtenAs.set(emitted, name);
+        making.push(name);
+        const saidBefore = diags.length;
+        try {
+          const handed = new Map<string, string>();
+          for (const t of targets) {
+            if (ts.isIdentifier(t.param.name)) handed.set(t.param.name.text, t.fn.name);
+          }
+          const mine: Lifted[] = [];
+          if (generic.node.body !== undefined) {
+            seeLocals(
+              declarationsIn(generic.node.body),
+              emitted,
+              new Map([[generic.node, stub]]),
+              undefined,
+              handed,
+              mine,
               diags,
+            );
+            liftCaptures(
+              mine,
               callees,
-              consts,
-              bindings,
-              structs,
-              symbols,
-              overrides,
-              vars,
-              undefined,
-              name,
-              generic.prefix === '' ? undefined : generic.prefix,
-              aliases ?? aliasesOf.get(emitted) ?? handed,
-              undefined,
-              undefined,
-              captures,
-              generic.node.parameters.filter((_, i) => !fnAt.has(i)),
-              inferring,
-            ),
-          );
-        const infers =
-          hasNoWrittenResult(generic.node, sf) &&
-          !planResult({
-            stub,
-            node: generic.node,
-            nameNode: generic.node.name,
-            shown: name,
-            exported: false,
-            generic: true,
-            refill: (copy) =>
-              withTypeArguments(bound, () => {
-                const mine = localsOfCopy(
-                  generic.node,
-                  copy,
-                  undefined,
-                  handed,
-                  new Map(),
-                  diags,
-                  new Map(targets.map((t) => [t.param as ts.Node, t.fn])),
-                );
-                fillInstance(copy, false, aliasesOf.get(copy.name));
-                funcs.push(copy);
-                nodeByName.set(copy.name, generic.node);
-                fillLifted(mine, sf, diags);
-              }),
-          });
-        fillInstance(stub, infers);
-        funcs.push(stub);
-        nodeByName.set(emitted, generic.node);
-        fillLifted(mine, sf, diags);
-      } finally {
-        making.pop();
-        for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
-      }
-      return stub;
-    });
+              file,
+              new Map(targets.map((t) => [t.param as ts.Node, t.fn])),
+            );
+            holdLifted(mine, sf, diags);
+          }
+          const fillInstance = (
+            target: FuncDecl,
+            inferring: boolean,
+            aliases?: ReadonlyMap<string, string>,
+          ): void =>
+            track(target, inferring, diags, generic.node, () =>
+              fillFunctionBody(
+                generic.node,
+                target,
+                sf,
+                diags,
+                callees,
+                consts,
+                bindings,
+                structs,
+                symbols,
+                overrides,
+                vars,
+                undefined,
+                name,
+                generic.prefix === '' ? undefined : generic.prefix,
+                aliases ?? aliasesOf.get(emitted) ?? handed,
+                undefined,
+                undefined,
+                captures,
+                generic.node.parameters.filter((_, i) => !fnAt.has(i)),
+                inferring,
+              ),
+            );
+          const infers =
+            hasNoWrittenResult(generic.node, sf) &&
+            !planResult({
+              stub,
+              node: generic.node,
+              nameNode: generic.node.name,
+              shown: name,
+              exported: false,
+              generic: true,
+              refill: (copy) =>
+                withTypeArguments(bound, () => {
+                  const mine = localsOfCopy(
+                    generic.node,
+                    copy,
+                    undefined,
+                    handed,
+                    new Map(),
+                    diags,
+                    new Map(targets.map((t) => [t.param as ts.Node, t.fn])),
+                  );
+                  fillInstance(copy, false, aliasesOf.get(copy.name));
+                  funcs.push(copy);
+                  nodeByName.set(copy.name, generic.node);
+                  fillLifted(mine, sf, diags);
+                }),
+            });
+          fillInstance(stub, infers);
+          funcs.push(stub);
+          nodeByName.set(emitted, generic.node);
+          fillLifted(mine, sf, diags);
+        } finally {
+          making.pop();
+          for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
+        }
+        return stub;
+      }),
+    );
   };
   const localCopies = new Map<string, FuncDecl>();
   const copyLocal = (

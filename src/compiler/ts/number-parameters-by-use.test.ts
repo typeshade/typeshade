@@ -61,3 +61,51 @@ describe('an exported function keeps its plain name and gets a copy for each wid
     }
   });
 });
+
+describe('an integer-written literal argument takes its width from the uses in the body', () => {
+  it('reads an index as i32 and runs on both CPU paths', () => {
+    const h = bothTake(
+      program(
+        'function at(xs: array<f32, 4>, i: number): f32 { return xs[i]; }\n' +
+          'export function f(xs: array<f32, 4>): f32 { return at(xs, 2); }',
+      ),
+    );
+    expect(h.result.wgsl).toContain('fn at_i32(xs: array<f32, 4>, i: i32) -> f32');
+    for (const make of [compileModule, compileModuleJs]) {
+      expect(make(h.result.module).fns.f!([1, 2, 3, 4]), make.name).toBe(3);
+    }
+  });
+
+  it('reads a comparison with a u32 as u32', () => {
+    const h = bothTake(
+      program(
+        'function below(i: number, n: u32): bool { return i < n; }\n' +
+          'export function f(n: u32): bool { return below(3, n); }',
+      ),
+    );
+    expect(h.result.wgsl).toContain('fn below_u32(i: u32, n: u32) -> bool');
+    for (const make of [compileModule, compileModuleJs]) {
+      const fns = make(h.result.module).fns;
+      expect(fns.f!(5), make.name).toBe(true);
+      expect(fns.f!(2), make.name).toBe(false);
+    }
+  });
+
+  it('keeps the demands of two copies of one function apart', () => {
+    const h = bothTake(
+      program(
+        'function pick(xs: array<f32, 4>, i: number, a: number, b: number): f32 {\n' +
+          '  return xs[i] + f32(a) + f32(b);\n}\n' +
+          'export function f(xs: array<f32, 4>, p: i32, q: u32): f32 {\n' +
+          '  return pick(xs, 1, p, q) + pick(xs, 2, q, p);\n}',
+      ),
+    );
+    expect(h.result.wgsl).toContain('fn pick_i32_i32_u32(');
+    expect(h.result.wgsl).toContain('fn pick_i32_u32_i32(');
+    for (const make of [compileModule, compileModuleJs]) {
+      expect(make(h.result.module).fns.f!([1, 2, 3, 4], 1, 2), make.name).toBe(
+        2 + 1 + 2 + 3 + 2 + 1,
+      );
+    }
+  });
+});
