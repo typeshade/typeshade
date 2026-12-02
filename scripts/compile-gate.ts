@@ -212,7 +212,12 @@ import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js'
 
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
-import { DIRECT_FORMS, HELPER_FORMS, type BoundForm } from '../src/testing/const-bind-sources.js';
+import {
+  DIRECT_FORMS,
+  HELPER_FORMS,
+  NESTED_FORMS,
+  type BoundForm,
+} from '../src/testing/const-bind-sources.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 
@@ -1404,6 +1409,7 @@ const CONST_BIND_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: b
     [
       ['const-bind/helpers', HELPER_FORMS],
       ['const-bind/direct', DIRECT_FORMS],
+      ['const-bind/nested', NESTED_FORMS],
     ] as const
   ).map(([id, forms]) => {
     const c = compile(constBindSource(forms));
@@ -1437,6 +1443,24 @@ const CONST_BIND_REFUSED: readonly { readonly rhs: string; readonly message: str
   { rhs: 'unpack2x16float(31744u).x', message: "value inf cannot be represented as 'f32'" },
   { rhs: 'bitcast<f32>(2139095040u)', message: "value inf cannot be represented as 'f32'" },
   { rhs: 'bitcast<f32>(2143289344u)', message: "value nan cannot be represented as 'f32'" },
+  { rhs: 'sqrt((sin(0.0) - 2.0))', message: 'sqrt must be called with a value >= 0' },
+  {
+    rhs: 'acos(sqrt(4.0))',
+    message: 'acos must be called with a value in the range [-1 .. 1]',
+  },
+  { rhs: '(1.0 / sin(0.0))', message: "'1.0 / 0.0' cannot be represented as 'abstract-float'" },
+  {
+    rhs: '(((cos(1.0) + 3.0) * 3e+38) * 10.0)',
+    message: "cannot be represented as 'f32'",
+  },
+  {
+    rhs: 'bitcast<vec2<f32>>(vec2<u32>(2139095040u, 0u)).x',
+    message: "value inf cannot be represented as 'f32'",
+  },
+  {
+    rhs: 'bitcast<vec2<f32>>(vec2<u32>(0u, 2143289344u)).y',
+    message: "value nan cannot be represented as 'f32'",
+  },
 ];
 
 /** The refused spellings as jobs: a compute entry over `out`. */

@@ -2,7 +2,19 @@
 
 import { describe, expect, it } from 'vitest';
 import type { ConstDecl, Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
-import { arrayT, f32T, i32T, matT, u32T, vec2fT } from '../ir/index.js';
+import {
+  arrayT,
+  f32T,
+  i32T,
+  matT,
+  u32T,
+  vec2fT,
+  vec2uT,
+  vec3fT,
+  vec3uT,
+  vec4fT,
+  vec4uT,
+} from '../ir/index.js';
 import { settleConstExprs } from './const-expr.js';
 import { constFold } from './opt/const-fold.js';
 
@@ -229,6 +241,87 @@ describe('settleConstExprs binds one constant operand of an operation the target
       declRef: handWrittenSqrt,
     };
     unchanged(e);
+  });
+});
+
+describe('a vector bitcast binds when any constant component holds an infinity or a NaN (deviation g)', () => {
+  const spec = [
+    ['bitcastVec2F32', vec2uT, vec2fT, 2],
+    ['bitcastVec3F32', vec3uT, vec3fT, 3],
+    ['bitcastVec4F32', vec4uT, vec4fT, 4],
+  ] as const;
+  const bitsOf = (n: number, at: number, v: number): number[] =>
+    Array.from({ length: n }, (_, k) => (k === at ? v : 1065353216));
+  for (const [fn, ut, ft, n] of spec) {
+    it(`${fn}: an infinity or a NaN in any component, and no finite bits`, () => {
+      const read = (bits: number[]): Expr => ({
+        op: 'construct',
+        type: ut,
+        args: bits.map(u),
+      });
+      for (let at = 0; at < n; at += 1) {
+        for (const v of [2139095040, 2143289344, 4286578688]) {
+          const operand = read(bitsOf(n, at, v));
+          bound(call(fn, ft, operand), operand, call(fn, ft, ref('_c1', ut)));
+        }
+      }
+      unchanged(call(fn, ft, read(bitsOf(n, 0, 2147483648))));
+      unchanged(call(fn, ft, read(bitsOf(n, n - 1, 2139095039))));
+    });
+  }
+});
+
+describe('a nested constant call that the target refuses is bound (decision D21)', () => {
+  const root = (e: Expr): Expr => sqrt(e);
+  const acos = (e: Expr): Expr => call('acos', f32T, e);
+  const inverseSqrt = (e: Expr): Expr => call('inverseSqrt', f32T, e);
+  const sin = (e: Expr): Expr => call('sin', f32T, e);
+
+  it('the inner call has a value: its value is read, exact or f32', () => {
+    const inner = root(f(4));
+    bound(acos(inner), inner, acos(ref('_c1')));
+    const near = root(f(1.0000000001));
+    bound(acos(near), near, acos(ref('_c1')));
+    const sine = bin('-', sin(f(0)), f(2));
+    bound(root(sine), sine, root(ref('_c1')));
+    const product = bin('+', call('cos', f32T, f(1)), f(3));
+    bound(
+      bin('*', bin('*', product, f(3e38)), f(10)),
+      product,
+      bin('*', bin('*', ref('_c1'), f(3e38)), f(10)),
+    );
+    bound(call('log', f32T, f(1e-50)), f(1e-50), call('log', f32T, ref('_c1')));
+  });
+
+  it('a quotient by a constant sine that is zero is bound', () => {
+    bound(bin('/', f(1), sin(f(0))), f(1), bin('/', ref('_c1'), sin(f(0))));
+  });
+
+  it('addition (i): a checked call over a builtin with no value is bound', () => {
+    const operand = bin('-', inverseSqrt(f(1)), f(2));
+    bound(root(operand), operand, root(ref('_c1')));
+    const bare = inverseSqrt(f(1));
+    bound(call('log2', f32T, bare), bare, call('log2', f32T, ref('_c1')));
+  });
+
+  it('a call that is no checked call, and an operator over a builtin with no value, stay as they are', () => {
+    unchanged(sin(inverseSqrt(f(1))));
+    unchanged(bin('*', inverseSqrt(f(1)), f(2)));
+    unchanged(bin('/', f(1), bin('-', inverseSqrt(f(1)), f(1))));
+    unchanged(root(X));
+    unchanged(root(call('cos', f32T, f(0))));
+    unchanged(bin('*', sin(f(1)), f(2)));
+    unchanged(
+      call('normalize', vec3fT, {
+        op: 'construct',
+        type: vec3fT,
+        args: [f(-0.4), f(0.5), f(0.75)],
+      }),
+    );
+  });
+
+  it('a float result that is not a number is bound only when no operand was one', () => {
+    bound(bin('/', f(0), f(0)), f(0), bin('/', ref('_c1'), f(0)));
   });
 });
 
