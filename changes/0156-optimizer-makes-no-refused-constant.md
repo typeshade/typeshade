@@ -1,7 +1,7 @@
 ---
 id: '0156'
 title: A constant outside a builtin's domain compiles, written in the call or passed through a helper, and no emitted function holds a constant expression that a target refuses
-status: draft
+status: accepted
 rules:
   - '11.27'
 surface:
@@ -25,7 +25,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0156, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Identity and status           | Proposal 0156, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Date and attribution          | 2026-12-02, UTC (the drafting date). A Claude Code agent (a single-task session) drafted it and made the measurements below on 2026-12-01 and 2026-12-02. The orchestrating session relayed the owner's decisions (below). This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                                         |
 | Applicability / Effectivity   | `src/core/passes/const-expr.ts` (`settleConstExprs`), `src/core/passes/opt/const-fold.ts`, the WGSL and the GLSL writers under `src/core/backends/`, `src/compiler/ts/loop-bound/const-proofs.ts` (`constCallOutsideDomain`), `src/compiler/ts/lower/const-call.ts` (`refuseConstCall`), `scripts/compile-gate.ts`, `scripts/mutant-arm-known.ts`, `scripts/gpu-differential.ts`, `src/core/cpu-runtime/builtin-tables.ts` (the oracle's `smoothstep`), `docs/language-design.md` (a new Rule 11.27), `docs/use-typeshade-surface.md` §52. Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `64328857cd719ac8b5cffacb9cdf6dfb6a99b239`. The scope table was measured at `d82133f` on 2026-12-01 and again at the baseline on 2026-12-02, with the same result.                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -790,8 +790,25 @@ decided question 5 on the same day (decision D9). No question is open.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require: the owner's decision on this text, the pull request that merges it as `accepted`, the approved revision, and
-the assigned responsibilities.
+- Decision. The orchestrating session showed the owner the final list of this proposal: the helper
+  form and the direct form before and after, what stays refused, the follow-ups F1 to F7, what was
+  not measured, and the recorded cost of `log2(-1.)` and `acosh(0.5)`. It asked to merge #1845.
+  The owner answered on 2026-12-02: "머지 승인" (merge approved). The orchestrating session relayed
+  the answer; the drafting session did not hear the owner.
+- Review. The owner's go-ahead in the conversation is the review (`CLAUDE.md`, Merging). The two
+  independent reviews are recorded above.
+- Approved revision. The text of commit `da5716f7e2b4268bece3c2842a4f9da4ad0e7919` of pull request
+  #1845, which the owner was shown. The commit that sets `status: accepted` changes the status,
+  the document-control row and this record only.
+- Approved scope. P1 to P8, decisions D1 to D12, Rule 11.27 and the changes of surface §38 and §52,
+  as written above. The follow-ups F1 to F7 are not approved work of this proposal.
+- Merge. The orchestrating session checks the required checks on the head and merges #1845. The
+  merge record of #1845 is the evidence of acceptance; this text does not state its commit.
+- Responsibilities and milestones. Unassigned. No duration or cost estimate is established.
+- Required validation at implementation: the tests of "The tests", the count of changed goldens
+  first (decision D7), the measurement of P5 on ANGLE and of the helper form of the settled
+  `smoothstep` on Tint and ANGLE (Rule 13.3), and the document audit (`bun run docs:impact`,
+  `bun run docs:refs`, `bun run reqs:sync`).
 
 ### Configuration and validation record
 
