@@ -1448,6 +1448,14 @@ const CONST_BIND_REFUSED: readonly { readonly rhs: string; readonly message: str
     rhs: 'acos(sqrt(4.0))',
     message: 'acos must be called with a value in the range [-1 .. 1]',
   },
+  {
+    rhs: '(1.0 / (inverseSqrt(1.0) - 1.0))',
+    message: "'1.0 / 0.0' cannot be represented as 'abstract-float'",
+  },
+  {
+    rhs: '(1.0 / (radians(1.0) * 0.0))',
+    message: "'1.0 / 0.0' cannot be represented as 'abstract-float'",
+  },
   { rhs: '(1.0 / sin(0.0))', message: "'1.0 / 0.0' cannot be represented as 'abstract-float'" },
   {
     rhs: '(((cos(1.0) + 3.0) * 3e+38) * 10.0)',

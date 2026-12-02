@@ -12,6 +12,11 @@ export interface Env {
   readonly round?: (x: number) => number;
 }
 
+const SAME =
+  'abs,acos,acosh,asin,asinh,atan,atan2,atanh,ceil,cos,floor,log,log2,max,min,sign,sin,sqrt,tan,tanh,trunc'.split(
+    ',',
+  );
+
 type Lane = (a: number, b: number) => number;
 
 const R1: Readonly<Record<string, Lane | undefined>> = Object.assign(
@@ -125,7 +130,7 @@ function evaluate(e: Expr, env: Env): Components | undefined {
           x = R(x);
           y = R(y);
           const v = scalarBin(e.bop, x, y, int);
-          return v !== v && x === x && y === y ? Infinity : R(v);
+          return v !== v && ((x === x && y === y) || '+-*/%'.includes(e.bop)) ? Infinity : R(v);
         })
       );
     }
@@ -183,7 +188,13 @@ function floatCall(
   if (!a || args.includes(undefined)) return undefined;
   const { fn } = e;
   const d = OUTSIDE_DOMAIN[fn] as ((a: number, b: number) => boolean) | undefined;
-  const f = fn === 'round' ? undefined : (R1[fn] ?? (Math as unknown as Record<string, Lane>)[fn]);
+  const f =
+    R1[fn] ??
+    (SAME.includes(fn)
+      ? (Math as unknown as Record<string, Lane>)[fn]
+      : fn === 'f32'
+        ? Number
+        : undefined);
   if (fn === 'normalize') return a.map(() => (a.every((x) => !R(x)) ? Infinity : NaN));
   return zip(a, b, (x, y) => {
     x = R(x);

@@ -299,15 +299,13 @@ describe('a nested constant call that the target refuses is bound (decision D21)
 
   it('addition (i): a checked call over a builtin with no value is bound', () => {
     const operand = bin('-', inverseSqrt(f(1)), f(2));
-    bound(root(operand), operand, root(ref('_c1')));
+    bound(root(operand), inverseSqrt(f(1)), root(bin('-', ref('_c1'), f(2))));
     const bare = inverseSqrt(f(1));
     bound(call('log2', f32T, bare), bare, call('log2', f32T, ref('_c1')));
   });
 
-  it('a call that is no checked call, and an operator over a builtin with no value, stay as they are', () => {
+  it('a call that is no checked call stays as it is', () => {
     unchanged(sin(inverseSqrt(f(1))));
-    unchanged(bin('*', inverseSqrt(f(1)), f(2)));
-    unchanged(bin('/', f(1), bin('-', inverseSqrt(f(1)), f(1))));
     unchanged(root(X));
     unchanged(root(call('cos', f32T, f(0))));
     unchanged(bin('*', sin(f(1)), f(2)));
@@ -318,6 +316,27 @@ describe('a nested constant call that the target refuses is bound (decision D21)
         args: [f(-0.4), f(0.5), f(0.75)],
       }),
     );
+  });
+
+  it('addition (i) of an operator: an operator over a builtin with no value is bound', () => {
+    const unknown = inverseSqrt(f(1));
+    const quotient = bin('/', f(1), bin('-', unknown, f(1)));
+    bound(quotient, unknown, bin('/', f(1), bin('-', ref('_c1'), f(1))));
+    for (const bop of ['+', '-', '*', '%'] as const)
+      bound(bin(bop, unknown, f(2)), unknown, bin(bop, ref('_c1'), f(2)));
+    unchanged(bin('*', X, f(2)));
+    unchanged(bin('/', f(1), X));
+    unchanged(call('f32', f32T, i(3)));
+    unchanged(bin('/', call('f32', f32T, i(3)), f(2)));
+  });
+
+  it('a name outside the list of Math functions has no value', () => {
+    for (const fn of ['hypot', 'round', 'fract', 'toString', 'cbrt']) {
+      const operand = call(fn, f32T, f(2));
+      unchanged(sin(operand));
+      bound(root(operand), operand, root(ref('_c1')));
+    }
+    unchanged(root(call('sqrt', f32T, f(4))));
   });
 
   it('a float result that is not a number is bound only when no operand was one', () => {

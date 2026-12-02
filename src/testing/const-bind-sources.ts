@@ -242,8 +242,8 @@ export const NESTED_FORMS: readonly BoundForm[] = [
     name: 'builtin with no value: ui(1.) with sqrt(inverseSqrt(a) - 2.)',
     helpers: 'function ui(a: f32): f32 { return sqrt(inverseSqrt(a) - 2.); }',
     call: 'ui(1.)',
-    bound: 'let # = (inverseSqrt(1.0) - 2.0);',
-    read: 'sqrt(#)',
+    bound: 'let # = inverseSqrt(1.0);',
+    read: 'sqrt((# - 2.0))',
     refused: /sqrt\(\(inverseSqrt\(1\.0\) - 2\.0\)\)/,
   },
   {
@@ -261,5 +261,21 @@ export const NESTED_FORMS: readonly BoundForm[] = [
     bound: 'let # = vec2<u32>(0u, 2143289344u);',
     read: 'bitcast<vec2<f32>>(#).y',
     refused: /bitcast<vec2<f32>>\(vec2<u32>\(0u, 2143289344u\)\)/,
+  },
+  {
+    name: 'operator over a builtin with no value: ub(1.) with 1. / (inverseSqrt(a) - 1.)',
+    helpers: 'function ub(a: f32): f32 { return 1. / (inverseSqrt(a) - 1.); }',
+    call: 'ub(1.)',
+    bound: 'let # = inverseSqrt(1.0);',
+    read: '(1.0 / (# - 1.0))',
+    refused: /\(1\.0 \/ \(inverseSqrt\(1\.0\) - 1\.0\)\)/,
+  },
+  {
+    name: 'operator over a builtin with no value: ur(1.) with 1. / (radians(a) * 0.)',
+    helpers: 'function ur(a: f32): f32 { return 1. / (radians(a) * 0.); }',
+    call: 'ur(1.)',
+    bound: 'let # = radians(1.0);',
+    read: '(1.0 / (# * 0.0))',
+    refused: /\(1\.0 \/ \(radians\(1\.0\) \* 0\.0\)\)/,
   },
 ];
