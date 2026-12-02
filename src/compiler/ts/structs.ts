@@ -92,6 +92,7 @@ import { initializerType } from './initializer-type.js';
 import type { Candidate } from './structs/candidate.js';
 import { classDiag, diag } from './structs/diagnostics.js';
 import { refuseStructCycles } from './structs/cycles.js';
+import { eachTypeName } from './structs/type-names.js';
 
 const refusedIoFields = new WeakSet<StructField>();
 
@@ -1286,14 +1287,6 @@ function collectCandidates(sourceFile: ts.SourceFile): Map<string, Candidate> {
     if (candidate && !out.has(candidate.name)) out.set(candidate.name, candidate);
   }
   return out;
-}
-
-function eachTypeName(node: ts.Node, f: (name: string) => void): void {
-  if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) f(node.typeName.text);
-  node.forEachChild((child) => {
-    if (ts.isTypeParameterDeclaration(child)) return;
-    eachTypeName(child, f);
-  });
 }
 
 function reachableCandidates(
