@@ -18,8 +18,9 @@ import { scalarBin } from '../scalar-arith.js';
 import { exprHasEffect, fnWrites, type FnWrites } from './effects.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { intElemOf, wrapInt } from './opt/expr-utils.js';
+import { operandToBind, replaceOperand, reportModuleScope, settledSmoothstep } from './const-refusals.js';
 
-type Components = readonly number[];
+import type { Components } from './const-refusals.js';
 
 interface Env {
   readonly consts: ReadonlyMap<string, Components>;
@@ -354,16 +355,100 @@ function settleStmt(s: Stmt, f: (e: Expr) => Expr, env: Env): Stmt {
   return expr === r.expr ? r : { ...r, expr };
 }
 
+interface BodyCtx {
+  readonly env: Env;
+  readonly writes: () => FnWrites;
+  n: number;
+}
+
+function nextBound(body: readonly Stmt[]): number {
+  let max = -1;
+  const walk = (b: readonly Stmt[]): void => {
+    for (const s of b) {
+      if (s.s === 'let') {
+        const m = /^_c(\d+)$/.exec(s.name);
+        if (m) max = Math.max(max, Number(m[1]));
+      }
+      if (s.s === 'if') {
+        for (const a of s.arms) walk(a.body);
+        if (s.elseBody) walk(s.elseBody);
+      } else if (s.s === 'for') walk([s.init, s.update, ...s.body]);
+      else if (s.s === 'switch') {
+        for (const c of s.cases) walk(c.body);
+        if (s.defaultBody) walk(s.defaultBody);
+      }
+    }
+  };
+  walk(body);
+  return max + 1;
+}
+
+function bindNode(e: Expr, ctx: BodyCtx, pending: Stmt[]): Expr {
+  const cv = (x: Expr): Components | undefined => constValue(x, ctx.env);
+  const settled = settledSmoothstep(e, cv);
+  if (settled !== undefined) return settled;
+  const operand = operandToBind(e, cv);
+  if (operand === undefined) return e;
+  const name = `_c${ctx.n++}`;
+  pending.push({ s: 'let', name, expr: operand });
+  return replaceOperand(e, operand, { op: 'varref', type: operand.type, name });
+}
+
+function settleBlock(body: readonly Stmt[], ctx: BodyCtx): Stmt[] {
+  const out: Stmt[] = [];
+  for (const s of body) {
+    const pending: Stmt[] = [];
+    const f = (e: Expr): Expr =>
+      mapExpr(e, (n) => bindNode(settleNode(n, ctx.env, ctx.writes), ctx, pending));
+    let r: Stmt;
+    switch (s.s) {
+      case 'if':
+        r = {
+          ...s,
+          arms: s.arms.map((a) => ({ cond: f(a.cond), body: settleBlock(a.body, ctx) })),
+          elseBody: s.elseBody && settleBlock(s.elseBody, ctx),
+        };
+        break;
+      case 'for':
+        r = {
+          ...s,
+          init: settleStmt(s.init, f, ctx.env),
+          cond: f(s.cond),
+          update: settleStmt(s.update, f, ctx.env),
+          body: settleBlock(s.body, ctx),
+        };
+        break;
+      case 'switch':
+        r = {
+          ...s,
+          scrut: f(s.scrut),
+          cases: s.cases.map((c) => ({ values: c.values, body: settleBlock(c.body, ctx) })),
+          defaultBody: s.defaultBody && settleBlock(s.defaultBody, ctx),
+        };
+        break;
+      default:
+        r = settleStmt(s, f, ctx.env);
+    }
+    out.push(...pending, r);
+  }
+  return out;
+}
+
 export function settleConstExprs(m: ModuleDecl): ModuleDecl {
   const consts = new Map<string, Components>();
   let table: FnWrites | undefined;
   const writes = (): FnWrites => (table ??= fnWrites(m));
   const early: Env = { consts };
+  const report = (where: string, e: Expr, env: Env): Expr => {
+    if (reportModuleScope() && operandToBind(e, (x) => constValue(x, env)) !== undefined)
+      console.error(`0156-module-scope-refused ${where} ${e.op} ${(e as { fn?: string }).fn ?? ''}`);
+    return e;
+  };
   const settledConsts = m.consts.map((c) => {
     const valueExpr =
       c.valueExpr === undefined
         ? undefined
-        : mapExpr(c.valueExpr, (e) => settleNode(e, early, writes));
+        : mapExpr(c.valueExpr, (e) => report('const', settleNode(e, early, writes), early));
     const value =
       valueExpr !== undefined
         ? constValue(valueExpr, early)
@@ -374,7 +459,7 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     return valueExpr === undefined ? c : { ...c, valueExpr };
   });
   const env: Env = { consts, memo: new WeakMap() };
-  const f = (e: Expr): Expr => settleNode(e, env, writes);
+  const f = (e: Expr): Expr => report('var', settleNode(e, env, writes), env);
   return {
     ...m,
     consts: settledConsts,
@@ -383,6 +468,9 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
           vars: m.vars.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) })),
         }
       : {}),
-    funcs: m.funcs.map((fn) => ({ ...fn, body: fn.body.map((s) => settleStmt(s, f, env)) })),
+    funcs: m.funcs.map((fn) => ({
+      ...fn,
+      body: settleBlock(fn.body, { env, writes, n: nextBound(fn.body) }),
+    })),
   };
 }
