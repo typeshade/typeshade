@@ -430,7 +430,9 @@ export function buildGlCompute(
       })),
     ],
     vars: [...(pm.vars ?? []).filter((v) => v.space === 'private'), ...extraPrivates],
-    funcs: [...pm.funcs.filter((f) => f.name !== entry), run,
+    funcs: [
+      ...pm.funcs.filter((f) => f.name !== entry),
+      run,
       ...logAccessFunctions(
         plan.roots,
         { keys: ref(LA, logT), values: ref(LV, logT), count: ref(LN, u32T) },
