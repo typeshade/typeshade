@@ -105,7 +105,6 @@ import { argAccess, eachOperand } from './access.js';
 import type { SourceSpan } from '../ir/span.js';
 import type { ShaderType } from '../ir/types.js';
 
-/** How a value varies across the invocations that run together. */
 export type Uniformity = 'uniform' | 'non-uniform' | 'unknown';
 
 /** The calls every invocation of the workgroup has to reach together, which the BARRIER
@@ -167,9 +166,6 @@ export type Via =
   | 'continue'
   | 'switch-break';
 
-/** The built-in values WGSL declares uniform (wgsl.txt:17870-17883). Every OTHER builtin and
- *  every user input varies by invocation — that is the whole of the seed table, and it is
- *  short because the spec's is. */
 const UNIFORM_BUILTINS: ReadonlySet<string> = new Set([
   'workgroup_id',
   'num_workgroups',
@@ -185,30 +181,18 @@ function join(a: Uniformity, b: Uniformity): Uniformity {
   return a === 'uniform' && b === 'uniform' ? 'uniform' : 'unknown';
 }
 
-/** One call this walk has an answer about. */
 export interface UniformityViolation {
-  /** The function the call sits in. */
   readonly fn: string;
-  /** The intrinsic called: `textureSample`, `dpdx`, `workgroupBarrier`, … */
   readonly callee: string;
   /** `'derivative'` when the call needs uniform control flow for its implicit LOD or because
    *  it IS a derivative, `'barrier'` when it needs it so the workgroup can rejoin, and
    *  `'subgroup'` when it is a subgroup built-in function, which every lane of the subgroup
    *  has to reach together (change 0117; WGSL's `subgroup_uniformity` rule). */
   readonly kind: 'derivative' | 'barrier' | 'subgroup';
-  /** Whether the callee is one of `dpdx` / `dpdy` / `fwidth` and their variants — the ones
-   *  with no explicit-LOD alternative to name as a fix, since a screen-space derivative is
-   *  what they ARE. */
   readonly isDerivativeBuiltin: boolean;
-  /** What made the control flow non-uniform, as a phrase a message can carry:
-   *  `"uv" (a fragment input at @location(0))`. */
   readonly cause: string;
-  /** Which statement made it non-uniform: see {@link Via}. */
   readonly via: Via;
-  /** Where the call was authored, when the IR carries it. */
   readonly span?: SourceSpan;
-  /** The call node itself, in the module the walk read: what the derivative rewrite
-   *  (`derivative-rewrite.ts`, change 0132) finds the call by. */
   readonly call: Extract<Expr, { op: 'call' }>;
 }
 
@@ -222,8 +206,6 @@ export interface UniformityObservation {
   readonly call: Map<Expr, Uniformity>;
 }
 
-/** A value's class, with the phrase a diagnostic uses for it. A class of CONTROL FLOW also
- *  says which statement made it what it is; absent reads as `branch`. */
 interface Known {
   readonly at: Uniformity;
   readonly why: string;
@@ -232,7 +214,6 @@ interface Known {
 
 const UNKNOWN: Known = { at: 'unknown', why: 'a value this compiler cannot classify' };
 
-/** The order {@link join} and {@link joinKnown} read the three classes in, least uniform last. */
 const rank = (u: Uniformity): number => (u === 'uniform' ? 0 : u === 'unknown' ? 1 : 2);
 
 /** Join two classes, keeping the phrase that names the one an author would act on: the less
@@ -244,16 +225,12 @@ function joinKnown(a: Known, b: Known): Known {
   return rank(b.at) > rank(a.at) ? b : a;
 }
 
-/** The class of control flow `flow` is at once `by` has also happened to it, if it has: the
- *  less uniform of the two, with THAT one's phrase, which is {@link joinKnown}. */
 function degrade(flow: Known, by: Known | undefined): Known {
   return by === undefined ? flow : joinKnown(flow, by);
 }
 
-/** The environment: what this walk knows about each local, at a point in the statement order. */
 type Env = Map<string, Known>;
 
-/** `true` when two environments agree on every name either holds — the loop fixpoint's test. */
 function sameEnv(a: Env, b: Env): boolean {
   if (a.size !== b.size) return false;
   for (const [k, v] of a) {
@@ -263,17 +240,12 @@ function sameEnv(a: Env, b: Env): boolean {
   return true;
 }
 
-/** `true` when two per-position argument lists agree — the other half of the call-graph
- *  fixpoint's settling test, beside the control-flow classes. */
 function sameArgs(a: readonly Known[] | undefined, b: readonly Known[] | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
   if (a.length !== b.length) return false;
   return a.every((x, i) => x.at === b[i]?.at);
 }
 
-/** Merge two environments at a control-flow join: a name either side does not hold is one
- *  whose value before the branch is still live, so the caller passes the entry environment in
- *  as one of the two. */
 function mergeEnv(a: Env, b: Env): Env {
   const out: Env = new Map(a);
   for (const [k, v] of b) {
@@ -283,7 +255,6 @@ function mergeEnv(a: Env, b: Env): Env {
   return out;
 }
 
-/** How an entry parameter varies, and the phrase that names it. */
 function paramUniformity(
   m: ModuleDecl,
   f: FuncDecl,
@@ -302,8 +273,6 @@ function paramUniformity(
       why: `"${p.name}" (a ${stage} input at @location(${String(p.location)}))`,
     };
   }
-  // A struct entry parameter: the whole value is only as uniform as the field that is read,
-  // which `member` below answers. Nothing is claimed about the struct itself.
   const t = p.type;
   if (t.kind === 'struct' && m.structs.some((s) => s.name === t.name)) {
     return { at: 'unknown', why: `"${p.name}"` };
@@ -311,7 +280,6 @@ function paramUniformity(
   return undefined;
 }
 
-/** How a struct field of an entry parameter varies. */
 function fieldUniformity(
   m: ModuleDecl,
   structName: string,
@@ -373,7 +341,6 @@ function fieldUniformity(
  *  function absent from the map is one this walk has no summary for (an extern, a name it
  *  cannot resolve), and a call of it joins EVERY argument, which is where this arm began. */
 interface Summary {
-  /** Parameter positions the return value depends on. */
   readonly params: ReadonlySet<number>;
   /** Whether the return value is read out of an address space that is non-uniform on sight —
    *  `private`, `workgroup`, or a `read_write` storage buffer.
@@ -396,7 +363,6 @@ const sameSummary = (a: Summary, b: Summary | undefined): boolean =>
   a.params.size === b.params.size &&
   [...a.params].every((x) => b.params.has(x));
 
-/** Every parameter position `f`'s return value depends on, given the summaries known so far. */
 function returnDepsOf(
   f: FuncDecl,
   byName: ReadonlyMap<string, FuncDecl>,
@@ -404,14 +370,10 @@ function returnDepsOf(
   readsNonUniformSpace: (name: string) => boolean,
 ): Summary {
   const positionOf = new Map(f.params.map((p, i) => [p.name, i]));
-  /** local name → the parameter positions its value depends on. Grows only. */
   const localDeps = new Map<string, Set<number>>();
   const result = new Set<number>();
-  /** Set once anything the result depends on is read out of a non-uniform address space. */
   let resultNonUniform = false;
-  /** local name → whether its value came out of one. */
   const localNonUniform = new Set<string>();
-  /** Whether the `depsOf` walk in progress has passed through one. */
   let sawNonUniform = false;
 
   const depsOf = (e: Expr): Set<number> => {
@@ -430,20 +392,13 @@ function returnDepsOf(
       if (x.op === 'call' && byName.has(x.fn)) {
         const summary = known.get(x.fn);
         if (summary !== undefined) {
-          // A callee's own bit reaches this result the same way its parameters do.
           if (summary.nonUniform) sawNonUniform = true;
-          // Only the arguments the CALLEE's result depends on — which is what makes the
-          // summary transitive: `outer(p, q) { return inner(q, p) }` depends on `q` alone
-          // when `inner`'s result depends on its first parameter alone.
           x.args.forEach((a, i) => {
             if (summary.params.has(i)) visit(a);
           });
           return;
         }
       }
-      // An intrinsic, or a callee with no summary yet: every argument contributes, but for the
-      // array `arrayLength` measures, whose size is the buffer's and not its contents (see
-      // `classify`). `eachOperand` knows which operand that is, for every analysis (#348).
       eachOperand(x, (c, access) => {
         if (access !== 'length') visit(c);
       });
@@ -452,7 +407,6 @@ function returnDepsOf(
     return acc;
   };
 
-  /** `depsOf`, with the non-uniform-space bit the walk passed through. */
   const readOf = (e: Expr): { deps: Set<number>; nonUniform: boolean } => {
     sawNonUniform = false;
     const deps = depsOf(e);
@@ -485,10 +439,6 @@ function returnDepsOf(
         case 'assign':
         case 'assignOp': {
           const root = rootVarref(s.target);
-          // Three sources, not one: the assigned VALUE, the branch the write sits under, and
-          // the target's own INDEX expressions — see `targetIndices`. Reading only the first
-          // two gave `idx(x, y) { a[u32(x)] = y; return a[0] }` the summary `{y}`, so a call
-          // site joined the uniform argument and not the one the index came from.
           if (root !== undefined) {
             const value = readOf(s.expr);
             const indices = targetIndices(s.target).map(readOf);
@@ -514,7 +464,6 @@ function returnDepsOf(
             for (const d of c.deps) all.add(d);
             walk(arm.body, new Set([...control, ...c.deps]));
           }
-          // The `else` runs under the negation of every arm, so it carries all of them.
           if (s.elseBody) walk(s.elseBody, all);
           break;
         }
@@ -522,10 +471,6 @@ function returnDepsOf(
           walk([s.init], control);
           const loopCond = readOf(s.cond);
           if (loopCond.nonUniform) resultNonUniform = true;
-          // …and the condition of every `break` and `continue`, which decides how many times
-          // the body runs as much as the loop's own does: `count(x)` that breaks on `x > 0.5`
-          // and returns its count depends on `x`. Measured: Tint refuses a `textureSample`
-          // under `if (count(v.uv.x) > 2.)`, through a `break` and through a `continue`.
           const inner = new Set([
             ...control,
             ...loopCond.deps,
@@ -539,7 +484,6 @@ function returnDepsOf(
           const scrut = readOf(s.scrut);
           if (scrut.nonUniform) resultNonUniform = true;
           const inner = new Set([...control, ...scrut.deps]);
-          // A case a `break` leaves early depends on that break's condition, the same way.
           const caseControl = (body: readonly Stmt[]): Set<number> =>
             new Set([
               ...inner,
@@ -555,8 +499,6 @@ function returnDepsOf(
     }
   };
 
-  // Iterated because `localDeps` grows: a value carried round a loop, or a local read above
-  // the line that widens it, is seen on the next pass. Bounded by the body's own size.
   const size = (): number =>
     [...localDeps.values()].reduce((n, v) => n + v.size, 0) +
     result.size +
@@ -570,14 +512,9 @@ function returnDepsOf(
   return { params: result, nonUniform: resultNonUniform };
 }
 
-/** The jumps a loop takes back, and the one a `switch` does: a `continue` in a `switch`
- *  continues the loop around it. */
 const LOOP_JUMPS: ReadonlySet<Stmt['s']> = new Set(['break', 'continue']);
 const SWITCH_JUMPS: ReadonlySet<Stmt['s']> = new Set(['break']);
 
-/** Every `if` condition and `switch` scrutinee in `body` that a jump in `jumps` sits under:
- *  the values that decide which invocations leave the loop or `switch` holding `body` early.
- *  A nested loop takes its own jumps back, and a nested `switch` its breaks. */
 function exitConditions(body: readonly Stmt[], jumps: ReadonlySet<Stmt['s']>): Expr[] {
   const out: Expr[] = [];
   const holds = (stmts: readonly Stmt[], js: ReadonlySet<Stmt['s']>): boolean => {
@@ -585,8 +522,6 @@ function exitConditions(body: readonly Stmt[], jumps: ReadonlySet<Stmt['s']>): E
     for (const s of stmts) {
       if (js.has(s.s)) found = true;
       else if (s.s === 'if') {
-        // Every arm is visited, not the first that holds one: a later arm's own conditions
-        // are collected on the way.
         const arms = [...s.arms.map((a) => a.body), ...(s.elseBody ? [s.elseBody] : [])];
         if (arms.map((b) => holds(b, js)).some(Boolean)) {
           out.push(...s.arms.map((a) => a.cond));
@@ -607,9 +542,6 @@ function exitConditions(body: readonly Stmt[], jumps: ReadonlySet<Stmt['s']>): E
   return out;
 }
 
-/** Every function's return-dependency summary, to a fixpoint over the call graph: a callee's
- *  summary can widen its caller's, and WGSL forbids recursion, so this settles in as many
- *  rounds as the graph is deep. */
 function returnDependencies(
   m: ModuleDecl,
   byName: ReadonlyMap<string, FuncDecl>,
@@ -631,9 +563,6 @@ function returnDependencies(
   return out;
 }
 
-/** What the walk needs to know about a module that its IR does not say, which the
- *  `"use typeshade"` front end knows and supplies. Each is optional, and the walk without it
- *  reads every `if` as one the author wrote and names a callee by its IR name. */
 export interface UniformitySource {
   /** The `if` statements a pass built for an operator the author wrote, and the operator: the
    *  right side of an `&&` or `||` that holds a call that writes, and the arms of a `?:` that
@@ -645,7 +574,6 @@ export interface UniformitySource {
    *  a closure's `main_done`, so that a message names what the author can find (Rule 12.1);
    *  `undefined` where it cannot tell, and the IR name stands. */
   readonly calleeText?: (call: Extract<Expr, { op: 'call' }>) => string | undefined;
-  /** Filled by the walk that reports, when given: see {@link UniformityObservation}. */
   readonly observe?: UniformityObservation;
 }
 
@@ -664,27 +592,19 @@ interface Cx {
   readonly m: ModuleDecl;
   readonly f: FuncDecl;
   readonly paramAt: ReadonlyMap<string, Known>;
-  /** Which parameters each function's RETURN VALUE depends on — see the summary pass above.
-   *  A call site joins the arguments at those positions and no others. */
   readonly retDeps: ReturnDeps;
-  /** What the front end knows that the IR does not say: see {@link UniformitySource}. */
   readonly source: UniformitySource;
 }
 
-/** How one expression varies, read against the environment at this point. */
 function classify(cx: Cx, env: Env, e: Expr): Known {
   switch (e.op) {
     case 'lit':
     case 'constref':
       return { at: 'uniform', why: 'a constant' };
-    // A pipeline-overridable constant is one value for the whole dispatch.
     case 'overrideref':
       return { at: 'uniform', why: `override "${e.name}"` };
     case 'param': {
       const p = cx.f.params.find((x) => x.name === e.name);
-      // An ENTRY's parameter is answered by its own attribute — a `@builtin` or a `@location`
-      // is a fact about the declaration, and no caller can change it (§52 refuses calling an
-      // entry). A HELPER's parameter is answered by its call sites, which `paramAt` carries.
       const own = p && paramUniformity(cx.m, cx.f, p);
       if (own) return own;
       return cx.paramAt.get(e.name) ?? { at: 'unknown', why: `"${e.name}"` };
@@ -725,10 +645,6 @@ function classify(cx: Cx, env: Env, e: Expr): Known {
       }
       const b = cx.m.bindings.find((x) => x.name === e.name);
       if (b !== undefined) {
-        // A `uniform` buffer holds one value for every invocation, and so does a storage
-        // buffer nothing in the module may write. `read_write` is the one that varies: another
-        // invocation can write it between this one's two reads. WGSL's own default for a
-        // storage binding is `read`, which is what an absent `access` means here.
         if (b.space === 'uniform') return { at: 'uniform', why: `uniform "${e.name}"` };
         if (b.space === 'storage') {
           return b.access === 'read_write'
@@ -754,30 +670,13 @@ function classify(cx: Cx, env: Env, e: Expr): Known {
       return classify(cx, env, base);
     }
     case 'call': {
-      // A call THROUGH a declaration (`declRef`) is a call of the module's own function, whatever
-      // builtin shares its name (Rule 9.5): none of the builtin arms below is about it.
       const builtin = e.declRef === undefined;
-      // `workgroupUniformLoad(x)` is UNIFORM by construction — one value read out of workgroup
-      // memory with a barrier on each side, so every invocation of the workgroup sees the same
-      // one. That is the whole purpose of the builtin, and Tint accepts a barrier under it
-      // (measured). It is the value the CALL produces that is uniform, not the argument: the
-      // argument is workgroup memory and stays non-uniform everywhere else. With workgroup
-      // reads non-uniform on sight, this is the only way left to branch on workgroup memory,
-      // so without the carve-out an author has no way to write the program at all.
       if (builtin && e.fn === 'workgroupUniformLoad') {
         return { at: 'uniform', why: 'workgroupUniformLoad(…), one value for the workgroup' };
       }
-      // `arrayLength(&xs)`, which `.length` on a runtime-sized storage array lowers to, reads
-      // the size the host bound, not an element: one value for the dispatch, `read_write`
-      // or not. Joining its argument classified it as a READ of a `read_write` buffer, and
-      // refused a barrier under `if (out.length > 4)`, below a `break` on `i >= out.length`
-      // and a `workgroupUniformLoad` in a loop it bounds; Tint accepts all three, measured,
-      // and refuses the same barrier under `if (out[0] > 4)`. Which call only measures its
-      // operand is `access.ts`'s to say, for every analysis at once (#348).
       if (builtin && e.args.length > 0 && e.args.every((_, k) => argAccess(e.fn, k) === 'length')) {
         return { at: 'uniform', why: `${e.fn}(…), the size of the bound buffer` };
       }
-      // A derivative's own result varies by invocation by construction.
       if (builtin && DERIVATIVE_INTRINSICS.has(e.fn)) {
         return { at: 'non-uniform', why: `${e.fn}(…), which differences neighbouring invocations` };
       }
@@ -797,11 +696,8 @@ function classify(cx: Cx, env: Env, e: Expr): Known {
       const summary = cx.retDeps.get(e.fn);
       const reaching =
         summary === undefined ? e.args : e.args.filter((_a, i) => summary.params.has(i));
-      // Named as the author wrote the call, not by the IR's flattened name (Rule 12.1).
       const callee = `${cx.source.calleeText?.(e) ?? e.fn}(…)`;
       const fromArgs = joinAll(cx, env, reaching, callee);
-      // A result read out of `private`, `workgroup` or `read_write` storage is non-uniform
-      // however few arguments the call has — see `Summary.nonUniform`.
       if (summary?.nonUniform === true) {
         return { at: 'non-uniform', why: `${callee}, which reads memory the invocations share` };
       }
@@ -847,7 +743,6 @@ function classify(cx: Cx, env: Env, e: Expr): Known {
         [e.scrutinee, ...e.cases.map(([, v]) => v), e.default],
         'the expression',
       );
-    // A host global: nothing is claimed.
     default:
       return UNKNOWN;
   }
@@ -859,14 +754,10 @@ function joinAll(cx: Cx, env: Env, es: readonly Expr[], fallback: string): Known
   return out;
 }
 
-/** The state a statement walk carries: the environment, the control flow it is under, and
- *  whether an earlier `return` or `discard` under non-uniform control flow has already made
- *  the rest of this function non-uniform. */
 interface Flow {
   env: Env;
   at: Uniformity;
   why: string;
-  /** Which statement made `at` what it is; absent reads as `branch`. */
   via?: Via;
   /** Set once a `return` runs under control flow that is not uniform: those invocations are
    *  gone, so everything after is reached by a subset of them. Measured — `if (id.x > 4u)
@@ -881,52 +772,24 @@ interface Flow {
    *  `continue` is not here either: it leaves a loop or a case, not the function, and
    *  {@link Flow.broke} carries it. */
   diverged: Known | undefined;
-  /** A `break` taken in the statements walked so far that the loop or `switch` it leaves has
-   *  not yet taken back. See {@link Exit}. */
   broke?: Exit;
-  /** The same for a `continue`, which only a loop takes back: inside a `switch` it still
-   *  continues the loop around it. */
   continued?: Exit;
 }
 
-/** A `break` or `continue` on its way to the statement it lands on: after the loop or
- *  `switch` for a `break`, at the loop's update and next iteration for a `continue`.
- *
- *  Two things travel with it, and each was a silent acceptance of a program Tint refuses:
- *
- *  - The ENVIRONMENT at the jump, since that is what the landing point reads.
- *    `x = f32(lid.x); if (k > 0.5) { break; } x = 0.;` leaves the loop with `x` non-uniform
- *    along the `break`, though the body ends with `x` a constant, and a barrier under
- *    `if (x > 0.5)` after the loop is refused, measured; so is the same through a `continue`,
- *    read at the top of the next iteration.
- *  - The class of the control flow it was taken under, when that is non-uniform. A `break` or
- *    `continue` under `if (lid.x > 2u)` leaves the rest of the loop body, the update and every
- *    later iteration to the invocations that did not take it, so a barrier ABOVE the jump is
- *    refused as well as one below it: on the second iteration some invocations are gone.
- *    Measured on Tint for `for`, `while` and `for…of`, a `break` and a `continue` alike, a
- *    `textureSample` too. The flow AFTER the loop is the loop's own again: a barrier below a
- *    loop a non-uniform `break` left is accepted, measured. A `break` out of a `switch` case
- *    leaves only the rest of that case, since a case runs once. */
 interface Exit {
   readonly env: Env;
   readonly at?: Known;
 }
 
-/** Two jumps to one landing point: the environments merged, and the less uniform class. */
 function joinExit(a: Exit | undefined, b: Exit | undefined): Exit | undefined {
   if (a === undefined || b === undefined) return a ?? b;
   const at = a.at === undefined ? b.at : degrade(a.at, b.at);
   return { env: mergeEnv(a.env, b.env), ...(at === undefined ? {} : { at }) };
 }
 
-/** What a `return` taken inside a loop, for the reason `via` names, is to the statements after
- *  that loop: one taken on the loop's own condition is a `bound-return`, whose remedy is the
- *  bound; any other a `loop-return`, whose remedy is the return. */
 const afterLoop = (via: Via | undefined): Via =>
   via === 'loop' || via === 'bound-return' ? 'bound-return' : 'loop-return';
 
-/** How many statements in `stmts`, at any depth, write a local: what bounds how many rounds a
- *  loop's fixpoint can take before it settles. */
 function writesIn(stmts: readonly Stmt[]): number {
   let n = 0;
   const count = (s: Stmt): void => {
@@ -937,55 +800,25 @@ function writesIn(stmts: readonly Stmt[]): number {
   return n;
 }
 
-/** Runs the analysis over `m` and returns every call it has an answer about; `source` is what
- *  the front end knows of `m` that its IR does not say.
- *
- *  A `derivative` violation is reported only when the enclosing control flow is DEFINITELY
- *  non-uniform; a `barrier` one whenever it is not definitely uniform. See the header for why
- *  the two thresholds differ. */
 export function uniformityViolations(
   m: ModuleDecl,
   source: UniformitySource = {},
 ): UniformityViolation[] {
   const byName = new Map(m.funcs.map((f) => [f.name, f]));
-  /** Whether a NAME lives in an address space a read of which is non-uniform on sight. The
-   *  same table `classify`'s varref arm applies, asked by name so the summary pass can carry
-   *  the answer out of a function body. */
   const readsNonUniformSpace = (name: string): boolean => {
     if ((m.vars ?? []).some((v) => v.name === name)) return true;
     const b = m.bindings.find((x) => x.name === name);
     return b !== undefined && b.space === 'storage' && b.access === 'read_write';
   };
 
-  // Computed once, before the control-flow fixpoint: a summary is a fact about a function's
-  // own body and does not depend on the flow its callers reach it under.
   const retDeps = returnDependencies(m, byName, readsNonUniformSpace);
   const isEntry = (name: string): boolean => {
     const f = byName.get(name);
     return f !== undefined && stageOf(f) !== undefined;
   };
   const entrySeed = (name: string): Known =>
-    isEntry(name)
-      ? { at: 'uniform', why: 'the entry' }
-      : // A function NOTHING calls is analysed on its own, by WGSL and by this walk alike, so
-        // its body starts uniform: there is no caller to claim anything wrong about. A
-        // pessimistic seed refused a barrier at the top level of a helper-only module — under
-        // no branch at all, with a message about moving it out of one — and no spelling got
-        // such a module through, since the diagnostic filter does not reach the barrier rule.
-        { at: 'uniform', why: 'no call of it' };
+    isEntry(name) ? { at: 'uniform', why: 'the entry' } : { at: 'uniform', why: 'no call of it' };
 
-  // A DESCENDING fixpoint over the call graph. Every function starts uniform and degrades as
-  // the classes at its call sites come in; a round that changes no start class is the last.
-  //
-  // Recomputed into a FRESH map each round, not accumulated into one. Accumulating made the
-  // answer depend on declaration order: a helper walked before its caller in round 0 seeded
-  // its own callees from a start class nothing had set yet, and `joinKnown` can only degrade,
-  // so a function two calls below an entry stayed at that first guess forever — the same
-  // program with the entry declared first compiled, and with the helpers first it did not.
-  /** The ARGUMENT classes a callee was called with, joined per parameter position, keyed by
-   *  parameter name. Carried alongside the control-flow class because the two answer different
-   *  halves of the same question: `startAt` says what flow the body runs under, `startArgs`
-   *  says what its parameters hold. Both are the caller's to supply and both were needed. */
   const seedArgs = (name: string, positions: readonly Known[]): Map<string, Known> => {
     const f = byName.get(name);
     const out = new Map<string, Known>();
@@ -1007,9 +840,6 @@ export function uniformityViolations(
       if (!byName.has(callee) || isEntry(callee)) return;
       const prior = next.get(callee);
       next.set(callee, prior === undefined ? at : joinKnown(prior, at));
-      // Per POSITION, so two call sites of one helper give each parameter the join of what
-      // each was handed — `shade(v.uv.x, …)` and `shade(k, …)` leave `x` non-uniform, which
-      // is the answer WGSL gives a function it analyses once for every call of it.
       const priorArgs = nextArgs.get(callee);
       nextArgs.set(
         callee,
@@ -1021,8 +851,6 @@ export function uniformityViolations(
             }),
       );
     };
-    // The findings of a fixpoint round are thrown away: only the LAST pass, over the settled
-    // start classes, reports.
     for (const f of m.funcs) {
       walkFunction(
         m,
@@ -1058,13 +886,6 @@ export function uniformityViolations(
       source.observe,
     );
   }
-  // One call, one violation. A loop body is walked more than once — the fixpoint that follows
-  // a value carried round the loop — so a barrier inside one was reported once per iteration,
-  // and an author saw the same sentence twice about the same line. Keyed on the CALL, not on
-  // the sentence: a later iteration can reach the same call for another reason (the first
-  // under a branch, the next after a `return` an earlier iteration took), and the walk of the
-  // settled iteration, which comes last, is the one that says why. A call with no span, from
-  // an EDSL-assembled module, is told from its neighbours by its cause, as before.
   const byCall = new Map<string, UniformityViolation>();
   for (const v of found) {
     const at = v.span === undefined ? `-|${v.cause}|${v.via}` : String(v.span.start);
@@ -1085,7 +906,6 @@ function walkFunction(
   observe?: UniformityObservation,
 ): void {
   const cx: Cx = { m, f, paramAt, retDeps, source };
-  /** Joins `at` into what `observe` holds for `key`. */
   const note = <K>(into: Map<K, Uniformity>, key: K, at: Uniformity): void => {
     const prior = into.get(key);
     into.set(key, prior === undefined ? at : join(prior, at));
@@ -1097,20 +917,10 @@ function walkFunction(
     ...(start?.via === undefined ? {} : { via: start.via }),
     diverged: undefined,
   };
-  /** What a `break` leaves: the innermost loop or `switch` the walk is inside. */
   let breakLeaves: 'loop' | 'switch' = 'loop';
-  /** The class every statement of the innermost loop's iteration is already at, or of the
-   *  function's body outside a loop: a `return` taken under nothing less uniform than this made
-   *  nothing non-uniform that was not already. See {@link Via}. */
   let loopBase: Uniformity = entry.at;
-  /** How many `if` arms and `switch` cases the author wrote the walk is inside, which is
-   *  where `workgroupUniformLoad`'s old rule refused it. See `WORKGROUP_UNIFORM_CALLS`. */
   let armDepth = 0;
 
-  /** `flow` narrowed to what an operator's condition `cond` lets run, for the operator `via`
-   *  names. Only a DEFINITELY non-uniform condition narrows it: a helper holding a barrier,
-   *  called right of `done(k) &&` or in an arm of `opaque() > 0.5 ? … : …`, compiled before,
-   *  and Tint accepts both. */
   const narrowed = (flow: Flow, cond: Expr, via: 'short-circuit' | 'conditional'): Flow => {
     const c = classify(cx, flow.env, cond);
     if (c.at !== 'non-uniform') return flow;
@@ -1118,23 +928,12 @@ function walkFunction(
     return { ...flow, at: to.at, why: to.why, via: to.via };
   };
 
-  /** Every call inside one Expr TREE, checked under the control flow `flow` is at. */
   const checkExpr = (e: Expr, flow: Flow): void => {
-    // The right side of `&&` and `||` runs only where the left side lets it, so it is under a
-    // branch on the left side's value: Tint refuses `workgroupUniformLoad` right of
-    // `lid.x > 2 &&` and of `lid.x > 2 ||`, and a `textureSample` right of a fragment input,
-    // measured.
     if (e.op === 'logical') {
       checkExpr(e.a, flow);
       checkExpr(e.b, narrowed(flow, e.a, 'short-circuit'));
       return;
     }
-    // So do the arms of a `?:` that WGSL writes as an `if`: its `select` takes a scalar or a
-    // vector, so a struct, an array, a matrix or a vector of doubles is picked by
-    // `select-composite.ts`'s `if` and `else`. Tint refuses `workgroupUniformLoad` in one
-    // under `lid.x > 2`, for an array, a struct, a matrix and a `vec3f64`, and a
-    // `textureSample` under a fragment input, measured. A `?:` that is WGSL's `select`
-    // evaluates both arms wherever it stands, and narrows nothing.
     if (e.op === 'select' && e.cond.type.kind === 'scalar' && !pickedBySelect(e.type)) {
       checkExpr(e.cond, flow);
       const arms = narrowed(flow, e.cond, 'conditional');
@@ -1149,7 +948,6 @@ function walkFunction(
     });
   };
 
-  /** One call, checked under the control flow `flow` is at. */
   const checkCall = (x: Extract<Expr, { op: 'call' }>, flow: Flow): void => {
     // The divergence's OWN class, not the literal `non-uniform`: an early `return` under a
     // condition this walk cannot follow leaves the rest of the function `unknown`, which is
@@ -1161,15 +959,11 @@ function walkFunction(
     const own: Known = { at: flow.at, why: flow.why, via: flow.via };
     const { at, why, via } = flow.diverged === undefined ? own : degrade(flow.diverged, own);
     if (observe !== undefined) note(observe.call, x, at);
-    // The flow the call is under, AND the class of each argument: a helper's body needs
-    // both, and seeding its parameters `unknown` regardless of what it was handed is what
-    // let a derivative under `if (x > 0.5)` inside it pass while Tint refused it.
     record(
       x.fn,
       { at, why, via },
       x.args.map((a) => classify(cx, flow.env, a)),
     );
-    // A call through a declaration is the module's own function, not the builtin of its name.
     if (x.declRef !== undefined) return;
     if (DERIVATIVE_INTRINSICS.has(x.fn)) {
       if (at === 'non-uniform') {
@@ -1218,7 +1012,6 @@ function walkFunction(
     }
   };
 
-  /** Walks `stmts` in order, threading `flow`, and returns the flow after them. */
   const walk = (stmts: readonly Stmt[], flow: Flow): Flow => {
     let cur = flow;
     for (const s of stmts) {
@@ -1226,7 +1019,6 @@ function walkFunction(
         const own: Known = { at: cur.at, why: cur.why };
         note(observe.stmt, s, (cur.diverged === undefined ? own : degrade(cur.diverged, own)).at);
       }
-      // Every Expr this statement holds directly, read under the control flow reaching it.
       eachStmtExpr(
         s,
         (e) => checkExpr(e, cur),
@@ -1258,11 +1050,6 @@ function walkFunction(
           if (root !== undefined) {
             const v = classify(cx, cur.env, s.expr);
             const under: Known = { at: cur.at, why: cur.why };
-            // …and the target's own INDEX expressions, for the reason `targetIndices` gives:
-            // `a[u32(v.uv.x)] = k` makes `a` depend on `v.uv.x`, and reading the value and
-            // the branch alone left `a` uniform, so `if (a[0] > 0.5) { textureSample(…) }`
-            // was accepted where Tint refuses it. The same omission as the summary's, one
-            // level out, and the same false PROOF the note above is about.
             const whole = targetIndices(s.target).reduce(
               (acc, i) => joinKnown(acc, classify(cx, cur.env, i)),
               joinKnown(v, under),
@@ -1278,8 +1065,6 @@ function walkFunction(
           break;
         }
         case 'if': {
-          // One the sequencing pass built for `&&`, `||` or `?:` is named as that operator, and
-          // is not an `if` the author wrote: see `UniformitySource.builtIfs`.
           const built = cx.source.builtIfs?.get(s);
           const walkBody = built === undefined ? walkArm : walk;
           const via: Via = built ?? 'branch';
@@ -1302,8 +1087,6 @@ function walkFunction(
             }
             after = rejoin(after, inner);
           }
-          // The `else` runs under the negation of every arm's condition, so it is exactly as
-          // uniform as the arms are.
           if (s.elseBody) {
             const inner = walkBody(s.elseBody, {
               env: new Map(cur.env),
@@ -1341,18 +1124,9 @@ function walkFunction(
           let broke: Exit | undefined;
           const saved = { breakLeaves, loopBase };
           breakLeaves = 'loop';
-          // Until it settles, which the lattice bounds: a round that does not settle degrades
-          // a local the body writes, the start class or the divergence, and each degrades
-          // twice at most. The body's top-level length was the bound before, and a chain of
-          // copies inside an `if` outran it: `a = b; b = c; c = d; d = f32(lid.x)` under
-          // `if (k > 0.5)` left `a` uniform, and Tint refuses a barrier under `a`, measured.
           const rounds = 2 * writesIn(s.body) + 4;
           for (let i = 0; i <= rounds; i++) {
             const c = classify(cx, env, s.cond);
-            // Named for the condition only when it is less uniform than the flow the iteration
-            // starts at. A counter written under a non-uniform `if` around the loop, or after a
-            // non-uniform `break`, is itself non-uniform, and "a loop whose condition reads
-            // lid" said of `i < 4` points at nothing the author wrote.
             const named = degrade(enter, { ...c, via: 'loop' });
             const iteration: Flow = {
               env: new Map(env),
@@ -1361,11 +1135,9 @@ function walkFunction(
               via: named.via,
               diverged,
             };
-            // The condition is evaluated at the start of every iteration, the later ones too.
             checkExpr(s.cond, { ...iteration, at: enter.at, why: enter.why, via: enter.via });
             loopBase = iteration.at;
             const body = walk(s.body, iteration);
-            // A `continue` lands on the update, with the environment it was taken in.
             const afterUpdate = walk([s.update], {
               ...body,
               env: body.continued ? mergeEnv(body.env, body.continued.env) : body.env,
@@ -1376,7 +1148,6 @@ function walkFunction(
               degrade(degrade(enter, exits), body.broke?.at),
               body.continued?.at,
             );
-            // A `return` taken in this loop reaches its later iterations and what follows it.
             const nextDiverged =
               diverged ??
               (afterUpdate.diverged && {
@@ -1416,12 +1187,9 @@ function walkFunction(
               via,
               diverged: cur.diverged,
             });
-            // A `break` lands just after the switch, with the environment it was taken in; a
-            // case runs once, so the rest of it was all the break made non-uniform.
             const landed = out.broke ? mergeEnv(out.env, out.broke.env) : out.env;
             merged = merged === undefined ? landed : mergeEnv(merged, landed);
             diverged = diverged ?? out.diverged;
-            // A `continue` goes on to the loop around the switch.
             after = rejoin(after, { ...out, broke: undefined });
           }
           breakLeaves = leaves;
@@ -1433,10 +1201,6 @@ function walkFunction(
           break;
         }
         case 'return':
-          // Named for the return only when its own condition made the flow less uniform than
-          // the loop iteration or body it sits in, since the divergence it leaves outlives the
-          // flow it was taken in: one on a uniform inside a loop `lid.x` bounds keeps the loop's
-          // reason, and `afterLoop` reads it as a `bound-return`.
           if (cur.at !== 'uniform' && cur.diverged === undefined) {
             cur = {
               ...cur,
@@ -1486,7 +1250,6 @@ function walkFunction(
     return cur;
   };
 
-  /** {@link walk} over an `if` arm, an `else` or a `switch` case the author wrote. */
   const walkArm = (stmts: readonly Stmt[], flow: Flow): Flow => {
     armDepth++;
     try {
@@ -1496,10 +1259,6 @@ function walkFunction(
     }
   };
 
-  /** `after` once an arm has rejoined it: a `break` or `continue` the arm took stays on its way
-   *  to the loop or `switch` it leaves, and when it was taken under control flow that is not
-   *  uniform, the statements from here to there are reached only by the invocations that did
-   *  not take it. */
   const rejoin = (after: Flow, arm: Flow): Flow => {
     const broke = joinExit(after.broke, arm.broke);
     const continued = joinExit(after.continued, arm.continued);
@@ -1520,10 +1279,6 @@ function walkFunction(
   walk(f.body, entry);
 }
 
-/** Whether WGSL's `select` takes a value of type `t`, so that a `?:` choosing one is a call
- *  that evaluates both arms: a scalar, a vector, and a double, whose emulated form is a
- *  `vec2<f32>`. Anything else is picked by an `if` (`select-composite.ts`), a vector of
- *  doubles included, whose emulated form is a struct. */
 function pickedBySelect(t: ShaderType): boolean {
   return t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'f64';
 }
@@ -1552,9 +1307,6 @@ function targetIndices(target: Expr): Expr[] {
   }
 }
 
-/** The name a write ultimately lands on: `v` for `v`, `v.x`, `v[0]`, `v.a[i].b`. `undefined`
- *  when the write does not reach a local at all — a storage or module binding, which this
- *  walk claims nothing about anyway. */
 function rootVarref(target: Expr): string | undefined {
   switch (target.op) {
     case 'varref':
@@ -1568,7 +1320,6 @@ function rootVarref(target: Expr): string | undefined {
   }
 }
 
-/** `env` with `name` bound, without mutating the environment a sibling branch holds. */
 function bind(flow: Flow, name: string, value: Known): Env {
   const next = new Map(flow.env);
   next.set(name, value);
