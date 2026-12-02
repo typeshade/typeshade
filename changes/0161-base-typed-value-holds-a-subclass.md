@@ -3,6 +3,7 @@ id: '0161'
 title: A base-typed variable or array can hold a subclass; a method call dispatches over the known subclasses by a tag
 status: draft
 rules:
+  - '7.8'
   - '8.9'
 surface:
   - 28
@@ -58,11 +59,12 @@ downstream:
 | -------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------- |
 | A base-typed value in a binding, an entry's I/O or a kernel function's I/O | `TS8002`: the tag and the subclass fields have no host layout | Use one concrete class, or a struct with a kind field |
 | A class that the program does not declare (an `extends` of a host class)   | `TS8002`, as today                                            | Declare the class in the file                         |
-| `instanceof` and a downcast `a as B`                                       | unchanged (Rule 7.8). See Q1.                                 | Branch on a field the program declares                |
 
-**Open (Q1).** With a tag, `a instanceof B` has a meaning. Rule 7.8 lists `instanceof` among the refusals, and this proposal does not touch it. The owner decides whether a later proposal accepts `instanceof` as a read of the tag.
+**Decision (instanceof).** The orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm` relayed on 2026-12-02: under OD-12 (merged as `d1b8d3b1`), write `instanceof` as accepted with the tag. The owner decides at the merge of the whole proposal.
 
-**Open (Q2).** A base-typed parameter of a function called with many classes can grow the tagged struct to the sum of all subclass fields. The compiler may monomorphise by the call's classes instead (OD-9 allows both). The proposal leaves the choice to the implementation and requires one result.
+**Proposal.** `a instanceof B` is accepted. It reads the tag: it is true where the tag names `B` or a class that extends `B`. A downcast `a as B` is TypeScript's assertion and is accepted where a narrowing by `instanceof` has proved the class, as TypeScript narrows. The proposal changes Rule 7.8 for it: the list of refusals loses `instanceof`. The `in` refusal of Rule 7.8 is untouched.
+
+**Compiler's choice (not an owner question).** Where the class of a value is known at compile time, the compiler monomorphises: it calls the concrete method and emits no tag. Where it is not known, the compiler uses the tagged struct. Both give one result (OD-3, OD-9).
 
 ## Why
 
@@ -79,7 +81,7 @@ downstream:
 This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
 
 - OD-9: a class need not become a struct; a tag and a branch are allowed.
-- OD-12 (PR #1887): a form TypeScript accepts is not refused for the compiler's convenience.
+- OD-12 (PR #1887, merged as `d1b8d3b1`): a form TypeScript accepts is not refused for the compiler's convenience.
 - OD-5: an object is a reference; the tagged value keeps reference meaning.
 - OD-3: the dispatch is the compiler's work.
 - OD-7, OD-8 are not touched.
@@ -90,8 +92,8 @@ The compiler cannot accept the form without a rule: Rule 8.9 and surface §28 re
 
 ## What it touches
 
-- `rules: 8.9`. Its last paragraph changes from "remains refused" to the tag and the dispatch above.
-- `surface: 28`. The "no runtime type tags, downcasts or general dispatch" line is replaced by what stays refused (`instanceof`, downcast).
+- `rules: 7.8, 8.9`. Rule 8.9's last paragraph changes from "remains refused" to the tag and the dispatch above. Rule 7.8 drops `instanceof` from its list of refusals.
+- `surface: 28`. The "no runtime type tags, downcasts or general dispatch" line is replaced by the tag, `instanceof` and the narrowed downcast. `in` stays refused.
 - `codes`: none. `TS8003` keeps its sentence for the positions that stay refused.
 - `names`: none.
 
@@ -100,9 +102,9 @@ The compiler cannot accept the form without a rule: Rule 8.9 and surface §28 re
 ### Draft impact estimate
 
 - **Known.** A new lowering of a class value as a tagged struct, a `switch` emit, the extension of the proof of Rule 8.9, and three backends.
-- **Estimate** (basis: change 0088; no measurement): large, one to two weeks. The cost of Q2 is **unknown**.
+- **Estimate** (basis: change 0088; no measurement): large, one to two weeks. The size of the tagged struct for a base with many subclasses is **unknown**.
 - **Compatibility.** No program that compiles today changes.
-- **Decisions before acceptance:** Q1, Q2.
+- **Decisions before acceptance:** none open. The `instanceof` decision is recorded above for the owner at merge.
 
 ### Independent review record
 
