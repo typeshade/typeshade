@@ -1,10 +1,9 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
-import type { ShaderType } from '../ir/types.js';
 import { gradReverse } from './grad-reverse.js';
-import { lit } from './grad/expr-constructors.js';
 import { refuse, shown } from './grad/refusal.js';
 import { isDiffType } from './grad/tangent-types.js';
 import { GradContext } from './grad/tangent-transform.js';
+import { seedFor } from './grad/seed.js';
 
 export { refuse };
 
@@ -158,27 +157,4 @@ export function grad(
     ...(f.lintDisable !== undefined ? { lintDisable: f.lintDisable } : {}),
   };
   return { module: { ...m, funcs: [...m.funcs, ...ctx.generated, out] }, name };
-}
-
-function seedFor(
-  fn: string,
-  param: string,
-  type: ShaderType,
-  direction: readonly number[] | undefined,
-): Expr {
-  if (type.kind === 'scalar' && type.scalar === 'f32') {
-    if (direction !== undefined)
-      throw refuse(`"${param}" of "${fn}" is an f32; a direction applies to a vector parameter`);
-    return lit(1);
-  }
-  if (type.kind === 'vec' && type.elem === 'f32') {
-    if (direction === undefined || direction.length !== type.n)
-      throw refuse(
-        `"${param}" of "${fn}" is ${shown(type)}; pass opts.direction with ${type.n} numbers, the direction to differentiate along`,
-      );
-    return { op: 'construct', type, args: direction.map(lit) };
-  }
-  throw refuse(
-    `"${param}" of "${fn}" is ${shown(type)}; grad differentiates with respect to an f32 or an f32 vector`,
-  );
 }
