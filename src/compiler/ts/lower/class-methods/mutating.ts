@@ -14,6 +14,7 @@ import {
   memberFunctionOf,
 } from '../class-access/checks.js';
 import { pushDiag } from './push-diag.js';
+import { copiesByWidth, lowerWidthArguments } from './width-arguments.js';
 import type { ClassFunction } from './model.js';
 import { unparen, declaringClassOf } from './model.js';
 
@@ -28,7 +29,18 @@ export function lowerCopyCall(
   diagnostics: TsCompilerDiagnostic[],
   throughSuper = false,
 ): Expr | undefined {
-  const made = scope.instantiateMember(cf, node, on, sourceFile, diagnostics);
+  const byWidth = copiesByWidth(cf)
+    ? lowerWidthArguments(cf, node, sourceFile, scope, diagnostics)
+    : undefined;
+  if (copiesByWidth(cf) && byWidth === undefined) return undefined;
+  const made = scope.instantiateMember(
+    cf,
+    node,
+    on,
+    byWidth?.argTypes ?? [],
+    sourceFile,
+    diagnostics,
+  );
   if (made === undefined) return undefined;
   const { decl, writes } = made;
   const leading = captureArguments(decl, cf.shown, node, sourceFile, scope, diagnostics);
@@ -64,6 +76,7 @@ export function lowerCopyCall(
     shown: cf.shown,
     leading,
     written,
+    ...(byWidth !== undefined ? { lowered: byWidth.values } : {}),
   });
 }
 

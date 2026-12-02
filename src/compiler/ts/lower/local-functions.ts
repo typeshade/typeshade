@@ -5,6 +5,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { TS_CODES } from '../codes.js';
 import { spanOf } from '../span.js';
+import { takesWidthCopies } from '../implicit-parameters.js';
 import { isAsyncOrGenerator } from '../semantic.js';
 import { recordLocalFunction, recordNamespaceFunction } from '../namespaces.js';
 import { parseParams, parseReturnType } from './function-signature.js';
@@ -140,7 +141,7 @@ export function collectLocalFunctions(
       ownerName,
       decl,
       infers,
-      ...(fnAt.size > 0 ? { takesFunctions: fnAt } : {}),
+      ...(fnAt.size > 0 || takesWidthCopies(node) ? { takesFunctions: fnAt } : {}),
     });
   }
   return out;
