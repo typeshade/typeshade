@@ -37,18 +37,18 @@ import { numericMismatch } from '../numeric.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
 import { reportIntLitRange, retargetDeclaredIntLit } from '../lit-coerce.js';
-import { unknownIdentifierSentence } from '../unknown-sentences.js';
 import { arrayLengthOf } from './expression-prop.js';
-import { refuseStepThatDoesNotFit } from './for-step-fit.js';
-import { refuseParamWrite } from './statement/writable.js';
 import { holdIndexesOnce } from './second-name.js';
 import { defineLoopElement } from './for-of-element.js';
-import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from './class-access.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { optionalConditionSentence } from './optional-values.js';
 import { pushDiag } from './push-diag.js';
 import { isIntegerWritten } from '../integer-written.js';
 import { lowerBody } from './control/body.js';
+import { unknownIdentifierSentence } from '../unknown-sentences.js';
+import { refuseStepThatDoesNotFit } from './for-step-fit.js';
+import { refuseParamWrite } from './statement/writable.js';
+import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from './class-access.js';
 
 export function lowerFor(
   node: ts.ForStatement,
