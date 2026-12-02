@@ -1682,8 +1682,7 @@ function keyLiteral(
   const id = keys.indexOf(node.text);
   if (id < 0) {
     const p = node.parent;
-    const at =
-      ts.isBinaryExpression(p) && isKeyOperator(p.operatorToken.kind) ? p : placeOf(node);
+    const at = ts.isBinaryExpression(p) && isKeyOperator(p.operatorToken.kind) ? p : placeOf(node);
     pushDiag(
       diagnostics,
       sourceFile,
