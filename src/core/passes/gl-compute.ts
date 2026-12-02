@@ -48,7 +48,7 @@ import { inheritSpellings, spellingsOf } from '../spelling-plan.js';
 import { isGlslReserved } from '../backends/glsl-sanitize.js';
 import { CAS_RESULT_STRUCTS, typeKey } from '../ir/types.js';
 import { validate } from './validate.js';
-import { layoutOf } from '../manifest.js';
+import { layoutOf } from '../manifest/layout.js';
 import { packLayout, type PackGlCompute } from '../manifest-types.js';
 import { autoVars } from './opt/index.js';
 import { splitPhases } from './phase-split.js';
