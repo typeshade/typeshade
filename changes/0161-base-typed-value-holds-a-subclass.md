@@ -5,8 +5,12 @@ status: accepted
 rules:
   - '7.8'
   - '8.9'
+  - '8.21'
+  - '11.7'
+  - '11.8'
 surface:
   - 28
+  - 64
 exports: []
 exports-removed: []
 codes: []
@@ -55,15 +59,27 @@ downstream:
 
 **`a as B`.** An assertion `a as B` is accepted where an `instanceof B` test has narrowed `a` to `B`, as TypeScript narrows. An assertion that no test proved reads the tag. If the tag names `B` or a class that extends `B`, the assertion gives `a` as a `B`. If it does not, the work item sets the run-time error flag below with a `TypeError` ("a value of class X is not a B") and stops. The CPU tier throws the same `TypeError`.
 
-**The run-time error flag** (owner decision of 2026-12-02, below). This text is shared by proposals 0161 and 0163; whichever merges first owns it and the other cites it.
+**The run-time error flag** (owner decision of 2026-12-02, below). This proposal owns the text. Proposal 0163 cites it. The tiers and the mechanisms are the compiler's choice (OD-3, OD-11).
 
-1. **Where it lives.** The runtime owns one error record for each call. It has two `u32` words: word 0 is the error code (`0` none, `1` `RangeError`, `2` `TypeError`), and word 1 is the source line of the operation that failed. The record is a runtime binding that the compiler adds only to a program that contains a checked operation (a recursion on the stack, or an unproved `a as B`). A program with none gets no record and no read-back, so it pays nothing.
-2. **WGSL.** The record is a storage buffer of two `u32`. A failing work item sets word 0 with `atomicCompareExchangeWeak` from `0`, so the first error wins, and writes word 1 only if its exchange won. The work item then stops: WGSL has no unwinding, so the compiler lowers the stop to a private flag that the work item tests after each call that can fail, and the entry returns when it is set.
-3. **GLSL ES 3.00 and the WebGL2 tier.** The record is held in the fallback storage of Rule 11.8 (OD-11: the compiler provides what WebGL2 lacks). The pass program sets the words in the same first-wins order of the phased passes, and stops the work item with the same private flag.
-4. **The CPU tier.** It throws the error directly at the failing operation, with the same class and the same message.
-5. **How the host reads it.** After the call, before the awaited result resolves, the runtime reads the record. If word 0 is not `0`, the call rejects with `RangeError` (code 1) or `TypeError` (code 2), and the message names the source line of word 1 and its operation.
+1. **The record.** The runtime owns one `u32` word for each call, packed as `(code << 24) | line`. Code `1` is `RangeError`, code `2` is `TypeError`, and a word of `0` is no error. A line above 16,777,215 reports as 16,777,215. The record is a runtime binding that the compiler adds only to a program that contains a checked operation (a recursion on the stack, or an unproved `a as B`). A program with none gets no record and no read-back.
+2. **The write.** A failing work item raises the record with `atomicMax`: the highest code wins, and among equal codes the highest line. `atomicMax` cannot fail by spurious retry, so a lone failing item is always recorded. The work item then stops. WGSL has no unwinding, so the compiler lowers the stop to a private flag that the work item tests after each call that can fail, and the entry returns when it is set.
+3. **The mechanism for each stage and tier.**
+
+| Stage and tier                                                                                        | Mechanism                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WGSL compute entry and kernel function                                                                | A `read_write` storage buffer of one `u32`, written with `atomicMax`.                                                                                                                                                                          |
+| WGSL fragment entry                                                                                   | The same buffer. A fragment stage may bind a `read_write` storage buffer.                                                                                                                                                                      |
+| WGSL vertex entry                                                                                     | Not supported yet (below).                                                                                                                                                                                                                     |
+| WebGL2 kernel function (a fragment program, one element for each pixel of an R32UI target, Rule 11.8) | An extra colour attachment of format R32UI with one error word for each element, the packed value. After the pass the runtime reduces it by maximum and reads the one word. If the pass leaves no free draw buffer, not supported yet (below). |
+| WebGL2 fragment entry                                                                                 | The same extra attachment.                                                                                                                                                                                                                     |
+| WebGL2 vertex entry                                                                                   | Not supported yet (below).                                                                                                                                                                                                                     |
+| The CPU tier                                                                                          | It throws the error at the failing operation, with the same class and message.                                                                                                                                                                 |
+
+4. **Not supported yet, and why it is no OD-12 refusal.** A vertex stage cannot write a `read_write` storage buffer, and no mechanism for it is written. OD-12 forbids a refusal for the compiler's convenience. This refusal is a missing mechanism, which OD-11 allows when it says "not supported yet" and records the gap as open work. The diagnostic says "not supported yet" and never "impossible". The next action: an extra output of the vertex stage that the fragment stage writes into the record, or a compute pre-pass. The same wording covers a WebGL2 pass with no free draw buffer. A recursion or an unproved cast in such a stage is refused with this sentence until the mechanism is written.
+5. **How the host reads it.** After the call, before the awaited result resolves, the runtime reads the record. If it is not `0`, the call rejects with `RangeError` (code 1) or `TypeError` (code 2), and the message names the source line and the operation. Inside a `fuse` scope (Rule 11.13), the runtime reads the records at the end of the scope's submission and rejects the scope.
 6. **What the failed call wrote.** The values that a failed call wrote are unspecified. The host must not read them.
-7. **Cost.** One read-back for each call of such a program, and the work item tests a flag after each call that can fail. `reflect()` does not list the record.
+7. **The host contract.** Rule 8.21 gains: a host call may reject with `RangeError` or `TypeError` under this flag. Surface §64 (calling a module from host code) states a call's errors and gains the same. Rule 11.7 gains: the CPU tier throws the same errors. Rule 11.8 gains the mechanism of each tier.
+8. **Cost for the owner (OD-4 style).** A call of such a program waits for one read of the record before it settles. This delays a result that would stay on the GPU, such as a `Buffer` overload or a call in a chain inside `fuse`: the call or the scope must synchronise once. A program with no checked operation pays nothing. `reflect()` does not list the record.
 
 **Two names of one object (OD-5).** `const a: Shape = new Disc(); const b: Shape = a; b.r = 2;` leaves `a.r` equal to `2`: both names hold the one tagged object, and the write reaches the concrete fields. Today the program is refused, because it needs a tag.
 
@@ -111,6 +127,7 @@ The compiler cannot accept the form without a rule: Rule 8.9 and surface §28 re
 ## What it touches
 
 - `rules: 7.8, 8.9`. Rule 8.9's last paragraph changes from "remains refused" to the tag and the dispatch above. Rule 7.8 drops `instanceof` from its list of refusals.
+- `rules: 8.21, 11.7, 11.8`. The host contract of the flag, as item 7 of the flag says. `surface: 64`: the host-call errors.
 - `surface: 28`. The "no runtime type tags, downcasts or general dispatch" line is replaced by the tag, `instanceof` and the narrowed downcast. `in` stays refused.
 - `codes`: none. `TS8003` keeps its sentence for the positions that stay refused.
 - `names`: none.
@@ -139,11 +156,20 @@ Reviewer: the orchestrating session's reviewer, 2026-12-02, reading the head bef
 
 Re-review: the orchestrating session's reviewer, 2026-12-02, reading the head `6c90bd9d`. Verdict: blocked on one finding.
 
-9. The unproved `a as B` has "a defined error" with no semantics: how a GPU dispatch reports it, who sees it, and what the CPU oracle does. Fixed: the owner decided the report (above), and "The run-time error flag" defines the flag, its layout, how the host reads it, and WGSL, GLSL and CPU behaviour. The error is `TypeError`.
+9. (First re-review.) The unproved `a as B` has "a defined error" with no semantics: how a GPU dispatch reports it, who sees it, and what the CPU oracle does. Fixed: the owner decided the report (above), and "The run-time error flag" defines the flag, its layout, how the host reads it, and WGSL, GLSL and CPU behaviour. The error is `TypeError`.
+
+Second re-review: the orchestrating session's reviewer, 2026-12-02, reading the head `2f8e3f53`. Verdict: blocking. Findings and the author's answers:
+
+10. The flag has no write for every stage and tier. Fixed: the table in item 3 gives a mechanism for compute, fragment and the WebGL2 kernel function and fragment entry (an extra R32UI attachment, reduced by maximum), and item 4 states "not supported yet" for the vertex stage and a WebGL2 pass with no free draw buffer, with the OD-11 reason and the OD-12 distinction. It is the compiler's choice.
+11. `atomicCompareExchangeWeak` can fail by spurious retry. Fixed: `atomicMax` on a packed word, with the line rule.
+12. The host-visible rejection changes the host call contract. Fixed: Rules 8.21, 11.7 and 11.8 and surface §64 are in the front matter and item 7.
+13. Keep the flag text in one proposal. Fixed: 0161 owns it; 0163 cites it.
+14. Record the read-back as a cost of the decision. Fixed: item 8.
+15. Fix the approval record wording. Fixed: the quotes are as relayed, and "conditional on the independent review" is removed.
 
 ### Approval and plan record
 
-The orchestrating session relayed on 2026-12-02 two owner statements: "네 승인할게요" (approval of the proposal, conditional on the independent review, which found no blocking finding after this revision) and "승인" on the recommendation that a GPU run-time error is reported to the host through an error flag (the decision above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
+The orchestrating session relayed these owner statements of 2026-12-02: "네 승인할게요", after the owner was told about the B proposals, and "승인" for the recommendation that a GPU run-time error is reported to the host through an error flag (the decision above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
 
 ### Configuration and validation record
 
