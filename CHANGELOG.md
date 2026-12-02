@@ -337,6 +337,12 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **Bundle budgets follow the split of `core/passes/fp64-lower.ts`** (structure refactoring M3,
+  PR #1868). Its tool-made pure moves put the pass into eight modules, and two bundles grow in
+  gzip bytes: `typeshade/runtime` 179770 to 179787 and `typeshade/fuse` 123324 to 123335,
+  measured at `origin/main` `e62b8e29` merged with #1868 head `b8cf0fbe`. Both stay under their
+  ceilings in `scripts/bundle-ceiling.json` (180484 and 124297).
+
 - **A list above 4294967295 bytes, and a list of 65536 elements or more outside storage, are
   refused** (bug fix, `Change: none`; Rules 12.6 and 13.3). The front end accepted what Tint
   refuses. Before: `let p: array<f32, 65536>;` compiled, and so did the same list in a
