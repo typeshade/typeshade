@@ -22,7 +22,6 @@ import { createTypeshadeLanguageService } from '../language-service/service.js';
 import * as root from '../index.js';
 import * as runtime from '../runtime.js';
 import { fuse } from '../fuse.js';
-import { fuseSlot } from '../core/fuse-scope.js';
 import { configure, configuredFp64Flavor, kernelQueue, residentState } from '../core/resident.js';
 import { array } from '../runtime.js';
 import type { GpuDevice } from '../core/host-entry.js';
@@ -1065,22 +1064,16 @@ describe('plans', () => {
     const dev = await createDevice({ prefer: ['cpu'] });
     const a = dev.array(floats(-1, 2));
     const out = dev.array(2, 'f32');
-    const open = fuseSlot.open;
-    fuseSlot.open = undefined;
-    try {
-      let calls = 0;
-      const plan = dev.fuse(() => {
-        calls++;
-        void m.relu(out, a);
-      });
-      expect(calls).toBe(1);
-      // This read is queued immediately, before the asynchronous executor load finishes.
-      expect([...(await out.read())]).toEqual([0, 2]);
-      expect((await plan).tier).toBe('cpu');
-      expect(calls).toBe(1);
-    } finally {
-      fuseSlot.open = open;
-    }
+    let calls = 0;
+    const plan = dev.fuse(() => {
+      calls++;
+      void m.relu(out, a);
+    });
+    expect(calls).toBe(1);
+    // This read is queued immediately, before the asynchronous executor load finishes.
+    expect([...(await out.read())]).toEqual([0, 2]);
+    expect((await plan).tier).toBe('cpu');
+    expect(calls).toBe(1);
     await dev.dispose();
   });
 

@@ -7,14 +7,9 @@
 // split that executor into local assets or inline it; every asset is checked for compiler and
 // package boundaries, CSP and size by scripts/bundle-boundary.ts (Rule 11.11).
 
-import { fuseSlot } from './core/fuse-scope.js';
 import { runScope, type FuseReport, type FuseScope } from './core/fuse-record.js';
-import type { CallOwner } from './core/owner.js';
 
 export type { FuseReport, FuseScope };
-
-// Retain the legacy registration hook. Current devices call the built-in recorder directly.
-fuseSlot.open = (body, owner) => runScope(body as (scope: FuseScope) => void, owner as CallOwner);
 
 /**
  * Run a chain of kernel-function calls as one plan, and resolve to a report of what the plan did.

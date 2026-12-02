@@ -49,9 +49,5 @@ export interface FuseRecorder {
   refuse(call: string, what: string): never;
 }
 
-/** The active synchronous recorder. `open` retains the legacy registration hook used by
- * `typeshade/fuse`; current devices call the built-in recorder without consulting that hook. */
-export const fuseSlot: {
-  active: FuseRecorder | undefined;
-  open: ((body: unknown, owner: unknown) => Promise<unknown>) | undefined;
-} = { active: undefined, open: undefined };
+/** The active synchronous recorder. */
+export const fuseSlot: { active: FuseRecorder | undefined } = { active: undefined };
