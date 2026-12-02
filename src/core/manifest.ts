@@ -146,7 +146,7 @@ export function layoutOf(
       }
       return { k: 'o', f, sz: typeLayout(t, kind, structs).size };
     }
-    // An emulated `f64` is a `vec2<f32>` (hi, lo), and `vecN<f64>` a `DF64VecN` struct of a `hi`
+    // Why: an emulated `f64` is a `vec2<f32>` (hi, lo), and `vecN<f64>` a `DF64VecN` struct of a `hi`
     // and a `lo` plane of `vecN<f32>`, whose `lo` sits at the plane's aligned size.
     case 'f64':
       return { k: 's', t: 'f64' };
