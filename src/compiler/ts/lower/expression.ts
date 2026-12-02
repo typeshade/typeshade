@@ -34,9 +34,6 @@ import {
 import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, dropsRecoveredUse, irNameOf, type LoweringScope } from '../context.js';
-import { resolveLangConst, resolveMathConst } from '../math-alias.js';
-import { mathBindingOf } from '../math-binding.js';
-import { removedConstantSentence } from '../removed-names.js';
 import { refusedBySemantics } from '../semantic.js';
 import { constShiftAmountOutOfRange, foldConstNumber } from '../loop-bound.js';
 import { broadcastResultType, f64WidenResultType, numericMismatch } from '../numeric.js';
@@ -62,19 +59,14 @@ import {
 import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
-import { refuseBareAtomic } from './atomics.js';
-import { declarationOf } from './closures.js';
 import { lowerThis } from './class-methods.js';
-import { readModuleConst } from './module-read.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
 import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
 import { lowerObjectLiteral, lowerPropertyAccess } from './expression-prop.js';
 import { pushDiag } from './push-diag.js';
 import { withSpan } from '../span.js';
-import { workgroupStageMessage } from '../stage-restrictions.js';
 import { TS_CODES } from '../codes.js';
 import { refuseIdentityKind, refuseNegationKind, refuseOperatorKind } from './operator-kinds.js';
-import { unknownNameAlreadyReported } from '../refused-names.js';
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { refuseConstCall } from './const-call.js';
@@ -94,8 +86,6 @@ import {
   refuseOptionalUse,
   refuseOptionalWhereInnerWanted,
 } from './optional-values.js';
-import { unknownValueSentence } from '../unknown-sentences.js';
-import { carriedOf } from '../inferred-origin.js';
 import { skipParens } from './expression/parentheses.js';
 import {
   arithOperator,
@@ -129,6 +119,16 @@ import {
   divisorIsZero,
   refuseF32OutOfRange,
 } from './expression/operand-reads.js';
+import { resolveLangConst, resolveMathConst } from '../math-alias.js';
+import { mathBindingOf } from '../math-binding.js';
+import { removedConstantSentence } from '../removed-names.js';
+import { refuseBareAtomic } from './atomics.js';
+import { declarationOf } from './closures.js';
+import { readModuleConst } from './module-read.js';
+import { workgroupStageMessage } from '../stage-restrictions.js';
+import { unknownNameAlreadyReported } from '../refused-names.js';
+import { unknownValueSentence } from '../unknown-sentences.js';
+import { carriedOf } from '../inferred-origin.js';
 export { pair, divisorIsZero } from './expression/operand-reads.js';
 export { keyMismatchSentence } from './expression/key-operands.js';
 export { exprType } from './expression/operand-shapes.js';
