@@ -23,7 +23,7 @@ const REGISTER_ROWS = read('../docs/gap-register.md')
     if (id === undefined) return [];
     const status = id.startsWith('A')
       ? 'stands'
-      : id.startsWith('G') && line.includes('Closed by change')
+      : id.startsWith('G') && /Closed by (?:change \d+|#\d+)/.test(line)
         ? 'closed'
         : 'open';
     return [[id, status] as const];

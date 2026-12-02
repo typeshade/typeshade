@@ -40,6 +40,11 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
     body: 'const x = f({ w: 1., h: 2. });',
   },
   {
+    id: 'G-45',
+    decls: 'declare const st: storage<S>;\ndeclare const sa: storage<{ a: f32, b: vec2 }>;',
+    body: 'const x = st.w + sa.a;',
+  },
+  {
     id: 'G-44',
     decls:
       'type A = { x: f32 };\ntype B = { x: f32 };\ndeclare const b: uniform<B>;\nfunction f(p: A): f32 { return p.x; }',
