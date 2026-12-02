@@ -511,7 +511,13 @@ describe('every refusal that names a line is pinned above', () => {
     },
     {
       file: 'structs.ts',
-      sites: 4,
+      sites: 3,
+      lines: 0,
+      note: 'quotes a member shape: a field annotation (`name: T`, `name: T = ...`), a `this.name` access, or a static method (`static name(...) { ... }`)',
+    },
+    {
+      file: 'structs/abstract-checks.ts',
+      sites: 1,
       lines: 0,
       note: 'quotes a member shape: a field annotation (`name: T`, `name: T = ...`), a `this.name` access, or a static method (`static name(...) { ... }`)',
     },
