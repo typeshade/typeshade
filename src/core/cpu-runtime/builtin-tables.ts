@@ -56,6 +56,7 @@ export const COMPONENTWISE = {
   mix: { lane: (a: number, b: number, t: number): number => a + (b - a) * t, vector: 'any' },
   smoothstep: {
     lane: (a: number, b: number, v: number): number => {
+      if (a === b) return v > a ? 1 : 0;
       const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
       return t * t * (3 - 2 * t);
     },
