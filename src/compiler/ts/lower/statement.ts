@@ -26,20 +26,12 @@ import { writtenIntegerTree, writtenTypeOf } from './written-type.js';
 import { listValueOf } from './expression-array/list-values.js';
 import { foldIndexConst } from '../index-bound.js';
 import ts from 'typescript';
-import { isNewObject } from '../new-object.js';
 import { secondNameOf } from './second-name.js';
 import type { Expr, Stmt } from '../../../core/ir/nodes.js';
-import { f32T, type ShaderType } from '../../../core/ir/types.js';
-import { resolveMathConst } from '../math-alias.js';
-import { mathDeclarationOf, type MathDeclaration } from '../math-binding.js';
+import { type ShaderType } from '../../../core/ir/types.js';
+import { mathDeclarationOf } from '../math-binding.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import {
-  LoweringScope,
-  refusedDeclarationsOf,
-  authorTypeText,
-  irNameOf,
-  writtenText,
-} from '../context.js';
+import { LoweringScope, authorTypeText, irNameOf, writtenText } from '../context.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { staticThisClass } from '../class-names.js';
 import { refuseAtomicDeclaration } from './atomics.js';
@@ -47,7 +39,6 @@ import { refuseRuntimeArrayLocal, runtimeArrayWithin } from './runtime-array.js'
 import { lowerBarrierStatement } from './barriers.js';
 import { lowerMutatingCall } from './class-methods/mutating.js';
 import { lowerChainPrelude } from './chains.js';
-import { lowerUserCall } from './expression-misc.js';
 import { localFunctionOf } from './local-functions.js';
 import { isBarrierIntrinsic } from '../../../core/intrinsics.js';
 import { recordLoweredExpression } from '../symbols.js';
@@ -100,6 +91,11 @@ import { bitwiseAssignOp, lowerBitwiseAssignOp } from './statement/bitwise-assig
 import { splitSwizzleWrite, lowerListAssign, lowerAssign } from './statement/assign.js';
 import { defineLocal } from './statement/define-local.js';
 import { lowerBindingPattern } from './statement/binding-pattern.js';
+import {
+  buildsFreshValue,
+  lowerSuperCall,
+  lowerMathDeclaration,
+} from './statement/declaration-forms.js';
 
 export function lowerStatements(
   statements: readonly ts.Statement[],
@@ -824,119 +820,6 @@ function lowerDeclarationKind(
     return stmt;
   }
   return withSpan({ s: 'var', name: ir, type: bindingType, init } as Stmt, sourceFile, spanNode);
-}
-
-function buildsFreshValue(init: ts.Expression, lowered: Expr): boolean {
-  return lowered.op === 'construct' || isNewObject(init, init.getSourceFile());
-}
-
-function lowerSuperCall(
-  node: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] | undefined {
-  const self = scope.resolve('this');
-  if (!self) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      '"super(...)" belongs in a constructor; there is no object being built here.',
-      TS_CODES.UNSUPPORTED,
-    );
-    return undefined;
-  }
-  const sup = scope.superCtor();
-  if (sup === undefined) {
-    if (node.arguments.length === 0) return [];
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      '"super(...)" passes arguments to a base constructor, and nothing this class extends ' +
-        'declares one. Assign the fields here instead.',
-      TS_CODES.UNSUPPORTED,
-    );
-    return undefined;
-  }
-  const decl = scope.resolveCallee(sup.fn);
-  if (!decl) {
-    if (scope.declarationRefused(sup.fn)) return undefined;
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `"super(...)" calls "${sup.fn}", which this module does not emit.`,
-      TS_CODES.UNKNOWN_NAME,
-    );
-    return undefined;
-  }
-  const call = lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown: 'super' });
-  if (!call) return undefined;
-  const ir = scope.defineTemp('_sup', sup.type);
-  const out: Stmt[] = [{ s: 'let', name: ir, expr: call }];
-  const base: Expr = { op: 'varref', type: sup.type, name: ir };
-  const selfExpr: Expr =
-    self.kind === 'param'
-      ? { op: 'param', type: self.type, name: irNameOf(self) }
-      : { op: 'varref', type: self.type, name: irNameOf(self) };
-  for (const f of sup.fields) {
-    out.push({
-      s: 'assign',
-      target: { op: 'member', type: f.type, base: selfExpr, field: f.name },
-      expr: { op: 'member', type: f.type, base, field: f.name },
-    });
-  }
-  out.push(...scope.takeAfterSuper());
-  return out;
-}
-
-function lowerMathDeclaration(
-  made: MathDeclaration,
-  decl: ts.VariableDeclaration,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  spanNode: ts.Node,
-): Stmt[] | undefined {
-  if (made.refusals.length > 0) {
-    diagnostics.push(...made.refusals);
-    for (const name of made.names) refusedDeclarationsOf(scope.calleeTable()).add(name);
-    return undefined;
-  }
-  if (made.isConst) return [];
-  const out: Stmt[] = [];
-  for (const { name, member } of made.bound) {
-    const value = resolveMathConst(member);
-    if (value === undefined) continue;
-    const bound = defineLocal(
-      name.text,
-      f32T,
-      true,
-      undefined,
-      decl,
-      sourceFile,
-      scope,
-      diagnostics,
-      undefined,
-      name,
-    );
-    if (!bound) return undefined;
-    out.push(
-      withSpan(
-        {
-          s: 'var',
-          name: irNameOf(bound),
-          type: f32T,
-          init: { op: 'lit', type: f32T, value },
-        } as Stmt,
-        sourceFile,
-        spanNode,
-      ),
-    );
-  }
-  return out;
 }
 
 function lowerExpressionStatement(
