@@ -855,6 +855,46 @@ gate:journeys` shows.
 10. [fact] The checks that ran, the checks that did not run and their results are in the body of
     pull request #1944.
 
+### Status record, 2026-12-03 (M4.7, batch 3)
+
+Configuration: `main` at `bad2efc1` (merge of #1944). Labels: [fact] was observed, [proposal] is
+planned work, [decision] is the owner's.
+
+| Item                 | Status      | Identifier                                                                                                        |
+| -------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| M4.7, batch 2        | done        | #1944, merge commit `bad2efc1`.                                                                                   |
+| M4.7, batch 3        | in progress | Draft pull request #1953, branch `claude/site-errors-performance-xx4je4`.                                         |
+| M4.7, later batches  | not started | 7 modules with `waitsFor`: 4 need a device with WebGPU, 3 are blocked (table of batch 2, item 6, rows unchanged). |
+| M4.7, owner's review | delegated   | The decision of the batch 1 record, item 1. The owner sees one before and after in the conversation.              |
+
+1. [fact] Batch 3 holds three modules: `loop-struct-array`, `particle-step` and `workgroup-scratch`.
+   Each gets a `host.ts` of the form (one export `run`, a leading comment of one line, the module
+   imported by its own name, no pipeline code). `loop-struct-array` calls its kernel function
+   `step(ps, dt)` with plain objects. `particle-step` and `workgroup-scratch` call a `@compute`
+   entry as `entry(bindings, workgroups)`. Each `example.json` says `"host": "run"` and has no
+   `waitsFor`.
+2. [fact] Each result is held to a plain-JavaScript reference in `examples/gallery/_reference.ts`
+   (C6), on the CPU tier by `examples/gallery-hosts.test.ts`. The driver, the `RUN_CALLS` entries
+   and the `UNCOVERED` list of C5 (`examples/registry-driver.test.ts`) have the three ids.
+3. [fact] Tiers. `loop-struct-array` lists `webgpu` and `cpu`. `hostFace` gives it a WebGPU plan and
+   `noWebgl2`: "loop 1 writes "ps", whose element is not one f32, i32 or u32"
+   (`lowerKernelGl`, `src/core/passes/kernel-lower-gl.ts`). Its `tierNotes` names `webgl2`.
+   `particle-step` and `workgroup-scratch` list no `tiers`, so all three tiers: each has no
+   diagnostic, and `buildGlCompute` builds the WebGL2 pass program for each.
+4. [inference] Not verified: this container has no WebGPU and no WebGL2 context. The WebGL2 run of
+   `particle-step` (a read-write storage array of structs from plain objects) and of
+   `workgroup-scratch` (workgroup memory as words) rests on the blurbs of the two examples and on
+   `buildGlCompute`, not on a run. [proposal] If the gallery arm of `gate:journeys` shows a tier
+   that does not give the reference, the `tiers` of that module change, as in batch 2.
+5. [fact] Remaining after this batch: 10 files carried `"waitsFor": "0145 M4.7"` before it, and 7
+   carry it now. Four need a device with WebGPU, because the CPU tier refuses `workgroupBarrier()`:
+   `compute-sync`, `workgroup-override`, `workgroup-reduce` and `workgroup-tile-2d`. Three are
+   blocked: `storage-texture`, `subgroup-reduce` and `kernel-image-invert`, for the reasons in the
+   batch 2 record.
+6. [fact] Deviation M4.7-D1 stays open (the batch 2 record, item 9).
+7. [fact] The checks that ran, the checks that did not run and their results are in the body of
+   pull request #1953.
+
 ## Open questions for the owner
 
 Each question has a recommended answer. The owner chose every recommended answer on 2026-11-23
