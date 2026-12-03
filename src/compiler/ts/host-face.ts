@@ -110,11 +110,11 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     vars: [...r.vars],
     enables: [...r.enables],
   };
-  const gpu = liftRunTimeConstants(m);
   const cpuStructs = new Map(structDecls.map((s) => [s.name, s]));
   const structs = keyedStructsOf(cpuStructs, r.structs);
   const declared = new Set(m.funcs.map((f) => f.name));
-  const byName = new Map(m.funcs.map((f) => [f.name, f]));
+  const gpu = liftRunTimeConstants(m);
+  const byName = new Map(gpu.funcs.map((f) => [f.name, f]));
   const callees = new Map(m.funcs.map((f) => [f.name, calleesOf(f, declared)]));
   const reads = fnReads(m);
   const writes = fnWrites(m);
