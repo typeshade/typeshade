@@ -19,7 +19,9 @@ export function changed(numbers: array<${scalar}>) {
 function planOf(source: string): { loops: number; glsl: string; noWebgl2?: string } {
   bothTake(source);
   const face = hostFace(source, { fileName: '/app/changed.shade.ts', runtime: RUNTIME });
-  const kernelFace = face.exports![0]!.face as KernelFace;
+  const exported = face.exports?.find((e) => e.kind === 'kernel');
+  if (exported?.kind !== 'kernel') throw new Error('changed is not a kernel export');
+  const kernelFace: KernelFace = exported.face;
   return {
     loops: kernelFace.gl?.loops.length ?? 0,
     glsl: kernelFace.gl?.loops[0]?.glsl ?? '',
