@@ -1,0 +1,109 @@
+// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
+
+import ts from 'typescript';
+import type { Expr } from '../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { typeKey } from '../../../core/ir/types.js';
+import type { LoweringScope } from '../context.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { TS_CODES } from '../codes.js';
+import { pushDiag } from '../lower/push-diag.js';
+import { isMemberPath, skipParens } from '../lower/optional-values/bindings.js';
+import { keysOf } from '../key-types.js';
+import { pathKey } from './condition.js';
+import { singleTag, tagMaskAt } from './flow.js';
+import { unionMembers, unionSlotName } from './registry.js';
+import { unnarrowedUnionSentence } from './sentence.js';
+import type { Spelling } from './test-spelling.js';
+
+export const readingOf = (union: ShaderType, scope: LoweringScope) => ({
+  members: unionMembers(union)!,
+  extendsStruct: (d: string, b: string) => scope.extendsStruct(d, b),
+  keysOfField: (struct: string, field: string) =>
+    keysOf(scope.structByName(struct)?.fields.find((f) => f.name === field)?.type),
+});
+
+export const spellingOf = (scope: LoweringScope): Spelling => ({
+  isClass: (name) =>
+    scope.classOrigins().some((c) => c.decl.name === name && c.spelling === 'class'),
+  discriminant: (name) => {
+    for (const f of scope.structByName(name)?.fields ?? []) {
+      const keys = keysOf(f.type);
+      if (keys?.length === 1) return { name: f.name, key: keys[0]! };
+    }
+    return undefined;
+  },
+});
+
+function testsTheTag(node: ts.Expression): boolean {
+  let at: ts.Node = node;
+  while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+  const p = at.parent;
+  return (
+    ts.isTypeOfExpression(p) ||
+    (ts.isBinaryExpression(p) &&
+      p.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword &&
+      p.left === at)
+  );
+}
+
+export function narrowedMember(
+  value: Expr,
+  node: ts.Expression,
+  scope: LoweringScope,
+): Expr | undefined {
+  const members = unionMembers(value.type);
+  const x = skipParens(node);
+  if (members === undefined || !(ts.isIdentifier(x) || isMemberPath(x))) return undefined;
+  const key = pathKey(x);
+  if (key === undefined || testsTheTag(node)) return undefined;
+  const tag = singleTag(tagMaskAt(x, key, readingOf(value.type, scope)));
+  if (tag === undefined) return undefined;
+  return { op: 'member', type: members[tag]!, base: value, field: unionSlotName(tag) };
+}
+
+export function settleUnionRead(
+  value: Expr | undefined,
+  node: ts.Expression,
+  contextual: ShaderType | undefined,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  if (value === undefined || unionMembers(value.type) === undefined) return value;
+  const narrowed = narrowedMember(value, node, scope);
+  if (narrowed !== undefined) return narrowed;
+  const members = unionMembers(value.type)!;
+  if (
+    contextual === undefined ||
+    unionMembers(contextual) !== undefined ||
+    !members.some((m) => typeKey(m) === typeKey(contextual))
+  )
+    return value;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    unnarrowedUnionSentence(node, value.type, contextual, sourceFile, spellingOf(scope)),
+    TS_CODES.TYPE_MISMATCH,
+  );
+  return undefined;
+}
+
+export function refuseUnionUse(
+  value: Expr | undefined,
+  node: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (value === undefined || unionMembers(value.type) === undefined) return false;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    node,
+    unnarrowedUnionSentence(node, value.type, undefined, sourceFile, spellingOf(scope)),
+    TS_CODES.TYPE_MISMATCH,
+  );
+  return true;
+}

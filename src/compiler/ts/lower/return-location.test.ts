@@ -127,10 +127,13 @@ describe('a bare entry result keeps the built-in it states', () => {
     expect(bareForm.result.glsl?.fragment).toBe(field.result.glsl?.fragment);
   });
 
-  it('drops { invariant: true } on a bare frag_depth as the struct field refuses it', () => {
-    const halves = bothTake(fragmentBare('builtin<"frag_depth", { invariant: true }>', '0.5'));
-    expect(halves.result.wgsl).toContain('fn fs() -> @builtin(frag_depth) f32');
-    expect(halves.result.wgsl).not.toContain('@invariant');
+  it('refuses { invariant: true } on a bare frag_depth as the struct field does', () => {
+    const halves = bothRefuse(
+      fragmentBare('builtin<"frag_depth", { invariant: true }>', '0.5'),
+      'TS8010',
+      'The invariant option belongs on builtin<"position">: it is WGSL\'s promise that this position is computed the same way in two pipelines, and no other output has that meaning.',
+    );
+    expect(halves.result.wgsl).toBeUndefined();
   });
 
   it('writes sample_mask as the sample mask', () => {

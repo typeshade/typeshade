@@ -1,3 +1,4 @@
+import { literalStructMemberOf } from '../../union/coerce.js';
 import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -20,8 +21,10 @@ export function lowerObjectLiteral(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  contextual?: ShaderType,
+  contextualType?: ShaderType,
 ): Expr | undefined {
+  const contextual =
+    literalStructMemberOf(contextualType, node, (n) => scope.structByName(n)) ?? contextualType;
   const rec = recordOf(contextual);
   if (rec !== undefined) {
     return lowerRecordLiteral(node, contextual!, rec, sourceFile, scope, diagnostics);

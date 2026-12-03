@@ -186,8 +186,8 @@
   },
   "G-33": {
     "status": "open",
-    "compiler": ["typeshade TS8010"],
-    "editor": ["typeshade TS8010"]
+    "compiler": ["typeshade TS8099"],
+    "editor": ["typeshade TS8099"]
   },
   "G-34": {
     "status": "open",

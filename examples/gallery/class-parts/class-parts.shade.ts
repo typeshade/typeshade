@@ -7,8 +7,8 @@
 // - a `const` that holds what `new` built may be written through, and is a `var` from the first
 //   write (Rule 6.10);
 // - a field that holds an arrow function is a method under the field's name (Rule 8.16);
-// - an interface that declares a method is a contract: `implements` and a type parameter's
-//   constraint, never a value's type (Rule 6.9).
+// - an interface that declares a method is a contract: a class names it in `implements`, a type
+//   parameter takes it as its constraint, and a value may be typed by it (Rule 6.9).
 
 interface VsOut {
   pos: builtin<"position">;

@@ -356,21 +356,6 @@ export const retiredWrapperMessage = (fix: string): string =>
   `${RETIRED_VAR_WRAPPER}<T> was removed: a top-level let is already the per-invocation ` +
   `variable. ${fix}`;
 
-const CONTRACTS = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
-
-function contractInterfaces(sourceFile: ts.SourceFile): ReadonlySet<string> {
-  const cached = CONTRACTS.get(sourceFile);
-  if (cached !== undefined) return cached;
-  const out = new Set<string>();
-  const walk = (n: ts.Node): void => {
-    if (ts.isInterfaceDeclaration(n) && n.members.some(ts.isMethodSignature)) out.add(n.name.text);
-    ts.forEachChild(n, walk);
-  };
-  walk(sourceFile);
-  CONTRACTS.set(sourceFile, out);
-  return out;
-}
-
 const REFUSED_TYPES = new WeakMap<ts.SourceFile, Set<string>>();
 
 export function setRefusedGenerics(sourceFile: ts.SourceFile, names: ReadonlySet<string>): void {
@@ -539,7 +524,6 @@ function mapType(
         return undefined;
       }
     }
-    if (contractInterfaces(sourceFile).has(name)) return undefined;
     const declared = namesInScope(typeNode, 'type');
     if (declared.some((group) => group.includes(name))) return structT(name);
     if (LIBRARY_TYPE_NAMES.has(name)) {

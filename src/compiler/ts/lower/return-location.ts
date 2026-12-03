@@ -115,7 +115,7 @@ export interface ReturnBuiltin {
   readonly invariant: boolean;
 }
 
-function isInvariantTrue(options: ts.TypeNode | undefined): boolean {
+export function isInvariantTrue(options: ts.TypeNode | undefined): boolean {
   if (options === undefined || !ts.isTypeLiteralNode(options)) return false;
   return options.members.some(
     (m) =>

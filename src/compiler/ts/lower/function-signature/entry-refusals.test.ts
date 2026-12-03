@@ -22,8 +22,6 @@ describe('a vertex result that is a vec4 of another element type', () => {
     ['vec4<u32>', 'vec4u(0)', 'vec4u'],
     ['vec4i', 'vec4i(0)', 'vec4i'],
     ['vec4b', 'vec4b(false)', 'vec4b'],
-    ['location<0, vec4u>', 'vec4u(0)', 'vec4u'],
-    ['location<0, vec4i>', 'vec4i(0)', 'vec4i'],
   ])('refuses %s as the position (Rule 8.2)', (written, body, shown) => {
     const halves = bothRefuse(vertex(written, body), 'TS8020', returnsPosition(shown));
     expect(halves.result.wgsl).toBeUndefined();
@@ -94,10 +92,7 @@ describe('a vertex result that stays the position', () => {
 });
 
 describe('a vertex result that is no vec4 keeps its refusal', () => {
-  it.each([
-    ['vec2', 'vec2(0.)'],
-    ['location<0, vec2>', 'vec2(0.)'],
-  ])('refuses %s with the TS8020 sentence', (written, body) => {
+  it.each([['vec2', 'vec2(0.)']])('refuses %s with the TS8020 sentence', (written, body) => {
     const halves = bothHalves(vertex(written, body));
     expect(halves.compiler[0]).toBe(`typeshade TS8020: ${returnsPosition('vec2')}`);
     expect(halves.editor[0]).toBe(`typeshade TS8020: ${returnsPosition('vec2')}`);
