@@ -7,20 +7,31 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { isMemberPath, skipParens } from '../lower/optional-values/bindings.js';
+import { keysOf } from '../key-types.js';
 import { pathKey } from './condition.js';
 import { singleTag, tagMaskAt } from './flow.js';
 import { unionMembers, unionSlotName } from './registry.js';
 import { unnarrowedUnionSentence } from './sentence.js';
+import type { Spelling } from './test-spelling.js';
 
 export const readingOf = (union: ShaderType, scope: LoweringScope) => ({
   members: unionMembers(union)!,
   extendsStruct: (d: string, b: string) => scope.extendsStruct(d, b),
+  keysOfField: (struct: string, field: string) =>
+    keysOf(scope.structByName(struct)?.fields.find((f) => f.name === field)?.type),
 });
 
-export const classNamed =
-  (scope: LoweringScope) =>
-  (name: string): boolean =>
-    scope.classOrigins().some((c) => c.decl.name === name);
+export const spellingOf = (scope: LoweringScope): Spelling => ({
+  isClass: (name) =>
+    scope.classOrigins().some((c) => c.decl.name === name && c.spelling === 'class'),
+  discriminant: (name) => {
+    for (const f of scope.structByName(name)?.fields ?? []) {
+      const keys = keysOf(f.type);
+      if (keys?.length === 1) return { name: f.name, key: keys[0]! };
+    }
+    return undefined;
+  },
+});
 
 function testsTheTag(node: ts.Expression): boolean {
   let at: ts.Node = node;
@@ -71,7 +82,7 @@ export function settleUnionRead(
     diagnostics,
     sourceFile,
     node,
-    unnarrowedUnionSentence(node, value.type, contextual, sourceFile, classNamed(scope)),
+    unnarrowedUnionSentence(node, value.type, contextual, sourceFile, spellingOf(scope)),
     TS_CODES.TYPE_MISMATCH,
   );
   return undefined;
@@ -89,7 +100,7 @@ export function refuseUnionUse(
     diagnostics,
     sourceFile,
     node,
-    unnarrowedUnionSentence(node, value.type, undefined, sourceFile, classNamed(scope)),
+    unnarrowedUnionSentence(node, value.type, undefined, sourceFile, spellingOf(scope)),
     TS_CODES.TYPE_MISMATCH,
   );
   return true;

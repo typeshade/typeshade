@@ -49,3 +49,22 @@ export function withUnionTag(
     return value;
   return unionOf(contextual!, value, (n) => scope.structByName(n)) ?? value;
 }
+
+export function literalStructMemberOf(
+  union: ShaderType | undefined,
+  node: ts.ObjectLiteralExpression,
+  structs: (name: string) => StructDecl | undefined,
+): ShaderType | undefined {
+  const members = unionMembers(union);
+  if (members === undefined) return undefined;
+  const written = node.properties.map((p) =>
+    ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p) ? p.name.getText() : '',
+  );
+  const fits = members.filter(
+    (m) =>
+      m.kind === 'struct' &&
+      structs(m.name)?.fields.length === written.length &&
+      written.every((w) => structs(m.name)?.fields.some((f) => f.name === w)),
+  );
+  return fits.length === 1 ? fits[0] : undefined;
+}

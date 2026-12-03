@@ -10,6 +10,7 @@ export interface Facts {
 export interface Reading {
   readonly members: readonly ShaderType[];
   readonly extendsStruct: (derived: string, base: string) => boolean;
+  readonly keysOfField: (struct: string, field: string) => readonly string[] | undefined;
 }
 
 export const skip = (e: ts.Expression): ts.Expression =>
@@ -86,7 +87,31 @@ export function heldMask(
     );
   }
   if (!isEquality(e.operatorToken.kind)) return undefined;
+  const field = discriminantTest(e);
+  if (field !== undefined) {
+    if (pathKey(field.base) !== key) return undefined;
+    return maskWhere(
+      reading.members,
+      (m) =>
+        m.kind === 'struct' &&
+        reading.keysOfField(m.name, field.name)?.includes(field.value) === true,
+    );
+  }
   const test = typeofWord(e);
   if (test === undefined || pathKey(test.operand) !== key) return undefined;
   return typeofMask(reading.members, test.word);
+}
+
+export function discriminantTest(
+  e: ts.BinaryExpression,
+): { readonly base: ts.Expression; readonly name: string; readonly value: string } | undefined {
+  const [a, b] = [skip(e.left), skip(e.right)];
+  const access = ts.isPropertyAccessExpression(a)
+    ? a
+    : ts.isPropertyAccessExpression(b)
+      ? b
+      : undefined;
+  const lit = access === a ? b : a;
+  if (access === undefined || !ts.isStringLiteralLike(lit)) return undefined;
+  return { base: access.expression, name: access.name.text, value: lit.text };
 }
