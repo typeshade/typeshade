@@ -168,13 +168,6 @@ describe('a TypeScript 2559 that the compiler does not repeat stays in the edito
     expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @location(0) vec4<f32> {');
   });
 
-  it('keeps it on a fragment parameter with invariant: true, which the compiler takes', () => {
-    const lines = editorLines(
-      `${USE}@fragment export function fs(a: location<0, vec4, { invariant: true }>): location<0, vec4> { return a; }`,
-    );
-    expect(lines).toEqual([`typescript 2559: ${option('invariant: true')}`]);
-  });
-
   it.each([
     [
       'a fragment parameter',
