@@ -90,7 +90,8 @@ export function addStruct(state: CollectionState, spec: StructToAdd): void {
     });
     return;
   }
-  const contract = spec.contract !== undefined && spec.contract.length > 0 ? spec.contract : undefined;
+  const contract =
+    spec.contract !== undefined && spec.contract.length > 0 ? spec.contract : undefined;
   if (
     fields.length === 0 &&
     bases.length === 0 &&

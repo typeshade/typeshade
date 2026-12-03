@@ -4,6 +4,7 @@ import { structT, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { memberFunctionOf } from '../lower/class-access.js';
+import { zeroExprOf } from '../lower/class-methods/construct.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { extraOf, lowerFromTagged } from './convert.js';
 import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
@@ -199,4 +200,16 @@ export function getterOf(
   if (found === undefined || !isTaggedBase(sourceFile, base)) return found;
   const via = dispatchDecl(base, member, found.decl, node, sourceFile, scope, diagnostics, 'get');
   return via === undefined ? found : { ...found, decl: via };
+}
+
+export function emptyContractCall(
+  base: string,
+  member: string,
+  scope: LoweringScope,
+): Expr | undefined {
+  const declared = scope
+    .classOrigins()
+    .find((s) => s.decl.name === base)
+    ?.contract?.find((m) => m.name === member);
+  return declared?.ret === undefined ? undefined : zeroExprOf(declared.ret, scope);
 }

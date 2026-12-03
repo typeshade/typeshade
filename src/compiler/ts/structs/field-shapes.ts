@@ -217,17 +217,29 @@ export function signatureFields(
       member.questionToken === undefined &&
       ts.isIdentifier(member.name)
     ) {
-      contract.push({ name: member.name.text, arity: member.parameters.length });
+      const ret =
+        member.type === undefined
+          ? undefined
+          : mapTsTypeToShaderType(member.type, sourceFile, undefined);
+      contract.push({
+        name: member.name.text,
+        arity: member.parameters.length,
+        ...(ret !== undefined ? { ret } : {}),
+      });
       continue;
     }
     if (ts.isMethodSignature(member)) {
+      const optional = member.questionToken !== undefined;
       diagnostics.push(
         diag(
           sourceFile,
           member,
-          `"${owner}" declares a method, so it is a contract a class implements and not a ` +
-            `value a shader holds: take the class that implements it, or a type parameter it ` +
-            `constrains, "<T extends ${owner}>(v: T)".`,
+          `"${owner}" declares ${optional ? `the optional method "${member.name.getText(sourceFile)}"` : 'a method'}, ` +
+            (optional
+              ? `and a value of an optional method is not supported yet (proposal 0166, item 10): ` +
+                `declare it without "?".`
+              : `and a value of this spelling is not supported yet (proposal 0166): write the ` +
+                `contract as a named interface that a class implements.`),
         ),
       );
       continue;

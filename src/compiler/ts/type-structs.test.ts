@@ -292,7 +292,7 @@ describe('shapes a WGSL struct has no form for', () => {
     expect(r.structs.find((s) => s.decl.name === 'Bad')!.decl.fields).toEqual([]);
   });
 
-  it('rejects a method signature', () => {
+  it('holds a contract by a binding as a tag with no host layout', () => {
     expect(
       diagnose(`
         interface Bad {
@@ -302,7 +302,7 @@ describe('shapes a WGSL struct has no form for', () => {
         ${USED}
       `),
     ).toBe(
-      '"Bad" declares a method, so it is a contract a class implements and not a value a shader holds: take the class that implements it, or a type parameter it constrains, "<T extends Bad>(v: T)".',
+      '"Bad" is held by the binding "u", and a value of a contract carries a tag and the fields of each class that satisfies it, which have no host layout. Use one concrete class, or a struct with a kind field.',
     );
   });
 

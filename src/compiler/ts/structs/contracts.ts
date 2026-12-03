@@ -27,7 +27,8 @@ function implementsNames(struct: CollectedStruct): Set<string> {
   const names = new Set<string>();
   for (const h of struct.classNode?.heritageClauses ?? []) {
     if (h.token !== ts.SyntaxKind.ImplementsKeyword) continue;
-    for (const type of h.types) if (ts.isIdentifier(type.expression)) names.add(type.expression.text);
+    for (const type of h.types)
+      if (ts.isIdentifier(type.expression)) names.add(type.expression.text);
   }
   return names;
 }
