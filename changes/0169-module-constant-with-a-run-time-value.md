@@ -623,9 +623,10 @@ bytes (question 1).
 value on the device may differ from JavaScript's value, and decision D6 of 0156 accepted the same
 difference for a function.
 
-**Unresolved.** Seven decisions in six numbered questions (1, 2a, 2b, 3, 4, 5 and 6). Where two rules
-or principles point different ways and no decision settles them, the question has no
-recommendation.
+**Decided and unresolved.** Seven decisions in six numbered questions (1, 2a, 2b, 3, 4, 5 and 6).
+**Decision:** the owner decided questions 2a, 4 and 5 on 2026-12-03 (see "Owner's decisions"). Four
+decisions stay open: questions 1, 2b, 3 and 6. Where two rules or principles point different ways
+and no decision settles them, the question has no recommendation.
 
 ## Owner's decisions
 
@@ -654,6 +655,25 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 - OD-6. Nothing is released, so no warning release is owed for a refusal that goes.
 - The owner's decision of 2026-12-03 on question 10 of 0168: a separate proposal for F6 is drafted
   with design E. The words are "추천대로". The orchestrating session relayed them.
+- **Decision of 2026-12-03 on questions 2a, 4 and 5.** The owner answered the remaining questions
+  with one sentence: "남은 결정은 추천안대로" (English: "the remaining decisions as recommended").
+  The recommendations were those that the orchestrating session showed the owner on 2026-12-03.
+  The orchestrating session relayed the answer. The answer selects these options, each as the
+  question recommends:
+  - Question 2a: apply the new sentences of section 6.1 and of Rules 6.3, 6.5 and 11.27 as "The text
+    of the rules and the surface that changes" shows them. Rests on OD-5, OD-9, OD-12 and the
+    precedence of `docs/owner-decisions.md`.
+  - Question 4: accept the recorded cost that a helper that reads a lifted constant computes it
+    again at each call, and that the unit of the lift is the whole declaration. Rests on OD-3.
+  - Question 5: accept shape B for a module variable, with its recorded costs. Rests on OD-9 and
+    OD-11.
+
+  Checked against OD-1 to OD-12: none of these three decisions reverses an entry.
+
+- **Not decided by that answer (record).** Questions 1, 2b, 3 and 6 stay open. The text of each
+  carries no recommendation, or a recommendation that differs from what the orchestrating session
+  showed on 2026-12-03, so the answer is not recorded against them. The orchestrating session asks
+  the owner again or amends the question text first.
 - **Supersession (proposal).** When this proposal is accepted, it supersedes decisions D12 and D26 of
   0156 and the module-scope refusal of P5 of 0168, for the forms that it compiles, as question 10 of
   0168 asked. The refusals that stay (the table "What stays refused") keep their decisions.
@@ -745,7 +765,8 @@ no diagnostic code and no surface form. It removes refusals.
   constants, the goldens of the six forms of 0168 (the forms are not on `main`), shape H, shape F
   with a hook, and the name collisions on shape E.
 - Unknown: the duration and the cost of the work.
-- To resolve before acceptance: questions 1, 2a, 2b, 3, 4, 5 and 6.
+- To resolve before acceptance: questions 1, 2b, 3 and 6. Questions 2a, 4 and 5 were decided on
+  2026-12-03.
 
 ### Independent review record
 
@@ -791,8 +812,9 @@ no diagnostic code and no surface form. It removes refusals.
 
 ### Approval and plan record
 
-This record does not yet apply. The proposal is a draft. Acceptance will require the owner's
-decision on the questions below, a second review of the revised text, the pull request evidence
+This record does not yet apply. The proposal is a draft. **Status of the owner's decisions
+(2026-12-03):** questions 2a, 4 and 5 are decided; questions 1, 2b, 3 and 6 are open. Acceptance will
+require the owner's decision on the open questions below, a second review of the revised text, the pull request evidence
 (#1962), the approved proposal revision and scope, assigned responsibilities and agreed milestones,
 and the finalized impact declarations. The proposal must be merged as `accepted` before the
 implementation (`changes/README.md`).
@@ -885,7 +907,8 @@ OD-12 (see "Check against the entries").
 
 2. **The words of Rules 6.3, 6.5 and 11.27 and of section 6.1, in two parts.**
 
-   **2a. The oracle against the device.** Recommended: apply the new sentences of "The text of the
+   **2a. The oracle against the device.** **Decided 2026-12-03:** the owner answered "남은 결정은
+   추천안대로", which selects the recommendation. Recommended: apply the new sentences of "The text of the
    rules and the surface that changes" in the implementing pull request.
    - **Action.** Confirm the new words of section 6.1 and of Rules 6.3, 6.5 and 11.27.
    - **The words that read against an entry.** Rule 6.3's rationale says "a module constant must be
@@ -945,7 +968,9 @@ OD-12 (see "Check against the entries").
      each pull request reverts alone.
    - Rests on: OD-9, OD-12. It reverses no entry.
 
-4. **A helper function computes a lifted constant again on each call.** Recommended: accept the cost.
+4. **A helper function computes a lifted constant again on each call.** **Decided 2026-12-03:** the
+   owner answered "남은 결정은 추천안대로", which selects the recommendation. Recommended: accept the
+   cost.
    - **Action.** Accept the recorded cost that a helper that reads a lifted constant computes it
      again at each call, and that the unit of the lift is the whole declaration.
    - **Basis of the recommendation.** The candidate table of 0168 ("Follow-up F6") records the cost
@@ -966,7 +991,9 @@ OD-12 (see "Check against the entries").
      element). That work is not part of this proposal. Undo: a later optimization changes no source.
    - Rests on: 0168's candidate table, decision D19 of 0156, OD-3.
 
-5. **A module variable is set at the start of each entry (B).** Recommended: accept B and its costs.
+5. **A module variable is set at the start of each entry (B).** **Decided 2026-12-03:** the owner
+   answered "남은 결정은 추천안대로", which selects the recommendation. Recommended: accept B and its
+   costs.
    - **Action.** Accept the recorded cost of B for a module variable: the assignment at the start
      of each entry, and the effect on uniform control flow.
    - **Basis of the recommendation.** The candidate table of 0168 records B as "the only candidate
