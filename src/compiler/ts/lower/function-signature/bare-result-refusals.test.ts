@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+
+const USE = '"use typeshade"\n';
+
+const vertex = (result: string, body = 'vec4(0.)'): string =>
+  `${USE}@vertex export function vs(): ${result} { return ${body} }`;
+
+const fragment = (result: string, body = 'vec4(0.)'): string =>
+  `${USE}@fragment export function fs(): ${result} { return ${body} }`;
+
+const INVARIANT =
+  'The invariant option belongs on builtin<"position">: it is WGSL\'s promise that this ' +
+  'position is computed the same way in two pipelines, and no other output has that meaning.';
+
+const locationOnVertex = (number: string, value: string): string =>
+  `"vs" is a vertex entry, so it returns the position, and a value is the position or a ` +
+  `location, never both. The result is written location<${number}, …>. Return a vec4 for ` +
+  `the position, or a struct with a field typed builtin<"position"> and a field typed ` +
+  `location<${number}, ${value}>.`;
+
+const notFragmentOutput = (name: string, place: string): string =>
+  `Builtin "${name}" is not a valid fragment output; it is a ${place}.`;
+
+const entryLine = (wgsl: string | undefined, name: string): string | undefined =>
+  wgsl?.split('\n').find((line) => line.includes(`fn ${name}(`));
+
+const typeshadeOnly = (lines: readonly string[]): string[] =>
+  lines.filter((line) => line.startsWith('typeshade '));
+
+describe('a vertex result written at a location is refused (Rule 8.2)', () => {
+  it.each([
+    ['location<0, vec4>', 'vec4(0.)', '0', 'vec4'],
+    ['location<3, vec4>', 'vec4(0.)', '3', 'vec4'],
+    ['location<0, vec4, { interpolate: "flat" }>', 'vec4(0.)', '0', 'vec4'],
+    ['location<0, vec4, { blend_src: 1 }>', 'vec4(0.)', '0', 'vec4'],
+    ['location<0, vec4u>', 'vec4u(0)', '0', 'vec4u'],
+    ['location<0, vec4i>', 'vec4i(0)', '0', 'vec4i'],
+    ['location<0, vec2>', 'vec2(0.)', '0', 'vec2'],
+  ])('refuses %s with one TS8020', (written, body, number, value) => {
+    const halves = bothRefuse(vertex(written, body), 'TS8020', locationOnVertex(number, value));
+    expect(halves.result.wgsl).toBeUndefined();
+    expect(halves.compiler).toHaveLength(1);
+  });
+
+  it('gives a location and an invariant option on a vertex result the location refusal alone', () => {
+    const halves = bothHalves(vertex('location<0, vec4, { invariant: true }>'));
+    const line = `typeshade TS8020: ${locationOnVertex('0', 'vec4')}`;
+    expect(halves.compiler).toEqual([line]);
+    expect(typeshadeOnly(halves.editor)).toEqual([line]);
+    expect(halves.result.wgsl).toBeUndefined();
+  });
+
+  it('prints the number as it is written', () => {
+    bothRefuse(
+      vertex('location<2147483647, vec4>'),
+      'TS8020',
+      locationOnVertex('2147483647', 'vec4'),
+    );
+  });
+});
+
+describe('a vertex result that stays valid (Rule 8.2)', () => {
+  it.each([['vec4'], ['builtin<"position">']])('takes %s', (written) => {
+    const halves = bothTake(vertex(written));
+    expect(entryLine(halves.result.wgsl, 'vs')).toContain('-> @builtin(position) vec4<f32> {');
+  });
+
+  it('takes builtin<"position", { invariant: true }> and emits the invariant position', () => {
+    const halves = bothTake(vertex('builtin<"position", { invariant: true }>'));
+    expect(entryLine(halves.result.wgsl, 'vs')).toContain(
+      '-> @invariant @builtin(position) vec4<f32> {',
+    );
+  });
+
+  it('takes a location field with an option beside the position in a struct', () => {
+    const halves = bothTake(
+      `${USE}interface O {
+  pos: builtin<"position">;
+  a: location<0, vec4, { interpolate: "flat" }>;
+}
+@vertex export function vs(): O { return { pos: vec4(0.), a: vec4(1.) } }`,
+    );
+    expect(halves.result.wgsl).toContain('@location(0) @interpolate(flat) a: vec4<f32>');
+  });
+});
+
+describe('invariant on a bare result that is not a vertex position is refused (Rule 6.6)', () => {
+  it.each([
+    ['location<0, vec4, { invariant: true }>', 'vec4(0.)'],
+    ['builtin<"frag_depth", { invariant: true }>', '0.'],
+    ['builtin<"sample_mask", { invariant: true }>', 'u32(0)'],
+  ])('refuses %s on a fragment entry with one TS8010', (written, body) => {
+    const halves = bothHalves(fragment(written, body));
+    const line = `typeshade TS8010: ${INVARIANT}`;
+    expect(halves.compiler).toEqual([line]);
+    expect(typeshadeOnly(halves.editor)).toEqual([line]);
+    expect(halves.editor).toContain(line);
+    expect(halves.result.wgsl).toBeUndefined();
+  });
+
+  it('refuses builtin<"frag_depth", { invariant: true }> in both halves with the same line', () => {
+    bothRefuse(fragment('builtin<"frag_depth", { invariant: true }>', '0.'), 'TS8010', INVARIANT);
+  });
+});
+
+describe('a built-in result that is not a fragment output is refused (Rule 6.6)', () => {
+  it.each([
+    ['position', 'vec4(0.)', 'vertex output or fragment input'],
+    ['vertex_index', 'u32(0)', 'vertex input'],
+    ['instance_index', 'u32(0)', 'vertex input'],
+    ['front_facing', 'true', 'fragment input'],
+    ['sample_index', 'u32(0)', 'fragment input'],
+    ['global_invocation_id', 'vec3u(0)', 'compute input'],
+    ['local_invocation_id', 'vec3u(0)', 'compute input'],
+    ['local_invocation_index', 'u32(0)', 'compute input'],
+    ['workgroup_id', 'vec3u(0)', 'compute input'],
+    ['num_workgroups', 'vec3u(0)', 'compute input'],
+  ])('refuses builtin<"%s"> with one TS8025', (name, body, place) => {
+    const halves = bothRefuse(
+      fragment(`builtin<"${name}">`, body),
+      'TS8025',
+      notFragmentOutput(name, place),
+    );
+    expect(halves.result.wgsl).toBeUndefined();
+    expect(halves.compiler).toHaveLength(1);
+  });
+
+  it('refuses builtin<"clip_distances", array<f32, 4>> with one TS8025', () => {
+    bothRefuse(
+      fragment('builtin<"clip_distances", array<f32, 4>>', '[0., 0., 0., 0.]'),
+      'TS8025',
+      notFragmentOutput('clip_distances', 'vertex output'),
+    );
+  });
+
+  it('gives builtin<"position", { invariant: true }> on a fragment entry the built-in refusal alone', () => {
+    bothRefuse(
+      fragment('builtin<"position", { invariant: true }>'),
+      'TS8025',
+      notFragmentOutput('position', 'vertex output or fragment input'),
+    );
+  });
+
+  it('shows no render target on the hover of a refused entry', () => {
+    const halves = bothHalves(fragment('builtin<"position">'));
+    expect(halves.hover('fs')).not.toContain('returns a render target');
+  });
+});
+
+describe('a fragment result that stays valid (Rule 6.6)', () => {
+  it('takes location<0, vec4>', () => {
+    const halves = bothTake(fragment('location<0, vec4>'));
+    expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @location(0) vec4<f32> {');
+  });
+
+  it('takes f32', () => {
+    const halves = bothTake(fragment('f32', '0.'));
+    expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @location(0) f32 {');
+  });
+
+  it('takes builtin<"frag_depth">', () => {
+    const halves = bothTake(fragment('builtin<"frag_depth">', '0.'));
+    expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @builtin(frag_depth) f32 {');
+  });
+
+  it('takes builtin<"sample_mask"> in WGSL, which GLSL ES 3.00 cannot write', () => {
+    const halves = bothHalves(fragment('builtin<"sample_mask">', 'u32(0)'));
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor).toEqual([]);
+    expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @builtin(sample_mask) u32 {');
+  });
+
+  it('takes the position as a parameter and returns it at a location', () => {
+    const halves = bothTake(
+      `${USE}@fragment export function fs(p: builtin<"position">): location<0, vec4> { return p }`,
+    );
+    expect(halves.result.wgsl).toContain('@builtin(position) p: vec4<f32>');
+    expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @location(0) vec4<f32> {');
+  });
+});

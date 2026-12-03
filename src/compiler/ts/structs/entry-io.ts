@@ -22,7 +22,7 @@ import {
 import { authorTypeText } from '../context.js';
 import { diag } from './diagnostics.js';
 import { eachTypeName } from './type-names.js';
-import { INTERPOLATE_PLACE, INVARIANT_PLACE } from './io-place-messages.js';
+import { INTERPOLATE_PLACE, INVARIANT_SENTENCE } from './io-place-messages.js';
 
 const refusedIoFields = new WeakSet<StructField>();
 
@@ -123,9 +123,7 @@ export function setEntryAttributes(
       diag(
         sourceFile,
         member,
-        `${INVARIANT_PLACE} it is WGSL's promise that this ` +
-          `position is computed the same way in two pipelines, and no other output ` +
-          `has that meaning.`,
+        INVARIANT_SENTENCE,
       ),
     );
   }
