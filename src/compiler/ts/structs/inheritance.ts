@@ -341,6 +341,7 @@ export function applyInheritance(
     if (
       s.spelling === 'class' ||
       s.namespace ||
+      s.contract !== undefined ||
       s.decl.fields.length > 0 ||
       (s.bases ?? []).length === 0
     )

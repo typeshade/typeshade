@@ -3,12 +3,7 @@ import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, classOfStruct, irNameOf, type LoweringScope } from '../../context.js';
-import {
-  methodNames,
-  namespaceFunctionNames,
-  staticMemberNames,
-  unknownNameSentence,
-} from '../../unknown-names.js';
+import { methodNames, namespaceFunctionNames, unknownNameSentence } from '../../unknown-names.js';
 import { lowerGenericCall, lowerUserCall } from '../expression-misc.js';
 import {
   buildsCallerClass,
@@ -34,19 +29,9 @@ import {
   declaringClassOf,
 } from './model.js';
 import { pushDiag } from './push-diag.js';
-import { dispatchOr, methodOrFirst } from '../../tagged/dispatch.js';
+import { dispatchOr, emptyContractCall, methodOrFirst } from '../../tagged/dispatch.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';
-
-function noStaticFunction(
-  name: string,
-  member: string,
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-): string {
-  return unknownNameSentence(`"${name}" has no static function "${member}".`, member, [
-    [name, ...scope.ancestorsOf(name)].flatMap((c) => staticMemberNames(c, sourceFile)),
-  ]);
-}
+import { noStaticFunction, staticOnValue } from './static-messages.js';
 
 const refusedMember = (name: string, member: string, scope: LoweringScope): boolean =>
   [name, ...scope.ancestorsOf(name)].some((c) =>
@@ -310,6 +295,8 @@ export function lowerClassCall(
   const found = methodOrFirst(name, member, sourceFile, scope);
   const withheld = scope.isWithheld(name, emittedMemberName(member));
   if (found === undefined) {
+    const empty = emptyContractCall(name, member, scope);
+    if (empty !== undefined) return empty;
     if (withheld) return undefined;
     if (scope.ancestorsOf(name).some((a) => scope.structByName(a) === undefined)) {
       return undefined;
@@ -389,12 +376,4 @@ export function lowerClassCall(
     return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown, leading: [target] });
   }
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, { shown, leading: [recv] });
-}
-
-function staticOnValue(name: string, member: string): string {
-  const cls = classOfStruct(name);
-  const shown = `"${cls.written}.${member}"`;
-  return cls.inNamespace
-    ? `${shown} is static, so a value of ${cls.written} does not have it.`
-    : `${shown} is static; call it on the class: ${cls.written}.${member}(...).`;
 }

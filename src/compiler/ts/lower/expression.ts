@@ -61,6 +61,8 @@ import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { lowerTypeTest } from '../tagged/type-test.js';
 import { narrowedIdentifier } from '../tagged/narrow.js';
+import { settleUnionRead } from '../union/read.js';
+import { lowerUnionTest } from '../union/test.js';
 import { lowerTypeClaim } from './expression/type-claim.js';
 import { refuseConstCall } from './const-call.js';
 import { keysOf } from '../key-types.js';
@@ -131,7 +133,14 @@ export function lowerExpression(
     lowerExpression,
   );
   if (literal !== 'none') return literal;
-  let value = lowerExpressionNode(node, sourceFile, scope, diagnostics, contextual);
+  let value = settleUnionRead(
+    lowerExpressionNode(node, sourceFile, scope, diagnostics, contextual),
+    node,
+    contextual,
+    sourceFile,
+    scope,
+    diagnostics,
+  );
   if (value?.op === 'call')
     markCarriedRead(value, skipParens(node), carriedByCall(sourceFile, value.fn));
   if (value !== undefined) noteValueType(node, value.type);
@@ -417,19 +426,8 @@ function lowerBinary(
   }
   const test = lowerUndefinedTest(node, sourceFile, scope, diagnostics);
   if (test !== 'not-a-test') return test;
-  const typeofOperand = [node.left, node.right].map(skipParens).find(ts.isTypeOfExpression);
-  if (typeofOperand !== undefined && isEqualityOperator(node.operatorToken.kind)) {
-    const tested = typeofOperand.expression.getText(sourceFile);
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      `"typeof ${tested}" has no shader form: a value's type is fixed where it is declared. ` +
-        `Test an optional value with "${tested} === undefined" or "${tested} !== undefined".`,
-      TS_CODES.UNSUPPORTED,
-    );
-    return undefined;
-  }
+  const unionTest = lowerUnionTest(node, sourceFile, scope, diagnostics);
+  if (unionTest !== 'not-a-union-test') return unionTest;
   if (logicalOperator(node.operatorToken.kind) !== undefined) {
     for (const side of [node.left, node.right]) {
       const sentence = optionalConditionSentence(side, scope, sourceFile);

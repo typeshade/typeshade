@@ -1270,7 +1270,7 @@ describe('the stage attributes are the form of an entry (Rule 8.1, change 0130)'
       'one stage, "@vertex", "@fragment" or "@compute([…])" (Rule 8.1).';
     expect(
       both(
-        `"use typeshade";\n@vertex @fragment\nexport function fs(): location<0, vec4> { return vec4(1.); }\n`,
+        `"use typeshade";\n@vertex @fragment\nexport function fs(): vec4 { return vec4(1.); }\n`,
       ),
     ).toEqual({
       compiler: [['error', 'TS8028', message]],

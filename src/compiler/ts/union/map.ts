@@ -6,6 +6,7 @@ import { typeKey } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { authorTypeText } from '../context.js';
 import { mayBeUnionMember, unionT } from './registry.js';
 
 export function settleUnion(
@@ -34,7 +35,21 @@ export function settleUnion(
   if (mapped.some((t) => t === undefined)) return undefined;
   const distinct = new Map<string, ShaderType>();
   for (const t of mapped) distinct.set(typeKey(t!), t!);
-  if (distinct.size > 1 && [...distinct.values()].every(mayBeUnionMember))
-    return unionT([...distinct.values()]);
+  const held = [...distinct.values()];
+  if (distinct.size > 1 && held.every(mayBeUnionMember)) return unionT(held);
+  const valueless = held.find((t) => !mayBeUnionMember(t));
+  if (distinct.size > 1 && valueless !== undefined) {
+    diagnostics?.push(
+      makeDiagnostic(
+        sourceFile,
+        typeNode,
+        `"${typeNode.getText(sourceFile)}" would hold a tag and one slot for each member, and a union holds what a function-scope ` +
+          `struct field may: a scalar, a vector, a matrix, an array with a size or a struct. ` +
+          `"${authorTypeText(valueless)}" has no value form, so hold it apart.`,
+        TS_CODES.UNKNOWN_TYPE,
+      ),
+    );
+    return undefined;
+  }
   return 'refuse';
 }

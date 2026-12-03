@@ -6,6 +6,12 @@ const wanted = new WeakMap<ts.SourceFile, Set<string>>();
 export const isTaggedBase = (sourceFile: ts.SourceFile, name: string): boolean =>
   tagged.get(sourceFile)?.has(name) === true;
 
+export function markTagged(sourceFile: ts.SourceFile, name: string): void {
+  const known = tagged.get(sourceFile) ?? new Set<string>();
+  known.add(name);
+  tagged.set(sourceFile, known);
+}
+
 export function wantTag(sourceFile: ts.SourceFile, name: string): void {
   if (isTaggedBase(sourceFile, name)) return;
   const names = wanted.get(sourceFile) ?? new Set<string>();

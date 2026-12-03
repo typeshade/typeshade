@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { structT } from '../../../core/ir/types.js';
+import type { ContractMethod } from '../struct-model.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { noteUse } from '../diagnostic.js';
 import { recordDeclaration } from '../symbols.js';
@@ -75,6 +76,7 @@ export function collectSignatureStruct(
     type: structT(candidate.name),
   });
   const withheld = new Set<string>();
+  const contract: ContractMethod[] = [];
   addStruct(state, {
     name: candidate.name,
     node: candidate.nameNode,
@@ -85,7 +87,9 @@ export function collectSignatureStruct(
       diagnostics,
       symbols,
       withheld,
+      contract,
     ),
+    contract,
     spelling: candidate.spelling,
     before,
     bases: heritage.bases,

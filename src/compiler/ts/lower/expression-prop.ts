@@ -27,6 +27,7 @@ import {
   staticFieldRead,
   staticOwnerOf,
 } from './static-field-access.js';
+import { refuseUnionUse } from '../union/read.js';
 import { parseSwizzle } from '../swizzle.js';
 import { declaredTypeNamesOf, isLibraryTypeName } from '../type-map.js';
 import { recordKeyText, recordOf, type RecordKeys } from '../key-types.js';
@@ -217,6 +218,7 @@ function lowerPropertyAccessOf(
   }
   const base = scope.lower.expression(obj, sourceFile, scope, diagnostics);
   if (refuseOptionalUse(base, obj, sourceFile, diagnostics)) return undefined;
+  if (refuseUnionUse(base, obj, sourceFile, scope, diagnostics)) return undefined;
   if (!base) return undefined;
   const size = lowerCollectionSize(node, base, sourceFile, diagnostics);
   if (size !== 'not-a-collection') return size;

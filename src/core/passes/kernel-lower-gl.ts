@@ -181,7 +181,22 @@ export function lowerKernelGl(
     // The loop's one write, at `i`, is the invocation's texel.
     const outName = glNames.get(w.name) ?? w.name;
     const toTexel = (s: Stmt): Stmt => {
-      const inner = mapStmtExpr(s, (e) => e, toTexel);
+      const mapped = mapStmtExpr(s, (e) => e, toTexel);
+      const inner: Stmt =
+        mapped.s === 'assignOp'
+          ? {
+              s: 'assign',
+              target: mapped.target,
+              expr: {
+                op: 'binop',
+                type: mapped.target.type,
+                bop: mapped.bop,
+                a: mapped.target,
+                b: mapped.expr,
+              },
+              ...(mapped.span !== undefined ? { span: mapped.span } : {}),
+            }
+          : mapped;
       if (inner.s !== 'assign') return inner;
       let root: Expr = inner.target;
       while (root.op === 'index' || root.op === 'member') root = root.base;

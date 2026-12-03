@@ -945,11 +945,7 @@ describe('one mistake, one diagnostic, in compile() and in the editor', () => {
         'interface C {\n  m(): f32;\n}\n',
         '  const v: C = { m: (): f32 => a };\n  return v.m();',
       ),
-      [
-        'TS8010 "C" declares a method, so it is a contract a class implements and not a value a ' +
-          'shader holds: take the class that implements it, or a type parameter it constrains, ' +
-          '"<T extends C>(v: T)".',
-      ],
+      ['TS8010 Struct C has no field "m".'],
     ],
     [
       'a generic interface with more fields than the sentence shows',

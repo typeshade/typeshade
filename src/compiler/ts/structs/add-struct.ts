@@ -8,6 +8,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { refuseTypeName } from '../type-map.js';
 import type {
   ClassMembers,
+  ContractMethod,
   PrivateField,
   RestrictedField,
   StructSpelling,
@@ -38,6 +39,7 @@ export type StructToAdd = {
   binding?: ReadonlyMap<string, ShaderType>;
   klass?: ClassOrigin;
   withheld?: ReadonlySet<string>;
+  contract?: readonly ContractMethod[];
 };
 
 export function duplicateStructMessage(name: string): string {
@@ -88,7 +90,14 @@ export function addStruct(state: CollectionState, spec: StructToAdd): void {
     });
     return;
   }
-  if (fields.length === 0 && bases.length === 0 && (spelling !== 'class' || withheld.size > 0)) {
+  const contract =
+    spec.contract !== undefined && spec.contract.length > 0 ? spec.contract : undefined;
+  if (
+    fields.length === 0 &&
+    bases.length === 0 &&
+    contract === undefined &&
+    (spelling !== 'class' || withheld.size > 0)
+  ) {
     if (withheld.size > 0 && diagnostics.length === before) refuseTypeName(sourceFile, name);
     if (diagnostics.length === before && withheld.size === 0) {
       diagnostics.push(
@@ -114,6 +123,7 @@ export function addStruct(state: CollectionState, spec: StructToAdd): void {
     ...(members !== undefined ? { members } : {}),
     ...(bases.length > 0 ? { bases } : {}),
     ...(spec.isAbstract ? { abstract: spec.isAbstract } : {}),
+    ...(contract !== undefined ? { contract } : {}),
     ...(binding !== undefined ? { binding } : {}),
     ...fromClass,
   });

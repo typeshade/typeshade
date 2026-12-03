@@ -396,6 +396,23 @@ f32`. After: in a function and in a compound assignment, each form has the value
   `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse` 125499 bytes before and
   after. This entry is not a release note (OD-6).
 
+- **A bare entry result that carries an attribute it cannot hold is refused in both halves**
+  (change 0167; Rule 6.6; surface §3 and §53). Breaking: a program that wrote one of the three
+  forms now gets an error. Before: all three compiled with no diagnostic and the compiler dropped
+  what the author wrote. `@vertex vs(): location<3, vec4>` emitted `-> @builtin(position) vec4<f32>`;
+  `@fragment fs(): location<0, vec4, { invariant: true }>` and `builtin<"frag_depth", { invariant:
+true }>` dropped the option; `@fragment fs(): builtin<"position">` emitted `-> @location(0)
+vec4<f32>`. After: a location on a vertex result is `TS8020` (`"vs" is a vertex entry, so it
+returns the position, and a value is the position or a location, never both. The result is written
+location<3, …>. Return a vec4 for the position, or a struct with a field typed builtin<"position">
+and a field typed location<3, vec4>.`); `{ invariant: true }` on a bare result that is not the
+  position of a vertex entry is `TS8010` with the sentence of the struct path; a fragment result
+  that is a built-in WGSL does not give a fragment output (`position`, `vertex_index`,
+  `clip_distances` and the others) is `TS8025`, as on a struct field. A result with two mistakes
+  gets one diagnostic. Rule 6.6 gains the sentence that `invariant` is an option of
+  `builtin<"position">` only. `builtin<"position", { invariant: true }>` on a vertex entry, a
+  `location<n, T>` fragment result, `builtin<"frag_depth">` and `builtin<"sample_mask">` stay valid.
+
 - **A constant call outside a builtin's domain, written in a function, compiles** (change 0156, step
   4 of 4; decisions D8 and D12; Rule 11.27). Before: `sqrt(-1.)`, `(-2.) ** 0.5`, `log(0.)`,
   `acos(1.5)`, `normalize(vec2(0., 0.))`, `smoothstep(0.25, 0.25, uv.x)` and the other calls of class

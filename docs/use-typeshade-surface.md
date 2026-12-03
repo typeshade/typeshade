@@ -219,8 +219,9 @@ generics are roadmap 0.3 item T9.
 A struct is the members written in it, whichever spelling declared it (an object type literal among them): a call
 signature, an index signature and an optional (`a?: f32`) member are each rejected, since a
 WGSL struct has no form for them and silently dropping one would change the buffer layout the
-host fills. An interface that declares a method is not a struct but a contract, which a class
-may name in `implements` and a type parameter may take as its constraint (§26, Rule 6.9). The
+host fills. A spelling that declares a method is not a struct but a contract, which a class
+may name in `implements`, a type parameter may take as its constraint, and a value may be typed by
+as a value with a tag (§26, Rule 6.9). The
 optional member is the one where the three spellings used to disagree: an interface refused it
 and a class emitted it as required. They refuse it alike now. An `extends` clause is inheritance (roadmap 0.3 item T5, §26): the base's fields come
 first and the derived ones after, so nothing is dropped.
@@ -460,6 +461,7 @@ decides what it is, as in WGSL, and how the compiler numbers it:
 | A vertex entry's parameter, or a field of one | A vertex attribute | The lowest number no written location of that entry holds, in declaration order (the order the vertex buffer is packed in, Rule 6.8) |
 | A field of a struct that a vertex entry returns | A value between stages | The lowest number no written location of that struct holds, in declaration order. The scope is the struct, so a struct has one set of locations wherever it is used |
 | A fragment entry's input: a field of a struct no vertex entry returns, or a bare parameter | A value between stages | The location the field of the same name has in the vertex results of the program |
+| A vertex entry's bare result | The position | Not a location: a bare vertex result is the position, and one written `location<n, …>` is refused (`TS8020`) |
 | A fragment entry's result, or a field of it | A render target | The lowest number no written location of that entry holds, in declaration order. A bare result is location 0 |
 | A compute entry's parameter, or a field of one | Refused | None: a compute entry has no user-defined input (`TS8029`, §7) |
 
@@ -565,6 +567,9 @@ fixed number (`location<2, vec4>`). `blend_src` is written on the two fields of 
 the signature says it is the depth. The editor shows the inferred result where the type would be
 written: a hover on `vs` reads `vs(vi: builtin<"vertex_index">): VsOut` (Rule 12.7). A
 compute entry returns nothing, and one that returns a value with no return type is `TS8021`.
+
+A vertex result is the position or a struct that carries it. A location on a bare vertex result
+is refused: the value is the position or a location, never both (Rule 8.2, `TS8020`).
 
 **A vertex entry returns the position.** A return typed `vec4` carries the position built-in on
 its own, so the smallest vertex shader needs no struct and no parameters:
@@ -4417,10 +4422,10 @@ takes no function (§14).
 An interface that declares a method says what a class supplies. `implements Shape` and a type
 parameter's constraint, `<T extends Shape>`, are how TypeScript uses one, and both compile: a call
 on a `T` reaches the method of the class the call binds, one function for each class, which is
-the static dispatch of Rule 8.9. A value of type `Shape` itself would have to pick its body at run
-time, which no WGSL function can, so a parameter, a field or a local of that type is refused once,
-where the interface declares the method, with the type parameter to write instead (Rule 6.9). An
-interface of fields alone is a struct, as it was.
+the static dispatch of Rule 8.9. A value of type `Shape` itself holds a tag, the number of the
+class it is, and a call on it is a branch on the tag to the method of that class (Rule 6.9, change
+0166). `<T extends Shape>` stays as the form that needs no tag. An interface of fields alone is a
+struct, as it was.
 
 ```ts
 "use typeshade";
@@ -7491,6 +7496,9 @@ carries its own rule, and WGSL has no interpolation to give it.
 | `{ interpolate: "perspective" }` on a `u32` varying | an integer has one interpolation and it is `flat`. Tint: `interpolation type must be 'flat' for integral user-defined IO types`, while GLSL answers from the type and emits `flat` whatever the attribute says. |
 | `{ blend_src: 0 }` with no `{ blend_src: 1 }` | a dual-source blend mixes two colours, so both sit at the same location. Stated from the spec: the gate's adapter has no `dual-source-blending` feature, so Tint refuses the directive before reaching the rule. A bare fragment result that writes one `blend_src` is refused by the next row. |
 | `{ blend_src: 0 }` or `{ blend_src: 1 }` on a bare fragment result: `fs(): location<0, vec4, { blend_src: 1 }>` | `TS8028`: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.` A bare result is one output, and a dual-source blend needs two. Write the struct pair. The option was dropped with no word (change 0157). |
+| a bare `@vertex` result written at a location: `vs(): location<3, vec4>`, with or without options | `TS8020`: `"vs" is a vertex entry, so it returns the position, and a value is the position or a location, never both. The result is written location<3, …>. Return a vec4 for the position, or a struct with a field typed builtin<"position"> and a field typed location<3, vec4>.` |
+| `{ invariant: true }` on a bare result that is not `builtin<"position">` of a vertex entry: `fs(): location<0, vec4, { invariant: true }>`, `builtin<"frag_depth", { invariant: true }>` | `TS8010`, as on a struct field: `The invariant option belongs on builtin<"position">: it is WGSL's promise that this position is computed the same way in two pipelines, and no other output has that meaning.` |
+| a bare `@fragment` result that is a `builtin<…>` WGSL does not give a fragment output: `fs(): builtin<"position">` | `TS8025`, as on a struct field: `Builtin "position" is not a valid fragment output; it is a vertex output or fragment input.` |
 | a vertex output and a fragment input that disagree at one location | an interstage slot is one type, interpolated one way, on both sides. Compared in WGSL's canonical form, so `@interpolate(flat)` and `@interpolate(flat, first)` are one answer, and so are `@interpolate(perspective, center)` and no attribute at all. |
 
 The interstage rule is the one that needed somewhere new to live. When both stages share a
