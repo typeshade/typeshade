@@ -36,9 +36,9 @@ downstream:
 | Date and attribution          | 2026-12-03, Asia/Seoul. The date is the date of authorship. An AI agent (Claude, for the owner) drafted it, on the instruction of the orchestrating session. The owner has not accepted it. The owner's words of 2026-12-03 approve the direction as a draft to write (Owner's decisions). |
 | Applicability / Effectivity   | The index of a vector, read or stored, on the CPU oracle, the CPU code generator, WGSL (WebGPU) and GLSL ES 3.00 (WebGL2). The affected files are listed in What it touches. No release version is assigned (OD-6).                                                                        |
 | Review baseline               | Text drafted against `origin/main` at `bbfbf65c`. Measurements: base `76da0e44`, branch `claude/measure-1941`, head `18a1c38094ed3aafd575e0320cc182041393e122`, 2026-12-03. Probes of this draft: `bbfbf65c`, 2026-12-03.                                                                  |
-| Review and revision authority | Issue #1941 (follow-up F1 of proposal 0156). The pull request is assigned in the line below this table once it exists. Git records revisions. PR review and merge records establish decisions. No independent review has been done (Independent review record).                            |
+| Review and revision authority | Issue #1941 (follow-up F1 of proposal 0156). Pull request #2002 is assigned (the line below this table). Git records revisions. PR review and merge records establish decisions. No independent review has been done (Independent review record).                                          |
 
-Pull request: none was assigned when this text was written.
+Pull request: #2002 (draft), opened after the first commit of this text.
 
 ## What changes
 
