@@ -195,8 +195,10 @@ expression in a function.
 
 ### The prototype record (fact)
 
-The prototype is a **local scratch branch**, `scratch/f6-design-e`, made from `origin/main`
-`0340ade`. It is never pushed and never proposed for merge. It gives numbers and device facts for
+The prototype is a **scratch branch**, made from `origin/main` `0340ade`. It is pushed as
+`claude/proposal-0169-prototype` (head `9d68658`), as a measurement record that a later session can
+build shape H on. It has no pull request and is never proposed for merge. Its commits are `5e5e49d`
+(F1), `5172d2f` (shape E), `edd6141` (the revert of E) and `9d68658` (shape F). It gives numbers and device facts for
 this text, and nothing else. It has no tests, no documents and no comment policy. The numbers of a
 real implementation are higher (see the estimate below).
 
