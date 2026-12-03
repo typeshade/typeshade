@@ -6,6 +6,15 @@ import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
+import { bothRefuse } from '../../testing/both-halves.js';
+import {
+  LEVELS,
+  expectValue,
+  formEntry,
+  takeForm,
+  wgslAt,
+  type Level,
+} from '../../testing/direct-form.js';
 
 const errorsOf = (src: string): string[] =>
   compileTsSource(src)
@@ -30,55 +39,78 @@ ${consts}
 }
 `;
 
-const TAIL = (e: string, low: string, high: string): string =>
-  ` on every invocation. WGSL refuses the pair when both are constant, and GLSL ES 3.00 leaves ` +
-  `the result undefined. Swap them, or write min(max(${e}, ${low}), ${high}) for the answer a ` +
-  `crossed pair gives.`;
+const AT = [0.5, 1.5, 3] as const;
 
-describe('a clamp whose constant bounds cross (#373)', () => {
-  it('refuses two numbers, in both halves', () => {
-    const cases: [string, string, string, string][] = [
-      ['x = clamp(x, 5, 2)', 'x', '5', '2'],
-      ['s = clamp(s, -1, -5)', 's', '-1', '-5'],
-      ['y = clamp(y, 1., 0.5)', 'y', '1.', '0.5'],
+describe('a clamp whose constant bounds cross, written in a function (change 0168, P1)', () => {
+  it('takes two numbers, in both halves, with the value of min(max(e, low), high)', () => {
+    const cases: [string, string, string, number][] = [
+      ['clamp(uv.x, 2., 1.)', 'min(max(uv.x, 2.0), 1.0)', '', 1],
+      ['f32(clamp(i32(uv.x), 2, 1))', 'f32(min(max(i32(uv.x), 2), 1))', '', 1],
+      ['f32(clamp(u32(uv.x), u32(5), u32(2)))', 'f32(min(max(u32(uv.x), 5u), 2u))', '', 2],
+      ['clamp(uv.x, 1., 0.5)', 'min(max(uv.x, 1.0), 0.5)', '', 0.5],
     ];
-    for (const [body, e, low, high] of cases) {
-      const want = [
-        `${TS_CODES.TYPE_MISMATCH} Crossed clamp bounds: the low bound ${low} is above the ` +
-          `high bound ${high}${TAIL(e, low, high)}`,
-      ];
-      expect(errorsOf(fs(body)), body).toEqual(want);
-      expect(editorOf(fs(body)), body).toEqual(want);
+    for (const [expr, wgsl, before, want] of cases) {
+      const halves = takeForm(expr, before);
+      for (const level of LEVELS) expect(wgslAt(halves, level), expr).toContain(wgsl);
+      for (const x of AT) expect(expectValue(halves, x), `${expr} at ${String(x)}`).toBe(want);
     }
   });
 
-  it('names the value of a module const, a local const and arithmetic over them', () => {
-    const cases: [string, string, string, string, number, number][] = [
-      ['y = clamp(y, LO, HI)', 'const LO: f32 = 1.\nconst HI: f32 = 0.5', 'LO', 'HI', 1, 0.5],
-      ['const lo = 1.\n  const hi = 0.5\n  y = clamp(y, lo, hi)', '', 'lo', 'hi', 1, 0.5],
-      ['x = clamp(x, N + 3, N)', 'const N: u32 = 2', 'N + 3', 'N', 5, 2],
+  it('takes a constant argument, which O2 settles to the crossed value', () => {
+    const halves = takeForm('f32(clamp(5, 2, 1))');
+    for (const level of ['O0', 'O1'] as const) {
+      expect(wgslAt(halves, level)).toContain('f32(min(max(5.0, 2.0), 1.0))');
+    }
+    expect(wgslAt(halves, 'O2')).toContain('f32(1.0)');
+    expect(expectValue(halves, 1.5)).toBe(1);
+    expect(expectValue(takeForm('clamp(0.5, 2., 1.)'), 1.5)).toBe(1);
+  });
+
+  it('takes the value of a module const, a local const and arithmetic over them', () => {
+    const cases: [string, string, string, readonly Level[]][] = [
+      ['clamp(uv.x, LO, HI)', '', 'const LO: f32 = 1.\nconst HI: f32 = 0.5', LEVELS],
+      ['clamp(uv.x, lo, hi)', '  const lo = 1.\n  const hi = 0.5\n', '', ['O1', 'O2']],
+      ['f32(clamp(u32(uv.x), N + 3, N))', '', 'const N: u32 = 2', LEVELS],
     ];
-    for (const [body, consts, low, high, lo, hi] of cases) {
-      const e = body.includes('x =') ? 'x' : 'y';
-      const want = [
-        `${TS_CODES.TYPE_MISMATCH} Crossed clamp bounds: the low bound "${low}" is ` +
-          `${String(lo)} and the high bound "${high}" is ${String(hi)}${TAIL(e, low, high)}`,
-      ];
-      expect(errorsOf(fs(body, consts)), body).toEqual(want);
-      expect(editorOf(fs(body, consts)), body).toEqual(want);
+    for (const [expr, before, module, levels] of cases) {
+      const halves = takeForm(expr, before, module);
+      for (const level of levels) expect(wgslAt(halves, level), expr).toContain('min(max(');
+      for (const x of AT) expect(Number.isNaN(expectValue(halves, x)), expr).toBe(false);
     }
   });
 
-  it('names the component of a vector pair that crosses', () => {
-    const body = 'v = clamp(v, vec2(0., 2.), vec2(1.))';
-    const want = [
-      `${TS_CODES.TYPE_MISMATCH} Crossed clamp bounds: in .y, the low bound "vec2(0., 2.)" is 2 ` +
-        `and the high bound "vec2(1.)" is 1${TAIL('v', 'vec2(0., 2.)', 'vec2(1.)')}`,
-    ];
-    expect(errorsOf(fs(body))).toEqual(want);
-    expect(editorOf(fs(body))).toEqual(want);
+  it('takes a vector pair that crosses in one component', () => {
+    const halves = takeForm('v.y', '  const v = clamp(uv, vec2(0., 2.), vec2(1.))\n');
+    for (const level of LEVELS) expect(wgslAt(halves, level)).toContain('min(max(uv, ');
+    for (const x of AT) expect(expectValue(halves, x)).toBe(1);
   });
+});
 
+describe('a clamp whose constant bounds cross, written at module scope', () => {
+  const sentence = (e: string, low: string, high: string): string =>
+    `Crossed clamp bounds: the low bound ${low} is above the high bound ${high} on every ` +
+    `invocation. WGSL refuses the pair when both are constant, and GLSL ES 3.00 leaves the ` +
+    `result undefined. Swap them, or write min(max(${e}, ${low}), ${high}) for the answer a ` +
+    `crossed pair gives.`;
+
+  it('keeps the refusal of a module const and of a module variable, in both halves', () => {
+    for (const declare of ['const K', 'let V']) {
+      const name = declare.slice(-1);
+      bothRefuse(
+        formEntry(`f32(${name})`, '', `${declare}: f32 = clamp(0.5, 2., 1.);`),
+        TS_CODES.TYPE_MISMATCH,
+        sentence('0.5', '2.', '1.'),
+      );
+      bothRefuse(
+        formEntry(`f32(${name})`, '', `${declare}: i32 = clamp(5, 2, 1);`),
+        TS_CODES.TYPE_MISMATCH,
+        sentence('5', '2', '1'),
+      );
+    }
+  });
+});
+
+describe('a clamp that Tint takes (#373)', () => {
   it('takes what Tint takes: bounds in order, equal, one f32 apart from nothing, or not constant', () => {
     for (const body of [
       'x = clamp(x, 2, 5)',

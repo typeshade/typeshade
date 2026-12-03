@@ -61,10 +61,9 @@ describe('a shift amount is a u32 on both paths', () => {
     expect(diagnose(source).code).toBe(TS_CODES.TYPE_MISMATCH);
   });
 
-  it('keeps the 0..31 bound on the binary path (#71)', () => {
-    expect(diagnose(`export function f(x: i32): i32 { return x << 32 }`).message).toContain(
-      'must be between 0 and 31',
-    );
+  it('folds an amount outside 0..31 to amount & 31 on the binary path (change 0168, P2b)', () => {
+    expect(compiled(`export function f(x: i32): i32 { return x << 32 }`).eval('f', [3])).toBe(3);
+    expect(editor(`export function f(x: i32): i32 { return x << 32 }`)).toEqual([]);
   });
 
   it('shifts a vector lane-wise, the width WGSL requires', () => {

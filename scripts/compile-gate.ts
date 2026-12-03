@@ -1427,6 +1427,35 @@ const neighbour = (call: string): BoundForm => ({
   refused: /^$/,
 });
 
+/** The forms written directly in a function that change 0168 lets compile. Each is a statement or
+ *  an expression with a constant operand, which Tint evaluates when it creates the shader if it
+ *  stays as written. */
+const INPLACE_FORMS: readonly BoundForm[] = [
+  'clamp(uv.x, 2., 1.)',
+  'clamp(0.5, 2., 1.)',
+  'f32(clamp(i32(uv.x), 2, 1))',
+  'f32(clamp(5, 2, 1))',
+  '(1. / 0.)',
+  '(1. % 0.)',
+  '(uv.x / 0.)',
+  'f32(i32(uv.x) / 0)',
+  'f32(i32(uv.x) % 0)',
+  'f32(u32(uv.x) << 32)',
+  'f32(u32(uv.x) >> 32)',
+  'f32(1 << 40)',
+  'f32(u32(uv.x) << -1)',
+  'f32(1 << -1)',
+  'exp(100.)',
+  '(10. ** 40.)',
+  '(3e38 * 10.)',
+  '(3e38 + 3e38)',
+]
+  .map(neighbour)
+  .concat([
+    { ...neighbour('f32(ls)'), before: '  let ls: u32 = u32(uv.x);\n  ls <<= 32;\n' },
+    { ...neighbour('f32(rs)'), before: '  let rs: i32 = i32(uv.x);\n  rs >>= -1;\n' },
+  ]);
+
 /** `const-bind/helpers`, `const-bind/direct`, `const-bind/nested` and `const-bind/domain` (the
  *  class D forms of decision D8, each with a neighbour inside the domain), judged as an example
  *  is. */
@@ -1437,6 +1466,7 @@ const CONST_BIND_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: b
       ['const-bind/direct', DIRECT_FORMS],
       ['const-bind/nested', NESTED_FORMS],
       ['const-bind/domain', CLASS_D_FORMS.concat(CLASS_D_NEIGHBOURS.map(neighbour))],
+      ['const-bind/in-place', INPLACE_FORMS],
     ] as const
   ).map(([id, forms]) => {
     const c = compile(constBindSource(forms));
@@ -1466,6 +1496,35 @@ const CONST_BIND_REFUSED: readonly { readonly rhs: string; readonly message: str
     message: "'offset' + 'count' must be less than or equal to the bit width of 'e'",
   },
   { rhs: 'vec2<f32>(1.0, x)[2]', message: 'index 2 out of bounds [0..1]' },
+  { rhs: 'clamp(x, 2.0, 1.0)', message: "clamp called with 'low' (2.0) greater than 'high' (1.0)" },
+  {
+    rhs: 'clamp(0.5, 2.0, 1.0)',
+    message: "clamp called with 'low' (2.0) greater than 'high' (1.0)",
+  },
+  {
+    rhs: 'f32(clamp(i32(x), 2, 1))',
+    message: "clamp called with 'low' (2) greater than 'high' (1)",
+  },
+  { rhs: '(1.0 % 0.0)', message: "'1.0 % 0.0' cannot be represented as 'abstract-float'" },
+  { rhs: 'f32(i32(x) / 0)', message: 'integer division by zero is invalid' },
+  { rhs: 'f32(i32(x) % 0)', message: 'integer division by zero is invalid' },
+  {
+    rhs: 'f32(u << 32u)',
+    message: 'shift left value must be less than the bit width of the lhs, which is 32',
+  },
+  {
+    rhs: 'f32(u >> 32u)',
+    message: 'shift right value must be less than the bit width of the lhs, which is 32',
+  },
+  {
+    rhs: 'f32(1i << 40u)',
+    message: 'shift left value must be less than the bit width of the lhs, which is 32',
+  },
+  { rhs: 'f32(u << -1)', message: "value -1 cannot be represented as 'u32'" },
+  { rhs: 'f32(1 << -1)', message: "value -1 cannot be represented as 'u32'" },
+  { rhs: 'pow(10.0, 40.0)', message: "cannot be represented as 'f32'" },
+  { rhs: '(3e+38 * 10.0)', message: "cannot be represented as 'f32'" },
+  { rhs: '(3e+38 + 3e+38)', message: "cannot be represented as 'f32'" },
   { rhs: 'quantizeToF16(10000000000.0)', message: "cannot be represented as 'f16'" },
   { rhs: 'unpack2x16float(31744u).x', message: "value inf cannot be represented as 'f32'" },
   { rhs: 'bitcast<f32>(2139095040u)', message: "value inf cannot be represented as 'f32'" },

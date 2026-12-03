@@ -1,7 +1,8 @@
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
 
-import { describe, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { LEVELS, valueAt, wgslAt } from '../../testing/direct-form.js';
 import { TS_CODES } from './codes.js';
 
 const fs = (body: string, consts = ''): string => `"use typeshade"
@@ -99,16 +100,26 @@ let v: f32 = ${initializer}
   });
 });
 
-describe('the range sentence stays, in a function and at module scope (decision D9)', () => {
-  it('refuses each program', () => {
-    bothRefuse(fs('y = 10. ** 40.'), T, past('10. ** 40.', '1e+40'));
-    bothRefuse(
-      fs('y = y + Math.pow(1e19, 2.) * 10.'),
-      T,
-      past('Math.pow(1e19, 2.) * 10.', '1e+39'),
-    );
-    bothRefuse(fs('y = exp(89.)'), T, past('exp(89.)', '4.49e+38'));
-    bothRefuse(fs('y = exp2(128.)'), T, past('exp2(128.)', '3.4e+38'));
+describe('the range sentence stays at module scope and goes in a function (change 0168, P3)', () => {
+  it('takes each program in a function, binds the operand, and evaluates at run time', () => {
+    const cases: [string, number][] = [
+      ['y = 10. ** 40.', 1e40],
+      ['y = y + Math.pow(1e19, 2.) * 10.', 1e39 + 3],
+      ['y = exp(89.)', Math.exp(89)],
+      ['y = exp2(128.)', 2 ** 128],
+    ];
+    for (const [body, want] of cases) {
+      const halves = bothTake(fs(body));
+      for (const level of LEVELS) {
+        expect(wgslAt(halves, level), `${body} ${level}`).toMatch(/let _c\d+ = /);
+      }
+      const { tree, js } = valueAt(halves, 3);
+      expect(tree, body).toBeCloseTo(want, -30);
+      expect(js, body).toBe(tree);
+    }
+  });
+
+  it('refuses a module constant', () => {
     bothRefuse(fs('y = y + K', 'const K: f32 = exp(100.)'), T, past('exp(100.)', '2.69e+43'));
   });
 });
