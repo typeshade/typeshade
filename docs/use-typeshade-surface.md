@@ -1845,7 +1845,7 @@ TypeScript's own rule.
 
 One thing the fill changes beyond the call: a default carries its calls into the body that wrote
 the call, so `g` whose body is `return f()`, where `f` defaults to `g()`, emits `f(g())` and
-calls itself. That is a call cycle, and it is refused as one, at the call that closes it.
+calls itself. That is a call cycle, which Rule 8.4 accepts: the compiler lowers it to a loop over an explicit stack.
 
 A call from host code (§64) fills a trailing run of constant defaults in the same way: the generated declaration writes each parameter of that run optional, `export declare function fillRandom(xs: Float32Array, seed?: f32): Promise<void>`, and `fillRandom(xs)` and `fillRandom(xs, undefined)` run with the default (change 0164, Rule 8.21). A default that reads a binding, an `override` or a module variable, or calls a function, is not filled by a host call yet, so its parameter stays required there.
 
@@ -2104,8 +2104,7 @@ or not, so the editor completes `glow(uv).` and reports nothing. Plain `tsc` has
 front of it and still types the function `number`; there the return type, written, is the fix. A
 return of a call, a constructor or a field keeps its type either way.
 
-Refused, each with the reason: a function whose type waits on itself, which is a call cycle and
-refused as one (§4); `return`s of two types (`Function "f" returns f32 at its first "return" and
+Refused, each with the reason: a function whose type waits on itself, which is a call cycle through a function with no written result type, and `TS8031` says it is not supported yet (§4); `return`s of two types (`Function "f" returns f32 at its first "return" and
 vec2 at another`); a bare `return` beside one with a value where the result is written as a plain `T` (with no written result the pair is `T | undefined`, §76); a default parameter value that
 calls such a function, since every default is lowered before any body; and a setter's value with
 no type and no getter, or beside a getter that returns nothing, since nothing says what it takes.
@@ -3686,8 +3685,8 @@ definition from `r.at` lands on the method. The TypeScript checker already knows
 members, so the language service adds nothing for them and the compiler's symbols record each
 method under its class name.
 
-A cycle through method calls is TS8031 at the call that closes it (below). It reached Tint until
-then, as did a chain through a changing method, `v.setX(1.).setY(2.)`, until it compiled (below).
+A cycle through method calls is accepted (Rule 8.4, §4). It reached Tint before change 0163, and a
+chain through a changing method, `v.setX(1.).setY(2.)`, reached it until it compiled (below).
 
 ### Getters and setters
 
@@ -4447,20 +4446,18 @@ interface's type said so again at each use.
 
 ### A call cycle through methods
 
-`this.g(n)` names no function in its text, so the recursion check (§4) could not follow a call on
-a value, and a cycle through methods reached Tint. The check reads the calls each body lowers to
-now, a method call, a getter, a setter and `new` included, and says TS8031 at the call that closes
-the cycle, naming it as written (Rule 8.4):
+`this.g(n)` names no function in its text, so a check that read only the written calls could not
+follow a call on a value. The compiler reads the calls each body lowers to, a method call, a getter,
+a setter and `new` included, and lowers a cycle through them as it lowers any other (Rule 8.4): a
+loop over an explicit stack. A cycle through a setter, or through any function that writes a
+parameter, is `TS8031` and not supported yet:
 
 ```
-TS8031  Recursive call: "N.f" -> "N.g" -> "N.f". WGSL has no call stack, so a function must not
-        take part in a call cycle.
+TS8031  Recursion in "N_set_v" that writes the parameter "self_" is not supported yet (change 0163)
 ```
 
-A body a class inherits is lowered once more for that class, and the cycle it closes there is said
-once, as is the one each instance of a generic function closes, under the name the function was
-written with. A static called through its class, `N.f()`, is named `"N.f"` too, where the check
-said `"N_f"` before.
+A body a class inherits is lowered once more for that class, and each instance of a generic
+function is lowered once.
 
 ### `namespace`
 
@@ -4518,8 +4515,8 @@ the namespace and each one around it, then the file. So `WARM` above is `Palette
 of the same name shadows it, a member namespace may be written by its short name inside its
 parent (`B.two()` inside `A`), and a top-level function is reachable from inside.
 
-A call written through a dotted name is in the cycle check (§ recursion), so `A.f()` calling
-itself is TS8031 rather than WGSL Tint refuses.
+A call written through a dotted name is read as a call (§4), so `A.f()` calling
+itself is a cycle that Rule 8.4 accepts.
 
 A namespace holds functions, constants, classes and namespaces. An enum, a type or a variable
 inside one is refused and told to be declared at the top level of the file, because each already
@@ -10589,7 +10586,7 @@ checks.
   slot of the entry's.
 - A generic function or class is compiled once per set of type arguments the program uses
   (Rule 8.9), and a static field is a constant when nothing in the program writes it (Rule 8.13).
-- Two files may import each other. A call cycle through them is still refused (Rule 8.4).
+- Two files may import each other. A call cycle through them is accepted like any other (Rule 8.4).
 
 **A pure root alias (Rule 3.9, change 0126).** A requested file containing only the directive
 and one value export-star preserves its terminal target as a whole module.
