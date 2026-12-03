@@ -37,6 +37,7 @@ import {
   refuseRemovedQualifiers,
   warnDecoratedForm,
 } from './decorated-form.js';
+import { settleLargeZeros } from './large-zero/settle.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
@@ -451,6 +452,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
       diagnostics,
     ),
   ];
+  funcs.splice(0, funcs.length, ...settleLargeZeros(funcs, emittedStructDecls(structs)));
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
   let wgsl: string | undefined;
