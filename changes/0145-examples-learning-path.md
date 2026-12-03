@@ -789,6 +789,112 @@ gate:journeys` gets a gallery arm that holds WebGPU and WebGL2 to the same refer
    The tree has 20 files with `"waitsFor": "0145 M4.7"`, and five are done here. Open: the count of
    the table above is 15, and the owner decides if the missing one is a module that M4.1 marked `none`.
 
+### Status record, 2026-12-03 (M4.7, batch 2)
+
+Configuration: `main` at `494023e8`. Labels: [fact] was observed, [proposal] is planned work,
+[decision] is the owner's.
+
+| Item                 | Status      | Identifier                                                                                                                          |
+| -------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| M4.7, batch 1        | done        | Commits `a48940da` and `8b05c21e`, on `main`.                                                                                       |
+| M4.7, batch 2        | in progress | Draft pull request #1944, branch `claude/site-errors-performance-xx4je4`.                                                           |
+| M4.7, later batches  | not started | 10 modules with `waitsFor`: 3 feasible (batch 3), 4 that need a device with WebGPU, 2 blocked, 1 waits for the owner (table below). |
+| M4.7, owner's review | delegated   | The decision of the batch 1 record, item 1. The owner sees one before and after in the conversation.                                |
+
+1. [fact] Batch 2 holds five modules: `array-length`, `atomic-histogram`, `compute-reduction-twin`,
+   `gpu-console` and `loop-on-cpu`. Each gets a `host.ts` of the form (surface §65 and §67, Rules
+   8.20, 8.22 and 8.24): one export `run`, a leading comment of one line, the module imported by
+   its own name, and no pipeline code. Four call a `@compute` entry as `entry(bindings, workgroups)`.
+   `loop-on-cpu` calls its six kernel functions. Each `example.json` says `"host": "run"` and has no
+   `waitsFor`. The `example.json` of `loop-on-cpu` lists only the CPU tier: each of its loops is one
+   the proof refuses (TS8070), and the gallery arm of `gate:journeys` failed on WebGPU and WebGL2
+   while it listed the default tiers (run 47027074625).
+2. [fact] Each result is held to a plain-JavaScript reference in `examples/gallery/_reference.ts`
+   (C6), on the CPU tier by `examples/gallery-hosts.test.ts`. The driver, the `RUN_CALLS` entries and
+   the `UNCOVERED` list of C5 (`examples/registry-driver.test.ts`) have the five ids as batch 1 has
+   its five.
+3. [fact] One value is left to the device. `atomic-histogram` stores the first value that an
+   invocation counted (`atomic-histogram.shade.ts`, `before === 0`), and no invocation is named
+   first. `compare()` holds `firstValue` to the set of values the input holds. It holds `bins`,
+   `count` and `maxBin` exactly.
+4. [fact] `loop-on-cpu` has six `TS8070` warnings by design. `bothTake` refuses a warning, so the
+   test of the module reads both halves with `bothHalves` and holds the six messages of the editor
+   equal to the six of `compile()`.
+5. [fact] `gpu-console` prints its `console.log` and `console.table` lines on the CPU tier while the
+   test runs. The host form returns values only, so the lines are not part of `run`'s result.
+6. Survey of the 14 candidates of the batch 1 list. [fact] The probe called each entry on the CPU
+   tier with real data. This container has no WebGPU and no WebGL2 context.
+
+| Module                   | Batch 2? | Form possible today? | Reason                                                                                                                                                                                                                            |
+| ------------------------ | -------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `array-length`           | done     | yes                  | `scale_all({ src, dst }, groups)`; the CPU tier runs it.                                                                                                                                                                          |
+| `atomic-histogram`       | done     | yes                  | `histogram({ src, bins, summary, firstValue }, groups)`; the CPU tier runs it. See item 3.                                                                                                                                        |
+| `compute-reduction-twin` | done     | yes                  | `reduce_windows({ input, output, params }, groups)` with `params` as a `vec4u`.                                                                                                                                                   |
+| `compute-sync`           | no       | needs WebGPU         | The CPU tier refuses it: "it reaches workgroupBarrier() at compute-sync.shade.ts:36, not supported yet on the CPU tier (Rule 8.24)". No check here can run it. Which invocation wins the compare-exchange is not named.           |
+| `gpu-console`            | done     | yes                  | `main({ xs, out }, groups)`; the CPU tier runs it. See item 5.                                                                                                                                                                    |
+| `loop-on-cpu`            | done     | yes                  | Six kernel functions; the loops run on the CPU tier by design (`TS8070`). See item 4.                                                                                                                                             |
+| `loop-struct-array`      | no       | yes                  | `step(ps, dt)` over plain objects ran on the CPU tier with the particles written back. Not taken: five were chosen first. Batch 3.                                                                                                |
+| `particle-step`          | no       | yes                  | `k({ ps, delta }, groups)` over plain objects ran on the CPU tier with the particles written back. Batch 3.                                                                                                                       |
+| `storage-texture`        | no       | blocked              | The host view is `export declare const paint: never`: "Not callable from host code (Rule 8.20): binding "dst" is a texture_storage_2d<"rgba8unorm", "write">, which has no host value yet; #204" (`storage-texture.shade.ts:27`). |
+| `subgroup-reduce`        | no       | blocked              | `histogram cannot be called from host code: parameter "subgroup" is not a builtin the call can fill in` (`subgroup-reduce.shade.ts:26` and `:27`, `subgroup_id` and `num_subgroups`).                                             |
+| `workgroup-override`     | no       | needs WebGPU         | The CPU tier refuses `workgroupBarrier()` at `workgroup-override.shade.ts:18`. The tiers that run it (WebGPU, WebGL2) are not in this container.                                                                                  |
+| `workgroup-reduce`       | no       | needs WebGPU         | The CPU tier refuses `workgroupBarrier()` at `workgroup-reduce.shade.ts:28`.                                                                                                                                                      |
+| `workgroup-scratch`      | no       | yes                  | `scratch({ src, dst, counts }, groups)` ran on the CPU tier. Batch 3.                                                                                                                                                             |
+| `workgroup-tile-2d`      | no       | needs WebGPU         | The CPU tier refuses `workgroupBarrier()` at `workgroup-tile-2d.shade.ts:32`.                                                                                                                                                     |
+
+7. [fact] "Needs WebGPU" means the form allows the host, and the CPU tier refuses the module, so
+   `tiers` could not list `cpu` and the unit suite could not hold its result. WebGPU and WebGL2 are
+   not in this container, so the host could not be held to a reference before it merges.
+   [proposal] A session with WebGPU takes these four, with `tiers` set to what `bun run
+gate:journeys` shows.
+8. [fact] `kernel-image-invert` is not in this batch. It waits for an owner decision (batch 1
+   record, item 6).
+9. [fact] Deviation M4.7-D1 stays open. 10 files carry `"waitsFor": "0145 M4.7"` after this batch.
+   Batch 1 counted 15 listed modules after its five. Five are done, so 10 remain, and the count
+   matches the list. The gap against "the 21 modules" of the proposal is the one the owner decides.
+10. [fact] The checks that ran, the checks that did not run and their results are in the body of
+    pull request #1944.
+
+### Status record, 2026-12-03 (M4.7, batch 3)
+
+Configuration: `main` at `bad2efc1` (merge of #1944). Labels: [fact] was observed, [proposal] is
+planned work, [decision] is the owner's.
+
+| Item                 | Status      | Identifier                                                                                                        |
+| -------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| M4.7, batch 2        | done        | #1944, merge commit `bad2efc1`.                                                                                   |
+| M4.7, batch 3        | in progress | Draft pull request #1953, branch `claude/site-errors-performance-xx4je4`.                                         |
+| M4.7, later batches  | not started | 7 modules with `waitsFor`: 4 need a device with WebGPU, 3 are blocked (table of batch 2, item 6, rows unchanged). |
+| M4.7, owner's review | delegated   | The decision of the batch 1 record, item 1. The owner sees one before and after in the conversation.              |
+
+1. [fact] Batch 3 holds three modules: `loop-struct-array`, `particle-step` and `workgroup-scratch`.
+   Each gets a `host.ts` of the form (one export `run`, a leading comment of one line, the module
+   imported by its own name, no pipeline code). `loop-struct-array` calls its kernel function
+   `step(ps, dt)` with plain objects. `particle-step` and `workgroup-scratch` call a `@compute`
+   entry as `entry(bindings, workgroups)`. Each `example.json` says `"host": "run"` and has no
+   `waitsFor`.
+2. [fact] Each result is held to a plain-JavaScript reference in `examples/gallery/_reference.ts`
+   (C6), on the CPU tier by `examples/gallery-hosts.test.ts`. The driver, the `RUN_CALLS` entries
+   and the `UNCOVERED` list of C5 (`examples/registry-driver.test.ts`) have the three ids.
+3. [fact] Tiers. `loop-struct-array` lists `webgpu` and `cpu`. `hostFace` gives it a WebGPU plan and
+   `noWebgl2`: "loop 1 writes "ps", whose element is not one f32, i32 or u32"
+   (`lowerKernelGl`, `src/core/passes/kernel-lower-gl.ts`). Its `tierNotes` names `webgl2`.
+   `particle-step` and `workgroup-scratch` list no `tiers`, so all three tiers: each has no
+   diagnostic, and `buildGlCompute` builds the WebGL2 pass program for each.
+4. [inference] Not verified: this container has no WebGPU and no WebGL2 context. The WebGL2 run of
+   `particle-step` (a read-write storage array of structs from plain objects) and of
+   `workgroup-scratch` (workgroup memory as words) rests on the blurbs of the two examples and on
+   `buildGlCompute`, not on a run. [proposal] If the gallery arm of `gate:journeys` shows a tier
+   that does not give the reference, the `tiers` of that module change, as in batch 2.
+5. [fact] Remaining after this batch: 10 files carried `"waitsFor": "0145 M4.7"` before it, and 7
+   carry it now. Four need a device with WebGPU, because the CPU tier refuses `workgroupBarrier()`:
+   `compute-sync`, `workgroup-override`, `workgroup-reduce` and `workgroup-tile-2d`. Three are
+   blocked: `storage-texture`, `subgroup-reduce` and `kernel-image-invert`, for the reasons in the
+   batch 2 record.
+6. [fact] Deviation M4.7-D1 stays open (the batch 2 record, item 9).
+7. [fact] The checks that ran, the checks that did not run and their results are in the body of
+   pull request #1953.
+
 ## Open questions for the owner
 
 Each question has a recommended answer. The owner chose every recommended answer on 2026-11-23

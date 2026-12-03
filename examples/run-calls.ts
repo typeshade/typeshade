@@ -57,6 +57,14 @@ export const RUN_CALLS: Readonly<Record<string, RunCall>> = {
   'kernel-array-methods': () => [GALLERY.normalize.count],
   'loop-kernel': () => [GALLERY.terrain.size],
   'loop-reduction': () => [GALLERY.reduction.count],
+  'array-length': () => [GALLERY.arrayLength.count],
+  'atomic-histogram': () => [GALLERY.histogram.count],
+  'compute-reduction-twin': () => [GALLERY.windows.count],
+  'gpu-console': () => [GALLERY.logged.count],
+  'loop-on-cpu': () => [GALLERY.rules.count],
+  'loop-struct-array': () => [GALLERY.fall.count, GALLERY.fall.dt],
+  'particle-step': () => [GALLERY.bounce.count, GALLERY.bounce.delta],
+  'workgroup-scratch': () => [GALLERY.scratch.count],
 };
 
 /** The arguments of `run`, typed as `run`'s own parameters: `argsOf<typeof run>(id, canvas)`. */

@@ -1,33 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { createTypeshadeLanguageService } from './service.js';
-import { compile } from '../compiler/ts/compile.js';
+import { bothHalves, bothTake } from '../testing/both-halves.js';
 
-const compilerSide = (source: string): string[] =>
-  compile(source)
-    .diagnostics.filter((d) => d.category === 'error')
-    .map((d) => `TS${String(d.code).replace(/^TS/, '')}: ${d.message}`);
+const refusal = (name: string): string =>
+  `typeshade TS8031: "${name}" calls itself and does not write its result type. A function in a call cycle writes its result type, which is not supported yet: write the result type of "${name}" (change 0163).`;
 
-const editorSide = (source: string): string[] => {
-  const service = createTypeshadeLanguageService();
-  service.openDocument('a.ts', source);
-  return service
-    .getDiagnostics('a.ts')
-    .filter((d) => d.severity === 'error')
-    .map((d) => `TS${String(d.code).replace(/^TS/, '')}: ${d.message}`);
+const bothRefuseOnce = (source: string, name: string): void => {
+  const halves = bothHalves(source);
+  expect(halves.compiler).toEqual([refusal(name)]);
+  expect(halves.editor.filter((line) => line.startsWith('typeshade '))).toEqual([refusal(name)]);
 };
 
-const cycle = (names: string): RegExp =>
-  new RegExp(`^TS8031: Recursive call: ${names}\\. WGSL has no call stack`);
-
 for (const arg of ['n', 'n - 1']) {
-  const cases: readonly (readonly [string, string, RegExp])[] = [
+  const m = arg.replace('n', 'm');
+  const refused: readonly (readonly [string, string, string])[] = [
     [
       'a single recursive function',
       `"use typeshade";
 function f(n: u32) { if (n > 0) { return 1; } return f(${arg}); }
 export function t(n: u32): u32 { return u32(f(n)); }
 `,
-      cycle('"f" -> "f"'),
+      'f',
     ],
     [
       'two mutually recursive functions',
@@ -36,16 +28,7 @@ function a(n: u32) { if (n > 0) { return 1; } return b(${arg}); }
 function b(n: u32) { if (n > 0) { return 2; } return a(${arg}); }
 export function t(n: u32): u32 { return u32(a(n)); }
 `,
-      cycle('"a" -> "b" -> "a"'),
-    ],
-    [
-      'two mutually recursive functions, one writes its result type',
-      `"use typeshade";
-function a(n: u32) { if (n > 0) { return 1; } return b(${arg}); }
-function b(n: u32): u32 { if (n > 0) { return 2; } return a(${arg}); }
-export function t(n: u32): u32 { return u32(a(n)); }
-`,
-      cycle('"a" -> "b" -> "a"'),
+      'a',
     ],
     [
       'two mutually recursive namespaced functions',
@@ -54,7 +37,7 @@ namespace A { export function f(n: u32) { if (n > 0) { return 1; } return B.g(${
 namespace B { export function g(n: u32) { if (n > 0) { return 2; } return A.f(${arg}); } }
 export function t(n: u32): u32 { return u32(A.f(n)); }
 `,
-      cycle('"A_f" -> "B_g" -> "A_f"'),
+      'A_f',
     ],
     [
       'a namespaced function that calls itself',
@@ -62,7 +45,7 @@ export function t(n: u32): u32 { return u32(A.f(n)); }
 namespace A { export function f(n: u32) { if (n > 0) { return 1; } return f(${arg}); } }
 export function t(n: u32): u32 { return u32(A.f(n)); }
 `,
-      cycle('"A_f" -> "A_f"'),
+      'A_f',
     ],
     [
       'a cycle of three functions',
@@ -72,19 +55,19 @@ function b(n: u32) { if (n > 0) { return 2; } return c(${arg}); }
 function c(n: u32) { if (n > 0) { return 3; } return a(${arg}); }
 export function t(n: u32): u32 { return u32(a(n)); }
 `,
-      cycle('"a" -> "b" -> "c" -> "a"'),
+      'a',
     ],
     [
       'two mutually recursive nested functions',
       `"use typeshade";
 function outer(n: u32): u32 {
-  function a(m: u32) { if (m > 0) { return 1; } return b(${arg.replace('n', 'm')}); }
-  function b(m: u32) { if (m > 0) { return 2; } return a(${arg.replace('n', 'm')}); }
+  function a(m: u32) { if (m > 0) { return 1; } return b(${m}); }
+  function b(m: u32) { if (m > 0) { return 2; } return a(${m}); }
   return u32(a(n));
 }
 export function t(n: u32): u32 { return outer(n); }
 `,
-      cycle('"outer_a" -> "outer_b" -> "outer_a"'),
+      'outer_a',
     ],
     [
       'two mutually recursive methods',
@@ -95,7 +78,57 @@ class C {
 }
 export function t(n: u32): u32 { const c = new C(); return u32(c.a(n)); }
 `,
-      cycle('"C.a" -> "C.b" -> "C.a"'),
+      'C.a',
+    ],
+  ];
+  for (const [label, source, name] of refused) {
+    describe(`${label} (call argument \`${arg}\`)`, () => {
+      it('both halves refuse the cycle with the same single error', () => {
+        bothRefuseOnce(source, name);
+      });
+    });
+  }
+
+  const taken: readonly (readonly [string, string])[] = [
+    [
+      'a single recursive function that writes its result type',
+      `"use typeshade";
+function f(n: u32): u32 { if (n > 0) { return 1; } return f(${arg}); }
+export function t(n: u32): u32 { return f(n); }
+`,
+    ],
+    [
+      'two mutually recursive functions, one writes its result type',
+      `"use typeshade";
+function a(n: u32) { if (n > 0) { return 1; } return b(${arg}); }
+function b(n: u32): u32 { if (n > 0) { return 2; } return a(${arg}); }
+export function t(n: u32): u32 { return u32(a(n)); }
+`,
+    ],
+    [
+      'two mutually recursive functions, both write their result type',
+      `"use typeshade";
+function a(n: u32): u32 { if (n > 0) { return 1; } return b(${arg}); }
+function b(n: u32): u32 { if (n > 0) { return 2; } return a(${arg}); }
+export function t(n: u32): u32 { return a(n); }
+`,
+    ],
+    [
+      'two mutually recursive namespaced functions that write their result type',
+      `"use typeshade";
+namespace A { export function f(n: u32): u32 { if (n > 0) { return 1; } return B.g(${arg}); } }
+namespace B { export function g(n: u32): u32 { if (n > 0) { return 2; } return A.f(${arg}); } }
+export function t(n: u32): u32 { return A.f(n); }
+`,
+    ],
+    [
+      'a cycle of three functions that write their result type',
+      `"use typeshade";
+function a(n: u32): u32 { if (n > 0) { return 1; } return b(${arg}); }
+function b(n: u32): u32 { if (n > 0) { return 2; } return c(${arg}); }
+function c(n: u32): u32 { if (n > 0) { return 3; } return a(${arg}); }
+export function t(n: u32): u32 { return a(n); }
+`,
     ],
     [
       'two mutually recursive methods, one writes its result type',
@@ -106,16 +139,12 @@ class C {
 }
 export function t(n: u32): u32 { const c = new C(); return u32(c.a(n)); }
 `,
-      cycle('"C.a" -> "C.b" -> "C.a"'),
     ],
   ];
-  for (const [label, source, expected] of cases) {
+  for (const [label, source] of taken) {
     describe(`${label} (call argument \`${arg}\`)`, () => {
-      it('both halves refuse the cycle with the same single error', () => {
-        const compiler = compilerSide(source);
-        expect(compiler).toHaveLength(1);
-        expect(compiler[0]).toMatch(expected);
-        expect(editorSide(source)).toEqual(compiler);
+      it('both halves take the cycle', () => {
+        bothTake(source);
       });
     });
   }
@@ -131,37 +160,44 @@ export function t(n: u32): u32 { const c = new C(); return u32(c.a); }
 `;
 
 describe('mutually recursive getters (#1298)', () => {
-  for (const written of [false, true]) {
-    it(`both halves refuse the cycle with the same single error${written ? ', one writes its result type' : ''}`, () => {
-      const compiler = compilerSide(getters(written));
-      expect(compiler).toHaveLength(1);
-      expect(compiler[0]).toMatch(cycle('"C.a" -> "C.b" -> "C.a"'));
-      expect(editorSide(getters(written))).toEqual(compiler);
-    });
-  }
+  it('both halves refuse the cycle of getters that write no result type with one error', () => {
+    bothRefuseOnce(getters(false), 'C.a');
+  });
 
-  it('a getter that reads itself is refused alike', () => {
-    const source = `"use typeshade";
+  it('both halves take the cycle when one getter writes its result type', () => {
+    bothTake(getters(true));
+  });
+
+  it('a getter that reads itself and writes no result type is refused alike', () => {
+    bothRefuseOnce(
+      `"use typeshade";
 class C { x: u32 = 1; get a() { if (this.x > 0) { return 1; } return this.a; } }
 export function t(n: u32): u32 { const c = new C(); return u32(c.a); }
-`;
-    const compiler = compilerSide(source);
-    expect(compiler).toHaveLength(1);
-    expect(compiler[0]).toMatch(cycle('"C.a" -> "C.a"'));
-    expect(editorSide(source)).toEqual(compiler);
+`,
+      'C.a',
+    );
+  });
+
+  it('a getter that reads itself and writes its result type is taken alike', () => {
+    bothTake(`"use typeshade";
+class C { x: u32 = 1; get a(): u32 { if (this.x > 0) { return 1; } return this.a; } }
+export function t(n: u32): u32 { const c = new C(); return c.a; }
+`);
   });
 });
 
 describe('a cycle beside a method of another class with the same name (#1298)', () => {
-  it('both halves report the one cycle of class A alike', () => {
-    const source = `"use typeshade";
-class A { a(n: u32) { if (n > 0) { return 1; } return this.b(n); } b(n: u32) { return this.a(n); } }
+  const program = (written: string): string => `"use typeshade";
+class A { a(n: u32)${written} { if (n > 0) { return 1; } return this.b(n); } b(n: u32)${written} { return this.a(n); } }
 class B { a(n: u32) { return n; } }
 export function t(n: u32): u32 { return u32(new B().a(n)); }
 `;
-    const compiler = compilerSide(source);
-    expect(compiler).toHaveLength(1);
-    expect(compiler[0]).toMatch(cycle('"A.a" -> "A.b" -> "A.a"'));
-    expect(editorSide(source)).toEqual(compiler);
+
+  it('both halves report the one cycle of class A alike', () => {
+    bothRefuseOnce(program(''), 'A.a');
+  });
+
+  it('both halves take the cycle of class A when it writes its result types', () => {
+    bothTake(program(': u32'));
   });
 });

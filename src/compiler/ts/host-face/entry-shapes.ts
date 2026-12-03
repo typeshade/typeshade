@@ -8,7 +8,7 @@ export function colourOf(
   f: FuncDecl,
   structs: ReadonlyMap<string, StructDecl>,
 ): string | null | undefined {
-  if (isVec4F32(f.ret)) return f.retAttr === '@location(0)' ? null : undefined;
+  if (isVec4F32(f.ret)) return f.retAttr?.startsWith('@location(0)') ? null : undefined;
   if (f.ret.kind !== 'struct') return undefined;
   const fields = structs.get(f.ret.name)?.fields ?? [];
   if (fields.length !== 1) return undefined;
