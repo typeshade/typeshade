@@ -23,6 +23,7 @@ import { intElemOf, wrapInt } from './opt/expr-utils.js';
 import { constValue, I32_MIN, zip, type Components, type Env } from './const-value.js';
 import { checkedOperand } from './const-bind.js';
 import { mapChildren } from '../ir/visit.js';
+import { liftRunTimeConstants } from './const-lift.js';
 
 function spell(values: Components, t: ShaderType): Expr {
   if (t.kind !== 'vec') return { op: 'lit', type: t, value: values[0]! };
@@ -220,15 +221,17 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     round,
   }));
   const f = (e: Expr): Expr => settleNode(e, env, writes);
+  const lifted = liftRunTimeConstants({ ...m, consts: settledConsts }, floating);
   return {
-    ...m,
-    consts: settledConsts,
-    ...(m.vars !== undefined
+    ...lifted,
+    ...(lifted.vars !== undefined
       ? {
-          vars: m.vars.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) })),
+          vars: lifted.vars.map((v) =>
+            v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) },
+          ),
         }
       : {}),
-    funcs: m.funcs.map((fn) => {
+    funcs: lifted.funcs.map((fn) => {
       const lets: Stmt[] = [];
       const taken = fn.body.length;
       const g = (x: Expr): Expr => {
