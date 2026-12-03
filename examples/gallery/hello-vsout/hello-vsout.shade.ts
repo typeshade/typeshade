@@ -5,10 +5,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(i: builtin<"vertex_index">): VsOut {
   let x = -0.8;
@@ -29,6 +25,6 @@ export function vs(i: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
-  return { color: vec4(v.uv.x, v.uv.y, 0.2, 1) };
+export function fs(v: VsOut): vec4 {
+  return vec4(v.uv.x, v.uv.y, 0.2, 1);
 }

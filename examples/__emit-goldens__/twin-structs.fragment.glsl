@@ -12,11 +12,11 @@ vec4 shade(FsIn o) {
   return vec4(o.uv.x, o.uv.y, (1.0 - r), 1.0);
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   FsIn asIn = FsIn(gl_FragCoord, uv);
   vec4 a = shade(asIn);
   vec4 b = shade(FsIn(gl_FragCoord, (uv * 0.5)));
-  color = ((a + b) * 0.5);
+  _ret = ((a + b) * 0.5);
 }

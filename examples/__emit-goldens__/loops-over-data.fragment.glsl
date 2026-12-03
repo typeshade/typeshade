@@ -52,7 +52,7 @@ float isqrt(float x) {
   return r;
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   float ring = march(uv, frame.steps);
@@ -64,5 +64,5 @@ void main() {
   float s_2 = (s_1 + ((_u1_w * isqrt((_cse0 + 1.0))) * 0.5));
   float _u2_w = WEIGHTS[2u];
   float s_3 = (s_2 + ((_u2_w * isqrt((_cse0 + 2.0))) * 0.5));
-  color = vec4(ring, fract((n / 7.0)), s_3, 1.0);
+  _ret = vec4(ring, fract((n / 7.0)), s_3, 1.0);
 }

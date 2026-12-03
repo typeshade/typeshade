@@ -17,10 +17,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 class Hit {
   t: f32;
   normal: vec2;
@@ -100,7 +96,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   const x = v.uv.x * 2 - 1;
   // A local declared with no initializer starts absent; one path gives it a value.
   let shade: f32 | undefined;
@@ -113,5 +109,5 @@ export function fs(v: VsOut): Color {
   const hit = intersect(o - vec2(0, 2), vec2(0, 1), 0.5);
   const b = offsetOf(hit, 0);
   const n = hit?.normal ?? vec2(0, 0);
-  return { color: vec4(r, g, b * 0.5 + n.x * 0.25, 1) };
+  return vec4(r, g, b * 0.5 + n.x * 0.25, 1);
 }

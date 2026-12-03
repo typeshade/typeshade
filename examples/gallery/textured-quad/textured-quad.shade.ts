@@ -19,10 +19,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
   const x = f32(vi & 1) * 4 - 1;
@@ -31,7 +27,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   const texel = textureSample(tex, smp, v.uv);
   // Read the real extent, so the unfiltered query has coverage too. Spelled component-wise
   // rather than `vec2(textureDimensions(tex))`: the element-converting constructor is A8, on
@@ -48,5 +44,5 @@ export function fs(v: VsOut): Color {
   // takes the scalar form and this file would too.
   const mixed = mix(texel.rgb, vec3(grey, grey, grey), vec3(desaturate, desaturate, desaturate));
   const shaded: vec3 = mixed * (tint * edge);
-  return { color: vec4(shaded, texel.a) };
+  return vec4(shaded, texel.a);
 }

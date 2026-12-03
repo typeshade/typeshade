@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { attributeArgumentsOf, builtinNameOf, isAttributeType } from '../../attribute-types.js';
-import { checkBuiltinStage } from '../../builtin-check.js';
+import { checkBuiltinStage, checkBuiltinType } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -50,6 +50,8 @@ export function refuseBareResultAttribute(
   if (stage === 'fragment' && name !== undefined) {
     const before = diagnostics.length;
     checkBuiltinStage(diagnostics, sourceFile, resultType, name, 'fragment', 'output');
+    if (diagnostics.length > before) return true;
+    checkBuiltinType(diagnostics, sourceFile, written.typeArguments![0]!, name, ret);
     if (diagnostics.length > before) return true;
   }
   if (stage === 'fragment' && isInvariantTrue(attributeArgumentsOf(written).options)) {

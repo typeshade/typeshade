@@ -5,10 +5,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Ring {
   width: f32,
   center: vec2<f32>,
@@ -41,7 +37,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   var a: Ring = Ring(0.05, vec2<f32>(0.0), 0.5);
   Ring_set_relativeWidth(&a, 0.16);
   var b: Ring = Ring(0.05, vec2<f32>(0.35, 0.2), 0.3);
@@ -50,5 +46,5 @@ fn fs(v: VsOut) -> FsOut {
   Ring_count();
   let ink = max(Ring_coverage(&a, v.uv), Ring_coverage(&b, v.uv));
   let tint = mix(vec3<f32>(0.07, 0.08, 0.14), vec3<f32>(0.95, 0.74, 0.32), ink);
-  return FsOut(vec4<f32>((tint * (Ring_drawn * 0.5)), 1.0));
+  return vec4<f32>((tint * (Ring_drawn * 0.5)), 1.0);
 }

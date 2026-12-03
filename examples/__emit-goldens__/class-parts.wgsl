@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Mover {
   pos: vec2<f32>,
   vel: vec2<f32>,
@@ -43,7 +39,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   var ring: Ring = Ring(Mover(vec2<f32>(0.0), vec2<f32>(0.0)), 0.3, 0.04);
   ring.center.vel = vec2<f32>(0.5, 0.2);
   Ring_advance(&ring, 0.5);
@@ -55,5 +51,5 @@ fn fs(v: VsOut) -> FsOut {
   let _i3_ret = (1.0 - _smoothstep_f32((ring.width * 0.5), ring.width, _i3_d));
   col = mix(col, vec3<f32>(0.95, 0.7, 0.3), _i3_ret);
   col = mix(col, vec3<f32>(0.3, 0.7, 0.95), (1.0 - _smoothstep_f32((spot.size * 0.8), spot.size, length((v.uv - spot.center.pos)))));
-  return FsOut(vec4<f32>(col, 1.0));
+  return vec4<f32>(col, 1.0);
 }

@@ -40,7 +40,7 @@ float sampleAll(_opt_f32_[4] samples) {
   return s_4;
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec2 o = ((uv * 2.0) - vec2(1.0, 1.0));
@@ -72,5 +72,5 @@ void main() {
   float g = shadeOf(flat_, _cse0);
   _opt_f32_[4] samples = _opt_f32_[4](_opt_f32_(uv.x, true), _cse2, _opt_f32_(uv.y, true), _cse2);
   float b = (clampTo(sampleAll(samples), _opt_f32_(0.75, true)) + clampTo((uv.x * 0.1), _cse2));
-  color = vec4(r, g, b, 1.0);
+  _ret = vec4(r, g, b, 1.0);
 }

@@ -6,10 +6,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 @group(0) @binding(0) var tex: texture_2d<f32>;
 @group(0) @binding(1) var smp: sampler;
 
@@ -21,7 +17,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let texel = textureSample(tex, smp, v.uv);
   let dims = textureDimensions(tex);
   let width = f32(dims.x);
@@ -29,5 +25,5 @@ fn fs(v: VsOut) -> Color {
   let grey = dot(texel.rgb, vec3<f32>(0.299, 0.587, 0.114));
   let mixed = mix(texel.rgb, vec3<f32>(grey, grey, grey), vec3<f32>(desaturate, desaturate, desaturate));
   let shaded = (mixed * (tint * edge));
-  return Color(vec4<f32>(shaded, texel.a));
+  return vec4<f32>(shaded, texel.a);
 }

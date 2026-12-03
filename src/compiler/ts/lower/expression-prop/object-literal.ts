@@ -15,6 +15,8 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
 import { unknownNameSentence } from '../../unknown-names.js';
+import { hasLiteralMethod } from '../../object-classes/literal-struct.js';
+import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
 
 export function lowerObjectLiteral(
   node: ts.ObjectLiteralExpression,
@@ -23,6 +25,7 @@ export function lowerObjectLiteral(
   diagnostics: TsCompilerDiagnostic[],
   contextualType?: ShaderType,
 ): Expr | undefined {
+  if (hasLiteralMethod(node)) return lowerLiteralClass(node, sourceFile, scope, diagnostics);
   const contextual =
     literalStructMemberOf(contextualType, node, (n) => scope.structByName(n)) ?? contextualType;
   const rec = recordOf(contextual);

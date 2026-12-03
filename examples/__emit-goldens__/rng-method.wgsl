@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Rng {
   state: u32,
 }
@@ -30,7 +26,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let cell = vec2<u32>(u32(((v.uv.x + 1.0) * 96.0)), u32(((v.uv.y + 1.0) * 96.0)));
   var rng: Rng;
   Rng_new_into(&rng, (((cell.x * 1973u) + (cell.y * 9277u)) + 26699u));
@@ -47,5 +43,5 @@ fn fs(v: VsOut) -> FsOut {
   }
   let sparkle = _seq4;
   let base = mix(vec3<f32>(0.08, 0.1, 0.16), vec3<f32>(0.3, 0.22, 0.35), ((v.uv.y * 0.5) + 0.5));
-  return FsOut(vec4<f32>(((base + ((grain - vec3<f32>(0.5)) * 0.12)) + vec3<f32>(sparkle)), 1.0));
+  return vec4<f32>(((base + ((grain - vec3<f32>(0.5)) * 0.12)) + vec3<f32>(sparkle)), 1.0);
 }

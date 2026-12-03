@@ -1,11 +1,7 @@
 "use typeshade";
 
 // Step 7. A module constant holds an array of colours, and an index picks an element of it.
-interface Frame {
-  size: vec2;
-}
-
-declare const frame: uniform<Frame>;
+declare const size: uniform<vec2>;
 
 const PALETTE: array<vec3, 4> = [
   vec3(0.1, 0.1, 0.35),
@@ -22,7 +18,7 @@ function ramp(t: f32): vec3 {
 
 @fragment
 export function fs(p: builtin<"position">): vec4 {
-  const uv = p.xy / frame.size;
+  const uv = p.xy / size;
   const wavy = uv.x + 0.1 * sin(10.0 * uv.y);
   return vec4(ramp(wavy), 1.0);
 }

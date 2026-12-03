@@ -29,7 +29,7 @@ void Ring_advance(inout Ring self_, float dt) {
   Mover_step(self_.center, dt);
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   Ring ring = Ring(Mover(vec2(0.0), vec2(0.0)), 0.3, 0.04);
@@ -43,5 +43,5 @@ void main() {
   float _i3_ret = (1.0 - _smoothstep_f32((ring.width * 0.5), ring.width, _i3_d));
   col = mix(col, vec3(0.95, 0.7, 0.3), _i3_ret);
   col = mix(col, vec3(0.3, 0.7, 0.95), (1.0 - _smoothstep_f32((spot.size * 0.8), spot.size, length((uv - spot.center.pos)))));
-  color = vec4(col, 1.0);
+  _ret = vec4(col, 1.0);
 }

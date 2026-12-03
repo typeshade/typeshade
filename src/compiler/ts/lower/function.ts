@@ -1,8 +1,6 @@
 // Implements: Rule 2.3, Rule 8.3, Rule 8.8, Rule 8.23 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
-import { sharedObjects } from '../object-share.js';
-import { reassignedObjects } from '../object-share/reassigned.js';
 import type {
   BindingDecl,
   Expr,
@@ -28,7 +26,7 @@ import {
   holdsFunction,
   staticFieldDeclarations,
 } from '../class-names.js';
-import { TS_CODES, type TsCode } from '../codes.js';
+import { TS_CODES } from '../codes.js';
 import {
   LoweringScope,
   THIS_CAPTURE,
@@ -136,10 +134,12 @@ import {
   type LocalFunction,
   type LocalFunctionDecl,
 } from './local-functions.js';
-import { bodyReturnsAbsence, recordedValueType } from './optional-values.js';
+import { bodyReturnsAbsence } from './optional-values.js';
 import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
 import { checkReferenceAliases } from './references.js';
-import { deferRefusal, resolvePendingShares } from './pending-shares.js';
+import { resolvePendingShares } from './pending-shares.js';
+import { reportSharedObjects } from './function/shared-objects-report.js';
+import { literalCapturePrologue } from '../object-classes/prologue.js';
 import { lowerStatements, lowerVoidArrowBody } from './statement.js';
 import {
   decidedResultMismatch,
@@ -2085,52 +2085,6 @@ export function fillFunctionBody(
   settleMadeArray(args[1], args[2], args[3]);
 }
 
-function reportSharedObjects(
-  node: FunctionNode,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  let reported = SHARED_REPORTED.get(diagnostics);
-  if (reported === undefined) SHARED_REPORTED.set(diagnostics, (reported = new Set()));
-  const say = (
-    at: ts.Node,
-    message: string,
-    code: TsCode = TS_CODES.UNSUPPORTED,
-    store?: { readonly type: ShaderType | undefined },
-  ): void => {
-    const key = `${at.getStart(sourceFile)}:${message}`;
-    if (reported.has(key)) return;
-    reported.add(key);
-    if (store !== undefined)
-      deferRefusal(diagnostics, { sourceFile, node: at, message, code, type: store.type });
-    else pushDiag(diagnostics, sourceFile, at, message, code);
-  };
-  for (const again of reassignedObjects(node, sourceFile)) {
-    say(
-      again.node,
-      again.array !== undefined
-        ? `This statement may put another object in "${again.array}" inside the loop that ` +
-            `names its elements "${again.name}". A loop that must keep the array and the ` +
-            `objects it found is not supported yet (change 0142, stage 2). Loop over the ` +
-            `indexes, for (let i = 0; i < ${again.array}.length; i++), and read ` +
-            `${again.array}[i].`
-        : `"${again.name}" is assigned another object here, after a write to the object it ` +
-            `named until now. A name that stops naming the caller's object part of the way ` +
-            `through is not supported yet (change 0142, stage 2). Declare a local for the ` +
-            `other object.`,
-    );
-  }
-  const clean = errorsOf(diagnostics) === 0;
-  for (const shared of sharedObjects(node, sourceFile, recordedValueType, clean))
-    say(
-      shared.node,
-      shared.text,
-      shared.pairing === true ? TS_CODES.REFERENCE_ALIAS : TS_CODES.UNSUPPORTED,
-      shared.store,
-    );
-}
-const SHARED_REPORTED = new WeakMap<TsCompilerDiagnostic[], Set<string>>();
-
 function fillFunctionBodyNow(
   node: FunctionNode,
   stub: FuncDecl,
@@ -2210,6 +2164,7 @@ function fillFunctionBodyNow(
     const stored = scope.define(named ? c.binding : { ...c.binding, name: `#${ir}`, irName: ir });
     scope.bindDeclaration(c.key, stored);
   }
+  locals.push(...literalCapturePrologue(stub, scope, sourceFile));
   const recordName = (): void => {
     if (node.name === undefined || !ts.isIdentifier(node.name)) return;
     if (currentCopy() === stub.name) return;

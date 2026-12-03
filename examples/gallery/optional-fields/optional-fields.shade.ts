@@ -16,10 +16,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 /** A hit along a ray: the distance, the normal where the surface has one, and the circle's
  *  radius where the object is a circle. */
 class Hit {
@@ -92,7 +88,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   const o = v.uv * 2 - vec2(1, 1);
   const hit = intersect(o - vec2(0, 2), vec2(0, 1), 0.5);
   const flat = circle(v.uv.x);
@@ -101,5 +97,5 @@ export function fs(v: VsOut): Color {
   // Some indices hold a value, and the others hold nothing.
   const samples: array<f32 | undefined, 4> = [v.uv.x, undefined, v.uv.y, undefined];
   const b = clampTo(sampleAll(samples), 0.75) + clampTo(v.uv.x * 0.1);
-  return { color: vec4(r, g, b, 1) };
+  return vec4(r, g, b, 1);
 }

@@ -374,6 +374,7 @@ export function lowerDeclarationKind(
   }
   const ir = irNameOf(bound);
   if (isConst) {
+    if (bindingType.kind === 'vec') (bound as { valueExpr?: Expr }).valueExpr = init;
     const stmt = withSpan({ s: 'let', name: ir, expr: init } as Stmt, sourceFile, spanNode);
     if (isComposite(bindingType) && decl.initializer && buildsFreshValue(decl.initializer, init)) {
       (bound as { toVar?: () => void }).toVar = (): void => {
