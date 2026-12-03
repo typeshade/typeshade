@@ -5668,6 +5668,11 @@ the grouping is computed in integers, or in values no step rounds.
 | `order`     | a floating-point reduction of a kernel function's loop (§65): one answer on every tier, the tree of Rule 7.2, which is not the loop's sequential order | `s += x` and `s *= x` on `f32` or `f64`, listed under the kernel function after its own operations                                          |
 | `order`     | an `f32` scatter with `+=` at a computed index (§65): one answer on the CPU tier, the tree of Rule 7.2 over the iterations; no GPU tier lowers it yet, so the answer holds only where it runs | `g[idx[i]] += x[i]` on an `f32` parameter array, listed under the kernel function after its own operations                                                     |
 
+**`smoothstep` with equal edges.** `smoothstep` is `inherited` from `t * t * (3 - 2 * t)`,
+`t = clamp((x - edge0) / (edge1 - edge0), 0, 1)`. With `edge0` equal to `edge1` the formula divides
+by zero, so for `f32` operands the compiler fixes the value on every target and on the CPU oracle:
+1 where `x` is above the edge, and 0 elsewhere (Rule 11.27). The `note` of the row of `smoothstep` says so.
+
 **What is not listed.** Integer arithmetic, comparisons and the bit builtins, which have a correct
 result. A reduction by `min` or `max`, or on integers, which is exact in any order, and one in a
 loop that stays on the CPU, which runs in the loop's order. `+`, `-` and the component-wise `*` on `f32`, which are correctly rounded; a matrix
@@ -7371,15 +7376,20 @@ or of a namespace does: move the write there, or return the new value.`
   `"1e30 * 1e30" is about 1e+60, outside the range of f32 (about ±3.4e38)`, and so is `K * K`
   over `const K: f32 = 1e30` (issue #374). The value folds as a divisor's does (§22). A value
   within an `f32` rounding of the largest one is left to Tint.
-- A constant call of a builtin outside its domain is refused (issue #613). WGSL evaluates a call
-  whose arguments are all constant when it creates the shader, and Tint refused `pow(-2., 0.5)`,
-  `pow(-2., 2.)` (every negative base, before it computes the power), `pow(0., -1.)`,
-  `sqrt(-1.)`, `log(0.)`, `acos(1.5)`, `normalize(vec2(0., 0.))` and the rest of the builtins it
-  checks, and `smoothstep` with two equal constant edges whatever its `x`. Each is refused at the
-  call: `"pow(-2., 2.)" is outside the domain of pow: the base -2 is below 0`, with its value
-  (4) where it has one. A constant call past the range of f32 (`10. ** 40.`, `exp(89.)`) takes
-  the sentence above, and so does a module constant, which said "f32 is neither" before. A call
-  with a run-time argument is no constant and passes, as Tint takes it.
+- A constant call of a builtin outside its domain compiles (issue #613, change 0156, Rule 11.27).
+  `sqrt(-1.)`, `pow(-2., 0.5)`, `log(0.)`, `acos(1.5)`, `normalize(vec2(0., 0.))` and the rest of
+  the builtins Tint checks, written in the call or passed through a function, are evaluated when
+  the shader runs: the compiler binds an operand to a `let`, so that WGSL does not evaluate the
+  call when it creates the shader. `smoothstep` of `f32` operands with equal edges is 1 where `x` is above the edge
+  and 0 elsewhere, on every target and on the oracle. A value the oracle gives as a NaN or an
+  infinity may differ by device. A module constant or a module variable whose
+  initializer is such a call is not supported yet and is refused (`TS8003`): the sentence names
+  the call and its domain as before, and ends `A module constant with such a call is not
+  supported yet. The call compiles inside a function, where it is evaluated when the shader
+  runs.` (`A module variable …` for a `let` at module scope.) A constant call past the range of f32
+  (`10. ** 40.`, `exp(89.)`) takes the sentence above, and so does a module constant, which said
+  "f32 is neither" before. A call with a run-time argument is no constant and passes, as Tint
+  takes it.
 
 **What this deliberately does not reach.**
 
