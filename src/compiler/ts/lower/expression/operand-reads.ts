@@ -98,6 +98,7 @@ export function refuseF32OutOfRange(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (scope.moduleScopeKind() !== undefined) return e;
   const v = constF32OutOfRange(e, scope);
   if (v === undefined) return e;
   pushDiag(

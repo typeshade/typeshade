@@ -23,6 +23,7 @@ export function refuseConstCall(
 ): boolean {
   const text = node.getText(sourceFile);
   const moduleKind = scope.moduleScopeKind();
+  if (moduleKind !== undefined) return false;
   const outside =
     moduleKind !== undefined ? constCallOutsideDomain(call.fn, call.args, scope) : undefined;
   if (outside !== undefined) {

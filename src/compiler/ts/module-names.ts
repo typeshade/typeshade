@@ -114,7 +114,7 @@ export function isFoldableValueExpr(
     case 'unop':
       return isFoldableValueExpr(e.a, scope, valueExprs);
     case 'binop':
-      if ((e.bop === '/' || e.bop === '%') && foldsToZero(e.b, scope, valueExprs)) return false;
+      if ((e.bop === '/' || e.bop === '%') && e.type.kind === 'scalar' && e.type.scalar !== 'f32' && foldsToZero(e.b, scope, valueExprs)) return false;
       return (
         isFoldableValueExpr(e.a, scope, valueExprs) && isFoldableValueExpr(e.b, scope, valueExprs)
       );

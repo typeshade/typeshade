@@ -531,7 +531,7 @@ function lowerBinary(
   }
   const arith = arithOperator(node.operatorToken.kind);
   if (arith !== undefined) {
-    if ((arith === '/' || arith === '%') && divisorIsZero(right, scope)) {
+    if ((arith === '/' || arith === '%') && divisorIsZero(right, scope) && !(scope.moduleScopeKind() !== undefined && typeKey(right.type) === 'f32')) {
       retractKindlessRefusal(left);
       retractKindlessRefusal(right);
       noteZeroDivision(node);
