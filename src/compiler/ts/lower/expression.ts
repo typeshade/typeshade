@@ -12,7 +12,7 @@ import {
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
-import { F32_MAX } from '../../../core/f32-max.js';
+import { literalPastF32Sentence } from './literal-range-text.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { f32T, boolT, i32T, u32T, isF64, isVec64 } from '../../../core/ir/types.js';
@@ -182,18 +182,12 @@ function lowerExpressionNode(
     return lowerThis(node, sourceFile, scope, diagnostics);
   if (ts.isNewExpression(node)) return lowerNewOrArray(node, sourceFile, scope, diagnostics);
   if (ts.isNumericLiteral(node)) {
-    const v = Number(node.text);
-    if (Number.isFinite(v) && Math.abs(v) > F32_MAX) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `${node.text} is outside the range of f32 (about ±3.4e38), and there is no wider ` +
-          `type here for it to take.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
+    const pastRange = literalPastF32Sentence(node, sourceFile);
+    if (pastRange !== undefined) {
+      pushDiag(diagnostics, sourceFile, node, pastRange, TS_CODES.TYPE_MISMATCH);
       return undefined;
     }
+    const v = Number(node.text);
     return { op: 'lit', type: f32T, value: v };
   }
   if (node.kind === ts.SyntaxKind.TrueKeyword) return { op: 'lit', type: boolT, value: true };

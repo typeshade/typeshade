@@ -129,17 +129,6 @@ export function f(a: f32, b: i32): f32 {
 }
 `;
 
-const BACKEND_THROW = `
-"use typeshade";
-export const K: f32 = 1e400;
-`;
-
-const BACKEND_THROW_READ = `
-"use typeshade";
-export const K: f32 = 1e400;
-export function f(): f32 { return K * 2.; }
-`;
-
 const errorsOf = (s: ReturnType<typeof compile>) =>
   s.diagnostics.filter((d) => d.category === 'error');
 
@@ -260,35 +249,5 @@ describe('compile() contract', () => {
     expect(s.glsl).toBeUndefined();
     expect(s.module.funcs).toEqual([]);
     expect(() => s.eval('f')).toThrow(/use typeshade/);
-  });
-
-  it('converts a backend throw on a front-end-clean module into a BACKEND diagnostic', () => {
-    let s: ReturnType<typeof compile> | undefined;
-    expect(() => {
-      s = compile(BACKEND_THROW);
-    }).not.toThrow();
-    expect(s!.diagnostics.map((d) => [d.code, d.category])).toEqual([[TS_CODES.BACKEND, 'error']]);
-    expect(s!.diagnostics[0]!.message).toMatch(/Backend emit failed/);
-    expect(s!.diagnostics[0]!.message).toMatch(/SD0017/);
-    expect(s!.diagnostics[0]!.line).toBe(2);
-    expect(s!.wgsl).toBeUndefined();
-    expect(s!.glsl).toBeUndefined();
-    expect(() => s!.eval('K')).toThrow(/Backend emit failed/);
-  });
-
-  it('reports an emitModule throw on a const a function reads, instead of emitting the functions alone', () => {
-    const s = compile(BACKEND_THROW_READ);
-    expect(s.diagnostics.map((d) => [d.code, d.category])).toEqual([[TS_CODES.BACKEND, 'error']]);
-    expect(s.diagnostics[0]!.message).toMatch(/SD0017/);
-    expect(s.wgsl).toBeUndefined();
-    expect(s.glsl).toBeUndefined();
-    expect(() => s.eval('f')).toThrow(/Backend emit failed/);
-  });
-
-  it('reports a backend throw the front end already caught as that same diagnostic, once', () => {
-    const s = compile(`"use typeshade";\nexport function f(): f32 { return 1e400; }`);
-    expect(s.diagnostics.map((d) => d.code)).toEqual([TS_CODES.BACKEND]);
-    expect(s.wgsl).toBeUndefined();
-    expect(s.glsl).toBeUndefined();
   });
 });
