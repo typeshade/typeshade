@@ -15,10 +15,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `rng-method.shade.ts` draws it.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -72,7 +68,7 @@ function coverOf<T extends Mark>(m: T, p: vec2): f32 {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   // Nothing else holds what `new` built, so the const is the ring itself.
   const ring = new Ring();
   ring.center.vel = vec2(0.5, 0.2);
@@ -82,5 +78,5 @@ export function fs(v: VsOut): FsOut {
   let col = vec3(0.06, 0.07, 0.12);
   col = mix(col, vec3(0.95, 0.7, 0.3), coverOf(ring, v.uv));
   col = mix(col, vec3(0.3, 0.7, 0.95), coverOf(spot, v.uv));
-  return { color: vec4(col, 1) };
+  return vec4(col, 1);
 }

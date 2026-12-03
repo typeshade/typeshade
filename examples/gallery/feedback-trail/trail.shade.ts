@@ -25,10 +25,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
   const x = f32(vi & u32(1)) * 4. - 1.;
@@ -37,7 +33,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   const before = textureLoad(trail, vec2i(v.pos.xy), 0).rgb;
   const keep = u.frame === u32(0) ? 0. : 0.96;
   const aspect = u.resolution.x / max(u.resolution.y, 1.);
@@ -45,5 +41,5 @@ export function fs(v: VsOut): Color {
   const d = length((v.uv - at) * vec2(aspect, 1.));
   const spot = smoothstep(0.04, 0., d);
   const hue = vec3(0.5, 0.5, 0.5) + vec3(cos(u.time), cos(u.time + 2.1), cos(u.time + 4.2)) * 0.5;
-  return { color: vec4(before * keep + hue * (spot * 1.5), 1.) };
+  return vec4(before * keep + hue * (spot * 1.5), 1.);
 }

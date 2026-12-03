@@ -7,10 +7,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 @group(0) @binding(0) var blurX: texture_2d<f32>;
 @group(0) @binding(1) var smp: sampler;
 @group(0) @binding(2) var<uniform> u: Uniforms;
@@ -23,7 +19,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let _licm0 = v.pos.xy;
   let size = max(u.resolution, vec2<f32>(1.0, 1.0));
   var sum: vec3<f32> = vec3<f32>(0.0, 0.0, 0.0);
@@ -34,5 +30,5 @@ fn fs(v: VsOut) -> Color {
     sum = (sum + (textureSampleLevel(blurX, smp, at, 0.0).rgb * w));
     total = (total + w);
   }
-  return Color(vec4<f32>((sum / total), 1.0));
+  return vec4<f32>((sum / total), 1.0);
 }

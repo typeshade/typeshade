@@ -9,7 +9,7 @@ const vec4[3] PALETTE = vec4[3](vec4(0.95, 0.55, 0.2, 1.0), vec4(0.2, 0.7, 0.45,
 const float HALF = 0.5;
 const vec3 GREY = vec3(HALF, HALF, HALF);
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   float t = ((uv.x * HALF) + HALF);
@@ -24,5 +24,5 @@ void main() {
     band = PALETTE[2];
   }
   vec3 tinted = ((band.rgb * HALF) + (GREY * HALF));
-  color = vec4(tinted, 1.0);
+  _ret = vec4(tinted, 1.0);
 }

@@ -33,10 +33,6 @@ interface Clip {
   pos: builtin<"position">;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(i: builtin<"vertex_index">): Clip {
   let p = vec2(-1., -1.);
@@ -46,8 +42,8 @@ export function vs(i: builtin<"vertex_index">): Clip {
 }
 
 @fragment
-export function fs(p: builtin<"position">): Color {
+export function fs(p: builtin<"position">): vec4 {
   const c: Channel = p.x < 16. ? "r" : p.x < 32. ? "g" : "b";
   const by: Record<Channel, f32> = { b: 0.5, r: 0.5, g: 0.5 };
-  return { color: vec4(gain(c, 1., by), 0.25, 0.5, 1.) };
+  return vec4(gain(c, 1., by), 0.25, 0.5, 1.);
 }

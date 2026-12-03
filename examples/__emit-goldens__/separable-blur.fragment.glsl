@@ -8,7 +8,7 @@ layout(std140) uniform Uniforms {
   vec2 resolution;
 } u;
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec2 _licm0 = gl_FragCoord.xy;
@@ -21,5 +21,5 @@ void main() {
     sum = (sum + (textureLod(blurX, at, 0.0).rgb * w));
     total = (total + w);
   }
-  color = vec4((sum / total), 1.0);
+  _ret = vec4((sum / total), 1.0);
 }

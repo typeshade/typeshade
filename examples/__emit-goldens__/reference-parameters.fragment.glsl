@@ -20,7 +20,7 @@ void liftAll(inout float[3] ws, float k) {
   liftAll_liftAt(ws, k, 2);
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   float a = uv.x;
@@ -36,5 +36,5 @@ void main() {
   mat2 basis = mat2(vec2(1.0, 0.0), vec2(0.0, 1.0));
   basis[1] = (basis[1] * 0.5);
   vec2 q = (basis * (uv - vec2(0.5, 0.5)));
-  color = vec4(fract((r.origin.x * 3.0)), (w[0] * w[1]), (w[2] * (1.0 - length(q))), 1.0);
+  _ret = vec4(fract((r.origin.x * 3.0)), (w[0] * w[1]), (w[2] * (1.0 - length(q))), 1.0);
 }

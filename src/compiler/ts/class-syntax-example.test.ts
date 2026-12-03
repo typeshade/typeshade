@@ -45,16 +45,14 @@ describe('the example', () => {
   it('examples/gallery/class-syntax/class-syntax.shade.ts renders the two rings on every CPU path', async () => {
     const src = exampleSource('class-syntax');
     const input = { pos: [0, 0, 0, 1], uv: [0.5, 0] };
-    expect(runAll(src, [input], 'fs')).toEqual({ color: [0.95, 0.74, 0.32, 1] });
-    expect(runAll(src, [{ pos: [0, 0, 0, 1], uv: [0, 0] }], 'fs')).toEqual({
-      color: [0.07, 0.08, 0.14, 1],
-    });
+    expect(runAll(src, [input], 'fs')).toEqual([0.95, 0.74, 0.32, 1]);
+    expect(runAll(src, [{ pos: [0, 0, 0, 1], uv: [0, 0] }], 'fs')).toEqual([0.07, 0.08, 0.14, 1]);
   });
 
   it('examples/gallery/class-builder/class-builder.shade.ts renders the three discs on every CPU path', async () => {
     const src = exampleSource('class-builder');
     const at = (uv: number[], color: number[]): void =>
-      expectClose(runAll(src, [{ pos: [0, 0, 0, 1], uv }], 'fs'), { color });
+      expectClose(runAll(src, [{ pos: [0, 0, 0, 1], uv }], 'fs'), color);
     at([-0.45, 0], [0.95, 0.74, 0.32, 1]);
     at([0.4, 0], [0.3, 0.6, 0.95, 1]);
     at([0, 0.55], [0.9, 0.3, 0.4, 1]);
@@ -64,7 +62,7 @@ describe('the example', () => {
   it('examples/gallery/class-parts/class-parts.shade.ts renders the ring and the dot on every CPU path', async () => {
     const src = exampleSource('class-parts');
     const at = (uv: number[], color: number[]): void =>
-      expectClose(runAll(src, [{ pos: [0, 0, 0, 1], uv }], 'fs'), { color });
+      expectClose(runAll(src, [{ pos: [0, 0, 0, 1], uv }], 'fs'), color);
     at([0.55, 0.1], [0.95, 0.7, 0.3, 1]);
     at([-0.45, -0.3], [0.3, 0.7, 0.95, 1]);
     at([0.25, 0.1], [0.06, 0.07, 0.12, 1]);

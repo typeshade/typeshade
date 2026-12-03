@@ -19,10 +19,6 @@ interface FsIn {
   uv: location<0, vec2>;
 }
 
-interface Color {
-  color: vec4;
-}
-
 // The PARAMETER type says FsIn, so the literal built at the call site below is an FsIn.
 export function shade(o: FsIn): vec4 {
   const d = o.uv - vec2(0.5, 0.5);
@@ -40,11 +36,11 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   // The ANNOTATION says FsIn, from a literal with the same field names as the VsOut above.
   const asIn: FsIn = { pos: v.pos, uv: v.uv };
   const a = shade(asIn);
   // …and the parameter type says FsIn here, with no annotation to lean on.
   const b = shade({ pos: v.pos, uv: v.uv * 0.5 });
-  return { color: (a + b) * 0.5 };
+  return (a + b) * 0.5;
 }

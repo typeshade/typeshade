@@ -7,10 +7,6 @@ struct VsOut {
   @builtin(position) pos: vec4<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 @group(0) @binding(0) var<uniform> sky: Sky;
 
 @vertex
@@ -22,7 +18,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(@builtin(position) p: vec4<f32>) -> Color {
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
   let uv = (p.xy / sky.size);
-  return Color(vec4<f32>(uv.x, (1.0 - uv.y), (0.5 + (0.5 * cos(sky.time))), 1.0));
+  return vec4<f32>(uv.x, (1.0 - uv.y), (0.5 + (0.5 * cos(sky.time))), 1.0);
 }

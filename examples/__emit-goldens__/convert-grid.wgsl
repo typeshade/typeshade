@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let bits = vec2<u32>((vi & 1u), (vi >> 1u));
@@ -16,10 +12,10 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let scaled = (v.uv * 4.0);
   let cell = vec2<u32>(scaled);
   let back = vec2<f32>(cell);
   let shade = ((back.x + back.y) / 6.0);
-  return Color(vec4<f32>(shade, (1.0 - shade), 0.35, 1.0));
+  return vec4<f32>(shade, (1.0 - shade), 0.35, 1.0);
 }
