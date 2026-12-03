@@ -22,6 +22,7 @@ export {
   lowerExpressionAsStatement,
 } from './statement/expression-statement.js';
 import { lowerChainPrelude } from './chains.js';
+import { absentUnion } from '../union/coerce.js';
 import {
   absentOf,
   absentLiteral,
@@ -135,6 +136,9 @@ function lowerStatementKind(
     if (!node.expression) {
       const ret = scope.returnType();
       const inner = ret === undefined ? undefined : optionalInner(ret);
+      const absentResult =
+        ret === undefined ? undefined : absentUnion(ret, 'undefined', (n) => scope.structByName(n));
+      if (absentResult !== undefined) return { s: 'return', expr: absentResult };
       if (ret !== undefined && inner !== undefined) {
         return { s: 'return', expr: absentOf(ret, inner, (n) => scope.structByName(n)) };
       }

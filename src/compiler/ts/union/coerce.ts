@@ -5,7 +5,7 @@ import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
 import { isIntegerWritten } from '../integer-written.js';
-import { isUnion, unionMembers, unionTagOf } from './registry.js';
+import { absentTagOf, isUnion, unionMembers, unionTagOf } from './registry.js';
 import { zeroOfInner, type StructLookup } from '../optional/values.js';
 
 const memberKeyed = (members: readonly ShaderType[], key: string): ShaderType | undefined =>
@@ -67,4 +67,19 @@ export function literalStructMemberOf(
       written.every((w) => structs(m.name)?.fields.some((f) => f.name === w)),
   );
   return fits.length === 1 ? fits[0] : undefined;
+}
+
+export function absentUnion(
+  union: ShaderType,
+  kind: 'undefined' | 'null',
+  structs: StructLookup,
+): Expr | undefined {
+  const members = unionMembers(union);
+  const tag = absentTagOf(union, kind);
+  if (members === undefined || tag === undefined) return undefined;
+  return {
+    op: 'construct',
+    type: union,
+    args: [{ op: 'lit', type: u32T, value: tag }, ...members.map((m) => zeroOfInner(m, structs))],
+  };
 }

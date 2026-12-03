@@ -10,9 +10,17 @@ import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { fullMask, tagsOf } from './classes.js';
 import { peekingReads } from '../abstract-const.js';
-import { discriminantTest, heldMask, isEquality, pathKey, typeofWord } from './condition.js';
+import {
+  absentTest,
+  discriminantTest,
+  heldMask,
+  isEquality,
+  pathKey,
+  typeofWord,
+} from './condition.js';
 import { readingOf } from './read.js';
-import { unionMembers } from './registry.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { absentTagOf, unionMembers, unionTagCount } from './registry.js';
 
 const literal = (value: boolean): Expr => ({ op: 'lit', type: boolT, value });
 
@@ -59,7 +67,6 @@ export function lowerUnionTest(
   }
   const value = scope.lower.expression(operand, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
-  const members = unionMembers(value.type)!;
   const key = pathKey(operand);
   const mask = key === undefined ? undefined : heldMask(node, key, readingOf(value.type, scope));
   if (mask === undefined) {
@@ -74,8 +81,35 @@ export function lowerUnionTest(
   }
   const settled = once(value, operand, sourceFile, scope, diagnostics);
   if (settled === undefined) return undefined;
-  const chosen = isUnequal(node) ? fullMask(members.length) & ~mask : mask;
-  return tagIn(settled, chosen, members.length);
+  const count = unionTagCount(value.type);
+  const chosen = isUnequal(node) ? fullMask(count) & ~mask : mask;
+  return tagIn(settled, chosen, count);
+}
+
+export function unionAbsentTest(
+  node: ts.BinaryExpression,
+  value: Expr,
+  operand: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const key = pathKey(operand);
+  const mask = key === undefined ? undefined : heldMask(node, key, readingOf(value.type, scope));
+  const settled = once(value, operand, sourceFile, scope, diagnostics);
+  if (settled === undefined) return undefined;
+  const count = unionTagCount(value.type);
+  const held = mask ?? absentMaskOf(node, value.type);
+  return tagIn(settled, isUnequal(node) ? fullMask(count) & ~held : held, count);
+}
+
+function absentMaskOf(node: ts.BinaryExpression, union: ShaderType): number {
+  const absent = absentTest(node)!;
+  const bit = (tag: number | undefined): number => (tag === undefined ? 0 : 1 << tag);
+  return (
+    (absent.undefined ? bit(absentTagOf(union, 'undefined')) : 0) |
+    (absent.null ? bit(absentTagOf(union, 'null')) : 0)
+  );
 }
 
 const isUnequal = (node: ts.BinaryExpression): boolean =>

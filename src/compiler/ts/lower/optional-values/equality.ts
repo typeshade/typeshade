@@ -17,6 +17,8 @@ import {
 import { optionalHelper } from '../../optional/helpers.js';
 import { optionalMethodPresence } from '../../tagged/optional-member.js';
 import { pushDiag } from './diagnostic.js';
+import { unionAbsence } from '../../union/registry.js';
+import { unionAbsentTest } from '../../union/test.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
 import { lowerOptionalOperand, once, readsOnce } from './operands.js';
 
@@ -45,6 +47,8 @@ export function lowerUndefinedTest(
   }
   const value = lowerOptionalOperand(tested, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
+  if (unionAbsence(value.type) !== 0)
+    return unionAbsentTest(node, value, tested, sourceFile, scope, diagnostics);
   if (!isOptional(value.type)) {
     const literal =
       isUndefinedLiteral(node.left) || isUndefinedLiteral(node.right) ? 'undefined' : 'null';
