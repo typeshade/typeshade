@@ -50,6 +50,7 @@ import { collectModuleConsts } from './module-const.js';
 import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
 import { collectModuleVars } from './module-vars.js';
+import { lowerCallCycles } from './recursion-lowering.js';
 import { separateModuleVars } from './module-var-names.js';
 import { collectStructs, emittedStructDecls } from './structs/with-shapes.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
@@ -440,6 +441,16 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
     );
   });
   warnDecoratedForm(sourceFile, diagnostics);
+  vars = [
+    ...lowerCallCycles(
+      sourceFile,
+      funcs,
+      vars,
+      emittedStructDecls(structs),
+      [...consts, ...bindings, ...overrides].map((d) => d.name),
+      diagnostics,
+    ),
+  ];
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
   let wgsl: string | undefined;

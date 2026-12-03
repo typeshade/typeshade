@@ -51,7 +51,6 @@ import {
   diagnosticAtSpan,
   keepUses,
   makeDiagnostic,
-  noteCycleMembers,
   noteUse,
 } from '../diagnostic.js';
 import { calleeNamesOf } from '../function-call-graph.js';
@@ -79,12 +78,6 @@ import {
   writtenFunctionOf,
 } from '../namespaces.js';
 import { absentOf, isOptional, optionalInner, logicalTypeKey as typeKey } from '../optional.js';
-import {
-  checkLoweredRecursion,
-  checkRecursion,
-  writtenHops,
-  type RecursionNode,
-} from '../recursion.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf, withSpan } from '../span.js';
@@ -147,7 +140,6 @@ import {
 } from './local-functions.js';
 import { bodyReturnsAbsence, recordedValueType } from './optional-values.js';
 import {
-  filledCallsOf,
   paramDefaultNodes,
   recordParamDefaults,
   setParamDefault,
@@ -507,7 +499,6 @@ export function lowerSourceFunctions(
   const unsaid = new Set<FuncDecl>();
   const cyclic = new Set<FuncDecl>();
   const cycleAt = new Set<ts.Node>();
-  const cycleNotes: { diagnostic: TsCompilerDiagnostic; path: readonly FuncDecl[] }[] = [];
   let bodiesOpen = false;
   const shownOf = (f: FuncDecl): string =>
     writtenAs.get(f.name) ?? classFns.find((cf) => cf.stub === f)?.shown ?? f.name;
@@ -548,29 +539,6 @@ export function lowerSourceFunctions(
     pendingFill.set(stub, fill);
     return false;
   };
-  const recursionGraph = (): RecursionNode[] => [
-    ...ready.map(({ node, stub }) => ({
-      name: stub.name,
-      decl: node,
-      sourceFile,
-      resolve: (callee: string) => (callees.has(callee) ? callee : undefined),
-      filled: filledCallsOf(stub),
-    })),
-    ...classFns.flatMap((cf) =>
-      cf.node === undefined
-        ? []
-        : [
-            {
-              name: cf.stub.name,
-              shown: cf.shown,
-              decl: cf.node,
-              sourceFile,
-              resolve: (callee: string) => (callees.has(callee) ? callee : undefined),
-              filled: filledCallsOf(cf.stub),
-            },
-          ],
-    ),
-  ];
   fns.ensure = (decl, at, sf, diags): boolean => {
     if (pendingFill.has(decl)) {
       if (!bodiesOpen) {
@@ -604,19 +572,15 @@ export function lowerSourceFunctions(
     for (const f of path) if (inferring.has(f)) cyclic.add(f);
     if (!cycleAt.has(at)) {
       cycleAt.add(at);
-      const hops = path.slice(1).map((to, i) => `${path[i]!.name} ${to.name}`);
-      const written = writtenHops(recursionGraph());
-      if (!hops.every((h) => written.has(h))) {
-        pushDiag(
-          diags,
-          sf,
-          at,
-          `Recursive call: ${path.map((f) => `"${shownOf(f)}"`).join(' -> ')}. WGSL has no ` +
-            `call stack, so a function must not take part in a call cycle.`,
-          TS_CODES.RECURSION,
-        );
-        cycleNotes.push({ diagnostic: diags[diags.length - 1]!, path });
-      }
+      pushDiag(
+        diags,
+        sf,
+        at,
+        `"${shownOf(decl)}" calls itself and does not write its result type. A function in a ` +
+          `call cycle writes its result type, which is not supported yet: write the result ` +
+          `type of "${shownOf(decl)}" (change 0163).`,
+        TS_CODES.RECURSION,
+      );
     }
     return false;
   };
@@ -1802,22 +1766,6 @@ export function lowerSourceFunctions(
     file,
   );
   sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
-  const graph = recursionGraph();
-  checkRecursion(graph, diagnostics);
-  checkLoweredRecursion(
-    graph,
-    funcs,
-    new Map([...writtenAs, ...classFns.map((cf) => [cf.stub.name, cf.shown] as const)]),
-    nodeByName,
-    sourceFile,
-    diagnostics,
-  );
-  for (const { diagnostic, path } of cycleNotes) {
-    noteCycleMembers(
-      diagnostic,
-      path.map((f) => nodeByName.get(f.name)),
-    );
-  }
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([
