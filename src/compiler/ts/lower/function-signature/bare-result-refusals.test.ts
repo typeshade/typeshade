@@ -190,3 +190,38 @@ describe('a fragment result that stays valid (Rule 6.6)', () => {
     expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @location(0) vec4<f32> {');
   });
 });
+
+const wrongBuiltinType = (name: string, fixed: string, declared: string): string =>
+  `Builtin "${name}" is "${fixed}"; this declares it "${declared}".`;
+
+describe('a built-in result with a type that is not the one WGSL gives it is refused (Rule 6.6)', () => {
+  it.each([
+    ['frag_depth', 'u32', '1', 'f32', 'u32'],
+    ['frag_depth', 'vec4', 'vec4(0.)', 'f32', 'vec4'],
+    ['sample_mask', 'f32', '1.', 'u32', 'f32'],
+  ])('refuses builtin<"%s", %s> with one TS8003', (name, written, body, fixed, declared) => {
+    const halves = bothRefuse(
+      fragment(`builtin<"${name}", ${written}>`, body),
+      'TS8003',
+      wrongBuiltinType(name, fixed, declared),
+    );
+    expect(halves.result.wgsl).toBeUndefined();
+    expect(halves.compiler).toHaveLength(1);
+  });
+
+  it('keeps the migration warning of the type WGSL gives frag_depth', () => {
+    const halves = bothHalves(fragment('builtin<"frag_depth", f32>', '0.'));
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor.map((line) => line.slice(0, 'typeshade TS8028'.length))).toEqual([
+      'typeshade TS8028',
+    ]);
+    expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @builtin(frag_depth) f32 {');
+  });
+
+  it('takes builtin<"sample_mask", u32>', () => {
+    const halves = bothHalves(fragment('builtin<"sample_mask", u32>', 'u32(0)'));
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor.some((line) => line.includes('TS8003'))).toBe(false);
+    expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @builtin(sample_mask) u32 {');
+  });
+});
