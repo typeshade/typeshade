@@ -5,7 +5,8 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
 import { keysOf } from '../../key-types.js';
-import { literalMemberOf, unionOf } from '../../union/coerce.js';
+import { absentLiteral } from '../../optional/syntax.js';
+import { absentUnion, literalMemberOf, unionOf } from '../../union/coerce.js';
 import { placeOf } from '../place-of.js';
 import { pushDiag } from '../push-diag.js';
 import { isNumberLiteral, keyMismatchSentence } from './key-operands.js';
@@ -36,6 +37,13 @@ export function lowerLiteralForContext(
       TS_CODES.TYPE_MISMATCH,
     );
     return undefined;
+  }
+  const absent = absentLiteral(node);
+  if (absent !== undefined && contextual !== undefined) {
+    const held = absentUnion(contextual, absent === 1 ? 'undefined' : 'null', (n) =>
+      scope.structByName(n),
+    );
+    if (held !== undefined) return held;
   }
   const member = literalMemberOf(contextual, skipParens(node));
   if (member === undefined) return 'none';

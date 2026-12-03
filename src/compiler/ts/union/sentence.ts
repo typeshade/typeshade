@@ -6,7 +6,7 @@ import { authorTypeText } from '../context.js';
 import { anOf, positionPhrase } from '../lower/optional-values/sentences.js';
 import { isMemberPath, skipParens } from '../lower/optional-values/bindings.js';
 import { memberTest, type Spelling } from './test-spelling.js';
-import { unionMembers } from './registry.js';
+import { unionAbsence, unionMembers } from './registry.js';
 
 export function unnarrowedUnionSentence(
   node: ts.Expression,
@@ -23,7 +23,7 @@ export function unnarrowedUnionSentence(
     `"${written}" is "${authorTypeText(union)}" here, and ${positionPhrase(node, sourceFile)} ` +
     `${wanted === undefined ? 'one of its members' : anOf(authorTypeText(wanted))}.`;
   const tests = (wanted === undefined ? members : [wanted])
-    .map((m) => memberTest(members, m, name, spelling))
+    .map((m) => memberTest(members, m, name, spelling, (unionAbsence(union) & 2) !== 0))
     .filter((t): t is string => t !== undefined);
   if (tests.length === 0) {
     return (

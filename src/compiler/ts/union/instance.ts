@@ -5,7 +5,7 @@ import type { LoweringScope } from '../context.js';
 import { maskWhere } from './classes.js';
 import { readingOf } from './read.js';
 import { tagIn } from './test.js';
-import { unionMembers } from './registry.js';
+import { unionMembers, unionTagCount } from './registry.js';
 
 export function unionInstanceOf(
   value: Expr,
@@ -20,5 +20,5 @@ export function unionInstanceOf(
     (m) =>
       m.kind === 'struct' && (m.name === tested.name || reading.extendsStruct(m.name, tested.name)),
   );
-  return tagIn(value, mask, members.length);
+  return tagIn(value, mask, unionTagCount(value.type));
 }

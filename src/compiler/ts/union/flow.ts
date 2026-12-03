@@ -50,7 +50,7 @@ export function terminates(s: ts.Statement | undefined): boolean {
 
 export function tagMaskAt(node: ts.Expression, key: string, reading: Reading): number {
   const root = key.split('.')[0]!;
-  let mask = fullMask(reading.members.length);
+  let mask = fullMask(reading.count);
   const guard = (cond: ts.Expression, side: 't' | 'f', regions: readonly ts.Node[]): void => {
     const facts = conditionFacts(cond, key, reading);
     if (facts !== undefined && !writesRoot(regions, root)) mask &= facts[side];

@@ -18,6 +18,7 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText, irNameOf, writtenText } from '../../context.js';
+import { absentUnion } from '../../union/coerce.js';
 import { absentOf, optionalAbsence, optionalInner } from '../../optional.js';
 import { lowerOptionalInitializer } from '../optional-values.js';
 import {
@@ -183,6 +184,14 @@ export function lowerDeclarationKind(
       diagnostics,
     );
     if (!bound) return undefined;
+    const absentUnionInit = absentUnion(annotated, 'undefined', (n) => scope.structByName(n));
+    if (absentUnionInit !== undefined) {
+      return withSpan(
+        { s: 'var', name: irNameOf(bound), type: annotated, init: absentUnionInit } as Stmt,
+        sourceFile,
+        spanNode,
+      );
+    }
     const absentInner = optionalInner(annotated);
     if (absentInner !== undefined && (optionalAbsence(annotated)! & 1) !== 0) {
       return withSpan(
