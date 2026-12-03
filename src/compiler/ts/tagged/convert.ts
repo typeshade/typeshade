@@ -53,6 +53,68 @@ export function liftToTagged(
     : { op: 'call', type: want, fn: helper.name, declRef: helper, args: [expr] };
 }
 
+export function isContract(name: string, scope: LoweringScope): boolean {
+  return scope.classOrigins().find((s) => s.decl.name === name)?.contract !== undefined;
+}
+
+export function liftContract(
+  expr: Expr,
+  derived: string,
+  base: string,
+  scope: LoweringScope,
+): Expr | undefined {
+  const from = expr.type;
+  const want = structT(base);
+  const unionFields = scope.structByName(base)?.fields;
+  const held = new Set(scope.structByName(derived)?.fields.map((f) => f.name));
+  if (unionFields === undefined) return undefined;
+  const sourceNames = hierarchyOf(derived, scope.classOrigins());
+  const targetNames = hierarchyOf(base, scope.classOrigins());
+  const value: Expr = { op: 'param', name: 'value', type: from };
+  const tag = sourceNames.slice(1).reduceRight<Expr>(
+    (rest, c) => ({
+      op: 'select',
+      type: u32T,
+      cond: {
+        op: 'compare',
+        type: boolT,
+        cop: '==',
+        a: { op: 'member', type: u32T, field: TAG_FIELD, base: value },
+        b: lit(sourceNames.indexOf(c)),
+      },
+      ifTrue: lit(targetNames.indexOf(c)),
+      ifFalse: rest,
+    }),
+    lit(0),
+  );
+  const args: Expr[] = [];
+  for (const f of unionFields) {
+    if (f.name === TAG_FIELD) args.push(tag);
+    else if (held.has(f.name))
+      args.push({ op: 'member', type: f.type, field: f.name, base: value });
+    else {
+      const z = zeroExprOf(f.type, scope);
+      if (z === undefined) return undefined;
+      args.push(z);
+    }
+  }
+  const helper = scope.buildFunction(
+    `tag-contract-upcast:${derived}:${base}`,
+    `${derived}_as_${base}`,
+    `${derived} as ${base}`,
+    [],
+    (name) => ({
+      name,
+      params: [{ name: 'value', type: from }],
+      ret: want,
+      body: [{ s: 'return', expr: { op: 'construct', type: want, args } }],
+    }),
+  );
+  return helper === undefined
+    ? undefined
+    : { op: 'call', type: want, fn: helper.name, declRef: helper, args: [expr] };
+}
+
 export function extraOf(
   field: string,
   base: string,

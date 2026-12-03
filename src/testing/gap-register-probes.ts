@@ -110,7 +110,7 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
   {
     id: 'G-33',
     decls: 'interface I { f(): f32 }\nfunction h(i: I): f32 { return i.f(); }',
-    body: '',
+    body: 'const o = { f(): f32 { return 1.; } }; const x = h(o);',
   },
   { id: 'G-34', decls: 'const A = class { w: f32; };', body: '' },
   {

@@ -126,7 +126,7 @@ function f(s: { m(): f32 }): f32 { return 1; }
 ${FS('1')}`,
       'TS8010',
       [
-        '"{ m(): f32 }" declares a method, so it is a contract a class implements and not a value a shader holds: take the class that implements it, or a type parameter it constrains, "<T extends { m(): f32 }>(v: T)".',
+        '"{ m(): f32 }" declares a method, and a value of this spelling is not supported yet (proposal 0166): write the contract as a named interface that a class implements.',
       ],
     );
   });

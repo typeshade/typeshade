@@ -219,8 +219,9 @@ generics are roadmap 0.3 item T9.
 A struct is the members written in it, whichever spelling declared it (an object type literal among them): a call
 signature, an index signature and an optional (`a?: f32`) member are each rejected, since a
 WGSL struct has no form for them and silently dropping one would change the buffer layout the
-host fills. An interface that declares a method is not a struct but a contract, which a class
-may name in `implements` and a type parameter may take as its constraint (§26, Rule 6.9). The
+host fills. A spelling that declares a method is not a struct but a contract, which a class
+may name in `implements`, a type parameter may take as its constraint, and a value may be typed by
+as a value with a tag (§26, Rule 6.9). The
 optional member is the one where the three spellings used to disagree: an interface refused it
 and a class emitted it as required. They refuse it alike now. An `extends` clause is inheritance (roadmap 0.3 item T5, §26): the base's fields come
 first and the derived ones after, so nothing is dropped.
@@ -4401,10 +4402,10 @@ takes no function (§14).
 An interface that declares a method says what a class supplies. `implements Shape` and a type
 parameter's constraint, `<T extends Shape>`, are how TypeScript uses one, and both compile: a call
 on a `T` reaches the method of the class the call binds, one function for each class, which is
-the static dispatch of Rule 8.9. A value of type `Shape` itself would have to pick its body at run
-time, which no WGSL function can, so a parameter, a field or a local of that type is refused once,
-where the interface declares the method, with the type parameter to write instead (Rule 6.9). An
-interface of fields alone is a struct, as it was.
+the static dispatch of Rule 8.9. A value of type `Shape` itself holds a tag, the number of the
+class it is, and a call on it is a branch on the tag to the method of that class (Rule 6.9, change
+0166). `<T extends Shape>` stays as the form that needs no tag. An interface of fields alone is a
+struct, as it was.
 
 ```ts
 "use typeshade";

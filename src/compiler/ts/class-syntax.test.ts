@@ -1769,18 +1769,12 @@ class Ci implements HasArea { r: f32 = 1.; area(): f32 { return 3. * this.r * th
     expect(runAll(src)).toBe(7);
   });
 
-  it('a value of its own type is refused once, where it declares the method, with the fix', () => {
-    const refusal = `${F} "HasArea" declares a method, so it is a contract a class implements and not a value a shader holds: take the class that implements it, or a type parameter it constrains, "<T extends HasArea>(v: T)".`;
+  it('a value of its own type holds a tag and a call on it is a branch on the tag (proposal 0166)', () => {
     expect(
-      only(
-        `${I}function total(a: HasArea): f32 { return a.area() }\nexport function run(): f32 { return total(new Sq()) }${RUN_TAIL}`,
+      runAll(
+        `${I}function total(a: HasArea): f32 { return a.area() }\nexport function run(): f32 { return total(new Sq()) + total(new Ci()) }${RUN_TAIL}`,
       ),
-    ).toBe(refusal);
-    expect(
-      only(
-        `${I}class Holder { shape: HasArea; x: f32 = 1. }\nexport function run(): f32 { return 1. }${RUN_TAIL}`,
-      ),
-    ).toBe(refusal);
+    ).toBe(7);
   });
 
   it('an interface of fields alone is a struct, as it was', () => {
