@@ -1,6 +1,6 @@
 {
   "title": "Atomic histogram",
-  "blurb": "Many invocations count into one bin at once with `atomicAdd(bins[bin], 1)`, one indivisible step each; a storage struct field and a bare `storage<atomic<u32>>` binding show the other two shapes of location, and the value an atomic returns is what it held before. `compile()` emits WGSL and no GLSL text for it; on WebGL2 the entry runs as a pass program, with its atomic operations in the phased order (Rule 11.8).",
+  "blurb": "Many invocations can count into one bin at the same time with `atomicAdd(bins[bin], 1)`: each add is one indivisible step, so no count is lost. A storage struct field and a bare `storage<atomic<u32>>` binding show the other two shapes of location, and the value an atomic returns is what it held before. `compile()` emits WGSL for a compute entry, and GLSL text for it is not supported yet; on WebGL2 the entry runs as a pass program, with its atomic operations in the phased order (Rule 11.8).",
   "group": "feature",
   "host": "run",
   "renderable": false,
