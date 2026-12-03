@@ -113,7 +113,7 @@ import {
   bitOperandLeaf,
   integerOperand,
   noKindOperand,
-  divisorIsZero,
+  moduleDivisorIsZero,
   refuseF32OutOfRange,
 } from './expression/operand-reads.js';
 export { pair, divisorIsZero } from './expression/operand-reads.js';
@@ -531,7 +531,7 @@ function lowerBinary(
   }
   const arith = arithOperator(node.operatorToken.kind);
   if (arith !== undefined) {
-    if ((arith === '/' || arith === '%') && divisorIsZero(right, scope)) {
+    if ((arith === '/' || arith === '%') && moduleDivisorIsZero(right, scope)) {
       retractKindlessRefusal(left);
       retractKindlessRefusal(right);
       noteZeroDivision(node);

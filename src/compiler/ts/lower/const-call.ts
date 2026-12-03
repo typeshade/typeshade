@@ -39,7 +39,7 @@ export function refuseConstCall(
     );
     return true;
   }
-  const past = constF32OutOfRange(call, scope);
+  const past = moduleKind !== undefined ? constF32OutOfRange(call, scope) : undefined;
   if (past !== undefined) {
     diagnostics.push(
       makeDiagnostic(sourceFile, node, f32RangeSentence(text, past), TS_CODES.TYPE_MISMATCH),

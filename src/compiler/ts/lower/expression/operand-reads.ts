@@ -91,6 +91,10 @@ export function divisorIsZero(e: Expr, scope: LoweringScope): boolean {
   return parts !== undefined && parts.some((v) => v === 0);
 }
 
+export function moduleDivisorIsZero(e: Expr, scope: LoweringScope): boolean {
+  return scope.moduleScopeKind() !== undefined && divisorIsZero(e, scope);
+}
+
 export function refuseF32OutOfRange(
   e: Expr,
   node: ts.Expression,
@@ -98,7 +102,7 @@ export function refuseF32OutOfRange(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const v = constF32OutOfRange(e, scope);
+  const v = scope.moduleScopeKind() !== undefined ? constF32OutOfRange(e, scope) : undefined;
   if (v === undefined) return e;
   pushDiag(
     diagnostics,

@@ -816,7 +816,7 @@ export function lowerCall(
     if (refuseVectorArgs(args, member, intrinsicId)) return undefined;
   }
   if (!checkMathArgs(intrinsicId, display, args, node, sourceFile, diagnostics)) return undefined;
-  if (intrinsicId === 'clamp' && args.length === 3) {
+  if (intrinsicId === 'clamp' && args.length === 3 && scope.moduleScopeKind() !== undefined) {
     const crossed = crossedClampBounds(args[1]!, args[2]!, scope);
     if (crossed !== undefined) {
       const [e, low, high] = node.arguments.map((a) => a.getText(sourceFile)) as [
