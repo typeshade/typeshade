@@ -38,6 +38,7 @@ import {
   warnDecoratedForm,
 } from './decorated-form.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
+import { liftRunTimeConstants } from './lift-run-time-constants.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
@@ -453,6 +454,17 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
   ];
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
+  const lifted = liftRunTimeConstants({
+    consts,
+    structs: [],
+    bindings: [],
+    funcs,
+    overrides: [],
+    vars,
+  });
+  consts.splice(0, consts.length, ...lifted.consts);
+  funcs.splice(0, funcs.length, ...lifted.funcs);
+  vars = [...(lifted.vars ?? [])];
   let wgsl: string | undefined;
   const shouldEmit = options.emit ?? true;
   if (shouldEmit && funcs.length > 0 && !diagnostics.some((d) => d.category === 'error')) {
