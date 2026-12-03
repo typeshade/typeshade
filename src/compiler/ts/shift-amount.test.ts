@@ -1,8 +1,7 @@
 // Verifies: Rule 7.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { TS_CODES } from './codes.js';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 import {
   LEVELS,
   expectValue,
@@ -11,9 +10,6 @@ import {
   wgslAt,
   type Level,
 } from '../../testing/direct-form.js';
-
-const RANGE = 'a 32-bit integer has no bit to shift into.';
-const T = TS_CODES.TYPE_MISMATCH;
 
 function takeAt(expr: string, levels: readonly Level[], wgsl: string, x: number, want: number) {
   const halves = takeForm(expr);
@@ -94,31 +90,6 @@ describe('a constant vector shift amount outside 0 to 31, written in a function 
   it('takes a vector of amounts in range, and one that is not constant', () => {
     for (const body of ['x << vec2u(31, 0)', 'x << vec2u(u32(uv.y), 40)']) {
       bothTake(vec(body));
-    }
-  });
-});
-
-describe('a constant shift amount outside 0 to 31, written at module scope', () => {
-  const refused = (got: number): string =>
-    `A shift amount must be between 0 and 31, got ${String(got)}: ${RANGE}`;
-
-  it('keeps the refusal of a module const and of a module variable, in both halves', () => {
-    const cases: [string, 'i32' | 'u32', number][] = [
-      ['1 << 40', 'i32', 40],
-      ['u32(3) >> 32', 'u32', 32],
-      ['1 << -1', 'i32', -1],
-    ];
-    for (const [form, type, got] of cases) {
-      for (const [declare, read] of [
-        ['const K', 'K'],
-        ['let V', 'V'],
-      ] as const) {
-        bothRefuse(
-          formEntry(`f32(${read})`, '', `${declare}: ${type} = ${form};`),
-          T,
-          refused(got),
-        );
-      }
     }
   });
 });

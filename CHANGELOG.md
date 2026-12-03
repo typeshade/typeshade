@@ -376,6 +376,26 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A crossed `clamp`, a division or remainder by a constant zero, a shift amount outside 0 to 31
+  and an operation past the range of `f32` compile** (change 0168, Amendment A1; Rules 5.4, 7.4,
+  11.27 and 12.6). Before: these forms were refused with `TS8003` in both halves, for example
+  `Division by zero: "0" is 0 on every invocation`, `Crossed clamp bounds: the low bound 5 is above
+the high bound 2 on every invocation` and `"1e30 * 1e30" is about 1e+60, outside the range of
+f32`. After: in a function and in a compound assignment, each form has the value of its run-time
+  form. `clamp(e, 2., 1.)` is `min(max(e, 2.0), 1.0)`. `x / 0` is `x` and `x % 0` is 0 where an
+  operand has a declared integer type. `x << 40` is `x << 8` and `x << -1` is `x << 31`. `1. / 0.`
+  and `exp(100.)` bind an operand to a `let` and are evaluated when the shader runs. At module
+  scope an integer module constant or module variable folds (`1 << 40` is 256, `i32(7) / 0` is 7),
+  and a float `clamp` of constants compiles. A float form that needs a run-time value stays refused
+  there with the "not supported yet" sentence until F6. A kindless `const K: i32 = 7 / 0` and
+  `clamp(5, 2, 1)` stay refused with the sentence of their valid neighbours (issue #1965). What
+  stays refused: a float literal past the range of `f32` (`1e40`, `TS8003`, Rule 5.4). `TS8003`
+  stays a code. The value of `1. % 0.` is NaN on WGSL and on the oracle and 1 on GLSL on
+  SwiftShader (open work). The compile gate's const-bind leg gains the in-place and module-scope
+  forms and the hand-written spellings that Tint must refuse. The bundle sizes did not move:
+  `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse` 125499 bytes before and
+  after. This entry is not a release note (OD-6).
+
 - **A constant call outside a builtin's domain, written in a function, compiles** (change 0156, step
   4 of 4; decisions D8 and D12; Rule 11.27). Before: `sqrt(-1.)`, `(-2.) ** 0.5`, `log(0.)`,
   `acos(1.5)`, `normalize(vec2(0., 0.))`, `smoothstep(0.25, 0.25, uv.x)` and the other calls of class

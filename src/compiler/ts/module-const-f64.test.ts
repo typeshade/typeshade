@@ -289,7 +289,7 @@ export function k(): f32 { return NEXT; }
         'const A: f32 = 16777216;',
         'f64(1) / f64((A + 1) - A)',
         'TS8003',
-        'Division by zero: "f64((A + 1) - A)" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.',
+        '"f64(1) / f64((A + 1) - A)" is evaluated when the shader runs, and a module constant has no such time. A module constant with this form is not supported yet. The form compiles inside a function.',
       ],
       [
         'function f(): f64 { return 1.; }',

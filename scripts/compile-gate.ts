@@ -1456,6 +1456,42 @@ const INPLACE_FORMS: readonly BoundForm[] = [
     { ...neighbour('f32(rs)'), before: '  let rs: i32 = i32(uv.x);\n  rs >>= -1;\n' },
   ]);
 
+/** The module constants and module variables that change 0168 lets compile at module scope, and
+ *  the compound assignments by a zero. The module forms hand Tint a folded value or the
+ *  `min(max(e, low), high)` spelling of a crossed float clamp. */
+const MODULE_AND_COMPOUND_FORMS: readonly BoundForm[] = [
+  ['f32', 'clamp(0.5, 2., 1.)', ''],
+  ['i32', '1 << 40', 'f32'],
+  ['u32', 'u32(3) >> 32', 'f32'],
+  ['i32', '1 << -1', 'f32'],
+  ['i32', 'i32(7) / 0', 'f32'],
+  ['i32', 'i32(7) % 0', 'f32'],
+]
+  .flatMap(([type, init, wrap], i) =>
+    (['const', 'let'] as const).map((declare): BoundForm => {
+      const name = `${declare === 'const' ? 'MK' : 'MV'}${String(i)}`;
+      return {
+        ...neighbour(wrap === '' ? name : `${wrap}(${name})`),
+        helpers: `${declare} ${name}: ${type} = ${init};`,
+      };
+    }),
+  )
+  .concat(
+    (
+      [
+        ['i32', 'i32(uv.x)', '/= 0'],
+        ['i32', 'i32(uv.x)', '%= 0'],
+        ['u32', 'u32(uv.x)', '/= 0'],
+        ['u32', 'u32(uv.x)', '%= 0'],
+        ['f32', 'uv.x', '/= 0.'],
+        ['f32', 'uv.x', '%= 0.'],
+      ] as const
+    ).map(([type, init, op], i) => ({
+      ...neighbour(type === 'f32' ? `cf${String(i)}` : `f32(cf${String(i)})`),
+      before: `  let cf${String(i)}: ${type} = ${init};\n  cf${String(i)} ${op};\n`,
+    })),
+  );
+
 /** `const-bind/helpers`, `const-bind/direct`, `const-bind/nested` and `const-bind/domain` (the
  *  class D forms of decision D8, each with a neighbour inside the domain), judged as an example
  *  is. */
@@ -1467,6 +1503,7 @@ const CONST_BIND_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: b
       ['const-bind/nested', NESTED_FORMS],
       ['const-bind/domain', CLASS_D_FORMS.concat(CLASS_D_NEIGHBOURS.map(neighbour))],
       ['const-bind/in-place', INPLACE_FORMS],
+      ['const-bind/module-scope', MODULE_AND_COMPOUND_FORMS],
     ] as const
   ).map(([id, forms]) => {
     const c = compile(constBindSource(forms));
@@ -1556,6 +1593,34 @@ const CONST_BIND_REFUSED: readonly { readonly rhs: string; readonly message: str
     message: "value nan cannot be represented as 'f32'",
   },
 ];
+
+/** The float forms that a module constant keeps refused until change 0168's F6. Each is the
+ *  hand-written `const K: f32 = …;` at module scope, which Tint must refuse. */
+const CONST_BIND_MODULE_REFUSED: readonly { readonly rhs: string; readonly message: string }[] = [
+  { rhs: '(1.0 / 0.0)', message: "'1.0 / 0.0' cannot be represented as 'abstract-float'" },
+  { rhs: '(1.0 % 0.0)', message: "'1.0 % 0.0' cannot be represented as 'abstract-float'" },
+  { rhs: 'exp(100.0)', message: "cannot be represented as 'f32'" },
+  { rhs: 'pow(10.0, 40.0)', message: "cannot be represented as 'f32'" },
+  { rhs: '(3e+38 * 10.0)', message: "cannot be represented as 'f32'" },
+  { rhs: '(3e+38 + 3e+38)', message: "cannot be represented as 'f32'" },
+];
+
+function constBindModuleJobs(): Job[] {
+  return CONST_BIND_MODULE_REFUSED.map(({ rhs, message }) => ({
+    id: `const-bind/module-refused: ${rhs}`,
+    wgsl: `const K: f32 = ${rhs};
+@group(0) @binding(0) var<storage, read_write> out: array<f32>;
+@compute @workgroup_size(1)
+fn main() {
+  out[0] = K;
+}
+`,
+    glsl: null,
+    pipeline: null,
+    pipelineSkip: 'a spelling the const-bind leg hands Tint to refuse',
+    refusedBind: message,
+  }));
+}
 
 /** The refused spellings as jobs: a compute entry over `out`. */
 function constBindJobs(): Job[] {
@@ -2132,6 +2197,7 @@ function jobs(): Job[] {
       wrapperSpellingJobs(),
       constCallJobs(),
       constBindJobs(),
+      constBindModuleJobs(),
       entryIoJobs(),
       reservedNamesJobs(),
       q1bJobs(),

@@ -9,7 +9,6 @@ import { foldConstComponents } from './const-components.js';
 const SHIFT_MASK = 31;
 
 export function foldShiftAmount(amount: Expr, scope: LoweringScope): Expr {
-  if (scope.moduleScopeKind() !== undefined) return amount;
   if (amount.type.kind !== 'vec') {
     const n = foldConstNumber(amount, scope);
     return n !== undefined && Number.isInteger(n) && shiftAmountOutOfRange(n)

@@ -3243,12 +3243,8 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(both(source)[0]).toContain('Write "u32(5|2)/2" for the integer division.');
   });
 
-  it.each([
-    ['let a = 1|2;\n  a /= 0;\n  return a;', 'i32', '', '0'],
-    ['return f32((1|2) / Z);', 'f32', 'const Z = 0;\n', 'Z'],
-  ])('a zero divisor, before D-b and Amendment A2 (change 0168): %s', (body, ret, pre, divisor) => {
-    const zero = `Division by zero: "${divisor}" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.`;
+  it('a zero divisor with no declared type reads as a kindless division (change 0168)', () => {
     const kind = `"Z" is an i32 where another line reads it, and no operand of "(1|2) / Z" has a declared type, so the "/" does not say which division it is. Write "(1|2) / i32(Z)" for the integer division.`;
-    expect(one(T(body, ret, pre))).toBe(`TS8003: ${divisor === 'Z' ? kind : zero}`);
+    expect(one(T('return f32((1|2) / Z);', 'f32', 'const Z = 0;\n'))).toBe(`TS8003: ${kind}`);
   });
 });

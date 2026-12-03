@@ -95,9 +95,6 @@ describe('a declared f64 position takes a written number and no call', () => {
 });
 
 describe('a shift amount is held to 0 .. 31', () => {
-  const amount = (n: string): string =>
-    `A shift amount must be between 0 and 31, got ${n}: a 32-bit integer has no bit to shift into.`;
-
   it.each([
     ['32', fn('u32', 'return u32(1) << 32;'), 'return 1u;', 1],
     ['40', fn('u32', 'return u32(1) << 40;'), 'return 256u;', 256],
@@ -108,12 +105,11 @@ describe('a shift amount is held to 0 .. 31', () => {
     expect(halves.result.eval('f', [])).toBe(value);
   });
 
-  it('refuses the amount at module scope', () => {
-    bothRefuse(
+  it('folds the amount at module scope', () => {
+    const halves = bothTake(
       `"use typeshade"\nconst K: i32 = 1 << 40;\nexport function f(): i32 { return K; }`,
-      'TS8003',
-      amount('40'),
     );
+    expect(halves.result.eval('f', [])).toBe(256);
   });
 
   it('takes 0 and 31, and a runtime amount', () => {

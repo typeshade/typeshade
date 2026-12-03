@@ -35,11 +35,10 @@ describe('foldShiftAmount', () => {
     });
   });
 
-  it('leaves an amount that is not a whole number, and an amount at module scope', () => {
+  it('leaves an amount that is not a whole number, and folds an amount at module scope', () => {
     const fraction = lit(32.5, f32T);
     expect(foldShiftAmount(fraction, scopeOf(undefined))).toBe(fraction);
-    const amount = lit(32);
-    expect(foldShiftAmount(amount, scopeOf('constant'))).toBe(amount);
-    expect(foldShiftAmount(amount, scopeOf('variable'))).toBe(amount);
+    expect(foldShiftAmount(lit(32), scopeOf('constant'))).toEqual(lit(0));
+    expect(foldShiftAmount(lit(40), scopeOf('variable'))).toEqual(lit(8));
   });
 });

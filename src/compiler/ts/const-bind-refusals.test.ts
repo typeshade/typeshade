@@ -16,12 +16,6 @@ const fs = (body: string): string => `"use typeshade"
 }
 `;
 
-const T = TS_CODES.TYPE_MISMATCH;
-
-const ZERO = (divisor: string): string =>
-  `Division by zero: "${divisor}" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 ` +
-  'leaves it undefined.';
-
 describe('the forms that compile since change 0168 (Rule 11.27)', () => {
   const cases: [string, string, number][] = [
     ['y = exp(100.)', 'exp(_c', Math.exp(100)],
@@ -43,11 +37,6 @@ describe('the forms that compile since change 0168 (Rule 11.27)', () => {
       expect((tree as number[])[0], body).toBe(want);
       expect((js as number[])[0], body).toBe(want);
     }
-  });
-
-  it('refuses a compound division by a constant zero, in both halves', () => {
-    bothRefuse(fs('y /= 0.'), T, ZERO('0.'));
-    bothRefuse(fs('y %= 0.'), T, ZERO('0.'));
   });
 });
 

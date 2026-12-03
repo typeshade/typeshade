@@ -23,9 +23,9 @@ const NOT_SUPPORTED =
 const outside = (text: string, fn: string, why: string): string =>
   `"${text}" is outside the domain of ${fn}: ${why}. ${NOT_SUPPORTED}`;
 
-const past = (text: string, value: string): string =>
-  `"${text}" is about ${value}, outside the range of f32 (about ±3.4e38), and there is no ` +
-  'wider type here for it to take.';
+const runTime = (text: string): string =>
+  `"${text}" is evaluated when the shader runs, and a module constant has no such time. ` +
+  'A module constant with this form is not supported yet. The form compiles inside a function.';
 
 describe('a module constant with a call outside its domain is refused (decision D12)', () => {
   const refuse = (initializer: string, sentence: string, consts = ''): void => {
@@ -100,7 +100,7 @@ let v: f32 = ${initializer}
   });
 });
 
-describe('the range sentence stays at module scope and goes in a function (change 0168, P3)', () => {
+describe('the run-time sentence at module scope, and the run-time evaluation in a function (change 0168, P3)', () => {
   it('takes each program in a function, binds the operand, and evaluates at run time', () => {
     const cases: [string, number][] = [
       ['y = 10. ** 40.', 1e40],
@@ -120,6 +120,6 @@ describe('the range sentence stays at module scope and goes in a function (chang
   });
 
   it('refuses a module constant', () => {
-    bothRefuse(fs('y = y + K', 'const K: f32 = exp(100.)'), T, past('exp(100.)', '2.69e+43'));
+    bothRefuse(fs('y = y + K', 'const K: f32 = exp(100.)'), T, runTime('exp(100.)'));
   });
 });

@@ -4,7 +4,6 @@ import {
   markCarriedRead,
   noteAbstractDivision,
   noteWrittenDivision,
-  noteZeroDivision,
   declarationWithType,
   kindlessSource,
   declaredWithoutType,
@@ -37,7 +36,6 @@ import {
 import {
   isIntScalar,
   isKindlessBitwise,
-  retractKindlessRefusal,
   kindlessDeclaration,
   kindlessOrigin,
   statesType,
@@ -47,7 +45,6 @@ import {
   reportIntLitRange,
 } from '../../lit-coerce.js';
 import { lowerExpression } from '../expression.js';
-import { foldConstComponents } from '../../loop-bound.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
@@ -111,18 +108,6 @@ function lowerAssignOpTo(
   if (!value) return undefined;
   if (!isOptional(target.type) && refuseOptionalUse(value, right, sourceFile, diagnostics))
     return undefined;
-  if ((bop === '/' || bop === '%') && foldConstComponents(value, scope)?.some((v) => v === 0)) {
-    retractKindlessRefusal(value);
-    if (ts.isBinaryExpression(left.parent)) noteZeroDivision(left.parent);
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      right,
-      `Division by zero: "${right.getText(sourceFile)}" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
   if (target.op === 'varref' && ['+', '-', '*'].includes(bop)) {
     markReadingsWith(
       scope.resolveIr(target.name),

@@ -5,11 +5,8 @@ import {
   abstractLiteralOf,
   markCarriedRead,
   noteAbstractDivision,
-  noteZeroDivision,
   noteWrittenDivision,
   noteWrittenDivisionRead,
-  kindlessSource,
-  provenTyped,
   refuseTwoReadings,
   twoReadingsOf,
 } from '../abstract-const.js';
@@ -38,11 +35,9 @@ import {
   foldNumericLit,
   isKindlessBitwise,
   isKindlessModuleConst,
-  kindlessOrigin,
   kindlessDeclaration,
   kindlessReadings,
   readingsOf,
-  statesType,
   foldKindless,
   markKindlessLeaf,
   noteKindlessDivision,
@@ -108,9 +103,10 @@ import {
   bitOperandLeaf,
   integerOperand,
   noKindOperand,
-  moduleDivisorIsZero,
   refuseF32OutOfRange,
 } from './expression/operand-reads.js';
+import { moduleZeroDivision } from './expression/module-zero-division.js';
+import { operandOrigin } from './expression/operand-origin.js';
 export { pair, divisorIsZero } from './expression/operand-reads.js';
 export { keyMismatchSentence } from './expression/key-operands.js';
 import { refuseKeyMismatch } from './expression/key-operands.js';
@@ -520,19 +516,13 @@ function lowerBinary(
   }
   const arith = arithOperator(node.operatorToken.kind);
   if (arith !== undefined) {
-    if ((arith === '/' || arith === '%') && moduleDivisorIsZero(right, scope)) {
-      retractKindlessRefusal(left);
-      retractKindlessRefusal(right);
-      noteZeroDivision(node);
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node.right,
-        `Division by zero: "${node.right.getText(sourceFile)}" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
+    const zero = moduleZeroDivision(arith, left, right, node, {
+      sourceFile,
+      scope,
+      diagnostics,
+      contextual,
+    });
+    if (zero !== undefined) return zero.value;
     const leaf = (e: Expr): Expr => {
       if (e.op !== 'constref' || !isKindlessModuleConst(sourceFile, e.name)) return e;
       const v = scope.resolveIr(e.name)?.constValue;
@@ -565,13 +555,7 @@ function lowerBinary(
     let refusedQuotient: Expr | undefined;
     if (arith === '/') {
       const resolve = (n: string) => scope.resolveIr(n);
-      const origin = (e: Expr, n: ts.Expression) => {
-        if (statesType(n)) return 'typed';
-        if (kindlessSource(n)) return 'kindless';
-        const ir = kindlessOrigin(e, resolve, sourceFile);
-        if (ir !== 'typed' || intElem(e.type) === undefined || e.type.kind !== 'scalar') return ir;
-        return provenTyped(n) ? 'typed' : 'kindless';
-      };
+      const origin = (e: Expr, n: ts.Expression) => operandOrigin(e, n, scope, sourceFile);
       const [lo, ro] = [origin(left, node.left), origin(right, node.right)];
       if (lo !== 'typed' && ro !== 'typed' && (lo === 'kindless' || ro === 'kindless')) {
         const text = (n: ts.Expression): string => {

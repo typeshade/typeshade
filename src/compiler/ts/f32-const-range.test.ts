@@ -102,34 +102,6 @@ describe('a literal past the range stays refused in every placement (change 0168
   });
 });
 
-describe('an f32 operation past the range, written at module scope', () => {
-  const sentence = (text: string, value: string): string =>
-    `"${text}" is about ${value}, outside the range of f32 (about ±3.4e38), and there is no ` +
-    'wider type here for it to take.';
-
-  it('keeps the refusal of a module constant and of a module variable, in both halves', () => {
-    const cases: [string, string, string][] = [
-      ['1e30 * 1e30', '1e30 * 1e30', '1e+60'],
-      ['exp(100.)', 'exp(100.)', '2.69e+43'],
-      ['10. ** 40.', '10. ** 40.', '1e+40'],
-      ['3e38 * 10.', '3e38 * 10.', '3e+39'],
-      ['3e38 + 3e38', '3e38 + 3e38', '6e+38'],
-    ];
-    for (const [form, text, value] of cases) {
-      for (const [declare, read] of [
-        ['const K', 'K'],
-        ['let V', 'V'],
-      ] as const) {
-        bothRefuse(
-          formEntry(read, '', `${declare}: f32 = ${form};`),
-          TS_CODES.TYPE_MISMATCH,
-          sentence(text, value),
-        );
-      }
-    }
-  });
-});
-
 describe('an f32 constant expression that Tint takes (#374)', () => {
   it('takes what Tint takes, and leaves the one value the readings part on to Tint', () => {
     for (const [body, consts] of [

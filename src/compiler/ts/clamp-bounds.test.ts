@@ -4,17 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compileTsSource } from './source-file.js';
-import { TS_CODES } from './codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-import { bothRefuse } from '../../testing/both-halves.js';
-import {
-  LEVELS,
-  expectValue,
-  formEntry,
-  takeForm,
-  wgslAt,
-  type Level,
-} from '../../testing/direct-form.js';
+import { LEVELS, expectValue, takeForm, wgslAt, type Level } from '../../testing/direct-form.js';
 
 const errorsOf = (src: string): string[] =>
   compileTsSource(src)
@@ -86,30 +77,6 @@ describe('a clamp whose constant bounds cross, written in a function (change 016
   });
 });
 
-describe('a clamp whose constant bounds cross, written at module scope', () => {
-  const sentence = (e: string, low: string, high: string): string =>
-    `Crossed clamp bounds: the low bound ${low} is above the high bound ${high} on every ` +
-    `invocation. WGSL refuses the pair when both are constant, and GLSL ES 3.00 leaves the ` +
-    `result undefined. Swap them, or write min(max(${e}, ${low}), ${high}) for the answer a ` +
-    `crossed pair gives.`;
-
-  it('keeps the refusal of a module const and of a module variable, in both halves', () => {
-    for (const declare of ['const K', 'let V']) {
-      const name = declare.slice(-1);
-      bothRefuse(
-        formEntry(`f32(${name})`, '', `${declare}: f32 = clamp(0.5, 2., 1.);`),
-        TS_CODES.TYPE_MISMATCH,
-        sentence('0.5', '2.', '1.'),
-      );
-      bothRefuse(
-        formEntry(`f32(${name})`, '', `${declare}: i32 = clamp(5, 2, 1);`),
-        TS_CODES.TYPE_MISMATCH,
-        sentence('5', '2', '1'),
-      );
-    }
-  });
-});
-
 describe('a clamp that Tint takes (#373)', () => {
   it('takes what Tint takes: bounds in order, equal, one f32 apart from nothing, or not constant', () => {
     for (const body of [
@@ -133,5 +100,41 @@ describe('a clamp that Tint takes (#373)', () => {
     const wgsl = emitModuleAt(r.module, 'O2');
     expect(wgsl).toContain('min(max(x, 5u), 2u)');
     expect(wgsl).not.toContain('clamp(');
+  });
+});
+
+describe('a crossed clamp proved through constants is written as min(max(e, low), high)', () => {
+  it('writes a crossed pair of local constants as min(max) at every level', () => {
+    const cases: [string, string, string, number, number][] = [
+      ['clamp(uv.x, lo, hi)', 'const lo = 1.\n  const hi = 0.5\n', 'min(max(uv.x,', 1.5, 0.5],
+      ['clamp(uv.x, lo, hi)', 'const lo = 1.\n  const hi = 0.5\n', 'min(max(uv.x,', 0.25, 0.5],
+      [
+        'f32(clamp(i32(uv.x), lo, hi))',
+        'const lo = 2\n  const hi = 1\n',
+        'min(max(i32(uv.x),',
+        3,
+        1,
+      ],
+      ['clamp(vec2(uv.x), vec2(2., 0.), vec2(1., 1.)).x', '', 'min(max(vec2<f32>(uv.x),', 0.5, 1],
+    ];
+    for (const [expr, before, wgsl, x, want] of cases) {
+      const halves = takeForm(expr, before);
+      for (const level of LEVELS) {
+        expect(wgslAt(halves, level), `${expr} ${level}`).toContain(wgsl);
+        expect(wgslAt(halves, level), `${expr} ${level}`).not.toContain('clamp(');
+      }
+      expect(expectValue(halves, x), expr).toBe(want);
+    }
+  });
+
+  it('keeps clamp for an uncrossed pair and for a bound that is not constant', () => {
+    for (const [expr, before] of [
+      ['clamp(uv.x, lo, hi)', 'const lo = 0.5\n  const hi = 1.\n'],
+      ['clamp(uv.x, uv.y, 1.)', ''],
+      ['f32(clamp(i32(uv.x), 1, 2))', ''],
+    ] as const) {
+      const halves = takeForm(expr, before);
+      expect(wgslAt(halves, 'O0'), expr).toContain('clamp(');
+    }
   });
 });
