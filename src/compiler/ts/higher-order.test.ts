@@ -698,7 +698,7 @@ export function run(k: f32): f32 {
       errorsOf(
         RUN(`function keep(f: (x: f32) => f32, x: f32): f32 {
   const g = f;
-  return x;
+  return g(x);
 }
 function sq(x: f32): f32 {
   return x * x;
@@ -706,10 +706,8 @@ function sq(x: f32): f32 {
 export function run(k: f32): f32 {
   return keep(sq, k);
 }`),
-      )[0],
-    ).toBe(
-      `${F.UNSUPPORTED} "f" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "f(...)", or hand it to a parameter that takes a function (Rule 8.18).`,
-    );
+      ),
+    ).toEqual([]);
     const fnType = `${F.UNKNOWN_TYPE} "(x: f32) => f32" is a function type, and nothing a shader holds is a function: a function takes one as a parameter, "f: (x: f32) => f32", and a call hands it a function by its name or as an arrow function written there (Rule 8.18).`;
     expect(
       only(

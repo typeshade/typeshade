@@ -130,7 +130,23 @@ The orchestrating session relayed on 2026-12-02 that the owner approved with the
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing commits, the delivered configuration and the observed results of the functional and document checks.
+Delivery is in parts. Pull request #1970 is part 1. The functional and document checks of each part are recorded on its pull request.
+
+**Delivered, part 1** (`src/compiler/ts/function-values/`): a function of the file that captures nothing and returns a value is a function value. It is held in a local, chosen by `?:` and called. The value is a struct `{ tag: u32 }` for each signature. A call is a `matchExpr` over the tags, so the WGSL emit, the GLSL ES 3.00 emit and the CPU oracle share one lowering. The set of a signature is the functions the program reads as a value. `settleFunctionValues` repeats the lowering pass until the set holds still, as `settleTags` does for class tags.
+
+### Deviations
+
+| ID  | Approved text                                                                                       | Delivered in part 1                                                                                                                                                                                 | Disposition          |
+| --- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| D1  | A function value holds what its function captures by value in slots `c0…` (Proposal, items 2 and 3) | No slot. A function that captures stays refused with `TS8099`, as before                                                                                                                            | Open, part 2         |
+| D2  | A function value may be returned, passed, stored in a field or an element of a sized array (item 4) | A local holds it. A written function type (`(a: f32) => f32` as a return or a field type) is still `TS8002`. A value handed to a parameter of function type is still taken only by name (Rule 8.18) | Open, part 2         |
+| D3  | A void function is a function value                                                                 | Refused with `TS8099` as before: a `matchExpr` has no void form                                                                                                                                     | Open, part 2         |
+| D4  | An immediately invoked function and a method value are function values (item 5)                     | Not delivered                                                                                                                                                                                       | Open, part 2         |
+| D5  | The by-reference capture lives in a cell (By-reference captures that outlive their scope)           | Not delivered. It needs D1                                                                                                                                                                          | Open, part 2         |
+| D6  | The refusals of the table (binding, open set, `===`, `!==`) carry their sentences                   | Not delivered. A function value in a binding fails at the generic layout refusal; `===` is not checked                                                                                              | Open, part 2         |
+| D7  | A function whose result type is inferred by its callers is a function value                         | Refused with `TS8099` as before: the signature must be known at the point the value is read                                                                                                         | Open, part 2         |
+| D8  | Surface §26, "A field that holds a function", states the full design                                | It still says "A shader has no function value to hand anywhere". Surface §26 is not declared by this proposal, so the edit waits for a pull request that widens the proposal to §26                 | Open: scope widening |
+| D9  | Rule 8.16 (a field that holds a function) states the full design                                    | Its rationale still says "a shader has no function value to hand anywhere". Rule 8.16 is not declared by this proposal; the edit waits for the same widening as D8                                  | Open: scope widening |
 
 ## What it owes downstream
 

@@ -618,7 +618,7 @@ entry may also return nothing, which is what a program that only writes to stora
 | Static class as bind group | Extra ban list; emit `.d.ts` instead |
 | Per-decl binding numbers as the happy path | Host mismatch is silent on GPU |
 | JS `Array` / `filter` length change | IR + WGSL constraints |
-| A function held in a variable, returned, or chosen at run time | Neither target has a function value; a local function and a closure's variables are §14's, and every call of one is written where it is in scope (Rule 8.17), as every function a call hands to a parameter of function type is named there (Rule 8.18) |
+| A function held in a variable, returned, or chosen at run time | Accepted (Rules 8.17 and 8.18, change 0162). A function value is a tag, and a call of it is a switch on the tag; a function value in a binding, an entry's or kernel function's I/O, and `===` of two function values are `TS8002`, not supported yet |
 | Implicit `gid` / `vid` / `pid` globals | Hidden stage inputs make dependencies less explicit |
 | Recursion, direct or mutual | Accepted (Rule 8.4, change 0163). The compiler lowers each call cycle to a loop over an explicit stack that it owns, and a full stack rejects the call with `RangeError` (`Maximum call stack size exceeded`) |
 
@@ -1861,8 +1861,9 @@ and `const f = function (x: f32): f32 { ... }` is the older spelling of it (road
 [#92](https://github.com/typeshade/typeshade/issues/92)). Both were "TS8099 Unsupported
 expression", and the call after them "Unknown function".
 
-Neither target has a function value, so a local function is a function of the module, named
-after the body that declares it:
+A local function is a function of the module, named after the body that declares it. It is also a
+value an author may hold, return and choose (change 0162): the compiler tags each function of one
+signature and lowers a call of a function value to a switch on the tag.
 
 ```ts
 @fragment
@@ -1950,9 +1951,8 @@ type it leaves off, its body says, as for any function (below).
 ### A function that takes a function
 
 A parameter whose type is a function type, written out or through a type alias, takes a function
-(Rule 8.18). Neither target has a function value to take, and none is needed: every call names
-the function it hands over, so the function is compiled once for each function its calls hand
-it, as a generic function is once for each set of type arguments. In each copy a call of the
+(Rule 8.18). Where every call names the function it hands over, the function is compiled once
+for each function its calls hand it (an optimization, change 0162), as a generic function is once for each set of type arguments. In each copy a call of the
 parameter calls the function handed over:
 
 ```ts

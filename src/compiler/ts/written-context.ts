@@ -1,4 +1,5 @@
 import { unionMembers } from './union/registry.js';
+import { functionValueSignature } from './function-values/registry.js';
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import { shownShape } from './type-map/shapes.js';
@@ -127,6 +128,11 @@ export function authorTypeText(t: ShaderType): string {
       const inner = optionalInner(t);
       if (inner !== undefined)
         return `${authorTypeText(inner)}${optionalAbsence(t)! & 2 ? ' | null' : ''}${optionalAbsence(t)! & 1 ? ' | undefined' : ''}`;
+      const signature = functionValueSignature(t);
+      if (signature !== undefined) {
+        const params = signature.params.map((p, i) => `p${String(i + 1)}: ${authorTypeText(p)}`);
+        return `(${params.join(', ')}) => ${authorTypeText(signature.ret)}`;
+      }
       const written = WRITTEN_STRUCTS?.get(t.name);
       if (written !== undefined) {
         return written.args.length > 0

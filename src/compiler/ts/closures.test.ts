@@ -585,29 +585,18 @@ export function run(k: f32): f32 {
     );
   });
 
-  it('be a value: held, returned or chosen at run time', () => {
+  it('be a value while it captures a variable (proposal 0162, part 2)', () => {
     const asValue = (name: string): string =>
       `${TS_CODES.UNSUPPORTED} "${name}" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "${name}(...)", or hand it to a parameter that takes a function (Rule 8.18).`;
     expect(
       only(
         RUN(`export function run(k: f32): f32 {
-  const f = (x: f32): f32 => x;
+  const f = (x: f32): f32 => x + k;
   const g = f;
   return k;
 }`),
       ),
     ).toBe(asValue('f'));
-    expect(
-      errorsOf(
-        RUN(`function sq(x: f32): f32 {
-  return x * x;
-}
-export function run(k: f32): f32 {
-  const f = k > 1. ? sq : sq;
-  return k;
-}`),
-      )[0],
-    ).toBe(asValue('sq'));
   });
 });
 
