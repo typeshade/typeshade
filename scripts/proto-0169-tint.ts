@@ -4,6 +4,7 @@ import { compile } from '../src/compiler/ts/compile.js';
 import { emitModule } from '../src/core/backends/wgsl.js';
 
 const H = '"use typeshade";\n';
+const T = 'declare const t: texture_2d<f32>;\ndeclare const smp: sampler;\n';
 const FS = '@fragment export function fs(uv: location<0, vec2>): vec4 {';
 const cases: [string, string][] = [
   ['A+B', `${H}const K: f32 = sqrt(-1.);\nconst L = K * 2;\nlet v: f32 = acos(1.5);\n${FS} v = v + 1; return vec4(K, L, v, 1); }\n`],
