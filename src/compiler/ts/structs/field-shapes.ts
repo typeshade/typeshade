@@ -224,6 +224,9 @@ export function signatureFields(
       contract.push({
         name: member.name.text,
         arity: member.parameters.length,
+        params: member.parameters.map((p) =>
+          p.type === undefined ? undefined : mapTsTypeToShaderType(p.type, sourceFile, undefined),
+        ),
         ...(ret !== undefined ? { ret } : {}),
       });
       continue;

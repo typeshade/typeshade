@@ -33,6 +33,7 @@ export function collectStructs(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
+  contractShapes?: (declared: ReadonlySet<string>) => readonly CollectedStruct[],
 ): CollectedStruct[] {
   const genericParams = genericClasses(sourceFile);
   const instances = writtenInstances(
@@ -64,6 +65,7 @@ export function collectStructs(
     statements.push({ stmt, prefix });
   });
   collectStatements(state, { statements, reachable, refusedGenerics });
+  if (contractShapes !== undefined) state.out.push(...contractShapes(state.declared));
   return finaliseStructs(state, candidates, reachable);
 }
 
