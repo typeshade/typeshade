@@ -89,6 +89,19 @@ describe('a function value in every position of proposal 0162, item 4', () => {
       [4, -3, 0, 1],
     );
   });
+  it('is an arrow function written where a function value is expected', () => {
+    const { result } = bothTake(
+      `${head}interface Op { f: (a: f32) => f32 }
+function mk(): (a: f32) => f32 { return (a) => a + 10.; }
+@fragment export function fs(): vec4 {
+  const t: array<(a: f32) => f32, 2> = [sq, (a) => a - 1.];
+  const o: Op = { f: (a) => a * 7. };
+  return vec4(mk()(1.), t[1](3.), o.f(2.), 1.);
+}`,
+    );
+    for (const run of [compileModule, compileModuleJs])
+      expect(run(result.module).fns.fs!()).toEqual([11, 2, 14, 1]);
+  });
   it('emits a struct and a switch on every target', () => {
     const result = agrees('return vec4(pick(2.)(3.), 0., 0., 1.);', [9, 0, 0, 1]);
     expect(result.wgsl).toContain('switch');

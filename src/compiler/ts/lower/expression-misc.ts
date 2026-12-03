@@ -229,7 +229,12 @@ export function lowerGenericCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const takesFunction = withoutValueArguments(scope.functionParamsOf(name), node, sourceFile, scope);
+  const takesFunction = withoutValueArguments(
+    scope.functionParamsOf(name),
+    node,
+    sourceFile,
+    scope,
+  );
   const lowered: (Expr | undefined)[] = [];
   const written: ts.Expression[] = [];
   const argTypes: (ShaderType | undefined)[] = [];
