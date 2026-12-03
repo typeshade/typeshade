@@ -15,6 +15,7 @@ import { inheritSpellings } from '../../core/spelling-plan.js';
 import { TS_CODES } from './codes.js';
 import { emittedStructDecls } from './structs.js';
 import { renderPart } from './render-part.js';
+import { liftRunTimeConstants } from './lift-run-time-constants.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 
 /**
@@ -198,6 +199,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     vars: [...r.vars],
     enables: [...r.enables],
   };
+  const emitted = liftRunTimeConstants(module);
   const diagnostics = [...r.diagnostics];
   const firstError = (): TsCompilerDiagnostic | undefined =>
     diagnostics.find((d) => d.category === 'error');
@@ -208,14 +210,14 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   if (!firstError()) {
     try {
       if (options.console === 'gpu') {
-        const recorded = consoleBuffer(module);
-        inheritSpellings(recorded.module, module);
+        const recorded = consoleBuffer(emitted);
+        inheritSpellings(recorded.module, emitted);
         consoleLog = recorded.log;
         for (const n of recorded.notRecorded)
           diagnostics.push(notRecordedDiagnostic(n, r.sourceFile.fileName));
         wgsl = emitModule(recorded.module);
       } else {
-        wgsl = r.wgsl ?? emitModule(module);
+        wgsl = r.wgsl ?? emitModule(emitted);
       }
     } catch (e) {
       diagnostics.push(backendDiagnostic(r.sourceFile, e));
@@ -224,7 +226,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
   if (wgsl !== undefined) {
     const hasRenderEntry = module.funcs.some((f) => f.stage === 'vertex' || f.stage === 'fragment');
     try {
-      glsl = emitGlslStages(hasRenderEntry ? renderPart(module) : module);
+      glsl = emitGlslStages(hasRenderEntry ? renderPart(emitted) : emitted);
     } catch (e) {
       if (hasRenderEntry) diagnostics.push(backendDiagnostic(r.sourceFile, e, 'warning'));
     }
@@ -232,7 +234,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
       for (const f of module.funcs) {
         if (stageOf(f) !== 'compute' || isPortableComputeEntry(f)) continue;
         try {
-          buildGlCompute(module, f.name);
+          buildGlCompute(emitted, f.name);
         } catch (e) {
           const why = e instanceof Error ? e.message : String(e);
           diagnostics.push(

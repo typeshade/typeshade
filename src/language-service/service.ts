@@ -15,6 +15,7 @@ import { normalizeSourcePath } from '../compiler/ts/specifier.js';
 import { importSpecifiersOf } from './service/import-specifiers.js';
 import { backendDiagnostic } from '../compiler/ts/diagnostic.js';
 import { renderPart } from '../compiler/ts/render-part.js';
+import { liftRunTimeConstants } from '../compiler/ts/lift-run-time-constants.js';
 import { emittedStructDecls } from '../compiler/ts/structs.js';
 import {
   fromCompilerDiagnostic,
@@ -316,7 +317,7 @@ export function createTypeshadeLanguageServiceWith(
         analysis.diagnostics.some((d) => d.category === 'error');
       let outputText = '';
       if (!hasError) {
-        const moduleDecl = {
+        const moduleDecl = liftRunTimeConstants({
           consts: [...analysis.consts],
           structs: emittedStructDecls(analysis.structs),
           bindings: [...analysis.bindings],
@@ -324,7 +325,7 @@ export function createTypeshadeLanguageServiceWith(
           overrides: [...analysis.overrides],
           vars: [...analysis.vars],
           enables: [...analysis.enables],
-        };
+        });
         let wgsl: string | undefined;
         try {
           wgsl = emitModule(moduleDecl);

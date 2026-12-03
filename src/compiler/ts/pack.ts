@@ -1,5 +1,6 @@
 import { refuseCheckedManifest } from '../../core/passes/error-record/refuse.js';
 import type { ModuleDecl } from '../../core/ir/nodes.js';
+import { liftRunTimeConstants } from './lift-run-time-constants.js';
 import { buildManifest, type Pack, type PackOptions } from '../../core/manifest.js';
 
 export type {
@@ -47,7 +48,7 @@ export { PACK_SCHEMA } from '../../core/manifest.js';
  *  @throws `TypeError` for a word an emit option does not take, and for `ir` with `emit.plugins`. */
 export function packModule(m: ModuleDecl, options: PackOptions = {}): Pack {
   refuseCheckedManifest(m, 'packModule');
-  return buildManifest(m, options);
+  return buildManifest(liftRunTimeConstants(m), options);
 }
 
 /** {@link packModule} already stringified, pretty-printed at two spaces — the form a build

@@ -6,6 +6,7 @@ import { errorRecordGlsl } from '../../../core/passes/error-record/glsl.js';
 import type { FuncDecl, ModuleDecl } from '../../../core/ir/nodes.js';
 import type { CompileTsSourceResult } from '../source-file.js';
 import { emittedStructDecls } from '../structs.js';
+import { liftRunTimeConstants } from '../lift-run-time-constants.js';
 
 type Parts = Pick<
   CompileTsSourceResult,
@@ -27,7 +28,7 @@ const kept = new WeakMap<
 
 export function emitWgslKept(parts: Parts): string {
   const emitted = emitModuleLowered(
-    {
+    liftRunTimeConstants({
       consts: [...parts.consts],
       structs: emittedStructDecls(parts.structs),
       bindings: [...parts.bindings],
@@ -35,7 +36,7 @@ export function emitWgslKept(parts: Parts): string {
       overrides: [...parts.overrides],
       vars: [...parts.vars],
       enables: parts.enables,
-    },
+    }),
     wgslBackend,
   );
   kept.set(parts.funcs, { parts, lowered: emitted.lowered });

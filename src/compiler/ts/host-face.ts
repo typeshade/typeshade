@@ -7,6 +7,7 @@
 
 import ts from 'typescript';
 import { emitModule } from '../../core/backends/wgsl.js';
+import { liftRunTimeConstants } from './lift-run-time-constants.js';
 import { generateModuleJs } from '../../core/cpu-codegen.js';
 import { zeroOf } from '../../core/cpu-runtime.js';
 import { type EntryBinding, type HandleBinding, type Layout } from '../../core/host-entry.js';
@@ -109,6 +110,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     vars: [...r.vars],
     enables: [...r.enables],
   };
+  const gpu = liftRunTimeConstants(m);
   const cpuStructs = new Map(structDecls.map((s) => [s.name, s]));
   const structs = keyedStructsOf(cpuStructs, r.structs);
   const declared = new Set(m.funcs.map((f) => f.name));
@@ -164,7 +166,7 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
         reachProblem,
         ...(options.fuse !== false ? { fuse: { origin: options.origin ?? options.fileName } } : {}),
         entry: {
-          module: m,
+          module: gpu,
           bindings: m.bindings,
           reads,
           writes,
@@ -224,14 +226,14 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     emitted,
     log,
     logged: recordedExports,
-  } = recordedEntries(m, final, options, r.wgsl ?? '');
+  } = recordedEntries(gpu, final, options, r.wgsl ?? '');
   let logged = recordedExports;
   const wgslInteger =
     guardOf(wgsl).guard !== undefined ? emitModule(emitted, { fp64Flavor: 'integer' }) : undefined;
 
   const stem = options.fileName.replace(/\\/g, '/').split('/').pop()!;
   const pack = buildManifest(
-    m,
+    gpu,
     {
       console: options.console === 'never' ? 'never' : options.console === 'gpu',
       ...(options.ir === true ? { ir: true } : {}),
