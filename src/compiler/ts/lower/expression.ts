@@ -64,8 +64,11 @@ import { lowerTypeTest } from '../tagged/type-test.js';
 import { narrowedIdentifier } from '../tagged/narrow.js';
 import { settleUnionRead } from '../union/read.js';
 import { lowerUnionTest } from '../union/test.js';
+import { lowerUnionBinary } from '../union/binary.js';
+import { lowerUnionUnary } from '../union/unary.js';
+import { lowerLogicalNot } from './expression/logical-not.js';
 import { lowerTypeClaim } from './expression/type-claim.js';
-import { refuseConstCall } from './const-call.js';
+import { lowerPower } from './expression/power.js';
 import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
 import { withUnionTag } from '../union/coerce.js';
@@ -92,12 +95,7 @@ import {
   isValueSensitive,
   isEqualityOperator,
 } from './expression/operators.js';
-import {
-  intElem,
-  laneCount,
-  isFloatPowOperand,
-  isWholeF32Pair,
-} from './expression/operand-shapes.js';
+import { intElem, laneCount, isWholeF32Pair } from './expression/operand-shapes.js';
 import { keyLiteral, refuseKeyOperands } from './expression/key-operands.js';
 import { foldKindlessOrRefuse, type KindlessDivision } from './expression/kindless-division.js';
 import {
@@ -297,6 +295,8 @@ function lowerPrefixUnary(
   let operand = lowerExpression(node.operand, sourceFile, scope, diagnostics);
   if (!operand) return undefined;
   if (refuseOptionalUse(operand, node.operand, sourceFile, diagnostics)) return undefined;
+  const unionOperand = lowerUnionUnary(node, operand, sourceFile, scope, diagnostics);
+  if (unionOperand !== 'not-a-union-op') return unionOperand;
   if (node.operator === ts.SyntaxKind.MinusToken) {
     if (isKindlessBitwise(operand)) {
       const negated: Expr = { op: 'unop', type: operand.type, a: operand };
@@ -366,39 +366,8 @@ function lowerPrefixUnary(
     if (!written) return complement;
     return foldKindlessOrRefuse(complement, node, sourceFile, diagnostics);
   }
-  if (node.operator === ts.SyntaxKind.ExclamationToken) {
-    if (operand.type.kind === 'vec' && operand.type.elem === 'bool') {
-      const no: Expr = { op: 'lit', type: boolT, value: false };
-      return {
-        op: 'compare',
-        type: operand.type,
-        cop: '==',
-        a: operand,
-        b: {
-          op: 'construct',
-          type: operand.type,
-          args: Array.from({ length: operand.type.n }, () => no),
-        },
-      };
-    }
-    if (typeKey(operand.type) !== 'bool') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Unary "!" requires a bool operand, got ${authorTypeText(operand.type)}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    return {
-      op: 'compare',
-      type: boolT,
-      cop: '==',
-      a: operand,
-      b: { op: 'lit', type: boolT, value: false },
-    };
-  }
+  if (node.operator === ts.SyntaxKind.ExclamationToken)
+    return lowerLogicalNot(operand, node, sourceFile, diagnostics);
   pushDiag(diagnostics, sourceFile, node, 'Unsupported unary operator.', TS_CODES.UNSUPPORTED);
   return undefined;
 }
@@ -444,6 +413,8 @@ function lowerBinary(
   const rightSetup =
     logicalOperator(node.operatorToken.kind) !== undefined ? scope.takeHoisted(rightMark) : [];
   if (!left || !right) return undefined;
+  const unionOperands = lowerUnionBinary(node, left, right, sourceFile, scope, diagnostics);
+  if (unionOperands !== 'not-a-union-op') return unionOperands;
   const opKind = node.operatorToken.kind;
   const site: QuotientSite = { node, sourceFile, diagnostics };
   if (isValueSensitive(opKind) || opKind === ts.SyntaxKind.GreaterThanGreaterThanToken) {
@@ -661,39 +632,8 @@ function lowerBinary(
     const sum: Expr = { op: 'binop', type: left.type, bop: arith, a: left, b: right };
     return refuseF32OutOfRange(sum, node, sourceFile, scope, diagnostics);
   }
-  if (node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken) {
-    if (typeKey(left.type) !== typeKey(right.type)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Type mismatch: cannot ** ${authorTypeText(left.type)} and ${authorTypeText(right.type)}. ` +
-          '** is pow(a, b), which takes two values of one type; ' +
-          'splat the exponent, e.g. v ** vec3(2.).',
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    if (!isFloatPowOperand(left.type)) {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Cannot ** ${authorTypeText(left.type)}. ** is pow(a, b), which takes floating-point ` +
-          'values only; cast first, e.g. f32(a) ** f32(b).',
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    const call: Expr & { op: 'call' } = {
-      op: 'call',
-      type: left.type,
-      fn: 'pow',
-      args: [left, right],
-    };
-    if (refuseConstCall(call, '**', node, sourceFile, scope, diagnostics)) return undefined;
-    return call;
-  }
+  if (node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken)
+    return lowerPower(left, right, node, sourceFile, scope, diagnostics);
   const bit = bitwiseOperator(node.operatorToken.kind);
   if (bit !== undefined) {
     {
