@@ -461,7 +461,7 @@ the measured sizes in bytes, minified and gzipped. Nothing in `scripts/bundle-ce
   writers skip them) is a shape that could keep the host's values. It is not built.
 - **Shape H, built and measured (fact).** The branch is `origin/claude/measure-0169-shape-h` (head
   `e98799b25c48595ae647a935e41b89fda69328a0`). A measuring session made it from `main` `76da0e44`.
-  It lifts in the front end (`src/compiler/ts/lift-run-time-constants.ts`, 83 lines; the branch
+  It lifts in the front end (the file lift-run-time-constants.ts in `src/compiler/ts/` of that branch, 83 lines; the branch
   changes 13 files, 321 insertions and 49 deletions, read from the file list and the head only).
   `compile().module` stays as the front end built it, for the oracle, the host view and the
   language service. A lifted copy goes to the writers and the manifest. **Fact (measured on `main`
