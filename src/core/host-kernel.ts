@@ -342,8 +342,6 @@ export interface KernelFace {
   /** What the WebGPU tier dispatches; absent when the function runs on the CPU. */
   readonly gpu?: {
     readonly wgsl: string;
-    /** The error record of the WGSL (change 0161): where it is bound, its sites, and the entries
-     *  that reach a check. Absent when the function reaches no checked operation. */
     readonly errors?: KernelErrors;
     /** The WGSL under the `'integer'` flavor of the emulated double, present when the module
      *  emulates `f64` (change 0073): a call of an owner whose flavor is `'integer'` dispatches
