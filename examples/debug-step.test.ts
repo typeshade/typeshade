@@ -110,7 +110,7 @@ describe('hello.shade.ts — stepping a vertex entry', () => {
       'if (i === 1) {\n    x = 0.8;\n  }',
       'x = 0.8;',
       'if (i === 2) {\n    x = 0;\n    y = 0.8;\n  }',
-      'return { pos: vec4(x, y, 0, 1) };',
+      'return vec4(x, y, 0, 1);',
     ]);
   });
 
@@ -122,7 +122,7 @@ describe('hello.shade.ts — stepping a vertex entry', () => {
       'if (i === 2) {\n    x = 0;\n    y = 0.8;\n  }',
       'x = 0;',
       'y = 0.8;',
-      'return { pos: vec4(x, y, 0, 1) };',
+      'return vec4(x, y, 0, 1);',
     ]);
   });
 
@@ -157,7 +157,7 @@ describe('hello.shade.ts — stepping a vertex entry', () => {
   });
 
   it('the fragment entry steps too, and its one statement is its return', () => {
-    expect(walk(module, src, 'fs', [])).toEqual(['return { color: vec4(1, 0, 0, 1) };']);
+    expect(walk(module, src, 'fs', [])).toEqual(['return vec4(1, 0, 0, 1);']);
   });
 });
 

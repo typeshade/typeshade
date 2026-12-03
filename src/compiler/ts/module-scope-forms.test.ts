@@ -66,6 +66,25 @@ describe('a module constant and a module variable that fold (change 0168, P5, A1
   });
 });
 
+describe('a module constant and a module variable with a shift amount past u32 (change 0168, P2b, D-b)', () => {
+  it('folds the amount to amount & 31, as the function-scope twin does', () => {
+    const cases: [string, string, number, string][] = [
+      ['i32', '1 << ((1<<30)*4)', 1, 'const K: i32 = 1;'],
+      ['i32', '1 << (-(1<<30)*4 - 1)', -2147483648, 'const K: i32 = -2147483648;'],
+      ['u32', 'u32(3) >> ((1<<30)*4)', 3, 'const K: u32 = 3u;'],
+      ['i32', '1 << -4294967296', 1, 'const K: i32 = 1;'],
+    ];
+    for (const [type, init, want, wgsl] of cases) {
+      for (const [declare, read] of KINDS) {
+        const halves = takeForm(`f32(${read})`, '', `${declare}: ${type} = ${init};`);
+        expect(expectValue(halves, 1), `${declare} ${init}`).toBe(want);
+      }
+      const halves = takeForm('f32(K)', '', `const K: ${type} = ${init};`);
+      for (const level of LEVELS) expect(wgslAt(halves, level), init).toContain(wgsl);
+    }
+  });
+});
+
 describe('a module constant and a module variable that stay refused (change 0168, P5, A1.7)', () => {
   it('refuses a float form with the not-supported-yet sentence, in both halves', () => {
     const cases: [string, string][] = [

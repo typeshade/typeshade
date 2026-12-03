@@ -6,10 +6,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Disc {
   radius: f32,
   center: vec2<f32>,
@@ -94,7 +90,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   var a: Disc;
   Disc_unit_into(&a);
   Disc_at(&a, vec2<f32>(-0.45, 0.0));
@@ -111,5 +107,5 @@ fn fs(v: VsOut) -> FsOut {
   var col: vec3<f32> = mix(vec3<f32>(0.07, 0.08, 0.14), a.tint, Disc_coverage(&a, v.uv));
   col = mix(col, b.tint, (1.0 - _smoothstep_f32((b.radius - 0.01), b.radius, length((v.uv - b.center)))));
   col = mix(col, c.tint, Disc_coverage(&c, v.uv));
-  return FsOut(vec4<f32>(col, 1.0));
+  return vec4<f32>(col, 1.0);
 }

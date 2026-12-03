@@ -17,7 +17,7 @@ ivec2 _f2i(vec2 x) {
   return ivec2(_f2i(x.x), _f2i(x.y));
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec3 before = texelFetch(trail, _f2i(gl_FragCoord.xy), int(0u)).rgb;
@@ -27,5 +27,5 @@ void main() {
   float d = length(((uv - at) * vec2(aspect, 1.0)));
   float spot = smoothstep(0.04, 0.0, d);
   vec3 hue = (vec3(0.5, 0.5, 0.5) + (vec3(cos(u.time), cos((u.time + 2.1)), cos((u.time + 4.2))) * 0.5));
-  color = vec4(((before * keep) + (hue * (spot * 1.5))), 1.0);
+  _ret = vec4(((before * keep) + (hue * (spot * 1.5))), 1.0);
 }

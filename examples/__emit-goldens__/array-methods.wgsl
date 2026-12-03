@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Light {
   pos: vec2<f32>,
   radius: f32,
@@ -72,7 +68,7 @@ fn array_every_fs_p_1(d: ptr<function, array<f32, 3>>) -> bool {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let p = v.uv;
   var lights: array<Light, 3> = array<Light, 3>(Light(vec2<f32>(-0.5, -0.3), 0.35, vec3<f32>(1.0, 0.45, 0.2)), Light(vec2<f32>(0.45, -0.1), 0.3, vec3<f32>(0.2, 0.6, 1.0)), Light(vec2<f32>(0.0, 0.5), 0.25, vec3<f32>(0.4, 1.0, 0.5)));
   var d: array<f32, 3> = array_map_fs_f(p, &lights);
@@ -84,5 +80,5 @@ fn fs(v: VsOut) -> FsOut {
   let _ifc1 = array_every_fs_p_1(&d);
   col = select(col, (col * 0.6), _ifc1);
   col += vec3<f32>((1.0 - smoothstep(0.0, 0.012, abs((nearest - 0.2)))));
-  return FsOut(vec4<f32>(col, 1.0));
+  return vec4<f32>(col, 1.0);
 }

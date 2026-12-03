@@ -9,10 +9,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 @group(0) @binding(0) var trail: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> u: Uniforms;
 
@@ -24,7 +20,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let before = textureLoad(trail, vec2<i32>(v.pos.xy), 0u).rgb;
   let keep = select(0.96, 0.0, (u.frame == 0u));
   let aspect = (u.resolution.x / max(u.resolution.y, 1.0));
@@ -32,5 +28,5 @@ fn fs(v: VsOut) -> Color {
   let d = length(((v.uv - at) * vec2<f32>(aspect, 1.0)));
   let spot = smoothstep(0.04, 0.0, d);
   let hue = (vec3<f32>(0.5, 0.5, 0.5) + (vec3<f32>(cos(u.time), cos((u.time + 2.1)), cos((u.time + 4.2))) * 0.5));
-  return Color(vec4<f32>(((before * keep) + (hue * (spot * 1.5))), 1.0));
+  return vec4<f32>(((before * keep) + (hue * (spot * 1.5))), 1.0);
 }
