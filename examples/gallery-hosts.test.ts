@@ -1,9 +1,10 @@
 // ═══ The gallery hosts (change 0145, M4.7) ═══
 //
 // A gallery example whose manifest says `"host": "run"` has a `host.ts` of the form of change 0145.
-// This suite holds the examples of the first three batches of M4.7: the kernel-function modules, and
+// This suite holds the examples of the first four batches of M4.7: the kernel-function modules, and
 // the modules whose host calls a `@compute` entry with its bindings by name and a workgroup count,
-// and `loop-on-cpu`, whose kernel functions run on the CPU tier:
+// `loop-on-cpu`, whose kernel functions run on the CPU tier, and four modules that reach
+// `workgroupBarrier()`, which the CPU tier refuses:
 //
 //   1. the manifest says `run`, names no `waitsFor`, and the `host.ts` is the form: one export,
 //      `run`, a leading comment of one to three lines, the module imported by its own name and no
@@ -11,8 +12,10 @@
 //   2. both halves, `compile()` and the language service, read each module the same way, and a
 //      module of the first batch has no entry point while one of the second has a `@compute` entry
 //      (Rule 12.7);
-//   3. each `run()` on the CPU tier gives what the plain-JavaScript reference computes
-//      (`gallery/_reference.ts`), and `compare()` sees a wrong value;
+//   3. each `run()` whose `example.json` lists `cpu` gives on the CPU tier what the plain-JavaScript
+//      reference computes (`gallery/_reference.ts`), and `compare()` sees a wrong value; a host
+//      that leaves `cpu` out is refused there with the Rule 8.24 message, and its reference holds
+//      on the phased oracle;
 //   4. each host file type-checks as an application's does: `tshc sync` writes the host views, and
 //      `tsc` reads `gallery/tsconfig.json` with 0 errors.
 
