@@ -244,3 +244,24 @@ describe('GLSL gives a fragment output no interpolation qualifier', () => {
     expect(field.result.glsl?.fragment).not.toMatch(/\bflat\b[^\n]*\bout\b/);
   });
 });
+
+describe('a bare fragment result of an integer type takes only a flat interpolation', () => {
+  const INTEGER_SENTENCE = (name: string): string =>
+    `${name} is "vec4u" at a location, so its interpolation is "flat"; "linear" is not one an ` +
+    `integer has. Drop the interpolate option — it is derived from the type — or send an f32.`;
+  const linear = 'location<0, vec4u, { interpolate: "linear" }>';
+
+  it('refuses "linear" with the sentence of the struct field', () => {
+    const halves = bothRefuse(fragmentBare(linear, 'vec4u(0)'), 'TS8003', INTEGER_SENTENCE('"fs"'));
+    expect(halves.result.wgsl).toBeUndefined();
+    bothRefuse(fieldForm(linear, 'vec4u(0)'), 'TS8003', INTEGER_SENTENCE('"O.a"'));
+  });
+
+  it('keeps its neighbours', () => {
+    const flat = bothTake(fragmentBare('location<0, vec4u, { interpolate: "flat" }>', 'vec4u(0)'));
+    expect(flat.result.wgsl).toContain('fn fs() -> @location(0) @interpolate(flat) vec4<u32>');
+    bothTake(fragmentBare('location<0, vec4u>', 'vec4u(0)'));
+    const float = bothTake(bare('location<0, vec4, { interpolate: "linear" }>'));
+    expect(float.result.wgsl).toContain('fn fs() -> @location(0) @interpolate(linear) vec4<f32>');
+  });
+});

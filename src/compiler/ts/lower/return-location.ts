@@ -9,7 +9,8 @@ import {
   locationRefusal,
   typeDecoratorsOfType,
 } from '../attribute-types.js';
-import { interpolateDecoratorArg } from '../builtin-check.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { checkLocationType, interpolateDecoratorArg } from '../builtin-check.js';
 
 function pushOnce(diagnostics: TsCompilerDiagnostic[], diagnostic: TsCompilerDiagnostic): void {
   const repeated = diagnostics.some(
@@ -49,6 +50,8 @@ function refuseBlendSource(
 
 function returnInterpolate(
   resultType: ts.TypeNode | undefined,
+  entryName: string,
+  ret: ShaderType,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): string {
@@ -58,6 +61,15 @@ function returnInterpolate(
     sourceFile,
     typeDecoratorsOfType(resultType, resultType!.parent),
   );
+  if (spelled !== undefined)
+    checkLocationType(
+      found,
+      sourceFile,
+      resultType!,
+      entryName,
+      ret,
+      spelled.slice('@interpolate('.length, -1),
+    );
   for (const diagnostic of found) pushOnce(diagnostics, diagnostic);
   return spelled === undefined ? '' : ` ${spelled}`;
 }
@@ -65,6 +77,7 @@ function returnInterpolate(
 export function returnLocationAttr(
   resultType: ts.TypeNode | undefined,
   entryName: string,
+  ret: ShaderType,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): string {
@@ -80,7 +93,7 @@ export function returnLocationAttr(
       if (argument !== undefined && ts.isNumericLiteral(argument)) {
         const value = Number(argument.text);
         if (Number.isInteger(value) && value >= 0 && value <= MAX_LOCATION)
-          return `@location(${String(value)})${returnInterpolate(resultType, sourceFile, diagnostics)}`;
+          return `@location(${String(value)})${returnInterpolate(resultType, entryName, ret, sourceFile, diagnostics)}`;
       }
       const diagnostic = makeDiagnostic(
         sourceFile,
@@ -89,7 +102,7 @@ export function returnLocationAttr(
         TS_CODES.ATTRIBUTE_NAME,
       );
       pushOnce(diagnostics, diagnostic);
-      return `@location(0)${returnInterpolate(resultType, sourceFile, diagnostics)}`;
+      return `@location(0)${returnInterpolate(resultType, entryName, ret, sourceFile, diagnostics)}`;
     }
     at = attributeArgumentsOf(at).value;
   }
