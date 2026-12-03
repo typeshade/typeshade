@@ -1,13 +1,14 @@
 import type ts from 'typescript';
 import { structT, type ShaderType } from '../../../../core/ir/types.js';
 import { attributeDecoratorsOf } from '../../attribute-types.js';
-import { checkBuiltinStage, type BuiltinStage } from '../../builtin-check.js';
+import { checkBuiltinStage, checkBuiltinType, type BuiltinStage } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { hasRefusedIoAttribute } from '../../structs.js';
 import { pushDiag } from '../push-diag.js';
+import type { ReturnBuiltin } from '../return-location.js';
 import type { CollectedStruct } from '../../struct-model.js';
 
 export type F64IoPlace =
@@ -61,6 +62,10 @@ function containsF64Type(t: ShaderType): boolean {
   return false;
 }
 
+export function isVertexPosition(ret: ShaderType): boolean {
+  return typeKey(ret) === 'vec4<f32>';
+}
+
 export function refuseVertexWithoutPosition(
   ret: ShaderType,
   node: ts.Node,
@@ -68,8 +73,13 @@ export function refuseVertexWithoutPosition(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[],
+  written?: ReturnBuiltin,
 ): void {
-  if (typeKey(ret).startsWith('vec4')) return;
+  if (isVertexPosition(ret)) return;
+  if (written?.name === 'position' && ret.kind === 'vec' && ret.n === 4) {
+    checkBuiltinType(diagnostics, sourceFile, written.nameNode, 'position', ret);
+    return;
+  }
   if (ret.kind === 'struct') {
     const decl = structs.find((s) => s.decl.name === ret.name);
     if (decl === undefined) return;

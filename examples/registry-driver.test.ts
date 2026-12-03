@@ -61,9 +61,24 @@ const UNCOVERED: Readonly<Record<string, string>> = {
       'kernel-array-methods',
       'loop-kernel',
       'loop-reduction',
+      'loop-on-cpu',
+      'loop-struct-array',
     ].map((id) => [
       `gallery/${id}`,
       'a kernel function has no entry; examples/gallery-hosts.test.ts holds its JavaScript reference',
+    ]),
+  ),
+  ...Object.fromEntries(
+    [
+      'array-length',
+      'atomic-histogram',
+      'compute-reduction-twin',
+      'gpu-console',
+      'particle-step',
+      'workgroup-scratch',
+    ].map((id) => [
+      `gallery/${id}`,
+      'its run() dispatches a compute entry; examples/gallery-hosts.test.ts holds its JavaScript reference',
     ]),
   ),
 };
