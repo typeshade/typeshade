@@ -850,7 +850,7 @@ Deviations of #1988 and #1989, each with its disposition:
 4. `f32(1 << 4294967295)` is refused in both halves with the existing sentence "… so the "f32()" does not say which value it means …", and `f32(1 << 31)` compiles. Disposition: not part of this change. It is the kindless question, and issue #1965 holds it.
 5. Surface §12, the `f64` paragraph (#1989). The old sentence was not false, since the form is still refused at module scope. The new sentence names the refusal that the form gets. Disposition: delivered as built.
 6. Surface §14 (#1989). The edit also narrows the clause on a negative value on a `u32` target to `&=`, `|=` and `^=`. A2.4 names the shift clause only. Disposition: delivered as built, since `x <<= -1` on a `u32` compiles.
-7. The module-constant diagnostic of `src/compiler/ts/module-const.ts` says "arithmetic over those with a non-zero divisor". **Fact (2026-12-03, `76da0e4`):** the clause is false. `const K: i32 = i32(7) / 0` compiles, and a float zero divisor gets the "not supported yet" sentence. Disposition: open. Next action: a pull request with `Change: 0168` removes the clause from the sentence and from its static-field variant (A2.4).
+7. The module-constant diagnostic of `src/compiler/ts/module-const.ts` says "arithmetic over those with a non-zero divisor". **Fact (2026-12-03, `76da0e4`):** the clause is false. `const K: i32 = i32(7) / 0` compiles, and a float zero divisor gets the "not supported yet" sentence. Disposition: closed. Pull request #1997 (head `0c79b845`, merge commit `ef8d3658`) removed the clause from the sentence and from its static-field variant (A2.4).
 
 The deviations of #1964 keep the dispositions of A2.2. D-m stays as A2.2 records it: no person read the Doorstop items.
 
@@ -1350,7 +1350,8 @@ Open, each with its reason and its next action:
   (`const K: i32 = 7 / 2`) is outside this change (A1.7, item 1). Issue #1965 holds it as open
   work for the three rows of that item.
 - The literal `1e400` passes the front end, `compile()` fails with `TS8015` (`SD0017`), and the
-  editor says nothing (M6). Next action: an issue of its own, opened by the orchestrating session.
+  editor says nothing (M6). Closed: issue #1950, fixed by pull request #1996 (merge commit
+  `2f828dae`). Both halves now refuse the literal with the sentence of a literal past the f32 range.
 - `1. % 0.` through a helper is NaN on WGSL and the oracle and 1 on GLSL (M4). It exists today.
   The trace is done: SwiftShader takes a multiplication by a known zero as 0 (inference, not
   separated from ANGLE; no hardware GPU). Question 6 (option 1) lets the form compile, with this difference
