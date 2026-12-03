@@ -1,5 +1,5 @@
 ---
-id: '0167'
+id: '0168'
 title: A crossed clamp, a division by zero, a shift amount past 31 and a constant past the range of f32 compile where the author writes the constants, as they do through a function
 status: draft
 rules:
@@ -16,16 +16,16 @@ examples: []
 names: []
 downstream:
   - repo: vscode-typeshade
-    what: The skill's and the docs' text that says a crossed clamp, a division by a constant zero, a shift amount past 31 or a constant operation past the range of f32 is refused follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0167
+    what: The skill's and the docs' text that says a crossed clamp, a division by a constant zero, a shift amount past 31 or a constant operation past the range of f32 is refused follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0168
   - repo: typeshade.github.io
-    what: A page that shows the TS8003 sentence of one of these forms as a refusal, or that quotes surface §22 or the bullet of surface §52 on the f32 range, follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0167
+    what: A page that shows the TS8003 sentence of one of these forms as a refusal, or that quotes surface §22 or the bullet of surface §52 on the f32 range, follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0168
 ---
 
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0167, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Identity and status           | Proposal 0168, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the orchestrating session made and checked on the same day. The orchestrating session chose the design that this text records as proposals. This row is attribution, not approval.                                                                                                                                                                                                                                           |
 | Applicability / Effectivity   | `src/compiler/ts/loop-bound/const-proofs.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/lower/expression-call.ts`, `src/compiler/ts/lower/statement/bitwise-assign.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/module-names.ts`, the tests that pin these refusals, `docs/language-design.md` (Rules 7.4, 11.27, 12.6), `docs/use-typeshade-surface.md` §22 and §52. Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `7cd87cccecd19ae8628e0c87e5157b0170479590`. The measurements are of commit `7cd87ccc`.                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -290,7 +290,7 @@ and a divisor that is certainly zero or an amount certainly past the width is mo
 mistake". These words come in: the compiler gives the constant form the value of the run-time
 form, so the form is not refused (OD-9, Rule 11.27). The sentences on a run-time amount, on a
 run-time divisor and on the case of Amendment A8 stay as they are. `Derives from` gains
-`changes/0167-constants-written-in-place-compile.md`. `Enforced by` loses the `TS8003` clause
+`changes/0168-constants-written-in-place-compile.md`. `Enforced by` loses the `TS8003` clause
 and the module-constant clause, and gains `settleConstExprs` and the test files that P2 owes.
 The present text names `src/compiler/ts/lower/statement.ts` and `src/compiler/ts/module-const.ts`.
 The files that hold those checks at the baseline are `src/compiler/ts/lower/statement/bitwise-assign.ts`
@@ -648,13 +648,13 @@ This session has access to `typeshade/typeshade` only. No downstream repository 
 search is pending.
 
 - `vscode-typeshade`: the skill and the docs text that say that one of these forms is refused
-  follow the new text (**inference**, not searched). `compiler-changes.md` records 0167.
+  follow the new text (**inference**, not searched). `compiler-changes.md` records 0168.
 - `typeshade.github.io`: a page that shows one of these `TS8003` sentences as a refusal, or that
   quotes surface §22 or the f32 bullet of surface §52, follows the new text.
-  `compiler-changes.md` records 0167. Not searched.
+  `compiler-changes.md` records 0168. Not searched.
 - `radiance`, `typenn`, `typecv`, `typeaudio`: no work is expected, since no name, code, export or
   example changes (**inference**, not searched). A program of one of them that was refused for
   these forms compiles after the change.
-- The pin that carries 0167 records the id in `compiler-changes.md` of each repository that pins
+- The pin that carries 0168 records the id in `compiler-changes.md` of each repository that pins
   the compiler (`scripts/downstream-impact.ts`). Actual downstream changes stay pending until
   the compiler work is implemented.
