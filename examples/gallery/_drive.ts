@@ -15,6 +15,9 @@ import { run as atomicHistogram } from './atomic-histogram/host.js';
 import { run as computeReductionTwin } from './compute-reduction-twin/host.js';
 import { run as gpuConsole } from './gpu-console/host.js';
 import { run as loopOnCpu } from './loop-on-cpu/host.js';
+import { run as loopStructArray } from './loop-struct-array/host.js';
+import { run as particleStep } from './particle-step/host.js';
+import { run as workgroupScratch } from './workgroup-scratch/host.js';
 import { argsOf } from '../run-calls.js';
 import type { Drive, Outputs, Surface } from '../_compare.js';
 
@@ -93,6 +96,24 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
       counted: [...counted],
       logged: [...logged],
     };
+  },
+  'loop-struct-array': async (surface) => {
+    const { pos, vel } = await loopStructArray(
+      ...argsOf<typeof loopStructArray>('loop-struct-array', surface.canvas(1, 1)),
+    );
+    return { pos: pos.flat(), vel: vel.flat() };
+  },
+  'particle-step': async (surface) => {
+    const { pos, vel, age } = await particleStep(
+      ...argsOf<typeof particleStep>('particle-step', surface.canvas(1, 1)),
+    );
+    return { pos: pos.flat(), vel: vel.flat(), age };
+  },
+  'workgroup-scratch': async (surface) => {
+    const { dst, counts } = await workgroupScratch(
+      ...argsOf<typeof workgroupScratch>('workgroup-scratch', surface.canvas(1, 1)),
+    );
+    return { dst: [...dst], counts: [...counts] };
   },
 };
 
