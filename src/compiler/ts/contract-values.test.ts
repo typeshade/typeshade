@@ -1,7 +1,7 @@
 // Verifies: Rule 6.9 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 
@@ -133,20 +133,6 @@ function t(s: E): f32 { return s.m(); }
       'function t<T extends Shape>(s: T): f32 { return s.area(); }',
       'return vec4(t(new Disc()), t(new Sq()), 0., 1.);',
       [3, 4, 0, 1],
-    );
-  });
-});
-
-describe('what a contract does not take yet (proposal 0166, Deviations)', () => {
-  it('refuses an optional method', () => {
-    bothRefuse(
-      `"use typeshade";
-interface S { area?(): f32; }
-class A implements S { area(): f32 { return 3.; } }
-function t(s: S): f32 { return 1.; }
-@fragment export function fs(): vec4 { return vec4(1., 0., 0., 1.); }`,
-      'TS8010',
-      '"S" declares the optional method "area", and a value of an optional method is not supported yet (proposal 0166, item 10): declare it without "?".',
     );
   });
 });

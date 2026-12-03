@@ -3,16 +3,37 @@ import { typeEq, type ShaderType } from '../../../core/ir/types.js';
 import { isStaticMember } from '../class-names.js';
 import { pushTypeArguments } from '../generics.js';
 import type { CollectedStruct, ContractMethod } from '../struct-model.js';
-import { mapTsTypeToShaderType } from '../type-map.js';
+import { typeOf } from './contract-signature.js';
 
-function typeOf(node: ts.TypeNode | undefined, sourceFile: ts.SourceFile) {
-  return node === undefined ? undefined : mapTsTypeToShaderType(node, sourceFile, undefined);
+function accessorEntry(a: ts.AccessorDeclaration): ContractMethod | undefined {
+  if (isStaticMember(a) || !ts.isIdentifier(a.name)) return undefined;
+  const sourceFile = a.getSourceFile();
+  if (ts.isGetAccessorDeclaration(a)) {
+    const ret = typeOf(a.type, sourceFile);
+    return { name: a.name.text, arity: 0, kind: 'get', ...(ret !== undefined ? { ret } : {}) };
+  }
+  return {
+    name: a.name.text,
+    arity: 1,
+    kind: 'set',
+    params: a.parameters.map((p) => typeOf(p.type, a.getSourceFile())),
+  };
+}
+
+function fieldEntries(struct: CollectedStruct): ContractMethod[] {
+  if (struct.contract !== undefined) return [];
+  return struct.decl.fields.flatMap((f): ContractMethod[] => [
+    { name: f.name, arity: 0, kind: 'get', ret: f.type },
+    ...(struct.readonlyFields?.has(f.name)
+      ? []
+      : [{ name: f.name, arity: 1, kind: 'set' as const, params: [f.type] }]),
+  ]);
 }
 
 function classMethods(struct: CollectedStruct): ContractMethod[] {
   const unbind = pushTypeArguments(struct.binding);
   try {
-    return (struct.members?.methods ?? [])
+    const methods = (struct.members?.methods ?? [])
       .filter((m) => !isStaticMember(m) && ts.isIdentifier(m.name))
       .map((m) => {
         const sourceFile = m.getSourceFile();
@@ -24,6 +45,8 @@ function classMethods(struct: CollectedStruct): ContractMethod[] {
           ...(ret !== undefined ? { ret } : {}),
         };
       });
+    const accessors = (struct.members?.accessors ?? []).flatMap((a) => accessorEntry(a) ?? []);
+    return [...methods, ...accessors, ...fieldEntries(struct)];
   } finally {
     unbind();
   }
@@ -73,7 +96,21 @@ export function methodFits(
   want: ContractMethod,
   byName: ReadonlyMap<string, CollectedStruct>,
 ): boolean {
-  if (have.name !== want.name || have.arity !== want.arity) return false;
+  if (have.name !== want.name || have.arity !== want.arity || have.kind !== want.kind) return false;
   if (!fits(have.ret, want.ret, byName)) return false;
   return (want.params ?? []).every((w, i) => fits(w, have.params?.[i], byName));
+}
+
+export function satisfies(
+  have: readonly ContractMethod[],
+  wanted: readonly ContractMethod[],
+  weakAllowed: boolean,
+  byName: ReadonlyMap<string, CollectedStruct>,
+): boolean {
+  const fitting = (m: ContractMethod) => have.some((h) => methodFits(h, m, byName));
+  const required = wanted.filter((m) => m.optional !== true);
+  const optional = wanted.filter((m) => m.optional === true);
+  if (!required.every(fitting)) return false;
+  if (!optional.every((m) => !have.some((h) => h.name === m.name) || fitting(m))) return false;
+  return weakAllowed || required.length > 0 || optional.some(fitting);
 }

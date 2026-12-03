@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { CollectedStruct } from '../struct-model.js';
-import { methodFits, methodsOf } from './contract-members.js';
+import { methodsOf, satisfies } from './contract-members.js';
 import { markTagged } from '../tagged/state.js';
 
 function implementsNames(struct: CollectedStruct): Set<string> {
@@ -30,7 +30,7 @@ export function withContractSets(
         if (written.has(c.decl.name)) return true;
         const wanted = methodsOf(c, byName);
         return (
-          wanted.every((m) => have.some((h) => methodFits(h, m, byName))) &&
+          satisfies(have, wanted, c.decl.fields.length > 0, byName) &&
           c.decl.fields.every((f) => s.decl.fields.some((g) => g.name === f.name))
         );
       })
