@@ -19,6 +19,11 @@ export const INPUTS = {
   normalize: { count: 8 },
   terrain: { size: 32, k: [1, 9, 0.5, 6] },
   reduction: { count: 1000 },
+  arrayLength: { count: 100 },
+  histogram: { count: 200 },
+  windows: { count: 100 },
+  logged: { count: 8 },
+  rules: { count: 8 },
 } as const;
 
 const EXACT: Tolerance = { absolute: 0 };
@@ -86,6 +91,76 @@ function reduced(): Record<string, Expected> {
   };
 }
 
+function scaled(): Record<string, Expected> {
+  const { count } = INPUTS.arrayLength;
+  return {
+    dst: part(
+      Array.from({ length: count }, (_, i) => (i + 1) * 2),
+      EXACT,
+    ),
+  };
+}
+
+const histogramInput = (): number[] =>
+  Array.from({ length: INPUTS.histogram.count }, (_, i) => Math.fround(((i * 7) % 20) / 20));
+
+const binOf = (x: number): number => Math.floor(Math.min(Math.max(x, 0), 0.999) * 8);
+
+function histogrammed(): Record<string, Expected> {
+  const xs = histogramInput();
+  const bins = Array.from({ length: 8 }, (_, bin) => xs.filter((x) => binOf(x) === bin).length);
+  return {
+    bins: part(bins, EXACT),
+    count: part([xs.length], EXACT),
+    maxBin: part([Math.max(...xs.map(binOf))], EXACT),
+  };
+}
+
+/** The values `firstValue` may hold: the first invocation to count itself is not named, so each
+ *  value of the input is possible. */
+const firstValues = (): Set<number> =>
+  new Set(histogramInput().map((x) => Math.trunc(Math.fround(x * 1000))));
+
+function windowed(): Record<string, Expected> {
+  const { count } = INPUTS.windows;
+  const input = Array.from({ length: count * 8 }, (_, i) => (i % 13) + 1);
+  const output = Array.from({ length: count }, (_, w) =>
+    input.slice(w * 8, w * 8 + 8).reduce((a, x) => a + x, 0),
+  );
+  return { output: part(output, EXACT) };
+}
+
+function doubled(): Record<string, Expected> {
+  const xs = Array.from({ length: INPUTS.logged.count }, (_, i) => i + 1);
+  return {
+    out: part(
+      xs.map((x) => x * 2),
+      EXACT,
+    ),
+  };
+}
+
+function looped(): Record<string, Expected> {
+  const xs = Array.from(
+    { length: INPUTS.rules.count },
+    (_, i) => ((i * 5) % 7) - (i % 4 === 3 ? 3 : 0),
+  );
+  const halved = xs.map((x, i) => (i === 4 || i === 2 || i === 1 ? 0 : x));
+  const nearest = xs.reduce((best, x) => (Math.abs(x - 4.2) < Math.abs(best - 4.2) ? x : best));
+  const prefix = xs.map((_, i) => xs.slice(0, i + 1).reduce((a, x) => a + x, 0));
+  return {
+    halved: part(halved, EXACT),
+    first: part([xs.findIndex((x) => x < 0)], EXACT),
+    nearest: part([nearest], EXACT),
+    prefix: part(prefix, EXACT),
+    counted: part(xs, EXACT),
+    logged: part(
+      xs.map((x) => x * 2),
+      EXACT,
+    ),
+  };
+}
+
 /** The reference of each gallery example with a host, by id, each part with its tolerance. */
 export function reference(): Readonly<Record<string, Readonly<Record<string, Expected>>>> {
   const { count, threshold } = INPUTS.push;
@@ -99,11 +174,24 @@ export function reference(): Readonly<Record<string, Readonly<Record<string, Exp
     'kernel-array-methods': normalized(),
     'loop-kernel': terrain(),
     'loop-reduction': reduced(),
+    'array-length': scaled(),
+    'atomic-histogram': histogrammed(),
+    'compute-reduction-twin': windowed(),
+    'gpu-console': doubled(),
+    'loop-on-cpu': looped(),
   };
 }
 
 /** What differs between what a run gave back and its reference, one line each: empty when they
- *  agree. A run that threw gives its error as a string, which is one line. */
+ *  agree. A run that threw gives its error as a string, which is one line. `atomic-histogram` is
+ *  held to the set of values its first arrival may hold, since which invocation counts itself
+ *  first is not named. */
 export function compare(id: string, got: Outputs | string | undefined): string[] {
-  return compareParts(id, got, reference()[id]);
+  const lines = compareParts(id, got, reference()[id]);
+  if (id === 'atomic-histogram' && typeof got === 'object') {
+    const first = got['firstValue']?.[0];
+    if (first === undefined || !firstValues().has(first))
+      lines.push(`${id}.firstValue: ${first} is a value of no element of the input`);
+  }
+  return lines;
 }

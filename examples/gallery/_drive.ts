@@ -10,6 +10,11 @@ import { run as kernelSetUnique } from './kernel-set-unique/host.js';
 import { run as kernelArrayMethods } from './kernel-array-methods/host.js';
 import { run as loopKernel } from './loop-kernel/host.js';
 import { run as loopReduction } from './loop-reduction/host.js';
+import { run as arrayLength } from './array-length/host.js';
+import { run as atomicHistogram } from './atomic-histogram/host.js';
+import { run as computeReductionTwin } from './compute-reduction-twin/host.js';
+import { run as gpuConsole } from './gpu-console/host.js';
+import { run as loopOnCpu } from './loop-on-cpu/host.js';
 import { argsOf } from '../run-calls.js';
 import type { Drive, Outputs, Surface } from '../_compare.js';
 
@@ -49,6 +54,45 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
       ...argsOf<typeof loopReduction>('loop-reduction', surface.canvas(1, 1)),
     );
     return { total: [total], mean: [mean], variance: [variance], bins: [...bins] };
+  },
+  'array-length': async (surface) => ({
+    dst: [
+      ...(await arrayLength(...argsOf<typeof arrayLength>('array-length', surface.canvas(1, 1)))),
+    ],
+  }),
+  'atomic-histogram': async (surface) => {
+    const { bins, count, maxBin, firstValue } = await atomicHistogram(
+      ...argsOf<typeof atomicHistogram>('atomic-histogram', surface.canvas(1, 1)),
+    );
+    return {
+      bins: [...bins],
+      count: [count],
+      maxBin: [maxBin],
+      firstValue: [...firstValue],
+    };
+  },
+  'compute-reduction-twin': async (surface) => ({
+    output: [
+      ...(await computeReductionTwin(
+        ...argsOf<typeof computeReductionTwin>('compute-reduction-twin', surface.canvas(1, 1)),
+      )),
+    ],
+  }),
+  'gpu-console': async (surface) => ({
+    out: [...(await gpuConsole(...argsOf<typeof gpuConsole>('gpu-console', surface.canvas(1, 1))))],
+  }),
+  'loop-on-cpu': async (surface) => {
+    const { halved, first, nearest, prefix, counted, logged } = await loopOnCpu(
+      ...argsOf<typeof loopOnCpu>('loop-on-cpu', surface.canvas(1, 1)),
+    );
+    return {
+      halved: [...halved],
+      first: [first],
+      nearest: [nearest],
+      prefix: [...prefix],
+      counted: [...counted],
+      logged: [...logged],
+    };
   },
 };
 

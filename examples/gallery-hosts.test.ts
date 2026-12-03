@@ -1,13 +1,16 @@
 // ═══ The gallery hosts (change 0145, M4.7) ═══
 //
 // A gallery example whose manifest says `"host": "run"` has a `host.ts` of the form of change 0145.
-// This suite holds the examples of the first batch of M4.7, the kernel-function modules:
+// This suite holds the examples of the first two batches of M4.7: the kernel-function modules, and
+// the modules whose host calls a `@compute` entry with its bindings by name and a workgroup count,
+// and `loop-on-cpu`, whose kernel functions run on the CPU tier:
 //
 //   1. the manifest says `run`, names no `waitsFor`, and the `host.ts` is the form: one export,
 //      `run`, a leading comment of one to three lines, the module imported by its own name and no
 //      pipeline code;
-//   2. both halves, `compile()` and the language service, read each module the same way, and the
-//      module has no entry point (Rule 12.7);
+//   2. both halves, `compile()` and the language service, read each module the same way, and a
+//      module of the first batch has no entry point while one of the second has a `@compute` entry
+//      (Rule 12.7);
 //   3. each `run()` on the CPU tier gives what the plain-JavaScript reference computes
 //      (`gallery/_reference.ts`), and `compare()` sees a wrong value;
 //   4. each host file type-checks as an application's does: `tshc sync` writes the host views, and
@@ -19,7 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { runCli, type CliHost } from '../src/cli/run.js';
-import { bothTake } from '../src/testing/both-halves.js';
+import { bothHalves, bothTake } from '../src/testing/both-halves.js';
 import { cpuSurface, driveOf, withCpuCanvas } from './_driver.js';
 import { readManifest } from './_manifest.js';
 import { compare, reference } from './gallery/_reference.js';
@@ -32,7 +35,13 @@ const ids = [
   'kernel-array-methods',
   'loop-kernel',
   'loop-reduction',
+  'array-length',
+  'atomic-histogram',
+  'compute-reduction-twin',
+  'gpu-console',
+  'loop-on-cpu',
 ];
+const entryIds = ['array-length', 'atomic-histogram', 'compute-reduction-twin', 'gpu-console'];
 const read = (id: string, file: string): string => readFileSync(join(GALLERY, id, file), 'utf8');
 
 describe('the manifest and the form of each host', () => {
@@ -56,10 +65,29 @@ describe('the manifest and the form of each host', () => {
 });
 
 describe('both halves read each module the same way (Rule 12.7)', () => {
-  it.each(ids)('%s: no diagnostic, and no entry point', (id) => {
-    const halves = bothTake(read(id, `${id}.shade.ts`), { fileName: `${id}.shade.ts` });
-    const entries = halves.result.module.funcs.filter((f) => f.stage !== undefined);
-    expect(entries.map((f) => String(f.stage))).toEqual([]);
+  it.each(ids.filter((id) => id !== 'loop-on-cpu'))(
+    '%s: no diagnostic, and the entry points it should have',
+    (id) => {
+      const halves = bothTake(read(id, `${id}.shade.ts`), { fileName: `${id}.shade.ts` });
+      const entries = halves.result.module.funcs.filter((f) => f.stage !== undefined);
+      expect(entries.map((f) => String(f.stage))).toEqual(entryIds.includes(id) ? ['compute'] : []);
+    },
+  );
+});
+
+describe('loop-on-cpu: both halves give the six TS8070 warnings and nothing else', () => {
+  it('compile() and the editor report the same six warnings, with no error and no entry point', () => {
+    const halves = bothHalves(read('loop-on-cpu', 'loop-on-cpu.shade.ts'), {
+      fileName: 'loop-on-cpu.shade.ts',
+    });
+    const warnings = halves.result.diagnostics.map((d) => `typeshade ${d.code}: ${d.message}`);
+    expect(halves.compiler).toEqual([]);
+    expect(warnings).toHaveLength(6);
+    expect(warnings.every((w) => w.startsWith('typeshade TS8070: '))).toBe(true);
+    expect(halves.editor.map((e) => e.replace(/^typeshade (\d+):/, 'typeshade TS$1:'))).toEqual(
+      warnings,
+    );
+    expect(halves.result.module.funcs.filter((f) => f.stage !== undefined)).toEqual([]);
   });
 });
 
@@ -83,6 +111,15 @@ describe('the CPU tier: each run() gives the reference', () => {
     expect(part('loop-kernel', 'image')).toHaveLength(1024);
     expect(part('loop-reduction', 'total')).toEqual([5500]);
     expect(part('loop-reduction', 'bins')).toEqual(Array<number>(10).fill(100));
+    expect(part('array-length', 'dst').slice(0, 4)).toEqual([2, 4, 6, 8]);
+    expect(part('atomic-histogram', 'bins')).toEqual([30, 20, 30, 20, 30, 20, 30, 20]);
+    expect(part('atomic-histogram', 'maxBin')).toEqual([7]);
+    expect(part('compute-reduction-twin', 'output').slice(0, 3)).toEqual([36, 61, 60]);
+    expect(part('loop-on-cpu', 'halved')).toEqual([0, 0, 0, -2, 0, 4, 2, -3]);
+    expect(part('loop-on-cpu', 'first')).toEqual([3]);
+    expect(part('loop-on-cpu', 'nearest')).toEqual([4]);
+    expect(part('loop-on-cpu', 'prefix')).toEqual([0, 5, 8, 6, 12, 16, 18, 15]);
+    expect(part('gpu-console', 'out')).toEqual([2, 4, 6, 8, 10, 12, 14, 16]);
   });
 
   it('compare() sees a wrong value and a failed run (the instrument is not blind)', () => {
@@ -92,6 +129,18 @@ describe('the CPU tier: each run() gives the reference', () => {
     expect(compare('kernel-push', { indices: [...indices.slice(0, -1), 0] })).toHaveLength(1);
     expect(compare('kernel-push', 'TypeError: no tier')).toHaveLength(1);
     expect(compare('kernel-push', {})).toHaveLength(1);
+  });
+
+  it('compare() takes any input value for firstValue of atomic-histogram', () => {
+    const ok = {
+      bins: [30, 20, 30, 20, 30, 20, 30, 20],
+      count: [200],
+      maxBin: [7],
+    };
+    expect(compare('atomic-histogram', { ...ok, firstValue: [0] })).toEqual([]);
+    expect(compare('atomic-histogram', { ...ok, firstValue: [350] })).toEqual([]);
+    expect(compare('atomic-histogram', { ...ok, firstValue: [351] })).toHaveLength(1);
+    expect(compare('atomic-histogram', { ...ok, count: [199], firstValue: [0] })).toHaveLength(1);
   });
 });
 
