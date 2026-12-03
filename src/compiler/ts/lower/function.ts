@@ -1017,8 +1017,8 @@ export function lowerSourceFunctions(
             sf,
             node,
             `"${name}" calls itself, through the functions it is handed, with a function made ` +
-              `anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
-              `stack, so a function must not take part in a call cycle (Rule 8.4).`,
+              `anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
+              `(change 0163).`,
             TS_CODES.RECURSION,
           );
           return undefined;
@@ -1184,8 +1184,8 @@ export function lowerSourceFunctions(
         sf,
         node,
         `"${fn.localName}" calls itself, through the functions it is handed, with a function ` +
-          `made anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
-          `stack, so a function must not take part in a call cycle (Rule 8.4).`,
+          `made anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
+          `(change 0163).`,
         TS_CODES.RECURSION,
       );
       return undefined;
@@ -1406,8 +1406,8 @@ export function lowerSourceFunctions(
         sf,
         node,
         `"${cf.shown}" calls itself, through the functions it is handed, with a function made ` +
-          `anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
-          `stack, so a function must not take part in a call cycle (Rule 8.4).`,
+          `anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
+          `(change 0163).`,
         TS_CODES.RECURSION,
       );
       return undefined;

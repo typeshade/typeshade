@@ -26,7 +26,6 @@ import type {
   BindingDecl,
   ConstDecl,
   DeclarableCapability,
-  Expr,
   FuncDecl,
   ModuleDecl,
   ModuleVarDecl,
