@@ -3159,6 +3159,12 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **A constant remainder in a function reads as it does at module scope** (bug fix, part of #1965;
+  Rule 5.1, Rule 12.7). Before: `const K: i32 = 7 % 2` folded to 1 at module scope, and in a
+  function body it was refused with `Type mismatch: cannot let/const K i32 and f32`. After: both
+  scopes fold it to 1, in `compile()` and in the editor. `7 / 2` stays refused at both scopes, and
+  `8 / 2` still folds to 4. The cause was that the declared-position check and `foldNumericLit` did not
+  list `%`.
 - **The program runtime's buffer pool keeps at most 64 MiB of free buffers** (bug fix, part of
   #1794). Past that, it destroys the buffers returned longest ago, and it destroys a buffer larger
   than that when it comes back. Before, sizes that changed at every call kept one buffer for each size
