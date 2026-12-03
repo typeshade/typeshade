@@ -170,12 +170,10 @@ describe('the bitwise compound assignments', () => {
     expect(e.eval('f', [3, 4])).toBe(3 << 4);
   });
 
-  it('refuses a negative shift amount, and a negative value on a u32 target', () => {
+  it('folds a negative shift amount, and refuses a negative value on a u32 target', () => {
     expect(
-      diagnose('export function f(i: i32): i32 {\n  let y: i32 = i;\n  y <<= -1;\n  return y;\n}'),
-    ).toBe(
-      'A shift amount must be between 0 and 31, got -1: a 32-bit integer has no bit to shift into.',
-    );
+      wgslOf('export function f(i: i32): i32 {\n  let y: i32 = i;\n  y <<= -1;\n  return y;\n}'),
+    ).toContain('y <<= 31u;');
     expect(
       diagnose('export function f(i: u32): u32 {\n  let y: u32 = i;\n  y |= -2;\n  return y;\n}'),
     ).toBe('Bitwise "|=" on a u32 target needs a non-negative value, got -2.');

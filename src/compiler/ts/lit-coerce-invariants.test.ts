@@ -18,12 +18,10 @@ describe('a typed literal is folded as its own type computes it', () => {
     );
   });
 
-  it('refuses a u32 division by a literal zero and leaves no folded value', () => {
-    bothRefuse(
-      fn('u32', 'return u32(7) / 0;'),
-      'TS8003',
-      'Division by zero: "0" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.',
-    );
+  it('folds a u32 division by a literal zero to the numerator, as WGSL divides by a zero at run time', () => {
+    const halves = bothTake(fn('u32', 'return u32(7) / 0;'));
+    expect(halves.result.wgsl).toContain('return 7u;');
+    expect(halves.result.eval('f', [])).toBe(7);
   });
 
   it('keeps the quotient of two written floats a float', () => {
@@ -101,11 +99,21 @@ describe('a shift amount is held to 0 .. 31', () => {
     `A shift amount must be between 0 and 31, got ${n}: a 32-bit integer has no bit to shift into.`;
 
   it.each([
-    ['32', fn('u32', 'return u32(1) << 32;')],
-    ['40', fn('u32', 'return u32(1) << 40;')],
-    ['-1', fn('i32', 'return 1 << -1;')],
-  ])('refuses the amount %s', (n, source) => {
-    bothRefuse(source, 'TS8003', amount(n));
+    ['32', fn('u32', 'return u32(1) << 32;'), 'return 1u;', 1],
+    ['40', fn('u32', 'return u32(1) << 40;'), 'return 256u;', 256],
+    ['-1', fn('i32', 'return 1 << -1;'), 'return -2147483648;', -2147483648],
+  ])('folds the amount %s to amount & 31', (_n, source, wgsl, value) => {
+    const halves = bothTake(source);
+    expect(halves.result.wgsl).toContain(wgsl);
+    expect(halves.result.eval('f', [])).toBe(value);
+  });
+
+  it('refuses the amount at module scope', () => {
+    bothRefuse(
+      `"use typeshade"\nconst K: i32 = 1 << 40;\nexport function f(): i32 { return K; }`,
+      'TS8003',
+      amount('40'),
+    );
   });
 
   it('takes 0 and 31, and a runtime amount', () => {

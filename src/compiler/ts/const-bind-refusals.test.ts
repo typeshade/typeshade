@@ -1,7 +1,11 @@
 // Verifies: Rule 11.27 (docs/language-design.md; traced in reqs/).
 
-import { describe, it } from 'vitest';
-import { bothRefuse } from '../../testing/both-halves.js';
+import { describe, expect, it } from 'vitest';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { LEVELS } from '../../testing/direct-form.js';
+import { emitModuleAt } from '../../core/backends/wgsl.js';
+import { compileModule } from '../../core/oracle.js';
+import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { TS_CODES } from './codes.js';
 
 const fs = (body: string): string => `"use typeshade"
@@ -14,43 +18,40 @@ const fs = (body: string): string => `"use typeshade"
 
 const T = TS_CODES.TYPE_MISMATCH;
 
-const range = (text: string, value: string): string =>
-  `"${text}" is about ${value}, outside the range of f32 (about ±3.4e38), and there is no ` +
-  'wider type here for it to take.';
-
 const ZERO = (divisor: string): string =>
   `Division by zero: "${divisor}" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 ` +
   'leaves it undefined.';
 
+describe('the forms that compile since change 0168 (Rule 11.27)', () => {
+  const cases: [string, string, number][] = [
+    ['y = exp(100.)', 'exp(_c', Math.exp(100)],
+    ['y = 3e38 * 10.', '* 10.0)', 3e39],
+    ['y = 1. / 0.', '/ 0.0)', Infinity],
+    ['y = f32(i32(uv.x) / 0)', 'f32(i32(uv.x))', 3],
+    ['y = f32(u32(uv.x) << 32)', 'u32(uv.x)', 3],
+    ['y = clamp(y, 2., 1.)', 'min(max(y, 2.0), 1.0)', 1],
+  ];
+
+  it('takes each form in both halves, at O0, O1 and O2, with the oracle value', () => {
+    for (const [body, wgsl, want] of cases) {
+      const halves = bothTake(fs(body));
+      for (const level of LEVELS) {
+        expect(emitModuleAt(halves.result.module, level), `${body} ${level}`).toContain(wgsl);
+      }
+      const tree = compileModule(halves.result.module, { gpuStubs: true }).fns.fs!([3, 0.5]);
+      const js = compileModuleJs(halves.result.module, { gpuStubs: true }).fns.fs!([3, 0.5]);
+      expect((tree as number[])[0], body).toBe(want);
+      expect((js as number[])[0], body).toBe(want);
+    }
+  });
+
+  it('refuses a compound division by a constant zero, in both halves', () => {
+    bothRefuse(fs('y /= 0.'), T, ZERO('0.'));
+    bothRefuse(fs('y %= 0.'), T, ZERO('0.'));
+  });
+});
+
 describe('the refusals that stay after the pass binds a constant operand (Rule 11.27)', () => {
-  it('the range sentence: exp(100.) and 3e38 * 10.', () => {
-    bothRefuse(fs('y = exp(100.)'), T, range('exp(100.)', '2.69e+43'));
-    bothRefuse(fs('y = 3e38 * 10.'), T, range('3e38 * 10.', '3e+39'));
-  });
-
-  it('a division by a constant zero, float and integer', () => {
-    bothRefuse(fs('y = 1. / 0.'), T, ZERO('0.'));
-    bothRefuse(fs('y = y + f32(i32(uv.x) / 0)'), T, ZERO('0'));
-  });
-
-  it('a shift amount outside 0 to 31', () => {
-    bothRefuse(
-      fs('y = f32(u32(uv.x) << 32)'),
-      T,
-      'A shift amount must be between 0 and 31, got 32: a 32-bit integer has no bit to shift into.',
-    );
-  });
-
-  it('a clamp with crossed constant bounds', () => {
-    bothRefuse(
-      fs('y = clamp(y, 2., 1.)'),
-      T,
-      'Crossed clamp bounds: the low bound 2. is above the high bound 1. on every invocation. ' +
-        'WGSL refuses the pair when both are constant, and GLSL ES 3.00 leaves the result ' +
-        'undefined. Swap them, or write min(max(y, 2.), 1.) for the answer a crossed pair gives.',
-    );
-  });
-
   it('a constant index past the end of a vector: TS8016', () => {
     bothRefuse(
       fs('y = vec2(1., y)[2]'),
