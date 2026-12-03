@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import type { Candidate } from './candidate.js';
 import { candidateOf } from './candidates.js';
+import { declaresContractMember } from './contract-declared.js';
 import { collectClassStatement } from './class-statement.js';
 import { checkClassMemberShapes } from './class-member-check.js';
 import type { CollectionState } from './collection-state.js';
@@ -27,6 +28,15 @@ function collectCandidateStatement(
 ): void {
   if (prefix !== '') {
     refuseNamespaceStatement(stmt, prefix, state.sourceFile, state.diagnostics);
+    return;
+  }
+  if (candidate.generic && declaresContractMember(candidate.members)) {
+    if (!walk.reachable.has(candidate.name)) {
+      checkUnreachableCandidate(state, stmt, candidate);
+      return;
+    }
+    for (const instance of state.instances.get(candidate.name) ?? [])
+      collectSignatureStruct(state, stmt, candidate, instance);
     return;
   }
   if (candidate.generic) {

@@ -4,6 +4,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { instanceName, typeParameterNames } from './generics.js';
+import { declaresContractMember } from './structs/contract-declared.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { authorTypeText } from './written-context.js';
 
@@ -18,6 +19,17 @@ interface GenericParam {
   readonly fallback: ts.TypeNode | undefined;
 }
 
+function genericDeclaration(
+  stmt: ts.Statement,
+  prefix: string,
+): ((ts.ClassDeclaration | ts.InterfaceDeclaration) & { name: ts.Identifier }) | undefined {
+  if (ts.isClassDeclaration(stmt) && stmt.name)
+    return stmt as ts.ClassDeclaration & { name: ts.Identifier };
+  if (ts.isInterfaceDeclaration(stmt) && prefix === '' && declaresContractMember(stmt.members))
+    return stmt;
+  return undefined;
+}
+
 export function genericClasses(sourceFile: ts.SourceFile): Map<string, readonly GenericParam[]> {
   const out = new Map<string, readonly GenericParam[]>();
   const walk = (statements: readonly ts.Statement[], prefix: string): void => {
@@ -28,13 +40,14 @@ export function genericClasses(sourceFile: ts.SourceFile): Map<string, readonly 
         else if (ts.isModuleDeclaration(stmt.body)) walk([stmt.body], inner);
         continue;
       }
-      if (!ts.isClassDeclaration(stmt) || !stmt.name) continue;
-      const params = (stmt.typeParameters ?? []).map((p) => ({
+      const declared = genericDeclaration(stmt, prefix);
+      if (declared === undefined) continue;
+      const params = (declared.typeParameters ?? []).map((p) => ({
         name: p.name.text,
         fallback: p.default,
       }));
       if (params.length > 0) {
-        out.set(prefix === '' ? stmt.name.text : `${prefix}_${stmt.name.text}`, params);
+        out.set(prefix === '' ? declared.name.text : `${prefix}_${declared.name.text}`, params);
       }
     }
   };
@@ -69,6 +82,7 @@ export function writtenInstances(
     at: ts.Node,
     shown: string,
     lenient?: true,
+    skipScoped?: true,
   ): void => {
     const key = resolveName(base, generics);
     if (key === undefined) return;
@@ -100,6 +114,7 @@ export function writtenInstances(
     for (const [i, node] of read.entries()) {
       const written = node.getText(sourceFile);
       if (inScope.includes(written)) {
+        if (skipScoped) return;
         diagnostics.push(
           makeDiagnostic(
             sourceFile,
@@ -139,7 +154,14 @@ export function writtenInstances(
       }
     }
     if (ts.isExpressionWithTypeArguments(node) && ts.isIdentifier(node.expression)) {
-      record(node.expression.text, node.typeArguments ?? [], node, node.getText(sourceFile));
+      record(
+        node.expression.text,
+        node.typeArguments ?? [],
+        node,
+        node.getText(sourceFile),
+        undefined,
+        implementsClauseOf(node) ? true : undefined,
+      );
     }
     if (ts.isNewExpression(node)) {
       const written = newTargetName(node.expression);
@@ -158,6 +180,10 @@ export function writtenInstances(
   };
   ts.forEachChild(sourceFile, visit);
   return out;
+}
+
+function implementsClauseOf(node: ts.ExpressionWithTypeArguments): boolean {
+  return ts.isHeritageClause(node.parent) && node.parent.token === ts.SyntaxKind.ImplementsKeyword;
 }
 
 function readArguments(
