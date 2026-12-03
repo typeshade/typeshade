@@ -3,7 +3,7 @@ import type { StructField } from '../../../core/ir/nodes.js';
 import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import type { DeclaredSymbolSink } from '../symbols.js';
-import type { CollectedStruct } from '../struct-model.js';
+import type { CollectedStruct, ContractMethod } from '../struct-model.js';
 import { shapeAmbiguitiesOf, shapeUsesOf, shownShape, writtenShape } from '../type-map/shapes.js';
 import { collectStructs as collectNamedStructs } from '../structs.js';
 import { signatureFields } from './field-shapes.js';
@@ -15,7 +15,13 @@ export function collectStructs(
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
 ): CollectedStruct[] {
-  const named = collectNamedStructs(sourceFile, diagnostics, symbols);
+  const plain: CollectedStruct[] = [];
+  const named = collectNamedStructs(sourceFile, diagnostics, symbols, (declared) => {
+    const contracts: CollectedStruct[] = [];
+    for (const shape of shapesOf(sourceFile, diagnostics, declared))
+      (shape.contract === undefined ? plain : contracts).push(shape);
+    return contracts;
+  });
   for (const { literal, candidates } of shapeAmbiguitiesOf(sourceFile)) {
     const names = candidates.map((n) => `"${n}"`);
     const both = `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -28,11 +34,19 @@ export function collectStructs(
       ),
     );
   }
+  return [...plain, ...named];
+}
+
+function shapesOf(
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+  held: ReadonlySet<string>,
+): CollectedStruct[] {
   const shapes: CollectedStruct[] = [];
-  const held = new Set(named.map((s) => s.decl.name));
   for (const { name, members } of shapeUsesOf(sourceFile)) {
     if (held.has(name)) continue;
     const own: TsCompilerDiagnostic[] = [];
+    const contract: ContractMethod[] = [];
     const fields: StructField[] = signatureFields(
       members,
       name,
@@ -40,11 +54,17 @@ export function collectStructs(
       own,
       undefined,
       new Set(),
+      contract,
     );
     const shown = shownShape(name) ?? name;
     diagnostics.push(...own.map((d) => ({ ...d, message: d.message.split(name).join(shown) })));
-    if (fields.length === 0) continue;
-    shapes.push({ decl: { name, fields }, packing: 'wgsl', spelling: 'type' });
+    if (fields.length === 0 && contract.length === 0) continue;
+    shapes.push({
+      decl: { name, fields },
+      packing: 'wgsl',
+      spelling: 'type',
+      ...(contract.length > 0 ? { contract } : {}),
+    });
   }
-  return [...shapes, ...named];
+  return shapes;
 }
