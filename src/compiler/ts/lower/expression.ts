@@ -70,6 +70,8 @@ import { lowerTypeClaim } from './expression/type-claim.js';
 import { refuseConstCall } from './const-call.js';
 import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
+import { isUnion } from '../union/registry.js';
+import { literalMemberOf, unionOf } from '../union/coerce.js';
 import {
   lowerNullish,
   lowerOptionalEquality,
@@ -139,6 +141,13 @@ export function lowerExpression(
     );
     return undefined;
   }
+  const literalMember = literalMemberOf(contextual, skipParens(node));
+  if (literalMember !== undefined) {
+    const member = lowerExpression(node, sourceFile, scope, diagnostics, literalMember);
+    return member === undefined
+      ? undefined
+      : unionOf(contextual!, member, (n) => scope.structByName(n));
+  }
   let value = lowerExpressionNode(node, sourceFile, scope, diagnostics, contextual);
   if (value?.op === 'call')
     markCarriedRead(value, skipParens(node), carriedByCall(sourceFile, value.fn));
@@ -165,6 +174,12 @@ export function lowerExpression(
     else if (isOptional(lowered.type))
       lowered = convertOptional(lowered, contextual!, node, sourceFile, scope, diagnostics);
   }
+  if (
+    lowered !== undefined &&
+    isUnion(contextual) &&
+    typeKey(lowered.type) !== typeKey(contextual!)
+  )
+    lowered = unionOf(contextual!, lowered, (n) => scope.structByName(n)) ?? lowered;
   return lowered;
 }
 

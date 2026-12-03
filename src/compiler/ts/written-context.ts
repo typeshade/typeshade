@@ -1,3 +1,4 @@
+import { unionMembers } from './union/registry.js';
 import ts from 'typescript';
 import type { ShaderType } from '../../core/ir/types.js';
 import { shownShape } from './type-map/shapes.js';
@@ -121,6 +122,8 @@ export function classOfStruct(name: string): {
 export function authorTypeText(t: ShaderType): string {
   switch (t.kind) {
     case 'struct': {
+      const members = unionMembers(t);
+      if (members !== undefined) return members.map(authorTypeText).join(' | ');
       const inner = optionalInner(t);
       if (inner !== undefined)
         return `${authorTypeText(inner)}${optionalAbsence(t)! & 2 ? ' | null' : ''}${optionalAbsence(t)! & 1 ? ' | undefined' : ''}`;

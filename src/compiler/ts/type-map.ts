@@ -3,6 +3,7 @@
 import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
+import { mayBeUnionMember, unionT } from './union/registry.js';
 import ts from 'typescript';
 import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
 import { type ShaderType } from '../../core/ir/types.js';
@@ -701,6 +702,17 @@ function mapUnion(
         `string literals alone is a key type, whose values the GPU holds as u32 ids.`,
     );
     return undefined;
+  }
+  if (!optional && members.length > 1) {
+    const distinct = new Map<string, ShaderType>();
+    for (const t of mapped) if (t !== undefined) distinct.set(typeKey(t), t);
+    if (
+      mapped.every((t) => t !== undefined) &&
+      distinct.size > 1 &&
+      [...distinct.values()].every(mayBeUnionMember)
+    )
+      return unionT([...distinct.values()]);
+    if (mapped.some((t) => t === undefined)) return undefined;
   }
   const a = members[0]?.getText(sourceFile) ?? '?';
   const b = members.find((t) => t.getText(sourceFile) !== a)?.getText(sourceFile) ?? '?';
