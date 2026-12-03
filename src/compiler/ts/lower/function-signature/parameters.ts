@@ -10,9 +10,12 @@ import {
   readIoAttributes,
 } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
-import { boundTypeArgument } from '../../generics.js';
-import { implicitParameterName, isImplicitParameter } from '../../implicit-parameters.js';
-import { f32T } from '../../../../core/ir/types.js';
+import {
+  decidedByBody,
+  implicitWidthOf,
+  markBodyDecided,
+  writesLocationNumber,
+} from './body-decided.js';
 import { authorTypeText } from '../../context.js';
 import { optionalDeclaredType, refuseOptionalAt } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -146,9 +149,7 @@ export function parseParams(
       );
       return undefined;
     }
-    const implicit = isImplicitParameter(p)
-      ? (boundTypeArgument(implicitParameterName(p)) ?? f32T)
-      : undefined;
+    const { implicit, deferred } = implicitWidthOf(p, sourceFile);
     if (p.type === undefined && implicit === undefined) {
       pushDiag(
         diagnostics,
@@ -161,11 +162,13 @@ export function parseParams(
     }
     const referenced = opts.references === true ? referenceOf(p, sourceFile) : undefined;
     const written = p.type ?? p;
-    const pMapped =
+    const locationNumber = writesLocationNumber(p);
+    const mapped =
       implicit ??
       (opts.mayBeKernel === true && referenced === undefined
         ? withCollections(() => mapTsTypeToShaderType(p.type!, sourceFile, diagnostics))
         : mapTsTypeToShaderType(p.type!, sourceFile, diagnostics));
+    const pMapped = locationNumber ? (decidedByBody(p, sourceFile) ?? mapped) : mapped;
     if (refuseAtomicDeclaration(pMapped, written, sourceFile, diagnostics, 'a parameter'))
       return undefined;
     const pType = optionalDeclaredType(
@@ -329,6 +332,7 @@ export function parseParams(
     };
     if (builtin === undefined && location === undefined && (builtinArg || unknownAttribute))
       refusedIoParams.add(param);
+    if (deferred || locationNumber) markBodyDecided(param);
     params.push(param);
   }
   return params;
