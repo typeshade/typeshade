@@ -5,10 +5,12 @@ status: draft
 rules:
   - '6.3'
   - '6.5'
+  - '7.4'
   - '8.13'
   - '11.27'
 surface:
   - 12
+  - 22
   - 24
   - 26
   - 52
@@ -26,13 +28,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0169, `status: draft`. The front matter is the identity and lifecycle authority. This proposal is follow-up F6 of proposals 0156 and 0168.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the same agent made on the same day, in a scratch worktree, as the orchestrating session asked. The owner decided on 2026-12-03 (question 10 of proposal 0168, "추천대로") that a separate proposal for F6 is drafted with design E. The orchestrating session relayed that decision. A reviewing agent reviewed revision `8d10fec` on 2026-12-03, and this text is the revision after that review (see "Independent review record"). A later revision of 2026-12-03 re-measured every fact that depends on `main` after proposal 0168 was implemented (see "Re-measurement record"). That revision changed no decision and no design. The revised text has had no second review. This row is attribution, not approval.                                                                                                                                                                                                                                              |
-| Applicability / Effectivity   | `src/compiler/ts/module-const.ts`, `src/compiler/ts/module-names.ts`, `src/compiler/ts/module-vars.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/lower/expression/module-zero-division.ts`, `src/compiler/ts/lower/module-run-time-sentence.ts`, `src/compiler/ts/loop-bound/const-proofs.ts`, the lift (a new file; its place depends on question 1: in shape E it is a file of `src/core/passes/` with a call in `src/core/passes/const-expr.ts`), the tests that pin the module-scope refusals, `docs/language-design.md` (Rules 6.3, 6.5, 11.27, the rationale of Rule 8.13 and the sentence of section 6.1), `docs/use-typeshade-surface.md` §12, §24, §26 and §52, `AGENTS.md` (the `ConstDecl.valueExpr` bullet), `src/AGENTS.md` (the rows of `const-expr.ts` and of the lift), `reqs/` (derived), `CHANGELOG.md`. Targets: WGSL, GLSL ES 3.00, the WebGL2 pass program of a `@compute` entry, the CPU oracle. No release is assigned (OD-6). |
-| Review baseline               | `origin/main` at `0340ade6cc47f334d2d1325bc4ba4ad581eddf24`. The prototype measurements below are of this commit plus the scratch branch named in "The prototype record". The facts about `main` were re-measured on `origin/main` at `bbfbf65c` ("Re-measurement record").                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Review and revision authority | The pull request is #1962. Git records revisions. PR review and merge records establish decisions. No approval of this proposal exists at this revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0169, `status: draft`. The front matter is the identity and lifecycle authority. This proposal is follow-up F6 of proposals 0156 and 0168.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the same agent made on the same day, in a scratch worktree, as the orchestrating session asked. The owner decided on 2026-12-03 (question 10 of proposal 0168, "추천대로") that a separate proposal for F6 is drafted with design E. The orchestrating session relayed that decision. A reviewing agent reviewed revision `8d10fec` on 2026-12-03, and this text is the revision after that review (see "Independent review record"). A later revision of 2026-12-03 re-measured every fact that depends on `main` after proposal 0168 was implemented (see "Re-measurement record"). That revision changed no decision and no design. The revised text has had no second review. This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                                                                |
+| Applicability / Effectivity   | `src/compiler/ts/module-const.ts`, `src/compiler/ts/module-names.ts`, `src/compiler/ts/module-vars.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/lower/expression/module-zero-division.ts`, `src/compiler/ts/lower/module-run-time-sentence.ts`, `src/compiler/ts/loop-bound/const-proofs.ts`, the lift (a new file; its place depends on question 1: in shape E it is a file of `src/core/passes/` with a call in `src/core/passes/const-expr.ts`), the tests that pin the module-scope refusals, `docs/language-design.md` (Rules 6.3, 6.5, 7.4, 11.27, the rationale of Rule 8.13 and the sentence of section 6.1), `docs/use-typeshade-surface.md` §12, §22, §24, §26 and §52, `AGENTS.md` (the `ConstDecl.valueExpr` bullet and the `gate:compile` paragraph), `scripts/compile-gate.ts` (`CONST_BIND_MODULE_REFUSED` and a new job), `src/AGENTS.md` (the rows of `const-expr.ts` and of the lift), `reqs/` (derived), `CHANGELOG.md`. Targets: WGSL, GLSL ES 3.00, the WebGL2 pass program of a `@compute` entry, the CPU oracle. No release is assigned (OD-6). |
+| Review baseline               | `origin/main` at `0340ade6cc47f334d2d1325bc4ba4ad581eddf24`. The prototype measurements below are of this commit plus the scratch branch named in "The prototype record". The facts about `main` were re-measured on `origin/main` at `bbfbf65c` ("Re-measurement record").                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Review and revision authority | The pull request is #1962. Git records revisions. PR review and merge records establish decisions. No approval of this proposal exists at this revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 Each statement below is labelled where the difference matters: **Fact** (measured, with its
 configuration), **Inference**, **Estimate**, **Proposal**, **Decision** or **Question**. A device
@@ -72,9 +74,26 @@ This revision re-measured each statement that depends on `main`.
   stay with their configuration (`76da0e44`). The prototype outputs (the "After" columns, F1 to F11)
   stay with their configuration (`0340ade` and the scratch branch). No Tint, ANGLE or device run was
   repeated: a text that this revision shows as unchanged was compared as text only.
-- **Result.** In the text, a statement
-  that changed says "`bbfbf65c`". Findings that touch the design or a decision are in "Open items
-  and out of scope", under "Findings of the re-measurement".
+- **Result.** In the text, a statement that changed says "`bbfbf65c`". The findings of the
+  re-measurement are below. Findings 1 and 2 touched the design as drafted. The orchestrating
+  session asked on 2026-12-03 for the record of what the decided design touches to be completed,
+  and this revision does that. It changes no decision and no question option.
+
+  1. **P5 named too few refusal sites. Resolved.** P5 and "What it touches" now name each site and
+     the five tests that pin S-M, with what the implementing pull request does to each.
+  2. **Texts that this proposal makes false were not on its edit list. Resolved.** "The text of the
+     rules and the surface that changes" now gives the before and after of Rule 7.4 and its
+     `Enforced by` line, of surface §22, of surface §12 (the sentence on a float division) and of
+     the `AGENTS.md` paragraph of `gate:compile`. "What it touches" names
+     `CONST_BIND_MODULE_REFUSED`. The front matter names Rule 7.4 and surface §22. Surface §14 is
+     not added: no sentence of §14 says that a module-scope form is refused (probe and search of
+     the section, `bbfbf65c`).
+  3. **The "Before" of programs D1 to D6 differs.** The refusal sentence is S-M, not the first
+     revision's S5 and S9 to S12. This corrects a fact and changes no decision.
+  4. **Nothing else undermined a decision.** The forms that the proposal lifts are still refused at
+     module scope on `bbfbf65c`, `mix` still compiles in both halves, the bundle numbers and ceilings
+     equal those of `0340ade`, and each rule quote that the proposal calls "old" holds word for word
+     (the quote of surface §12 edit 2 drifted, which is a quote and no decision).
 
 ## What changes
 
@@ -246,8 +265,25 @@ expression in a function.
   (`(-2.) ** 2.`: see fact F8). Deviation (o) of 0156 closes with this change. **Fact (`bbfbf65c`).** The module-scope
   refusals that 0168 added live in `moduleZeroDivision` (a float divisor of zero), `refuseF32OutOfRange`
   (a value past the range of f32), the range branch of `refuseConstCall` and `foldsToZero` of
-  `isFoldableValueExpr`. P5 names the domain branch only. The six forms need these sites
-  removed too (question 3, decided). Finding 1 of the re-measurement records this.
+  `isFoldableValueExpr`. The six forms need these sites removed too (question 3, decided), so P5 covers them. **Proposal
+  (what the implementing pull request does to each site).** (a) `refuseConstCall`
+  (`src/compiler/ts/lower/const-call.ts`): remove the domain branch and the range branch at module
+  scope. The function keeps the function-scope behaviour it has. (b) `refuseF32OutOfRange`
+  (`src/compiler/ts/lower/expression/operand-reads.ts`): it refuses at module scope only. Remove
+  the refusal, and the function with it if nothing else calls it. (c) `moduleZeroDivision`
+  (`src/compiler/ts/lower/expression/module-zero-division.ts`): keep the fold of an integer
+  division or remainder by a zero to its value. Remove the refusal of a float one. A scalar `f64`
+  constant divided by a proven zero stays refused (below). (d) `foldsToZero` in
+  `isFoldableValueExpr` (`src/compiler/ts/module-names.ts`): let a float divisor of zero be
+  foldable, so that the declaration reaches the lift. The integer constant stays refused (question
+  6). (e) `moduleRunTimeSentence` (`src/compiler/ts/lower/module-run-time-sentence.ts`): it stays
+  only while a refusal that needs it stays (the `f64` row). Remove it when none does. The same pull
+  request fixes the five tests that pin S-M: `src/compiler/ts/module-scope-forms.test.ts`,
+  `src/compiler/ts/module-const-invariants.test.ts`, `src/compiler/ts/zero-divisor.test.ts` and
+  `src/compiler/ts/const-call-domain.test.ts` change each module-scope case of the forms that
+  compile into a `bothTake` case with its emit and its value, and keep each case of a refusal that
+  stays. `src/compiler/ts/module-const-f64.test.ts` keeps its refusal: the `f64` constant is out of
+  scope.
 - P6 (the refusals that stay). The table above stays as it is. The implementation adds no
   sentence, since each refusal keeps the sentence it has.
 - P7 (names). The lift takes its names (`_k_<name>` and `_c<n>`) with collision avoidance, as Rule
@@ -605,6 +641,25 @@ specializes the WGSL array." New text, added after the first sentence:
 > compute it when it creates the shader, each entry sets it from that initializer at its start, in
 > declaration order.
 
+**Rule 7.4 (the paragraph on module scope and the `Enforced by` line).** **Proposal.** The owner
+decided question 2a on the words of section 6.1 and of Rules 6.3, 6.5 and 11.27. These words carry
+the same decision into Rule 7.4 and the owner has not read them. Old (`docs/language-design.md`,
+line 691): "At module scope the float forms of the last sentence are not implemented yet. They are
+refused with the "not supported yet" sentence of surface §22 until F6 of
+`changes/0168-constants-written-in-place-compile.md` (OD-9). The GLSL value of the float remainder
+by zero is open work: it is NaN on WGSL and on the oracle and 1 on GLSL on SwiftShader." New: "At
+module scope the float forms of the last sentence compile too: a module constant that holds one is
+computed in each function that reads it, and a module variable that holds one is set at the start
+of each entry (Rule 11.27, change 0169). A scalar `f64` constant divided by a proven zero is not
+supported yet (surface §22). The GLSL value of the float remainder by zero is open work: it is NaN
+on WGSL and on the oracle and 1 on GLSL on SwiftShader." Old `Enforced by` clause: "`moduleZeroDivision`,
+which gives an integer division or remainder by a zero at module scope its value and refuses a
+float one with the "not supported yet" sentence". New clause: "`moduleZeroDivision`, which gives an
+integer division or remainder by a zero at module scope its value, and the lift of change 0169
+(its file depends on question 1), which gives a float one its run-time form; the front end still
+refuses the `f64` constant with the "not supported yet" sentence". The list of pinning tests gains
+the test of the lift.
+
 **Rule 8.13 (the rationale only).** Old: "one no code writes folds as a top-level `const` does".
 New: "one no code writes is a module constant as a top-level `const` is". Reason: a static field
 that is lifted (Rule 6.3) has no folded value. Fact F10 says that a static was not run. The rule's
@@ -634,10 +689,10 @@ proposal. `Enforced by` gains the lift (its file depends on question 1) and its 
 
 **Fact (the P8 sentence).** The `Enforced by` text of Rule 11.27 at `0340ade` holds no sentence of
 0156's P8, and at `bbfbf65c` it names the in-place and module-scope legs of 0168 and holds no sentence of P8 either. The module-scope refusal of P8 lives in `refuseConstCall`
-(`src/compiler/ts/lower/const-call.ts`) and in surface §52. The implementation removes it there. **Fact (`bbfbf65c`).** Rule 7.4 and surface §22 hold the
-sentence of 0168 that says the same for the float forms (finding 2). Rule 11.27 loses no sentence.
+(`src/compiler/ts/lower/const-call.ts`) and in surface §52. The implementation removes it there. **Fact (`bbfbf65c`).** Rule 7.4, surface §22 and surface §12 hold the
+sentence of 0168 that says the same for the float forms. The edits below remove it there. Rule 11.27 loses no sentence.
 
-**Surface §12 (module constants), three edits.**
+**Surface §12 (module constants), four edits.**
 
 1. Old: "A scalar one folds to a single value at declaration; a **vector or array** one carries its
    value as an expression every backend emits and evaluates:". New: the same, then: "A constant
@@ -651,7 +706,7 @@ sentence of 0168 that says the same for the float forms (finding 2). Rule 11.27 
    (`bbfbf65c`).** The same paragraph now holds the sentence "A typed integer divisor that is zero
    folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero is not
    supported yet in a module constant (§22)." The second of these two sentences is false after this
-   proposal. The edit list does not name it (finding 2 of the re-measurement).
+   proposal. The edit of this paragraph is the next paragraph ("Rule 7.4" to "`AGENTS.md`, `gate:compile`", below).
 3. Old (lines 1123 to 1126 at `bbfbf65c`; unchanged text): "Except for a scalar `f64` constant described below, a
    constant that calls a builtin is emitted as the call, since a builtin over constants is a
    constant expression in WGSL and in GLSL ES 3.00, so the GPU computes its own `sin(1.0)`; the
@@ -659,6 +714,29 @@ sentence of 0168 that says the same for the float forms (finding 2). Rule 11.27 
    computes the same call." New: the same sentence, then: "A constant whose call Rule 11.27 binds
    in a function is the exception: it is emitted as a `let` in each function that reads it, and
    the front end holds no value for it."
+4. Old (`bbfbf65c`, line 1123): "A float division or remainder by a constant zero is not supported
+   yet in a module constant (§22)." New: "A float division or remainder by a constant zero compiles in
+   a module constant: each function that reads it computes it when the shader runs (§22). A scalar
+   `f64` constant is the exception (below)." This edit rests on questions 1 and 2b.
+
+**Surface §22 (constant checks), one bullet.** The sentence that the first revision quoted
+("in a module const's initializer") is gone from §22 (pull request #1964 rewrote it). **Fact
+(`bbfbf65c`, lines 3014 to 3018).** Old: "A float form at module scope is not supported yet. A
+module constant with `1. / 0.` gets `"1. / 0." is evaluated when the shader runs, and a module
+constant has no such time. A module constant with this form is not supported yet. The form
+compiles inside a function.` A module variable gets the same sentence with "module variable" in
+place of "module constant" (both are `TS8003`). The same sentence covers `1. % 0.` and the
+operations past the range of f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`, `3e38 + 3e38`)." **Proposal.**
+New: "A float form at module scope compiles. A module constant with `1. / 0.` is computed in each
+function that reads it, as `let _k_K1 = (_c1 / 0.0);` after `let _c1 = 1.0;`, and a module
+variable with it is set at the start of each entry (Rule 11.27, change 0169). The same holds for
+`1. % 0.` and the operations past the range of f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`,
+`3e38 + 3e38`). The value on the device may differ from the oracle's (Rule 6.3). A scalar `f64`
+constant divided by a proven zero is not supported yet, and gets the sentence above (§12)." The
+cost of `1. % 0.` (the bullet before it) stays. The last sentence keeps the `f64` row true, and
+the `f64` sentence of §12 ("A division or remainder by a proven zero gets the "not supported yet"
+refusal of §22") stays true. No choice is open: question 2b decided that the module constant
+`1. % 0.` compiles.
 
 **Surface §24 (module variables).** Old: "a non-constant initializer, an initializer of another
 type, and a type the space cannot hold are TS8033 with the fix." Unchanged for a non-constant
@@ -690,19 +768,26 @@ instead: an Expr that every backend evaluates. When it holds an operation that R
 a function, the emit lifts it into each function that reads it (change 0169)." The bullet's
 "literal" and "uses" are false for a lifted constant.
 
+**`AGENTS.md`, line 34 (the `gate:compile` paragraph, change 0168's clause).** Old: "... fourteen
+hand-written spellings of the in-place forms that Tint must refuse; and six hand-written module
+constants of the float forms that stay refused until F6, each of which Tint must refuse." New: "...
+fourteen hand-written spellings of the in-place forms that Tint must refuse; six hand-written
+module constants of the float forms, each of which Tint must refuse (the text that change 0169's
+lift replaces); and a program of the same six forms written in the source at module scope, as
+constants and as variables, whose emitted text Tint and WebGL2 must accept (change 0169)." The
+hand-written spellings stay: they are the baseline that the lift answers. `CONST_BIND_MODULE_REFUSED`
+of `scripts/compile-gate.ts` (line 1599, the data) keeps its six rows. Its doc comment, "The float
+forms that a module constant keeps refused until change 0168's F6", is reworded to say that the
+rows are the spellings that Tint refuses and that the lift of 0169 replaces. A new job holds the
+program of the six forms.
+
 **`src/AGENTS.md`.** The row of `core/passes/const-expr.ts` (line 199 at `bbfbf65c`) ends with the sentence
 "`constTable` gives the values of the module constants." New: the row also says that a module
 constant or a module variable whose initializer needs the bind is lifted into the functions or the
 entries (change 0169). A new row names the lift, in its file (the file depends on question 1).
 
-**Sentences that this proposal does not edit.**
+**Sentences that this proposal does not edit.** (Surface §22 is edited: see above.)
 
-- Surface §22. **Fact (`bbfbf65c`, lines 2979 to 3030).** The sentence that the first revision
-  quoted ("in a module const's initializer") is gone: pull request #1964 rewrote §22. §22 now says
-  that the integer form folds at module scope and, in its bullet "A float form at module scope is
-  not supported yet", that a module constant and a module variable with `1. / 0.`, `1. % 0.` and the
-  operations past the range of f32 get S-M. This proposal as drafted does not edit §22. That bullet
-  is false after this proposal (finding 2 of the re-measurement).
 - Surface §15 says the default of an `override` "must be a literal of that type". It stays true,
   since the `override` default stays refused (the table "What stays refused").
 
@@ -810,8 +895,8 @@ question names it as an option with its cost (questions 2b and 6, each with no r
 ## Why the compiler cannot do it
 
 The compiler does all of it (OD-3). The author writes nothing new: the source is the one that a
-function accepts today. The proposal exists for a different reason. It edits three rule paragraphs
-(Rules 6.3, 6.5 and 11.27), the rationale of Rule 8.13 and four surface sections, and
+function accepts today. The proposal exists for a different reason. It edits four rule paragraphs
+(Rules 6.3, 6.5, 7.4 and 11.27), the rationale of Rule 8.13 and five surface sections, and
 `changes/README.md` makes that a criterion for a proposal. The proposal adds no author-facing name,
 no diagnostic code and no surface form. It removes refusals.
 
@@ -819,22 +904,30 @@ no diagnostic code and no surface form. It removes refusals.
 
 - Rule 6.3 (`rules`): a sentence on a constant with no compile-time value, and its rationale.
 - Rule 6.5 (`rules`): a sentence on the start of an entry.
+- Rule 7.4 (`rules`): the paragraph on module scope and the `Enforced by` clause on `moduleZeroDivision`.
 - Rule 8.13 (`rules`): the rationale only, one phrase.
 - Rule 11.27 (`rules`): the statement in full, the rationale, `Derives from` and `Enforced by`.
-- Surface §12, §24, §26 and §52 (`surface`): the sentences of "The text of the rules and the surface
+- Surface §12, §22, §24, §26 and §52 (`surface`): the sentences of "The text of the rules and the surface
   that changes". The definition sentence of section 6.1 is no rule paragraph and is no front-matter
-  entry. It changes with Rule 6.3. Surface §22 is edited by 0168 and not here. Surface §15 does not
+  entry. It changes with Rule 6.3. Surface §22 is edited here: its bullet on a float form at module scope. Surface §14 does not change (no sentence of it says a module-scope form is refused). Surface §15 does not
   change.
 - No export, code, example or name. `TS8003` and `TS8014` stay codes.
-- `reqs/` (derived, never edited by hand): `bun run reqs:sync` after the edit of Rules 6.3, 6.5, 8.13
-  and 11.27 changes the derived rule items, and marks the surface items of §12, §24, §26 and §52
+- `reqs/` (derived, never edited by hand): `bun run reqs:sync` after the edit of Rules 6.3, 6.5, 7.4, 8.13
+  and 11.27 changes the derived rule items, and marks the surface items of §12, §22, §24, §26 and §52
   suspect. `python scripts/doorstop-check.py -C` then fails until a person reads each flagged
   item (`reqs/README.md`).
-- `AGENTS.md`: the `ConstDecl.valueExpr` bullet (lines 461 to 467), and the `bun run gate:compile`
-  paragraph, which names the const-bind leg and gains the module forms. `src/AGENTS.md`: the row of
+- `AGENTS.md`: the `ConstDecl.valueExpr` bullet (lines 462 to 467), and the `bun run gate:compile`
+  paragraph (line 34), which names the const-bind leg and gains the module forms. `scripts/compile-gate.ts`:
+  `CONST_BIND_MODULE_REFUSED` (line 1599) keeps its rows and gets a new doc comment, and a new job
+  holds the six forms at module scope. `src/AGENTS.md`: the row of
   `core/passes/const-expr.ts` and a row of the lift.
 - `CHANGELOG.md`: an `Unreleased` entry, with the bundle sizes if any moves.
-- The front end: the module branch of `refuseConstCall`, `constCallOutsideDomain` with its re-export
+- The front end, every site of the module-scope refusal on `bbfbf65c`: `moduleZeroDivision`
+  (`module-zero-division.ts`), `refuseF32OutOfRange`, the range branch of `refuseConstCall`,
+  `foldsToZero` of `isFoldableValueExpr` and `moduleRunTimeSentence` (what the pull request does to
+  each is in P5), and the five tests that pin S-M (`module-scope-forms`, `module-const-invariants`,
+  `zero-divisor`, `const-call-domain`, and `module-const-f64`, which keeps its `f64` refusal). The
+  older list: the module branch of `refuseConstCall`, `constCallOutsideDomain` with its re-export
   in `src/compiler/ts/loop-bound.ts` and its readers in `loop-bound-fold.test.ts`, the module-scope
   tests of `src/compiler/ts/const-call-domain.test.ts`, the six hunks of F1 (made as real changes of
   0168's implementation for the six forms), `isValueExprType`, the scalar path of `lowerOne` in
@@ -870,7 +963,7 @@ no diagnostic code and no surface form. It removes refusals.
 - Known (facts): the lift prototype has 76 lines in `src/core/passes/` and a call of 8 changed lines
   in `const-expr.ts` (shape E), or 83 and 12 lines in `src/compiler/ts/` (shape F). The bundle
   tables have the measured bytes. The front-end checks that go or narrow are in the files of "What
-  it touches". Three rules, one rationale and four surface sections change in text. The emit goldens
+  it touches". Four rules, one rationale and five surface sections change in text. The emit goldens
   do not move (F3).
 - Estimate (basis: 4.5 to 5.0 bytes for each added line, measured on the 84 lines of E): a real E
   adds 450 to 650 bytes to each cell that the table marks. 0168's own estimate for F6 was 0.8 to
@@ -1166,7 +1259,7 @@ Open, each with its reason and its next action:
 
 - Proposal 0168 was accepted and not implemented when this text was drafted. It is implemented on
   `main` at `bbfbf65c` (Re-measurement record). Next action: the implementing pull request reads
-  the six forms against the implemented 0168 and removes its module-scope refusals (finding 1),
+  the six forms against the implemented 0168 and removes its module-scope refusals (P5, the sites named there),
   where the prototype stubbed them (F1).
 - Shape E lacks the lift in the WebGL2 pass program (F5). Reason: the pass program does not run the
   pass. The same error exists today for any non-literal initializer. Next action: the implementation
@@ -1203,45 +1296,10 @@ Open, each with its reason and its next action:
 - The run-time cost of a helper that recomputes its constants is not measured (question 4).
 - The revised text has had no second independent review. Next action: the orchestrating session
   runs it before the proposal is accepted.
+- The new words of Rule 7.4 (above) carry decision 2a into a rule that the owner was not shown.
+  Reason: the finding was made after the decision. Next action: show the owner the old and new
+  text of Rule 7.4 before the proposal is accepted. No choice of wording is open.
 - Downstream repositories were not searched (below).
-
-**Findings of the re-measurement (fact, `bbfbf65c`, 2026-12-03).** Each finding touches the
-design as drafted. This revision does not adapt the design to a finding. It records the evidence.
-Each next action belongs to the owner or to the reviewer of the proposal.
-
-1. **P5 names too few refusal sites.** P5 says the module branch of `refuseConstCall` goes, with its
-   sentence. On `bbfbf65c` the module-scope refusal of the six forms of 0168 is a second set of
-   sites: `moduleZeroDivision`, `refuseF32OutOfRange`, the range branch of `refuseConstCall`,
-   `foldsToZero` of `isFoldableValueExpr` and the sentence builder `moduleRunTimeSentence`. Question
-   3 (decided) says that the one implementing pull request covers the six forms, so these sites
-   must go. The front-end list of "What it touches" and the Applicability row now name the files
-   (this revision added `module-zero-division.ts` and `module-run-time-sentence.ts` to the
-   Applicability row, as facts about where the code is). The tests that pin S-M are
-   `src/compiler/ts/module-scope-forms.test.ts`, `module-const-invariants.test.ts`,
-   `zero-divisor.test.ts`, `const-call-domain.test.ts` and `module-const-f64.test.ts` (the last one
-   for `f64`, which stays refused). Next action: the reviewer reads P5 and the touched list.
-2. **Texts that this proposal makes false are not on its edit list.** The proposal edits Rules
-   6.3, 6.5, 8.13 and 11.27 and surface §12, §24, §26 and §52. On `bbfbf65c` these texts also say
-   that a float form at module scope is refused, and this proposal makes them false:
-   - Rule 7.4 (`docs/language-design.md`, line 691): "At module scope the float forms of the last
-     sentence are not implemented yet. They are refused with the "not supported yet" sentence of
-     surface §22 until F6 of `changes/0168-constants-written-in-place-compile.md` (OD-9)."
-     The `Enforced by` line of Rule 7.4 says `moduleZeroDivision` refuses the float form.
-   - Surface §22 (lines 2979 to 3030): the bullet "A float form at module scope is not supported
-     yet."
-   - Surface §12 (line 1123): "A float division or remainder by a constant zero is not supported
-     yet in a module constant (§22)."
-   - `AGENTS.md`, the `scripts/compile-gate.ts` paragraph (line 34): "six hand-written module
-     constants of the float forms that stay refused until F6, each of which Tint must refuse", and
-     `CONST_BIND_MODULE_REFUSED` of `scripts/compile-gate.ts` (line 1597).
-   - The front matter lists neither Rule 7.4 nor surface §22 and §14. `surface` lists 12, 24, 26 and 52. Next action: the owner or the reviewer decides whether the proposal's edit list and its
-     front matter widen, in this proposal's own pull request (`changes/README.md`).
-3. **The "Before" of programs D1 to D6 differs.** The refusal sentence is S-M, not the first
-   revision's S5 and S9 to S12. This is a correction of a fact. It changes no decision.
-4. **Nothing else undermined a decision.** The forms that the proposal lifts are still refused at
-   module scope on `bbfbf65c`, `mix` still compiles in both halves, the bundle numbers and ceilings
-   equal those of `0340ade`, and each rule quote that the proposal calls "old" holds word for word
-   (the quote of surface §12 edit 2 drifted, which is a quote and no decision).
 
 Out of scope: a scalar `f64` constant with such an initializer; a call of a declared function in a
 module initializer; a `workgroup` variable with an initializer; a warning; rounding of the oracle's
@@ -1258,7 +1316,7 @@ search is pending.
   of `f32` is refused follow the new text (**inference**, not searched). `compiler-changes.md`
   records 0169.
 - `typeshade.github.io`: a page that shows the module-scope `TS8003` sentence of one of these
-  forms as a refusal, or that quotes surface §12, §24, §26 or the module-scope sentence of §52,
+  forms as a refusal, or that quotes surface §12, §22, §24, §26 or the module-scope sentence of §52,
   follows the new text (**inference**, not searched). `compiler-changes.md` records 0169.
 - `radiance`, `typenn`, `typecv`, `typeaudio`: no work is expected, since no name, code, export or
   example changes (**inference**, not searched). A program of one of them that was refused for
