@@ -2014,3 +2014,247 @@ the compiler's work is done. Keep each undelivered obligation pending.
 - [fact] Change 0158 adds `sum-array` as step 14. `parallel-sum` is step 15 and `histogram` is step 16. `ray-tracer` stays step 17 (0158 Q1, recommended answer).
 - [fact] The planned `particle-system` keeps the number 16 in the table of the path until milestone M6 writes it. The table above lists `histogram` as 16 and the step as planned in the same column. This collision is open until M6 (0158 Q1).
 - [fact] The step table above, the title count and the front-matter list follow this order. Steps 12 to 15 in the M3 and Part 4 records above are the historical numbers.
+
+### A22. Part 4 teaches the kernel function before the explicit `@compute` entry (2026-12-03)
+
+- Status: approved, 2026-12-03. [decision, owner, 2026-12-03] The owner gave the direction and
+  then accepted the recommendation to amend 0145 and to change part 4 ("추천대로"). The owner then
+  approved this text and its three recommendations ("승인"): go ahead, step 15 changes only its
+  lead-in, and a loop counter is written `let i = 0` where the CPU result stays equal (O-2).
+  A22 becomes part of the approved text when its pull request merges.
+- Baseline: `main` at `841705454` (the review worktree). The survey of 2026-12-03 ran on `main`
+  at `1ee8a518d`. [fact] Section A of the survey file is the evidence for the claims below.
+- Scope: A22 changes two examples (`double-array` and `image-blur`), the lead-in of step 15
+  (`parallel-sum`) and the text that names them. It adds no rule, no author-facing name, no
+  diagnostic code and no export. No example id changes, so the `examples` list in the front
+  matter stays as it is. [inference] `scripts/changes.ts` should therefore accept the change.
+  It was not run for this draft.
+
+#### Why A22 exists
+
+[decision, owner, 2026-12-03] The owner said: "You could do it with one ordinary GPU function and a
+for loop on the CPU, or implement it with fuse. It feels like it is introduced in too difficult a
+way. It could be simpler and more intuitive. The same goes for the other examples."
+
+[fact] Steps 12 and 13 now teach `@compute`, `global_invocation_id`, a bound check, a workgroup
+size and a workgroup count. The reader meets these before the kernel function of step 14. A
+kernel function (Rule 8.22) needs none of them.
+
+[fact] The survey compiled the kernel-function form of both examples with no diagnostics. Each form
+has a WebGPU plan and a WebGL2 plan. The CPU result of `image-blur` on a 37 by 29 input equals the
+`@compute` version in all 1073 outputs (0 differences). The CPU result of `double-array` equals the
+`@compute` version on 100 elements.
+
+#### What A22 changes
+
+The ids and the step numbers of part 4 stay. The form of steps 12 and 13 changes, and the lead-in
+of step 15 changes.
+
+| Step | Example id     | What the reader sees                    | Concept of the step                                                                                                        |
+| ---- | -------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 12   | `double-array` | a list of numbers, each one doubled     | The first GPU function. A loop over an array. The compiler runs the loop on the GPU. The host calls `doubled(numbers)`.    |
+| 13   | `image-blur`   | the painting and its blur, side by side | A 2D image is a loop over its pixels. A neighbour is read by index. The host calls `blur(width, height, source, blurred)`. |
+| 14   | `sum-array`    | a sum                                   | A function that returns a number: a reduction (A21, change 0158). No change.                                               |
+| 15   | `parallel-sum` | a sum                                   | The explicit `@compute` entry: what a kernel function does underneath. Workgroups, workgroup memory and barriers.          |
+| 16   | `histogram`    | a bar chart                             | Atomics in a `@compute` entry. No change to the example.                                                                   |
+
+Where the moved concepts live now:
+
+- `@compute` first appears at step 15. Its lead-in (the `example.json` blurb and the first comment
+  line of `host.ts`) says what step 12 said before: a `@compute` entry runs once for each
+  invocation, and the host passes the arrays by name and a count of workgroups.
+- [fact] `parallel-sum` reads `local_invocation_id` and dispatches one workgroup (`sum({ numbers,
+total }, 1)`). It does not read `global_invocation_id`.
+- [fact] `histogram` (step 16) is the first step that reads `global_invocation_id`, keeps a bound
+  check and passes `Math.ceil(count / 64)` workgroups. So the dispatch count is shown in code at
+  step 16. The lead-in of step 15 names `global_invocation_id` and the count. Step 16 uses them.
+- The 2D workgroup size `[8, 8]`, the 2D workgroup count and a uniform passed as a plain object
+  leave the path. [fact] No other step of the path teaches them. The gallery still holds
+  examples that use them. [not verified] The agent did not search the gallery for each of the
+  three.
+
+The rule "a step uses only the concepts of the steps before it" holds. Steps 12 and 13 use a `for`
+loop, `clamp`, array indexing and integer casts, and each of these is taught before step 12.
+[inference] Step 15 is read as a lower level of step 14, so its new concepts are the ones that
+the kernel function hides.
+
+#### One example before and after
+
+The example is `image-blur`: its `.shade.ts` and the call in its `host.ts`.
+
+**Before.** [fact] Read from `examples/path/image-blur/`:
+
+```ts
+"use typeshade";
+
+// Step 13. A 2D grid of invocations, one for each pixel. A pixel at an edge reads the nearest pixel inside the image.
+interface Size {
+  width: u32;
+  height: u32;
+}
+
+declare const size: uniform<Size>;
+declare const source: storage<array<f32>>;
+declare const blurred: storage<array<f32>, "read_write">;
+
+@compute([8, 8])
+export function blur(gid: builtin<"global_invocation_id">) {
+  if (gid.x >= size.width || gid.y >= size.height) {
+    return;
+  }
+  let total = 0.0;
+  for (let dy: i32 = -1; dy <= 1; dy++) {
+    for (let dx: i32 = -1; dx <= 1; dx++) {
+      const x = clamp(i32(gid.x) + dx, 0, i32(size.width) - 1);
+      const y = clamp(i32(gid.y) + dy, 0, i32(size.height) - 1);
+      total += source[u32(y) * size.width + u32(x)];
+    }
+  }
+  blurred[gid.y * size.width + gid.x] = total / 9.0;
+}
+```
+
+```ts
+await blur({ size: { width, height }, source, blurred }, [
+  Math.ceil(width / 8),
+  Math.ceil(height / 8),
+]);
+```
+
+**After.** [proposal] Source: the survey file, section A. The final text is the implementing
+pull request's.
+
+```ts
+"use typeshade";
+
+// Step 13. An image is a loop over its pixels. A pixel at an edge reads the nearest pixel inside the image.
+export function blur(width: u32, height: u32, source: array<f32>, blurred: array<f32>) {
+  for (let i: u32 = 0; i < width * height; i++) {
+    const px = i32(i % width);
+    const py = i32(i / width);
+    let total = 0.0;
+    for (let dy: i32 = -1; dy <= 1; dy++) {
+      for (let dx: i32 = -1; dx <= 1; dx++) {
+        const x = clamp(px + dx, 0, i32(width) - 1);
+        const y = clamp(py + dy, 0, i32(height) - 1);
+        total += source[u32(y) * width + u32(x)];
+      }
+    }
+    blurred[i] = total / 9.0;
+  }
+}
+```
+
+```ts
+await blur(width, height, source, blurred);
+```
+
+What the author removes from the reader's screen: the `interface`, the three `declare const`
+bindings, the `@compute` attribute, the workgroup size, the builtin, the bound check, the 2D
+workgroup count and the object that carries the uniform. What the author keeps: a function, a
+loop, the neighbours and one call. The `double-array` pair changes in the same way:
+`await doubled(numbers)` replaces `await doubled({ numbers }, Math.ceil(count / 64))`.
+
+[fact] The host writes into `source` and `blurred` as before: an array that a function writes is
+changed for the caller (OD-5).
+
+#### The cost
+
+1. [fact] `sum-array` has no WebGL2 plan. The survey reads `loop 1 reduces, which the WebGL2 tier
+does not support yet (Rule 11.8)`. The `example.json` of `sum-array` lists `"tiers": ["webgpu",
+"webgl2", "cpu"]`. The plan and the listed tier disagree. Issue #1966 ("WebGL2 plan for
+   kernel-function loops that reduce, scatter, or write a vector or struct element", open on
+   2026-12-03) records the missing plan. A22 does not change step 14. The disagreement stays
+   open until #1966 closes or the tier list changes. OD-11 says the missing plan is open work for
+   the compiler, never a limit of the design.
+2. [fact] The kernel form `numbers[i] *= 2` had no WebGL2 plan (SD0111). #1968, merged as
+   `841705454`, lowers every float compound assignment on the WebGL2 tier, so either form keeps
+   the WebGL2 tier. Integer `+=`, `*=` and the bitwise forms remain open in #1973.
+3. The reader of step 12 does not see the dispatch. A reader who wants to know how many
+   invocations run reads step 15. A22 accepts this cost, as the owner asked.
+4. The site copy and the stills change in `typeshade.github.io` (What it owes downstream, below).
+5. The goldens of the two examples change (What A22 touches, below).
+
+#### Deviations and open items
+
+| Item                                                                                                                                                                                     | Disposition                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-7. `image-blur` blurs a flat `f32` array with a 2D compute entry, not a texture.                                                                                                       | Closed by A22. `image-blur` no longer uses a 2D compute entry. D-9 replaces the part about the texture.                                                                                                                                                                           |
+| D-9 (new). `image-blur` blurs a flat `f32` array in a loop over its pixels, not a texture.                                                                                               | Open. A texture form follows 0138 milestone 5, as D-7 said.                                                                                                                                                                                                                       |
+| D-10 (new). The example `sum-array` lists the tier `webgl2`, and its kernel-function loop has no WebGL2 plan.                                                                            | Open. Closes when issue #1966 is implemented, or when the tier list changes in its own pull request. A22 does not change step 14.                                                                                                                                                 |
+| O-1. `parallel-sum` reads `local_invocation_id` and one workgroup. The lead-in carries `global_invocation_id` and the workgroup count, and `histogram` is the first step that uses them. | Open, for the owner. Option: change `parallel-sum` to use a grid of workgroups. This changes the example, so it needs its own record.                                                                                                                                             |
+| O-2. The forms use the annotations `u32` and `i32` on loop variables. OD-7 says an author writes a number as a number.                                                                   | Decided by the owner on 2026-12-03 ("승인"). The survey compiled the inferred variant `let i = 0` of `image-blur` with both plans. The implementing pull request writes each loop counter so where the CPU result stays equal, and records each counter that keeps an annotation. |
+
+[fact] D-9 and D-10 are the next free deviation numbers: the text of 0145 holds D-1 to D-8.
+
+#### What A22 touches
+
+[proposal] The implementing pull request touches these items, and only these.
+
+1. Files of the two examples:
+   - `examples/path/double-array/double-array.shade.ts`, `host.ts`, `example.json`
+   - `examples/path/image-blur/image-blur.shade.ts`, `host.ts`, `example.json`
+   - `examples/path/parallel-sum/example.json` and the first comment of `host.ts`
+     (the lead-in of step 15)
+2. The registry text: `examples/path/index.ts` holds the shade source, the host source and the
+   blurb of each step as strings. Regenerate it with its generator. `examples/path/_order.ts`
+   keeps its order.
+3. Test and check tables:
+   - `examples/path-examples.test.ts`: `KERNEL_FUNCTIONS` takes `double-array` and `image-blur`,
+     and `COMPUTE_SHADERS` loses them.
+   - `examples/path/_oracle-cases.ts`: the cases of the two steps (`kind: 'compute'`, an entry
+     name and a workgroup count) no longer fit a kernel function. [not verified] How `sum-array`
+     is held there. It has no case today. The pull request decides, and records the choice.
+   - `examples/path/_reference.ts` and `examples/path/_drive.ts` keep their expected values. The
+     `run()` of each host keeps its signature, so [inference] they need no change.
+   - Both halves (CLAUDE.md, "A test reads both halves"): `compile()` and the language service
+     on the same two sources, with `bothTake`.
+4. `RUN_CALLS` of `examples/run-calls.ts`: [inference] the entries `'double-array'` and
+   `'image-blur'` keep their argument lists, because the `run()` signatures stay. The pull
+   request reads `examples/run-calls.test.ts` to confirm it.
+5. Goldens: `examples/__emit-goldens__/double-array.wgsl` and `image-blur.wgsl` change. The pull
+   request bakes them and a reviewer reads the diff. [not verified] Whether GLSL goldens exist
+   for the two examples: the listing shows only `.wgsl` files.
+6. References: `examples/README.md` (the sentence about step 13), the `ATTRIBUTION.md` of
+   `image-blur` (read only), `scripts/user-journey.ts` (it copies `painting.ts` only, so no change
+   is expected), and the text of 0145 that names step 12 and step 13 as `@compute` steps:
+   the path table, the `host.ts` form table ("Which host API each part uses", part 4), and D-7.
+   `bun run docs:impact` and `bun run docs:refs` list the rest.
+7. The site (`typeshade.github.io`): see What it owes downstream, below.
+
+#### What it owes downstream
+
+- `typeshade.github.io`: the en and ko blurbs of steps 12, 13 and 15, the step texts, the host
+  and shade source that the pages show, and the stills of steps 12 and 13. The Playground starters
+  for the two steps run the new host call. `compiler-changes.md` records 0145 and A22.
+- `vscode-typeshade`: [not verified] Whether its skill names the two examples as `@compute`
+  examples. The implementing pull request searches for `double-array` and `image-blur` there.
+
+#### The owner's decisions that A22 rests on
+
+A22 reverses no entry of `docs/owner-decisions.md`. The agent checked each entry on 2026-12-03.
+
+- **OD-2.** A kernel function is not an entry point. No stage is written as a fixed function
+  name. `@compute` stays the way to write a stage, and step 15 and step 16 teach it.
+- **OD-3.** The change removes what the author must state (a workgroup size, a bound check, a
+  count) and leaves it to the compiler.
+- **OD-5.** The kernel functions write their array parameters with no qualifier.
+- **OD-7.** O-2: a loop counter is written `let i = 0` where the CPU result stays equal.
+- **OD-9.** The compiler turns a loop into a GPU dispatch. The emit need not look like the source.
+- **OD-11.** The missing WebGL2 plans are recorded as open work (cost 1 and 2), not as a limit.
+  Both changed examples keep the tier `webgl2`.
+- **OD-12.** The integer compound assignments with no WebGL2 plan (cost 2, #1973) are a gap, listed as open work.
+- **OD-1, OD-4, OD-6, OD-8, OD-10.** OD-1: the `.shade.ts` is not read as TypeScript. OD-4: this
+  amendment shows the before and after. OD-6: nothing is released. OD-8 and OD-10 do not apply.
+
+#### Verification and audit record
+
+- [not run] No functional check ran for this draft. The agent only read files. The numbers in
+  `What changes` come from the survey file, which compiled and ran the forms on 2026-12-03.
+- [not run] `scripts/changes.ts`, `bun run docs:impact`, `bun run docs:refs`.
+- The implementing pull request records the commit, the tool versions and each result.
+
+#### Status record
+
+- A22, proposed, 2026-12-03.
+- A22, approved by the owner, 2026-12-03 ("승인").
