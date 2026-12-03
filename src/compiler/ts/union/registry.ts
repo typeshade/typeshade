@@ -8,6 +8,7 @@ const PREFIX = '__union_';
 
 interface UnionEntry {
   readonly members: readonly ShaderType[];
+  readonly absence: number;
   readonly decl: StructDecl;
 }
 
@@ -15,19 +16,22 @@ const UNIONS = new Map<string, UnionEntry>();
 
 export const unionSlotName = (index: number): string => `m${String(index)}`;
 
-export function unionStructName(members: readonly ShaderType[]): string {
-  return `${PREFIX}${members
-    .map((m) => (m.kind === 'struct' ? m.name : typeKey(m)))
+export function unionStructName(members: readonly ShaderType[], absence = 0): string {
+  const held = members.map((m) => (m.kind === 'struct' ? m.name : typeKey(m)));
+  if ((absence & 2) !== 0) held.push('null');
+  if ((absence & 1) !== 0) held.push('undefined');
+  return `${PREFIX}${held
     .join('_')
     .replace(/[^A-Za-z0-9_]+/g, '_')
     .replace(/_+$/, '')}`;
 }
 
-export function unionT(members: readonly ShaderType[]): ShaderType {
-  const name = unionStructName(members);
+export function unionT(members: readonly ShaderType[], absence = 0): ShaderType {
+  const name = unionStructName(members, absence);
   if (!UNIONS.has(name)) {
     UNIONS.set(name, {
       members,
+      absence,
       decl: {
         name,
         fields: [
@@ -42,6 +46,22 @@ export function unionT(members: readonly ShaderType[]): ShaderType {
 
 export function unionMembers(t: ShaderType | undefined): readonly ShaderType[] | undefined {
   return t?.kind === 'struct' ? UNIONS.get(t.name)?.members : undefined;
+}
+
+export const unionAbsence = (t: ShaderType | undefined): number =>
+  t?.kind === 'struct' ? (UNIONS.get(t.name)?.absence ?? 0) : 0;
+
+const popCount = (mask: number): number => (mask & 1) + ((mask >> 1) & 1);
+
+export const unionTagCount = (t: ShaderType | undefined): number =>
+  (unionMembers(t)?.length ?? 0) + popCount(unionAbsence(t));
+
+export function absentTagOf(union: ShaderType, kind: 'undefined' | 'null'): number | undefined {
+  const absence = unionAbsence(union);
+  const bit = kind === 'undefined' ? 1 : 2;
+  if ((absence & bit) === 0) return undefined;
+  const base = unionMembers(union)!.length;
+  return kind === 'undefined' ? base : base + (absence & 1);
 }
 
 export const isUnion = (t: ShaderType | undefined): boolean => unionMembers(t) !== undefined;

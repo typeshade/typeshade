@@ -12,12 +12,15 @@ import { isMemberPath, skipParens } from '../lower/optional-values/bindings.js';
 import { keysOf } from '../key-types.js';
 import { pathKey } from './condition.js';
 import { singleTag, tagMaskAt } from './flow.js';
-import { unionMembers, unionSlotName } from './registry.js';
+import { absentTagOf, unionMembers, unionSlotName, unionTagCount } from './registry.js';
 import { unnarrowedUnionSentence } from './sentence.js';
 import type { Spelling } from './test-spelling.js';
 
 export const readingOf = (union: ShaderType, scope: LoweringScope) => ({
   members: unionMembers(union)!,
+  count: unionTagCount(union),
+  undefinedTag: absentTagOf(union, 'undefined'),
+  nullTag: absentTagOf(union, 'null'),
   extendsStruct: (d: string, b: string) => scope.extendsStruct(d, b),
   keysOfField: (struct: string, field: string) =>
     keysOf(scope.structByName(struct)?.fields.find((f) => f.name === field)?.type),
@@ -58,7 +61,7 @@ export function narrowedMember(
   const key = pathKey(x);
   if (key === undefined || testsTheTag(node)) return undefined;
   const tag = singleTag(tagMaskAt(x, key, readingOf(value.type, scope)));
-  if (tag === undefined) return undefined;
+  if (tag === undefined || tag >= members.length) return undefined;
   return { op: 'member', type: members[tag]!, base: value, field: unionSlotName(tag) };
 }
 

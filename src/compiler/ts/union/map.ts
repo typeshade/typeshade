@@ -12,7 +12,7 @@ import { mayBeUnionMember, unionT } from './registry.js';
 export function settleUnion(
   typeNode: ts.UnionTypeNode,
   mapped: readonly (ShaderType | undefined)[],
-  optional: boolean,
+  absence: number,
   memberCount: number,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[] | undefined,
@@ -31,12 +31,12 @@ export function settleUnion(
     );
     return undefined;
   }
-  if (optional || memberCount < 2) return 'refuse';
+  if (memberCount < 2) return 'refuse';
   if (mapped.some((t) => t === undefined)) return undefined;
   const distinct = new Map<string, ShaderType>();
   for (const t of mapped) distinct.set(typeKey(t!), t!);
   const held = [...distinct.values()];
-  if (distinct.size > 1 && held.every(mayBeUnionMember)) return unionT(held);
+  if (distinct.size > 1 && held.every(mayBeUnionMember)) return unionT(held, absence);
   const valueless = held.find((t) => !mayBeUnionMember(t));
   if (distinct.size > 1 && valueless !== undefined) {
     diagnostics?.push(

@@ -155,7 +155,7 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
   { id: 'B-3', decls: 'type N = f32 | i32;\nfunction g(n: N): f32 { return 1.; }', body: '' },
   {
     id: 'B-8',
-    decls: 'function g(n: f32 | vec3 | undefined): f32 { return 1.; }',
+    decls: 'function g(n: f32 | i32): f32 { return n + 1.; }',
     body: '',
   },
   { id: 'B-4', decls: 'function f(x: number): number { return x; }', body: '' },

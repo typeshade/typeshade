@@ -26,6 +26,7 @@ import { optionalFieldType } from './optional-field.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { classDiag, diag } from './diagnostics.js';
 import { setEntryAttributes } from './entry-io.js';
+import { contractMemberOf } from './contract-signature.js';
 import { memberNameDiag } from './member-name-diag.js';
 import type { ContractMethod } from '../struct-model.js';
 
@@ -211,21 +212,9 @@ export function signatureFields(
 ): StructField[] {
   const fields: StructField[] = [];
   for (const member of members) {
-    if (
-      contract !== undefined &&
-      ts.isMethodSignature(member) &&
-      member.questionToken === undefined &&
-      ts.isIdentifier(member.name)
-    ) {
-      const ret =
-        member.type === undefined
-          ? undefined
-          : mapTsTypeToShaderType(member.type, sourceFile, undefined);
-      contract.push({
-        name: member.name.text,
-        arity: member.parameters.length,
-        ...(ret !== undefined ? { ret } : {}),
-      });
+    const declared = contract === undefined ? undefined : contractMemberOf(member, sourceFile);
+    if (declared !== undefined) {
+      contract!.push(declared);
       continue;
     }
     if (ts.isMethodSignature(member)) {

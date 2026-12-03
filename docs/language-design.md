@@ -1497,6 +1497,8 @@ The CPU tier holds a kernel function's texture in memory of its own (change 0077
 
 The CPU tier throws the same `RangeError` or `TypeError` at the failing operation, with the same message form, naming the file and the line of the operation (change 0161, Rule 8.21).
 
+The CPU tier holds the same tagged struct and the same `switch` as WGSL and GLSL for a value typed by a contract, so a method call on it, a read of a getter, an optional-method test and an `instanceof` give one result on the three targets (change 0166, Rule 6.9).
+
 - Rationale: a host call computes what the GPU would, so it rounds as `f32` does, which the default `f64` algebra oracle is blind to by construction.
   The generated code computes each operation as the interpreter's runtime helper does: a vector operation of a known width, on operands nothing can leave missing, is written one component at a time, each the scalar operation the helper applies to it (`dot`, `length`, `distance`, `normalize` and `cross` summed in the order their entries sum), and every other operation, one on an operand that may be missing (a helper's `discard`, an element read past an array's end) among them, calls the helper itself; `src/core/cpu-codegen.test.ts` holds the two to each other bit for bit in both precisions, so the tier is the oracle and not a fourth implementation (Rule 11.1).
   Building it with `new Function` at run time would need `unsafe-eval`, which a strict content security policy forbids, and would ship the IR and the generator; as module code it is minified with the application, and the application ships the op library only.

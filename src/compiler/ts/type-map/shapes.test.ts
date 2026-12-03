@@ -119,16 +119,11 @@ ${FS('1')}`,
     );
   });
 
-  it('refuses a method signature with the sentence of the alias form', () => {
-    bothRefuse(
-      `"use typeshade";
+  it('takes a method signature as a contract and not as a struct (proposal 0166)', () => {
+    const { result } = bothTake(`"use typeshade";
 function f(s: { m(): f32 }): f32 { return 1; }
-${FS('1')}`,
-      'TS8010',
-      [
-        '"{ m(): f32 }" declares a method, and a value of this spelling is not supported yet (proposal 0166): write the contract as a named interface that a class implements.',
-      ],
-    );
+${FS('1')}`);
+    expect(result.diagnostics).toEqual([]);
   });
 
   it('is one struct when a field type is written through an alias (change 0165, point 2)', () => {

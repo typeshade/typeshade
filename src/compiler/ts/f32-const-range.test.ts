@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
-import { bothRefuse } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import {
   LEVELS,
   expectValue,
@@ -99,6 +99,49 @@ describe('a literal past the range stays refused in every placement (change 0168
         LITERAL,
       );
     }
+  });
+});
+
+describe('a literal past the range of f64 is refused as 1e40 is, in both halves (#1950)', () => {
+  const past = (shown: string): string =>
+    `${shown} is outside the range of f32 (about ±3.4e38), and there is no wider type here for it to take.`;
+  const helperArg = (lit: string): string =>
+    formEntry(`h(${lit})`, '', 'function h(a: f32): f32 { return a }');
+  const placements: [string, (lit: string) => string][] = [
+    ['a function', (lit) => fs(`y = ${lit}`)],
+    ['a return value', (lit) => formEntry(lit)],
+    ['a helper argument', helperArg],
+    ['a module constant', (lit) => formEntry('K', '', `const K: f32 = ${lit};`)],
+    ['a module variable', (lit) => formEntry('V', '', `let V: f32 = ${lit};`)],
+    ['an f64 module constant', (lit) => formEntry('f32(K)', '', `const K: f64 = ${lit};`)],
+  ];
+
+  it('shows the literal as written when its value is not finite', () => {
+    for (const [, source] of placements) {
+      for (const lit of ['1e400', '-1e400', '1e309', '1.7976931348623159e308']) {
+        const shown = lit.replace('-', '');
+        bothRefuse(source(lit), TS_CODES.TYPE_MISMATCH, past(shown));
+      }
+    }
+  });
+
+  it('refuses 1e400 inside an operation, and keeps the sentence of 1e40 and the f64 maximum', () => {
+    for (const body of ['y = 1e400 * 2.', 'y = 1e400 + 1.']) {
+      bothRefuse(fs(body), TS_CODES.TYPE_MISMATCH, past('1e400'));
+    }
+    for (const [, source] of placements) {
+      bothRefuse(source('1e40'), TS_CODES.TYPE_MISMATCH, past('1e+40'));
+      bothRefuse(source('-1e40'), TS_CODES.TYPE_MISMATCH, past('1e+40'));
+      bothRefuse(
+        source('1.7976931348623157e308'),
+        TS_CODES.TYPE_MISMATCH,
+        past('1.7976931348623157e+308'),
+      );
+    }
+  });
+
+  it('takes 1e38', () => {
+    for (const [, source] of placements) bothTake(source('1e38'));
   });
 });
 
