@@ -5,7 +5,7 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import { i32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
-import { constF32OutOfRange, foldConstComponents, foldConstNumber } from '../../loop-bound.js';
+import { foldConstComponents, foldConstNumber } from '../../loop-bound.js';
 import { retargetLit } from '../../numeric.js';
 import {
   foldNumericLit,
@@ -15,8 +15,6 @@ import {
   integerQuotientAt,
 } from '../../lit-coerce.js';
 import { foldF64ModuleConst } from '../../module-const-f64.js';
-import { pushDiag } from '../push-diag.js';
-import { TS_CODES } from '../../codes.js';
 import { skipParens } from './parentheses.js';
 import { intElem } from './operand-shapes.js';
 
@@ -92,10 +90,10 @@ export function divisorIsZero(e: Expr, scope: LoweringScope): boolean {
 
 export function refuseF32OutOfRange(
   e: Expr,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
+  _node: ts.Expression,
+  _sourceFile: ts.SourceFile,
+  _scope: LoweringScope,
+  _diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   return e;
 }

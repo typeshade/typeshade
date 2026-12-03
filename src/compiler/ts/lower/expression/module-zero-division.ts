@@ -25,7 +25,7 @@ export function moduleZeroDivision(
     readonly contextual: ShaderType | undefined;
   },
 ): ModuleZeroDivision | undefined {
-  const { sourceFile, scope, diagnostics, contextual } = site;
+  const { sourceFile, scope, contextual } = site;
   const kind = scope.moduleScopeKind();
   if (kind === undefined || (bop !== '/' && bop !== '%') || !divisorIsZero(right, scope)) {
     return undefined;
