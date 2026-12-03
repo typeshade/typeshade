@@ -110,17 +110,6 @@ export function fs(): vec4 { return vec4(1, 0, 0, 1); }
 });
 
 describe('a type that no value of a shader has', () => {
-  it('refuses a function type held as a value, in both halves', () => {
-    const text = '(a: f32) => f32';
-    bothRefuse(
-      annotated(text),
-      'TS8002',
-      `"${text}" is a function type, and nothing a shader holds is a function: a function ` +
-        `takes one as a parameter, "f: ${text}", and a call hands it a function by its name ` +
-        'or as an arrow function written there (Rule 8.18).',
-    );
-  });
-
   it('refuses a tuple of several types and says what to declare', () => {
     bothRefuse(
       annotated('[f32, i32]'),
