@@ -84,9 +84,10 @@ The proposal removes refusals and adds no form. The author writes the same sourc
   lift can see them.
 - `const K: f32 = mix(0., 3e38, 3.)` compiles in both halves today, and Tint refuses its WGSL
   (0156's known gap, follow-up F6). This proposal closes it.
-- **Proposal (dependency).** The implementation of 0169 for the class D forms and the `mix` form
-  does not wait for 0168. The implementation for the six forms that 0168 owns follows the
-  implementation of 0168, since it needs the front end of 0168 to let them through (question 3).
+- **Decision (dependency, question 3, 2026-12-03).** The implementation of 0169 is one pull
+  request, for the class D forms, the `mix` form and the six forms that 0168 owns. Pull request
+  #1964 (0168) has merged. The text of this section that describes two pull requests is the record
+  of the earlier recommendation.
 - **Fact (what the prototype did about the dependency).** The prototype stubs the module-scope
   part of the 0168 checks only (the divisor check, the f32 range check, the foldable check of
   `isFoldableValueExpr`), so that the lift can be measured on the six forms. Those stubs are not
@@ -311,6 +312,24 @@ the measured sizes in bytes, minified and gzipped. Nothing in `scripts/bundle-ce
   the core lift reads the mark (shape E2, not built). That removes the function that finds the
   taint (about 20 of the 76 lines), about 90 to 100 bytes (**estimate**, at 4.5 to 5.0 bytes for
   each line). E2 adds a field to `ConstDecl` and `ModuleVarDecl`. It is not measured.
+- **Decision and approved cost of question 1 (2026-12-03).** The owner chose shape E and a raise of
+  the seven ceiling cells ("남은 결정은 추천안대로"). The recommendation was given in the
+  conversation, with the reason "the owner's chosen place; one IR; every emit function that takes
+  the module gives valid text". Shape H, the alternative not taken, gives `emitModule(compile().module)`
+  an unlifted module that Tint refuses. The conversation measured at `main` `76da0e44` with Bun
+  1.4.4. The approved cost is the raise of these seven cells of `scripts/bundle-ceiling.json`:
+  - runtime `bytes`: 182335 against a ceiling of 181937.
+  - runtime `split.total`: 183919 against 183500.
+  - emit `bytes`, `split.initial` and `split.total`: 126734 against 126357 (three cells).
+  - fuse `bytes`: 125922 against 125499.
+  - fuse `split.total`: 126335 against 125958.
+
+  The implementing pull request sets each of the seven cells to the number that it measures. The
+  extent shown to the owner is the estimate of 450 to 650 bytes over the present ceilings. A rise
+  past that extent goes back to the owner. The pull request also changes one contract that
+  `const-bind.test.ts` pins. The implementation fixes the `_k_K` name collision that the prototype
+  has wrong (F11, P7).
+
 - **Precedent (fact).** The owner raised ceilings of `scripts/bundle-ceiling.json` before: for
   `typeshade/emit` on 2026-12-02 (change 0156) and for `typeshade/runtime` on 2026-12-03 (change
   0161), as `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts` records.
@@ -623,10 +642,10 @@ bytes (question 1).
 value on the device may differ from JavaScript's value, and decision D6 of 0156 accepted the same
 difference for a function.
 
-**Decided and unresolved.** Seven decisions in six numbered questions (1, 2a, 2b, 3, 4, 5 and 6).
-**Decision:** the owner decided questions 2a, 4 and 5 on 2026-12-03 (see "Owner's decisions"). Four
-decisions stay open: questions 1, 2b, 3 and 6. Where two rules or principles point different ways
-and no decision settles them, the question has no recommendation.
+**Decided.** Seven decisions in six numbered questions (1, 2a, 2b, 3, 4, 5 and 6). **Decision:** the
+owner decided all of them on 2026-12-03 (see "Owner's decisions"). Where the text of a question
+carries no recommendation, the owner decided on the recommendation that the orchestrating session
+gave in the conversation.
 
 ## Owner's decisions
 
@@ -655,25 +674,39 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 - OD-6. Nothing is released, so no warning release is owed for a refusal that goes.
 - The owner's decision of 2026-12-03 on question 10 of 0168: a separate proposal for F6 is drafted
   with design E. The words are "추천대로". The orchestrating session relayed them.
-- **Decision of 2026-12-03 on questions 2a, 4 and 5.** The owner answered the remaining questions
-  with one sentence: "남은 결정은 추천안대로" (English: "the remaining decisions as recommended").
-  The recommendations were those that the orchestrating session showed the owner on 2026-12-03.
-  The orchestrating session relayed the answer. The answer selects these options, each as the
-  question recommends:
+- **Decision of 2026-12-03 on questions 1, 2a, 2b, 3, 4, 5 and 6.** The owner answered all remaining
+  questions with one sentence: "남은 결정은 추천안대로" (English: "the remaining decisions as
+  recommended"). The recommendations were those that the orchestrating session showed the owner in
+  the conversation on 2026-12-03 (11:13 UTC). The orchestrating session relayed the answer. For
+  questions 1, 2b and 6 the text of this proposal carried no recommendation, and for question 3 it
+  carried another one. For those four, the recommendation was given in the conversation. The answer
+  selects these options:
+  - Question 1: option 1, shape E and a raise of the seven ceiling cells. Rests on OD-3, OD-9 and
+    OD-12, and on the owner's decision on question 10 of 0168. See "The approved cost of question 1"
+    in the bundle section.
   - Question 2a: apply the new sentences of section 6.1 and of Rules 6.3, 6.5 and 11.27 as "The text
     of the rules and the surface that changes" shows them. Rests on OD-5, OD-9, OD-12 and the
     precedence of `docs/owner-decisions.md`.
+  - Question 2b: option (a). The module constant `const K: f32 = 1. % 0.` compiles, with the same
+    recorded difference as in a function (WGSL NaN, GLSL ES 3.00 on SwiftShader 1). Cost: one
+    constant differs between WebGPU and WebGL2. Rests on OD-9, OD-12 and 0168 question 6.
+  - Question 3: one implementing pull request. This differs from the two pull requests that the
+    text recommended before. Reason: pull request #1964 (0168) has merged, so the dependency that
+    made two pull requests no longer exists. Rests on OD-9 and OD-12.
   - Question 4: accept the recorded cost that a helper that reads a lifted constant computes it
     again at each call, and that the unit of the lift is the whole declaration. Rests on OD-3.
   - Question 5: accept shape B for a module variable, with its recorded costs. Rests on OD-9 and
     OD-11.
+  - Question 6: option 1. Integer constants, array lengths and `case` labels stay refused in this
+    proposal, and a follow-up proposal takes them. Cost: the OD-12 gap stays until the follow-up.
+    Rests on OD-9 and OD-12.
 
-  Checked against OD-1 to OD-12: none of these three decisions reverses an entry.
+  Checked against OD-1 to OD-12: none of these decisions reverses an entry.
 
-- **Not decided by that answer (record).** Questions 1, 2b, 3 and 6 stay open. The text of each
-  carries no recommendation, or a recommendation that differs from what the orchestrating session
-  showed on 2026-12-03, so the answer is not recorded against them. The orchestrating session asks
-  the owner again or amends the question text first.
+- **Conflicts shown to the owner (fact, from the conversation).** Question 1: `CLAUDE.md`, Merging
+  (only the owner raises a number of `scripts/bundle-ceiling.json`) against 0168 question 10 (the
+  lift is a new file `src/core/passes/const-lift` inside `settleConstExprs`). Question 2b: Rule 1.6
+  (the same answer on every target) against 0168 question 6 and OD-12.
 - **Supersession (proposal).** When this proposal is accepted, it supersedes decisions D12 and D26 of
   0156 and the module-scope refusal of P5 of 0168, for the forms that it compiles, as question 10 of
   0168 asked. The refusals that stay (the table "What stays refused") keep their decisions.
@@ -765,8 +798,8 @@ no diagnostic code and no surface form. It removes refusals.
   constants, the goldens of the six forms of 0168 (the forms are not on `main`), shape H, shape F
   with a hook, and the name collisions on shape E.
 - Unknown: the duration and the cost of the work.
-- To resolve before acceptance: questions 1, 2b, 3 and 6. Questions 2a, 4 and 5 were decided on
-  2026-12-03.
+- Decided on 2026-12-03: questions 1, 2a, 2b, 3, 4, 5 and 6. To resolve before acceptance: the
+  second review and the owner's acceptance of the revised text.
 
 ### Independent review record
 
@@ -813,8 +846,8 @@ no diagnostic code and no surface form. It removes refusals.
 ### Approval and plan record
 
 This record does not yet apply. The proposal is a draft. **Status of the owner's decisions
-(2026-12-03):** questions 2a, 4 and 5 are decided; questions 1, 2b, 3 and 6 are open. Acceptance will
-require the owner's decision on the open questions below, a second review of the revised text, the pull request evidence
+(2026-12-03):** all questions (1, 2a, 2b, 3, 4, 5 and 6) are decided. Acceptance will
+require a second review of the revised text, the pull request evidence
 (#1962), the approved proposal revision and scope, assigned responsibilities and agreed milestones,
 and the finalized impact declarations. The proposal must be merged as `accepted` before the
 implementation (`changes/README.md`).
@@ -837,8 +870,10 @@ and no entry or accepted proposal decides it, the question names both with their
 example under each, and gives no recommendation. Each offered option was checked against OD-1 to
 OD-12 (see "Check against the entries").
 
-1. **Bundle size and the shape of the lift.** No recommendation. The decision is the owner's alone
-   (`CLAUDE.md`, Merging).
+1. **Bundle size and the shape of the lift.** **Decided 2026-12-03:** option 1 (shape E and a raise
+   of the seven ceiling cells). The owner answered "남은 결정은 추천안대로". The text had no
+   recommendation. The recommendation was given in the conversation. The decision is the owner's
+   alone (`CLAUDE.md`, Merging).
    - **Action.** Choose how the design meets the ceilings of `scripts/bundle-ceiling.json`.
    - **The two sides.** The size side: the ceilings of `scripts/bundle-ceiling.json` hold the three
      bundles (`AGENTS.md`, the `gate:boundary` paragraph, lines 135 to 149; `CLAUDE.md`, Merging;
@@ -927,7 +962,9 @@ OD-12 (see "Check against the entries").
      function (recorded cost, OD-5 addition). Undo: a later change to the text is a pull request.
    - Rests on: OD-5, OD-9, OD-12, the precedence of `docs/owner-decisions.md`.
 
-   **2b. WGSL against GLSL for one constant.** No recommendation.
+   **2b. WGSL against GLSL for one constant.** **Decided 2026-12-03:** option (a). The owner
+   answered "남은 결정은 추천안대로". The text had no recommendation. The recommendation was given in
+   the conversation.
    - **Action.** Decide whether `const K: f32 = 1. % 0.` compiles at module scope with a value that
      differs between WGSL and GLSL ES 3.00.
    - **Fact.** `1. % 0.` is NaN on WGSL and on the oracle, and 1 on GLSL ES 3.00 on SwiftShader
@@ -955,8 +992,11 @@ OD-12 (see "Check against the entries").
      also covers a module constant is the owner's to say.
    - Rests on: OD-5, OD-9, OD-12, Rules 1.3, 1.6 and 6.3, 0168 question 6.
 
-3. **The order of the implementation against 0168.** Recommended: implement the class D forms and the
-   `mix` form now, and the six forms of 0168 when 0168 is implemented.
+3. **The order of the implementation against 0168.** **Decided 2026-12-03:** one implementing pull
+   request. The owner answered "남은 결정은 추천안대로". The conversation gave this recommendation in
+   place of the one that the text had before (two pull requests, the six forms after 0168). Reason:
+   pull request #1964 (0168) has merged, so the dependency that made two pull requests no longer
+   exists. The text below is the earlier recommendation and its alternative, kept as the record.
    - **Action.** Decide whether the implementation is one pull request after 0168 or two pull requests.
    - Reason: the class D forms compile in a function today, so the module-scope gap is OD-12's gap
      with no dependency. The six forms are refused in a function today, and a module scope that
@@ -1012,8 +1052,9 @@ OD-12 (see "Check against the entries").
      shape (question 1).
    - Rests on: 0168's candidate table, OD-9, OD-11.
 
-6. **Integer constants with a run-time value, a `case` label and an array length.** No
-   recommendation.
+6. **Integer constants with a run-time value, a `case` label and an array length.** **Decided
+   2026-12-03:** option 1. The owner answered "남은 결정은 추천안대로". The text had no
+   recommendation. The recommendation was given in the conversation.
    - **Action.** Decide whether this proposal also lifts an integer constant that is read only as a
      value, or leaves every integer constant to a follow-up.
    - **Fact.** The table "What stays refused" finds no rule for the integer constant, the array
@@ -1036,8 +1077,9 @@ OD-12 (see "Check against the entries").
 
 Open, each with its reason and its next action:
 
-- Proposal 0168 is accepted and not implemented. The six forms wait for it (question 3). Next
-  action: the owner decides question 3.
+- Proposal 0168 was accepted and not implemented when this text was drafted. Pull request #1964 has
+  merged since (question 3). Next action: the implementing pull request reads the six forms against
+  the implemented 0168 and replaces the prototype's stubs (F1) with its checks.
 - Shape E lacks the lift in the WebGL2 pass program (F5). Reason: the pass program does not run the
   pass. The same error exists today for any non-literal initializer. Next action: the implementation
   calls the lift in the pass chain and reads the pass program's values. This is an acceptance
@@ -1053,22 +1095,26 @@ Open, each with its reason and its next action:
   tests. Not measured on shape E.
 - The unit of the lift is the whole declaration (question 4, cost 2). Lifting only the tainted
   element is not designed and not measured. Next action: a later design, if the owner asks.
-- Shape H and shape F with a hook are not built (question 1, option 3). Next action: the owner's
-  decision on question 1.
+- Shape H and shape F with a hook are not built (question 1, option 3). The owner chose option 1
+  (shape E) on 2026-12-03, so no action is open.
 - The numbers of a real implementation are an estimate: seven cells are measured over their ceilings
   and up to nine could be. Next action: the implementation measures each cell, and stops if a cell
-  is above its ceiling (question 1).
+  is above its ceiling or past the approved extent (question 1, "The approved cost of question 1").
+- The `_k_K` name collision is wrong in the prototype (F11). Next action: the implementation fixes
+  it (P7) and tests it.
 - A hardware GPU, Dawn's D3D and Metal backends were not measured. A device value is a value of
   SwiftShader.
 - `1. % 0.` is 1 on GLSL on SwiftShader and NaN on WGSL and the oracle (0168, M4). It holds for a
-  lifted constant too (question 2b). Next action: 0168's issue holds the GLSL value.
+  lifted constant too (question 2b, decided: it compiles with this difference). Next action: 0168's
+  issue holds the GLSL value.
 - The oracle does not round an `f32` result (`3e+39` against Infinity), as in 0156 and 0168. Out of
   scope.
 - The integer constant, the array length, the `case` label and the `override` default are gaps
-  (question 6). Next action: the owner's decision on question 6, then the follow-up proposal.
+  (question 6). The owner decided on 2026-12-03 that a follow-up proposal takes them. Next action:
+  draft that proposal.
 - The run-time cost of a helper that recomputes its constants is not measured (question 4).
 - The revised text has had no second independent review. Next action: the orchestrating session
-  runs it before the owner decides.
+  runs it before the proposal is accepted.
 - Downstream repositories were not searched (below).
 
 Out of scope: a scalar `f64` constant with such an initializer; a call of a declared function in a
