@@ -1,6 +1,6 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
-import { functionValueSignature } from '../function-values/registry.js';
-import { lowerHeldCall } from '../function-values/value.js';
+import { lowerHeldCallOf } from '../function-values/value.js';
+import { isTypedU32 } from './expression-call/args.js';
 import { isUndecidedRead } from '../use-inference.js';
 import {
   isAbstractRead,
@@ -116,10 +116,6 @@ const SHORT_SUFFIX: Readonly<Record<string, string>> = {
 
 const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
-function isTypedU32(e: Expr): boolean {
-  return typeKey(e.type) === 'u32' && !isKindlessBitwise(e) && e.op !== 'lit';
-}
-
 export function lowerCall(
   node: ts.CallExpression,
   sourceFile: ts.SourceFile,
@@ -133,13 +129,8 @@ export function lowerCall(
   let ctor: { n: 2 | 3 | 4; elem: VecCtorElem } | undefined;
   let ctorName = '';
 
-  const heldValue = ts.isIdentifier(callee) ? scope.resolve(callee.text) : undefined;
-  if (heldValue !== undefined && functionValueSignature(heldValue.type) !== undefined) {
-    const held = scope.lower.expression(callee, sourceFile, scope, diagnostics);
-    return held === undefined
-      ? undefined
-      : lowerHeldCall(node, held, sourceFile, scope, diagnostics);
-  }
+  const heldCall = lowerHeldCallOf(node, sourceFile, scope, diagnostics);
+  if (heldCall !== undefined) return heldCall.expr;
   const mathBinding = ts.isIdentifier(callee) ? mathBindingOf(callee) : undefined;
   const refuseVectorArgs = (args: readonly Expr[], member: string, fixId = member): boolean => {
     const vector = args.find(

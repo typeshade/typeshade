@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import ts from 'typescript';
 import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
@@ -59,4 +59,17 @@ export function lowerHeldCall(
     cases: calls.slice(0, -1).map((call, tag) => [tag, call] as const),
     default: calls[calls.length - 1]!,
   };
+}
+
+export function lowerHeldCallOf(
+  node: ts.CallExpression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): { readonly expr: Expr | undefined } | undefined {
+  const callee = node.expression;
+  const held = ts.isIdentifier(callee) ? scope.resolve(callee.text) : undefined;
+  if (held === undefined || functionValueSignature(held.type) === undefined) return undefined;
+  const value = scope.lower.expression(callee, sourceFile, scope, diagnostics);
+  return { expr: value && lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }
