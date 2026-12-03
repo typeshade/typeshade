@@ -1,3 +1,4 @@
+import { refuseUnionUse } from '../union/read.js';
 import { inferredOfExpr, markInferredRead, softDemands } from '../use-inference.js';
 import { markCarriedRead } from '../abstract-const.js';
 import { noteIntegerContext } from '../abstract-const.js';
@@ -63,6 +64,7 @@ function lowerIndexOf(
   const base = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
   if (!base || !node.argumentExpression) return undefined;
   if (refuseOptionalUse(base, node.expression, sourceFile, diagnostics)) return undefined;
+  if (refuseUnionUse(base, node.expression, sourceFile, scope, diagnostics)) return undefined;
   const rec = recordOf(base.type);
   if (rec !== undefined && rec.numeric !== true && ts.isNumericLiteral(node.argumentExpression)) {
     pushDiag(

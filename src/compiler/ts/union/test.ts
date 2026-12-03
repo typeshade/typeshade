@@ -1,0 +1,76 @@
+import ts from 'typescript';
+import type { Expr } from '../../../core/ir/nodes.js';
+import { boolT, u32T } from '../../../core/ir/types.js';
+import type { LoweringScope } from '../context.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { TS_CODES } from '../codes.js';
+import { pushDiag } from '../lower/push-diag.js';
+import { once } from '../lower/optional-values/operands.js';
+import { fullMask, tagsOf } from './classes.js';
+import { heldMask, isEquality, pathKey, typeofWord } from './condition.js';
+import { readingOf } from './read.js';
+import { unionMembers } from './registry.js';
+
+const literal = (value: boolean): Expr => ({ op: 'lit', type: boolT, value });
+
+export function tagIn(value: Expr, mask: number, count: number): Expr {
+  const tags = tagsOf(mask, count);
+  if (tags.length === 0) return literal(false);
+  if (tags.length === count) return literal(true);
+  const tag: Expr = { op: 'member', type: u32T, base: value, field: 'tag' };
+  return tags
+    .map<Expr>((k) => ({
+      op: 'compare',
+      type: boolT,
+      cop: '==',
+      a: tag,
+      b: { op: 'lit', type: u32T, value: k },
+    }))
+    .reduce((a, b) => ({ op: 'logical', type: boolT, lop: '||', a, b }));
+}
+
+export function lowerUnionTest(
+  node: ts.BinaryExpression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined | 'not-a-union-test' {
+  const typeofTest = isEquality(node.operatorToken.kind) ? typeofWord(node) : undefined;
+  if (typeofTest === undefined) return 'not-a-union-test';
+  const operand = typeofTest.operand;
+  const value = scope.lower.expression(operand, sourceFile, scope, diagnostics);
+  if (value === undefined) return undefined;
+  const members = unionMembers(value.type);
+  if (members === undefined) {
+    const tested = operand.getText(sourceFile);
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `"typeof ${tested}" has no shader form: a value's type is fixed where it is declared. ` +
+        `Test an optional value with "${tested} === undefined" or "${tested} !== undefined".`,
+      TS_CODES.UNSUPPORTED,
+    );
+    return undefined;
+  }
+  const key = pathKey(operand);
+  const mask = key === undefined ? undefined : heldMask(node, key, readingOf(value.type, scope));
+  if (mask === undefined) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      node,
+      `"${node.getText(sourceFile)}" tests a union with a form that has no member to match.`,
+      TS_CODES.UNSUPPORTED,
+    );
+    return undefined;
+  }
+  const settled = once(value, operand, sourceFile, scope, diagnostics);
+  if (settled === undefined) return undefined;
+  const chosen = isUnequal(node) ? fullMask(members.length) & ~mask : mask;
+  return tagIn(settled, chosen, members.length);
+}
+
+const isUnequal = (node: ts.BinaryExpression): boolean =>
+  node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+  node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken;
