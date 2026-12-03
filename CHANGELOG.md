@@ -376,6 +376,15 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A float literal past the range of `f64` gets the refusal that `1e40` gets, in both halves**
+  (issue #1950; Rule 5.4, Rule 12.7; surface §52). Before: `1e400` and `-1e400` passed the
+  language service, and `compile()` failed with `TS8015` (`SD0017`, "literal cannot be spelled by
+  the target"). After: both halves refuse them with `TS8003` and the sentence of `1e40`. The
+  sentence shows the literal as written (`1e400 is outside the range of f32 (about ±3.4e38), and
+there is no wider type here for it to take.`); a finite literal keeps its text (`1e+40 …`). A
+  changed form: `const K: f64 = 1e400` was refused in both halves with "two finite f32 words"; it
+  now gets the sentence of `const K: f64 = 1e40`. The bundle sizes did not move.
+
 - **A crossed `clamp`, a division or remainder by a constant zero, a shift amount outside 0 to 31
   and an operation past the range of `f32` compile** (change 0168, Amendment A1; Rules 5.4, 7.4,
   11.27 and 12.6). Before: these forms were refused with `TS8003` in both halves, for example

@@ -125,10 +125,8 @@ declare const acc: storage<array<atomic<u32>, 1>, "read_write">;
     expect(service.getDiagnostics(FILE)).toEqual(before);
   });
 
-  it.each([
-    ['WGSL emit', 'export const K: f32 = 1e400;', 'TS8015'],
-    ['front end', 'export function read(): u32 { return -1; }', 'TS8003'],
-  ])('preserves a real %s error in every target', (_name, body, code) => {
+  it('preserves a real front end error in every target', () => {
+    const [body, code] = ['export function read(): u32 { return -1; }', 'TS8003'];
     const text = source(body);
     const compiled = compile(text, { fileName: FILE });
     expect(compiled.diagnostics).toHaveLength(1);
