@@ -85,4 +85,11 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
       'A `case` label that is no value of the switch: a number over a key type, a string that ' +
       'is none of its members, or a member over a number (change 0081).',
   },
+  {
+    typescript: 2559,
+    typeshade: new Set(['TS8010', 'TS8020']),
+    reason:
+      'An option object that the attribute type does not take, where the compiler names the ' +
+      'option: the invariant option belongs on builtin<"position">.',
+  },
 ];

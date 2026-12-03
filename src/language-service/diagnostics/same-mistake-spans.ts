@@ -131,6 +131,9 @@ export function sameMistakeSpans(
       name.length === diagnostic.span.length
     );
   }
+  if (code === 2559) {
+    return sameInvariantOptionMistake(context, diagnostic, error);
+  }
   if (code === 2558) {
     return sameTypeArgumentMistake(context, diagnostic, error);
   }
@@ -219,5 +222,21 @@ function sameModuleVariableMistake(
     ts.isIdentifier(type.typeName) &&
     type.typeName.text === 'workgroup' &&
     matches(parent, error.span)
+  );
+}
+
+function sameInvariantOptionMistake(
+  context: DiagnosticFilterContext,
+  diagnostic: TypeshadeDiagnostic,
+  error: TypeshadeDiagnostic,
+): boolean {
+  if (diagnostic.uri !== error.uri || !within(diagnostic.span, error.span)) return false;
+  const options = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+  const actual = spanOfNode(options, context.sourceFile);
+  return (
+    ts.isTypeLiteralNode(options) &&
+    actual.start === diagnostic.span.start &&
+    actual.length === diagnostic.span.length &&
+    options.members.some((member) => member.name?.getText(context.sourceFile) === 'invariant')
   );
 }
