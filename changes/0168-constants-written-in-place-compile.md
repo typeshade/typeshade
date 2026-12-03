@@ -1098,10 +1098,10 @@ warning. Question 10 is about F6.
 
 **Status of this amendment.** The implementing session drafted it on 2026-12-03 (UTC), after it
 measured the code and before any implementing commit. That session is a Claude Code agent session.
-This line is attribution, not approval. **The owner has decided none of the proposals of this
-amendment.** The orchestrating session shows them to the owner. The status of the proposal stays
-`accepted`. Decisions 1 to 10 are not changed by this amendment. The text of P5, M7, M12 and the
-tables above stays as it is. This amendment states what changes, and nothing in it is decided.
+This line is attribution, not approval. **The owner decided the nine proposals of A1.7 on
+2026-12-03** (the record is at the head of A1.7). The status of the proposal stays `accepted`.
+Decisions 1 to 10 are not changed by this amendment. The text of P5, M7, M12 and the tables above
+stays as it is. This amendment states what changes. Where A1.7 differs from that text, A1.7 holds.
 
 **Measurement configuration (A1.1 to A1.6).** Date: 2026-12-03. Commit: `origin/main` at
 `0340ade` (the merge of pull request #1938). Tool: Bun 1.4.4. The method has two parts.
@@ -1224,9 +1224,20 @@ All forms below were run on the scratch tree. Both halves were silent. The text 
 - `x >> -1` gives `TS8015` (`SD0017`, `u32 literal -1`) from `compile()`. The editor gives nothing.
 - The literal `1e40` keeps S13.
 
-#### A1.7 Proposals of this amendment (proposal, none decided)
+#### A1.7 Proposals of this amendment, and the owner's decision
 
-Each item is a **Proposal**. The owner has decided none of them.
+**Decision (owner, 2026-12-03): "네".** The orchestrating session asked the owner this:
+"(recommended) the three rows (`const K: i32 = 7 / 0`, `7 % 0`, `clamp(5, 2, 1)`) stay refused
+with the sentences their valid neighbours get; Amendment A1 is approved as it stands, the
+module-variable sentence of item 6 included; merge when green." The owner answered "네".
+
+- The decision covers each of the nine items below: decided, 2026-12-03, the owner's word "네",
+  on the request above.
+- The orchestrating session showed the owner the sentence of item 6 word for word.
+- The orchestrating session relayed the request and the answer. The session that records them
+  here did not read the owner's own messages.
+- Each item keeps the label **Proposal** on its text, as the record of what the owner was shown.
+  The Decision line above holds.
 
 1. **P5 table, the rows of the kindless forms.** **Proposal:** the rows `const K: i32 = 7 / 0`,
    `const K: i32 = 7 % 0` and `const K: i32 = clamp(5, 2, 1)` stay refused. Each gets the sentence
@@ -1266,16 +1277,18 @@ Each item is a **Proposal**. The owner has decided none of them.
    the case of Rule 7.4 with no declared operand is answered by A1.1. The bullet on the fold of
    `3e38 * 10.` is answered by A1.4 for a function. `O1` was not measured in A1.
 
-**Status of A1.** Open until the owner decides. See Open items.
+**Status of A1.** Decided on 2026-12-03 (the record at the head of A1.7). The work that A1.7 names is not started.
 
 ## Open items and out of scope
 
 Open, each with its reason and its next action:
 
-- Amendment A1 (the pre-implementation check, 2026-12-03) is open until the owner decides each of
-  its proposals (A1.7). The first stop condition was met (A1.1). Next action: the orchestrating
-  session shows the proposals to the owner.
-
+- Amendment A1 (the pre-implementation check, 2026-12-03): the owner decided its nine proposals
+  on 2026-12-03 (A1.7). The first stop condition was met (A1.1). Next action: the implementation
+  does the module-scope rows, `compound-assign.ts` and `module-vars.ts` after this amendment merges.
+- Whether a kindless quotient or a kindless clamp compiles in an i32 position
+  (`const K: i32 = 7 / 2`) is outside this change (A1.7, item 1). Next action: an issue, opened by
+  the orchestrating session.
 - The literal `1e400` passes the front end, `compile()` fails with `TS8015` (`SD0017`), and the
   editor says nothing (M6). Next action: an issue of its own, opened by the orchestrating session.
 - `1. % 0.` through a helper is NaN on WGSL and the oracle and 1 on GLSL (M4). It exists today.
