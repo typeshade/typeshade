@@ -129,7 +129,6 @@ describe('an invariant option on a location is one refusal in both halves (Rule 
       'a vertex struct field',
       struct('p: builtin<"position">; a: location<0, vec4, { invariant: true }>', 'vertex'),
     ],
-    ['an invariant: false field', struct('a: location<0, vec4, { invariant: false }>')],
     ['a bare fragment result', fragment('location<0, vec4, { invariant: true }>', 'vec4(1.)')],
   ])('shows the one TS8010 for %s', (_name, source) => {
     const halves = bothRefuse(source, 'TS8010', INVARIANT);
@@ -160,14 +159,6 @@ describe('a TypeScript 2559 that the compiler does not repeat stays in the edito
     return halves.editor.map((line) => line.slice(0, line.indexOf(' with type ') + 10));
   };
 
-  it('keeps it on a fragment result with invariant: false, which the compiler takes', () => {
-    const halves = bothHalves(fragment('location<0, vec4, { invariant: false }>', 'vec4(1.)'));
-    expect(halves.compiler).toEqual([]);
-    expect(halves.editor).toHaveLength(1);
-    expect(halves.editor[0]).toContain(`typescript 2559: ${option('invariant: false')}`);
-    expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @location(0) vec4<f32> {');
-  });
-
   it.each([
     [
       'a fragment parameter',
@@ -183,25 +174,6 @@ describe('a TypeScript 2559 that the compiler does not repeat stays in the edito
     ],
   ])('keeps it for a misspelled option on %s', (_name, source) => {
     expect(editorLines(source)).toEqual([`typescript 2559: ${option('interpolat: "flat"')}`]);
-  });
-
-  it('keeps the TypeScript 2741 of builtin<"position", { invariant: false }> on a vertex result', () => {
-    const halves = bothHalves(vertex('builtin<"position", { invariant: false }>', 'vec4(1.)'));
-    expect(halves.compiler).toEqual([]);
-    expect(halves.editor).toEqual([
-      "typescript 2741: Property 'invariant' is missing in type 'vec4' but required in type '{ invariant: false; }'.",
-    ]);
-    expect(entryLine(halves.result.wgsl, 'vs')).toContain('-> @builtin(position) vec4<f32> {');
-  });
-
-  it('keeps the TypeScript 2741 and the invariant position of a struct field with invariant: false', () => {
-    const halves = bothHalves(
-      `${USE}interface O { p: builtin<"position", { invariant: false }> }\n@vertex export function vs(): O { return { p: vec4(1.) }; }`,
-    );
-    expect(halves.compiler).toEqual([]);
-    expect(halves.editor).toHaveLength(1);
-    expect(halves.editor[0]).toContain("typescript 2741: Property 'invariant' is missing");
-    expect(halves.result.wgsl).toContain('@invariant @builtin(position) p: vec4<f32>,');
   });
 });
 

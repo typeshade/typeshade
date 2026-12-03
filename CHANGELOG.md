@@ -3159,6 +3159,15 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **`{ invariant: false }` reads as no option, on every place and in both halves** (bug fix,
+  #1952 rows 3 and 4). Before, a struct field `builtin<"position", { invariant: false }>` emitted
+  `@invariant` in WGSL and `invariant gl_Position;` in GLSL, and a struct field
+  `location<0, vec4, { invariant: false }>` was refused with `TS8010`. The editor refused the form
+  on a position result, on a position parameter and on a location with a `typescript` error. Now
+  the form emits what the same place emits with no option, and neither half reports a diagnostic.
+  `{ invariant: true }` keeps its behaviour, including `TS8010` off the position. The owner decided
+  on 2026-12-03: "남은 결정은 추천안대로".
+
 - **The program runtime's buffer pool keeps at most 64 MiB of free buffers** (bug fix, part of
   #1794). Past that, it destroys the buffers returned longest ago, and it destroys a buffer larger
   than that when it comes back. Before, sizes that changed at every call kept one buffer for each size

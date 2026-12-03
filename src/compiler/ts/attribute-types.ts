@@ -20,6 +20,14 @@ export function locationRefusal(argument: ts.Expression | undefined): string {
     : '@location takes one non-negative integer literal: @location(0).';
 }
 
+function isTrueLiteral(node: ts.TypeNode | undefined): boolean {
+  return (
+    node !== undefined &&
+    ts.isLiteralTypeNode(node) &&
+    node.literal.kind === ts.SyntaxKind.TrueKeyword
+  );
+}
+
 const OPTIONS = ['interpolate', 'invariant', 'blend_src'] as const;
 
 export function attributeArgumentsOf(ref: ts.TypeReferenceNode): {
@@ -146,7 +154,7 @@ export function typeDecoratorsOfType(
           if (!(OPTIONS as readonly string[]).includes(member.name.text)) continue;
           const value = member.type;
           if (member.name.text === 'invariant') {
-            decorator(member.name, undefined, member);
+            if (isTrueLiteral(value)) decorator(member.name, undefined, member);
             continue;
           }
           const values =
