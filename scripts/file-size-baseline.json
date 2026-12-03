@@ -60,7 +60,7 @@
   "src/compiler/ts/return-inference.test.ts": 606,
   "src/compiler/ts/semantic.ts": 686,
   "src/compiler/ts/sequence.ts": 576,
-  "src/compiler/ts/source-file.ts": 851,
+  "src/compiler/ts/source-file.ts": 850,
   "src/compiler/ts/span.test.ts": 696,
   "src/compiler/ts/specifier.test.ts": 416,
   "src/compiler/ts/stage-call.test.ts": 573,

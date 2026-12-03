@@ -5,7 +5,7 @@ import { CHECK_FN, stackOverflowLabels } from '../../check-message.js';
 import { mapChildren } from '../../ir/visit.js';
 import type { Ctx } from './context.js';
 import { STACK_CAPACITY, type Field } from './frames.js';
-import { hasCallTo } from './groups.js';
+import { callsMember, hasCallTo } from './groups.js';
 
 type Call = Extract<Expr, { op: 'call' }>;
 
@@ -156,7 +156,9 @@ export function lowerExpr(e: Expr, c: Ctx): Expr {
   if (!hasCallTo(e, c.group.names)) return rename(e, c);
   switch (e.op) {
     case 'call':
-      return c.group.names.has(e.fn) ? emitCall(ordered(e, c) as Call, c, true) : ordered(e, c);
+      return callsMember(e, c.group.names)
+        ? emitCall(ordered(e, c) as Call, c, true)
+        : ordered(e, c);
     case 'logical':
     case 'select':
     case 'matchExpr':
@@ -167,7 +169,7 @@ export function lowerExpr(e: Expr, c: Ctx): Expr {
 }
 
 export function lowerCallStatement(e: Expr, c: Ctx): Expr | undefined {
-  if (e.op === 'call' && c.group.names.has(e.fn)) {
+  if (callsMember(e, c.group.names)) {
     emitCall(ordered(e, c) as Call, c, false);
     return undefined;
   }

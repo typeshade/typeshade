@@ -1,5 +1,10 @@
 import type { Expr, FuncDecl, Stmt } from '../../ir/index.js';
 import { eachExpr, eachStmtExpr } from '../../ir/visit.js';
+import { isBuiltinId } from '../../builtin-ids.js';
+
+export function callsMember(e: Expr, names: ReadonlySet<string>): boolean {
+  return e.op === 'call' && names.has(e.fn) && (e.declRef !== undefined || !isBuiltinId(e.fn));
+}
 
 export function calleesIn(body: readonly Stmt[], names: ReadonlySet<string>): string[] {
   const found: string[] = [];
@@ -8,7 +13,7 @@ export function calleesIn(body: readonly Stmt[], names: ReadonlySet<string>): st
       s,
       (e) =>
         eachExpr(e, (x) => {
-          if (x.op === 'call' && names.has(x.fn)) found.push(x.fn);
+          if (x.op === 'call' && callsMember(x, names)) found.push(x.fn);
         }),
       scan,
     );
@@ -56,7 +61,7 @@ export function recursiveGroups(funcs: readonly FuncDecl[]): FuncDecl[][] {
 export function hasCallTo(e: Expr, names: ReadonlySet<string>): boolean {
   let found = false;
   eachExpr(e, (x) => {
-    found ||= x.op === 'call' && names.has(x.fn);
+    found ||= callsMember(x, names);
   });
   return found;
 }
