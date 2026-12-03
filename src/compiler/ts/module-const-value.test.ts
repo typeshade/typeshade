@@ -178,7 +178,7 @@ describe('what a module constant still is not', () => {
   it('rejects a value that is not constant', () => {
     bothRefuse(
       `"use typeshade";
-        const V = vec3(fwidth(1.), 0., 0.)
+        const V = vec3(fwidth(1.), 0., 0.);
         export function f(): vec3 {
           return V;
         }
