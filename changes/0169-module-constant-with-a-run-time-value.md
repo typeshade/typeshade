@@ -72,9 +72,11 @@ This revision re-measured each statement that depends on `main`.
   `src/bundle-ceiling-policy.test.ts` were read. `bunx vitest run examples/emit-goldens.test.ts`
   ran once: 70 passed.
 - **Not re-measured.** The prototype numbers of shape E (`5172d2f`) stay with their configuration
-  (`0340ade` and the scratch branch). Two later branches of the orchestrating session exist on
-  `origin`: `claude/measure-0169-shape-e` (head `fd8ed2ec`) and `claude/measure-0169-shape-h` (head
-  `e98799b2`). This text does not read their results (open items). The prototype outputs (the "After" columns, F1 to F11)
+  (`0340ade` and the scratch branch). Two later branches exist on `origin`:
+  `claude/measure-0169-shape-e` (head `fd8ed2ec`) and `claude/measure-0169-shape-h` (head
+  `e98799b2`). The bundle numbers and the three differences of shape H are those that the owner was
+  shown on 2026-12-03 (see "Shape H, built and measured"). This revision read the file list and the
+  head of the H branch only. The prototype outputs (the "After" columns, F1 to F11)
   stay with their configuration (`0340ade` and the scratch branch). No Tint, ANGLE or device run was
   repeated: a text that this revision shows as unchanged was compared as text only.
 - **Result.** In the text, a statement that changed says "`bbfbf65c`". The findings of the
@@ -352,8 +354,8 @@ of f32 (about ±3.4e38), and there is no wider type here for it to take.` It is 
 ### The prototype record (fact)
 
 The prototype is a **scratch branch**, made from `origin/main` `0340ade`. It is pushed as
-`claude/proposal-0169-prototype` (head `9d68658`), as a measurement record that a later session can
-build shape H on. It has no pull request and is never proposed for merge. Its commits are `5e5e49d`
+`claude/proposal-0169-prototype` (head `9d68658`), as a measurement record. Shape H is built on a
+later branch (see "Shape H, built and measured"). It has no pull request and is never proposed for merge. Its commits are `5e5e49d`
 (F1), `5172d2f` (shape E), `edd6141` (the revert of E) and `9d68658` (shape F). It gives numbers and device facts for
 this text, and nothing else. It has no tests, no documents and no comment policy. The numbers of a
 real implementation are higher (see the estimate below).
@@ -456,15 +458,28 @@ the measured sizes in bytes, minified and gzipped. Nothing in `scripts/bundle-ce
   `settleConstExprs`"). It was measured because the task of the ceiling asked for a shape with fewer
   core bytes.
 - **Shape F with a hook** (the front end keeps the constant and the variable in the module, and the
-  writers skip them) and **shape H** (below) are the shapes that could keep the host's values.
-  Neither is built.
-- **Shape H (inference, not built, not measured).** `compile().module` stays as the front end built
-  it, for the oracle, the host view and the language service. A lifted copy of the module goes to
-  the writers, to `buildGlCompute` and to the manifest (`packModule`). The lift sits in a module
-  that only `src/compiler/` imports. **Fact (the reviewer's import crawl):** `src/emit.ts`,
-  `src/fuse.ts` and `src/runtime.ts` each reach `src/core/passes/const-expr.ts`. So whether the
-  runtime bundles need the lift depends on whether the manifest carries the lifted IR. **Unknown:**
-  the cost of a second IR, and what the host export and the fuse paths read from it.
+  writers skip them) is a shape that could keep the host's values. It is not built.
+- **Shape H, built and measured (fact).** The branch is `origin/claude/measure-0169-shape-h` (head
+  `e98799b25c48595ae647a935e41b89fda69328a0`). A measuring session made it from `main` `76da0e44`.
+  It lifts in the front end (`src/compiler/ts/lift-run-time-constants.ts`, 83 lines; the branch
+  changes 13 files, 321 insertions and 49 deletions, read from the file list and the head only).
+  `compile().module` stays as the front end built it, for the oracle, the host view and the
+  language service. A lifted copy goes to the writers and the manifest. **Fact (measured on `main`
+  `76da0e44`, Bun 1.4.4, 2026-12-03; shown to the owner at 11:13 UTC).** Shape H is +0 bytes in
+  all 15 cells. Shape E on the same commit is +398 (runtime `bytes`), +419 (runtime `split.total`),
+  +377 in each of the three emit cells, +423 (fuse `bytes`) and +377 (fuse `split.total`). **The H
+  bundle numbers were re-run by the measuring session's orchestrator, not by this session or by
+  the measuring session.** On 12 examples, E and H give the same diagnostics, WGSL, GLSL and oracle
+  values. Not run: a hardware GPU, the full test suite, a fused entry, the WebGL2 executor. **Three
+  differences between E and H (fact, as shown to the owner).**
+  1. `emitModule(compile().module)` called directly gives, on H, the unlifted `const K: f32 =
+sqrt((-1.0));`, and Tint refuses it. E gives valid text. `scripts/compile-gate.ts` (22 places)
+     and `examples/print.ts` call it so.
+  2. H has two IRs when a declaration is tainted. A real defect met while building it: a kernel
+     function read a `K` that had no declaration (fixed there).
+  3. A local named `_k_K` collides on E and on H. The implementation fixes it (F11, P7).
+     **Fact (the reviewer's import crawl, earlier):** `src/emit.ts`, `src/fuse.ts` and `src/runtime.ts`
+     each reach `src/core/passes/const-expr.ts`.
 - **Shape G** (E, and delete the core bytes that only the module-scope refusal uses). **Fact, by
   reading:** nothing of `src/core/` exists for the refusal alone. `OUTSIDE_DOMAIN` of
   `src/core/builtin-domain.ts` is read by `src/core/passes/const-value.ts`, which `checkedOperand`
@@ -477,10 +492,10 @@ the measured sizes in bytes, minified and gzipped. Nothing in `scripts/bundle-ce
   taint (about 20 of the 76 lines), about 90 to 100 bytes (**estimate**, at 4.5 to 5.0 bytes for
   each line). E2 adds a field to `ConstDecl` and `ModuleVarDecl`. It is not measured.
 - **Decision and approved cost of question 1 (2026-12-03).** The owner chose shape E and a raise of
-  the seven ceiling cells ("남은 결정은 추천안대로"). The recommendation was given in the
-  conversation, with the reason "the owner's chosen place; one IR; every emit function that takes
-  the module gives valid text". Shape H, the alternative not taken, gives `emitModule(compile().module)`
-  an unlifted module that Tint refuses. The conversation measured at `main` `76da0e44` with Bun
+  the seven ceiling cells ("남은 결정은 추천안대로"). The options were those that the
+  orchestrating session showed at 11:13 UTC (question 1, "Options as shown"). Shape H, the
+  alternative not taken, measured +0 bytes in all 15 cells, and gives `emitModule(compile().module)`
+  an unlifted module that Tint refuses (above). The measurement is of `main` `76da0e44` with Bun
   1.4.4. The approved cost is the raise of these seven cells of `scripts/bundle-ceiling.json`:
   - runtime `bytes`: 182335 against a ceiling of 181937.
   - runtime `split.total`: 183919 against 183500.
@@ -685,8 +700,10 @@ The old sentence is copied word for word from `docs/language-design.md`, `docs/u
 of `bbfbf65c`. The quotes of section 6.1, Rules 6.3, 6.5 and 8.13, the statement of Rule 11.27,
 surface §12 (edit 1 and edit 3), §24, §26 and §52 and the `AGENTS.md` bullet are word for word.
 The quote of surface §12 edit 2 drifted (below), and so did each line number. The new sentences are
-as before. The new sentence is a proposal. The owner has not read
-these words. The rule text says what the program means. It names no shape: the oracle and the host
+as before. The new sentence is a proposal. On 2026-12-03 (question 2a) the owner read, word for
+word, the section 6.1 sentence with its older first clause, the Rule 6.3 addition and the Rule 6.5
+addition. The owner has not read the other new words below. For Rules 11.27 and 8.13 the owner was
+shown a pointer to this section only. The rule text says what the program means. It names no shape: the oracle and the host
 see the constant and the variable start from the initializer on every shape that question 1 offers.
 The file that holds the lift is written "the lift (its file depends on question 1)".
 
@@ -739,8 +756,9 @@ specializes the WGSL array." New text, added after the first sentence:
 > declaration order.
 
 **Rule 7.4 (the paragraph on module scope and the `Enforced by` line).** **Proposal.** The owner
-decided question 2a on the words of section 6.1 and of Rules 6.3, 6.5 and 11.27. These words carry
-the same decision into Rule 7.4 and the owner has not read them. Old (`docs/language-design.md`,
+decided question 2a on the words of section 6.1 and of Rules 6.3 and 6.5 (read word for word) and
+of Rule 11.27 (a pointer only). These words carry the same decision into Rule 7.4 and the owner has
+not read them. Old (`docs/language-design.md`,
 line 691): "At module scope the float forms of the last sentence are not implemented yet. They are
 refused with the "not supported yet" sentence of surface §22 until F6 of
 `changes/0168-constants-written-in-place-compile.md` (OD-9). The GLSL value of the float remainder
@@ -998,9 +1016,10 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 questions reverses an entry, with one exception that is not offered: shape F as built reads against
 the last bullet of OD-9 (the host's values, fact F9). It stays in the text as a measurement and is
 no option of question 1. The other shapes keep the host's values, or are not built and say so.
-Every offered option compiles the forms. Question 1 offers a ceiling rise, shapes that are not built
-and a search for core bytes. No offered option keeps a refusal or drops a tier, except where a
-question names it as an option with its cost (questions 2b and 6, each with no recommendation).
+Every offered option compiles the forms. Question 1 offers a ceiling rise (shape E), shape H with
+a wrapper, shape H as it is, and, in the earlier text, shapes that are not built and a search for
+core bytes. No offered option keeps a refusal or drops a tier, except where a question names it as
+an option with its cost (questions 2b and 6; each shown with a recommendation at 11:13 UTC).
 
 ## Why the compiler cannot do it
 
@@ -1093,8 +1112,9 @@ no diagnostic code and no surface form. It removes refusals.
 - Not measured: a hardware GPU, Dawn's D3D and Metal backends, GLSL values on any real driver, the
   values of the WebGL2 pass program, a fused entry, the kernel face on shape E, a class static or a
   namespace member, a struct-typed constant, the run-time cost of a helper that recomputes its
-  constants, a golden of the six forms at module scope (0168 is on `main`, and the front end refuses the forms there, so no such golden exists), shape H, shape F
-  with a hook, and the name collisions of a name other than `_k_K` and `_c2` on shape E.
+  constants, a golden of the six forms at module scope (0168 is on `main`, and the front end refuses the forms there, so no such golden exists), shape F
+  with a hook, the real implementation's bytes, and the name collisions of a name other than
+  `_k_K` and `_c2` on shape E. Shape H was measured by another session (above).
 - Unknown: the duration and the cost of the work.
 - Decided on 2026-12-03: questions 1, 2a, 2b, 3, 4, 5 and 6. To resolve before acceptance: the
   second review and the owner's acceptance of the revised text.
@@ -1149,20 +1169,20 @@ no diagnostic code and no surface form. It removes refusals.
 - **Disposition.** The orchestrating session decided each disposition. This revision verified each
   finding before it applied it. The table gives the result.
 
-| No  | Severity   | Finding                                                                                          | Result                                                                                                                                               |
-| --- | ---------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | must-fix   | P7 names a mechanism that cannot work by position, and the collision is real on shape E.         | Verified (probe on `5172d2f`). Fixed: F11, P7, the tests list, open items.                                                                           |
-| 2   | must-fix   | The "Before" column of D1 to D6 still names S5 and S9 to S12.                                    | Verified. Fixed: the column names S-M.                                                                                                               |
-| 3   | should-fix | The section 6.1 sentence contradicts itself.                                                     | Verified. Fixed: new first clause, the accepted wording shown beside it.                                                                             |
-| 4   | should-fix | The new §22 text refers in a circle for `f64`.                                                   | Verified. Fixed: §22 prints the sentence.                                                                                                            |
-| 5   | should-fix | The `f64` refusal is a new statement with no decision, and OD-12 asks for it on the list.        | Verified. Fixed: P5 (j), the table, open items, "Owner's decisions" (no entry reversed or strained, no question added).                              |
-| 6   | should-fix | A sixth test, a vector-divisor case, and no plan for hunks 4 and 5 or `module-vars.ts`.          | Verified. Fixed: P5 (f), (g), (h), (k); programs D7 and D8; the tests list.                                                                          |
-| 7   | should-fix | The mechanism that keeps an integer constant refused is unstated.                                | Measured on `5172d2f`: refused. Fixed: the mechanism is stated; a test is in the plan.                                                               |
-| 8   | should-fix | New "after" texts that the owner has not read are not all listed, and §12 edit 2 has no wording. | Verified. Fixed: open items list ten texts; §12 edit 2 is in full.                                                                                   |
-| 9   | should-fix | The approved extent of the ceilings is not recorded as numbers.                                  | Verified. Fixed: a cap per cell (ceiling + 650), `OWNER_RAISED` and the budget cells.                                                                |
-| 10  | note       | Two commits are cited that "do not exist".                                                       | **Not true as stated:** both commits exist on `origin` branches. Fixed otherwise: the numbers cite `5172d2f`; the two branches are named; open item. |
-| 11  | note       | "Changed no decision and no design"; the baseline is behind `origin/main`.                       | Verified. Fixed: the control rows; the branch merged `f2b1eefb`.                                                                                     |
-| 12  | note       | P5 (a) and (b) are under-specified; a literal `1e40` stays refused.                              | Verified (probe). Fixed: P5 (a), (b), (b1). P5 also corrects the `foldConstValue` wording (i).                                                       |
+| No  | Severity   | Finding                                                                                          | Result                                                                                                                                                                                                                                |
+| --- | ---------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | must-fix   | P7 names a mechanism that cannot work by position, and the collision is real on shape E.         | Verified (probe on `5172d2f`). Fixed: F11, P7, the tests list, open items.                                                                                                                                                            |
+| 2   | must-fix   | The "Before" column of D1 to D6 still names S5 and S9 to S12.                                    | Verified. Fixed: the column names S-M.                                                                                                                                                                                                |
+| 3   | should-fix | The section 6.1 sentence contradicts itself.                                                     | Verified. Fixed: new first clause, the accepted wording shown beside it.                                                                                                                                                              |
+| 4   | should-fix | The new §22 text refers in a circle for `f64`.                                                   | Verified. Fixed: §22 prints the sentence.                                                                                                                                                                                             |
+| 5   | should-fix | The `f64` refusal is a new statement with no decision, and OD-12 asks for it on the list.        | Verified. Fixed: P5 (j), the table, open items, "Owner's decisions" (no entry reversed or strained, no question added).                                                                                                               |
+| 6   | should-fix | A sixth test, a vector-divisor case, and no plan for hunks 4 and 5 or `module-vars.ts`.          | Verified. Fixed: P5 (f), (g), (h), (k); programs D7 and D8; the tests list.                                                                                                                                                           |
+| 7   | should-fix | The mechanism that keeps an integer constant refused is unstated.                                | Measured on `5172d2f`: refused. Fixed: the mechanism is stated; a test is in the plan.                                                                                                                                                |
+| 8   | should-fix | New "after" texts that the owner has not read are not all listed, and §12 edit 2 has no wording. | Verified. Fixed: open items list ten texts; §12 edit 2 is in full.                                                                                                                                                                    |
+| 9   | should-fix | The approved extent of the ceilings is not recorded as numbers.                                  | Verified. Fixed: a cap per cell (ceiling + 650), `OWNER_RAISED` and the budget cells.                                                                                                                                                 |
+| 10  | note       | Two commits are cited that "do not exist".                                                       | **Not true as stated:** both commits exist on `origin` branches. Fixed otherwise: the numbers cite `5172d2f` and the branches are named. A later revision reconciled shape H with the shown text (see "Shape H, built and measured"). |
+| 11  | note       | "Changed no decision and no design"; the baseline is behind `origin/main`.                       | Verified. Fixed: the control rows; the branch merged `f2b1eefb`.                                                                                                                                                                      |
+| 12  | note       | P5 (a) and (b) are under-specified; a literal `1e40` stays refused.                              | Verified (probe). Fixed: P5 (a), (b), (b1). P5 also corrects the `foldConstValue` wording (i).                                                                                                                                        |
 
 ### Approval and plan record
 
@@ -1235,7 +1255,23 @@ OD-12 (see "Check against the entries").
      `fuse` `initial` (17770), where E leaves 62 and 2 bytes of room. Seven cells are measured over
      their ceilings, and up to nine could be over with a real implementation.
 
-   - **The options.**
+   - **Options as shown to the owner (2026-12-03, 11:13 UTC; the owner's words selected 1).** The
+     rule of `CLAUDE.md`, Merging (only the owner raises a number of `scripts/bundle-ceiling.json`)
+     and the rule of 0168 question 10 (the lift is a new file `src/core/passes/const-lift` inside
+     `settleConstExprs`) point different ways. The example shown: `const K: f32 = sqrt(-1.)` gives
+     `let _k_K = sqrt(_c2);` from every emit function on E. On H only `compile().wgsl` does, and
+     `emitModule(compile().module)` gives a text that Tint refuses.
+     1. **Recommended: E, and a raise of seven ceiling cells.** Reason shown: the owner's chosen
+        place; one IR; every emit function that takes the module gives valid text. Risk shown:
+        +377 to +423 bytes measured, 450 to 650 bytes estimated for the real implementation, and
+        one contract pinned by `const-bind.test.ts` changes. Undo shown: a ceiling can go down
+        again.
+     2. **H, and a wrapper in the emit functions of `src/index.ts` that lifts first.** Reason shown:
+        0 bytes, and it closes difference 1 (not implemented, an inference). Risk shown: two IRs,
+        so every consumer must read the same copy, and it departs from the place in 0168 question 10. Undo shown: possible; the lift can move to the core later.
+     3. **H as it is.** Risk shown: the risk of 2, and difference 1 stays.
+   - **Options of the text before 11:13 UTC (record).** They were written before shape H was
+     measured.
      1. **Shape E and a rise of the ceilings.** Action: the owner raises the ceilings, and
         `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts` records each. The prototype rises are
         398, 419, 377, 377, 377, 423 and 377 bytes, and an estimate of 450 to 650 bytes each for a
@@ -1248,10 +1284,8 @@ OD-12 (see "Check against the entries").
      3. **Build and measure shape H, or shape F with a hook, before the owner decides the ceiling.**
         Both could keep the host's values (H: a second IR for the writers, the pass program and
         the manifest; F with a hook: the writers skip the declarations). Cost: one more prototype
-        session. The form stays refused meanwhile, a gap under OD-12. Unknown: the cost of a second
-        IR, what the host export and the fuse paths read, and whether the runtime bundles need the
-        lift (they do when the manifest carries the lifted IR). Undo: the prototype is a scratch
-        branch.
+        session. The form stays refused meanwhile, a gap under OD-12. Shape H was then built and
+        measured (see "Shape H, built and measured"). Shape F with a hook is not built.
      4. **Delete core bytes elsewhere.** Not searched. Shape G (delete the core bytes that only the
         module-scope refusal uses) frees 0 bytes, by reading. Cost and size: unknown.
    - **Listed after the options, measured and not offered: shape F as built.** It costs 0 bundle
@@ -1266,6 +1300,12 @@ OD-12 (see "Check against the entries").
    **2a. The oracle against the device.** **Decided 2026-12-03:** the owner answered "남은 결정은
    추천안대로", which selects the recommendation. Recommended: apply the new sentences of "The text of the
    rules and the surface that changes" in the implementing pull request.
+   - **Words shown to the owner (11:13 UTC; "추천대로" selected them).** Word for word: the
+     section 6.1 sentence with the clause "a value that the program fixes before any invocation
+     reads it" (this revision changes that clause, finding 3); the Rule 6.3 addition; the Rule 6.5
+     addition. For Rules 11.27 and 8.13 the owner was shown only that their sentences are in the
+     section "The text of the rules and the surface that changes". The Rule 6.3 rationale, Rule
+     7.4 and the surface sections were not shown.
    - **Action.** Confirm the new words of section 6.1 and of Rules 6.3, 6.5 and 11.27.
    - **The words that read against an entry.** Rule 6.3's rationale says "a module constant must be
      one value on every backend", and section 6.1 says a module constant is "a value fixed at
@@ -1302,7 +1342,17 @@ OD-12 (see "Check against the entries").
    - **Example under 0168 question 6 and OD-12.** `h(1., 0.)` with `h(a, b) = a % b` compiles today
      and gives NaN on W and 1 on G. The direct form `return 1. % 0.;` in a function compiles
      (0168 is implemented; `bbfbf65c`, probe: no diagnostic in either half), with the same pair.
-   - **Option (a).** The module constant compiles with the recorded difference, as in a function.
+   - **Options as shown to the owner (11:13 UTC; the owner's words selected 1).** Rule 1.6 (the
+     same answer on every target) and 0168 question 6 with OD-12 point different ways.
+     1. **Recommended: the module constant compiles, with the same recorded difference.** Reason
+        shown: it gives the value of the same expression in a function, a difference that the owner
+        accepted in 0168 question 6. Risk shown: one constant differs between WebGPU and WebGL2.
+        Undo shown: possible.
+     2. **Fix the GLSL remainder value first, then compile.** Reason shown: the difference goes
+        away. Risk shown: it needs a hardware measurement, which could not run there.
+     3. **Keep refusing with "not supported yet".** Risk shown: the gap that OD-12 asks to close
+        stays.
+   - **Option (a) of the text before 11:13 UTC (record; it is option 1 above).** The module constant compiles with the recorded difference, as in a function.
      Risk: a program that reads it differs between WebGPU and WebGL2. Undo: possible (OD-6).
    - **Option (b).** The module constant `1. % 0.` stays refused as "not supported yet" until the
      GLSL value is fixed (0168 question 6, option 3, open work). OD-9's first reason names it.
@@ -1319,6 +1369,8 @@ OD-12 (see "Check against the entries").
    exists. The text below is the earlier recommendation and its alternative, kept as the record.
    Its statements about the state of `main` are those of `0340ade`: at `bbfbf65c` 0168 is
    implemented and the six forms compile in a function.
+   - **As shown to the owner (11:13 UTC; confirmation only).** "The implementing pull request is
+     one. #1964 has merged, so the dependency is gone."
    - **Action.** Decide whether the implementation is one pull request after 0168 or two pull requests.
    - Reason: the class D forms compile in a function today, so the module-scope gap is OD-12's gap
      with no dependency. The six forms are refused in a function today, and a module scope that
@@ -1333,6 +1385,9 @@ OD-12 (see "Check against the entries").
 4. **A helper function computes a lifted constant again on each call.** **Decided 2026-12-03:** the
    owner answered "남은 결정은 추천안대로", which selects the recommendation. Recommended: accept the
    cost.
+   - **As shown to the owner (11:13 UTC; confirmation only).** "A helper function that reads a
+     lifted constant computes it again at each call. The owner accepts this cost." The unit of the
+     lift (cost 2 below) was not in the shown text.
    - **Action.** Accept the recorded cost that a helper that reads a lifted constant computes it
      again at each call, and that the unit of the lift is the whole declaration.
    - **Basis of the recommendation.** The candidate table of 0168 ("Follow-up F6") records the cost
@@ -1356,6 +1411,9 @@ OD-12 (see "Check against the entries").
 5. **A module variable is set at the start of each entry (B).** **Decided 2026-12-03:** the owner
    answered "남은 결정은 추천안대로", which selects the recommendation. Recommended: accept B and its
    costs.
+   - **As shown to the owner (11:13 UTC; confirmation only).** "A module variable is set at the
+     start of each entry. Tint accepted the form `if (K > 0.) textureSample(…)` on E and on H (the
+     software backend)."
    - **Action.** Accept the recorded cost of B for a module variable: the assignment at the start
      of each entry, and the effect on uniform control flow.
    - **Basis of the recommendation.** The candidate table of 0168 records B as "the only candidate
@@ -1377,6 +1435,13 @@ OD-12 (see "Check against the entries").
 6. **Integer constants with a run-time value, a `case` label and an array length.** **Decided
    2026-12-03:** option 1. The owner answered "남은 결정은 추천안대로". The text had no
    recommendation. The recommendation was given in the conversation.
+   - **Options as shown to the owner (11:13 UTC; the owner's words selected 1).** No entry of
+     `docs/owner-decisions.md` sets the scope.
+     1. **Recommended: a follow-up proposal.** The integer constant, the array length and the
+        `case` label stay refused in 0169. Reason shown: it limits 0169 to what was measured. Risk
+        shown: the OD-12 gap stays until the follow-up. Undo shown: the follow-up closes it.
+     2. **Include an integer constant that is only read as a value (`x + N`).** Risk shown: the
+        size is unknown, and there is no prototype.
    - **Action.** Decide whether this proposal also lifts an integer constant that is read only as a
      value, or leaves every integer constant to a follow-up.
    - **Fact.** The table "What stays refused" finds no rule for the integer constant, the array
@@ -1419,8 +1484,9 @@ Open, each with its reason and its next action:
   fixes it.
 - The unit of the lift is the whole declaration (question 4, cost 2). Lifting only the tainted
   element is not designed and not measured. Next action: a later design, if the owner asks.
-- Shape H and shape F with a hook are not built (question 1, option 3). The owner chose option 1
-  (shape E) on 2026-12-03, so no action is open.
+- Shape F with a hook is not built. Shape H is built and measured (+0 bytes). The owner chose
+  option 1 of the options shown (shape E and a raise) on 2026-12-03, so no action is open for
+  either shape.
 - The numbers of a real implementation are an estimate: seven cells are measured over their ceilings
   and up to nine could be. Next action: the implementation measures each cell, and stops if a cell
   is above its ceiling or past the approved extent (question 1, "The approved cost of question 1").
@@ -1437,21 +1503,24 @@ Open, each with its reason and its next action:
 - The run-time cost of a helper that recomputes its constants is not measured (question 4).
 - The revised text has had no second independent review. Next action: the orchestrating session
   runs it before the proposal is accepted.
-- New "after" texts that the owner has not read. Reason: a finding made them after decision 2a, or
-  a review finding changed them. Next action: show the owner the old and the new text of each
-  before the proposal is accepted. No choice of wording is open except where a bullet says so.
-  1. The first clause of the section 6.1 sentence (review finding 3). The owner accepted the older
-     clause under question 2a.
-  2. Rule 7.4 (the paragraph on module scope and the `Enforced by` clause).
-  3. Rule 8.13 (the rationale phrase). The text does not say that the owner saw it.
-  4. Surface §12 edit 2 (the new sentence on an integer constant, in full), edit 3 and edit 4.
-  5. Surface §22 (the bullet on a float form at module scope, with the `f64` sentence).
-  6. Surface §24 (the new paragraph) and surface §26 (the changed word). The text does not say that
-     the owner saw them.
-  7. Surface §52 (the bullet on a constant call outside its domain).
-  8. The `AGENTS.md` bullet on `ConstDecl.valueExpr` and the `gate:compile` paragraph.
-  9. The rows of `src/AGENTS.md`.
-  10. The doc comment of `CONST_BIND_MODULE_REFUSED`.
+- New "after" texts that the owner has not read. **Rule.** A text counts as read only if the text
+  shown to the owner on 2026-12-03 at 11:13 UTC has it word for word. Read word for word: the
+  Rule 6.3 addition, the Rule 6.5 addition and the section 6.1 sentence with its older first
+  clause. Not read, by that rule: the texts below. Next action: show the owner the old and the new
+  text of each before the proposal is accepted. No choice of wording is open.
+  1. The first clause of the section 6.1 sentence (review finding 3).
+  2. The Rule 6.3 rationale and its `Derives from` and `Enforced by` lines.
+  3. Rule 7.4 (the paragraph on module scope and the `Enforced by` clause).
+  4. Rule 8.13 (the rationale phrase). The owner was shown a pointer only.
+  5. Rule 11.27 (the statement, the rationale, `Derives from` and `Enforced by`). The owner was
+     shown a pointer only. Decision 2a covers it by that pointer.
+  6. Surface §12 edit 1, edit 2 (in full), edit 3 and edit 4.
+  7. Surface §22 (the bullet on a float form at module scope, with the `f64` sentence).
+  8. Surface §24 (the new paragraph) and surface §26 (the changed word).
+  9. Surface §52 (the bullet on a constant call outside its domain).
+  10. The `AGENTS.md` bullet on `ConstDecl.valueExpr` and the `gate:compile` paragraph.
+  11. The rows of `src/AGENTS.md`.
+  12. The doc comment of `CONST_BIND_MODULE_REFUSED`.
 - The `f64` constant refusals (a division by a proven zero, a value that two finite f32 words cannot
   hold) are a gap under OD-12 (P5 (j); the table "What stays refused"). They are existing behaviour.
   Next action: a follow-up issue on `typeshade/typeshade` that asks the owner for the `f64` scope.
@@ -1461,11 +1530,6 @@ Open, each with its reason and its next action:
   proposal of question 6 owns the change.
 - Program D8 (`A / vec3(1., 0., 1.)`) was not prototyped, and D7 has no Tint, ANGLE or device run.
   Next action: the implementation measures both.
-- The two branches `claude/measure-0169-shape-e` and `claude/measure-0169-shape-h` of the
-  orchestrating session exist on `origin`. This text describes shape H as not built and not
-  measured, and it does not read those branches. Next action: the orchestrating session reconciles
-  the shape H description with that work. The finding that said the two commits do not exist was
-  not true.
 - Downstream repositories were not searched (below).
 
 Out of scope (the `f64` constant is open work, above): a call of a declared function in a
