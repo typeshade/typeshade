@@ -1,7 +1,7 @@
 ---
 id: '0166'
 title: A value typed by an interface that declares a method, and an object literal with a method, are values with a tag; a method call on them is a branch on the tag
-status: draft
+status: accepted
 rules:
   - '6.9'
   - '8.9'
@@ -25,7 +25,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                          |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0166, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                       |
+| Identity and status           | Proposal 0166, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                    |
 | Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it for gap register row G-33, for the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`. The owner has not read this text.                                                                                                              |
 | Applicability / Effectivity   | The interface check of `src/compiler/ts/structs/field-shapes.ts` and the empty-struct and base checks of `src/compiler/ts/structs/add-struct.ts` and `inheritance.ts`, the class lowering that proposal 0161 adds, the three backends, the CPU oracle, `src/language-service/`. No release version is assigned. |
 | Review baseline               | `origin/main` at `494023e8792d3bd7fbcd390f013159f284beb8da`. Every fact below was measured on that commit.                                                                                                                                                                                                      |
@@ -158,7 +158,7 @@ The compiler cannot accept the form without a rule change: Rule 6.9 and surface 
 
 ### Open points for the owner
 
-Each point is a question. This draft does not decide any of them. The recommendation is first in each item.
+Each point was a question, with the recommendation first. The owner decided all five on 2026-12-03, on the recommendations, relayed by the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`: points 1 to 4 with "추천대로", and point 5 with "네". Each point below is decided as its recommendation says.
 
 1. **Function-valued members.** Question: does this proposal also cover `interface I { f: () => f32 }` (a member that is a function value, not a method)? Recommendation: no. Proposal 0162 gives function values, and a field of function type is its case. Reason: one record carries one change. Risk: an author who writes both forms meets two proposals. It can be undone: a later proposal adds it.
 2. **A generic contract and G-06.** Question: does item 13 stay in this proposal, with row G-06 left for a generic interface of fields alone? Recommendation: yes. Reason: Rule 8.9 already compiles a generic class for each set of type arguments. Risk: the work grows if G-06 is not done first. It can be undone: item 13 moves to a later proposal.
@@ -185,7 +185,7 @@ Reviewer: the orchestrating session's reviewer, 2026-12-03, reading the head `f8
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's decision, the review and merge reference, the approved proposal revision and scope, and the answers to the open points above. Responsibilities and milestones are not assigned. No duration or cost estimate is established.
+Decision: accepted by the owner on 2026-12-03 ("추천대로" on the orchestrator's request to accept proposal 0166 with the recommended answers, and "네" on the added point 5), after the independent review above. Approved revision: the head of pull request #1940 that sets this status. Scope: the front matter and "What it touches". The five open points are decided as their recommendations say. Responsibilities and milestones are not assigned. No duration or cost estimate is established.
 
 ### Configuration and validation record
 
