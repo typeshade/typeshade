@@ -4,6 +4,5 @@
   "group": "feature",
   "host": "pending",
   "waitsFor": "0138 milestone 5",
-  "renderable": false,
-  "reason": "no entry point"
+  "renderable": true
 }
