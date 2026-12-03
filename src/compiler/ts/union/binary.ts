@@ -1,3 +1,5 @@
+// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
+
 import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, typeKey } from '../../../core/ir/types.js';
