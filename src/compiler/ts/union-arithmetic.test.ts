@@ -162,6 +162,45 @@ export function f(x: f32): f32 {
   });
 });
 
+describe('a builtin on two unions follows the rule of an operator (change 0160, part 3)', () => {
+  it('gives float to a float with an integer, case by case', () => {
+    const r = run(`${head}
+function lo(n: N, m: N): N { return min(n, m); }
+function hi(n: N, m: N): N { return max(n, m); }
+function cl(n: N, a: N, b: N): N { return clamp(n, a, b); }
+function pw(n: N, m: N): f32 { return atan2(f32(n), f32(m)); }
+export function f(x: f32): f32 {
+  const a: N = x; const b: N = i32(3); const c: N = i32(7);
+  return f32(lo(a, b)) + f32(lo(b, a)) + f32(lo(b, c)) + f32(hi(a, b)) + f32(hi(c, b)) + f32(cl(a, b, c)) + pw(b, b);
+}`);
+    expect(r.f(1.5)).toBeCloseTo(1.5 + 1.5 + 3 + 3 + 7 + 3 + Math.atan2(3, 3), 4);
+  });
+
+  it('takes a plain argument beside a union', () => {
+    const r = run(`${head}
+function low(n: N, k: i32): N { return min(n, k); }
+function lit(n: N): N { return min(n, 4); }
+export function f(x: f32): f32 {
+  const a: N = x; const b: N = i32(3);
+  return f32(low(a, 2)) + f32(low(b, 2)) + f32(lit(a)) + f32(lit(b));
+}`);
+    expect(r.f(1)).toBe(1 + 2 + 1 + 3);
+  });
+
+  it('refuses i32 with u32 in a builtin and names both and the conversion', () => {
+    bothRefuse(
+      `"use typeshade";
+type M = i32 | u32;
+function g(n: M, k: M): M { return min(n, k); }
+export function f(x: f32): f32 { const a: M = i32(1); const c = g(a, a); return x; }`,
+      'TS8003',
+      [
+        `Cannot mix an i32 and a u32 in "min(n, k)": it meets an i32 case with a u32 case, and neither type holds the other's range. Convert one side with i32(n) or u32(n).`,
+      ],
+    );
+  });
+});
+
 describe('a refusal of arithmetic on a union reads the same in both halves (change 0160, part 3)', () => {
   const refuse = (source: string, sentences: readonly string[], code = 'TS8003'): void => {
     bothRefuse(source, code, sentences);
