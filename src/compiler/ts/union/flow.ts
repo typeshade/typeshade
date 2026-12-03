@@ -1,3 +1,5 @@
+// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
+
 import ts from 'typescript';
 import { conditionFacts, pathKey, skip, type Reading } from './condition.js';
 import { fullMask } from './classes.js';

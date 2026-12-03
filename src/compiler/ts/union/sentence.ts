@@ -1,3 +1,5 @@
+// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
+
 import ts from 'typescript';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { authorTypeText } from '../context.js';

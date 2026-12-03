@@ -1,3 +1,5 @@
+// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
+
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
 

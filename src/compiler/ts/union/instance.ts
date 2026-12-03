@@ -1,3 +1,5 @@
+// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
+
 import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { maskWhere } from './classes.js';
