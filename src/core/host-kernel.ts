@@ -1,3 +1,4 @@
+// Implements: Rule 11.23 (docs/language-design.md; traced in reqs/).
 // ═══ A kernel function called from host code (Rules 8.21, 8.22, 8.23; surface §65) ═══
 //
 // `await render(k, 512, img)` on a kernel function a host file imported (change 0013). The call
@@ -39,6 +40,7 @@
 
 import { arityError, heldArgument } from './host-arity.js';
 import type { CpuValue } from './cpu-runtime.js';
+import type { KernelErrors } from './check-sites.js';
 import { pushedLength, startPushesAt } from './push-count.js';
 import { dispatchPush } from './host-kernel-push.js';
 import { identityValue } from './host-kernel-identity.js';
@@ -55,6 +57,8 @@ import {
 } from './owner.js';
 import type { PortableIr } from './ir/portable.js';
 import { KERNEL_TREE, type TreeOp } from './kernel-tree.js';
+import { entriesOf, finishOf, variantOf } from './host-kernel/entries.js';
+import { RecordedBatch } from './host-entry/recorded-batch.js';
 import type { Fp64Flavor } from './passes/fp64-lower.js';
 import {
   glContext,
@@ -98,7 +102,7 @@ import type { Tier } from './tiers.js';
 import {
   bulkOf,
   byteSize,
-  DispatchBatch,
+  type DispatchBatch,
   fromCpu,
   gpuDevice,
   imageOf,
@@ -117,7 +121,6 @@ import {
   type GpuCounts,
   type GpuDevice,
   type ComputeEntry,
-  type DrawBinding,
   type EntryBinding,
   type GeneratedCpu,
   type HandleBinding,
@@ -245,7 +248,7 @@ export interface PushWord {
 
 /** The WGSL a call runs, with the uniform and the length words it binds: the function's own, or
  *  the second text of a call that passes a held length (change 0094). */
-interface Variant {
+export interface Variant {
   readonly wgsl: string;
   readonly wgslInteger?: string;
   readonly wgslSubgroup?: string;
@@ -253,6 +256,7 @@ interface Variant {
   readonly args: EntryBinding;
   readonly words: readonly PushWord[];
   readonly guard?: { readonly group: number; readonly binding: number };
+  readonly errors?: KernelErrors;
 }
 
 /** One array parameter a loop reaches, as the planner of `typeshade/fuse` reads it (change 0058). */
@@ -338,6 +342,7 @@ export interface KernelFace {
   /** What the WebGPU tier dispatches; absent when the function runs on the CPU. */
   readonly gpu?: {
     readonly wgsl: string;
+    readonly errors?: KernelErrors;
     /** The WGSL under the `'integer'` flavor of the emulated double, present when the module
      *  emulates `f64` (change 0073): a call of an owner whose flavor is `'integer'` dispatches
      *  it, and binds no guard. */
@@ -391,6 +396,7 @@ export interface KernelFace {
      *  array, or when {@link words} has every pushed array already. */
     readonly held?: {
       readonly wgsl: string;
+      readonly errors?: KernelErrors;
       readonly wgslInteger?: string;
       readonly wgslSubgroup?: string;
       readonly wgslSubgroupInteger?: string;
@@ -433,207 +439,6 @@ export interface KernelFace {
   /** The facts and loop IR of an eligible function, written by default unless `fuse: false`
    * is requested (change 0085). Full-layout metadata, independent of ordinary projection. */
   readonly fuse?: KernelFuse;
-}
-
-/** The compute entries of each loop, built once per kernel, flavor of the emulated double and
- *  WGSL text (a call that passes a held length runs the second, change 0094), since a pipeline is
- *  cached per entry object: the loop's, and the one that folds its partials when it reduces. */
-const entries = new WeakMap<KernelFace, Map<string, LoopEntries[]>>();
-
-/** The entries of one loop: its own, the fold of a reduction, the count and scan of a push, and
- *  the range entry of a loop whose range the device holds. */
-interface LoopEntries {
-  loop: ComputeEntry;
-  range?: ComputeEntry;
-  fold?: ComputeEntry;
-  count?: ComputeEntry;
-  scan?: ComputeEntry;
-}
-
-/** What a call runs (change 0094): the function's own WGSL, or, for a call that passes a held
- *  length, the second text when the face has one. Its key names it in the caches of entries. */
-function variantOf(k: KernelFace, held: boolean): Variant & { readonly key: string } {
-  const g = k.gpu!;
-  if (held && g.held !== undefined) return { ...g.held, key: 'held' };
-  return {
-    wgsl: g.wgsl,
-    ...(g.wgslInteger !== undefined ? { wgslInteger: g.wgslInteger } : {}),
-    ...(g.wgslSubgroup !== undefined ? { wgslSubgroup: g.wgslSubgroup } : {}),
-    ...(g.wgslSubgroupInteger !== undefined ? { wgslSubgroupInteger: g.wgslSubgroupInteger } : {}),
-    args: g.args,
-    words: g.words ?? [],
-    ...(g.guard !== undefined ? { guard: g.guard } : {}),
-    key: '',
-  };
-}
-
-const TREE_PARAMS = [
-  'global_invocation_id',
-  'num_workgroups',
-  'local_invocation_index',
-  'workgroup_id',
-] as const;
-
-// Implements: Rule 11.23
-function textOf(v: Variant, integer: boolean, subgroup: boolean): string {
-  if (subgroup && v.wgslSubgroup !== undefined)
-    return integer && v.wgslSubgroupInteger !== undefined ? v.wgslSubgroupInteger : v.wgslSubgroup;
-  return integer ? v.wgslInteger! : v.wgsl;
-}
-
-/** The key a text's entries are cached under: the flavor, the variant and the held form. */
-function underOf(
-  v: Variant & { readonly key: string },
-  integer: boolean,
-  subgroup: boolean,
-): string {
-  return `${integer ? 'integer' : 'float'}${subgroup && v.wgslSubgroup !== undefined ? '+subgroup' : ''}${v.key}`;
-}
-
-function entriesOf(
-  k: KernelFace,
-  flavor: Fp64Flavor,
-  held = false,
-  subgroup = false,
-): LoopEntries[] {
-  const g = k.gpu!;
-  const v = variantOf(k, held);
-  // A module that emulates no `f64` has one WGSL, and the flavor changes nothing (change 0073).
-  const integer = flavor === 'integer' && v.wgslInteger !== undefined;
-  const text = textOf(v, integer, subgroup);
-  const under = underOf(v, integer, subgroup);
-  let per = entries.get(k);
-  if (per === undefined) entries.set(k, (per = new Map()));
-  let es = per.get(under);
-  if (es === undefined) {
-    es = g.loops.map((loop, j) => {
-      const parts = [
-        ...(loop.reduce?.vars ?? []).map((v) => v.binding),
-        ...(loop.push !== undefined ? [loop.push.binding] : []),
-      ];
-      // The records of a Map or Set the loop adds to (change 0080), which only it binds, and the
-      // keys and values of each one the loops read.
-      const records = [
-        ...(g.collections ?? []).filter((c) => c.loop === j).map((c) => c.records),
-        // A lookup is uploaded before its first reading loop, and bound from it on.
-        ...(g.lookups ?? [])
-          .filter((l) => l.loop <= j)
-          .flatMap((l) => (l.values !== undefined ? [l.keys, l.values] : [l.keys])),
-      ];
-      // The `_fp64` guard of a module that emulates `f64`, which the runtime binds under the
-      // `'float'` flavor; the `'integer'` flavor declares none.
-      const guard: DrawBinding[] =
-        v.guard === undefined || integer
-          ? []
-          : [{ name: '_fp64', ...v.guard, space: 'texture', s: 'texture_2d<f32>', guard: true }];
-      const entry = (fn: string, bindings: DrawBinding[], tree = false): ComputeEntry => ({
-        name: k.name,
-        fn,
-        wgsl: text,
-        wg: tree && loop.reduce === undefined ? [KERNEL_TREE, 1, 1] : [loop.wg, 1, 1],
-        params: loop.reduce !== undefined || tree ? TREE_PARAMS : TREE_PARAMS.slice(0, 2),
-        bindings: [...bindings, ...guard],
-        workgroupZero: {},
-      });
-      // A loop whose range the device holds reads its start and trip count from the trip buffer,
-      // and the statements before it may read a pushed array's length word (change 0094).
-      const device =
-        loop.device !== undefined ? [g.trips!.read, ...v.words.map((w) => w.binding)] : [];
-      return {
-        loop: entry(loop.entry, [
-          v.args,
-          ...g.arrays.map((b) => ({ ...b, writes: loop.writes.includes(b.name) })),
-          ...records,
-          ...parts,
-          ...(g.textures ?? []),
-          ...device,
-        ]),
-        ...(loop.device !== undefined
-          ? {
-              range: {
-                ...entry(loop.device.entry, [
-                  v.args,
-                  ...g.arrays.map((b) => ({ ...b, writes: false })),
-                  g.trips!.write,
-                  ...v.words.map((w) => w.binding),
-                ]),
-                wg: [1, 1, 1],
-                params: TREE_PARAMS.slice(0, 2),
-              },
-            }
-          : {}),
-        ...(loop.reduce !== undefined
-          ? { fold: entry(loop.reduce.entry, [v.args, ...parts]) }
-          : {}),
-        // A loop that pushes counts and scans before it stores (change 0078). Its scan reads the
-        // array's length word, and writes the new length into it, when the array has one (change
-        // 0094).
-        ...(loop.push !== undefined
-          ? {
-              count: entry(loop.push.count, [
-                v.args,
-                ...g.arrays.map((b) => ({ ...b, writes: false })),
-                ...records.map((b) => ({ ...b, writes: false })),
-                ...parts,
-                ...(g.textures ?? []),
-              ]),
-              scan: entry(
-                loop.push.scan,
-                [
-                  v.args,
-                  ...parts,
-                  ...v.words.filter((w) => w.loops.includes(j)).map((w) => w.binding),
-                ],
-                true,
-              ),
-            }
-          : {}),
-      };
-    });
-    per.set(under, es);
-  }
-  return es;
-}
-
-/** The entry that runs the stores after the loops (change 0094), built once per kernel and flavor
- *  of the emulated double, as the loops' entries are. It binds the uniform, every array, and the
- *  partials of each loop that reduces, which it reads at the slot its uniform names. */
-const finishEntries = new WeakMap<KernelFace, Map<string, ComputeEntry>>();
-
-function finishOf(k: KernelFace, flavor: Fp64Flavor, held = false, subgroup = false): ComputeEntry {
-  const g = k.gpu!;
-  const fin = g.finish!;
-  const v = variantOf(k, held);
-  const integer = flavor === 'integer' && v.wgslInteger !== undefined;
-  const under = underOf(v, integer, subgroup);
-  let per = finishEntries.get(k);
-  if (per === undefined) finishEntries.set(k, (per = new Map()));
-  const had = per.get(under);
-  if (had !== undefined) return had;
-  const guard: DrawBinding[] =
-    v.guard === undefined || integer
-      ? []
-      : [{ name: '_fp64', ...v.guard, space: 'texture', s: 'texture_2d<f32>', guard: true }];
-  const entry: ComputeEntry = {
-    name: k.name,
-    fn: fin.entry,
-    wgsl: textOf(v, integer, subgroup),
-    wg: [1, 1, 1],
-    params: TREE_PARAMS.slice(0, 2),
-    bindings: [
-      v.args,
-      ...g.arrays.map((b) => ({ ...b, writes: fin.writes.includes(b.name) })),
-      ...g.loops.flatMap((l) =>
-        (l.reduce?.vars ?? []).map((r) => ({ ...r.binding, writes: false })),
-      ),
-      // The length words, which a store of a pushed array's length reads (change 0094).
-      ...v.words.map((w) => w.binding),
-      ...guard,
-    ],
-    workgroupZero: {},
-  };
-  per.set(under, entry);
-  return entry;
 }
 
 // Why: NO_FOLD is the value the finish entry of the lowered WGSL tests for "no iteration"; the
@@ -2169,7 +1974,7 @@ async function onDevice(
   const holds = held.some((h) => h !== undefined);
   const variant = variantOf(k, holds);
   const es = entriesOf(k, flavor, holds, subgroup);
-  const batch = run?.batchOn(d) ?? new DispatchBatch(d);
+  const batch = run?.batchOn(d) ?? new RecordedBatch(d);
   const folds: Folded[] = [];
   // Each texture, as `checkCall` found it (change 0077).
   const images = new Map<string, Image>();

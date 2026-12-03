@@ -113,4 +113,30 @@ describe('the run-time error record of a checked entry call in a fuse scope (cha
       }),
     ).resolves.toBeDefined();
   });
+
+  it('keeps two checked calls in one submission and reads their records after it', async () => {
+    const { gpu, m } = await load(raise((2 << 24) | 0));
+    const out = array(Float32Array.of(0, 0, 0, 0));
+    await expect(
+      fuse(() => {
+        void m.pick({ out }, 1);
+        void m.pick({ out }, 1);
+      }),
+    ).rejects.toBeInstanceOf(TypeError);
+    expect(gpu.commands.filter((c) => c === 'submit')).toHaveLength(1);
+  });
+
+  it('rejects the scope with the greatest word of the records of its calls', async () => {
+    let calls = 0;
+    const { m } = await load((storage) => {
+      raise(calls++ === 0 ? (1 << 24) | 0 : (2 << 24) | 0)(storage);
+    });
+    const out = array(Float32Array.of(0, 0, 0, 0));
+    await expect(
+      fuse(() => {
+        void m.pick({ out }, 1);
+        void m.pick({ out }, 1);
+      }),
+    ).rejects.toBeInstanceOf(TypeError);
+  });
 });

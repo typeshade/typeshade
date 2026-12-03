@@ -19,6 +19,15 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **A kernel function that reaches a run-time check runs on WebGPU, and a `fuse` scope keeps a
+  checked call in its batch** (change 0161, deviations D-10 and D-9). The bundle budgets rise to
+  the measured sizes. The owner approved raising the ceilings of `typeshade/runtime` and
+  `typeshade/fuse` on 2026-12-03 (option 1 of the orchestrator's request, "추천대로"). Each number
+  (old budget, old ceiling, new number, gzip bytes): `typeshade/runtime` bytes 181426, 181426,
+  181937 and split total 183077, 183077, 183500; `typeshade/fuse` bytes 124933, 124933, 125499
+  and split total 125450, 125450, 125958; `typeshade/algorithms` bytes 71386, 71875, 71834 and
+  split initial and total 70341, 70844, 70781; `typeshade/random` bytes 52789, 53268, 53252 and
+  split initial and total 51889, 52353, 52252. Only the four runtime and fuse ceilings change.
 - **An unproved `a as B` throws a `TypeError` when the value is not a `B`** (change 0161, part 2).
   The CPU tier throws it at once. A WebGPU `@compute` entry call and a WebGPU fragment draw reject
   with it after the call: the WGSL binds one atomic `u32` record, raises it with `atomicMax`, and
