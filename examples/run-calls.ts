@@ -65,6 +65,10 @@ export const RUN_CALLS: Readonly<Record<string, RunCall>> = {
   'loop-struct-array': () => [GALLERY.fall.count, GALLERY.fall.dt],
   'particle-step': () => [GALLERY.bounce.count, GALLERY.bounce.delta],
   'workgroup-scratch': () => [GALLERY.scratch.count],
+  'compute-sync': alone,
+  'workgroup-override': () => [GALLERY.override.count],
+  'workgroup-reduce': () => [GALLERY.sums.groups],
+  'workgroup-tile-2d': () => [GALLERY.tile.width, GALLERY.tile.height],
 };
 
 /** The arguments of `run`, typed as `run`'s own parameters: `argsOf<typeof run>(id, canvas)`. */

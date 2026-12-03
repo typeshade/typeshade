@@ -18,6 +18,10 @@ import { run as loopOnCpu } from './loop-on-cpu/host.js';
 import { run as loopStructArray } from './loop-struct-array/host.js';
 import { run as particleStep } from './particle-step/host.js';
 import { run as workgroupScratch } from './workgroup-scratch/host.js';
+import { run as computeSync } from './compute-sync/host.js';
+import { run as workgroupOverride } from './workgroup-override/host.js';
+import { run as workgroupReduce } from './workgroup-reduce/host.js';
+import { run as workgroupTile2d } from './workgroup-tile-2d/host.js';
 import { argsOf } from '../run-calls.js';
 import type { Drive, Outputs, Surface } from '../_compare.js';
 
@@ -114,6 +118,30 @@ const RUNS: Readonly<Record<string, (surface: Surface) => Promise<Outputs>>> = {
       ...argsOf<typeof workgroupScratch>('workgroup-scratch', surface.canvas(1, 1)),
     );
     return { dst: [...dst], counts: [...counts] };
+  },
+  'compute-sync': async (surface) => {
+    const { claimed, out } = await computeSync(
+      ...argsOf<typeof computeSync>('compute-sync', surface.canvas(1, 1)),
+    );
+    return { claimed: [claimed], out: [...out] };
+  },
+  'workgroup-override': async (surface) => {
+    const { dst } = await workgroupOverride(
+      ...argsOf<typeof workgroupOverride>('workgroup-override', surface.canvas(1, 1)),
+    );
+    return { dst: [...dst] };
+  },
+  'workgroup-reduce': async (surface) => {
+    const { sums } = await workgroupReduce(
+      ...argsOf<typeof workgroupReduce>('workgroup-reduce', surface.canvas(1, 1)),
+    );
+    return { sums: [...sums] };
+  },
+  'workgroup-tile-2d': async (surface) => {
+    const { dst } = await workgroupTile2d(
+      ...argsOf<typeof workgroupTile2d>('workgroup-tile-2d', surface.canvas(1, 1)),
+    );
+    return { dst: [...dst] };
   },
 };
 
