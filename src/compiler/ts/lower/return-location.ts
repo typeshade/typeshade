@@ -4,6 +4,7 @@ import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   MAX_LOCATION,
   attributeArgumentsOf,
+  builtinNameOf,
   isAttributeType,
   locationRefusal,
 } from '../attribute-types.js';
@@ -76,4 +77,35 @@ export function returnLocationAttr(
     at = attributeArgumentsOf(at).value;
   }
   return '@location(0)';
+}
+
+export interface ReturnBuiltin {
+  readonly name: string;
+  readonly invariant: boolean;
+}
+
+function isInvariantTrue(options: ts.TypeNode | undefined): boolean {
+  if (options === undefined || !ts.isTypeLiteralNode(options)) return false;
+  return options.members.some(
+    (m) =>
+      ts.isPropertySignature(m) &&
+      ts.isIdentifier(m.name) &&
+      m.name.text === 'invariant' &&
+      m.type !== undefined &&
+      ts.isLiteralTypeNode(m.type) &&
+      m.type.literal.kind === ts.SyntaxKind.TrueKeyword,
+  );
+}
+
+export function returnBuiltinOf(resultType: ts.TypeNode | undefined): ReturnBuiltin | undefined {
+  let at = resultType;
+  while (isAttributeType(at)) {
+    if ((at.typeName as ts.Identifier).text === 'builtin') {
+      const name = builtinNameOf(at);
+      if (name === undefined) return undefined;
+      return { name, invariant: isInvariantTrue(attributeArgumentsOf(at).options) };
+    }
+    at = attributeArgumentsOf(at).value;
+  }
+  return undefined;
 }

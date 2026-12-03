@@ -22,7 +22,7 @@ export { refuseF64EntryIo, decoratorsOf } from './function-signature/entry-refus
 export type { F64IoPlace } from './function-signature/entry-refusals.js';
 import { refuseAtomicDeclaration } from './atomics.js';
 import { recordParamDefaults } from './param-defaults.js';
-import { returnLocationAttr } from './return-location.js';
+import { returnBuiltinOf, returnLocationAttr } from './return-location.js';
 import { madeCandidate, refuseResultArray, type MadeResult } from './made-array/candidate.js';
 import { markMadeResult } from './made-array/lower.js';
 import { pushDiag } from './push-diag.js';
@@ -236,11 +236,20 @@ export function parseSignature(
       `@compute ${workgroupSizeAttr(shape ?? [64, 1, 1], stageInfo.workgroupSizeExpressions)}`,
     );
   if (attrs.length) (decl as { attrs?: string[] }).attrs = attrs;
+  const written = returnBuiltinOf(node.type);
   if (stageInfo.stage === 'vertex' && typeKey(ret).startsWith('vec4')) {
-    (decl as { retAttr?: string }).retAttr = '@builtin(position)';
+    const steady = written?.name === 'position' && written.invariant;
+    (decl as { retAttr?: string }).retAttr = steady
+      ? '@invariant @builtin(position)'
+      : '@builtin(position)';
     (decl as { retBuiltin?: string }).retBuiltin = 'position';
-  }
-  if (stageInfo.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
+  } else if (
+    stageInfo.stage === 'fragment' &&
+    (written?.name === 'frag_depth' || written?.name === 'sample_mask')
+  ) {
+    (decl as { retAttr?: string }).retAttr = `@builtin(${written.name})`;
+    (decl as { retBuiltin?: string }).retBuiltin = written.name;
+  } else if (stageInfo.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
     (decl as { retAttr?: string }).retAttr = returnLocationAttr(
       node.type,
       name,
