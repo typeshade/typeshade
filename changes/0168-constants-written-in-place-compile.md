@@ -1,8 +1,9 @@
 ---
 id: '0168'
 title: A crossed clamp, a division by zero, a shift amount past 31 and a constant past the range of f32 compile where the author writes the constants, as they do through a function
-status: draft
+status: accepted
 rules:
+  - '5.4'
   - '7.4'
   - '11.27'
   - '12.6'
@@ -23,17 +24,19 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Proposal 0168, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the orchestrating session made and checked on the same day, and amended it on 2026-12-03 after the independent review (see "Independent review record"). The orchestrating session chose the design that this text records as proposals. This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                                         |
-| Applicability / Effectivity   | `src/compiler/ts/loop-bound/const-proofs.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/lower/expression-call.ts`, `src/compiler/ts/lower/statement/bitwise-assign.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/module-names.ts`, the tests that pin these refusals, `docs/language-design.md` (Rules 7.4, 11.27, 12.6), `docs/use-typeshade-surface.md` §22 and §52, `AGENTS.md` (the `bun run gate:compile` paragraph), `reqs/rules/RULE-0704.md`, `RULE-1127.md` and `RULE-1206.md` (derived by `bun run reqs:sync`), `CHANGELOG.md` (an `Unreleased` entry). Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
-| Review baseline               | `origin/main` at `7cd87cccecd19ae8628e0c87e5157b0170479590`. The measurements are of commit `7cd87ccc`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Review and revision authority | The pull request is #1948. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0168, `status: accepted`. The front matter is the identity and lifecycle authority. The pull request that merges this file with `status: accepted` is the agreement (`changes/README.md`, The lifecycle). That merge is not done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the orchestrating session made and checked on the same day, and amended it on 2026-12-03 after the independent review (see "Independent review record"). The orchestrating session chose the design that this text records as proposals. The owner's decisions of 2026-12-03 (Asia/Seoul) are recorded in this text ("The questions for the owner" and "Approval and plan record"). The session that edited the file to record them did not witness them. The orchestrating session relayed them. This row is attribution, not approval.                                                                                                     |
+| Applicability / Effectivity   | `src/compiler/ts/loop-bound/const-proofs.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/lower/expression-call.ts`, `src/compiler/ts/lower/statement/bitwise-assign.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/module-names.ts`, the tests that pin these refusals, `docs/language-design.md` (Rules 5.4, 7.4, 11.27, 12.6), `docs/use-typeshade-surface.md` §22 and §52, `AGENTS.md` (the `bun run gate:compile` paragraph), `reqs/rules/RULE-0504.md`, `RULE-0704.md`, `RULE-1127.md` and `RULE-1206.md` (derived by `bun run reqs:sync`), `CHANGELOG.md` (an `Unreleased` entry). Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
+| Review baseline               | `origin/main` at `7cd87cccecd19ae8628e0c87e5157b0170479590`. The measurements are of commit `7cd87ccc`. The branch merged `origin/main` at `5fafc1a7` after them. The measurements were not repeated on that commit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Review and revision authority | The pull request is #1948. Git records revisions. PR review and merge records establish decisions. The owner approved the merge of the proposal on 2026-12-03 ("머지까지 승인"). The merge is not done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Each statement below is labelled where the difference matters: **Fact** (measured, with its
-configuration), **Inference**, **Proposal**, **Decision** or **Question**. This proposal records
-no decision of the owner. Every question is open.
+configuration), **Inference**, **Proposal**, **Decision** or **Question**. The owner decided the
+ten questions on 2026-12-03. Each question below records its decision first. The text of the
+behaviour, the rules and the tables follows the decisions. The options that the owner did not
+choose stay only inside the question records, as the record of what the owner was shown.
 
 **Measurement configuration (all facts below).** Date 2026-12-03. Commit `7cd87ccc`. Bun 1.4.4.
 Chromium 158.0.8127.36 with the launch arguments of `scripts/gate-browser.ts`: SwiftShader for
@@ -75,11 +78,13 @@ constant zero (P2c, question 5) and a float remainder by a constant zero (P2d, q
 a constant operation past the range of f32 and the literal `1e40` (P3, P4, questions 7 and 8). F3
 asks whether a warning takes the place of a refusal that goes (question 9). F6 is a module
 constant or a module variable that needs a run-time value (the section "Follow-up F6", question
-10). Question 1 asks how OD-5's sentence reads for a number. Questions 3, 5, 6 and 7 depend on it.
+10). Question 1 asks how OD-5's sentence reads for a number. Questions 3, 6 and 7 held only under
+the narrow reading, which question 1 gave.
 
 One record carries one change. F6 changes where a declaration lives, so a separate proposal
-carries it. This proposal compares the F6 designs only, and the owner decides whether that
-proposal is drafted (question 10).
+carries it. The owner decided on 2026-12-03 that this separate proposal is drafted with design E
+(question 10). Nothing of it is in this change. This proposal keeps the comparison of the F6
+designs as the record of what the owner was shown.
 
 ### What the front end does today (fact)
 
@@ -300,13 +305,14 @@ amount, got f32.` in both halves. `x >> -1` gives `TS8015` with `SD0017` (`u32 l
 
 ### Proposal: the behaviour after the change
 
-The behaviours below are **Proposals**. Each depends on the question that it names. A behaviour
-that holds only under one reading of OD-5's sentence says so (question 1).
+The behaviours below are the approved behaviour. Each rests on the decision of the question that
+it names. P2a, P3 and P2d rest on the narrow reading of OD-5's sentence, which the owner gave in
+question 1.
 
 - P1 (F4, question 2). `clamp(e, low, high)` with constant bounds that cross compiles, written
   in a function. Its value is `min(max(e, low), high)` on every target and on the oracle. That is
   the value of the helper form today: 1, 1, 1 at x = 0.5, 1.5, 3 with low 2 and high 1.
-- P2a (F5, question 3; **holds only under the narrow reading of question 1**). An integer
+- P2a (F5, question 3). An integer
   division or remainder by a constant zero compiles, written in a function and in a compound
   assignment. The value is the value of the same operation with a run-time divisor (Rule 7.4's
   rationale, Rule 11.12): `x / 0` is `x`, and `x % 0` is 0, where an operand has a declared
@@ -317,34 +323,35 @@ that holds only under one reading of OD-5's sentence says so (question 1).
     gives TypeScript's value 0 for a divisor that is zero at run time. Whether a constant divisor
     gives 0 was not reached by the second set (M12). The implementation measures it, and stops
     and reports if the value differs from 0.
-- P2b (F5, question 4). A constant shift amount outside 0 to 31 compiles, written in a function
-  and in a compound assignment. The amount is taken modulo 32, which is also JavaScript's value
-  (`1 << 40` is 256). Two forms of the proposal exist, and the owner chooses (question 4):
-  - **P2b-i.** The amount 32 or more only. A negative constant amount stays refused (S14). The
-    pass already rewrites an amount above 31 (M1), so no `src/core/` change is needed.
-  - **P2b-ii.** Every constant amount, a negative one included. The front end folds a constant
-    amount to `amount & 31` before the IR, so the IR holds a value in 0 to 31 and the pass has
-    nothing to rewrite. **Inference:** the fold is front-end work and costs no `src/core/` bytes.
-    It must also stop the two failures of M9 (`TS8003` "got f32" for a negative literal, and
-    `TS8015` with the editor silent). The other way is a change of `settleRight` to test
-    `x < 0 || x > 31`. That is a `src/core/` change against 0 bytes of room on `typeshade/emit`
-    and `typeshade/fuse` (M8). Its size was not measured. It does not cover a negative literal,
-    since that fails before the pass (M9).
+- P2b (F5, question 4, option (b), called P2b-ii in the question record). Every constant shift
+  amount compiles, a negative one included, written in a function and in a compound assignment.
+  The amount is taken modulo 32 (`amount & 31`), which is also JavaScript's value (`1 << 40` is
+  256, `1 << -1` is -2147483648).
+  - The front end folds a constant amount to `amount & 31` before the IR. The IR then holds a
+    value in 0 to 31, and the pass has nothing to rewrite.
+  - **Inference:** the fold is front-end work and costs no `src/core/` bytes.
+  - The fold must also stop the two failures of M9 (`TS8003` "got f32" for a negative literal,
+    and `TS8015` with the editor silent).
 - P2c (F5, question 5). A float division by a constant zero compiles, written in a function. The
   pass binds the numerator, and the division is evaluated when the shader runs: `1. / 0.` is
   `let _c1 = 1.0;` and `(_c1 / 0.0)` at `O0`, `O1` and `O2`, Infinity on the oracle and on both
   measured devices (M11).
-- P2d (F5, question 6). A float remainder by a constant zero. The form compiles or stays refused,
-  as question 6 decides. The text of the form is `let _c1 = 1.0;` and `(_c1 % 0.0)`, and its
-  value is NaN on WGSL and on the oracle and 1 on GLSL (M4).
-- P3 (F7, operations, question 7; **holds only under the narrow reading of question 1**).
+- P2d (F5, question 6, option 1). A float remainder by a constant zero compiles, written in a
+  function. The text of the form is `let _c1 = 1.0;` and `(_c1 % 0.0)`. Its value is NaN on WGSL
+  and on the oracle and 1 on GLSL on SwiftShader (M4).
+  - **Cost, recorded:** the value differs between WebGPU and WebGL2 with no word to the author.
+    The difference exists today for `h(1., 0.)`.
+  - **Open work:** the GLSL value (M4). Option 3 of question 6 is its fix. It is a change of its
+    own and is not part of this change.
+- P3 (F7, operations, question 7).
   `exp(100.)`, `10. ** 40.`, `3e38 * 10.` and `3e38 + 3e38` compile, written in a function, and
   are evaluated when the shader runs. They are Infinity on the measured devices (SwiftShader),
   as the helper forms are today. The two forms that hold only literals need a front-end change
   that the check alone does not make (M12).
-- P4 (F7, the literal, question 8). A decimal literal whose value is finite and past the range of
-  f32 (`1e40`) stays refused. It is refused in every placement, so it is outside the subject: no
-  operation exists to evaluate at run time. This proposal does not decide it. It is question 8.
+- P4 (F7, the literal, question 8, option 1). A decimal literal whose value is finite and past the
+  range of f32 (`1e40`) stays refused. It is refused in every placement, so it is outside the
+  subject: no operation exists to evaluate at run time. Rule 5.4 states the refusal (the section
+  "The text of Rule 5.4").
 - P5 (module scope, in this change). An integer module constant or module variable whose
   initializer is one of the integer forms above or a crossed clamp of constants has a value that
   the compiler knows, so the front end folds it to that value. A float crossed clamp of constants
@@ -353,20 +360,19 @@ that holds only under one reading of OD-5's sentence says so (question 1).
   Its sentence takes the form of 0156's P8 (OD-9: "The compiler does not implement it yet, and the
   diagnostic says so"). The wording is the implementation's, within Rule 12.1:
   `"1. / 0." is evaluated when the shader runs, and a module constant has no such time. A module constant with this form is not supported yet. The form compiles inside a function.`
-  The table below lists every form with its outcome. Each fold depends on the question of its form.
-- P6 (bundles). P1, P2a, P2b-i and P2c need no code of `src/core/` (**inference** from the helper
-  forms and from M11: the pass already settles each form). P2b-ii needs none if the front end folds
+  The table below lists every form with its outcome.
+- P6 (bundles). P1, P2a, P2c and P2d need no code of `src/core/` (**inference** from the helper
+  forms and from M11: the pass already settles each form). P2b needs none if the front end folds
   the amount. P3 needs a front-end change (M12). The expected change of `typeshade/emit`,
   `typeshade/fuse` and `typeshade/runtime` is 0 bytes, against room of 0, 0 and 42 bytes (M8). If
   the implementation measures a rise, it stops, and the number goes to the owner. Two options
-  would add core code: a writer form that settles a float remainder by a zero on GLSL (question
-  6, option 3), and a spelling of an infinity if `1e40` compiles (question 8, option 2). Neither
-  rise is estimated here.
+  that the owner did not choose would add core code: a writer form that settles a float remainder
+  by a zero on GLSL (question 6, option 3, open work), and a spelling of an infinity (question 8,
+  option 2). Neither rise is estimated here.
 
-**The module-scope forms, one table (proposal, P5).** "Today" is a fact (second set) and is the
-same for a module constant and for a module variable. "After" is a **Proposal**. "Refused until
-F6" means the sentence of P5. A fold holds only where the question named in the last column says
-that the form compiles.
+**The module-scope forms, one table (approved, P5).** "Today" is a fact (second set) and is the
+same for a module constant and for a module variable. "After" is the approved outcome. "Refused
+until F6" means the sentence of P5. The last column names the question that decided the row.
 
 | Module-scope form (const and variable)                 | Today                                | After this change                                                                       | Question   |
 | ------------------------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------- | ---------- |
@@ -376,9 +382,9 @@ that the form compiles.
 | `const K: i32 = 7 % 0`                                 | `TS8003` S6                          | folds to 0 (not measured, as above)                                                     | 3          |
 | `const K: i32 = 1 << 40`                               | `TS8003` S8                          | folds to 256                                                                            | 4          |
 | `const K: u32 = u32(3) >> 32`                          | `TS8003` S7                          | folds to 3                                                                              | 4          |
-| `const K: i32 = 1 << -1`                               | `TS8003` S14                         | folds to -2147483648 under P2b-ii, and stays `TS8003` S14 under P2b-i                   | 4          |
+| `const K: i32 = 1 << -1`                               | `TS8003` S14                         | folds to -2147483648                                                                    | 4          |
 | `const K: f32 = 1. / 0.`                               | `TS8003` S5                          | refused until F6, with the "not supported yet" sentence                                 | 5, 10      |
-| `const K: f32 = 1. % 0.`                               | `TS8003` S5                          | refused until F6, or refused by question 6 if option 2 holds                            | 6, 10      |
+| `const K: f32 = 1. % 0.`                               | `TS8003` S5                          | refused until F6, with the "not supported yet" sentence                                 | 6, 10      |
 | `const K: f32 = exp(100.)`                             | `TS8003` S9                          | refused until F6, with the "not supported yet" sentence                                 | 7, 10      |
 | `const K: f32 = 10. ** 40.`                            | `TS8003` S10                         | refused until F6, as above                                                              | 7, 10      |
 | `const K: f32 = 3e38 * 10.`                            | `TS8003` S11                         | refused until F6, as above                                                              | 7, 10      |
@@ -387,14 +393,13 @@ that the form compiles.
 | `const K: f32 = sqrt(-1.)`                             | "not supported yet" (0156, P8)       | the same, until F6                                                                      | 10         |
 | the module variable (`let V: T = …`) of each row above | the same text as the module constant | the same outcome as the module constant of that row                                     | as the row |
 
-If question 3, 4 or 7 is answered "refused", the cell reads "stays refused by question N" with
-the sentence of today. A module variable folds only where its initializer folds. Under F6, design
-E lifts the float rows into a function (the section "Follow-up F6").
+A module variable folds only where its initializer folds. Under F6, design E lifts the float rows
+into a function (the section "Follow-up F6"). The F6 proposal is separate.
 
 ### Example before and after (OD-4)
 
 Each source is written in a `@fragment` entry as `y = <form>`, or in the shown statement. "Before"
-is a fact at the baseline, the sentence in full. "After" is a **Proposal**: the WGSL line is the
+is a fact at the baseline, the sentence in full. "After" is the approved behaviour: the WGSL line is the
 text of the helper form today, which the direct form gave with four checks stubbed (M11, second
 set; the exception is the F7 operation, M12). The implementation measures the finished direct
 form at each level. Device values are values of SwiftShader.
@@ -431,13 +436,13 @@ form at each level. Device values are values of SwiftShader.
 | WGSL        | none                                                                                                                             | `let _c1 = 3e+38;` then `return (_c1 * 10.0);`                                                                 |
 | Value       | none                                                                                                                             | Infinity on the measured devices (SwiftShader), WGSL and GLSL ES 3.00; `3e+39` on the oracle and in JavaScript |
 
-**F7, the literal (P4, question 8).** `return 1e40;`
+**F7, the literal (P4, question 8).** `return 1e40;` The option that compiles it is in the question record.
 
-|                       | Before (fact)                                                                                                | After, option 1 (stays refused)         | After, option 2 (compiles)                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Both halves           | `TS8003: 1e+40 is outside the range of f32 (about ±3.4e38), and there is no wider type here for it to take.` | the same sentence, now stated by a rule | no diagnostic                                                                                                           |
-| WGSL and GLSL ES 3.00 | none                                                                                                         | none                                    | an infinity; the spelling does not exist and is new code, not designed here                                             |
-| Value                 | none                                                                                                         | none                                    | Infinity on the measured devices (SwiftShader; ANGLE: `Float overflow` warning); the oracle and JavaScript hold `1e+40` |
+|                       | Before (fact)                                                                                                | After (stays refused)                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| Both halves           | `TS8003: 1e+40 is outside the range of f32 (about ±3.4e38), and there is no wider type here for it to take.` | the same sentence, now stated by a rule |
+| WGSL and GLSL ES 3.00 | none                                                                                                         | none                                    |
+| Value                 | none                                                                                                         | none                                    |
 
 **F5, a module constant that folds (P5, P2b).** `const K: i32 = 1 << 40;` at module scope, read in
 an entry as `return f32(K);`.
@@ -448,33 +453,44 @@ an entry as `return f32(K);`.
 | The value the front end holds | none                                                                                                  | `const K: i32 = 256;`                                                                                                 |
 | Value                         | none                                                                                                  | 256 on WGSL, GLSL ES 3.00 and the oracle (the helper form `h(1, 40)` gives 256 there today, and JavaScript gives 256) |
 
-**F6, a module constant (follow-up, not this change).** `const K: f32 = 1. / 0.;`
+**F6, a module constant (follow-up, a separate proposal, not this change).** `const K: f32 = 1. / 0.;`
 
-|             | Before (fact)                                                                                                    | After this change (proposal, P5)                                                                                             | After the follow-up, design E (proposal)                                                  |
+|             | Before (fact)                                                                                                    | After this change (approved, P5)                                                                                             | After the follow-up, design E (proposal of the separate F6 proposal; not approved here)   |
 | ----------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | Both halves | `TS8003: Division by zero: "0." is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.` | `TS8003` with the P5 sentence: `A module constant with this form is not supported yet. The form compiles inside a function.` | no diagnostic                                                                             |
 | WGSL        | none                                                                                                             | none                                                                                                                         | `let _k_K = (_c1 / 0.0);` at the top of each function that reads `K` (hand-written shape) |
 | Value       | none                                                                                                             | none                                                                                                                         | Infinity (inference; not measured)                                                        |
 
-### The text of Rule 7.4 (proposal, pending questions 3 to 6)
+### The text of Rule 7.4 (approved text)
 
 Rule 7.4 reads today: "A shift amount the compiler can fold must be in 0 to 31; a divisor the
-compiler can prove to be zero must be refused where the division is lowered." This is the
-proposed new statement. It is written for the answers that the recommendations of questions 3 to 6
-give. A sentence that an answer drops is dropped from the text.
+compiler can prove to be zero must be refused where the division is lowered." This is the new
+statement. It follows the owner's decisions of questions 3 to 6.
 
 > **Rule 7.4.** A shift amount outside 0 to 31 is taken modulo 32, a negative amount included
 > (`x << -1` is `x << 31`), whether the amount is a constant or not. An integer division or
 > remainder by zero has the value that WGSL gives a divisor that is zero at run time, whether the
 > divisor is a constant or not: `x / 0` is `x` and `x % 0` is 0 where an operand has a declared
-> integer type. A float division by a constant zero is evaluated when the shader runs.
+> integer type. A float division or remainder by a constant zero is evaluated when the shader
+> runs.
 
-Two clauses depend on the owner's other answers. The words "a negative amount included" hold only
-if question 4 takes P2b-ii. Without them the text says "an amount of 32 or more", and a negative
-constant amount stays refused with its sentence. A sentence on a float remainder by a constant
-zero is added only if question 6 takes option 1.
+The sentence on a float remainder repeats the form of the sentence on a float division. The text
+of P2c and P2d gives both the same words (the pass binds the numerator, and the operation runs
+when the shader runs). The GLSL value of the remainder is open work (P2d, M4).
 
-The rationale changes in one place. These words go: "a program Tint refuses should not compile,
+### The text of Rule 5.4 (approved text)
+
+Rule 5.4 reads today: "A literal must fit the type it takes; `-1` in a `u32` position and
+`2147483648` in an `i32` position are refused as written." Question 8, option 1, adds one
+sentence after it. The sentence is:
+
+> A float literal whose value is finite and past the range of f32 is refused as written.
+
+The rationale of Rule 5.4 ("an out-of-range literal has no value in the type") already covers the
+sentence. The sentence is the proposal of the drafting session that the owner accepted with
+"추천대로". The owner did not name another rule. `Enforced by` of Rule 5.4 stays `TS8003`.
+
+The rationale of Rule 7.4 changes in one place. These words go: "a program Tint refuses should not compile,
 and a divisor that is certainly zero or an amount certainly past the width is most likely a
 mistake". These words come in: the compiler gives the constant form the value of the run-time
 form, so the form is not refused (OD-9, Rule 11.27). The sentences on a run-time amount, on a
@@ -490,13 +506,14 @@ The implementation corrects the paths.
 
 - Rule 11.27: its statement needs no new sentence. Its rationale, `Derives from` and
   `Enforced by` gain this change.
+- Rule 5.4: one sentence is added (the section "The text of Rule 5.4").
 - Rule 12.6: the `Enforced by` clause on "a `clamp` whose bounds cross (#373) and an `f32` value
   past the range (#374)" is rewritten. The crossed clamp goes. The f32 value stays for the
-  literal only, if question 8 takes option 1.
+  literal only.
 - Surface §22: the three paragraphs on a shift amount, a divisor and a crossed `clamp` say which
-  forms compile and what their values are, as questions 2 to 6 decide. The paragraph on the generated zero test stays.
+  forms compile and what their values are, as P1 to P2d state. The paragraph on the generated zero test stays.
 - Surface §52: the bullet on a decimal literal past the f32 range keeps its first sentence
-  (question 8, option 1) and loses its sentence on arithmetic over literals and constants. The
+  (question 8) and loses its sentence on arithmetic over literals and constants. The
   bullet on a constant call outside its domain loses the sentence "A constant call past the
   range of f32 (`10. ** 40.`, `exp(89.)`) takes the sentence above, and so does a module
   constant".
@@ -514,10 +531,11 @@ The implementation corrects the paths.
   `zero-divisor.test.ts`, `shift-amount.test.ts`, `f32-const-range.test.ts` and
   `const-bind-refusals.test.ts` (all under `src/compiler/ts/`).
 
-### Follow-up F6: the design a separate proposal would carry (not part of this change)
+### Follow-up F6: the design a separate proposal will carry (not part of this change)
 
-This section compares designs. It proposes no change. The owner decides in question 10 whether a
-separate proposal is drafted. **All WGSL below is hand-written. Tint and ANGLE were not run on
+This section compares designs. It proposes no change in this proposal. The owner decided in
+question 10, on 2026-12-03, that a separate proposal is drafted with design E. This section is the
+record of what the owner was shown. **All WGSL below is hand-written. Tint and ANGLE were not run on
 it.** The facts are from a reading of the tree at `7cd87ccc`.
 
 **The problem.** WGSL and GLSL ES 3.00 evaluate a module `const` and the initializer of a module
@@ -603,7 +621,7 @@ that the pass already gives most of the forms their run-time value.
 
 **Alternatives (proposal).** (1) The refusals go, and the forms take the value of their run-time
 form (P1 to P3): the author writes what TypeScript accepts (OD-12). (2) The refusals stay, and
-the difference stays with them. (3) A warning takes the place of a refusal that goes (question 9).
+the difference stays with them. (3) A warning takes the place of a refusal that goes (question 9). The owner chose (1) for the forms of P1 to P3, with the exceptions that the question records state, and chose no warning.
 
 **Assumptions (inference).** The second set measured the pass at `O0`, `O1` and `O2` on the direct
 forms, but with four checks stubbed (M11, M12). It did not measure the finished front end. So the
@@ -614,7 +632,7 @@ the finished direct form. The implementation measures it first. A hardware GPU g
 SwiftShader for the rewritten integer forms, since the rewritten text has no undefined case.
 GLSL at `O0` and `O1`, and a hardware GPU, were not measured.
 
-**Unresolved.** Questions 1 to 10, and the forms inside a module constant (P5, F6).
+**Unresolved.** None of questions 1 to 10. The forms that need a run-time value inside a module constant stay refused until the separate F6 proposal (P5, question 10). The open items are in "Open items and out of scope".
 
 ## Owner's decisions
 
@@ -631,10 +649,14 @@ This proposal rests on these entries of `docs/owner-decisions.md`:
   crossed bounds does not exist, since TypeScript has no `clamp`; `Math.min(Math.max(x, 2), 1)`
   is 1.
 - OD-5, its sentence "A program never runs with a meaning JavaScript would not give it". It
-  bears on questions 3, 6, 7 and 8, and question 1 asks how it reads for a number. It is named in
-  each of those questions. The recommendations of questions 3, 6 and 7 hold only under the narrow
-  reading.
+  bears on questions 3, 6, 7 and 8. The owner decided on 2026-12-03 that it reads narrowly for a
+  number (question 1). Questions 3, 6 and 7 held only under that reading.
 - OD-4. The example before and after, and the options with their costs, are in this text.
+- The owner's decisions of 2026-12-03 on questions 1 to 10 are in "The questions for the owner".
+  The owner's words are "예" for question 1 and "추천대로" for questions 2 to 10.
+- Pull request #1961 changes `docs/owner-decisions.md` only, to record the narrow reading of
+  OD-5. It is not merged at this revision, so `docs/owner-decisions.md` has not changed on
+  `main`. This proposal cites no new entry number.
 - OD-6. Nothing is released, so no warning release is owed for a refusal that goes.
 - OD-7 and OD-11 are named in questions 8 and 6.
 
@@ -644,9 +666,9 @@ proposal, and this proposal does not read them as such.
 
 **Check against the entries.** Under the narrow reading of OD-5 no recommendation reverses an
 entry. Under the broad reading the recommendations of questions 3, 6 and 7 would. `CLAUDE.md` says
-that an agent never recommends a design that reverses an entry, so each of those recommendations
-is written as holding only under the narrow reading, and the owner's answer to question 1 comes
-first. Only the owner says how an entry reads. The proposal was checked against OD-1 to OD-12.
+that an agent never recommends a design that reverses an entry. The owner said on 2026-12-03 that
+the narrow reading holds (question 1). The text follows that reading. The proposal was checked
+against OD-1 to OD-12.
 
 ## Why the compiler cannot do it
 
@@ -657,7 +679,8 @@ compiler does all of the work. The author writes nothing new.
 
 ## What it touches
 
-- Rule 7.4 (`rules`): the statement and the rationale change (proposed text above).
+- Rule 5.4 (`rules`): one sentence is added (the section "The text of Rule 5.4").
+- Rule 7.4 (`rules`): the statement and the rationale change (the section "The text of Rule 7.4").
 - Rule 11.27 (`rules`): `Derives from`, the rationale and `Enforced by` gain this change.
 - Rule 12.6 (`rules`): the `Enforced by` clause on the crossed clamp and the f32 range is
   rewritten. The text of the rule is not edited.
@@ -669,20 +692,19 @@ compiler does all of the work. The author writes nothing new.
   gate. It gains the direct forms of this change. `src/AGENTS.md` was searched for these
   refusals and names none.
 - `reqs/` (derived, never edited by hand): `bun run reqs:sync` after the edit of Rules 7.4, 11.27
-  and 12.6 changes `reqs/rules/RULE-0704.md`, `RULE-1127.md` and `RULE-1206.md`, and marks the
+  and 12.6 changes `reqs/rules/RULE-0504.md`, `RULE-0704.md`, `RULE-1127.md` and `RULE-1206.md`, and marks the
   rules unreviewed and the surface items of §22 and §52 suspect. Then
   `python scripts/doorstop-check.py -C` fails until a person reads each flagged item and runs
   `doorstop review <ID>` or clears the link (`reqs/README.md`). A test that carries a
-  `Verifies: Rule N.M` tag and changes needs the same steps. If Rule 5.4 gains a sentence
-  (question 8, option 1), `RULE-0504.md` follows.
+  `Verifies: Rule N.M` tag and changes needs the same steps. Rule 5.4 gains a sentence, so
+  `RULE-0504.md` follows.
 - `CHANGELOG.md`: an entry under `Unreleased` for the refusals that go, with the three bundle
   sizes if any moves (P6). The file records the past, so the entry is written when the
   implementation lands. It is not a release note (OD-6).
 - The front end (M7, M9, M12): the checks of the five groups go or narrow, the fold of a negative
-  shift amount (P2b-ii) and the fold of a literal operation past the range (P3) change, and the
+  shift amount (P2b) and the fold of a literal operation past the range (P3) change, and the
   module constant branch keeps P5.
-- If question 8 takes option 1, Rule 5.4 gains one sentence and `rules` gains `'5.4'` by an
-  amendment to this proposal, in its own commit.
+- `rules` of the front matter holds `'5.4'`, since the owner chose option 1 of question 8.
 - Evidence the implementation owes: the tests above; the const legs of the compile gate;
   `bun scripts/bundle-boundary.ts` with the three numbers of M8 unchanged; `bun run bake:goldens`
   with no drift; `bun run docs:impact`, `bun run docs:refs` and `bun scripts/changes.ts`.
@@ -690,7 +712,7 @@ compiler does all of the work. The author writes nothing new.
 ### Draft impact estimate
 
 - Known: the front end removes or narrows five checks in six files (M7), and five test files
-  change. Rule 7.4, Rule 11.27, Rule 12.6, surface §22 and surface §52 change in text. The front
+  change. Rule 5.4, Rule 7.4, Rule 11.27, Rule 12.6, surface §22 and surface §52 change in text. The front
   end also changes two folds (M9, M12). `AGENTS.md`, `reqs/` and `CHANGELOG.md` change (What it
   touches).
 - Estimate (basis: M1, M11 and the helper forms of the second table): no change of `src/core/`,
@@ -702,8 +724,8 @@ compiler does all of the work. The author writes nothing new.
 - Not measured: GLSL at `O0` and `O1` for the direct forms; compute entries; a hardware GPU; the
   direct forms through the finished front end (M11 stubs four checks).
   Unknown: the duration of the work and its cost.
-- To resolve before acceptance: questions 1 to 10, and a second independent review of the revised
-  text.
+- Resolved on 2026-12-03: questions 1 to 10 (the owner's decisions). Not resolved: the second
+  independent review of the revised text (Open items).
 
 ### Independent review record
 
@@ -713,8 +735,9 @@ compiler does all of the work. The author writes nothing new.
 - **What it verified.** The refusal sites, M1 and the rule texts, by reading the source.
 - **What it did not verify.** The device numbers.
 - **Verdict.** "Not ready for the owner."
-- **Second review.** The text in this revision has not had a second review. The proposal is not
-  ready for the owner's decision until it has.
+- **Second review.** The text in this revision has not had a second review. `changes/README.md`
+  asks for the review before the owner decides. The owner decided on 2026-12-03 before it ran.
+  This is a deviation, and it stays open (Open items).
 
 Each finding, with its disposition:
 
@@ -749,13 +772,35 @@ finding. It changes what P3 and P2a need.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's decision on each question,
-with its date; the review or merge record of the pull request that merges the proposal as
-`accepted`; and the approved scope, milestones and responsibilities.
+The owner decided questions 1 to 10 on 2026-12-03 (Asia/Seoul), in the conversation with the
+orchestrating session. The orchestrating session relayed the answers. The session that edited this
+file to record them did not read the owner's own messages.
+
+- **Decisions.** Question 1: "예", given after the orchestrating session asked "좁은 읽기로
+  기록할까요?". Questions 2 to 10: "추천대로". Each decision is in "The questions for the owner".
+- **Approval evidence.** The owner's decisions of 2026-12-03 in the conversation, and pull request
+  #1948. The owner approved the merge of the proposal on 2026-12-03 with the words "머지까지
+  승인". The approval covers the proposal text, not its implementation. The owner's go-ahead in
+  the conversation is the review that the repository asks for (`CLAUDE.md`, Merging). The merge
+  with `status: accepted` is the acceptance (`changes/README.md`, The lifecycle). The merge is
+  not done at this revision, and this record names no merge commit.
+- **Independent review.** The first review ran on the text at `e044ab88`. The second review has
+  not run. It is an open deviation (Open items).
+- **Approved scope.** P1, P2a, P2b, P2c, P2d, P3, P4 and P5 as written above; the texts of Rule
+  5.4 and Rule 7.4; the edits of Rules 11.27 and 12.6, surface §22 and §52; no warning; no F6
+  design in this change. The approved revision is the one that is merged with `status: accepted`.
+  Git records its commit.
+- **Stop conditions of the implementation.** (1) The case `const K: i32 = 7 / 0` is measured
+  first. If its value is not 0, the implementation stops and reports (P2a). (2) A rise of any
+  bundle stops the work, and the number goes to the owner (P6). `typeshade/emit` and
+  `typeshade/fuse` have 0 bytes of room (M8).
+- **Responsibilities and milestones.** Unassigned. No schedule is agreed. No estimate of time or
+  cost is established.
+- **Validation required.** The list in the Configuration and validation record below.
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision and the implementing
+This record does not yet apply. The proposal is accepted, not implemented. Delivery will require the accepted revision and the implementing
 commits; functional verification (the tests of both halves, the value on both CPU engines, the
 const legs of the compile gate with both instruments, `bun scripts/bundle-boundary.ts`,
 `bun run bake:goldens`), each with its command, date, commit, tool versions and result; the
@@ -764,14 +809,17 @@ document audit (`bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes
 
 ### The questions for the owner
 
-Each item gives its action, its reason, its risk and whether it can be undone. The
-recommendation of each item is first and is a **proposal** of the drafting session. It is not a
-decision. No question is decided. Each was checked against the entries OD-1 to OD-12.
+Each item gives its decision first, then the record of what the owner was shown: the action, the
+reason, the risk and whether it can be undone. The recommendation in each item is the
+**proposal** of the drafting session. The owner decided each question on 2026-12-03. The owner's
+word for questions 2 to 10 is "추천대로", so each of those decisions is the recommendation of its
+item. Each question was checked against the entries OD-1 to OD-12. The orchestrating session
+relayed the answers (Approval and plan record).
 
 Where two principles point different ways, `CLAUDE.md` ("The language design rules are normative")
 asks that the agent does not choose, names both, shows one example under each and asks.
 Questions 1, 3, 4, 5, 6 and 8 are of that kind. Questions 3, 4, 5 and 6 share one conflict, which
-is stated here once. **Rule 7.4** says that a shift amount the compiler can fold "must be in 0 to
+is stated here once. The owner decided each of these questions, so the agent chose nothing. **Rule 7.4** says that a shift amount the compiler can fold "must be in 0 to
 31" and that a divisor the compiler can prove to be zero "must be refused". Its rationale gives
 Tint's refusal and "most likely a mistake" as the reason. **OD-9 and OD-12** say that TypeScript
 accepts `1 / 0` and `1 << 40`, and that a refusal stands only when a rule refuses the form for the
@@ -780,7 +828,7 @@ Rule 7.4 is not about meaning. Reading A: Rule 7.4 refuses for the program's mea
 lets it stand. Reading B: its stated reason is Tint and a likely mistake, so OD-12 does not let it
 stand. The agent does not choose between them. Where an item below recommends that the form
 compiles, it does so because `CLAUDE.md` says that an entry holds over another document and that
-the other document is the one to fix. The owner decides.
+the other document is the one to fix. The owner decided on 2026-12-03 that the forms compile.
 
 The numbering: question 1 is about OD-5. Questions 2 to 8 are about forms. Question 9 is about a
 warning. Question 10 is about F6.
@@ -788,6 +836,19 @@ warning. Question 10 is about F6.
 1. **OD-5. Decide how OD-5's sentence reads for a number.** No recommendation of the agent. The
    sentence is: "A program never runs with a meaning JavaScript would not give it." Only the owner
    says how an entry reads.
+   - **Decision (owner, 2026-12-03): the narrow reading.** The record of how it was decided:
+     1. The orchestrating session gave no recommendation.
+     2. The owner asked why there was none: "정답이 없는 이유는".
+     3. The orchestrating session listed the facts. OD-5's subject is how an object is passed.
+        Every f32 operation already differs from JavaScript's f64 value. The owner's decision of
+        2026-11-17 (Amendment A8 of change 0134) and decision D8 of proposal 0156 are the
+        existing decisions. It gave its inference that these decisions fit the narrow reading.
+        It asked: "좁은 읽기로 기록할까요?".
+     4. The owner answered: "예".
+   - Record of the reading: pull request #1961 changes `docs/owner-decisions.md` only, to record
+     it. It is not merged at this revision. This proposal cites no new entry number.
+   - Effect: the recommendations of questions 3, 6 and 7 held only under the narrow reading. The
+     owner gave that reading, so they stand.
    - Narrow reading: the entry's subject is how an object is passed. The record of decision D8 in
      change 0156 says so: "Its use here is a reading, not the entry's subject".
    - Broad reading: the sentence holds for every value, a number included.
@@ -810,6 +871,7 @@ warning. Question 10 is about F6.
      entry's reading later, and a form that compiled would be refused again by a later proposal.
    - Rests on: OD-5, OD-9, OD-12.
 2. **F4. Decide whether a crossed clamp of constant bounds compiles.**
+   - **Decision (owner, 2026-12-03): "추천대로".** The refusal goes, and the form compiles (P1).
    - Recommended: the refusal goes, and the form has the value `min(max(x, low), high)` (P1).
    - Principle for compiling: OD-9 (the compiler can give the form its meaning), OD-12, OD-3. The
      helper form compiles today (first table, rows 1 to 4, column (b)).
@@ -822,6 +884,8 @@ warning. Question 10 is about F6.
    - Risk: a mistake compiles with no word. Undo: possible, since nothing is released (OD-6).
    - Rests on: OD-3, OD-9, OD-12, OD-5, OD-6. Neither option reverses an entry.
 3. **F5. Decide whether an integer division or remainder by a constant zero compiles.**
+   - **Decision (owner, 2026-12-03): "추천대로".** The form compiles (P2a). This holds under the
+     narrow reading, which question 1 gave.
    - Recommended, **holding only under the narrow reading of question 1**: the form compiles
      (P2a), with the value of the run-time form: `x / 0` is `x` and `x % 0` is 0.
    - The conflict of Rule 7.4 against OD-9 and OD-12 is stated above. The agent does not choose.
@@ -835,6 +899,9 @@ warning. Question 10 is about F6.
      possible (OD-6). Rests on: OD-3, OD-9, OD-12, OD-5, OD-6.
 4. **F5. Decide whether a constant shift amount outside 0 to 31 compiles, and whether a negative
    one is part of it.**
+   - **Decision (owner, 2026-12-03): "추천대로".** Option (b): every constant amount compiles,
+     negative included, as `amount & 31` (P2b, called P2b-ii in this record). The front end folds
+     the amount.
    - Recommended: option (b). Every constant amount compiles, negative included, as `amount & 31`
      (P2b-ii). The front end folds the amount before the IR. **Inference:** no `src/core/` bytes
      (P6).
@@ -857,6 +924,7 @@ warning. Question 10 is about F6.
      compiles with no word. Risk of (a): a gap stays. Undo: possible (OD-6).
    - Rests on: OD-3, OD-9, OD-12, OD-5, OD-6. No option reverses an entry.
 5. **F5. Decide whether a float division by a constant zero compiles.**
+   - **Decision (owner, 2026-12-03): "추천대로".** The form compiles (P2c).
    - Recommended: the form compiles (P2c). The pass binds the numerator, and the division runs
      when the shader runs. The value is Infinity on the oracle and on the measured devices (M11).
    - The conflict of Rule 7.4 against OD-9 and OD-12 is stated above. The agent does not choose.
@@ -869,6 +937,9 @@ warning. Question 10 is about F6.
      and no hardware GPU was measured. Undo: possible (OD-6).
    - Rests on: OD-3, OD-9, OD-12, OD-5, OD-6. Neither option reverses an entry.
 6. **F5. Decide what a float remainder by a constant zero does, since the two targets disagree.**
+   - **Decision (owner, 2026-12-03): "추천대로".** Option 1: the form compiles (P2d). The GLSL
+     difference is recorded as a cost and as open work. This holds under the narrow reading,
+     which question 1 gave.
    - Option 1, recommended, **holding only under the narrow reading of question 1**: the form
      compiles (P2d), and the difference is recorded as a cost, as decision D6 of 0156 did for NaN
      values: "the differential gate carries no claim on a NaN". The GLSL value is open work (the
@@ -899,6 +970,8 @@ warning. Question 10 is about F6.
    - Rests on: OD-9, OD-11, OD-12, OD-5, OD-3, OD-6. No option reverses an entry under the narrow
      reading. Under the broad reading option 1 would.
 7. **F7. Decide whether the operations past the range of f32 compile.**
+   - **Decision (owner, 2026-12-03): "추천대로".** They compile and are evaluated when the shader
+     runs (P3). This holds under the narrow reading, which question 1 gave.
    - Recommended, **holding only under the narrow reading of question 1**: they compile and are
      evaluated when the shader runs (P3).
    - OD-5's sentence: `3e38 * 10.` is 3e+39 in JavaScript and Infinity on the device
@@ -922,6 +995,8 @@ warning. Question 10 is about F6.
    - Risk: the same difference exists today through a helper and for a run-time operand. Undo:
      possible (OD-6). Rests on: OD-3, OD-9, OD-12, OD-5, OD-6.
 8. **F7, the literal. Decide whether `1e40` compiles.**
+   - **Decision (owner, 2026-12-03): "추천대로".** Option 1: `1e40` stays refused (P4). Rule 5.4
+     gains one sentence (the section "The text of Rule 5.4").
    - Option 1, recommended: it stays refused (P4).
      - Reason: it is refused the same in every placement. The author names a value that f32 does
        not hold, so no compilation gives it that meaning (OD-9's second reason).
@@ -949,6 +1024,7 @@ warning. Question 10 is about F6.
    - Rests on: OD-9, OD-12, OD-7 and OD-5's sentence (as in 0156's question 5), OD-3. Neither
      option reverses an entry.
 9. **F3. Decide whether a warning takes the place of a refusal that goes.**
+   - **Decision (owner, 2026-12-03): "추천대로".** No warning.
    - Recommended: no warning. Reasons:
      - The author cannot silence a warning. Change 0132 removed `diagnostic` (Rule 8.5's
        rationale: "It writes no filter for an author, and an author writes none"). An author who
@@ -969,6 +1045,8 @@ warning. Question 10 is about F6.
    - Rests on: OD-3, OD-12. Neither option reverses an entry.
 10. **F6. Decide whether a separate proposal for a module constant and a module variable is
     drafted, with design E.**
+    - **Decision (owner, 2026-12-03): "추천대로".** A separate proposal for F6 with design E is
+      drafted. Nothing of it is in this change.
     - Recommended: yes, with design E (A' for a module constant, B for a module variable, as a
       lift inside `settleConstExprs`; see the section "Follow-up F6").
     - Cost it will bring: about 0.8 to 1.1 kB (an estimate, not measured) in `src/core/`, against
@@ -990,8 +1068,9 @@ Open, each with its reason and its next action:
   editor says nothing (M6). Next action: an issue of its own, opened by the orchestrating session.
 - `1. % 0.` through a helper is NaN on WGSL and the oracle and 1 on GLSL (M4). It exists today.
   The trace is done: SwiftShader takes a multiplication by a known zero as 0 (inference, not
-  separated from ANGLE; no hardware GPU). Next action: question 6 decides the form, and an issue
-  holds the GLSL value as open work.
+  separated from ANGLE; no hardware GPU). Question 6 (option 1) lets the form compile, with this difference
+  as a recorded cost. Next action: an issue holds the GLSL value as open work, and option 3 of
+  question 6 is its fix as a change of its own.
 - The oracle does not round an f32 result (`3e+39` against Infinity, M5), as in 0156.
 - The case of Rule 7.4 where no operand has a declared type (`const K: i32 = 7 / 0`) was not
   measured (P2a, M12). Next action: the first measurement of the implementation.
@@ -1000,16 +1079,21 @@ Open, each with its reason and its next action:
   action: the first measurement of the implementation, with the finished front end.
 - The front end folds `3e38 * 10.` to a literal (M12). Next action: the implementation locates
   the fold and keeps the operation (P3).
-- A negative shift amount needs a front-end fold, or a core change (M9, question 4). Next
-  action: the owner's answer to question 4.
+- A negative shift amount needs a front-end fold (M9, P2b). Next action: the implementation
+  makes the fold and measures it in both halves.
 - Not measured: GLSL at `O0` and `O1` for the direct forms; compute entries; a hardware GPU; the
   three bundle sizes again (M8); the F6 bundle cost; Tint and ANGLE on any F6 candidate.
 - Downstream repositories were not searched (below).
-- The second independent review of the revised text is pending. The proposal is not ready for the
-  owner's decision until it has run.
+- The second independent review of the revised text has not run. The owner decided on
+  2026-12-03 before it ran, against the order that `changes/README.md` gives. This deviation is
+  open. Next action: the orchestrating session shows it to the owner.
+- Pull request #1961, which changes `docs/owner-decisions.md` only to record the narrow reading
+  of OD-5, is not merged at this revision. Next action: the orchestrating session merges it.
+- The separate proposal for F6 with design E is not drafted. Next action: the orchestrating
+  session drafts it (question 10).
 
 Out of scope: a module constant or a module variable that needs a run-time value (F6, a separate
-proposal); a warning (question 9); a lint outside the compiler; rounding of the oracle's result to
+proposal); a warning (decided on 2026-12-03: no warning, question 9); a lint outside the compiler; rounding of the oracle's result to
 f32; `1e400`.
 
 ## What it owes downstream
