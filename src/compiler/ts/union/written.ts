@@ -1,5 +1,3 @@
-// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
-
 import ts from 'typescript';
 import { isIntegerWritten } from '../integer-written.js';
 import { skipParens } from '../lower/expression/parentheses.js';
