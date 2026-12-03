@@ -4776,7 +4776,6 @@ way. `tsc` is what enforces the distinction, which is where it belongs.
 
 | Written | Why there is nothing for it to be |
 | --- | --- |
-| `f32 \| vec3` | a value has exactly one type, and the emitted code would have to pick. Write one function per type. |
 | `string`, `'lo' \| 1` | a string has no GPU representation. A union of string literals alone, `'lo' \| 'hi'`, is a key type, whose values the GPU holds as ids (§75). A string literal written as an argument of `console.log` is a label, which the host keeps (§66). |
 | `null` alone as a type | An absent-only type has no payload. Write `T \| null` (§76, Rule 7.10). |
 | `f32 \| undefined` as an enum member or a `Map` or `Record` value, or in a struct or an array that reaches a binding, a module variable, a module constant, an override, an entry point's parameter or result, or a kernel function's parameter or result | an optional value is a local, a parameter, a function's result, and in function scope a struct field or an array element (§76, change 0093), and this position cannot carry its flag: WGSL forbids a `bool` in host-shareable memory, a field or an element in a binding would change a layout `reflect()` reports, and an entry's IO has no `bool` form. The sentence names the field or the element that holds it (`"U" holds "w: f32 \| undefined", …; a binding may not.`). Carry a u32 flag beside the value. |
@@ -12382,6 +12381,12 @@ The complete example is `examples/hosts/string-keys-record/string-keys-record.sh
 its caller in `examples/hosts/string-keys-record/host.ts`. It runs on WebGPU, WebGL2 and the CPU
 tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-keyed collections.
 ## 76. Optional values: `T | undefined`, `T | null` and three states
+
+A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
+positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
+read by a narrowing test. A union of an optional member takes one more tag value for the absent
+state. A union in a binding, a module variable, an override or an entry's or a kernel function's
+parameter or result is refused as not supported yet.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable
