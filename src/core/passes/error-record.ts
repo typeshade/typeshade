@@ -24,6 +24,7 @@ export interface ErrorRecord {
 export interface ErrorRecordResult {
   readonly module: ModuleDecl;
   readonly record?: ErrorRecord;
+  readonly entries?: readonly string[];
 }
 
 const notYet = (why: string): UnsupportedFeatureError =>
@@ -82,5 +83,5 @@ export function errorRecord(m: ModuleDecl): ErrorRecordResult {
     vars: [...(m.vars ?? []), { name: ERROR_NAMES.stop, space: 'private', type: boolT }],
     funcs,
   };
-  return { module, record: { group: 0, binding, sites } };
+  return { module, record: { group: 0, binding, sites }, entries: [...entryNames] };
 }

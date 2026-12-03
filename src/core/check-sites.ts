@@ -19,6 +19,10 @@ export interface CheckTable {
   readonly sites: readonly CheckSite[];
 }
 
+export interface KernelErrors extends CheckTable {
+  readonly entries: readonly string[];
+}
+
 export function collectCheckSites(funcs: readonly FuncDecl[]): readonly CheckSite[] {
   const found = new Map<number, CheckSite>();
   const scan = (s: Stmt): void => {
