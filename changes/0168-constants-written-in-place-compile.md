@@ -1244,7 +1244,7 @@ module-variable sentence of item 6 included; merge when green." The owner answer
    that its valid neighbour gets today (A1.1 and A1.2), at module scope and in a function.
    - **Proposal:** no new sentence.
    - Whether a kindless quotient or a kindless clamp compiles in an i32 position is outside this
-     change. Next action: an issue, opened by the orchestrating session.
+     change. Issue #1965 holds it as open work.
 2. **P5 table, a new row.** **Proposal:** the row `const K: i32 = i32(7) / 0` folds to 7. The row
    `const K: i32 = i32(7) % 0` folds to 0. The text of Rule 7.4 gives this value, since an operand
    has a declared integer type.
@@ -1287,8 +1287,8 @@ Open, each with its reason and its next action:
   on 2026-12-03 (A1.7). The first stop condition was met (A1.1). Next action: the implementation
   does the module-scope rows, `compound-assign.ts` and `module-vars.ts` after this amendment merges.
 - Whether a kindless quotient or a kindless clamp compiles in an i32 position
-  (`const K: i32 = 7 / 2`) is outside this change (A1.7, item 1). Next action: an issue, opened by
-  the orchestrating session.
+  (`const K: i32 = 7 / 2`) is outside this change (A1.7, item 1). Issue #1965 holds it as open
+  work for the three rows of that item.
 - The literal `1e400` passes the front end, `compile()` fails with `TS8015` (`SD0017`), and the
   editor says nothing (M6). Next action: an issue of its own, opened by the orchestrating session.
 - `1. % 0.` through a helper is NaN on WGSL and the oracle and 1 on GLSL (M4). It exists today.
