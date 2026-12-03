@@ -10,6 +10,7 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import {
   refuseF64EntryIo,
   refuseVertexWithoutPosition,
+  isVertexPosition,
   checkStructBuiltinFields,
 } from './entry-refusals.js';
 import { pushDiag } from '../push-diag.js';
@@ -224,7 +225,7 @@ export function settleInferredEntryResult(
       'output',
     );
   }
-  if (stub.stage === 'vertex' && typeKey(ret).startsWith('vec4')) {
+  if (stub.stage === 'vertex' && isVertexPosition(ret)) {
     decl.retAttr = '@builtin(position)';
     decl.retBuiltin = 'position';
   }

@@ -47,17 +47,12 @@ import {
   withheldTableOf,
 } from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import {
-  diagnosticAtSpan,
-  keepUses,
-  makeDiagnostic,
-  noteCycleMembers,
-  noteUse,
-} from '../diagnostic.js';
+import { diagnosticAtSpan, keepUses, makeDiagnostic, noteUse } from '../diagnostic.js';
 import { calleeNamesOf } from '../function-call-graph.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
+import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
 import { widthCopyFor, withWidths, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
@@ -79,12 +74,6 @@ import {
   writtenFunctionOf,
 } from '../namespaces.js';
 import { absentOf, isOptional, optionalInner, logicalTypeKey as typeKey } from '../optional.js';
-import {
-  checkLoweredRecursion,
-  checkRecursion,
-  writtenHops,
-  type RecursionNode,
-} from '../recursion.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf, withSpan } from '../span.js';
@@ -117,7 +106,7 @@ import { hiddenCaptures } from './function/hidden-captures.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions, ctorParts, ctorPrologue, selfRef } from './class-methods.js';
-import { closureUse, declarationOf } from './closures.js';
+import { closureUse } from './closures.js';
 import { valueExprBinding } from './expression-array/list-values.js';
 import { createLoweringScope } from './dispatch.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
@@ -146,12 +135,7 @@ import {
   type LocalFunctionDecl,
 } from './local-functions.js';
 import { bodyReturnsAbsence, recordedValueType } from './optional-values.js';
-import {
-  filledCallsOf,
-  paramDefaultNodes,
-  recordParamDefaults,
-  setParamDefault,
-} from './param-defaults.js';
+import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
 import { checkReferenceAliases } from './references.js';
 import { deferRefusal, resolvePendingShares } from './pending-shares.js';
 import { lowerStatements, lowerVoidArrowBody } from './statement.js';
@@ -507,7 +491,6 @@ export function lowerSourceFunctions(
   const unsaid = new Set<FuncDecl>();
   const cyclic = new Set<FuncDecl>();
   const cycleAt = new Set<ts.Node>();
-  const cycleNotes: { diagnostic: TsCompilerDiagnostic; path: readonly FuncDecl[] }[] = [];
   let bodiesOpen = false;
   const shownOf = (f: FuncDecl): string =>
     writtenAs.get(f.name) ?? classFns.find((cf) => cf.stub === f)?.shown ?? f.name;
@@ -548,29 +531,6 @@ export function lowerSourceFunctions(
     pendingFill.set(stub, fill);
     return false;
   };
-  const recursionGraph = (): RecursionNode[] => [
-    ...ready.map(({ node, stub }) => ({
-      name: stub.name,
-      decl: node,
-      sourceFile,
-      resolve: (callee: string) => (callees.has(callee) ? callee : undefined),
-      filled: filledCallsOf(stub),
-    })),
-    ...classFns.flatMap((cf) =>
-      cf.node === undefined
-        ? []
-        : [
-            {
-              name: cf.stub.name,
-              shown: cf.shown,
-              decl: cf.node,
-              sourceFile,
-              resolve: (callee: string) => (callees.has(callee) ? callee : undefined),
-              filled: filledCallsOf(cf.stub),
-            },
-          ],
-    ),
-  ];
   fns.ensure = (decl, at, sf, diags): boolean => {
     if (pendingFill.has(decl)) {
       if (!bodiesOpen) {
@@ -604,19 +564,15 @@ export function lowerSourceFunctions(
     for (const f of path) if (inferring.has(f)) cyclic.add(f);
     if (!cycleAt.has(at)) {
       cycleAt.add(at);
-      const hops = path.slice(1).map((to, i) => `${path[i]!.name} ${to.name}`);
-      const written = writtenHops(recursionGraph());
-      if (!hops.every((h) => written.has(h))) {
-        pushDiag(
-          diags,
-          sf,
-          at,
-          `Recursive call: ${path.map((f) => `"${shownOf(f)}"`).join(' -> ')}. WGSL has no ` +
-            `call stack, so a function must not take part in a call cycle.`,
-          TS_CODES.RECURSION,
-        );
-        cycleNotes.push({ diagnostic: diags[diags.length - 1]!, path });
-      }
+      pushDiag(
+        diags,
+        sf,
+        at,
+        `"${shownOf(decl)}" calls itself and does not write its result type. A function in a ` +
+          `call cycle writes its result type, which is not supported yet: write the result ` +
+          `type of "${shownOf(decl)}" (change 0163).`,
+        TS_CODES.RECURSION,
+      );
     }
     return false;
   };
@@ -1062,8 +1018,8 @@ export function lowerSourceFunctions(
             sf,
             node,
             `"${name}" calls itself, through the functions it is handed, with a function made ` +
-              `anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
-              `stack, so a function must not take part in a call cycle (Rule 8.4).`,
+              `anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
+              `(change 0163).`,
             TS_CODES.RECURSION,
           );
           return undefined;
@@ -1229,8 +1185,8 @@ export function lowerSourceFunctions(
         sf,
         node,
         `"${fn.localName}" calls itself, through the functions it is handed, with a function ` +
-          `made anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
-          `stack, so a function must not take part in a call cycle (Rule 8.4).`,
+          `made anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
+          `(change 0163).`,
         TS_CODES.RECURSION,
       );
       return undefined;
@@ -1293,6 +1249,13 @@ export function lowerSourceFunctions(
     if (keys.length > 0) file.captures.set(emitted, keys);
     localCopies.set(key, stub);
     callees.set(emitted, stub);
+    recordParamDefaults(
+      stub,
+      fn.node.parameters.filter((_, i) => !fnAt.has(i)),
+      hidden.length,
+    );
+    defaulted.push({ stub, prefix: '' });
+    lowerAll(diagnostics, true);
     writtenAs.set(emitted, fn.localName);
     const declared = writtenFunctionOf(fn.stub);
     if (declared !== undefined) recordLocalFunction(stub, declared);
@@ -1352,25 +1315,6 @@ export function lowerSourceFunctions(
   };
   const memberCopies = new Map<string, { decl: FuncDecl; writes: boolean }>();
   const makingMembers: string[] = [];
-  const placeKey = (e: ts.Expression, scope: LoweringScope): CaptureKey | undefined => {
-    let x = e;
-    while (ts.isParenthesizedExpression(x)) x = x.expression;
-    if (x.kind === ts.SyntaxKind.ThisKeyword || x.kind === ts.SyntaxKind.SuperKeyword) {
-      return scope.resolve('this') !== undefined ? THIS_CAPTURE : undefined;
-    }
-    return ts.isIdentifier(x) ? declarationOf(x) : undefined;
-  };
-  const rootKey = (e: ts.Expression, scope: LoweringScope): CaptureKey | undefined => {
-    let x = e;
-    for (;;) {
-      while (ts.isParenthesizedExpression(x)) x = x.expression;
-      if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) x = x.expression;
-      else break;
-    }
-    return x === e ? undefined : placeKey(x, scope);
-  };
-  const keyName = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : capturedName(k));
-  const keyId = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : String(k.pos));
   fns.instantiateMember = (cf, node, on, argTypes, sf, diags, scope) => {
     const widths =
       cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
@@ -1451,8 +1395,8 @@ export function lowerSourceFunctions(
         sf,
         node,
         `"${cf.shown}" calls itself, through the functions it is handed, with a function made ` +
-          `anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
-          `stack, so a function must not take part in a call cycle (Rule 8.4).`,
+          `anew for each call, so there is no last copy of it to compile. This is not supported yet ` +
+          `(change 0163).`,
         TS_CODES.RECURSION,
       );
       return undefined;
@@ -1506,6 +1450,13 @@ export function lowerSourceFunctions(
     const made = { decl: stub, writes };
     memberCopies.set(key, made);
     callees.set(emitted, stub);
+    recordParamDefaults(
+      stub,
+      cf.node!.parameters.filter((_, i) => !fnAt.has(i)),
+      stub.params.length - ownParams.length,
+    );
+    defaulted.push({ stub, prefix: '' });
+    lowerAll(diagnostics, true);
     writtenAs.set(emitted, cf.shown);
     registerClassCopy(stub, cf, writes);
     const receiver: Receiver | undefined =
@@ -1802,22 +1753,6 @@ export function lowerSourceFunctions(
     file,
   );
   sayInherited(inheritedSaid, funcs, new Set(classFns.map((cf) => cf.stub)), diagnostics);
-  const graph = recursionGraph();
-  checkRecursion(graph, diagnostics);
-  checkLoweredRecursion(
-    graph,
-    funcs,
-    new Map([...writtenAs, ...classFns.map((cf) => [cf.stub.name, cf.shown] as const)]),
-    nodeByName,
-    sourceFile,
-    diagnostics,
-  );
-  for (const { diagnostic, path } of cycleNotes) {
-    noteCycleMembers(
-      diagnostic,
-      path.map((f) => nodeByName.get(f.name)),
-    );
-  }
   checkEntryStageUses(funcs, vars, bindings, nodeByName, sourceFile, diagnostics);
   checkDefiniteAssignment(sourceFile, diagnostics);
   const shownAs = new Map([
