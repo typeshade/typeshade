@@ -81,6 +81,7 @@ export function returnLocationAttr(
 
 export interface ReturnBuiltin {
   readonly name: string;
+  readonly nameNode: ts.TypeNode;
   readonly invariant: boolean;
 }
 
@@ -103,7 +104,11 @@ export function returnBuiltinOf(resultType: ts.TypeNode | undefined): ReturnBuil
     if ((at.typeName as ts.Identifier).text === 'builtin') {
       const name = builtinNameOf(at);
       if (name === undefined) return undefined;
-      return { name, invariant: isInvariantTrue(attributeArgumentsOf(at).options) };
+      return {
+        name,
+        nameNode: at.typeArguments![0]!,
+        invariant: isInvariantTrue(attributeArgumentsOf(at).options),
+      };
     }
     at = attributeArgumentsOf(at).value;
   }

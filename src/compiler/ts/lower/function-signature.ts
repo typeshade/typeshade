@@ -8,13 +8,14 @@ import { hasNoWrittenResult } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
 import { parseStage } from './function-signature/stage.js';
 import { authorTypeText } from '../context.js';
-import { refuseOptionalAt, logicalTypeKey as typeKey } from '../optional.js';
+import { refuseOptionalAt } from '../optional.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import {
   refuseF64EntryIo,
   refuseVertexWithoutPosition,
+  isVertexPosition,
   decoratorsOf,
   checkStructBuiltinFields,
 } from './function-signature/entry-refusals.js';
@@ -237,11 +238,9 @@ export function parseSignature(
     );
   if (attrs.length) (decl as { attrs?: string[] }).attrs = attrs;
   const written = returnBuiltinOf(node.type);
-  if (stageInfo.stage === 'vertex' && typeKey(ret).startsWith('vec4')) {
-    const steady = written?.name === 'position' && written.invariant;
-    (decl as { retAttr?: string }).retAttr = steady
-      ? '@invariant @builtin(position)'
-      : '@builtin(position)';
+  if (stageInfo.stage === 'vertex' && isVertexPosition(ret)) {
+    const invariant = written?.name === 'position' && written.invariant ? '@invariant ' : '';
+    (decl as { retAttr?: string }).retAttr = `${invariant}@builtin(position)`;
     (decl as { retBuiltin?: string }).retBuiltin = 'position';
   } else if (
     stageInfo.stage === 'fragment' &&
@@ -258,7 +257,7 @@ export function parseSignature(
     );
   }
   if (stageInfo.stage === 'vertex' && node.type !== undefined) {
-    refuseVertexWithoutPosition(ret, node, name, sourceFile, diagnostics, structs);
+    refuseVertexWithoutPosition(ret, node, name, sourceFile, diagnostics, structs, written);
   }
   return decl;
 }
