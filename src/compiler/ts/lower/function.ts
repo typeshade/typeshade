@@ -52,6 +52,7 @@ import { calleeNamesOf } from '../function-call-graph.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
+import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
 import { widthCopyFor, withWidths, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
@@ -105,7 +106,7 @@ import { hiddenCaptures } from './function/hidden-captures.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
 import { collectClassFunctions, ctorParts, ctorPrologue, selfRef } from './class-methods.js';
-import { closureUse, declarationOf } from './closures.js';
+import { closureUse } from './closures.js';
 import { valueExprBinding } from './expression-array/list-values.js';
 import { createLoweringScope } from './dispatch.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
@@ -1314,25 +1315,6 @@ export function lowerSourceFunctions(
   };
   const memberCopies = new Map<string, { decl: FuncDecl; writes: boolean }>();
   const makingMembers: string[] = [];
-  const placeKey = (e: ts.Expression, scope: LoweringScope): CaptureKey | undefined => {
-    let x = e;
-    while (ts.isParenthesizedExpression(x)) x = x.expression;
-    if (x.kind === ts.SyntaxKind.ThisKeyword || x.kind === ts.SyntaxKind.SuperKeyword) {
-      return scope.resolve('this') !== undefined ? THIS_CAPTURE : undefined;
-    }
-    return ts.isIdentifier(x) ? declarationOf(x) : undefined;
-  };
-  const rootKey = (e: ts.Expression, scope: LoweringScope): CaptureKey | undefined => {
-    let x = e;
-    for (;;) {
-      while (ts.isParenthesizedExpression(x)) x = x.expression;
-      if (ts.isPropertyAccessExpression(x) || ts.isElementAccessExpression(x)) x = x.expression;
-      else break;
-    }
-    return x === e ? undefined : placeKey(x, scope);
-  };
-  const keyName = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : capturedName(k));
-  const keyId = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : String(k.pos));
   fns.instantiateMember = (cf, node, on, argTypes, sf, diags, scope) => {
     const widths =
       cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
