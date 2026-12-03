@@ -1,0 +1,531 @@
+---
+id: '0167'
+title: An attribute that a bare entry result cannot carry is refused in both halves
+status: accepted
+rules:
+  - '6.6'
+surface:
+  - 3
+  - 53
+exports: []
+exports-removed: []
+codes: []
+examples: []
+names: []
+downstream: []
+---
+
+<!-- doc-refs: skip-file — a proposal names the files it will change -->
+
+**Document control**
+
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0167, `status: accepted`. The front matter is the identity and lifecycle authority. `rules: ['6.6']` is declared because D1 item 2, which the owner accepted on 2026-12-03, adds one sentence to Rule 6.6. Merging pull request #1945 with this status is the agreement (`changes/README.md`). The merge is not done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Date and attribution          | 2026-12-03, Asia/Seoul. An AI agent (Claude, for the owner) drafted it and revised it the same day after the independent review below. The orchestrating session of issue #1919 measured the first columns of Tables 1 to 3 on 2026-12-03. The revising session measured again (Review baseline). The owner decided D1 to D4 in the conversation on 2026-12-03 (Asia/Seoul). A later revision of the same day records those decisions and the merged changes listed under "Exclusions". It changes no measured cell.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Applicability / Effectivity   | `src/compiler/ts/lower/function-signature.ts`, `src/compiler/ts/lower/return-location.ts` and their tests, `docs/language-design.md` Rule 6.6, `docs/use-typeshade-surface.md` §3 and §53, `CHANGELOG.md`. `docs/language-service-api.md` is named in "What it touches". No release version is assigned.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Review baseline               | Text reviewed: commit `884a24cb`. This revision: branch `claude/issue-1919-proposal` at the merge `e3d3ab72` of `origin/main` at `a10f6027`. The both-halves columns of Tables 1 to 3, the rows of Table 5 and row P3 were measured at `a10f6027` on 2026-12-03, with `bothHalves`, Vitest 5.0.5, Bun. No row differs from the first measurement at `7cd87ccc`. Facts (i) to (iii) were measured at `921844d3`. At `a10f6027` only fact (i) and the `vertex_index` case of fact (ii) were measured again. The Tint columns do not depend on the commit. They were measured on 2026-12-03 and measured again the same day: same result (see "Measurement record"). The searches of "Search record" ran at `e3d3ab72`. Decision record: branch `claude/issue-1919-proposal` at the merge `a6a5a8d3` of `origin/main` at `5fafc1a7`. Every measured cell of the tables keeps its measured commit. A "Changed since" note under a table names each row that a merged pull request changed. |
+| Review and revision authority | Issue #1919. Pull request #1945 is assigned to this proposal. Git records revisions. PR review and merge records establish decisions. The owner's decisions of 2026-12-03 in the conversation are recorded under "Decisions" and in the "Approval and plan record".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+
+## What changes
+
+Issue #1919 asks what an entry may write as a bare result. Today the compiler reads some written forms and drops what they say. The program then runs with a meaning that the author did not write.
+
+Accepted proposal (owner, 2026-12-03). After the implementation, both halves refuse three forms. Each refusal is an error under an existing code. Decision D1 records that the owner accepted all three forms. Decision D2 gives the codes and the texts.
+
+1. R1. A `@vertex` entry whose bare result is written `location<…>`, with or without options.
+2. R2. `{ invariant: true }` on a bare result that is not `builtin<"position">` of a vertex entry.
+3. R3. A `@fragment` entry whose bare result is a built-in value that is not a fragment output.
+
+Facts, from Tables 1 and 2 (see "Review baseline" for the commit of each column):
+
+- R1. `@vertex export function vs(): location<3, vec4>` gives no diagnostic in either half. The WGSL is `-> @builtin(position) vec4<f32>`. The written location and every option are dropped, and the value becomes the position. Tint refuses the hand-written form `-> @location(0) vec4f` on a vertex entry (rows V3 to V6).
+- R2. `location<0, vec4, { invariant: true }>` and `builtin<"frag_depth", { invariant: true }>` give no diagnostic in `compile()`. The WGSL drops the option. For the `location` form the editor alone reports `typescript 2559`. Tint refuses `@invariant` on anything but a position (rows F3, F7). The same option on a struct field is refused today with `TS8010` (rows F3s, F7s).
+- R3. `@fragment export function fs(): builtin<"position">` gives no diagnostic. The WGSL is `-> @location(0) vec4<f32>`. Tint refuses `@builtin(position)` as a fragment output (row F8). The same value as a struct field is refused today with `TS8025` (fact (i)).
+
+Cause (fact, read at `e3d3ab72`): `function-signature.ts`, line 239, gives `@builtin(position)` to any vertex result whose type key starts with `vec4`, whatever attribute the author wrote. For a fragment result of a scalar or a vector it calls `returnLocationAttr`. That function reads only `location` and returns `@location(0)` for anything else.
+
+Changed since (fact, read on the tree at `5fafc1a7`): pull requests #1949, #1958 and #1960 changed this code (see "Exclusions"). A vertex result gets `@builtin(position)` only when its type is `vec4<f32>` (`isVertexPosition`). A fragment result of `builtin<"frag_depth">` or `builtin<"sample_mask">` keeps its built-in. A `location<…>` result of a vertex entry whose type is `vec4<f32>` still becomes the position, and a fragment result written `builtin<"position">` is still a colour. R1 and R3 stay pending.
+
+### Example R1: a location on a vertex result
+
+```ts
+"use typeshade";
+@vertex export function vs(): location<3, vec4> {
+  return vec4(0.);
+}
+```
+
+- Before: `compile()` and the language service give no diagnostic. The WGSL is `@vertex fn vs() -> @builtin(position) vec4<f32>`. The hover reads `function vs(): vec4<f32>`. The author wrote a location and got a position.
+- After: both halves report `typeshade TS8020: "vs" is a vertex entry, so it returns the position, and a value is the position or a location, never both. The result is written location<3, …>. Return a vec4 for the position, or a struct with a field typed builtin<"position"> and a field typed location<3, vec4>.`
+
+The author writes one of two forms instead:
+
+```ts
+"use typeshade";
+@vertex export function vs(): vec4 {
+  return vec4(0.);
+}
+```
+
+```ts
+"use typeshade";
+interface VsOut {
+  pos: builtin<"position">;
+  color: location<3, vec4>;
+}
+@vertex export function vs(): VsOut {
+  return { pos: vec4(0.), color: vec4(1.) };
+}
+```
+
+### Example R2: an invariant option on a result that is not a position
+
+```ts
+"use typeshade";
+@fragment export function fs(): location<0, vec4, { invariant: true }> {
+  return vec4(0.);
+}
+```
+
+- Before, `compile()`: no diagnostic. The WGSL is `@fragment fn fs() -> @location(0) vec4<f32>`. The option is dropped.
+- Before, language service: one line, `typescript 2559: Type '{ invariant: true; }' has no properties in common with type '{ readonly interpolate?: … }'.` (shortened). The two halves differ.
+- After, both halves: one diagnostic under `TS8010` (D2 item 2, decided), with the sentence the struct path uses today: `The invariant option belongs on builtin<"position">: it is WGSL's promise that this position is computed the same way in two pipelines, and no other output has that meaning.` The editor keeps its `typescript 2559` line until issue #1952 is closed (D5 item 2).
+
+The author writes one of these instead. The same refusal covers `builtin<"frag_depth", { invariant: true }>` (row F7).
+
+```ts
+"use typeshade";
+@fragment export function fs(): location<0, vec4> {
+  return vec4(0.);
+}
+```
+
+```ts
+"use typeshade";
+@vertex export function vs(): builtin<"position", { invariant: true }> {
+  return vec4(0.);
+}
+```
+
+The second form is valid. Its WGSL dropped the option when row V2 was measured. Pull request #1949 (merged as `5fefeb3e`) fixed that. The emit is now `-> @invariant @builtin(position) vec4<f32>`.
+
+### Example R3: a built-in that is not a fragment output
+
+```ts
+"use typeshade";
+@fragment export function fs(): builtin<"position"> {
+  return vec4(0.);
+}
+```
+
+- Before: `compile()` and the language service give no diagnostic. The WGSL is `@fragment fn fs() -> @location(0) vec4<f32>`. The hover reads `function fs(): vec4<f32>` and then `returns a render target at @location(0)`. The author wrote a position and got a colour at a location that the author did not write.
+- After: both halves report one diagnostic, under `TS8025` with the sentence of the struct path (D2 item 3, decided): `typeshade TS8025: Builtin "position" is not a valid fragment output; it is a vertex output or fragment input.`
+
+The author writes one of these instead. A fragment entry reads the position as a parameter.
+
+```ts
+"use typeshade";
+@fragment export function fs(): location<0, vec4> {
+  return vec4(0.);
+}
+```
+
+```ts
+"use typeshade";
+@fragment export function fs(p: builtin<"position">): location<0, vec4> {
+  return p;
+}
+```
+
+### Exclusions
+
+- Rows F5, F6 and V2 were bugs, not part of this proposal. When measured, `builtin<"frag_depth">` and `builtin<"sample_mask">` on a fragment result became a colour. `builtin<"position", { invariant: true }>` on a vertex result dropped the option. Surface §3 and §53 already say each form works. Pull request #1949 fixed them with `Change: none`. It is merged as `5fefeb3e` (done).
+- Row P3 was a bug, not part of this proposal. Pull request #1959 fixed it and is merged as `fb8c0030` (done). Issue #1951 is closed.
+- Rows C1 to C5 (the value type of a vertex position) were an open item. Pull request #1960 is merged as `5fafc1a7` (done). Issue #1954 is closed. A vertex position is exactly `vec4<f32>`. Rows C1, C2 and C5 now get existing `TS8020` and `TS8003` sentences. Rows C3 and C4 get today's `TS8020` sentence until R1 gives the location-written forms its sentence.
+- Row F2 (D3) is done. Pull request #1958 is merged as `d1289e52`. The bare fragment result emits the `interpolate` option.
+- Row F4 (a lone `blend_src` on a bare fragment result) is closed by proposal 0157.
+- Rows F1, F9, V1, S1 and the struct-field forms of Table 3 stay valid and do not change.
+- Rows S3 (D4, a record of its own after a measurement) and the editor line `typescript 2559` (D5 item 2, issue #1952, open) are open items. Two issues were opened after the draft, and both are open. Issue #1955: a fragment entry whose bare result is `builtin<"frag_depth", u32>` emits `@builtin(frag_depth) u32`, which Tint refuses. Issue #1956: a fragment parameter `builtin<"front_facing", { invariant: true }>` is taken with no diagnostic, and the struct field is refused. Issue #1919 stays open until the implementation of this proposal is done.
+
+## Why
+
+Problem. A bare result names one value and one attribute. The compiler reads part of the attribute and keeps the rest out of the program. The author cannot see which part was dropped. Rule 12.7 asks one vocabulary for both halves, and the two halves differ for R2 today.
+
+### The text that each refusal rests on
+
+OD-9 allows a refusal for two reasons: the compiler does not implement the form yet, or no compilation can give the form its meaning. OD-12 adds that a refusal stands only when a rule of `docs/language-design.md` or an owner decision refuses the form, and that the refusal cites it. The sentences below are quoted exactly. Each inference is labelled.
+
+- R1. Rule 8.2: "A vertex entry must return the position, as a bare `vec4` or as a struct with a `builtin<"position">` field". Its rationale line: "nothing can invent a position, and WGSL says so." Rule 6.6 and surface §3: "A written `n` is always the location." Surface §3: "a vertex entry has to produce a position, and nothing can invent one." Surface §3 has no row for a bare vertex result in its table of where a value stands.
+  - (inference) A result written `location<3, …>` says the value is a location. Rule 8.2 lists the position as a bare `vec4` and gives no form that is both.
+  - (inference) No compilation gives one value both meanings. Tint refuses `@builtin(position) @location(0)` with "multiple entry point IO attributes" (row V8).
+- R2. Rule 6.6: "On a built-in value the options are the second argument, `builtin<"position", { invariant: true }>`" is its only example. No sentence of Rule 6.6, Rule 8.2 or surface §53 says that `invariant` belongs to a position only. The only text is the sentence of `TS8010` in the compiler (row F3s). Tint refuses the option on any other output (rows F3, F7).
+  - (inference) OD-12 asks the refusal to cite a rule. R2 has none to cite today. D1 item 2 adds one sentence to Rule 6.6. Surface §53 gives a parallel sentence for another option: "`interpolate` belongs on a `location<n, T>` field. On a `builtin<"...">` it is refused: a built-in value carries its own rule, and WGSL has no interpolation to give it."
+  - Fact: TypeScript refuses `{ invariant: true }` on `location<…>` (the editor's `typescript 2559`). TypeScript accepts it on `builtin<"frag_depth", …>`.
+- R3. Rule 6.6: "The builtin name must be one WGSL defines for that stage and direction". The struct path already enforces this with `TS8025`.
+  - (inference) `position` is not a fragment output in WGSL, so a fragment result written `builtin<"position">` breaks the sentence.
+
+No entry of `docs/owner-decisions.md` is reversed. A form that has a meaning on the GPU and that Tint and TypeScript accept is not refused here. D3 shows the one such form and gives it no refusal.
+
+Alternatives for R1 to R3, each on its own:
+
+- A (recommended): refuse, in both halves.
+  - Cost: a program that wrote the form gets an error. The form never did what it said.
+- B: keep the silent drop.
+  - Cost: a program runs with a meaning the author did not write. The tests read one half and pass.
+
+### Measurement record
+
+Configuration (fact): the Tint columns were measured by the orchestrating session on 2026-12-03 with `GPUDevice.createShaderModule` and `getCompilationInfo` in HeadlessChrome 158.0.8127.36, adapter google/swiftshader, with the launch flags of `scripts/gate-browser.ts`. The revising session ran the same script for Table 1 again, and rebuilt the seven rows of the second script (the script file had been overwritten). Result: the same messages in every row, and the new rows of Table 5.
+
+Not measured: every form with `enable dual_source_blending;`. The adapter has no `dual-source-blending` feature, and Tint refuses the directive. The WGSL specification was not read for this draft.
+
+Table 1. Bare result of a `@fragment` entry (the rows this proposal uses). Both-halves columns at `a10f6027`.
+
+| #   | Result type                                                    | compile()                     | Language service               | WGSL emitted today                             | Tint on the hand-written form                                             | Sort                  |
+| --- | -------------------------------------------------------------- | ----------------------------- | ------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------- | --------------------- |
+| F1  | `location<0, vec4>`                                            | nothing                       | nothing                        | `-> @location(0) vec4<f32>`                    | accepted                                                                  | valid neighbour       |
+| F2  | `location<0, vec4, { interpolate: "flat" }>`                   | nothing                       | nothing                        | `-> @location(0) vec4<f32>` (option dropped)   | accepted: `-> @location(0) @interpolate(flat) vec4f`                      | open question (D3)    |
+| F2s | struct field `a: location<0, vec4, { interpolate: "flat" }>`   | nothing                       | nothing                        | `@location(0) @interpolate(flat) a: vec4<f32>` | accepted                                                                  | neighbour of F2       |
+| F3  | `location<0, vec4, { invariant: true }>`                       | nothing                       | `typescript 2559`              | `-> @location(0) vec4<f32>` (dropped)          | refused: "'@invariant' must be applied to a '@builtin(position)'"         | R2                    |
+| F3s | struct field `a: location<0, vec4, { invariant: true }>`       | `TS8010` (invariant sentence) | `TS8010` and `typescript 2559` | none                                           | refused                                                                   | valid refusal         |
+| F5  | `builtin<"frag_depth">`                                        | nothing                       | nothing                        | `-> @location(0) f32`                          | accepted: `-> @builtin(frag_depth) f32`                                   | bug, excluded (#1949) |
+| F6  | `builtin<"sample_mask">`                                       | nothing                       | nothing                        | `-> @location(0) u32`                          | accepted: `-> @builtin(sample_mask) u32`                                  | bug, excluded (#1949) |
+| F7  | `builtin<"frag_depth", { invariant: true }>`                   | nothing                       | nothing                        | `-> @location(0) f32`                          | refused: "'@invariant' must be applied to a '@builtin(position)'"         | R2                    |
+| F7s | struct field `d: builtin<"frag_depth", { invariant: true }>`   | `TS8010` (invariant sentence) | `TS8010`                       | none                                           | refused: "'@invariant' must be applied to a position builtin"             | valid refusal         |
+| F8  | `builtin<"position">`                                          | nothing                       | nothing                        | `-> @location(0) vec4<f32>`                    | refused: "'@builtin(position)' cannot be used for fragment shader output" | R3                    |
+| F8b | `builtin<"position", { invariant: true }>`                     | nothing                       | nothing                        | `-> @location(0) vec4<f32>`                    | not measured                                                              | R2 and R3 (D2 item 4) |
+| F9  | `f32`                                                          | nothing                       | nothing                        | `-> @location(0) f32`                          | accepted                                                                  | valid neighbour       |
+| FS8 | struct fields `p: builtin<"position">`, `c: location<0, vec4>` | `TS8025`                      | `TS8025`                       | none                                           | refused (same sentence as F8)                                             | valid refusal         |
+
+Changed since Table 1 (the cells above keep their values as measured at `a10f6027`; facts read from the merged code and tests, not measured again):
+
+- F5, F6: pull request #1949, merge `5fefeb3e`. The WGSL result is now `-> @builtin(frag_depth) f32` and `-> @builtin(sample_mask) u32`.
+- F7: pull request #1949. The WGSL result is now `-> @builtin(frag_depth) f32`. The option is still dropped and no diagnostic is reported. R2 is pending.
+- F2: pull request #1958, merge `d1289e52`. The WGSL result is now `-> @location(0) @interpolate(flat) vec4<f32>`, as for row F2s. The Sort cell of F2 says "open question (D3)". D3 is decided and done.
+
+Table 2. Bare result of a `@vertex` entry. Both-halves columns at `a10f6027`.
+
+| #   | Result type                                                             | compile()                 | Language service  | WGSL emitted today                                   | Tint on the hand-written form                                                     | Sort                  |
+| --- | ----------------------------------------------------------------------- | ------------------------- | ----------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------- |
+| V1  | `vec4` or `builtin<"position">`                                         | nothing                   | nothing           | `-> @builtin(position) vec4<f32>`                    | accepted                                                                          | valid neighbour       |
+| V2  | `builtin<"position", { invariant: true }>`                              | nothing                   | nothing           | `-> @builtin(position) vec4<f32>` (option dropped)   | accepted: `-> @builtin(position) @invariant vec4f`                                | bug, excluded (#1949) |
+| V3  | `location<0, vec4>` or `location<3, vec4>`                              | nothing                   | nothing           | `-> @builtin(position) vec4<f32>` (location dropped) | refused: "a vertex shader must include the 'position' builtin in its return type" | R1                    |
+| V4  | `location<0, vec4, { interpolate: "flat" }>`                            | nothing                   | nothing           | `-> @builtin(position) vec4<f32>`                    | refused (same sentence)                                                           | R1                    |
+| V5  | `location<0, vec4, { blend_src: 1 }>`                                   | nothing                   | nothing           | `-> @builtin(position) vec4<f32>`                    | not measured (no feature)                                                         | R1                    |
+| V6  | `location<0, vec4, { invariant: true }>`                                | nothing                   | `typescript 2559` | `-> @builtin(position) vec4<f32>`                    | not measured                                                                      | R1 and R2 (D2 item 4) |
+| V7  | `location<0, vec2>`, `builtin<"frag_depth">`, `builtin<"vertex_index">` | `TS8020` (sentence below) | the same          | none                                                 | refused: "'@builtin(frag_depth)' cannot be used for vertex shader output"         | valid refusal         |
+| V8  | hand-written only: `-> @builtin(position) @location(0) vec4f`           | none                      | none              | none                                                 | refused: "multiple entry point IO attributes"                                     | shows R1's ground     |
+
+Changed since Table 2 (the cells above keep their values as measured at `a10f6027`; facts read from the merged code and tests, not measured again):
+
+- V2: pull request #1949, merge `5fefeb3e`. The WGSL result is now `-> @invariant @builtin(position) vec4<f32>`.
+- V3 to V6 are unchanged for `vec4<f32>` results. R1 is pending.
+
+Today's `TS8020` sentences (fact, from `src/compiler/ts/lower/function-signature/entry-refusals.ts` and rows V7 and S5, measured at `a10f6027`; the first sentence is also the sentence that rows C1 to C4 get since pull request #1960):
+
+- A bare result that is not a `vec4`: `"vs" is a vertex entry, so it returns the position: a vec4, which is the position on its own, or a struct with a field typed builtin<"position">. It returns vec2.`
+- A struct with no position: `"vs" is a vertex entry, so what it returns has to carry the position: give "O" a field typed builtin<"position">.`
+
+Table 3. Struct field of a `@vertex` result (neighbours). Both-halves columns at `a10f6027`.
+
+| #   | Field                                                                      | compile()                                  | Language service               | Sort                                 |
+| --- | -------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------ | ------------------------------------ |
+| S1  | `a: location<0, vec4, { interpolate: "flat" }>` beside the position        | nothing                                    | nothing                        | valid                                |
+| S3  | `blend_src` 0 and 1 at location 0, beside the position, in a vertex result | nothing (a `TS8015` warning for GLSL only) | nothing                        | open item, not measured on Tint (D4) |
+| S4  | `a: location<0, vec4, { invariant: true }>`                                | `TS8010` (invariant sentence)              | `TS8010` and `typescript 2559` | valid refusal                        |
+| S5  | struct with no position                                                    | `TS8020`                                   | `TS8020`                       | valid refusal                        |
+
+Table 4. Fragment parameter (neighbour). Both-halves columns at `a10f6027`.
+
+| #   | Form                                                  | Both halves | WGSL today                                         | Tint on the hand-written form                      |
+| --- | ----------------------------------------------------- | ----------- | -------------------------------------------------- | -------------------------------------------------- |
+| P3  | `p: builtin<"position", { invariant: true }>` (param) | nothing     | `@builtin(position) p: vec4<f32>` (option dropped) | accepted: `@builtin(position) @invariant p: vec4f` |
+
+Changed since Table 4: row P3, pull request #1959, merge `fb8c0030`. The WGSL parameter is now `@invariant @builtin(position) p: vec4<f32>`. The cell above keeps its measured value.
+
+Table 5. Vertex result of another `vec4` type. Measured at `a10f6027`; Tint measured on 2026-12-03. Both halves agree in each row.
+
+| #   | Result type                                               | Both halves | WGSL emitted today                | Tint on the hand-written form                                                                                      | Sort                         |
+| --- | --------------------------------------------------------- | ----------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| C1  | `vec4u` (`vec4<u32>` gives the same)                      | nothing     | `-> @builtin(position) vec4<u32>` | refused: "store type of '@builtin(position)' must be 'vec4<f32>'"                                                  | open item (D5 item 5)        |
+| C2  | `vec4i`                                                   | nothing     | `-> @builtin(position) vec4<i32>` | refused: same sentence                                                                                             | open item (D5 item 5)        |
+| C3  | `location<0, vec4u>`                                      | nothing     | `-> @builtin(position) vec4<u32>` | `-> @location(0) vec4u` refused: "integral user-defined vertex outputs must have a '@interpolate(flat)' attribute" | R1 (the location is written) |
+| C4  | `location<0, vec4i>`                                      | nothing     | `-> @builtin(position) vec4<i32>` | not measured                                                                                                       | R1 (the location is written) |
+| C5  | `builtin<"position", vec4u>` (a written type, not WGSL's) | nothing     | `-> @builtin(position) vec4<u32>` | refused: "store type of '@builtin(position)' must be 'vec4<f32>'" (hand-written `vec4u` position)                  | open item (D5 item 5)        |
+
+Changed since Table 5 (the cells above keep their values as measured at `a10f6027`; facts read from the merged code and tests of pull request #1960, merge `5fafc1a7`, not measured again). Rows C1 to C5 give no WGSL now.
+
+- C1, C2: both halves report `TS8020`: `"vs" is a vertex entry, so it returns the position: a vec4, which is the position on its own, or a struct with a field typed builtin<"position">. It returns vec4u.` (`vec4i` for C2).
+- C3, C4: the same `TS8020` sentence, with `vec4u` or `vec4i`. R1 will give a location-written result its own sentence (D2 item 1).
+- C5: both halves report `TS8003`: `Builtin "position" is "vec4"; this declares it "vec4u".`
+- The Sort cells of C1, C2 and C5 say "open item (D5 item 5)". Pull request #1960 closed that item for these rows.
+
+Facts about Table 5, as of the measured commit `a10f6027` (the "Changed since Table 5" note above gives the change). The line `typeKey(ret).startsWith('vec4')` matches the type keys of `vec4u` and `vec4i`. The compiler gives them `@builtin(position)`. Tint refuses a position that is not `vec4<f32>`. The written type `builtin<"position", vec4>`, which is WGSL's type, gets a `TS8028` warning. The written type `builtin<"position", vec4u>` gets no diagnostic, although surface §53 says a written type that is not WGSL's keeps `TS8003`.
+
+Today's invariant sentence of `TS8010` (fact, row F3s): `The invariant option belongs on builtin<"position">: it is WGSL's promise that this position is computed the same way in two pipelines, and no other output has that meaning.`
+
+### Facts measured by the drafting session
+
+Date 2026-12-03. Configuration: `origin/main` at `921844d3`, `bothHalves` of `src/testing/both-halves.ts`, Vitest 5.0.5, Bun. Tint was not run for these forms.
+
+- (i) A struct field `p: builtin<"position">` in a fragment result, with or without a `location` field beside it: `compile()` and the language service both report `typeshade TS8025: Builtin "position" is not a valid fragment output; it is a vertex output or fragment input.` The same sentence names `vertex_index` ("it is a vertex input"), `front_facing` ("it is a fragment input") and `global_invocation_id` ("it is a compute input") for a fragment struct field. `Builtin "frag_depth" is not a valid vertex output; it is a fragment output.` is the sentence for a vertex struct field. Measured again at `a10f6027` for `position`: same.
+- (ii) A fragment entry whose bare result is a built-in value: `compile()` and the language service report nothing for each of `vertex_index`, `instance_index`, `front_facing`, `sample_index`, `global_invocation_id`, `local_invocation_id`, `local_invocation_index`, `workgroup_id` and `num_workgroups`. The WGSL result is `@location(0)` and the built-in's value type, for example `-> @location(0) u32` and `-> @location(0) vec3<u32>`. For `builtin<"clip_distances", array<f32, 4>>` both halves report nothing, and the WGSL is `-> array<f32, 4>` with no attribute. `builtin<"frag_depth">` and `builtin<"sample_mask">` give `@location(0) f32` and `@location(0) u32` (rows F5 and F6). Measured again at `a10f6027` for `vertex_index` only: same. Changed since: for `frag_depth` and `sample_mask` only, pull request #1949 (merge `5fefeb3e`) gives the built-in attribute. Every other name above is unchanged in the code read at `5fafc1a7`, and R3 is pending.
+- (iii) The hover on the entry name. Row V3 (`location<3, vec4>` on a vertex entry): `function vs(): vec4<f32>`, the same text as for a plain `vec4` result. Row F8 (`builtin<"position">` on a fragment entry): `function fs(): vec4<f32>` followed by `returns a render target at @location(0)`. Both measured again at `a10f6027`: same.
+
+### Breaking-change analysis (Rules 13.9, 13.10, OD-6)
+
+Texts read. Rule 13.9: "before `1.0.0` the minor is the breaking position: a breaking change must ship only in a new `0.N.0`". Rule 13.10: "A change that keeps a program compiling and makes it compute something other than what an official release (Rule 13.9) computed for it must ship in two steps". OD-6 (2026-11-09): nothing is released. "A change of meaning or a refusal owes no warning release because of them (Rules 13.9 and 13.10)", where "them" is the bundled builds.
+
+Facts. R1 and R3 stop programs that compile and run today. A `vec4` vertex result written `location<…>` runs as the position. A `builtin<"position">` fragment result runs as a colour. R2 stops programs that compile today and drops only the option.
+
+- Rule 13.10 (inference): it governs a change that keeps a program compiling. R1 to R3 make the program stop compiling, so the text does not apply to them.
+- Rule 13.9 (inference): the three refusals are breaking. If an official release exists later, they ship in a `0.N.0`.
+- OD-6: no official release exists, so no warning release is owed.
+- `CHANGELOG.md`: the implementing pull request records the three refusals, as proposal 0157's implementation did (inference: 0157's record says `CHANGELOG.md` changed).
+
+### Search record: what uses these forms
+
+Date 2026-12-03, commit `e3d3ab72` (contains `origin/main` at `a10f6027`). The searches covered `examples/`, `src/` (tests included), `journeys/`, `docs/`, `AUTHORING.md`, `README.md`, `experiments/` and `perf/`. They skipped `changes/`.
+
+Commands (facts):
+
+1. `grep -rnE '\)\s*:\s*location<' examples src journeys docs AUTHORING.md README.md experiments perf -I`, then a filter that drops lines naming `fs(`, `frag`, `Fs(`, `main(` or `fragment`. Result: none.
+2. `grep -rnE 'invariant:\s*true' examples src journeys docs AUTHORING.md README.md experiments perf -I`, then a filter that drops lines naming `position`. Result: five lines, read one by one (below).
+3. A Python script (not committed) with regular expressions for a `@vertex` entry with a bare `location<` result, a `@fragment` entry with a bare `builtin<"name">` result, `{ invariant: true }` inside `location<…>`, and `{ invariant … }` inside `builtin<"name", …>` for a name other than `position`. Sanity check: the same script finds 53 `@fragment` entries with a bare `location<` result.
+
+Hits:
+
+- A (vertex entry, bare `location<…>` result): none.
+- C (fragment entry, bare `builtin<…>` result other than `frag_depth` or `sample_mask`): none.
+- `{ invariant: true }` on `location<…>`: `src/compiler/ts/struct-entry-io-options.test.ts`, line 13. It is a struct field, and the test pins its `TS8010`.
+- `{ invariant: true }` on a built-in other than position: `src/language-service/program-refusal-location-struct-cli.test.ts`, lines 116 and 121 (a struct field `front_facing`, pinned `TS8010`), and `src/compiler/ts/io-name-cascades.test.ts`, line 163 (a struct field with the misspelt name `positon`).
+- Two more lines name `invariant: true` and are not forms: `examples/gallery/id-pick/id-pick.shade.ts`, line 16, a comment about the position, and `src/compiler/ts/decorated-form.ts`, line 60, the compiler text that builds an option.
+
+Limits. The expressions cover a stage attribute on the same function, with a written result type. They do not cover a type alias used as a result, a result with no written type, or code that a Markdown file splits across fences.
+
+Result (fact): no program in these directories writes R1, R2 or R3 as a bare result. Every hit is a struct field that is refused today. The downstream repositories (`DOWNSTREAM_REPOS` in `scripts/changes.ts`) were not searched.
+
+## Decisions
+
+The owner decided D1 to D4 on 2026-12-03 (Asia/Seoul), in the conversation. D5 holds open items and has no decision. Each item below keeps the text that the owner was shown: its action, reason, risk and whether it can be undone, with the recommendation first. Under each item, a line starts with "Decision" and records the owner's word and the date. The wording of the options is not changed.
+
+**D1. Refuse R1, R2 and R3, each on its own.** The owner can accept any of the three without the others. For each item the other answer is to keep the silent drop of that form.
+
+1. R1: refuse a `location<…>` result of a `@vertex` entry, in both halves. Recommended.
+   - Action: the front end reports an error. The documents show the forms that stay valid.
+   - Reason: Rule 8.2 and "A written `n` is always the location" (OD-9, second reason; OD-12). Tint refuses the hand-written form (rows V3 to V6).
+   - Risk: a program that wrote the form gets an error. the search found none in this repository.
+   - Undone: yes. A later proposal can remove the refusal.
+   - If not accepted: a vertex result written `location<3, vec4>` stays a position. The tests read one half and pass.
+   - Decision (2026-12-03): accepted. The owner's word: "추천대로". Status: pending implementation.
+2. R2: refuse `{ invariant: true }` on a bare result that is not a vertex position, in both halves, and add one sentence to Rule 6.6. Recommended.
+   - Action: the front end reports an error. Rule 6.6 gains a sentence that says `invariant` is an option of `builtin<"position">` only, with the reason of the `TS8010` sentence. Surface §53 gains a row in "What is refused".
+   - Reason: no rule states this today, and OD-12 asks the refusal to cite a rule. Tint refuses the form (rows F3, F7). The struct path refuses it already.
+   - Risk: it changes a design rule, so the pull request needs the owner's "merge". `reqs/` items of Rule 6.6 need review after the edit. the search found no program that uses the form on a bare result.
+   - Undone: yes, by a later proposal.
+   - If not accepted: the option stays dropped on a bare result, and the front matter returns to `rules: []`.
+   - Decision (2026-12-03): accepted. The owner's word: "추천대로". Rule 6.6 gains one sentence. Status: pending implementation.
+   - The sentence for Rule 6.6 (proposed text). It stands after the sentence of Rule 6.6 that ends "`builtin<"position", { invariant: true }>` (D1.3).":
+     > `invariant` is an option of `builtin<"position">` only: it is WGSL's promise that the position is computed the same way in two pipelines, and no other output has that meaning.
+   - Source of the sentence. The Action line above gives what it says. Its reason is the reason of today's `TS8010` invariant sentence (row F3s). The revision that records the decisions wrote the words. The owner accepted what the sentence says. The owner was not shown these words one by one.
+3. R3: refuse a fragment bare result that is a built-in value that is not a fragment output, in both halves. Recommended.
+   - Action: the front end reports an error for each name that WGSL does not give a fragment output. This includes `clip_distances` (fact (ii)).
+   - Reason: Rule 6.6: "The builtin name must be one WGSL defines for that stage and direction". Tint refuses `position` (row F8).
+   - Risk: a program that wrote the form gets an error. the search found none in this repository.
+   - Undone: yes.
+   - If not accepted: a fragment result written `builtin<"position">` stays a colour.
+   - Decision (2026-12-03): accepted. The owner's word: "추천대로". Status: pending implementation.
+
+**D2. The code and the text of each refusal.**
+
+1. R1 under `TS8020` (`TS_CODES.FUNCTION_SHAPE`). Recommended.
+   - Text: `"vs" is a vertex entry, so it returns the position, and a value is the position or a location, never both. The result is written location<3, …>. Return a vec4 for the position, or a struct with a field typed builtin<"position"> and a field typed location<3, vec4>.`
+   - The number is the one that was written.
+   - Reason: `TS8020` is the code that Rule 8.2 already uses for a vertex result (row V7, row S5). The text follows its sentences.
+   - Cost: `docs/language-service-api.md` describes `TS8020` as "a function declaration or parameter shape TypeShade does not support". The row would gain a clause.
+   - Risk: the text is part of the contract (Rule 12.5). A later change to a sentence is a change to the surface.
+   - Undone: yes before implementation. After it, a text change is a change to the surface.
+   - Decision (2026-12-03): R1 under `TS8020` with the text above. The owner's word: "추천대로".
+2. R2: `TS8010` (as on the struct path) or `TS8028`. The conflict is stated here. The owner decides. This session gives no recommendation.
+   - Texts that conflict. Rule 12.7: "The language service and the compiler must name one vocabulary". Proposal 0157, decision 1: a bare result uses `TS8028`. Rule 12.7 speaks of the compiler and the editor, not of the struct path and the bare path (inference). Reading A: one mistake has one code on both paths (inference). Reading B: the bare path has its own code (the policy of 0157).
+   - What the author reads under A: on a struct field and on a bare result, `typeshade TS8010: The invariant option belongs on builtin<"position">: it is WGSL's promise …`.
+   - What the author reads under B: on a struct field, the `TS8010` line. On a bare result, `typeshade TS8028` with the same sentence. This was the first draft.
+   - Reason of 0157 for `TS8028`: the `TS8010` sentence begins `Struct "O" declares …`, and a bare result has no struct. That reason does not apply here. The invariant sentence does not begin with "Struct". The other reason of 0157 still holds: `return-location.ts` already uses `TS8028` for a bare result, and `docs/language-service-api.md` documents `TS8028` as an attribute where the place does not apply it.
+   - Risk: either way the text is part of the contract (Rule 12.5). Under B, one mistake has two codes.
+   - Undone: yes before implementation.
+   - Decision (2026-12-03): R2 under `TS8010`, with the code and the sentence of the struct path (reading A). The owner's word: "예".
+   - How it was decided (record). The orchestrating session first gave no recommendation. The owner asked why there was no right answer ("왜 정답이 없는지"). The orchestrating session then recommended the codes of the struct path, for three reasons. Rule 12.7 is about the compiler and the editor, not about the two paths. Decision 1 of proposal 0157 rests on the `TS8010` sentence that begins `Struct "O" declares`, and that does not hold for the invariant sentence. So 0157 does not bind this case. One mistake gets one code and one sentence, with no new text (OD-3). The owner answered "예".
+3. R3: `TS8025` or `TS8028`. The conflict is stated here. The owner decides. This session gives no recommendation.
+   - The three codes of one family today. A bare `builtin<"frag_depth">` on a vertex entry is `TS8020` (row V7: `It returns f32.`). A struct field with a built-in of the wrong stage is `TS8025`. R3 as first drafted was `TS8028`.
+   - Texts that conflict. Rule 12.7 (quoted in item 2) against the policy of 0157, decision 1.
+   - What the author reads under A: on a struct field and on a bare result, `typeshade TS8025: Builtin "position" is not a valid fragment output; it is a vertex output or fragment input.`
+   - What the author reads under B: on a struct field, the `TS8025` line. On a bare result, `typeshade TS8028: The result of "fs" is builtin<"position">, which is not a valid fragment output; it is a vertex output or fragment input. Return a colour at a location, builtin<"frag_depth"> or builtin<"sample_mask">.` That advice is true only after pull request #1949 merges. (Reading B was not chosen. Pull request #1949 has merged since.)
+   - Reason of 0157 for `TS8028`: the `TS8010` sentence begins `Struct "O" declares …`. That reason does not apply to the `TS8025` text quoted above. It names no struct. The other reason of 0157 (see item 2) still holds for `return-location.ts`. The R3 check would sit in `function-signature.ts` (inference).
+   - Fact: `docs/language-service-api.md` documents `TS8025` as "A built-in value … used as the wrong stage's input or output". R3 fits that sentence. Under B, `TS8028`'s row would need a new clause (inference).
+   - Undone: yes before implementation.
+   - Decision (2026-12-03): R3 under `TS8025`, with the code and the sentence of the struct path (reading A). The owner's word: "예".
+   - How it was decided (record). The process is the one of item 2. The reasoning differs in one point: decision 1 of 0157 rests on the `TS8010` sentence that begins `Struct "O" declares`, and that does not hold for the `TS8025` sentence, which names no struct. So 0157 does not bind this case. One mistake gets one code and one sentence, with no new text (OD-3).
+4. A result with two mistakes: rows V6 (`location<0, vec4, { invariant: true }>` on a vertex entry) and F8b (`builtin<"position", { invariant: true }>` on a fragment entry). Recommended: one diagnostic each, R1's for V6 and R3's for F8b.
+   - Action: the front end reports the first mistake only.
+   - Reason: Rule 12.4: "One mistake reads as one diagnostic". The author fixes the location or the built-in first. After the fix, the same option on a struct field gets the `TS8010` of D2 item 2.
+   - Cost: the author may need two edits to learn both mistakes.
+   - Alternative: two diagnostics on the same result. Risk: two sentences for one written type, and a longer text for the author to read.
+   - Undone: yes.
+   - Decision (2026-12-03): one diagnostic for a result with two mistakes, as recommended. The owner's word: "추천대로".
+5. Not chosen: a new code. Reason: `changes/README.md` counts a code added as a change to what downstream repositories show, and the existing codes name each mistake.
+
+**D3. A question of the owner: `{ interpolate: … }` on a bare fragment result (row F2).**
+
+Facts. Tint accepts `@interpolate` on a fragment output, bare and on a struct field (rows F2, F2s). The attribute changes nothing on the GPU: interpolation happens between a vertex output and a fragment input. The struct-field path emits it today, and the bare path drops it. The text of the rules does not decide. The sentences read are surface §53 ("All three parse and reach the emitted struct"; "`interpolate` belongs on a `location<n, T>` field") and Rule 6.6 (the option is the third argument of `location<n, T, O>`). Neither says what an option with no effect does on an output.
+
+Not an option: refusing `interpolate` on a fragment result, bare or struct field. TypeScript and Tint accept the form, so the refusal would be against OD-12. It would also reverse OD-9, because a compiler can emit the option or leave it out. This session does not offer it.
+
+1. Emit the option on the bare result, as the struct path does. Recommended.
+   - Action: `fs(): location<0, vec4, { interpolate: "flat" }>` gives `-> @location(0) @interpolate(flat) vec4<f32>`. This adds no refusal.
+   - Reason: a form that TypeScript and WGSL accept is not refused for the compiler's convenience (OD-12). The two paths give one option one treatment (Rule 12.7).
+   - Cost: the author may believe that the option does something.
+   - Risk: the GLSL output for the option on a fragment output was not read or measured in this draft.
+   - Undone: yes.
+   - Status of the work: it changes an emit and adds no refusal. `changes/README.md` lists four criteria (rules, exports, visible, names). A diff that edits no rule paragraph, no surface section, no code and no example meets none of them. The change can then go in a small pull request of its own with `Change: none`, as pull request #1949 does. It must not edit surface §53. It was not implemented when the draft was written.
+   - Decision (2026-12-03): option 1, emit. The owner's word: "추천대로".
+   - Status: done. Pull request #1958 is merged into `main` as `d1289e52`. It emits the `interpolate` option of a bare fragment result. The merged tests of `src/compiler/ts/lower/return-location.test.ts` read both halves with `bothTake` and `bothRefuse`. They show that a bare result now reaches the refusals of the struct path: `TS8028` for a bad `interpolate` type or sampling, and `TS8003` for `"linear"` on an integer location type. The tests also check that the GLSL declares the fragment output with no interpolation qualifier. The GLSL was not measured on a device.
+2. Keep the drop.
+   - Reason: no emit changes and no pull request is needed. GLSL is not touched.
+   - Risk: the bare path and the struct path differ, and an option that the author wrote vanishes with no word. This is the defect that issue #1919 names. OD-12 asks agents to keep such a gap as open work.
+   - Undone: yes.
+
+**D4. Row S3: `blend_src` on the fields of a vertex result.**
+
+Fact. A pair of fields with `{ blend_src: 0 }` and `{ blend_src: 1 }` at one location in a vertex result is taken today. The WGSL has `enable dual_source_blending;` and the `@blend_src` attributes on a vertex output. Tint was not measured, because the adapter has no `dual-source-blending` feature. The WGSL specification was not read. The inference that `@blend_src` applies to a fragment output only is unverified.
+
+1. A record of its own, after a measurement on an adapter that has the feature. Recommended.
+   - Action: record row S3 as an open item. Find an adapter with `dual-source-blending`. Measure row S3 on Tint. Propose the refusal in a separate record, if Tint refuses.
+   - Reason: one record carries one change, and this proposal is about a bare result. Rule 13.3 asks for a measurement on Tint before a design is kept.
+   - Risk: the form stays accepted until that record.
+   - Undone: yes.
+   - Decision (2026-12-03): option 1, a record of its own after a measurement. The owner's word: "추천대로". Status: pending. Row S3 is not measured on Tint.
+2. Add it to this proposal as R4.
+   - Action: refuse `blend_src` on a field of a vertex result, in both halves.
+   - Reason: one proposal then covers every attribute that is dropped or misplaced.
+   - Risk: the refusal rests on an unmeasured inference.
+   - Undone: yes.
+
+**D5. Rows outside this proposal.** These are open items, not decisions of this proposal.
+
+1. Row P3. A fragment parameter `p: builtin<"position", { invariant: true }>` drops the option. Tint accepts the hand-written form (Table 4). Next action when drafted: issue #1951. Status: done. Pull request #1959 is merged as `fb8c0030`, and issue #1951 is closed.
+2. The editor reports an extra `typescript 2559` line beside `TS8010` on the struct path (rows F3s, S4) and beside the bare result `location<n, T, { invariant: true }>` (rows F3, V6). The two halves differ by that line. After R2 the difference stays for the `location` form. Next action: issue #1952, which also covers `{ invariant: false }`.
+3. The bare fragment result `builtin<"clip_distances", array<f32, 4>>` (fact (ii)) emits `-> array<f32, 4>` with no attribute. Tint was not measured on it. R3 covers it, because `clip_distances` is not a fragment output. The owner is shown it with D1 item 3.
+4. Dependency. R2 and R3 touch the lines of `function-signature.ts` that pull request #1949 also changes. Status: closed. Pull request #1949 is merged as `5fefeb3e`, so the implementing pull request of this proposal no longer waits for it.
+5. The value type of a vertex position (Table 5). `@vertex vs(): vec4u`, `vec4i` and `builtin<"position", vec4u>` give no diagnostic and emit `-> @builtin(position) vec4<u32>` or `vec4<i32>`. Tint refuses that module. The cause is the `startsWith('vec4')` test of `function-signature.ts`. The refusal is about the type of the position, not an attribute that was dropped. R1 covers C3 and C4, because a location is written there. C1, C2 and C5 are not covered. Rule 12.6 asks the front end to check what Tint refuses. Status: done for C1, C2 and C5. Issue #1954 is closed by pull request #1960 (merge `5fafc1a7`). The "Changed since Table 5" note gives the sentences. C3 and C4 get today's `TS8020` sentence until R1 is implemented.
+
+## Owner's decisions
+
+- OD-3 (the language stays small): the proposal adds no name, rule or code. It removes three forms that have no meaning. D1 item 2 adds one sentence to Rule 6.6.
+- OD-4 (show the owner what changes): "What changes" gives one example before and after for each of R1, R2 and R3. D3 gives its example.
+- OD-6 (nothing is released): the breaking-change analysis rests on it. The refusals owe no warning release.
+- OD-9 (a program need not translate one-to-one): the refusals rest on its second reason, that no compilation can give the form its meaning.
+- OD-12 (a form TypeScript accepts is not refused for the compiler's convenience): each refusal cites a rule, or D1 item 2 adds the sentence. D3 offers no refusal of the one form that has a meaning in WGSL.
+- The proposal reverses no entry of `docs/owner-decisions.md`.
+
+The owner's decisions about this proposal, given in the conversation on 2026-12-03 (Asia/Seoul). Each word is the owner's.
+
+- D1 items 1, 2 and 3: refuse R1, R2 and R3. R2 adds one sentence to Rule 6.6. The owner's word: "추천대로".
+- D2 item 1: R1 under `TS8020` with the text given in D2. The owner's word: "추천대로".
+- D2 item 2: R2 under `TS8010`, with the code and the sentence of the struct path. The owner's word: "예", after the recommendation recorded in D2 item 2.
+- D2 item 3: R3 under `TS8025`, with the code and the sentence of the struct path. The owner's word: "예", after the recommendation recorded in D2 item 3.
+- D2 item 4: one diagnostic for a result with two mistakes. The owner's word: "추천대로".
+- D3: option 1, emit the `interpolate` option of a bare fragment result. The owner's word: "추천대로". Done by pull request #1958.
+- D4: option 1, a record of its own after a measurement. The owner's word: "추천대로".
+
+## Why the compiler cannot do it
+
+Not applicable: the proposal adds no name, rule, diagnostic code or surface form for the author. It adds refusals under existing codes, and D1 item 2 adds one sentence to Rule 6.6.
+
+The question for each refusal is whether the compiler can give the written form a meaning by rewriting it. Below is the strongest case for a rewrite, and why it fails.
+
+- R1. The compiler could keep reading the `vec4` as the position, which is what it does today. The case fails, because the written `location<3, …>` then says something the program does not do. Rule 8.2's rationale: "nothing can invent a position". The compiler cannot make a position from a value that the author placed at a location. Row V8 shows WGSL gives a value one entry-point attribute.
+- R2. The compiler could drop the option on a non-position result, because it changes nothing on the GPU. The case fails (inference): the author wrote a promise of WGSL's that this output cannot make. The struct path already refuses the same text. Two paths with two answers differ, which is what Rule 12.7 is about. Dropping the option is the defect, not a rewrite.
+- R3. The compiler could read a built-in value as a colour, which is what it does today. The case fails (inference). `position` is the output of the vertex stage. A fragment colour is a different value, so the program would return a colour where the author wrote a position. The compiler cannot decide which value the author meant.
+
+## What it touches
+
+- `rules`: `6.6`. Facts about the criterion. `scripts/changes.ts` counts a rule as touched when a line inside its paragraph changes (`changedRules` of `scripts/doc-impact.ts`). The "Enforced by" bullets are inside the paragraph. So:
+  - Today's texts of Rule 6.6 and Rule 8.2 stay true under R1 and R3. The refusals need no new sentence there. The implementing pull request touches Rule 6.6 or Rule 8.2 only if it edits one of their lines, an "Enforced by" bullet included.
+  - `reqs/README.md` accepts a test file as the verification of a rule when it is named in "Enforced by" or carries a `Verifies: Rule N.M` tag. New tests with the tag therefore need no edit to the rule.
+  - R2 (D1 item 2, accepted) adds one sentence to Rule 6.6. That touches the rule, so the front matter declares `6.6`. D1 item 2 gives the sentence.
+  - The paragraph after Rule 8.19 (`docs/language-design.md`, line 1042) lists "a location with an option" as a written result. That stays true for a fragment entry. Whether it needs one sentence "a fragment result" is open. It is the owner's choice, and it would add `8.19` to `rules`.
+- `surface` 3: the sentences of "What an entry may return" (lines 560 to 565 and 585 to 592 at `a10f6027`) say which results the author writes. A sentence states that a vertex result is the position or a struct, and that a location on a bare vertex result is refused. The table of where a value stands gets a row for a bare vertex result.
+- `surface` 53: three rows in "What is refused" (line 7470), one for each accepted form of R1, R2 and R3, each with its text.
+- `codes`: none. D2 (decided) uses `TS8020` for R1, `TS8010` for R2 and `TS8025` for R3.
+- `docs/language-service-api.md` (not a proposal criterion): the code table gives the meaning of `TS8020`, `TS8025` and `TS8028` (lines 1023, 1028, 1033). The meaning of the code that the owner chose for each refusal (`TS8020`, `TS8010`, `TS8025`) may need one clause. The hover of the entry name does not change, because a refused entry shows no result of that kind.
+- `exports`, `exports-removed`, `examples`, `names`: none.
+- `CHANGELOG.md`: one entry for the refusals.
+- What `bun run docs:impact` lists for a change to `function-signature.ts` and `return-location.ts` (fact, a scratch edit of both files at `e3d3ab72`, reverted): one review item, for `function-signature.ts`. It names `docs/debugging.md` line 586, `docs/language-service-api.md` line 584, `docs/project-structure.md` line 65 and `src/AGENTS.md` line 65. It lists nothing for `return-location.ts`. A scratch edit does not touch the surface or the rules, so it does not show what the real diff adds.
+- Implementation, in a later pull request with `Change: 0167` after acceptance:
+  - `function-signature.ts` refuses a `location<…>` result of a vertex entry. It checks the built-in name of a fragment bare result with the stage table that struct fields use (`checkBuiltinStage` in `src/compiler/ts/builtin-check.ts`, inference: not read in full).
+  - `return-location.ts` and the vertex result path refuse `invariant` on a result that is not a position.
+  - A test with `bothRefuse` for each accepted form of R1 to R3, and `bothTake` for the valid neighbours of Tables 1 and 2.
+  - Tint measurement for R1 to R3 is recorded in Tables 1 and 2 (Rule 13.3). Rows V5, V6, F8b and C4 and the `blend_src` forms remain not measured.
+
+### Draft impact estimate
+
+Known: the refusals are front-end changes in two files, with tests, two sections of the surface document and, with D1 item 2, one sentence of Rule 6.6. The editor takes the refusals from the compiler diagnostics (Rule 12.7). The editor's extra `typescript 2559` line stays until issue #1952 is closed.
+
+Unknown: the programs in the downstream repositories that write R1, R2 or R3. Cost and duration are not estimated.
+
+Decisions: the owner decided D1 to D4 on 2026-12-03 (see "Decisions"). D5 holds open items with their next actions. Pending: the implementation, and the Tint measurement of row S3.
+
+### Independent review record
+
+Reviewer: an AI agent (Claude, a reviewer that did not write this proposal). Date: 2026-12-03. Revision reviewed: commit `884a24cb`. The reviewer verified the cause in `function-signature.ts`, the TypeScript codes and, by `compile()`, rows V3, F3, F7, F8 and F2. It did not check Tint or the language service. Verdict: not ready for the owner.
+
+Findings, and the answer to each:
+
+1. Blocking. D3 option 2 (refuse `interpolate` on a fragment result) reverses OD-12 and OD-9, because Tint and TypeScript accept the form. Answer: fixed. The option is removed from D3. One sentence names it as not an option and gives the reason.
+2. Blocking (OD-4). R2 and R3 had no example before and after. Answer: fixed. "What changes" gives one example for each, in the shape of R1's.
+3. Blocking. The conflict about R3's code (Rule 12.7 against the policy of 0157, decision 1) was not stated, and the draft took a side. Answer: fixed. D2 items 2 and 3 state the conflict, show what the author reads under each side and give no recommendation. They show the three codes of one family and say that the reason of 0157 for `TS8028` does not apply to the `TS8025` text. D2 item 2 does the same for R2. R1 keeps `TS8020` with its reason.
+4. Should fix. No breaking-change analysis, and no search for programs that use the forms. Answer: fixed. See "Breaking-change analysis" and "Search record". The search found none in this repository. The downstream repositories were not searched.
+5. Should fix. Quote the sentences that the proposal rests on, and label inferences. Answer: fixed. "The text that each refusal rests on" quotes Rules 6.6 and 8.2 and surface §3 and §53 and labels each inference. The review also showed that the draft's sentence "nothing can invent a position" is the rationale line of Rule 8.2, so it is quoted as that. A second fact came out: no rule sentence says that `invariant` belongs to a position only. D1 item 2 now adds one.
+6. Should fix. `rules: []` and what counts as touching a rule. Answer: fixed in part. "What it touches" states the criterion precisely. The front matter changes to `rules: ['6.6']` because of D1 item 2. Whether the implementation edits an "Enforced by" line is not decided by the texts, and it is an open point there. `docs/language-service-api.md` is named.
+7. Should fix. D1 offered one choice for three forms. Answer: fixed. D1 has three items, each with action, reason, risk and undo.
+8. Notes. (a) V6 and (b) F8b fall under two refusals. Answer: fixed. D2 item 4 states the choice and its reason. (c) `startsWith('vec4')` matches other `vec4` types. Answer: measured, and recorded in Table 5. R1 covers C3 and C4. C1, C2 and C5 are an open item (D5 item 5).
+9. Notes. (a) Whether D3 option 1 can go in a pull request of its own. (b) The reason and risk of "keep the drop". (c) D4 needs an action line. (d) Tables 1 and 2 need a new measurement, with the commit of each column. Answer: fixed. D3 gives the status of the work and the reason and risk of option 2. D4 has an action line in each item. The document control gives the commit of each column.
+
+Document audit of the decision record (2026-12-03). A reviewer that did not write the record read the text at `dc5cc058`. Its verdict was ready to merge, with no blocking finding and six items to fix: the `downstream` amendment, the count of surface rows, the Sort cells of F2, C1, C2 and C5, the code in the "After" of R2 and the note on reading B, the Rule 6.6 words, and the length of the merge hash. Disposition: fixed in the revision after `dc5cc058`.
+
+Open items found by the review: the Tint rows F8b, V5, V6 and C4 are not measured, and the downstream repositories were not searched. The review left open: Tint (not run by the reviewer), the language service, and the WGSL specification (not read).
+
+### Approval and plan record
+
+- **Decision.** The owner decided D1 to D4 on 2026-12-03 (Asia/Seoul), in the conversation, in the words recorded under "Decisions" and "Owner's decisions". The orchestrating session of issue #1919 relayed the words to this author. This author did not read the owner's own messages.
+- **Independent review.** The "Independent review record" gives the findings and the answers. The review ran on commit `884a24cb`.
+- **Pull request.** Pull request #1945. The owner approved the merge of the proposal on 2026-12-03 with the words "머지까지 승인". The approval covers the proposal text, not its implementation. The merge is not done at this revision. This record names no merge commit.
+- **Approved scope.** The front matter of this record, with the decisions above. The approved revision is the one that is merged with `status: accepted`. This record does not name its commit.
+- **Responsibilities and milestones.** Unassigned. No schedule is agreed. No estimate of time or cost is established.
+- **Pending.** The implementation of R1, R2 and R3, with the sentence of Rule 6.6 (D1 item 2). The owner was not shown the words of that sentence one by one before the decision. The orchestrating session showed the sentence to the owner on 2026-12-03, after the revision that wrote it. The owner has not yet answered on the words. The Tint measurement of row S3 (D4).
+- **Validation required.** The list in the Configuration and validation record below.
+
+### Configuration and validation record
+
+This record does not yet apply. Delivery will require the evidence below. It is future evidence, not a result.
+
+Functional validation:
+
+1. `bothRefuse` of `src/testing/both-halves.ts` for each accepted form of R1, R2 and R3, with the code and the text in both halves (Rule 12.5).
+2. `bothTake` for the valid neighbours: F1, F9, V1, S1.
+3. A measurement of each refused form on Tint (Rule 13.3), with the browser, adapter and commit.
+4. The type check, the lint, the format check and the tests that `AGENTS.md#tests` lists for the change.
+
+Document validation:
+
+1. `bun run docs:impact`, with every _must fix_ item fixed and every _review_ item read.
+2. `bun run docs:refs`.
+3. `bun run reqs:sync` and `python scripts/doorstop-check.py -C`, if a `Verifies: Rule N.M` tag or a design-rule document changes. D1 item 2 changes Rule 6.6.
+4. `bunx vitest run scripts/changes.test.ts`.
+
+Each record will give the command, the date, the commit, the tool versions and the result.
+
+## What it owes downstream
+
+Nothing is declared: `downstream` is empty. The search of the downstream repositories (`DOWNSTREAM_REPOS` in `scripts/changes.ts`) for a page, doc or example that writes a `location<…>` vertex result, an `invariant` option on a bare result, or a built-in input as a fragment result was not run. The search covered this repository only. The expected work is an estimate: none, or one example in a page that repeats surface §3. If the search finds such a page, an amendment adds the repository to `downstream` before the implementation merges. The search is an open item. Next action: the implementing session runs the search before its pull request is ready for review.
