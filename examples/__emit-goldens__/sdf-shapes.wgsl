@@ -1,12 +1,8 @@
-struct Frame {
-  size: vec2<f32>,
-}
-
-@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 @fragment
 fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-  let uv = (((2.0 * p.xy) - frame.size) / frame.size.y);
+  let uv = (((2.0 * p.xy) - size) / size.y);
   let disc = (1.0 - smoothstep(0.0, 0.01, (length((uv - vec2<f32>(-0.5, 0.0))) - 0.3)));
   let _i0a0 = (uv - vec2<f32>(0.5, 0.0));
   let panel = (1.0 - smoothstep(0.0, 0.01, max((abs(_i0a0.x) - 0.3), (abs(_i0a0.y) - 0.2))));

@@ -1,11 +1,7 @@
 "use typeshade";
 
 // Step 17. A ray from the eye through each pixel hits two spheres and a floor, and bounces once.
-interface Frame {
-  size: vec2;
-}
-
-declare const frame: uniform<Frame>;
+declare const size: uniform<vec2>;
 
 class Sphere {
   constructor(
@@ -32,7 +28,7 @@ function sky(direction: vec3): vec3 {
 
 @fragment
 export function fs(p: builtin<"position">): vec4 {
-  const uv = (2.0 * p.xy - frame.size) / frame.size.y;
+  const uv = (2.0 * p.xy - size) / size.y;
   const red = new Sphere(vec3(-0.6, -0.2, 0.0), 0.8, vec3(0.9, 0.2, 0.2));
   const blue = new Sphere(vec3(0.9, -0.5, 0.5), 0.5, vec3(0.2, 0.4, 0.9));
   const light = normalize(vec3(0.5, 1.0, 0.7));

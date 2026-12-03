@@ -1,11 +1,7 @@
 "use typeshade";
 
 // Step 5. A loop repeats work, an if chooses, and fract turns one picture into a grid of tiles.
-interface Frame {
-  size: vec2;
-}
-
-declare const frame: uniform<Frame>;
+declare const size: uniform<vec2>;
 
 function rings(cell: vec2): f32 {
   let level = 0.0;
@@ -19,7 +15,7 @@ function rings(cell: vec2): f32 {
 
 @fragment
 export function fs(p: builtin<"position">): vec4 {
-  const grid = 6.0 * p.xy / frame.size.y;
+  const grid = 6.0 * p.xy / size.y;
   const tile = floor(grid);
   const level = rings(fract(grid) - 0.5);
   if ((i32(tile.x) + i32(tile.y)) % 2 == 0) {
