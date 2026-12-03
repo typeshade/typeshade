@@ -18,10 +18,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `rng-method.shade.ts` draws it.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -68,7 +64,7 @@ function pick<T>(c: bool, a: T, b: T) {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   const p = v.uv;
   const orbit = new Orbit();
   orbit.span = 0.9;
@@ -82,7 +78,7 @@ export function fs(v: VsOut): FsOut {
     glow += falloff(distance(p, pick(distance(p, a) < distance(p, b), a, b)));
   }
   const col = min(tint(glow, ring(p, orbit.radius * 0.6)), vec3(1));
-  return { color: vec4(col, 1) };
+  return vec4(col, 1);
 }
 
 /** The dots' blue and the ring's amber, added. */

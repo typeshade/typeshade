@@ -16,10 +16,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `rng-method.shade.ts` draws it.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -71,7 +67,7 @@ class Ring {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   let a = Ring.unit;
   a.relativeWidth = 0.16;
   let b = new Ring(vec2(0.35, 0.2), 0.3);
@@ -81,5 +77,5 @@ export function fs(v: VsOut): FsOut {
   Ring.count();
   const ink = max(a.coverage(v.uv), b.coverage(v.uv));
   const tint = mix(vec3(0.07, 0.08, 0.14), vec3(0.95, 0.74, 0.32), ink);
-  return { color: vec4(tint * (Ring.drawn * 0.5), 1) };
+  return vec4(tint * (Ring.drawn * 0.5), 1);
 }

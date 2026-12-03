@@ -984,13 +984,13 @@ describe('examples/gallery/higher-order/higher-order.shade.ts', () => {
     expect(r.diagnostics).toEqual([]);
     const at = (uv: number[]): number[] => {
       const arg = [{ pos: [0, 0, 0, 1], uv }];
-      const oracle = r.eval('fs', arg) as { color: number[] };
+      const oracle = r.eval('fs', arg) as number[];
       expect(compileModuleJs(r.module).fns['fs']!(...(arg as never[]))).toEqual(oracle);
       const s = startDebugSession(r.module, 'fs', arg as never[]);
       s.continue();
-      const stepped = (s.result as { color: number[] }).color;
-      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle.color[i]!, 5));
-      return oracle.color.map((c) => Math.round(c * 1000) / 1000);
+      const stepped = s.result as number[];
+      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
+      return oracle.map((c) => Math.round(c * 1000) / 1000);
     };
     expect(at([0, 0])).toEqual([0.959, 0.706, 0.318, 1]);
     expect(at([0.5, 0])).toEqual([0.32, 0.714, 0.991, 1]);
