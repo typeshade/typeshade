@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { i32T } from '../../core/ir/types.js';
+import { isZeroValue, zeroArrayOf } from '../../core/ir/zero-array.js';
 import { authorTypeText } from './context.js';
 
 export function arraySize(t: ShaderType): number | undefined {
@@ -62,9 +63,7 @@ export function unrollZip(
 }
 
 export function fillArray(elem: ShaderType, n: number, v: Expr): Expr {
-  return {
-    op: 'construct',
-    type: { kind: 'array', elem, size: n },
-    args: Array.from({ length: n }, () => v),
-  };
+  const type = { kind: 'array', elem, size: n } as const;
+  if (isZeroValue(v)) return zeroArrayOf(type, v);
+  return { op: 'construct', type, args: Array.from({ length: n }, () => v) };
 }

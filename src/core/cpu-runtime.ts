@@ -12,6 +12,7 @@ export {
   copiedParams,
   inoutReturn,
   zeroOf,
+  arrayLiteral,
 } from './cpu-runtime/values.js';
 export {
   numKindOf,

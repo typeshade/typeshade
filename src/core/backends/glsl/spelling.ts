@@ -1,5 +1,5 @@
 import type { ShaderType, StructDecl, BindingDecl } from '../../ir/index.js';
-import { typeKey } from '../../ir/index.js';
+import { typeKey, zeroArrayIsLiteral } from '../../ir/index.js';
 import { UnsupportedFeatureError } from '../../backend.js';
 import { isIntegerVarying } from '../../passes/varying-interpolate.js';
 import { dslError } from '../../diagnostics/error.js';
@@ -127,6 +127,10 @@ export function glslZero(t: ShaderType, structs?: ReadonlyMap<string, StructDecl
     case 'array': {
       const type = glslType(t);
       const elem = glslZero(t.elem, structs);
+      if (!zeroArrayIsLiteral(t.size!, elem.length + 2))
+        throw new UnsupportedFeatureError(
+          `glsl-es300: the zero of ${type} is too large to write out element by element`,
+        );
       return `${type}(${Array.from({ length: t.size! }, () => elem).join(', ')})`;
     }
     case 'struct': {

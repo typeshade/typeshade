@@ -1,4 +1,4 @@
-import type { ShaderType, StructDecl } from '../ir/index.js';
+import type { Expr, ShaderType, StructDecl } from '../ir/index.js';
 import type { NumKind } from '../scalar-arith.js';
 
 /** A value as the CPU backends ({@link compileModule} and {@link compileModuleJs})
@@ -100,4 +100,17 @@ export function zeroOf(
   }
   if (type.kind === 'scalar' && type.scalar === 'bool') return false;
   return 0;
+}
+
+export function arrayLiteral(
+  e: { readonly type: ShaderType; readonly args: readonly Expr[] },
+  evalArg: (a: Expr) => CpuValue,
+  ctx: {
+    readonly structs?: ReadonlyMap<string, StructDecl>;
+    readonly overrides?: ReadonlyMap<string, CpuValue>;
+  },
+): CpuValue {
+  if (e.args.length === 0) return zeroOf(e.type, ctx.structs, ctx.overrides);
+  // Why: each element stays intact, so array<vec2, N> is [[x, y], …].
+  return e.args.map(evalArg) as CpuValue;
 }

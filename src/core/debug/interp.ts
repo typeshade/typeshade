@@ -229,7 +229,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       if (e.type.kind === 'array') {
         const out: CpuValue[] = [];
         for (const a of e.args) out.push(yield* evalExpr(a, env, ctx));
-        return out as CpuValue;
+        return (out.length === 0 ? zeroOf(e.type, ctx.structs, ctx.overrides) : out) as CpuValue;
       }
       if (e.type.kind === 'struct') {
         const decl = ctx.structs.get(e.type.name);

@@ -4,6 +4,7 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { zeroArrayOf } from '../../../../core/ir/zero-array.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { foldNumericLit, isIntScalar, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { TS_CODES } from '../../codes.js';
@@ -87,7 +88,7 @@ export function zeroOfArrayElement(type: ShaderType, scope: LoweringScope): Expr
       if (type.size === undefined) return undefined;
       const elem = zeroOfArrayElement(type.elem, scope);
       if (!elem) return undefined;
-      return { op: 'construct', type, args: Array.from({ length: type.size }, () => elem) };
+      return zeroArrayOf(type, elem);
     }
     case 'struct': {
       const decl = scope.structByName(type.name);

@@ -1,6 +1,7 @@
 import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, f32T, i32T, typeKey, u32T } from '../../../core/ir/types.js';
+import { zeroArrayOf } from '../../../core/ir/zero-array.js';
 import { optionalAbsence } from './registry.js';
 
 export type StructLookup = (name: string) => StructDecl | undefined;
@@ -48,11 +49,7 @@ export function zeroOfInner(inner: ShaderType, structs: StructLookup): Expr {
     }
     case 'array': {
       const elem = zeroOfInner(inner.elem, structs);
-      return {
-        op: 'construct',
-        type: inner,
-        args: Array.from({ length: inner.size ?? 0 }, () => elem),
-      };
+      return zeroArrayOf(inner, elem);
     }
     case 'struct': {
       const decl = structs(inner.name);
