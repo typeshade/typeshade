@@ -57,6 +57,8 @@ import {
 import { calleeNamesOf } from '../function-call-graph.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
+import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
+import { widthCopyFor, withWidths, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst } from '../index-bound.js';
@@ -83,7 +85,6 @@ import {
   writtenHops,
   type RecursionNode,
 } from '../recursion.js';
-import { variableRefused } from '../refused-names.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf, withSpan } from '../span.js';
@@ -110,6 +111,8 @@ import {
   setHomeTag,
   useInferenceActive,
 } from '../use-inference.js';
+import { bindHiddenCaptures } from './function/local-hidden-captures.js';
+import { handedSignatures } from './function/handed-signatures.js';
 import { hiddenCaptures } from './function/hidden-captures.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
@@ -129,7 +132,6 @@ import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './f
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
 import {
-  captureArguments,
   captureBindings,
   capturedName,
   collectLocalFunctions,
@@ -1020,173 +1022,185 @@ export function lowerSourceFunctions(
     const generic = generics.get(name);
     if (generic === undefined) {
       const local = localTemplates.get(name);
-      return local === undefined ? undefined : copyLocal(name, local, node, sf, diags, scope);
+      return local === undefined
+        ? undefined
+        : copyLocal(name, local, node, argTypes, sf, diags, scope);
     }
     const fnAt = fns.fnParams.get(name) ?? new Set<number>();
     const order = typeParameterOrder(generic.node);
-    const named = new Map<number, { params: readonly ShaderType[]; ret: ShaderType }>();
-    for (const i of fnAt) {
-      const arg = node.arguments[i];
-      const x = arg === undefined ? undefined : skipParens(arg);
-      if (x === undefined || !ts.isIdentifier(x)) continue;
-      const decl = scope.resolveCallee(x.text);
-      if (decl === undefined) continue;
-      if (captureArguments(decl, x.text, x, sf, scope, []) === undefined) continue;
-      if (!scope.calleeReady(decl, x, sf, diags)) continue;
-      const captured = file.captures.get(decl.name)?.length ?? 0;
-      named.set(i, { params: decl.params.slice(captured).map((p) => p.type), ret: decl.ret });
-    }
+    const named = handedSignatures(fnAt, node, file.captures, scope, sf, diags);
     const bound = typeArgumentsFor(generic.node, order, node, argTypes, sf, diags, named);
     if (bound === undefined) return undefined;
     const host = hostCopies.get(name);
     if (host !== undefined && isHostCopy(generic.node, host, bound)) return host;
-    return withTypeArguments(bound, (): FuncDecl | undefined => {
-      const targets: { param: ts.ParameterDeclaration; fn: FuncDecl }[] = [];
-      for (const i of [...fnAt].sort((a, b) => a - b)) {
-        const param = generic.node.parameters[i]!;
-        const shape = shapeOf(functionTypeOf(param.type)!, sf, diags);
-        if (shape === undefined) {
+    const tag = copyTagOf(bound);
+    const inTag = <T>(run: () => T): T => (tag === undefined ? run() : inCopy(tag, run));
+    return inTag(() =>
+      withTypeArguments(bound, (): FuncDecl | undefined => {
+        const targets: { param: ts.ParameterDeclaration; fn: FuncDecl }[] = [];
+        for (const i of [...fnAt].sort((a, b) => a - b)) {
+          const param = generic.node.parameters[i]!;
+          const shape = shapeOf(functionTypeOf(param.type)!, sf, diags);
+          if (shape === undefined) {
+            refused.add(name);
+            return undefined;
+          }
+          const fn = functionArgument(node, i, param, shape, name, scope, sf, diags);
+          if (fn === undefined) return undefined;
+          targets.push({ param, fn });
+        }
+        const typed = instanceName(
+          name,
+          order.map((n) => bound.get(n)!),
+        );
+        const key = [typed, ...targets.map((t) => t.fn.name)].join('|');
+        const had = instances.get(key);
+        if (had !== undefined) return had;
+        if (fnAt.size > 0 && making.includes(name)) {
+          pushDiag(
+            diags,
+            sf,
+            node,
+            `"${name}" calls itself, through the functions it is handed, with a function made ` +
+              `anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
+              `stack, so a function must not take part in a call cycle (Rule 8.4).`,
+            TS_CODES.RECURSION,
+          );
+          return undefined;
+        }
+        const emitted =
+          targets.length === 0
+            ? typed
+            : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
+        const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
+        if (!stub) {
           refused.add(name);
           return undefined;
         }
-        const fn = functionArgument(node, i, param, shape, name, scope, sf, diags);
-        if (fn === undefined) return undefined;
-        targets.push({ param, fn });
-      }
-      const typed = instanceName(
-        name,
-        order.map((n) => bound.get(n)!),
-      );
-      const key = [typed, ...targets.map((t) => t.fn.name)].join('|');
-      const had = instances.get(key);
-      if (had !== undefined) return had;
-      if (fnAt.size > 0 && making.includes(name)) {
-        pushDiag(
-          diags,
-          sf,
-          node,
-          `"${name}" calls itself, through the functions it is handed, with a function made ` +
-            `anew for each call, so there is no last copy of it to compile. WGSL has no call ` +
-            `stack, so a function must not take part in a call cycle (Rule 8.4).`,
-          TS_CODES.RECURSION,
-        );
-        return undefined;
-      }
-      const emitted =
-        targets.length === 0
-          ? typed
-          : freshName([typed, ...targets.map((t) => t.fn.name)].join('_'));
-      const stub = parseSignature(generic.node, sf, diags, structs, emitted, fnAt);
-      if (!stub) {
-        refused.add(name);
-        return undefined;
-      }
-      recordTemplateInstance(stub, generic.node);
-      const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
-      (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
-      if (keys.length > 0) file.captures.set(emitted, keys);
-      instances.set(key, stub);
-      callees.set(emitted, stub);
-      defaulted.push({ stub, prefix: generic.prefix });
-      lowerAll(diagnostics, true);
-      writtenAs.set(emitted, name);
-      making.push(name);
-      const saidBefore = diags.length;
-      try {
-        const handed = new Map<string, string>();
-        for (const t of targets) {
-          if (ts.isIdentifier(t.param.name)) handed.set(t.param.name.text, t.fn.name);
-        }
-        const mine: Lifted[] = [];
-        if (generic.node.body !== undefined) {
-          seeLocals(
-            declarationsIn(generic.node.body),
-            emitted,
-            new Map([[generic.node, stub]]),
-            undefined,
-            handed,
-            mine,
-            diags,
-          );
-          liftCaptures(
-            mine,
-            callees,
-            file,
-            new Map(targets.map((t) => [t.param as ts.Node, t.fn])),
-          );
-          holdLifted(mine, sf, diags);
-        }
-        const fillInstance = (
-          target: FuncDecl,
-          inferring: boolean,
-          aliases?: ReadonlyMap<string, string>,
-        ): void =>
-          track(target, inferring, diags, generic.node, () =>
-            fillFunctionBody(
-              generic.node,
-              target,
-              sf,
+        recordTemplateInstance(stub, generic.node);
+        const { keys, captures, hidden } = hiddenCaptures(targets, stub, file.captures, scope);
+        (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
+        if (keys.length > 0) file.captures.set(emitted, keys);
+        instances.set(key, stub);
+        callees.set(emitted, stub);
+        defaulted.push({ stub, prefix: generic.prefix });
+        lowerAll(diagnostics, true);
+        writtenAs.set(emitted, name);
+        making.push(name);
+        const saidBefore = diags.length;
+        try {
+          const handed = new Map<string, string>();
+          for (const t of targets) {
+            if (ts.isIdentifier(t.param.name)) handed.set(t.param.name.text, t.fn.name);
+          }
+          const mine: Lifted[] = [];
+          if (generic.node.body !== undefined) {
+            seeLocals(
+              declarationsIn(generic.node.body),
+              emitted,
+              new Map([[generic.node, stub]]),
+              undefined,
+              handed,
+              mine,
               diags,
+            );
+            liftCaptures(
+              mine,
               callees,
-              consts,
-              bindings,
-              structs,
-              symbols,
-              overrides,
-              vars,
-              undefined,
-              name,
-              generic.prefix === '' ? undefined : generic.prefix,
-              aliases ?? aliasesOf.get(emitted) ?? handed,
-              undefined,
-              undefined,
-              captures,
-              generic.node.parameters.filter((_, i) => !fnAt.has(i)),
-              inferring,
-            ),
-          );
-        const infers =
-          hasNoWrittenResult(generic.node, sf) &&
-          !planResult({
-            stub,
-            node: generic.node,
-            nameNode: generic.node.name,
-            shown: name,
-            exported: false,
-            generic: true,
-            refill: (copy) =>
-              withTypeArguments(bound, () => {
-                const mine = localsOfCopy(
-                  generic.node,
-                  copy,
-                  undefined,
-                  handed,
-                  new Map(),
-                  diags,
-                  new Map(targets.map((t) => [t.param as ts.Node, t.fn])),
-                );
-                fillInstance(copy, false, aliasesOf.get(copy.name));
-                funcs.push(copy);
-                nodeByName.set(copy.name, generic.node);
-                fillLifted(mine, sf, diags);
-              }),
-          });
-        fillInstance(stub, infers);
-        funcs.push(stub);
-        nodeByName.set(emitted, generic.node);
-        fillLifted(mine, sf, diags);
-      } finally {
-        making.pop();
-        for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
-      }
-      return stub;
-    });
+              file,
+              new Map(targets.map((t) => [t.param as ts.Node, t.fn])),
+            );
+            holdLifted(mine, sf, diags);
+          }
+          const fillInstance = (
+            target: FuncDecl,
+            inferring: boolean,
+            aliases?: ReadonlyMap<string, string>,
+          ): void =>
+            track(target, inferring, diags, generic.node, () =>
+              fillFunctionBody(
+                generic.node,
+                target,
+                sf,
+                diags,
+                callees,
+                consts,
+                bindings,
+                structs,
+                symbols,
+                overrides,
+                vars,
+                undefined,
+                name,
+                generic.prefix === '' ? undefined : generic.prefix,
+                aliases ?? aliasesOf.get(emitted) ?? handed,
+                undefined,
+                undefined,
+                captures,
+                generic.node.parameters.filter((_, i) => !fnAt.has(i)),
+                inferring,
+              ),
+            );
+          const infers =
+            hasNoWrittenResult(generic.node, sf) &&
+            !planResult({
+              stub,
+              node: generic.node,
+              nameNode: generic.node.name,
+              shown: name,
+              exported: false,
+              generic: true,
+              refill: (copy) =>
+                withTypeArguments(bound, () => {
+                  const mine = localsOfCopy(
+                    generic.node,
+                    copy,
+                    undefined,
+                    handed,
+                    new Map(),
+                    diags,
+                    new Map(targets.map((t) => [t.param as ts.Node, t.fn])),
+                  );
+                  fillInstance(copy, false, aliasesOf.get(copy.name));
+                  funcs.push(copy);
+                  nodeByName.set(copy.name, generic.node);
+                  fillLifted(mine, sf, diags);
+                }),
+            });
+          fillInstance(stub, infers);
+          funcs.push(stub);
+          nodeByName.set(emitted, generic.node);
+          fillLifted(mine, sf, diags);
+        } finally {
+          making.pop();
+          for (const d of diags.slice(saidBefore)) noteUse(d, node, sf);
+        }
+        return stub;
+      }),
+    );
   };
   const localCopies = new Map<string, FuncDecl>();
   const copyLocal = (
     name: string,
     t: { fn: LocalFunction; self: LiftedThis | undefined },
     node: ts.CallExpression,
+    argTypes: readonly (ShaderType | undefined)[],
+    sf: ts.SourceFile,
+    diags: TsCompilerDiagnostic[],
+    scope: LoweringScope,
+  ): FuncDecl | undefined => {
+    const widths = takesWidthCopies(t.fn.node)
+      ? widthCopyFor(t.fn.node, node.arguments, argTypes)
+      : undefined;
+    return widths?.tag === undefined
+      ? makeLocal(name, t, node, widths, sf, diags, scope)
+      : inCopy(widths.tag, () => makeLocal(name, t, node, widths, sf, diags, scope));
+  };
+  const makeLocal = (
+    name: string,
+    t: { fn: LocalFunction; self: LiftedThis | undefined },
+    node: ts.CallExpression,
+    widths: WidthCopy | undefined,
     sf: ts.SourceFile,
     diags: TsCompilerDiagnostic[],
     scope: LoweringScope,
@@ -1204,7 +1218,9 @@ export function lowerSourceFunctions(
       if (handedFn === undefined) return undefined;
       targets.push({ param, fn: handedFn });
     }
-    const key = [name, owner.name, ...targets.map((x) => x.fn.name)].join('|');
+    const key = [name, owner.name, widths?.suffix ?? '', ...targets.map((x) => x.fn.name)].join(
+      '|',
+    );
     const had = localCopies.get(key);
     if (had !== undefined) return had;
     if (making.includes(name)) {
@@ -1240,92 +1256,39 @@ export function lowerSourceFunctions(
     }
     const keys = [...mine];
     for (const x of targets) for (const k of file.captures.get(x.fn.name) ?? []) add(keys, k);
-    const emitted = freshName([name, ...targets.map((x) => x.fn.name)].join('_'));
+    const emitted = freshName(
+      [name, widths?.suffix ?? '', ...targets.map((x) => x.fn.name)]
+        .filter((part) => part !== '')
+        .join('_'),
+    );
     const stub: FuncDecl = {
       name: emitted,
-      params: fn.stub.params.map((p) => ({ ...p })),
+      params:
+        widths === undefined
+          ? fn.stub.params.map((p) => ({ ...p }))
+          : withWidths(
+              fn.stub.params,
+              fn.node.parameters.filter((_, i) => !fnAt.has(i)),
+              widths.bound,
+            ),
       ret: fn.stub.ret,
       body: [],
     };
     (stub as { span?: unknown }).span = spanOf(sf, fn.node);
-    const taken = new Set(stub.params.map((p) => p.name));
-    taken.add('self_');
-    const captures: CaptureBinding[] = [];
-    let receiver: Receiver | undefined;
-    const hidden: FuncDecl['params'][number][] = [];
-    for (const k of keys) {
-      const held =
-        k === THIS_CAPTURE
-          ? (scope.bindingOfDeclaration(k) ?? scope.resolve('this'))
-          : scope.bindingOfDeclaration(k);
-      if (held === undefined) {
-        if (
-          k !== THIS_CAPTURE &&
-          k.getSourceFile() === sf &&
-          k.end <= node.pos &&
-          variableRefused(k, sf, [...diagnostics, ...diags])
-        )
-          return undefined;
-        pushDiag(
-          diags,
-          sf,
-          node,
-          `"${fn.localName}" reads "${keyName(k)}", which is not declared yet where ` +
-            `"${fn.localName}" is called: a let or a const is not there before its declaration, ` +
-            `and TypeScript throws. Call "${fn.localName}" after "${keyName(k)}" is declared.`,
-          TS_CODES.UNKNOWN_NAME,
-        );
-        return undefined;
-      }
-      if (k === THIS_CAPTURE) {
-        hidden.unshift({
-          name: 'self_',
-          type: held.type,
-          ...(held.mutable ? { mode: 'inout' as const } : {}),
-        });
-        receiver = {
-          type: held.type,
-          mode: held.mutable ? 'inout' : 'param',
-          fieldInits: [],
-          shown: owner.name,
-          ...(scope.superMethods() !== undefined ? { superMethods: scope.superMethods() } : {}),
-        };
-        continue;
-      }
-      const base = capturedName(k);
-      let pname = base;
-      for (let n = 1; taken.has(pname); n++) pname = `${base}_${String(n)}`;
-      taken.add(pname);
-      const param: FuncDecl['params'][number] = { name: pname, type: held.type };
-      hidden.push(param);
-      if (!mine.includes(k)) {
-        captures.push({
-          key: k,
-          byName: false,
-          binding: { kind: 'param', name: pname, type: held.type, mutable: true },
-        });
-        continue;
-      }
-      const of = writeRules(held);
-      captures.push({
-        key: k,
-        byName: true,
-        binding: {
-          kind: 'param',
-          name: base,
-          type: held.type,
-          mutable: of.mutable,
-          ...(of.constValue !== undefined ? { constValue: of.constValue } : {}),
-          irName: pname,
-          capture: {
-            of,
-            byRef: () => {
-              (param as { mode?: 'inout' }).mode = 'inout';
-            },
-          },
-        },
-      });
-    }
+    const bound = bindHiddenCaptures({
+      keys,
+      mine,
+      stub,
+      localName: fn.localName,
+      owner,
+      node,
+      sourceFile: sf,
+      scope,
+      refusals: [...diagnostics, ...diags],
+      diagnostics: diags,
+    });
+    if (bound === undefined) return undefined;
+    const { hidden, captures, receiver } = bound;
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
     if (keys.length > 0) file.captures.set(emitted, keys);
     localCopies.set(key, stub);
@@ -1408,7 +1371,23 @@ export function lowerSourceFunctions(
   };
   const keyName = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : capturedName(k));
   const keyId = (k: CaptureKey): string => (k === THIS_CAPTURE ? 'this' : String(k.pos));
-  fns.instantiateMember = (cf, node, on, sf, diags, scope) => {
+  fns.instantiateMember = (cf, node, on, argTypes, sf, diags, scope) => {
+    const widths =
+      cf.node !== undefined && cf.accessor === undefined && takesWidthCopies(cf.node)
+        ? widthCopyFor(cf.node, node.arguments ?? [], argTypes)
+        : undefined;
+    const run = () => makeMember(cf, node, on, widths, sf, diags, scope);
+    return widths?.tag === undefined ? run() : inCopy(widths.tag, run);
+  };
+  const makeMember = (
+    cf: ClassFunction,
+    node: ts.CallExpression | ts.NewExpression,
+    on: ts.Expression | undefined,
+    widths: WidthCopy | undefined,
+    sf: ts.SourceFile,
+    diags: TsCompilerDiagnostic[],
+    scope: LoweringScope,
+  ): { readonly decl: FuncDecl; readonly writes: boolean } | undefined => {
     const fnAt = cf.takesFunctions;
     const member = cf.node;
     if (fnAt === undefined || member === undefined) return undefined;
@@ -1459,6 +1438,7 @@ export function lowerSourceFunctions(
     const own = keys.filter((k) => !(shared && k === share));
     const key = [
       cf.stub.name,
+      widths?.suffix ?? '',
       ...targets.map((t) => t.fn.name),
       writes ? 'w' : 'r',
       shared ? keyId(share) : '-',
@@ -1477,9 +1457,20 @@ export function lowerSourceFunctions(
       );
       return undefined;
     }
-    const emitted = freshName([cf.stub.name, ...targets.map((t) => t.fn.name)].join('_'));
+    const emitted = freshName(
+      [cf.stub.name, widths?.suffix ?? '', ...targets.map((t) => t.fn.name)]
+        .filter((part) => part !== '')
+        .join('_'),
+    );
     const receiverParams = cf.kind === 'method' ? cf.stub.params.slice(0, 1) : [];
-    const ownParams = cf.stub.params.slice(receiverParams.length);
+    const ownParams =
+      widths === undefined
+        ? cf.stub.params.slice(receiverParams.length).map((p) => ({ ...p }))
+        : withWidths(
+            cf.stub.params.slice(receiverParams.length),
+            cf.node!.parameters.filter((_, i) => !fnAt.has(i)),
+            widths.bound,
+          );
     const taken = new Set(ownParams.map((p) => p.name));
     if (cf.kind !== 'static') taken.add('self_');
     const captures: CaptureBinding[] = [];
@@ -1505,7 +1496,7 @@ export function lowerSourceFunctions(
           type: p.type,
           ...(writes ? { mode: 'inout' as const } : {}),
         })),
-        ...ownParams.map((p) => ({ ...p })),
+        ...ownParams,
       ],
       ret: cf.stub.ret,
       body: [],

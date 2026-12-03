@@ -1,0 +1,50 @@
+import type ts from 'typescript';
+import type { FuncDecl } from '../../../../core/ir/nodes.js';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import { typeSuffix } from '../../generics.js';
+import {
+  copyTagOf,
+  implicitParameterName,
+  implicitParameterNames,
+  isImplicitParameter,
+  openWidthName,
+  widthsOfImplicitParameters,
+} from '../../implicit-parameters.js';
+import { markBodyDecided } from '../function-signature/body-decided.js';
+
+export interface WidthCopy {
+  readonly bound: ReadonlyMap<string, ShaderType>;
+  readonly tag: string | undefined;
+  readonly suffix: string;
+}
+
+export function widthCopyFor(
+  node: ts.SignatureDeclaration,
+  args: readonly ts.Expression[],
+  argTypes: readonly (ShaderType | undefined)[],
+): WidthCopy {
+  const bound = new Map<string, ShaderType>();
+  widthsOfImplicitParameters(node, args, argTypes, bound);
+  return {
+    bound,
+    tag: copyTagOf(bound),
+    suffix: implicitParameterNames(node)
+      .map((name) => typeSuffix(bound.get(name)!))
+      .join('_'),
+  };
+}
+
+export function withWidths(
+  params: readonly FuncDecl['params'][number][],
+  declared: readonly ts.ParameterDeclaration[],
+  bound: ReadonlyMap<string, ShaderType>,
+): FuncDecl['params'] {
+  return params.map((p, i) => {
+    const d = declared[i];
+    if (d === undefined || !isImplicitParameter(d)) return { ...p };
+    const name = implicitParameterName(d);
+    const copy = { ...p, type: bound.get(name) ?? p.type };
+    if (bound.has(openWidthName(name))) markBodyDecided(copy);
+    return copy;
+  });
+}

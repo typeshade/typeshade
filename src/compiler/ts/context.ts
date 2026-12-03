@@ -3,8 +3,7 @@
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import type { InferredValue } from './use-inference.js';
 import ts from 'typescript';
-import type { ShaderType } from '../../core/ir/types.js';
-import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
+import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';
 import type { AddressSpace, Expr } from '../../core/ir/nodes.js';
@@ -279,10 +278,11 @@ export class LoweringScope {
     cf: ClassFunction,
     node: ts.CallExpression | ts.NewExpression,
     on: ts.Expression | undefined,
+    argTypes: readonly (ShaderType | undefined)[],
     sourceFile: ts.SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): { readonly decl: FuncDecl; readonly writes: boolean } | undefined {
-    return this.fns.instantiateMember?.(cf, node, on, sourceFile, diagnostics, this);
+    return this.fns.instantiateMember?.(cf, node, on, argTypes, sourceFile, diagnostics, this);
   }
 
   functionParamsOf(name: string): ReadonlySet<number> | undefined {

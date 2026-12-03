@@ -37,6 +37,7 @@ import {
   inheritedBinding,
 } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
+import { takesWidthCopies } from '../implicit-parameters.js';
 import {
   namesConstructed,
   callsSuper,
@@ -283,7 +284,9 @@ export function collectClassFunctions(
           ...('fromGetter' in signature && signature.fromGetter === true
             ? { valueFromGetter: true as const }
             : {}),
-          ...(fnAt.size > 0 ? { takesFunctions: fnAt } : {}),
+          ...(fnAt.size > 0 || (half === undefined && takesWidthCopies(method))
+            ? { takesFunctions: fnAt }
+            : {}),
         };
         registry.set(stub, cf);
         if (
