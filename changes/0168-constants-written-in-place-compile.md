@@ -8,6 +8,8 @@ rules:
   - '11.27'
   - '12.6'
 surface:
+  - 12
+  - 14
   - 22
   - 52
 exports: []
@@ -1278,6 +1280,33 @@ module-variable sentence of item 6 included; merge when green." The owner answer
    `3e38 * 10.` is answered by A1.4 for a function. `O1` was not measured in A1.
 
 **Status of A1.** Decided on 2026-12-03 (the record at the head of A1.7). The work that A1.7 names is not started.
+
+### Amendment A2. The delivered configuration of pull request #1964 and its deviations (2026-12-03)
+
+**Status of this amendment.** The orchestrating session drafted it on 2026-12-03 (UTC), after the merge of pull request #1964. That session is a Claude Code agent session. This line is attribution, not approval. The status of the proposal stays `accepted`: two deviations are open (A2.3). Decisions 1 to 10 and Amendment A1 are not changed. Where A2 differs from the tables above, A2 holds.
+
+**A2.1 Delivered configuration (fact).** Pull request #1964, head `19d86922`, merged to `main` at `88f1566b` on 2026-12-03. The owner's word for the merge: "머지승인" (2026-12-03). The four required checks were green on that head. `origin/main` `7aff3398` was already merged into the head. On that tree, 2026-12-03: the policy tests and the 17 test files that the pull request changes (24 files, 789 tests) passed; `bunx tsc --noEmit -p tsconfig.json` gave no error; `bun scripts/bundle-boundary.ts` passed with `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse` 125499 bytes, each equal to its budget; `python3 scripts/doorstop-check.py -C -e -F` printed no warning. The body of pull request #1964 holds the before and after of each form and the other checks. Not run: a device value, `scripts/gpu-differential.ts`, the search of the downstream repositories.
+
+**A2.2 Deviations made part of the approved text.** The letters are those of the body of pull request #1964. The owner saw each one before the merge.
+
+- D-a. A1.4 inferred that P3 needs no change of a fold in a function. That inference was wrong: `3e38 * 10. + uv.x` folded to the literal `3e+39`, which Tint refuses. `src/compiler/ts/lit-fold-float.ts` keeps an f32 operation past the range as an operation.
+- D-c and D-i. A quotient or a compound division whose left operand is an integer by a bit operator and has no declared type (`(1|2) / 0`; `let a = 1|2; a /= 0`) is refused with the existing sentence "… does not say which division it is …". A1.7 item 1 does not name the form. It is the question of issue #1965, which stays open.
+- D-d. `const K: i32 = 7 / 0` and `7 % 0` at module scope get the existing sentence `Module const "K" is declared i32 but its value is f32.`, which A1.1 measured. A1.7 item 1 said the sentence of the neighbour `7 / 2` ("3.5 is not an integer"). The delivered sentence holds.
+- D-e. A module variable with a kindless initializer (`let V: i32 = 7 / 0`, `7 % 0`, `clamp(5, 2, 1)`) is refused with `TS8033: "V" is declared i32 but its initializer is f32.`, the code and the sentence of its neighbour `let V: i32 = 7 / 2`. The P5 table said the outcome of the module constant.
+- D-f. `let V: u32 = u32(3) >> 32` emits `var<private> V: u32 = (3u >> 0u);`. The value is 3. The P5 table said one literal.
+- D-g. `f32(1 << 40)` emits `256.0`, and `f32(u32(uv.x) << 32)` emits `f32(u32(uv.x))` at `O2`. The values are those of the tables.
+- D-h. At module scope, a float vector divided by a vector with a zero component, an `f64` constant divided by a proven zero, `const K: f32 = 7 / 0` and `1. / Z` with `const Z: f32 = 0.` get the "not supported yet" sentence of A1. No row named them. An integer vector divided by a vector with a zero component was not measured.
+- D-k. The "Enforced by" lines of Rules 5.4, 7.4 and 11.27 name fewer test files than "The tests" lists, because `bun run reqs:sync` needs a `Verifies: Rule N.M` tag in each file that a rule names.
+- D-m. A sub-agent read the Doorstop items before `doorstop review`. No person read them.
+
+**A2.3 Deviations that stay open.** Each one is closed by an implementing pull request with `Change: 0168`. They need no new decision: the approved text holds.
+
+- D-b. `1 << ((1<<30)*4)` in a function is refused with "The value has to fit: 4294967296 is outside u32, which holds 0 to 4294967295 (§13)." Rule 7.4 says that an amount outside 0 to 31 is taken modulo 32. Next action: the front end folds an amount past u32 too.
+- D-j. `const lo = vec2(1., 0.); const hi = vec2(0.5, 1.); clamp(uv, lo, hi)` emits a run-time `clamp` at every level, because `crossedClampBounds` does not read a local vector constant. P1 says `min(max(…))`. Whether the form compiled before pull request #1964 was not measured. Next action: measure it on `0340ade`, then widen the proof.
+
+**A2.4 The surface widens (D-l).** Three sentences outside §22 and §52 are no longer true, and pull request #1964 did not edit them, because the proposal declared §22 and §52 only. This amendment adds §12 and §14 to `surface`. A pull request with `Change: 0168` then corrects: §12, "arithmetic over those with a divisor that is not zero" (a typed integer divisor that is zero now folds, and a float one is "not supported yet"); §12, the `f64` paragraph, "Division by zero … retain their refusals"; §14, the compound assignments, "a negative shift amount is refused". The same pull request corrects the module-constant sentence that says "with a non-zero divisor" only if the sentence is false for a form that compiles; that is not measured yet.
+
+**A2.5 What closes the change.** `status: implemented` is set when D-b and D-j are closed and the text of A2.4 is corrected.
 
 ## Open items and out of scope
 

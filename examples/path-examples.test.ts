@@ -27,13 +27,14 @@ import { PATH_ORDER } from './path/_order.js';
 import { REGISTRY, renderPathRegistry } from './path/_registry.js';
 import { cpuSurface, driveOf, withCpuCanvas } from './_driver.js';
 import { compare, reference, INPUTS } from './path/_reference.js';
+import { painting } from './path/image-blur/painting.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PATH = join(HERE, 'path');
 const ids = [...PATH_ORDER];
 const COMPUTE = ['double-array', 'sum-array', 'parallel-sum', 'histogram'];
-const KERNEL_FUNCTIONS = ['sum-array'];
-const COMPUTE_SHADERS = [...COMPUTE, 'image-blur'].filter((id) => !KERNEL_FUNCTIONS.includes(id));
+const KERNEL_FUNCTIONS = ['double-array', 'image-blur', 'sum-array'];
+const COMPUTE_SHADERS = COMPUTE.filter((id) => !KERNEL_FUNCTIONS.includes(id));
 const drawing = ids.filter((id) => !COMPUTE_SHADERS.includes(id) && !KERNEL_FUNCTIONS.includes(id));
 
 describe('pathExamples: the directories, in order, with their text', () => {
@@ -131,6 +132,32 @@ describe('both halves read each module the same way (Rule 12.7)', () => {
     expect(sum(numbers)).toBe(5500);
   });
 
+  it('double-array: both halves take the kernel function, and the oracle doubles each number', () => {
+    const step = pathExamples.find((s) => s.id === 'double-array')!;
+    const halves = bothTake(step.shadeSource, { fileName: 'double-array.shade.ts' });
+    expect(halves.result.module.funcs.map((f) => String(f.stage))).not.toContain('compute');
+    expect(halves.hover('function doubled')).toContain('doubled(numbers: array<f32>)');
+    const oracle = compileModule(halves.result.module, { precision: 'f64' });
+    const numbers = Array.from({ length: INPUTS.double.count }, (_, i) => i);
+    (oracle.fns['doubled'] as unknown as (xs: number[]) => void)(numbers);
+    expect(numbers).toEqual(reference()['double-array']);
+  });
+
+  it('image-blur: both halves take the kernel function, and the oracle blur is the 3 by 3 average', () => {
+    const step = pathExamples.find((s) => s.id === 'image-blur')!;
+    const halves = bothTake(step.shadeSource, { fileName: 'image-blur.shade.ts' });
+    expect(halves.result.module.funcs.map((f) => String(f.stage))).not.toContain('compute');
+    expect(halves.hover('function blur')).toContain('blur(width: u32, height: u32');
+    const oracle = compileModule(halves.result.module, { precision: 'f64' });
+    const { width, height, grey } = painting;
+    const source = Array.from(grey, (value) => value / 255);
+    const blurred = new Array<number>(width * height).fill(0);
+    (oracle.fns['blur'] as unknown as (...a: unknown[]) => void)(width, height, source, blurred);
+    const right = blurred.slice(0, width).map((v) => Math.round(v * 255));
+    const row = reference()['image-blur']!.slice(4 * width, 8 * width);
+    expect(right).toEqual(Array.from({ length: width }, (_, x) => row[4 * x]));
+  });
+
   it('the editor types the position builtin and the uniform field as the compiler does', () => {
     const halves = bothTake(pathExamples.find((s) => s.id === 'uv-gradient')!.shadeSource, {
       fileName: 'uv-gradient.shade.ts',
@@ -164,7 +191,7 @@ describe('the CPU tier: each step draws the reference where example.json lists c
 
   it('the steps draw different pictures', () => {
     const pictures = Object.entries(reference())
-      .filter(([id]) => !KERNEL_FUNCTIONS.includes(id))
+      .filter(([id]) => id !== 'sum-array')
       .map(([, p]) => p.join(','));
     expect(new Set(pictures).size).toBe(pictures.length);
   });

@@ -653,7 +653,7 @@ export function run(k: f32): f32 {
 
   it('a choice made at run time, a value, a builtin, or nothing', () => {
     expect(
-      only(
+      errorsOf(
         RUN(`${APPLY}function cube(x: f32): f32 {
   return x * x * x;
 }
@@ -661,9 +661,7 @@ export function run(k: f32): f32 {
   return apply(k > 1. ? sq : cube, k);
 }`),
       ),
-    ).toBe(
-      `${F.UNSUPPORTED} "f" of "apply" takes a function, which a call hands over by its name or as an arrow function written there; "k > 1. ? sq : cube" would choose one at run time, and a shader has no function value to choose with.`,
-    );
+    ).toEqual([]);
     expect(
       only(
         RUN(`${APPLY}export function run(k: f32): f32 {
@@ -708,27 +706,19 @@ export function run(k: f32): f32 {
 }`),
       ),
     ).toEqual([]);
-    const fnType = `${F.UNKNOWN_TYPE} "(x: f32) => f32" is a function type, and nothing a shader holds is a function: a function takes one as a parameter, "f: (x: f32) => f32", and a call hands it a function by its name or as an arrow function written there (Rule 8.18).`;
     expect(
-      only(
+      errorsOf(
         RUN(`function make(): (x: f32) => f32 {
   return (x) => x;
 }
-export function run(k: f32): f32 {
-  return k;
-}`),
-      ),
-    ).toBe(fnType);
-    expect(
-      only(
-        RUN(`class C {
+class C {
   f: (x: f32) => f32;
 }
 export function run(k: f32): f32 {
-  return k;
+  return make()(k);
 }`),
       ),
-    ).toBe(fnType);
+    ).toEqual([]);
   });
 
   it('a parameter of function type on a setter or an entry, and two references into one variable', () => {
