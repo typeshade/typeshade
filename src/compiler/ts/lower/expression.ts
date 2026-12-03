@@ -14,7 +14,6 @@ import {
   twoReadingsOf,
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
-import { placeOf } from './place-of.js';
 import ts from 'typescript';
 import { F32_MAX } from '../../../core/f32-max.js';
 import type { Expr } from '../../../core/ir/nodes.js';
@@ -71,6 +70,7 @@ import { lowerTypeClaim } from './expression/type-claim.js';
 import { refuseConstCall } from './const-call.js';
 import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
+import { withUnionTag } from '../union/coerce.js';
 import {
   lowerNullish,
   lowerOptionalEquality,
@@ -100,13 +100,7 @@ import {
   isFloatPowOperand,
   isWholeF32Pair,
 } from './expression/operand-shapes.js';
-import {
-  keyLiteral,
-  refuseKeyOperands,
-  isNumberLiteral,
-  keysDisagree,
-  keyMismatchSentence,
-} from './expression/key-operands.js';
+import { keyLiteral, refuseKeyOperands } from './expression/key-operands.js';
 import { foldKindlessOrRefuse, type KindlessDivision } from './expression/kindless-division.js';
 import {
   pair,
@@ -119,6 +113,8 @@ import {
 } from './expression/operand-reads.js';
 export { pair, divisorIsZero } from './expression/operand-reads.js';
 export { keyMismatchSentence } from './expression/key-operands.js';
+import { refuseKeyMismatch } from './expression/key-operands.js';
+import { lowerLiteralForContext } from './expression/literal-context.js';
 export { exprType } from './expression/operand-shapes.js';
 export { skipParens } from './expression/parentheses.js';
 export { unknownIdentifierSentence } from '../unknown-sentences.js';
@@ -130,32 +126,23 @@ export function lowerExpression(
   diagnostics: TsCompilerDiagnostic[],
   contextual?: ShaderType,
 ): Expr | undefined {
-  if (keysOf(contextual) !== undefined && isNumberLiteral(skipParens(node))) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      placeOf(node),
-      keyMismatchSentence(node.getText(sourceFile), contextual!, undefined),
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
+  const literal = lowerLiteralForContext(
+    node,
+    sourceFile,
+    scope,
+    diagnostics,
+    contextual,
+    lowerExpression,
+  );
+  if (literal !== 'none') return literal;
   let value = lowerExpressionNode(node, sourceFile, scope, diagnostics, contextual);
   if (value?.op === 'call')
     markCarriedRead(value, skipParens(node), carriedByCall(sourceFile, value.fn));
   if (value !== undefined) noteValueType(node, value.type);
   if (refuseOptionalWhereInnerWanted(value, node, contextual, sourceFile, diagnostics))
     return undefined;
-  if (value !== undefined && keysDisagree(contextual, value.type)) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      placeOf(node),
-      keyMismatchSentence(node.getText(sourceFile), contextual!, value.type),
-      TS_CODES.TYPE_MISMATCH,
-    );
+  if (value !== undefined && refuseKeyMismatch(value, node, contextual, sourceFile, diagnostics))
     value = undefined;
-  }
   let lowered =
     value === undefined ? undefined : readonlyClassUpcast(value, contextual, scope, sourceFile);
   if (value !== undefined) recordLoweredExpression(sourceFile, node, value.type);
@@ -166,6 +153,7 @@ export function lowerExpression(
     else if (isOptional(lowered.type))
       lowered = convertOptional(lowered, contextual!, node, sourceFile, scope, diagnostics);
   }
+  lowered = withUnionTag(lowered, contextual, scope);
   return lowered;
 }
 

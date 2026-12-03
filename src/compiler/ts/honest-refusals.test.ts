@@ -62,7 +62,7 @@ function f(x: Meters | f32): f32 {
     expect(emitModuleAt(r.module, 'O1')).toContain('fn f(x: f32) -> f32 {');
   });
 
-  it('says what a union of two types would have to be, and nothing else', () => {
+  it('takes a union of two types as a value with a tag (change 0160)', () => {
     expect(
       errorsOf(`"use typeshade";
 function f(x: f32 | vec3): f32 {
@@ -72,10 +72,7 @@ function f(x: f32 | vec3): f32 {
   return vec4(f(1.), 0., 0., 1.);
 }
 `),
-    ).toEqual([
-      'A union is more than one type and a GPU value has exactly one, so "f32 | vec3" would ' +
-        'have to be f32 in one place and vec3 in another. Write one function per type.',
-    ]);
+    ).toEqual([]);
   });
 
   it('says a union of strings and numbers is no key type (change 0081)', () => {
@@ -209,7 +206,7 @@ class B {
 describe('one mistake reads as one sentence', () => {
   it('a refused parameter annotation does not also say the parameter has none', () => {
     const errs = errorsOf(`"use typeshade";
-function f(x: f32 | vec3): f32 {
+function f(x: string): f32 {
   return 1.;
 }
 @fragment export function fs(): vec4 {

@@ -11,6 +11,7 @@ import {
   type Absence,
 } from './registry.js';
 import type { StructLookup } from './values.js';
+import { unionWithin } from '../union/within.js';
 
 export interface OptionalWithin {
   readonly opt: ShaderType;
@@ -70,6 +71,18 @@ export function refuseOptionalAt(
   structs: StructLookup = () => undefined,
   remedy?: (inner: string) => string,
 ): boolean {
+  const held = unionWithin(type, structs);
+  if (held !== undefined) {
+    diagnostics?.push(
+      makeDiagnostic(
+        sourceFile,
+        node,
+        `"${spell(held)}" holds a tag beside its value, and a union in ${position} is not supported yet: the host layout of a tag is not written. Carry a u32 tag beside the value.`,
+        TS_CODES.UNKNOWN_TYPE,
+      ),
+    );
+    return true;
+  }
   const within = optionalWithin(type, structs);
   if (within === undefined) return false;
   const mask = optionalAbsence(within.opt)!;

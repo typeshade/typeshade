@@ -158,11 +158,11 @@ describe('Phase 2 - type mapping', () => {
     expect(type).toBe(vec3uT);
   });
 
-  it('maps f32[] and Array<f32> to the array with no size, and rejects a union', () => {
+  it('maps f32[] and Array<f32> to the array with no size, and holds a union as a struct with a tag (change 0160)', () => {
     expect(map('f32[]')).toEqual(map('array<f32>'));
     expect(map('Array<f32>')).toEqual(map('array<f32>'));
     expect(map('f32[]').type).toEqual({ kind: 'array', elem: f32T, size: undefined });
-    expect(map('f32 | i32').type).toBeUndefined();
+    expect(map('f32 | i32').type).toEqual({ kind: 'struct', name: '__union_f32_i32' });
   });
 
   it('records fileName and 1-based line/character on diagnostics', () => {

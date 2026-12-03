@@ -1,6 +1,7 @@
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { boolT, typeKey } from '../../../core/ir/types.js';
+import { collectUnionNames, unionDeclOf } from '../union/registry.js';
 
 const PREFIX = '__opt_';
 
@@ -77,7 +78,7 @@ export function optionalInner(t: ShaderType | undefined): ShaderType | undefined
 export const isOptional = (t: ShaderType | undefined): boolean => optionalInner(t) !== undefined;
 
 export function optionalDeclOf(name: string): StructDecl | undefined {
-  return OPTIONALS.get(name)?.decl;
+  return OPTIONALS.get(name)?.decl ?? unionDeclOf(name);
 }
 
 export function mayBeOptional(inner: ShaderType): boolean {
@@ -102,4 +103,5 @@ export function collectOptionalNames(t: ShaderType, out: Set<string>): void {
     collectOptionalNames(optionalInner(t)!, out);
     out.add(t.name);
   } else if (t.kind === 'array') collectOptionalNames(t.elem, out);
+  collectUnionNames(t, out);
 }

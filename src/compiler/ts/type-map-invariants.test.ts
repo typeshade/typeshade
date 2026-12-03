@@ -134,13 +134,8 @@ describe('a type that no value of a shader has', () => {
     bothTake(FRAGMENT('', '  const a: [f32, f32] = [1., 2.];\n  return vec4(a[0], a[1], 0., 1.);'));
   });
 
-  it('refuses a union of different types', () => {
-    bothRefuse(
-      annotated('f32 | vec2'),
-      'TS8002',
-      'A union is more than one type and a GPU value has exactly one, so "f32 | vec2" would have ' +
-        'to be f32 in one place and vec2 in another. Write one function per type.',
-    );
+  it('takes a union of different types as a value with a tag (change 0160)', () => {
+    bothTake(FRAGMENT('', '  let v: f32 | vec2 = 1.;\n  return vec4(1.);'));
   });
 });
 
