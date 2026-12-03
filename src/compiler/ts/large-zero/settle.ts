@@ -105,3 +105,9 @@ export function settleLargeZeros(
   const settle = new Settle(new Map(structs.map((d) => [d.name, d])));
   return funcs.map((f) => ({ ...f, body: settle.body(f.body) }));
 }
+
+export function settleLargeZeroVar<V extends { readonly init?: Expr }>(v: V): V {
+  if (v.init === undefined || !isLargeZero(v.init)) return v;
+  const { init: _init, ...rest } = v;
+  return rest as unknown as V;
+}
