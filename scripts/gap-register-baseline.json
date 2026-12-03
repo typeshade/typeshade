@@ -185,9 +185,9 @@
     "editor": ["typeshade TS8099"]
   },
   "G-33": {
-    "status": "open",
-    "compiler": ["typeshade TS8010"],
-    "editor": ["typeshade TS8010"]
+    "status": "closed",
+    "compiler": [],
+    "editor": []
   },
   "G-34": {
     "status": "open",
@@ -255,9 +255,10 @@
     "editor": []
   },
   "B-3": {
-    "status": "open",
-    "compiler": ["typeshade TS8002"],
-    "editor": ["typescript 1184", "typeshade TS8002"]
+    "status": "closed"
+  },
+  "B-8": {
+    "status": "closed"
   },
   "B-4": {
     "status": "closed"

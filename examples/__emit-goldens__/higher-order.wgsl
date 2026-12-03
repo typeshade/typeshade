@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Ring {
   n: i32,
   radius: f32,
@@ -70,7 +66,7 @@ fn array_some_fs_p(p: vec2<f32>, bands: ptr<function, array<f32, 3>>) -> bool {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let p = v.uv;
   var col: vec3<f32> = vec3<f32>(0.05, 0.06, 0.1);
   col = mix(col, vec3<f32>(0.95, 0.7, 0.3), (1.0 - smoothstep(0.0, 0.01, (length(p) - 0.2))));
@@ -85,5 +81,5 @@ fn fs(v: VsOut) -> FsOut {
   var bands: array<f32, 3> = array<f32, 3>(0.8, 0.88, 0.96);
   let _ifc0 = array_some_fs_p(p, &bands);
   col = select(col, vec3<f32>(1.0), _ifc0);
-  return FsOut(vec4<f32>(col, 1.0));
+  return vec4<f32>(col, 1.0);
 }

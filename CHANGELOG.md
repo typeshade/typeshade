@@ -376,6 +376,72 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A float literal past the range of `f64` gets the refusal that `1e40` gets, in both halves**
+  (issue #1950; Rule 5.4, Rule 12.7; surface §52). Before: `1e400` and `-1e400` passed the
+  language service, and `compile()` failed with `TS8015` (`SD0017`, "literal cannot be spelled by
+  the target"). After: both halves refuse them with `TS8003` and the sentence of `1e40`. The
+  sentence shows the literal as written (`1e400 is outside the range of f32 (about ±3.4e38), and
+there is no wider type here for it to take.`); a finite literal keeps its text (`1e+40 …`). A
+  changed form: `const K: f64 = 1e400` was refused in both halves with "two finite f32 words"; it
+  now gets the sentence of `const K: f64 = 1e40`. The bundle sizes did not move.
+
+- **A crossed `clamp`, a division or remainder by a constant zero, a shift amount outside 0 to 31
+  and an operation past the range of `f32` compile** (change 0168, Amendment A1; Rules 5.4, 7.4,
+  11.27 and 12.6). Before: these forms were refused with `TS8003` in both halves, for example
+  `Division by zero: "0" is 0 on every invocation`, `Crossed clamp bounds: the low bound 5 is above
+the high bound 2 on every invocation` and `"1e30 * 1e30" is about 1e+60, outside the range of
+f32`. After: in a function and in a compound assignment, each form has the value of its run-time
+  form. `clamp(e, 2., 1.)` is `min(max(e, 2.0), 1.0)`. `x / 0` is `x` and `x % 0` is 0 where an
+  operand has a declared integer type. `x << 40` is `x << 8` and `x << -1` is `x << 31`. `1. / 0.`
+  and `exp(100.)` bind an operand to a `let` and are evaluated when the shader runs. At module
+  scope an integer module constant or module variable folds (`1 << 40` is 256, `i32(7) / 0` is 7),
+  and a float `clamp` of constants compiles. A float form that needs a run-time value stays refused
+  there with the "not supported yet" sentence until F6. A kindless `const K: i32 = 7 / 0` and
+  `clamp(5, 2, 1)` stay refused with the sentence of their valid neighbours (issue #1965). What
+  stays refused: a float literal past the range of `f32` (`1e40`, `TS8003`, Rule 5.4). `TS8003`
+  stays a code. The value of `1. % 0.` is NaN on WGSL and on the oracle and 1 on GLSL on
+  SwiftShader (open work). The compile gate's const-bind leg gains the in-place and module-scope
+  forms and the hand-written spellings that Tint must refuse. The bundle sizes did not move:
+  `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse` 125499 bytes before and
+  after. This entry is not a release note (OD-6).
+
+- **A shift amount past the range of `u32` or `i32`, and a crossed `clamp` of local vector
+  constants, compile** (change 0168, Amendment A2.3, D-b and D-j; Rules 7.4 and 12.6). Before:
+  `1 << ((1<<30)*4)` in a function, in a compound shift (`x <<= (1<<30)*4`) and at module scope
+  was refused with `TS8003` "The value has to fit: 4294967296 is outside u32, which holds 0 to
+  4294967295 (§13)." in both halves;
+  `clamp(uv, lo, hi)` over `const lo = vec2(1., 0.)` and `const hi = vec2(0.5, 1.)` emitted a
+  run-time `clamp`. After: the amount is `amount & 31`, which is the
+  value of JavaScript (`1 << ((1<<30)*4)` is 1), and the clamp with bounds proved crossed through
+  local vector constants is `min(max(uv, lo), hi)` at every level, as the literal form is. A vector
+  constant that is written to later keeps `clamp`. No sentence, code or name changes. The bundle
+  sizes did not move: `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse`
+  125499 bytes before and after.
+
+- **The module-constant sentence no longer says "with a non-zero divisor"** (change 0168,
+  Amendment A2.4). Before: a module const or a static field that is not constant got "... a
+  constructor over those, or arithmetic over those with a non-zero divisor. It may call ...", and
+  the clause was false: a divisor of zero is not what the rule refuses. After: "... a constructor
+  over those, or arithmetic over those. It may call ...", in both halves, for `Module const "K"`
+  and `Static field "S.K"`. No code or name changes. The bundle sizes did not move.
+
+- **A bare entry result that carries an attribute it cannot hold is refused in both halves**
+  (change 0167; Rule 6.6; surface §3 and §53). Breaking: a program that wrote one of the three
+  forms now gets an error. Before: all three compiled with no diagnostic and the compiler dropped
+  what the author wrote. `@vertex vs(): location<3, vec4>` emitted `-> @builtin(position) vec4<f32>`;
+  `@fragment fs(): location<0, vec4, { invariant: true }>` and `builtin<"frag_depth", { invariant:
+true }>` dropped the option; `@fragment fs(): builtin<"position">` emitted `-> @location(0)
+vec4<f32>`. After: a location on a vertex result is `TS8020` (`"vs" is a vertex entry, so it
+returns the position, and a value is the position or a location, never both. The result is written
+location<3, …>. Return a vec4 for the position, or a struct with a field typed builtin<"position">
+and a field typed location<3, vec4>.`); `{ invariant: true }` on a bare result that is not the
+  position of a vertex entry is `TS8010` with the sentence of the struct path; a fragment result
+  that is a built-in WGSL does not give a fragment output (`position`, `vertex_index`,
+  `clip_distances` and the others) is `TS8025`, as on a struct field. A result with two mistakes
+  gets one diagnostic. Rule 6.6 gains the sentence that `invariant` is an option of
+  `builtin<"position">` only. `builtin<"position", { invariant: true }>` on a vertex entry, a
+  `location<n, T>` fragment result, `builtin<"frag_depth">` and `builtin<"sample_mask">` stay valid.
+
 - **A constant call outside a builtin's domain, written in a function, compiles** (change 0156, step
   4 of 4; decisions D8 and D12; Rule 11.27). Before: `sqrt(-1.)`, `(-2.) ** 0.5`, `log(0.)`,
   `acos(1.5)`, `normalize(vec2(0., 0.))`, `smoothstep(0.25, 0.25, uv.x)` and the other calls of class

@@ -1,0 +1,62 @@
+import ts from 'typescript';
+import type { ShaderType } from '../../../../core/ir/types.js';
+import { attributeArgumentsOf, builtinNameOf, isAttributeType } from '../../attribute-types.js';
+import { checkBuiltinStage, checkBuiltinType } from '../../builtin-check.js';
+import { TS_CODES } from '../../codes.js';
+import { authorTypeText } from '../../context.js';
+import type { TsCompilerDiagnostic } from '../../diagnostic.js';
+import { INVARIANT_SENTENCE } from '../../structs/io-place-messages.js';
+import { isInvariantTrue } from '../return-location.js';
+import { pushDiag } from '../push-diag.js';
+
+function firstWrittenAttribute(resultType: ts.TypeNode): ts.TypeReferenceNode | undefined {
+  let at: ts.TypeNode | undefined = resultType;
+  while (isAttributeType(at)) {
+    const name = (at.typeName as ts.Identifier).text;
+    if (name === 'location' || name === 'builtin') return at;
+    at = attributeArgumentsOf(at).value;
+  }
+  return undefined;
+}
+
+export function refuseBareResultAttribute(
+  resultType: ts.TypeNode | undefined,
+  stage: 'vertex' | 'fragment' | 'compute' | undefined,
+  entryName: string,
+  ret: ShaderType,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (resultType === undefined || (stage !== 'vertex' && stage !== 'fragment')) return false;
+  const written = firstWrittenAttribute(resultType);
+  if (written === undefined) return false;
+  const kind = (written.typeName as ts.Identifier).text;
+  const number = written.typeArguments?.[0];
+  if (stage === 'vertex' && kind === 'location' && number !== undefined) {
+    const shown = number.getText(sourceFile);
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      resultType,
+      `"${entryName}" is a vertex entry, so it returns the position, and a value is the ` +
+        `position or a location, never both. The result is written location<${shown}, …>. ` +
+        `Return a vec4 for the position, or a struct with a field typed builtin<"position"> ` +
+        `and a field typed location<${shown}, ${authorTypeText(ret)}>.`,
+      TS_CODES.FUNCTION_SHAPE,
+    );
+    return true;
+  }
+  const name = kind === 'builtin' ? builtinNameOf(written) : undefined;
+  if (stage === 'fragment' && name !== undefined) {
+    const before = diagnostics.length;
+    checkBuiltinStage(diagnostics, sourceFile, resultType, name, 'fragment', 'output');
+    if (diagnostics.length > before) return true;
+    checkBuiltinType(diagnostics, sourceFile, written.typeArguments![0]!, name, ret);
+    if (diagnostics.length > before) return true;
+  }
+  if (stage === 'fragment' && isInvariantTrue(attributeArgumentsOf(written).options)) {
+    pushDiag(diagnostics, sourceFile, resultType, INVARIANT_SENTENCE, TS_CODES.STRUCT_FIELD);
+    return true;
+  }
+  return false;
+}

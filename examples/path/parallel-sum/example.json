@@ -1,6 +1,6 @@
 {
   "title": "Parallel sum",
-  "blurb": "Step 15 of the learning path. It shows what a kernel function such as the `sum` of step 14 does underneath. One workgroup of 64 invocations adds up an array. Each invocation adds every 64th number, then the workgroup halves its partial sums in rounds through `workgroup` memory. `workgroupBarrier()` makes every invocation wait, so a round reads only what the round before wrote. The CPU tier refuses a barrier, so this step lists WebGPU and WebGL2, which runs the barrier in its pass program.",
+  "blurb": "Step 15 of the learning path. The first `@compute` step. It shows what a kernel function such as the `sum` of step 14 does underneath. A `@compute` entry runs once for each invocation, and `global_invocation_id` says which one. The host passes the arrays by name and a count of workgroups, and a loop that covers a long array dispatches `Math.ceil(count / 64)` of them. This entry uses one workgroup of 64 invocations to add up an array. Each invocation adds every 64th number, then the workgroup halves its partial sums in rounds through `workgroup` memory. `workgroupBarrier()` makes every invocation wait, so a round reads only what the round before wrote. The CPU tier refuses a barrier, so this step lists WebGPU and WebGL2, which runs the barrier in its pass program.",
   "group": "path",
   "part": "GPU compute",
   "step": 15,

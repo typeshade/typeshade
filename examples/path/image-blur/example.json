@@ -1,11 +1,11 @@
 {
   "title": "Image blur",
-  "blurb": "Step 13 of the learning path. An image is a grid of numbers, one brightness for each pixel. The host takes a real image, the public-domain painting The Starry Night by Van Gogh, as a grey grid. The entry is `@compute([8, 8])`, so each invocation has an `x` and a `y`, and it averages the nine pixels around its own. A uniform holds the width and the height. The host dispatches a 2D grid of workgroups and draws the photograph and its blur side by side.",
+  "blurb": "Step 13 of the learning path. An image is a grid of numbers, one brightness for each pixel, and a 2D image is a loop over its pixels. The host takes a real image, the public-domain painting The Starry Night by Van Gogh, as a grey grid. The function `blur(width, height, source, blurred)` averages the nine pixels around each pixel, and a neighbour is read by index. The compiler runs the loop on the GPU. The host calls the function, waits, and draws the painting and its blur side by side.",
   "group": "path",
   "part": "GPU compute",
   "step": 13,
   "tiers": ["webgpu", "webgl2", "cpu"],
   "host": "run",
   "renderable": false,
-  "reason": "missing capabilities: storageBuffer, compute"
+  "reason": "no entry point"
 }

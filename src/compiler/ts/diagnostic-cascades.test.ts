@@ -18,7 +18,7 @@ function check(body: string): ReturnType<typeof compile> {
   return result;
 }
 
-const square = 'function sq(x: f32): f32 { return x * x; }';
+const captured = 'const sq = (a: f32): f32 => a * x;';
 const valueError =
   '"sq" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "sq(...)", or hand it to a parameter that takes a function (Rule 8.18).';
 const lengthError =
@@ -33,7 +33,7 @@ describe('diagnostic causes and usable remedies', () => {
   it.each(['return g(x);', 'const h = g; return h(x);'])(
     'keeps only the function-value refusal through a failed alias: %s',
     (use) => {
-      const r = check(`${square}\nexport function pick(x: f32): f32 { const g = sq; ${use} }`);
+      const r = check(`export function pick(x: f32): f32 { ${captured} const g = sq; ${use} }`);
       expect(r.diagnostics).toMatchObject([{ code: 'TS8099', message: valueError }]);
       expect(r.diagnostics).toHaveLength(1);
     },
@@ -41,14 +41,15 @@ describe('diagnostic causes and usable remedies', () => {
 
   it('still reports an independent error in the refused call argument', () => {
     const r = check(
-      `${square}\nexport function pick(x: f32): f32 { const g = sq; return g(missing); }`,
+      `export function pick(x: f32): f32 { ${captured} const g = sq; return g(missing); }`,
     );
     expect(r.diagnostics.map((d) => d.code)).toEqual(['TS8099', 'TS8022']);
     expect(r.diagnostics[1]!.message).toBe('Unknown identifier "missing".');
   });
 
   it('does not suppress an unknown callee in a sibling scope', () => {
-    const r = check(`${square}\nexport function pick(x: f32): f32 {
+    const r = check(`export function pick(x: f32): f32 {
+      ${captured}
       if (x > 0.) { const g = sq; }
       return g(x);
     }`);

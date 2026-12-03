@@ -107,3 +107,21 @@ export function keyMismatchSentence(
     `${authorTypeText(want)}. Compare it with a member, or switch over it.`
   );
 }
+
+export function refuseKeyMismatch(
+  value: Expr,
+  node: ts.Expression,
+  contextual: ShaderType | undefined,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  if (!keysDisagree(contextual, value.type)) return false;
+  pushDiag(
+    diagnostics,
+    sourceFile,
+    placeOf(node),
+    keyMismatchSentence(node.getText(sourceFile), contextual!, value.type),
+    TS_CODES.TYPE_MISMATCH,
+  );
+  return true;
+}

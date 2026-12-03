@@ -1,13 +1,15 @@
 ---
 id: '0168'
 title: A crossed clamp, a division by zero, a shift amount past 31 and a constant past the range of f32 compile where the author writes the constants, as they do through a function
-status: accepted
+status: implemented
 rules:
   - '5.4'
   - '7.4'
   - '11.27'
   - '12.6'
 surface:
+  - 12
+  - 14
   - 22
   - 52
 exports: []
@@ -26,7 +28,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0168, `status: accepted`. The front matter is the identity and lifecycle authority. The pull request that merges this file with `status: accepted` is the agreement (`changes/README.md`, The lifecycle). That merge is not done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Identity and status           | Proposal 0168, `status: implemented`. The front matter is the identity and lifecycle authority. Pull request #1948 merged this file with `status: accepted`. The Configuration and validation record holds the delivered configuration.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the orchestrating session made and checked on the same day, and amended it on 2026-12-03 after the independent review (see "Independent review record"). The orchestrating session chose the design that this text records as proposals. The owner's decisions of 2026-12-03 (Asia/Seoul) are recorded in this text ("The questions for the owner" and "Approval and plan record"). The session that edited the file to record them did not witness them. The orchestrating session relayed them. This row is attribution, not approval.                                                                                                     |
 | Applicability / Effectivity   | `src/compiler/ts/loop-bound/const-proofs.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/lower/expression-call.ts`, `src/compiler/ts/lower/statement/bitwise-assign.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/module-names.ts`, the tests that pin these refusals, `docs/language-design.md` (Rules 5.4, 7.4, 11.27, 12.6), `docs/use-typeshade-surface.md` §22 and §52, `AGENTS.md` (the `bun run gate:compile` paragraph), `reqs/rules/RULE-0504.md`, `RULE-0704.md`, `RULE-1127.md` and `RULE-1206.md` (derived by `bun run reqs:sync`), `CHANGELOG.md` (an `Unreleased` entry). Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `7cd87cccecd19ae8628e0c87e5157b0170479590`. The measurements are of commit `7cd87ccc`. The branch merged `origin/main` at `5fafc1a7` after them (merge commit `b088bdf`). The measurements were not repeated on that commit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -814,12 +816,43 @@ file to record them did not read the owner's own messages.
 
 ### Configuration and validation record
 
-This record does not yet apply. The proposal is accepted, not implemented. Delivery will require the accepted revision and the implementing
-commits; functional verification (the tests of both halves, the value on both CPU engines, the
-const legs of the compile gate with both instruments, `bun scripts/bundle-boundary.ts`,
-`bun run bake:goldens`), each with its command, date, commit, tool versions and result; the
-document audit (`bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes.ts` and the
-`reqs/` check), kept apart; and each deviation with its disposition.
+**Delivered configuration (2026-12-03).** The compiler repository's work of this proposal is complete on `main` at `1dfdfc8a`. Four pull requests delivered it. Each merge commit is on `main`.
+
+| Pull request | Head       | Merge commit | What it delivered                                                                                  |
+| ------------ | ---------- | ------------ | -------------------------------------------------------------------------------------------------- |
+| #1964        | `19d86922` | `88f1566b`   | The implementation of P1 to P5 and the rule and surface text (Amendment A2.1 holds its record).    |
+| #1977        | `d22387ec` | `76da0e44`   | Amendment A2: the record of #1964 and its deviations. It changed this file only.                   |
+| #1988        | `36bcdb07` | `1dfdfc8a`   | D-b and D-j of A2.3: a shift amount past the range of u32, and a crossed clamp of local constants. |
+| #1989        | `132f3fa4` | `c757c12f`   | The three sentences of surface §12 and §14 that A2.4 names.                                        |
+
+The orchestrating session merged #1988 and #1989 and relayed the merges. The session that wrote this record did not witness the approval of a merge.
+
+Functional validation of #1988 (2026-12-03, head `36bcdb07`, Bun 1.4.4):
+
+- `bun run build`, `tsc` for `tsconfig.json` and `tsconfig.tests.json`, `bun run lint` and `bun run format:check` passed.
+- vitest for `src/compiler/ts`, `src/language-service`, `src/testing` and the policy tests passed: 577 files, 11116 tests.
+- `bun scripts/bundle-boundary.ts` passed. `typeshade/runtime` was 181937 bytes, `typeshade/emit` 126357 and `typeshade/fuse` 125499, before and after.
+- The four required checks were green on the head: `typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)` and `user journeys (packed tarball, WebGPU)`.
+- The body of #1988 holds the before and after of each form, and the measurement of D-j on `0340ade`.
+
+Document validation (2026-12-03):
+
+- #1988: `bun run docs:impact` (no must-fix item), `bun run docs:refs`, `bun scripts/changes.ts --base origin/main`, `bun run reqs:sync` (no change) and `python3 scripts/doorstop-check.py -C` passed.
+- #1989, head `132f3fa4`: the same five checks and `bun run format:check` passed. `typecheck + unit` and `traceability (Doorstop)` were green on the head. The two other required checks were skipped by the change scope, since the pull request changed one document.
+
+Not run for #1988 and #1989: a device value, `scripts/gpu-differential.ts`, `bun run bake:goldens`. The local runs did not include Tint. The compile gate of CI ran it for #1988.
+
+Deviations of #1988 and #1989, each with its disposition:
+
+1. D-b (A2.3). Closed by #1988. `1 << ((1<<30)*4)` compiles as `amount & 31` in a function, in a compound shift and at module scope.
+2. D-j (A2.3). Closed by #1988. **Fact:** on `0340ade` the form `const lo = vec2(1., 0.); const hi = vec2(0.5, 1.); clamp(uv, lo, hi)` compiled in both halves as a run-time `clamp`. It was never refused. It now emits `min(max(uv, lo), hi)` at `O0`, `O1` and `O2`. Bounds that cross in some components only take the same form, as the literal vector bounds do.
+3. Two files outside the Applicability row changed in #1988: `src/compiler/ts/lower/statement/declaration-kind.ts` (a local vector constant keeps its initializer for the proof) and `src/compiler/ts/loop-bound/shift-amount-fold.ts`. Disposition: delivered as built, and recorded here.
+4. `f32(1 << 4294967295)` is refused in both halves with the existing sentence "… so the "f32()" does not say which value it means …", and `f32(1 << 31)` compiles. Disposition: not part of this change. It is the kindless question, and issue #1965 holds it.
+5. Surface §12, the `f64` paragraph (#1989). The old sentence was not false, since the form is still refused at module scope. The new sentence names the refusal that the form gets. Disposition: delivered as built.
+6. Surface §14 (#1989). The edit also narrows the clause on a negative value on a `u32` target to `&=`, `|=` and `^=`. A2.4 names the shift clause only. Disposition: delivered as built, since `x <<= -1` on a `u32` compiles.
+7. The module-constant diagnostic of `src/compiler/ts/module-const.ts` says "arithmetic over those with a non-zero divisor". **Fact (2026-12-03, `76da0e4`):** the clause is false. `const K: i32 = i32(7) / 0` compiles, and a float zero divisor gets the "not supported yet" sentence. Disposition: closed. Pull request #1997 (head `0c79b845`, merge commit `ef8d3658`) removed the clause from the sentence and from its static-field variant (A2.4).
+
+The deviations of #1964 keep the dispositions of A2.2. D-m stays as A2.2 records it: no person read the Doorstop items.
 
 ### The questions for the owner
 
@@ -1094,12 +1127,231 @@ warning. Question 10 is about F6.
       not applicable, since the question starts nothing.
     - Rests on: OD-3, OD-9, OD-12. It reverses no entry.
 
+### Amendment A1. The pre-implementation check against the code, and what it shows (2026-12-03)
+
+**Status of this amendment.** The implementing session drafted it on 2026-12-03 (UTC), after it
+measured the code and before any implementing commit. That session is a Claude Code agent session.
+This line is attribution, not approval. **The owner decided the nine proposals of A1.7 on
+2026-12-03** (the record is at the head of A1.7). The status of the proposal stays `accepted`.
+Decisions 1 to 10 are not changed by this amendment. The text of P5, M7, M12 and the tables above
+stays as it is. This amendment states what changes. Where A1.7 differs from that text, A1.7 holds.
+
+**Measurement configuration (A1.1 to A1.6).** Date: 2026-12-03. Commit: `origin/main` at
+`0340ade` (the merge of pull request #1938). Tool: Bun 1.4.4. The method has two parts.
+
+1. Run `bothHalves()` of `src/testing/both-halves.ts` (`compile()` and the language service) and
+   `emitModuleAt` of `src/core/backends/wgsl.ts` at `O0` and `O2`.
+2. Run it on two trees: (i) the tree as it stands, and (ii) a scratch tree that was never
+   committed. The scratch tree has these checks disabled:
+   - the divisor check and the shift check of `lowerBinary` in
+     `src/compiler/ts/lower/expression.ts`;
+   - the divisor check of `src/compiler/ts/lower/statement/compound-assign.ts`;
+   - the shift check of `src/compiler/ts/lower/statement/bitwise-assign.ts`;
+   - the crossed-clamp check of `src/compiler/ts/lower/expression-call.ts`;
+   - `refuseF32OutOfRange` of `src/compiler/ts/lower/expression/operand-reads.ts`;
+   - the range branch of `refuseConstCall` of `src/compiler/ts/lower/const-call.ts`;
+   - `foldsToZero` of `src/compiler/ts/module-names.ts`.
+
+**Not run:** Tint, ANGLE, the oracle value, any device, the bundle sizes.
+
+#### A1.1 The kindless quotient in an i32 position (fact)
+
+The sentence "type mismatch" in the table below is
+`TS8003: Type mismatch: cannot let/const K i32 and f32 — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal).`
+For a `let`, the name in the sentence is `k`.
+
+| Form                                         | Tree    | Scope    | Result, both halves                                                                                                                             |
+| -------------------------------------------- | ------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `const K: i32 = 7 / 2`                       | as is   | module   | `TS8003: Module const "K" is i32, but 3.5 is not an integer.`                                                                                   |
+| `const K: i32 = 7 / 2`, `let k: i32 = 7 / 2` | as is   | function | the type-mismatch sentence                                                                                                                      |
+| `const K: i32 = 8 / 2`                       | as is   | module   | folds to 4 (`const K: i32 = 4;`)                                                                                                                |
+| `const K: i32 = i32(7) / 2`                  | as is   | module   | folds to 3                                                                                                                                      |
+| `const K: i32 = 7 % 2`                       | as is   | module   | folds to 1                                                                                                                                      |
+| `const K: i32 = 7 % 2`                       | as is   | function | the type-mismatch sentence                                                                                                                      |
+| `const K: i32 = 7 / 0`, `7 % 0`              | scratch | module   | `TS8003: Module const "K" is declared i32 but its value is f32.`                                                                                |
+| `const K: i32 = 7 / 0`, `7 % 0`              | scratch | function | the type-mismatch sentence                                                                                                                      |
+| `const K: i32 = i32(7) / 0`                  | scratch | module   | `TS8003: Module const "K" must be a foldable scalar (literal or const expression), or a whole vector or array built from them; i32 is neither.` |
+
+- **Fact:** a kindless quotient is a float quotient. So `7 / 0` in such a position is not the
+  integer division of Amendment A8 of change 0134.
+- **Fact:** the value of `const K: i32 = 7 / 0` is not 0. The form has no value.
+- **Fact:** this met the first stop condition of the Approval and plan record. The implementation
+  stopped and reported before any implementing commit.
+
+#### A1.2 The kindless clamp in an i32 position (fact)
+
+- On the tree as it stands, the uncrossed `const K: i32 = clamp(5, 1, 2)` is refused in both
+  halves. At module scope the sentence is
+  `TS8003: Module const "K" is i32, but its initializer is f32. Cast it, e.g. i32(...), or change the annotation.`
+  In a function it is the type-mismatch sentence of A1.1.
+- On the scratch tree, the crossed `const K: i32 = clamp(5, 2, 1)` gets the same two sentences.
+- On the scratch tree, `const K: f32 = clamp(0.5, 2., 1.)` at module scope compiles in both halves.
+  Its WGSL is `const K: f32 = min(max(0.5, 2.0), 1.0);` at `O0` and `O2`.
+- **Fact:** the front end does not fold this form to 1. The writer prints the `min(max(…))` form.
+- Tint was not run on this text.
+
+#### A1.3 A sixth refusal site (fact)
+
+- `src/compiler/ts/lower/statement/compound-assign.ts` holds its own copy of the division-by-zero
+  sentence for `x /= 0` and `x %= 0`. M7 and the Applicability row do not list it. P2a names the
+  compound assignment.
+- On the scratch tree, with `x: i32`: `x /= 0` emits `x /= 1;`, `x %= 0` emits `x %= 1;`, and
+  `x <<= 32` emits `x <<= 0u;`.
+
+#### A1.4 The first bullet of M12 does not reproduce in a function (fact)
+
+On the scratch tree, these forms reach the pass as operations and bind, at `O0` and `O2`:
+
+| Form                                                   | Emitted text                            |
+| ------------------------------------------------------ | --------------------------------------- |
+| `let y: f32 = 3e38 * 10.;`, `return vec4(3e38 * 10.);` | `let _c2 = 3e+38;` then `(_c2 * 10.0)`  |
+| `const big = 3e38 * 10.;`                              | `let _c2 = 3e+38;` then `(_c2 * 10.0)`  |
+| `3e38 + 3e38`                                          | `let _c2 = 3e+38;` then `(_c2 + 3e+38)` |
+| `exp(100.)`                                            | `let _c2 = 100.0;` then `exp(_c2)`      |
+| `10. ** 40.`                                           | `let _c2 = 40.0;` then `pow(10.0, _c2)` |
+
+- **Fact:** the fold to a literal exists at module scope. `const K: f32 = 3e38 * 10.` gives
+  `const K: f32 = 3e+39;` on the scratch tree.
+- **Inference:** P3 needs no change of a fold for a function.
+- The reason for the difference from M12 is not traced. M12 was measured at `7cd87ccc` with
+  `mock.module`.
+
+#### A1.5 A module variable (fact)
+
+- On the scratch tree, `let V: f32 = 1. / 0.;` and `let V: f32 = exp(100.);` compile in both halves
+  with no diagnostic. The WGSL holds `var<private> V: f32 = (1.0 / 0.0);` and
+  `var<private> V: f32 = exp(100.0);`.
+- `let V: i32 = 1 << 40;` gives `var<private> V: i32 = (1 << 8u);`.
+- The front end lowers the initializer of a module variable in `src/compiler/ts/module-vars.ts`.
+  Its foldable test is `isFoldableConstExpr`. The Applicability row does not list this file.
+- **Inference:** on the tree as it stands, the checks of `lowerBinary` and of `refuseConstCall`
+  refuse these initializers, since the initializer goes through the same lowering. When those
+  checks go, nothing of `module-vars.ts` refuses the form.
+- **Inference:** the refusal of a module variable that needs a run-time value (P5) is new work. It
+  is not a check that stays.
+
+#### A1.6 The forms written in a function, confirmed (fact)
+
+All forms below were run on the scratch tree. Both halves were silent. The text is the same at
+`O0` and `O2`, unless a row says otherwise.
+
+| Form                                                            | Emitted text                                           |
+| --------------------------------------------------------------- | ------------------------------------------------------ |
+| `clamp(uv.x, 2., 1.)`                                           | `min(max(uv.x, 2.0), 1.0)`                             |
+| `clamp(0.5, 2., 1.)`                                            | `min(max(0.5, 2.0), 1.0)` at `O0`, `1.0` at `O2`       |
+| `f32(clamp(i32(uv.x), 2, 1))`                                   | `f32(min(max(i32(uv.x), 2), 1))`                       |
+| `1. / 0.`                                                       | `let _c2 = 1.0;` then `(_c2 / 0.0)`                    |
+| `1. % 0.`                                                       | `let _c2 = 1.0;` then `(_c2 % 0.0)`                    |
+| `uv.x / 0.`                                                     | `(uv.x / 0.0)`                                         |
+| `f32(i32(uv.x) / 0)`                                            | `f32(i32(uv.x))`                                       |
+| `f32(i32(uv.x) % 0)`                                            | `f32(0)`                                               |
+| `f32(u32(uv.x) << 32)`                                          | `f32((u32(uv.x) << 0u))`                               |
+| `>> 32`                                                         | `>> 0u`                                                |
+| `f32(1 << 40)`                                                  | `f32((1 << 8u))`                                       |
+| `vec2u(u32(uv.x)) << vec2u(32, 33)`                             | `<< vec2<u32>(0u, 1u)`                                 |
+| `vec3i(i32(uv.x)) / vec3i(1, 0, 1)`                             | `vec3<i32>(i32(uv.x))`                                 |
+| `vec3(1., 2., 3.) / Z`, with `const Z: vec3 = vec3(1., 0., 1.)` | `let _c1 = vec3<f32>(1.0, 2.0, 3.0);` then `(_c1 / Z)` |
+
+- M9 is confirmed. `1 << -1` and `u32(uv.x) << -1` give
+  `TS8003: Bitwise "<<" needs an i32 or u32 shift amount, got f32.` in both halves.
+- `x >> -1` gives `TS8015` (`SD0017`, `u32 literal -1`) from `compile()`. The editor gives nothing.
+- The literal `1e40` keeps S13.
+
+#### A1.7 Proposals of this amendment, and the owner's decision
+
+**Decision (owner, 2026-12-03): "네".** The orchestrating session asked the owner this:
+"(recommended) the three rows (`const K: i32 = 7 / 0`, `7 % 0`, `clamp(5, 2, 1)`) stay refused
+with the sentences their valid neighbours get; Amendment A1 is approved as it stands, the
+module-variable sentence of item 6 included; merge when green." The owner answered "네".
+
+- The decision covers each of the nine items below: decided, 2026-12-03, the owner's word "네",
+  on the request above.
+- The orchestrating session showed the owner the sentence of item 6 word for word.
+- The orchestrating session relayed the request and the answer. The session that records them
+  here did not read the owner's own messages.
+- Each item keeps the label **Proposal** on its text, as the record of what the owner was shown.
+  The Decision line above holds.
+
+1. **P5 table, the rows of the kindless forms.** **Proposal:** the rows `const K: i32 = 7 / 0`,
+   `const K: i32 = 7 % 0` and `const K: i32 = clamp(5, 2, 1)` stay refused. Each gets the sentence
+   that its valid neighbour gets today (A1.1 and A1.2), at module scope and in a function.
+   - **Proposal:** no new sentence.
+   - Whether a kindless quotient or a kindless clamp compiles in an i32 position is outside this
+     change. Issue #1965 holds it as open work.
+2. **P5 table, a new row.** **Proposal:** the row `const K: i32 = i32(7) / 0` folds to 7. The row
+   `const K: i32 = i32(7) % 0` folds to 0. The text of Rule 7.4 gives this value, since an operand
+   has a declared integer type.
+   - **Fact:** not measured as a fold.
+   - **Inference:** the fold is new front-end work.
+3. **P5 table, the float crossed clamp.** **Proposal:** the row `const K: f32 = clamp(0.5, 2., 1.)`
+   compiles. The measured WGSL is `const K: f32 = min(max(0.5, 2.0), 1.0);`, not a folded 1.
+   - **Inference:** the value is 1 either way, from the helper form.
+   - Tint was not run. The implementation runs Tint, and stops if Tint refuses the form.
+4. **M7 and the Applicability row.** **Proposal:** both gain
+   `src/compiler/ts/lower/statement/compound-assign.ts` (A1.3) and
+   `src/compiler/ts/module-vars.ts` (A1.5).
+5. **M12, first bullet.** **Proposal:** A1.4 corrects it. P3 and "What it touches" lose the claim
+   that a fold of a literal operation must change for a function.
+6. **The sentence for a module variable.** D26 of change 0156 made a substitution in its
+   sentence ("A module variable with such a call"). **Proposal:** P5 follows it. The two sentences
+   are:
+   - The constant's sentence, from P5:
+     `"1. / 0." is evaluated when the shader runs, and a module constant has no such time. A module constant with this form is not supported yet. The form compiles inside a function.`
+   - The variable's sentence:
+     `"1. / 0." is evaluated when the shader runs, and a module variable has no such time. A module variable with this form is not supported yet. The form compiles inside a function.`
+   - The quoted source text is the text of the initializer's refused operation.
+7. **New work.** **Proposal:** the change names the refusal of a module variable that needs a
+   run-time value as new work of this change (A1.5).
+8. **The first stop condition.** **Proposal:** restate it. It was met (A1.1). The implementation of
+   the in-function forms of A1.6 goes on in a draft pull request. The module-scope rows,
+   `compound-assign.ts` and `module-vars.ts` wait until this amendment is merged.
+
+9. **Open items that A1 answers.** **Proposal:** two bullets of "Open items" close. The bullet on
+   the case of Rule 7.4 with no declared operand is answered by A1.1. The bullet on the fold of
+   `3e38 * 10.` is answered by A1.4 for a function. `O1` was not measured in A1.
+
+**Status of A1.** Decided on 2026-12-03 (the record at the head of A1.7). The work that A1.7 names is not started.
+
+### Amendment A2. The delivered configuration of pull request #1964 and its deviations (2026-12-03)
+
+**Status of this amendment.** The orchestrating session drafted it on 2026-12-03 (UTC), after the merge of pull request #1964. That session is a Claude Code agent session. This line is attribution, not approval. The status of the proposal stays `accepted`: two deviations are open (A2.3). Decisions 1 to 10 and Amendment A1 are not changed. Where A2 differs from the tables above, A2 holds.
+
+**A2.1 Delivered configuration (fact).** Pull request #1964, head `19d86922`, merged to `main` at `88f1566b` on 2026-12-03. The owner's word for the merge: "머지승인" (2026-12-03). The four required checks were green on that head. `origin/main` `7aff3398` was already merged into the head. On that tree, 2026-12-03: the policy tests and the 17 test files that the pull request changes (24 files, 789 tests) passed; `bunx tsc --noEmit -p tsconfig.json` gave no error; `bun scripts/bundle-boundary.ts` passed with `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse` 125499 bytes, each equal to its budget; `python3 scripts/doorstop-check.py -C -e -F` printed no warning. The body of pull request #1964 holds the before and after of each form and the other checks. Not run: a device value, `scripts/gpu-differential.ts`, the search of the downstream repositories.
+
+**A2.2 Deviations made part of the approved text.** The letters are those of the body of pull request #1964. The owner saw each one before the merge.
+
+- D-a. A1.4 inferred that P3 needs no change of a fold in a function. That inference was wrong: `3e38 * 10. + uv.x` folded to the literal `3e+39`, which Tint refuses. `src/compiler/ts/lit-fold-float.ts` keeps an f32 operation past the range as an operation.
+- D-c and D-i. A quotient or a compound division whose left operand is an integer by a bit operator and has no declared type (`(1|2) / 0`; `let a = 1|2; a /= 0`) is refused with the existing sentence "… does not say which division it is …". A1.7 item 1 does not name the form. It is the question of issue #1965, which stays open.
+- D-d. `const K: i32 = 7 / 0` and `7 % 0` at module scope get the existing sentence `Module const "K" is declared i32 but its value is f32.`, which A1.1 measured. A1.7 item 1 said the sentence of the neighbour `7 / 2` ("3.5 is not an integer"). The delivered sentence holds.
+- D-e. A module variable with a kindless initializer (`let V: i32 = 7 / 0`, `7 % 0`, `clamp(5, 2, 1)`) is refused with `TS8033: "V" is declared i32 but its initializer is f32.`, the code and the sentence of its neighbour `let V: i32 = 7 / 2`. The P5 table said the outcome of the module constant.
+- D-f. `let V: u32 = u32(3) >> 32` emits `var<private> V: u32 = (3u >> 0u);`. The value is 3. The P5 table said one literal.
+- D-g. `f32(1 << 40)` emits `256.0`, and `f32(u32(uv.x) << 32)` emits `f32(u32(uv.x))` at `O2`. The values are those of the tables.
+- D-h. At module scope, a float vector divided by a vector with a zero component, an `f64` constant divided by a proven zero, `const K: f32 = 7 / 0` and `1. / Z` with `const Z: f32 = 0.` get the "not supported yet" sentence of A1. No row named them. An integer vector divided by a vector with a zero component was not measured.
+- D-k. The "Enforced by" lines of Rules 5.4, 7.4 and 11.27 name fewer test files than "The tests" lists, because `bun run reqs:sync` needs a `Verifies: Rule N.M` tag in each file that a rule names.
+- D-m. A sub-agent read the Doorstop items before `doorstop review`. No person read them.
+
+**A2.3 Deviations that stay open.** Each one is closed by an implementing pull request with `Change: 0168`. They need no new decision: the approved text holds.
+
+- D-b (closed by pull request #1988, 2026-12-03). `1 << ((1<<30)*4)` in a function is refused with "The value has to fit: 4294967296 is outside u32, which holds 0 to 4294967295 (§13)." Rule 7.4 says that an amount outside 0 to 31 is taken modulo 32. Next action: the front end folds an amount past u32 too.
+- D-j (closed by pull request #1988, 2026-12-03; the form compiled on `0340ade`). `const lo = vec2(1., 0.); const hi = vec2(0.5, 1.); clamp(uv, lo, hi)` emits a run-time `clamp` at every level, because `crossedClampBounds` does not read a local vector constant. P1 says `min(max(…))`. Whether the form compiled before pull request #1964 was not measured. Next action: measure it on `0340ade`, then widen the proof.
+
+**A2.4 The surface widens (D-l).** Three sentences outside §22 and §52 are no longer true, and pull request #1964 did not edit them, because the proposal declared §22 and §52 only. This amendment adds §12 and §14 to `surface`. A pull request with `Change: 0168` then corrects: §12, "arithmetic over those with a divisor that is not zero" (a typed integer divisor that is zero now folds, and a float one is "not supported yet"); §12, the `f64` paragraph, "Division by zero … retain their refusals"; §14, the compound assignments, "a negative shift amount is refused". The same pull request corrects the module-constant sentence that says "with a non-zero divisor" only if the sentence is false for a form that compiles; that is not measured yet.
+
+**A2.5 What closes the change.** `status: implemented` is set when D-b and D-j are closed and the text of A2.4 is corrected.
+
 ## Open items and out of scope
 
 Open, each with its reason and its next action:
 
+- Amendment A1 (the pre-implementation check, 2026-12-03): the owner decided its nine proposals
+  on 2026-12-03 (A1.7). The first stop condition was met (A1.1). Next action: the implementation
+  does the module-scope rows, `compound-assign.ts` and `module-vars.ts` after this amendment merges.
+- Whether a kindless quotient or a kindless clamp compiles in an i32 position
+  (`const K: i32 = 7 / 2`) is outside this change (A1.7, item 1). Issue #1965 holds it as open
+  work for the three rows of that item.
 - The literal `1e400` passes the front end, `compile()` fails with `TS8015` (`SD0017`), and the
-  editor says nothing (M6). Next action: an issue of its own, opened by the orchestrating session.
+  editor says nothing (M6). Closed: issue #1950, fixed by pull request #1996 (merge commit
+  `2f828dae`). Both halves now refuse the literal with the sentence of a literal past the f32 range.
 - `1. % 0.` through a helper is NaN on WGSL and the oracle and 1 on GLSL (M4). It exists today.
   The trace is done: SwiftShader takes a multiplication by a known zero as 0 (inference, not
   separated from ANGLE; no hardware GPU). Question 6 (option 1) lets the form compile, with this difference
@@ -1117,7 +1369,7 @@ Open, each with its reason and its next action:
   makes the fold and measures it in both halves.
 - Not measured: GLSL at `O0` and `O1` for the direct forms; compute entries; a hardware GPU; the
   three bundle sizes again (M8); the F6 bundle cost; Tint and ANGLE on any F6 candidate.
-- Downstream repositories were not searched (below).
+- The two downstream repositories of `downstream` were searched on 2026-12-03 (below). Their text is not changed yet. Next action: each repository corrects the lines when it pins a compiler that carries 0168.
 - The second independent review of the revised text has not run. The owner decided on
   2026-12-03 before it ran, against the order that `changes/README.md` gives. This deviation is
   open. Next action: the orchestrating session shows it to the owner.
@@ -1132,8 +1384,24 @@ f32; `1e400`.
 
 ## What it owes downstream
 
-This session has access to `typeshade/typeshade` only. No downstream repository was searched. The
-search is pending.
+The first sessions had access to `typeshade/typeshade` only. A later session searched two
+repositories on 2026-12-03, on shallow clones, and changed nothing there. The search was for text
+that says that a crossed clamp, a division by a constant zero, a shift amount past 31 or a
+constant operation past the range of f32 is refused. The bullets below this list are the earlier
+estimate. `radiance`, `typenn`, `typecv` and `typeaudio` were not searched. A path below is a
+path of the downstream repository, not of this one.
+
+- `typeshade/vscode-typeshade` at `db3f4171`:
+  - plugins/typeshade/skills/typeshade/references/language.md, lines 638 to 639: "A constant
+    shift of 32 or more, a constant zero divisor and a constant index out of range are compile
+    errors."
+  - plugins/typeshade/skills/typeshade/references/diagnostics.md, line 21: the `TS8003` row
+    lists "a constant division by zero".
+- `typeshade/typeshade.github.io` at `bca21345`:
+  - src/i18n/en.ts, line 742, and src/i18n/ko.ts, line 772: the description of `TS8003` lists
+    "a shift amount past 31, a divisor of 0, clamp bounds that cross, an f32 past its range".
+  - Related, and not a claim of a refusal: src/i18n/function-lessons-en.ts, line 249, and
+    src/i18n/function-lessons-ko.ts, line 236, say that a zero divisor of `mod` is invalid.
 
 - `vscode-typeshade`: the skill and the docs text that say that one of these forms is refused
   follow the new text (**inference**, not searched). `compiler-changes.md` records 0168.

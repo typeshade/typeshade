@@ -7,6 +7,7 @@ import { pushDiag } from '../lower/class-methods/push-diag.js';
 import { tagEligible } from './eligible.js';
 import { tagTest } from './convert.js';
 import { isTaggedBase, wantTag } from './state.js';
+import { unionInstanceOf } from '../union/instance.js';
 
 export function lowerTypeTest(
   node: ts.BinaryExpression,
@@ -19,6 +20,8 @@ export function lowerTypeTest(
     const tested = scope.structByName(node.right.text);
     const value =
       tested === undefined ? undefined : scope.lower.expression(node.left, sourceFile, scope, []);
+    const held = value === undefined ? undefined : unionInstanceOf(value, tested, scope);
+    if (held !== undefined) return held;
     if (tested !== undefined && value?.type.kind === 'struct') {
       const base = value.type.name;
       if (

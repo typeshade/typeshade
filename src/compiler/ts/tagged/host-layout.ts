@@ -43,14 +43,17 @@ export function refuseTaggedHostLayouts(
   for (const place of places) {
     const base = holdsTag(place.type, result, sourceFile);
     if (base === undefined) continue;
-    const node = result.structs.find((s) => s.decl.name === base)?.classNode;
+    const origin = result.structs.find((s) => s.decl.name === base);
+    const what =
+      origin?.contract !== undefined
+        ? `a value of a contract carries a tag and the fields of each class that satisfies it, `
+        : `a value of a class with subclasses carries a tag and the fields of each subclass, `;
+    const remedy = `Use one concrete class, or a struct with a kind field.`;
     (result.diagnostics as TsCompilerDiagnostic[]).push(
       makeDiagnostic(
         sourceFile,
-        node,
-        `"${base}" is held by ${place.where}, and a value of a class with subclasses carries a ` +
-          `tag and the fields of each subclass, which have no host layout. Use one concrete ` +
-          `class, or a struct with a kind field.`,
+        origin?.classNode,
+        `"${base}" is held by ${place.where}, and ${what}which have no host layout. ${remedy}`,
         TS_CODES.UNKNOWN_TYPE,
       ),
     );

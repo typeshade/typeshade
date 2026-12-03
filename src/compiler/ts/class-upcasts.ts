@@ -8,7 +8,7 @@ import { structT } from '../../core/ir/types.js';
 import type { LoweringScope } from './context.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { isTaggedBase, wantTag } from './tagged/state.js';
-import { liftToTagged } from './tagged/convert.js';
+import { isContract, liftContract, liftToTagged } from './tagged/convert.js';
 import { mayTag, tagEligible } from './tagged/eligible.js';
 import { classFunctionOf } from './lower/class-methods/model.js';
 import { declarationOf } from './lower/closures.js';
@@ -208,7 +208,9 @@ export function readonlyClassUpcast(
   if (isTaggedBase(sourceFile, base))
     return (
       (mayTag(expr, base, scope, sourceFile)
-        ? liftToTagged(expr, derived, base, scope)
+        ? isContract(derived, scope)
+          ? liftContract(expr, derived, base, scope)
+          : liftToTagged(expr, derived, base, scope)
         : undefined) ?? expr
     );
   const origin = scope.classOrigins().find((s) => s.decl.name === base);

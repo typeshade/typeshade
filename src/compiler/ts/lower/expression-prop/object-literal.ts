@@ -1,3 +1,4 @@
+import { literalStructMemberOf } from '../../union/coerce.js';
 import ts from 'typescript';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
@@ -14,14 +15,19 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
 import { unknownNameSentence } from '../../unknown-names.js';
+import { hasLiteralMethod } from '../../object-classes/literal-struct.js';
+import { lowerLiteralClass } from '../../object-classes/lower-literal.js';
 
 export function lowerObjectLiteral(
   node: ts.ObjectLiteralExpression,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-  contextual?: ShaderType,
+  contextualType?: ShaderType,
 ): Expr | undefined {
+  if (hasLiteralMethod(node)) return lowerLiteralClass(node, sourceFile, scope, diagnostics);
+  const contextual =
+    literalStructMemberOf(contextualType, node, (n) => scope.structByName(n)) ?? contextualType;
   const rec = recordOf(contextual);
   if (rec !== undefined) {
     return lowerRecordLiteral(node, contextual!, rec, sourceFile, scope, diagnostics);

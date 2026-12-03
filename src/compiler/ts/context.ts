@@ -222,7 +222,7 @@ export class LoweringScope {
   private withheldMembers: WithheldTable = new Map();
   private readonlyMembers: ReadonlyFieldTable = new Map();
   private restrictedMembers: RestrictedFieldTable = new Map();
-  private readonly chainAliases = new Map<ts.Node, () => Expr>();
+  private readonly chainAliases = new Map<ts.Node, (() => Expr) | undefined>();
   private readonly symbols: DeclaredSymbolSink | undefined;
   private loopDepth = 0;
   private atomicOperandDepth = 0;
@@ -906,7 +906,7 @@ export class LoweringScope {
     return false;
   }
 
-  setChainAlias(node: ts.Node, make: () => Expr): void {
+  setChainAlias(node: ts.Node, make: (() => Expr) | undefined): void {
     this.chainAliases.set(node, make);
   }
 

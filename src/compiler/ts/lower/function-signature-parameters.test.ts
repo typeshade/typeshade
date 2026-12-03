@@ -80,10 +80,10 @@ const REFUSALS: readonly Row[] = [
     '"f" takes a function, and "C.g" is a setter, whose value an assignment gives it: a shader has no function value to assign. Take the function in a method instead (Rule 8.18).',
   ],
   [
-    'a parameter that is a union',
-    'function f(x: f32 | vec3): f32 { return 1. }\n@fragment export function fs(): vec4 { return vec4(0.) }',
+    'a union as an entry parameter',
+    '@fragment export function fs(v: f32 | vec3): vec4 { return vec4(0.) }',
     'TS8002',
-    'A union is more than one type and a GPU value has exactly one, so "f32 | vec3" would have to be f32 in one place and vec3 in another. Write one function per type.',
+    '"f32 | vec3" holds a tag beside its value, and a union in an entry point\'s parameter is not supported yet: the host layout of a tag is not written. Carry a u32 tag beside the value.',
   ],
   [
     'a written @inout',

@@ -1,0 +1,109 @@
+// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
+
+import ts from 'typescript';
+import type { Expr, Stmt } from '../../../core/ir/nodes.js';
+import { u32T } from '../../../core/ir/types.js';
+import type { LoweringScope } from '../context.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { TS_CODES } from '../codes.js';
+import { fallsIntoABody } from '../fallthrough.js';
+import { peekingReads } from '../abstract-const.js';
+import { pushDiag } from '../lower/push-diag.js';
+import { once } from '../lower/optional-values/operands.js';
+import { tagsOf } from './classes.js';
+import { labelMask, pathKey, skip, switchScrutinee } from './condition.js';
+import { readingOf } from './read.js';
+import { unionMembers } from './registry.js';
+
+interface Group {
+  readonly tags: number[];
+  readonly body: readonly ts.Statement[];
+}
+
+export function lowerUnionSwitch(
+  node: ts.SwitchStatement,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Stmt | undefined | 'not-a-union-switch' {
+  const scrutinee = switchScrutinee(node.expression);
+  if (scrutinee === undefined) return 'not-a-union-switch';
+  const peeked = peekingReads(() =>
+    scope.lower.expression(scrutinee.operand, sourceFile, scope, []),
+  );
+  if (unionMembers(peeked?.type) === undefined) return 'not-a-union-switch';
+  const value = scope.lower.expression(scrutinee.operand, sourceFile, scope, diagnostics);
+  const key = pathKey(scrutinee.operand);
+  if (value === undefined || key === undefined) return undefined;
+  const settled = once(value, scrutinee.operand, sourceFile, scope, diagnostics);
+  if (settled === undefined) return undefined;
+  const reading = readingOf(value.type, scope);
+  const taken = new Set<number>();
+  const groups: Group[] = [];
+  let pending: number[] = [];
+  let defaultBody: readonly ts.Statement[] | undefined;
+  let refused = false;
+  const refuse = (at: ts.Node, sentence: string): void => {
+    refused = true;
+    pushDiag(diagnostics, sourceFile, at, sentence, TS_CODES.SWITCH_CASE);
+  };
+  const clauses = node.caseBlock.clauses;
+  for (const [index, clause] of clauses.entries()) {
+    const isDefault = ts.isDefaultClause(clause);
+    if (fallsIntoABody(clauses, index)) {
+      refuse(
+        isDefault ? (clause.getFirstToken(sourceFile) ?? clause) : clause.expression,
+        `${isDefault ? '"default:"' : `switch case ${clause.expression.getText(sourceFile)}`} ` +
+          `falls through into the next case: TypeScript runs both bodies, and WGSL runs only ` +
+          `this one. End it with "break", or repeat the shared statements in each case.`,
+      );
+    }
+    if (isDefault) {
+      if (pending.length > 0 || (clause.statements.length === 0 && index < clauses.length - 1))
+        refuse(
+          clause,
+          `"default:" shares a body with a case next to it, and WGSL has no form for sharing the ` +
+            `default's. Give each its own body.`,
+        );
+      defaultBody = clause.statements;
+      continue;
+    }
+    const label = skip(clause.expression);
+    if (!ts.isStringLiteralLike(label)) {
+      refuse(
+        clause.expression,
+        `A switch over a union takes string labels: the words of "typeof" or the values of a ` +
+          `discriminant field.`,
+      );
+      continue;
+    }
+    const mask = labelMask(scrutinee, label.text, reading);
+    const fresh = tagsOf(mask, reading.count).filter((t) => !taken.has(t));
+    for (const t of fresh) taken.add(t);
+    pending.push(...fresh);
+    if (clause.statements.length === 0) continue;
+    groups.push({ tags: pending, body: clause.statements });
+    pending = [];
+  }
+  if (pending.length > 0) groups.push({ tags: pending, body: [] });
+  if (refused) return undefined;
+  const tag: Expr = { op: 'member', type: u32T, base: settled, field: 'tag' };
+  const lowerBody = (statements: readonly ts.Statement[]): Stmt[] => {
+    const body = scope.lower.statements(statements, sourceFile, scope, diagnostics);
+    if (body.length > 0 && body[body.length - 1]!.s === 'break') body.pop();
+    return body;
+  };
+  scope.enterSwitch();
+  try {
+    return {
+      s: 'switch',
+      scrut: tag,
+      cases: groups
+        .filter((g) => g.tags.length > 0)
+        .map((g) => ({ values: g.tags, body: lowerBody(g.body) })),
+      defaultBody: defaultBody === undefined ? undefined : lowerBody(defaultBody),
+    };
+  } finally {
+    scope.exitSwitch();
+  }
+}

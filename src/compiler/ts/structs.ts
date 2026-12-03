@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { StructDecl } from '../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { mapTsTypeToShaderType } from './type-map.js';
+import { aliasTargetsOf, mapTsTypeToShaderType } from './type-map.js';
 import type { DeclaredSymbolSink } from './symbols.js';
 import { useWrittenStructs, type StructOrigin } from './context.js';
 import { genericClasses, writtenInstances, type StructInstance } from './generic-structs.js';
@@ -16,6 +16,7 @@ import { collectStatements } from './structs/collect-statements.js';
 import type { CollectionState } from './structs/collection-state.js';
 import { finaliseStructs } from './structs/finalise-structs.js';
 import { reachableCandidates } from './structs/inheritance.js';
+import { collectLiteralStructs } from './object-classes/literal-struct.js';
 export { inferredFieldOf } from './structs/field-shapes.js';
 export { hasRefusedIoAttribute } from './structs/entry-io.js';
 export { noteRefusedGenerics } from './structs/candidates.js';
@@ -33,6 +34,7 @@ export function collectStructs(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
+  contractShapes?: (declared: ReadonlySet<string>) => readonly CollectedStruct[],
 ): CollectedStruct[] {
   const genericParams = genericClasses(sourceFile);
   const instances = writtenInstances(
@@ -43,7 +45,7 @@ export function collectStructs(
   );
   useWrittenStructs(classStructs(sourceFile, genericParams, instances));
   const candidates = collectCandidates(sourceFile);
-  const reachable = reachableCandidates(sourceFile, candidates);
+  const reachable = reachableCandidates(sourceFile, candidates, aliasTargetsOf(sourceFile));
   const refusedGenerics = refuseGenericsOf(sourceFile, candidates);
   const state: CollectionState = {
     sourceFile,
@@ -64,6 +66,8 @@ export function collectStructs(
     statements.push({ stmt, prefix });
   });
   collectStatements(state, { statements, reachable, refusedGenerics });
+  if (contractShapes !== undefined) state.out.push(...contractShapes(state.declared));
+  collectLiteralStructs(state);
   return finaliseStructs(state, candidates, reachable);
 }
 

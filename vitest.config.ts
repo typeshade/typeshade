@@ -68,6 +68,9 @@ export const MOCKS = [
   'src/move-declarations-placement.test.ts',
   'src/language-service/hover-definition-queries.test.ts',
   'src/compiler/ts/source-file-passes.test.ts',
+  'src/compiler/ts/compile.backend-throw.test.ts',
+  'src/compiler/ts/source-file.backend-throw.test.ts',
+  'src/language-service/compiled-output-diagnostics.backend-throw.test.ts',
 ];
 
 // This file ran slower after other tests in the shared-worker measurements.

@@ -21,6 +21,7 @@ import {
   noteQuotientRead,
 } from './abstract-const.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../core/passes/opt/expr-utils.js';
+import { foldFloatLit } from './lit-fold-float.js';
 
 export function isIntegerLiteralNode(node: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(node)) return isIntegerLiteralNode(node.expression);
@@ -86,16 +87,7 @@ export function foldNumericLit(expr: Expr): Expr {
         const v = foldIntLit(expr.bop, a.value, b.value, int);
         return v === undefined ? expr : { op: 'lit', type: expr.type, value: v };
       }
-      const v =
-        expr.bop === '+'
-          ? a.value + b.value
-          : expr.bop === '-'
-            ? a.value - b.value
-            : expr.bop === '*'
-              ? a.value * b.value
-              : b.value === 0
-                ? undefined
-                : a.value / b.value;
+      const v = foldFloatLit(expr.type, expr.bop, a.value, b.value);
       if (v !== undefined) return { op: 'lit', type: expr.type, value: v };
     }
   }

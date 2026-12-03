@@ -1,27 +1,18 @@
 "use typeshade";
 
-// Step 13. A 2D grid of invocations, one for each pixel. A pixel at an edge reads the nearest pixel inside the image.
-interface Size {
-  width: u32;
-  height: u32;
-}
-
-declare const size: uniform<Size>;
-declare const source: storage<array<f32>>;
-declare const blurred: storage<array<f32>, "read_write">;
-
-@compute([8, 8])
-export function blur(gid: builtin<"global_invocation_id">) {
-  if (gid.x >= size.width || gid.y >= size.height) {
-    return;
-  }
-  let total = 0.0;
-  for (let dy: i32 = -1; dy <= 1; dy++) {
-    for (let dx: i32 = -1; dx <= 1; dx++) {
-      const x = clamp(i32(gid.x) + dx, 0, i32(size.width) - 1);
-      const y = clamp(i32(gid.y) + dy, 0, i32(size.height) - 1);
-      total += source[u32(y) * size.width + u32(x)];
+// Step 13. An image is a loop over its pixels. A pixel at an edge reads the nearest pixel inside the image.
+export function blur(width: u32, height: u32, source: array<f32>, blurred: array<f32>) {
+  for (let i = 0; i < width * height; i++) {
+    const px = i32(i % width);
+    const py = i32(i / width);
+    let total = 0.0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = clamp(px + dx, 0, i32(width) - 1);
+        const y = clamp(py + dy, 0, i32(height) - 1);
+        total += source[u32(y) * width + u32(x)];
+      }
     }
+    blurred[i] = total / 9.0;
   }
-  blurred[gid.y * size.width + gid.x] = total / 9.0;
 }

@@ -110,17 +110,6 @@ export function fs(): vec4 { return vec4(1, 0, 0, 1); }
 });
 
 describe('a type that no value of a shader has', () => {
-  it('refuses a function type held as a value, in both halves', () => {
-    const text = '(a: f32) => f32';
-    bothRefuse(
-      annotated(text),
-      'TS8002',
-      `"${text}" is a function type, and nothing a shader holds is a function: a function ` +
-        `takes one as a parameter, "f: ${text}", and a call hands it a function by its name ` +
-        'or as an arrow function written there (Rule 8.18).',
-    );
-  });
-
   it('refuses a tuple of several types and says what to declare', () => {
     bothRefuse(
       annotated('[f32, i32]'),
@@ -134,13 +123,8 @@ describe('a type that no value of a shader has', () => {
     bothTake(FRAGMENT('', '  const a: [f32, f32] = [1., 2.];\n  return vec4(a[0], a[1], 0., 1.);'));
   });
 
-  it('refuses a union of different types', () => {
-    bothRefuse(
-      annotated('f32 | vec2'),
-      'TS8002',
-      'A union is more than one type and a GPU value has exactly one, so "f32 | vec2" would have ' +
-        'to be f32 in one place and vec2 in another. Write one function per type.',
-    );
+  it('takes a union of different types as a value with a tag (change 0160)', () => {
+    bothTake(FRAGMENT('', '  let v: f32 | vec2 = 1.;\n  return vec4(1.);'));
   });
 });
 

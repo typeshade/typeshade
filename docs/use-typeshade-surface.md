@@ -219,8 +219,9 @@ generics are roadmap 0.3 item T9.
 A struct is the members written in it, whichever spelling declared it (an object type literal among them): a call
 signature, an index signature and an optional (`a?: f32`) member are each rejected, since a
 WGSL struct has no form for them and silently dropping one would change the buffer layout the
-host fills. An interface that declares a method is not a struct but a contract, which a class
-may name in `implements` and a type parameter may take as its constraint (§26, Rule 6.9). The
+host fills. A spelling that declares a method is not a struct but a contract, which a class
+may name in `implements`, a type parameter may take as its constraint, and a value may be typed by
+as a value with a tag (§26, Rule 6.9). The
 optional member is the one where the three spellings used to disagree: an interface refused it
 and a class emitted it as required. They refuse it alike now. An `extends` clause is inheritance (roadmap 0.3 item T5, §26): the base's fields come
 first and the derived ones after, so nothing is dropped.
@@ -460,6 +461,7 @@ decides what it is, as in WGSL, and how the compiler numbers it:
 | A vertex entry's parameter, or a field of one | A vertex attribute | The lowest number no written location of that entry holds, in declaration order (the order the vertex buffer is packed in, Rule 6.8) |
 | A field of a struct that a vertex entry returns | A value between stages | The lowest number no written location of that struct holds, in declaration order. The scope is the struct, so a struct has one set of locations wherever it is used |
 | A fragment entry's input: a field of a struct no vertex entry returns, or a bare parameter | A value between stages | The location the field of the same name has in the vertex results of the program |
+| A vertex entry's bare result | The position | Not a location: a bare vertex result is the position, and one written `location<n, …>` is refused (`TS8020`) |
 | A fragment entry's result, or a field of it | A render target | The lowest number no written location of that entry holds, in declaration order. A bare result is location 0 |
 | A compute entry's parameter, or a field of one | Refused | None: a compute entry has no user-defined input (`TS8029`, §7) |
 
@@ -566,6 +568,9 @@ the signature says it is the depth. The editor shows the inferred result where t
 written: a hover on `vs` reads `vs(vi: builtin<"vertex_index">): VsOut` (Rule 12.7). A
 compute entry returns nothing, and one that returns a value with no return type is `TS8021`.
 
+A vertex result is the position or a struct that carries it. A location on a bare vertex result
+is refused: the value is the position or a location, never both (Rule 8.2, `TS8020`).
+
 **A vertex entry returns the position.** A return typed `vec4` carries the position built-in on
 its own, so the smallest vertex shader needs no struct and no parameters:
 
@@ -613,7 +618,7 @@ entry may also return nothing, which is what a program that only writes to stora
 | Static class as bind group | Extra ban list; emit `.d.ts` instead |
 | Per-decl binding numbers as the happy path | Host mismatch is silent on GPU |
 | JS `Array` / `filter` length change | IR + WGSL constraints |
-| A function held in a variable, returned, or chosen at run time | Neither target has a function value; a local function and a closure's variables are §14's, and every call of one is written where it is in scope (Rule 8.17), as every function a call hands to a parameter of function type is named there (Rule 8.18) |
+| A function held in a variable, returned, or chosen at run time | Accepted (Rules 8.17 and 8.18, change 0162). A function value is a tag, and a call of it is a switch on the tag; a function value in a binding, an entry's or kernel function's I/O, and `===` of two function values are `TS8002`, not supported yet |
 | Implicit `gid` / `vid` / `pid` globals | Hidden stage inputs make dependencies less explicit |
 | Recursion, direct or mutual | Accepted (Rule 8.4, change 0163). The compiler lowers each call cycle to a loop over an explicit stack that it owns, and a full stack rejects the call with `RangeError` (`Maximum call stack size exceeded`) |
 
@@ -1113,9 +1118,9 @@ field that no code writes follow the same rule. §13 gives the rule for a `/` ov
 constant.
 
 The value must be **constant**: a literal, a **whole** constant declared earlier in the file,
-a constructor over those, arithmetic over those with a divisor that is not zero, or a **math
+a constructor over those, arithmetic over those, or a **math
 builtin** over those (`const K: f32 = sin(1.)`, `const UP: vec3 = normalize(vec3(1., 1., 0.))`,
-`const N: i32 = max(i32(4), 8)`). Except for a scalar `f64` constant described below, a constant that calls a builtin is emitted as the call, since
+`const N: i32 = max(i32(4), 8)`). A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero is not supported yet in a module constant (§22). Except for a scalar `f64` constant described below, a constant that calls a builtin is emitted as the call, since
 a builtin over constants is a constant expression in WGSL and in GLSL ES 3.00, so the GPU
 computes its own `sin(1.0)`; the front end still knows the value, so an integer one can bound
 a loop, and the CPU oracle computes the same call. The annotation has to agree with the call's
@@ -1196,9 +1201,9 @@ required, perform the conversion inside the function instead of declaring a new 
 The final double and both words produced by the existing split must be finite; an out-of-range
 or nonfinite result is `TS8003` at the declaration. This gives the significand of the emulation,
 not binary64's exponent range. Tiny values follow the existing split's underflow behavior.
-The CPU preserves negative zero; the GPU zero sign is not guaranteed. Division by zero,
-declared-function calls, resources, field or element reads and nonconstant operands retain
-their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
+The CPU preserves negative zero; the GPU zero sign is not guaranteed. A division or remainder by a proven
+zero gets the "not supported yet" refusal of §22. Declared-function calls, resources, field or
+element reads and nonconstant operands retain their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
 
 ### A `Math` member bound to a name
 
@@ -1670,8 +1675,9 @@ the initializer, where it left the value undefined.
 target. For `&=`, `|=` and `^=` the right-hand side takes the target's type (`y &= 3` on a
 `u32` is `y &= 3u`) and must have it. A SHIFT amount is a `u32` whatever the target is, which
 is WGSL's only scalar overload: `y <<= 1` emits `y <<= 1u`, and an `i32` amount is passed
-through the `u32(...)` cast rather than refused (`y <<= k` emits `y <<= u32(k)`). A negative
-shift amount is refused, as is a negative value on a `u32` target. A float target is refused
+through the `u32(...)` cast rather than refused (`y <<= k` emits `y <<= u32(k)`). A shift amount
+outside 0 to 31, a negative one included, is taken modulo 32 (§22). `&=`, `|=` and `^=` refuse a
+negative value on a `u32` target. A float target is refused
 here; `>>>=`, like `>>>`, is not supported.
 
 **`{ pos, uv }`** is the shorthand for `{ pos: pos, uv: uv }` and builds the identical
@@ -1856,8 +1862,9 @@ and `const f = function (x: f32): f32 { ... }` is the older spelling of it (road
 [#92](https://github.com/typeshade/typeshade/issues/92)). Both were "TS8099 Unsupported
 expression", and the call after them "Unknown function".
 
-Neither target has a function value, so a local function is a function of the module, named
-after the body that declares it:
+A local function is a function of the module, named after the body that declares it. It is also a
+value an author may hold, return and choose (change 0162): the compiler tags each function of one
+signature and lowers a call of a function value to a switch on the tag.
 
 ```ts
 @fragment
@@ -1945,9 +1952,8 @@ type it leaves off, its body says, as for any function (below).
 ### A function that takes a function
 
 A parameter whose type is a function type, written out or through a type alias, takes a function
-(Rule 8.18). Neither target has a function value to take, and none is needed: every call names
-the function it hands over, so the function is compiled once for each function its calls hand
-it, as a generic function is once for each set of type arguments. In each copy a call of the
+(Rule 8.18). Where every call names the function it hands over, the function is compiled once
+for each function its calls hand it (an optimization, change 0162), as a generic function is once for each set of type arguments. In each copy a call of the
 parameter calls the function handed over:
 
 ```ts
@@ -2972,47 +2978,67 @@ steps as `p_1`.
 
 ## 22. Constant checks on a shift amount and a divisor
 
-Three more things a program is told at compile time instead of by the driver, and one spelling
-the GLSL writer owed the compound assignment.
+Three constant forms that compile with the value of their run-time form, and one spelling the
+GLSL writer owed the compound assignment.
 
-**A shift amount is 0 to 31.** WGSL requires the amount of `<<` and `>>` on a 32-bit integer
-to be less than 32 when it is a constant, and masks a run-time amount to its low five bits;
-GLSL ES 3.00 leaves both undefined. An amount the front end can fold (a literal, arithmetic over
-literals, a module const) that is outside 0 to 31 is refused with TS8003, for `x >> 33`,
-`x >> (16 + 16)` and `x <<= 32` alike (issue #71). A run-time amount passes, and the GLSL writer
-masks it the way WGSL does, `x << (n & 31u)`, so `x << n` with `n` at 32 is `x` on every target
-(Rule 11.12).
+**A shift amount outside 0 to 31 is taken modulo 32.** WGSL makes a constant amount of `<<` and
+`>>` on a 32-bit integer at or past 32 a shader-creation error, and masks a run-time amount to its
+low five bits; GLSL ES 3.00 leaves both undefined. The compiler folds a constant amount (a
+literal, arithmetic over literals, a module const) to `amount & 31` before the IR, a negative
+amount included, so no form is refused (change 0168, Rule 7.4). `x << 40` is `x << 8`, and
+`x << -1` is `x << 31`. The same holds for `x >> 33`, for `x <<= 32` and for each component of a
+vector amount. At module scope the amount folds the same way: `const K: i32 = 1 << 40` is 256,
+`const K: i32 = 1 << -1` is -2147483648 and `const K: u32 = u32(3) >> 32` is 3. A run-time amount
+passes, and the GLSL writer masks it the way WGSL does, `x << (n & 31u)`, so `x << n` with `n` at 32
+is `x` on every target (Rule 11.12).
 
-**A divisor that is provably zero is refused where the division is lowered.** The proof is a
-componentwise constant folder over literals, negation, vector constructors, whole module consts
-(a scalar by its value, a vector by its initializer) and arithmetic over those. One zero
-component is enough, because the division is componentwise and Tint refuses the module for the
-component it cannot represent. The refusal is TS8003, `Division by zero: "K" is 0 on every
-invocation`, in a function body, in a compound `/=` or `%=`, and in a module const's initializer,
-which used to be the one place it was checked (issue #68). A divisor the folder cannot prove
-anything about passes: the point is to refuse what is certainly a mistake, not to demand a proof
-of safety. Where an operand has a declared integer type, such a divisor that is zero at run
-time gives WGSL's answer on every target: `x / 0` is `x`. The GLSL writer spells an integer `/`
-and `%` by a run-time divisor through `_idiv`, `_irem`, `_udiv` and `_urem`, which also give
-WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12).
-Where no operand has a declared type and a position that states an integer type reads the
-quotient (§13), a divisor that is zero at run time gives TypeScript's value instead, 0 (the
-owner's decision of 2026-11-17, Amendment A8 of change 0134). `x % 0` is 0 in both cases. With
-`function gg() { return 5 | 0; }`, `let a = (-7|0); let z = gg() - 5; let j: i32 = a / z;`
-makes `j` 0. The zero test is a generated helper, `_opt_div0_i32_i32_` or `_opt_div0_u32_u32_`.
-It evaluates each operand once and in order, so a divisor that is a call runs once. A quotient of
-an inferred `i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it, and the
-edit named for a read through a binding or arithmetic is an open deviation (#1467).
+**A division or remainder by a constant zero compiles.** WGSL makes a constant divisor of zero a
+shader-creation error, and gives a run-time divisor that is zero a value. The compiler gives the
+constant divisor the value of the run-time divisor (change 0168, Rule 7.4, Rule 11.27). The forms
+are written in a function body, in a compound `/=` or `%=`, and as the initializer of a module
+const or a module variable.
 
-**A `clamp` whose constant bounds cross is refused.** WGSL makes `clamp(e, low, high)` with
-`low` above `high` a shader-creation error when both bounds are constant, and GLSL ES 3.00 leaves
-the result undefined. The bounds fold as a divisor does, and one crossed component of a vector
-pair is enough. The refusal is TS8003, `Crossed clamp bounds: the low bound 5 is above the high
-bound 2 on every invocation`, and it gives the value of a bound written as a const and the
-component of a vector pair that crosses (issue #373). A float pair is compared in `f32`, so
-`clamp(y, 1.00000001, 1.)`, whose bounds are one `f32`, compiles as Tint compiles it. A pair
-that only the optimizer makes constant, `(k - k) + 5` against `(k - k) + 2`, is written
-`min(max(e, low), high)`, the answer an integer `clamp` gives crossed bounds (issue #372).
+- An integer form. Where an operand has a declared integer type, such a divisor gives WGSL's
+  answer on every target: `x / 0` is `x`, and `x % 0` is 0. The GLSL writer spells an integer `/`
+  and `%` by a run-time divisor through `_idiv`, `_irem`, `_udiv` and `_urem`, which also give
+  WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12). At
+  module scope the front end folds the integer form to that value: `const K: i32 = i32(7) / 0` is
+  7, and `const K: u32 = u32(7) % 0` is 0.
+- A float form, written in a function. The compiler binds the numerator to a `let`, and the
+  division or remainder is evaluated when the shader runs. `1. / 0.` is `let _c1 = 1.0;` and
+  `(_c1 / 0.0)`, and is Infinity on the oracle and on both measured devices. `1. % 0.` is
+  `(_c1 % 0.0)`.
+- The cost of `1. % 0.`. It is NaN on WGSL and on the oracle, and 1 on GLSL on SwiftShader, so the
+  value differs between WebGPU and WebGL2. The same difference exists for a run-time divisor of 0.
+  The GLSL value is open work.
+- A float form at module scope is not supported yet. A module constant with `1. / 0.` gets
+  `"1. / 0." is evaluated when the shader runs, and a module constant has no such time. A module constant with this form is not supported yet. The form compiles inside a function.`
+  A module variable gets the same sentence with "module variable" in place of "module constant"
+  (both are `TS8003`). The same sentence covers `1. % 0.` and the operations past the range of
+  f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`, `3e38 + 3e38`).
+- Where no operand has a declared type and a position that states an integer type reads the
+  quotient (§13), a divisor that is zero at run time gives TypeScript's value instead, 0 (the
+  owner's decision of 2026-11-17, Amendment A8 of change 0134). With
+  `function gg() { return 5 | 0; }`, `let a = (-7|0); let z = gg() - 5; let j: i32 = a / z;`
+  makes `j` 0. A kindless `7 / 0` is a float quotient, so `const K: i32 = 7 / 0` is refused with
+  the sentence of its valid neighbour `7 / 2`: at module scope `Module const "K" is declared i32
+  but its value is f32.`, and for a module variable `TS8033`, `"V" is declared i32 but its
+  initializer is f32.` Issue #1965 holds that case.
+
+The zero test is a generated helper, `_opt_div0_i32_i32_` or `_opt_div0_u32_u32_`. It evaluates
+each operand once and in order, so a divisor that is a call runs once. A quotient of an inferred
+`i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it, and the edit
+named for a read through a binding or arithmetic is an open deviation (#1467).
+
+**A `clamp` whose constant bounds cross compiles.** WGSL makes `clamp(e, low, high)` with `low`
+above `high` a shader-creation error when both bounds are constant, and GLSL ES 3.00 leaves the
+result undefined. Written in a function, such a `clamp` has the value of `min(max(e, low), high)`
+on every target and on the oracle: with `low` 2 and `high` 1 it is 1 at `e` 0.5, 1.5 and 3 (change
+0168, Rule 11.27). The compiler writes it as `min(max(e, low), high)`. A vector pair compiles
+when one component crosses. At module scope a float pair compiles the same way, and
+`const K: f32 = clamp(0.5, 2., 1.)` is 1. A kindless `const K: i32 = clamp(5, 2, 1)` is a float
+`clamp`, and is refused with the sentence of `clamp(5, 1, 2)`: `Module const "K" is i32, but its
+initializer is f32. Cast it, e.g. i32(...), or change the annotation.`
 
 **A float `%=` on GLSL ES 3.00** is written `x = (x - y * trunc(x / y));`, the `floatMod`
 spelling the binary `%` has always taken there, because GLSL's `%` is for integers. The compound
@@ -4397,10 +4423,10 @@ takes no function (§14).
 An interface that declares a method says what a class supplies. `implements Shape` and a type
 parameter's constraint, `<T extends Shape>`, are how TypeScript uses one, and both compile: a call
 on a `T` reaches the method of the class the call binds, one function for each class, which is
-the static dispatch of Rule 8.9. A value of type `Shape` itself would have to pick its body at run
-time, which no WGSL function can, so a parameter, a field or a local of that type is refused once,
-where the interface declares the method, with the type parameter to write instead (Rule 6.9). An
-interface of fields alone is a struct, as it was.
+the static dispatch of Rule 8.9. A value of type `Shape` itself holds a tag, the number of the
+class it is, and a call on it is a branch on the tag to the method of that class (Rule 6.9, change
+0166). `<T extends Shape>` stays as the form that needs no tag. An interface of fields alone is a
+struct, as it was.
 
 ```ts
 "use typeshade";
@@ -4773,7 +4799,6 @@ way. `tsc` is what enforces the distinction, which is where it belongs.
 
 | Written | Why there is nothing for it to be |
 | --- | --- |
-| `f32 \| vec3` | a value has exactly one type, and the emitted code would have to pick. Write one function per type. |
 | `string`, `'lo' \| 1` | a string has no GPU representation. A union of string literals alone, `'lo' \| 'hi'`, is a key type, whose values the GPU holds as ids (§75). A string literal written as an argument of `console.log` is a label, which the host keeps (§66). |
 | `null` alone as a type | An absent-only type has no payload. Write `T \| null` (§76, Rule 7.10). |
 | `f32 \| undefined` as an enum member or a `Map` or `Record` value, or in a struct or an array that reaches a binding, a module variable, a module constant, an override, an entry point's parameter or result, or a kernel function's parameter or result | an optional value is a local, a parameter, a function's result, and in function scope a struct field or an array element (§76, change 0093), and this position cannot carry its flag: WGSL forbids a `bool` in host-shareable memory, a field or an element in a binding would change a layout `reflect()` reports, and an entry's IO has no `bool` form. The sentence names the field or the element that holds it (`"U" holds "w: f32 \| undefined", …; a binding may not.`). Carry a u32 flag beside the value. |
@@ -7368,11 +7393,7 @@ or of a namespace does: move the write there, or return the new value.`
   builtin. The editor reads the line as the compiler does and draws no `TS2304` on its `_`
   (§19).
 - A decimal literal past the f32 range is refused. `1e40` reached the writer, which printed
-  `1e+40` — a value no f32 holds, so the shader ran on a number nobody wrote. Arithmetic over
-  literals and consts whose value is past the range is refused in the same sentence,
-  `"1e30 * 1e30" is about 1e+60, outside the range of f32 (about ±3.4e38)`, and so is `K * K`
-  over `const K: f32 = 1e30` (issue #374). The value folds as a divisor's does (§22). A value
-  within an `f32` rounding of the largest one is left to Tint.
+  `1e+40` — a value no f32 holds, so the shader ran on a number nobody wrote.
 - A constant call of a builtin outside its domain compiles (issue #613, change 0156, Rule 11.27).
   `sqrt(-1.)`, `pow(-2., 0.5)`, `log(0.)`, `acos(1.5)`, `normalize(vec2(0., 0.))` and the rest of
   the builtins Tint checks, written in the call or passed through a function, are evaluated when
@@ -7383,9 +7404,7 @@ or of a namespace does: move the write there, or return the new value.`
   initializer is such a call is not supported yet and is refused (`TS8003`): the sentence names
   the call and its domain as before, and ends `A module constant with such a call is not
   supported yet. The call compiles inside a function, where it is evaluated when the shader
-  runs.` (`A module variable …` for a `let` at module scope.) A constant call past the range of f32
-  (`10. ** 40.`, `exp(89.)`) takes the sentence above, and so does a module constant, which said
-  "f32 is neither" before. A call with a run-time argument is no constant and passes, as Tint
+  runs.` (`A module variable …` for a `let` at module scope.) A call with a run-time argument is no constant and passes, as Tint
   takes it.
 
 **What this deliberately does not reach.**
@@ -7478,6 +7497,9 @@ carries its own rule, and WGSL has no interpolation to give it.
 | `{ interpolate: "perspective" }` on a `u32` varying | an integer has one interpolation and it is `flat`. Tint: `interpolation type must be 'flat' for integral user-defined IO types`, while GLSL answers from the type and emits `flat` whatever the attribute says. |
 | `{ blend_src: 0 }` with no `{ blend_src: 1 }` | a dual-source blend mixes two colours, so both sit at the same location. Stated from the spec: the gate's adapter has no `dual-source-blending` feature, so Tint refuses the directive before reaching the rule. A bare fragment result that writes one `blend_src` is refused by the next row. |
 | `{ blend_src: 0 }` or `{ blend_src: 1 }` on a bare fragment result: `fs(): location<0, vec4, { blend_src: 1 }>` | `TS8028`: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.` A bare result is one output, and a dual-source blend needs two. Write the struct pair. The option was dropped with no word (change 0157). |
+| a bare `@vertex` result written at a location: `vs(): location<3, vec4>`, with or without options | `TS8020`: `"vs" is a vertex entry, so it returns the position, and a value is the position or a location, never both. The result is written location<3, …>. Return a vec4 for the position, or a struct with a field typed builtin<"position"> and a field typed location<3, vec4>.` |
+| `{ invariant: true }` on a bare result that is not `builtin<"position">` of a vertex entry: `fs(): location<0, vec4, { invariant: true }>`, `builtin<"frag_depth", { invariant: true }>` | `TS8010`, as on a struct field: `The invariant option belongs on builtin<"position">: it is WGSL's promise that this position is computed the same way in two pipelines, and no other output has that meaning.` |
+| a bare `@fragment` result that is a `builtin<…>` WGSL does not give a fragment output: `fs(): builtin<"position">` | `TS8025`, as on a struct field: `Builtin "position" is not a valid fragment output; it is a vertex output or fragment input.` |
 | a vertex output and a fragment input that disagree at one location | an interstage slot is one type, interpolated one way, on both sides. Compared in WGSL's canonical form, so `@interpolate(flat)` and `@interpolate(flat, first)` are one answer, and so are `@interpolate(perspective, center)` and no attribute at all. |
 
 The interstage rule is the one that needed somewhere new to live. When both stages share a
@@ -12389,6 +12411,12 @@ The complete example is `examples/hosts/string-keys-record/string-keys-record.sh
 its caller in `examples/hosts/string-keys-record/host.ts`. It runs on WebGPU, WebGL2 and the CPU
 tier. `examples/hosts/host-set-unique/host.ts` also calls a kernel with string-keyed collections.
 ## 76. Optional values: `T | undefined`, `T | null` and three states
+
+A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, … }` in the
+positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
+read by a narrowing test. A union of an optional member takes one more tag value for the absent
+state. A union in a binding, a module variable, an override or an entry's or a kernel function's
+parameter or result is refused as not supported yet.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

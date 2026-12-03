@@ -22,10 +22,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 class Ray {
   origin: vec2;
   dir: vec2;
@@ -82,7 +78,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   let a = v.uv.x;
   let b = v.uv.y;
   [a, b] = order(a, b);
@@ -95,5 +91,5 @@ export function fs(v: VsOut): Color {
   let basis = mat2(1, 0, 0, 1);
   basis[1] = shrink(basis[1], 0.5);
   const q = project(basis, v.uv - vec2(0.5, 0.5));
-  return { color: vec4(fract(r.origin.x * 3), w[0] * w[1], w[2] * (1 - length(q)), 1) };
+  return vec4(fract(r.origin.x * 3), w[0] * w[1], w[2] * (1 - length(q)), 1);
 }

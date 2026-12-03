@@ -7,6 +7,7 @@ import { kernelWorkgroups } from '../../../core/kernel-workgroup.js';
 import { hasNoWrittenResult } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
 import { parseStage } from './function-signature/stage.js';
+import { refuseBareResultAttribute } from './function-signature/bare-result-refusals.js';
 import { authorTypeText } from '../context.js';
 import { refuseOptionalAt } from '../optional.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -92,13 +93,14 @@ export function parseReturnType(
 export function parseSignature(
   node: ts.FunctionDeclaration,
   sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
+  reported: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[] = [],
   irName?: string,
   skip?: ReadonlySet<number>,
   consts: readonly ScopedConst[] = [],
   overrides: readonly OverrideDecl[] = [],
 ): FuncDecl | undefined {
+  let diagnostics = reported;
   if (!node.name || !ts.isIdentifier(node.name)) {
     if (
       decoratorsOf(node).length > 0 &&
@@ -126,6 +128,7 @@ export function parseSignature(
   }
   const name = irName ?? node.name.text;
   const stageInfo = parseStage(node, sourceFile, diagnostics, consts, overrides);
+  if (stageInfo.stageRefused) diagnostics = [];
   const made = madeCandidate(node, stageInfo.stage === undefined && isExported(node));
   const params = parseParams(
     skip === undefined ? node.parameters : node.parameters.filter((_, i) => !skip.has(i)),
@@ -162,6 +165,14 @@ export function parseSignature(
   ) {
     return undefined;
   }
+  const refusedResult = refuseBareResultAttribute(
+    node.type,
+    stageInfo.stage,
+    name,
+    ret,
+    sourceFile,
+    diagnostics,
+  );
   const decl: FuncDecl = { name, params, ret, body: [] };
   if (
     params.some(
@@ -238,6 +249,9 @@ export function parseSignature(
     );
   if (attrs.length) (decl as { attrs?: string[] }).attrs = attrs;
   const written = returnBuiltinOf(node.type);
+  if (refusedResult) {
+    return decl;
+  }
   if (stageInfo.stage === 'vertex' && isVertexPosition(ret)) {
     const invariant = written?.name === 'position' && written.invariant ? '@invariant ' : '';
     (decl as { retAttr?: string }).retAttr = `${invariant}@builtin(position)`;

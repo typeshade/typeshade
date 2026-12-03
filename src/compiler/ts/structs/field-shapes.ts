@@ -26,7 +26,9 @@ import { optionalFieldType } from './optional-field.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { classDiag, diag } from './diagnostics.js';
 import { setEntryAttributes } from './entry-io.js';
+import { contractMemberOf } from './contract-signature.js';
 import { memberNameDiag } from './member-name-diag.js';
+import type { ContractMethod } from '../struct-model.js';
 
 export function promoteClassValues(
   structs: readonly CollectedStruct[],
@@ -206,17 +208,27 @@ export function signatureFields(
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
   withheld?: Set<string>,
+  contract?: ContractMethod[],
 ): StructField[] {
   const fields: StructField[] = [];
   for (const member of members) {
+    const declared = contract === undefined ? undefined : contractMemberOf(member, sourceFile);
+    if (declared !== undefined) {
+      contract!.push(declared);
+      continue;
+    }
     if (ts.isMethodSignature(member)) {
+      const optional = member.questionToken !== undefined;
       diagnostics.push(
         diag(
           sourceFile,
           member,
-          `"${owner}" declares a method, so it is a contract a class implements and not a ` +
-            `value a shader holds: take the class that implements it, or a type parameter it ` +
-            `constrains, "<T extends ${owner}>(v: T)".`,
+          `"${owner}" declares ${optional ? `the optional method "${member.name.getText(sourceFile)}"` : 'a method'}, ` +
+            (optional
+              ? `and a value of an optional method is not supported yet (proposal 0166, item 10): ` +
+                `declare it without "?".`
+              : `and a value of this spelling is not supported yet (proposal 0166): write the ` +
+                `contract as a named interface that a class implements.`),
         ),
       );
       continue;

@@ -119,16 +119,11 @@ ${FS('1')}`,
     );
   });
 
-  it('refuses a method signature with the sentence of the alias form', () => {
-    bothRefuse(
-      `"use typeshade";
+  it('takes a method signature as a contract and not as a struct (proposal 0166)', () => {
+    const { result } = bothTake(`"use typeshade";
 function f(s: { m(): f32 }): f32 { return 1; }
-${FS('1')}`,
-      'TS8010',
-      [
-        '"{ m(): f32 }" declares a method, so it is a contract a class implements and not a value a shader holds: take the class that implements it, or a type parameter it constrains, "<T extends { m(): f32 }>(v: T)".',
-      ],
-    );
+${FS('1')}`);
+    expect(result.diagnostics).toEqual([]);
   });
 
   it('is one struct when a field type is written through an alias (change 0165, point 2)', () => {

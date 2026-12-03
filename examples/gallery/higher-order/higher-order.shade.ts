@@ -14,10 +14,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `rng-method.shade.ts` draws it.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -76,7 +72,7 @@ class Ring {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   const p = v.uv;
   const r = 0.1;
   // A local function, handed to `around4` inside an arrow that `cover` is handed.
@@ -103,5 +99,5 @@ export function fs(v: VsOut): FsOut {
   if (bands.some((b) => abs(length(p) - b) < 0.012)) {
     col = vec3(1);
   }
-  return { color: vec4(col, 1) };
+  return vec4(col, 1);
 }

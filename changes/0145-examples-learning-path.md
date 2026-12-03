@@ -127,26 +127,26 @@ English: Good, but this is a fresh design, so it need not be bound to the existi
 The owner's words are a decision about the direction. They are not an approval of this text.
 No id clashes with an existing example id, so no name is changed.
 
-| Part                  | Step | Example id        | Result                 | New concepts of the step                                                                      |
-| --------------------- | ---- | ----------------- | ---------------------- | --------------------------------------------------------------------------------------------- |
-| 1 First pixels        | 1    | `first-color`     | one colour             | `"use typeshade"`, a fragment entry. Host: `fs(canvas)`, `run(canvas)`.                       |
-|                       | 2    | `uv-gradient`     | a gradient             | the `position` builtin, vectors, swizzle. A uniform carries the canvas size.                  |
-|                       | 3    | `moving-wave`     | a moving wave          | time as one more uniform field. Host: `animate(canvas)`.                                      |
-|                       | 4    | `sdf-shapes`      | a circle and a box     | writing functions; `length`, `smoothstep`                                                     |
-| 2 The language        | 5    | `tile-pattern`    | repeated tiles         | loops, conditions, `fract`                                                                    |
-|                       | 6    | `fractal`         | the Mandelbrot set     | iteration with an early exit                                                                  |
-|                       | 7    | `palette`         | a colour palette       | arrays, module constants                                                                      |
-|                       | 8    | `bouncing-balls`  | bouncing balls         | a class, methods, objects are references (change 0142)                                        |
-| 3 Drawing shapes      | 9    | `triangle`        | a triangle             | vertex and fragment entries, vertex data. Host: the program runtime (`runtime()`, `rt.load`). |
-|                       | 10   | `spinning-cube`   | a spinning cube        | matrices, a camera, depth. Host: `frame.pass`.                                                |
-|                       | 11   | `textured-cube`   | a textured cube        | textures and samplers                                                                         |
-| 4 GPU compute         | 12   | `double-array`    | a list of numbers      | the first compute kernel, a run, reading results back                                         |
-|                       | 13   | `image-blur`      | a blurred image        | an image kernel                                                                               |
-|                       | 14   | `sum-array`       | a sum                  | a kernel function that takes an array and returns a number (amendment A21, change 0158)       |
-|                       | 15   | `parallel-sum`    | a sum                  | workgroup memory, barriers: what a kernel function does underneath                            |
-|                       | 16   | `histogram`       | a bar chart            | atomics                                                                                       |
-| 5 Putting it together | 16   | `particle-system` | thousands of particles | compute moves them, render draws them. No new concept: it joins steps 9 to 15.                |
-|                       | 17   | `ray-tracer`      | a ray-traced scene     | everything together. No new concept.                                                          |
+| Part                  | Step | Example id        | Result                 | New concepts of the step                                                                       |
+| --------------------- | ---- | ----------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| 1 First pixels        | 1    | `first-color`     | one colour             | `"use typeshade"`, a fragment entry. Host: `fs(canvas)`, `run(canvas)`.                        |
+|                       | 2    | `uv-gradient`     | a gradient             | the `position` builtin, vectors, swizzle. A uniform carries the canvas size.                   |
+|                       | 3    | `moving-wave`     | a moving wave          | a uniform with fields, `size` and `time`. Host: `animate(canvas)`.                             |
+|                       | 4    | `sdf-shapes`      | a circle and a box     | writing functions; `length`, `smoothstep`                                                      |
+| 2 The language        | 5    | `tile-pattern`    | repeated tiles         | loops, conditions, `fract`                                                                     |
+|                       | 6    | `fractal`         | the Mandelbrot set     | iteration with an early exit                                                                   |
+|                       | 7    | `palette`         | a colour palette       | arrays, module constants                                                                       |
+|                       | 8    | `bouncing-balls`  | bouncing balls         | a class, methods, objects are references (change 0142)                                         |
+| 3 Drawing shapes      | 9    | `triangle`        | a triangle             | vertex and fragment entries, vertex data. Host: the program runtime (`runtime()`, `rt.load`).  |
+|                       | 10   | `spinning-cube`   | a spinning cube        | matrices, a camera, depth. Host: `frame.pass`.                                                 |
+|                       | 11   | `textured-cube`   | a textured cube        | textures and samplers                                                                          |
+| 4 GPU compute         | 12   | `double-array`    | a list of numbers      | the first GPU function: a loop over an array, a run, reading results back (amendment A22)      |
+|                       | 13   | `image-blur`      | a blurred image        | an image is a loop over its pixels (amendment A22)                                             |
+|                       | 14   | `sum-array`       | a sum                  | a kernel function that takes an array and returns a number (amendment A21, change 0158)        |
+|                       | 15   | `parallel-sum`    | a sum                  | the first `@compute` entry: workgroup memory, barriers, what a kernel function does underneath |
+|                       | 16   | `histogram`       | a bar chart            | atomics                                                                                        |
+| 5 Putting it together | 16   | `particle-system` | thousands of particles | compute moves them, render draws them. No new concept: it joins steps 9 to 15.                 |
+|                       | 17   | `ray-tracer`      | a ray-traced scene     | everything together. No new concept.                                                           |
 
 Rules of the path:
 
@@ -245,13 +245,13 @@ The harness reads the same `run`, so the checks still run the code the reader se
 
 The API below is what `main` at `64593b03` has. Nothing here is a new name.
 
-| Part                  | Host API on `main`                                                                                                                                      | Tiers                               | Depends on 0138 milestone 5?                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 First pixels        | A full-screen `@fragment` entry called as `fs(canvas, bindings?)` (surface §67, Rule 8.24). Step 1 passes no bindings.                                  | WebGPU, then WebGL2, then CPU.      | No.                                                                                                                                           |
-| 2 The language        | The same call. Step 8 passes class instances as bindings.                                                                                               | As part 1, checked per step at M2.  | No. Step 8 depends on 0142 (`accepted`). Whether 0142's stages are implemented is not verified here. M2 checks it first.                      |
-| 3 Drawing shapes      | A vertex and fragment entry pair on the program runtime: `runtime()`, `rt.load(program).render(...)`, `rt.frame().pass(...)` (as `host-program`).       | WebGPU and WebGL2. No CPU tier.     | Yes. 0138 R5 replaces this form (The cost of Part 3).                                                                                         |
-| 4 GPU compute         | A `@compute` entry called as `scale(bindings, workgroups)`; kernel functions called as `await kernel(args)`; `array`, `zeros` from `typeshade/runtime`. | Checked per step at M3.             | No for steps 12 and 13. Steps 14 and 15 are not checked against the 0138 milestone 4 slices (A10) here. M3 checks it.                         |
-| 5 Putting it together | Step 16 draws and computes in one frame: program runtime plus resources. Step 17 is a full-screen entry plus an image kernel.                           | Step 16: WebGPU and WebGL2 at most. | Yes for step 16 (0138 milestone 5 and the milestone 4 graphs). Step 17 depends on part 3 only if it draws through a render pass. It does not. |
+| Part                  | Host API on `main`                                                                                                                                                                              | Tiers                               | Depends on 0138 milestone 5?                                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 First pixels        | A full-screen `@fragment` entry called as `fs(canvas, bindings?)` (surface §67, Rule 8.24). Step 1 passes no bindings.                                                                          | WebGPU, then WebGL2, then CPU.      | No.                                                                                                                                           |
+| 2 The language        | The same call. Step 8 passes class instances as bindings.                                                                                                                                       | As part 1, checked per step at M2.  | No. Step 8 depends on 0142 (`accepted`). Whether 0142's stages are implemented is not verified here. M2 checks it first.                      |
+| 3 Drawing shapes      | A vertex and fragment entry pair on the program runtime: `runtime()`, `rt.load(program).render(...)`, `rt.frame().pass(...)` (as `host-program`).                                               | WebGPU and WebGL2. No CPU tier.     | Yes. 0138 R5 replaces this form (The cost of Part 3).                                                                                         |
+| 4 GPU compute         | Kernel functions called as `await kernel(args)` (steps 12 to 14, A22); a `@compute` entry called as `scale(bindings, workgroups)` (steps 15 and 16); `array`, `zeros` from `typeshade/runtime`. | Checked per step at M3.             | No for steps 12 and 13. Steps 14 and 15 are not checked against the 0138 milestone 4 slices (A10) here. M3 checks it.                         |
+| 5 Putting it together | Step 16 draws and computes in one frame: program runtime plus resources. Step 17 is a full-screen entry plus an image kernel.                                                                   | Step 16: WebGPU and WebGL2 at most. | Yes for step 16 (0138 milestone 5 and the milestone 4 graphs). Step 17 depends on part 3 only if it draws through a render pass. It does not. |
 
 Facts read at `64593b03`: `src/runtime.ts` exports `array`, `texture`, `uniform`, `zeros`,
 `configure`, `createDevice`, the `Device` type and the program runtime. It exports no `show`
@@ -594,7 +594,7 @@ with its disposition; and the pending work.
 | Deviation                                                                                                                                                                                                  | Disposition                                                         |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | D-1. The four modules carry `"renderable": false, "reason": "no entry point"`, as `host-draw` does. A module with only a fragment entry has no vertex stage, and the `shade-examples` GLSL test needs one. | Open. M5 decides what the site reads for a step that draws.         |
-| D-2. The uniform is `interface Frame`, where `host-draw` uses `class Frame`. Step 8 stays the first step with a class.                                                                                     | Closed. The path rule "a step uses only earlier concepts" asks it.  |
+| D-2. The uniform of steps 3 and 8 is `interface Frame`, where `host-draw` uses `class Frame`. Step 8 stays the first step with a class.                                                                    | Closed. The path rule "a step uses only earlier concepts" asks it.  |
 | D-3. `examples/index.ts` names the generator scripts/gen-example-registry.ts, which does not exist, so `pathExamples` was added by hand.                                                                   | Closed by M4.1: the generator is written and a drift test holds it. |
 | D-4. Steps 1 to 4 also use `abs`, `max`, `sin`, `const` locals and swizzles, which the path table does not list.                                                                                           | Open. The path table is amended to list them.                       |
 
@@ -623,12 +623,12 @@ go-ahead.
   0054 runs both. Commit `233906c3` corrected it before the merge, and OD-11 now records the
   owner's decision against that reasoning.
 
-| Deviation                                                                                                                                                         | Disposition                                                       |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| D-5. The text says step 8 passes class instances as bindings. Step 8 builds its balls in the fragment entry, so no instance crosses the host boundary.            | Open. The text is amended, or a later step shows a class binding. |
-| D-6. The text leaves the compute host form open. Steps 12 to 15 use `run(args = default): Promise<result>`, which returns an array or a number and draws nothing. | Open. The host form section is amended to name it.                |
-| D-7. `image-blur` blurs a flat `f32` array with a 2D compute entry, not a texture.                                                                                | Open. A texture form follows 0138 milestone 5.                    |
-| D-8. `ray-tracer` offsets its floor checker by 0.31 and 0.17, so no tile edge falls on a pixel centre, where f32 and f64 disagree.                                | Closed. The offset changes no concept the step teaches.           |
+| Deviation                                                                                                                                                         | Disposition                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| D-5. The text says step 8 passes class instances as bindings. Step 8 builds its balls in the fragment entry, so no instance crosses the host boundary.            | Open. The text is amended, or a later step shows a class binding.                                            |
+| D-6. The text leaves the compute host form open. Steps 12 to 15 use `run(args = default): Promise<result>`, which returns an array or a number and draws nothing. | Open. The host form section is amended to name it.                                                           |
+| D-7. `image-blur` blurs a flat `f32` array with a 2D compute entry, not a texture.                                                                                | Open. A texture form follows 0138 milestone 5. A22 closes the part about the 2D compute entry and opens D-9. |
+| D-8. `ray-tracer` offsets its floor checker by 0.31 and 0.17, so no tile edge falls on a pixel centre, where f32 and f64 disagree.                                | Closed. The offset changes no concept the step teaches.                                                      |
 
 ### Status record, 2026-11-24 (handoff)
 
@@ -1110,10 +1110,10 @@ No example has a vertex entry, a render pass or a texture. Those wait for 0138 m
 | `three-body`              | Three bodies under gravity. Each pixel replays the system for a fixed number of steps and draws the bodies and their trails.                               | Steps 4 to 8: functions, loops with an early exit, arrays, a class with references.         | WebGPU, WebGL2, CPU (fragment only). |
 | `bloom`                   | A glow around bright points. A procedural image function is sampled at the taps of a Gaussian kernel inside one fragment entry.                            | Steps 4, 5 and 7: functions, loops, a constant array of weights.                            | WebGPU, WebGL2, CPU (fragment only). |
 | `tone-mapping`            | One HDR ramp, split into three bands: clamped, Reinhard and an ACES fit. No input image.                                                                   | Steps 2 and 4: `position`, vectors, functions.                                              | WebGPU, WebGL2, CPU (fragment only). |
-| `game-of-life`            | Conway's rule on a grid. A compute entry reads one buffer and writes the other. A fragment entry draws the cells.                                          | Step 7 (arrays), step 12 (the first compute kernel).                                        | WebGPU, WebGL2, CPU.                 |
-| `boids`                   | Flocking from three rules. A compute entry reads every boid and writes the next state. A fragment entry draws each boid as a disc.                         | Steps 5 and 8 (loops, a class), step 12.                                                    | WebGPU, WebGL2, CPU.                 |
-| `reaction-diffusion`      | Gray-Scott pattern growth on a grid, in a compute entry with two buffers. A fragment entry maps the two chemicals to colour.                               | Steps 7 and 12, and the `palette` ramp of step 7.                                           | WebGPU, WebGL2, CPU.                 |
-| `path-tracer-progressive` | A path tracer that keeps the sum of its samples in a buffer. A compute entry adds one sample for each pixel in each call. A fragment entry shows the mean. | Steps 4 to 8 and step 12. It continues `examples/gallery/path-tracer/path-tracer.shade.ts`. | WebGPU, WebGL2, CPU.                 |
+| `game-of-life`            | Conway's rule on a grid. A compute entry reads one buffer and writes the other. A fragment entry draws the cells.                                          | Step 7 (arrays), step 15 (the first `@compute` entry).                                      | WebGPU, WebGL2, CPU.                 |
+| `boids`                   | Flocking from three rules. A compute entry reads every boid and writes the next state. A fragment entry draws each boid as a disc.                         | Steps 5 and 8 (loops, a class), step 15.                                                    | WebGPU, WebGL2, CPU.                 |
+| `reaction-diffusion`      | Gray-Scott pattern growth on a grid, in a compute entry with two buffers. A fragment entry maps the two chemicals to colour.                               | Steps 7 and 15, and the `palette` ramp of step 7.                                           | WebGPU, WebGL2, CPU.                 |
+| `path-tracer-progressive` | A path tracer that keeps the sum of its samples in a buffer. A compute entry adds one sample for each pixel in each call. A fragment entry shows the mean. | Steps 4 to 8 and step 15. It continues `examples/gallery/path-tracer/path-tracer.shade.ts`. | WebGPU, WebGL2, CPU.                 |
 | `fluid-2d`                | Stable fluids on a grid: advection, divergence, a fixed count of Jacobi pressure iterations and projection, each a kernel function.                        | Steps 5, 7 and 12, and the kernel call of step 12 (`await kernel(args)`).                   | WebGPU, WebGL2, CPU.                 |
 
 Notes on the table.
@@ -2014,3 +2014,247 @@ the compiler's work is done. Keep each undelivered obligation pending.
 - [fact] Change 0158 adds `sum-array` as step 14. `parallel-sum` is step 15 and `histogram` is step 16. `ray-tracer` stays step 17 (0158 Q1, recommended answer).
 - [fact] The planned `particle-system` keeps the number 16 in the table of the path until milestone M6 writes it. The table above lists `histogram` as 16 and the step as planned in the same column. This collision is open until M6 (0158 Q1).
 - [fact] The step table above, the title count and the front-matter list follow this order. Steps 12 to 15 in the M3 and Part 4 records above are the historical numbers.
+
+### A22. Part 4 teaches the kernel function before the explicit `@compute` entry (2026-12-03)
+
+- Status: approved, 2026-12-03. [decision, owner, 2026-12-03] The owner gave the direction and
+  then accepted the recommendation to amend 0145 and to change part 4 ("추천대로"). The owner then
+  approved this text and its three recommendations ("승인"): go ahead, step 15 changes only its
+  lead-in, and a loop counter is written `let i = 0` where the CPU result stays equal (O-2).
+  A22 becomes part of the approved text when its pull request merges.
+- Baseline: `main` at `841705454` (the review worktree). The survey of 2026-12-03 ran on `main`
+  at `1ee8a518d`. [fact] Section A of the survey file is the evidence for the claims below.
+- Scope: A22 changes two examples (`double-array` and `image-blur`), the lead-in of step 15
+  (`parallel-sum`) and the text that names them. It adds no rule, no author-facing name, no
+  diagnostic code and no export. No example id changes, so the `examples` list in the front
+  matter stays as it is. [inference] `scripts/changes.ts` should therefore accept the change.
+  It was not run for this draft.
+
+#### Why A22 exists
+
+[decision, owner, 2026-12-03] The owner said: "You could do it with one ordinary GPU function and a
+for loop on the CPU, or implement it with fuse. It feels like it is introduced in too difficult a
+way. It could be simpler and more intuitive. The same goes for the other examples."
+
+[fact] Steps 12 and 13 now teach `@compute`, `global_invocation_id`, a bound check, a workgroup
+size and a workgroup count. The reader meets these before the kernel function of step 14. A
+kernel function (Rule 8.22) needs none of them.
+
+[fact] The survey compiled the kernel-function form of both examples with no diagnostics. Each form
+has a WebGPU plan and a WebGL2 plan. The CPU result of `image-blur` on a 37 by 29 input equals the
+`@compute` version in all 1073 outputs (0 differences). The CPU result of `double-array` equals the
+`@compute` version on 100 elements.
+
+#### What A22 changes
+
+The ids and the step numbers of part 4 stay. The form of steps 12 and 13 changes, and the lead-in
+of step 15 changes.
+
+| Step | Example id     | What the reader sees                    | Concept of the step                                                                                                        |
+| ---- | -------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 12   | `double-array` | a list of numbers, each one doubled     | The first GPU function. A loop over an array. The compiler runs the loop on the GPU. The host calls `doubled(numbers)`.    |
+| 13   | `image-blur`   | the painting and its blur, side by side | A 2D image is a loop over its pixels. A neighbour is read by index. The host calls `blur(width, height, source, blurred)`. |
+| 14   | `sum-array`    | a sum                                   | A function that returns a number: a reduction (A21, change 0158). No change.                                               |
+| 15   | `parallel-sum` | a sum                                   | The explicit `@compute` entry: what a kernel function does underneath. Workgroups, workgroup memory and barriers.          |
+| 16   | `histogram`    | a bar chart                             | Atomics in a `@compute` entry. No change to the example.                                                                   |
+
+Where the moved concepts live now:
+
+- `@compute` first appears at step 15. Its lead-in (the `example.json` blurb and the first comment
+  line of `host.ts`) says what step 12 said before: a `@compute` entry runs once for each
+  invocation, and the host passes the arrays by name and a count of workgroups.
+- [fact] `parallel-sum` reads `local_invocation_id` and dispatches one workgroup (`sum({ numbers,
+total }, 1)`). It does not read `global_invocation_id`.
+- [fact] `histogram` (step 16) is the first step that reads `global_invocation_id`, keeps a bound
+  check and passes `Math.ceil(count / 64)` workgroups. So the dispatch count is shown in code at
+  step 16. The lead-in of step 15 names `global_invocation_id` and the count. Step 16 uses them.
+- The 2D workgroup size `[8, 8]`, the 2D workgroup count and a uniform passed as a plain object
+  leave the path. [fact] No other step of the path teaches them. The gallery still holds
+  examples that use them. [not verified] The agent did not search the gallery for each of the
+  three.
+
+The rule "a step uses only the concepts of the steps before it" holds. Steps 12 and 13 use a `for`
+loop, `clamp`, array indexing and integer casts, and each of these is taught before step 12.
+[inference] Step 15 is read as a lower level of step 14, so its new concepts are the ones that
+the kernel function hides.
+
+#### One example before and after
+
+The example is `image-blur`: its `.shade.ts` and the call in its `host.ts`.
+
+**Before.** [fact] Read from `examples/path/image-blur/`:
+
+```ts
+"use typeshade";
+
+// Step 13. A 2D grid of invocations, one for each pixel. A pixel at an edge reads the nearest pixel inside the image.
+interface Size {
+  width: u32;
+  height: u32;
+}
+
+declare const size: uniform<Size>;
+declare const source: storage<array<f32>>;
+declare const blurred: storage<array<f32>, "read_write">;
+
+@compute([8, 8])
+export function blur(gid: builtin<"global_invocation_id">) {
+  if (gid.x >= size.width || gid.y >= size.height) {
+    return;
+  }
+  let total = 0.0;
+  for (let dy: i32 = -1; dy <= 1; dy++) {
+    for (let dx: i32 = -1; dx <= 1; dx++) {
+      const x = clamp(i32(gid.x) + dx, 0, i32(size.width) - 1);
+      const y = clamp(i32(gid.y) + dy, 0, i32(size.height) - 1);
+      total += source[u32(y) * size.width + u32(x)];
+    }
+  }
+  blurred[gid.y * size.width + gid.x] = total / 9.0;
+}
+```
+
+```ts
+await blur({ size: { width, height }, source, blurred }, [
+  Math.ceil(width / 8),
+  Math.ceil(height / 8),
+]);
+```
+
+**After.** [proposal] Source: the survey file, section A. The final text is the implementing
+pull request's.
+
+```ts
+"use typeshade";
+
+// Step 13. An image is a loop over its pixels. A pixel at an edge reads the nearest pixel inside the image.
+export function blur(width: u32, height: u32, source: array<f32>, blurred: array<f32>) {
+  for (let i: u32 = 0; i < width * height; i++) {
+    const px = i32(i % width);
+    const py = i32(i / width);
+    let total = 0.0;
+    for (let dy: i32 = -1; dy <= 1; dy++) {
+      for (let dx: i32 = -1; dx <= 1; dx++) {
+        const x = clamp(px + dx, 0, i32(width) - 1);
+        const y = clamp(py + dy, 0, i32(height) - 1);
+        total += source[u32(y) * width + u32(x)];
+      }
+    }
+    blurred[i] = total / 9.0;
+  }
+}
+```
+
+```ts
+await blur(width, height, source, blurred);
+```
+
+What the author removes from the reader's screen: the `interface`, the three `declare const`
+bindings, the `@compute` attribute, the workgroup size, the builtin, the bound check, the 2D
+workgroup count and the object that carries the uniform. What the author keeps: a function, a
+loop, the neighbours and one call. The `double-array` pair changes in the same way:
+`await doubled(numbers)` replaces `await doubled({ numbers }, Math.ceil(count / 64))`.
+
+[fact] The host writes into `source` and `blurred` as before: an array that a function writes is
+changed for the caller (OD-5).
+
+#### The cost
+
+1. [fact] `sum-array` has no WebGL2 plan. The survey reads `loop 1 reduces, which the WebGL2 tier
+does not support yet (Rule 11.8)`. The `example.json` of `sum-array` lists `"tiers": ["webgpu",
+"webgl2", "cpu"]`. The plan and the listed tier disagree. Issue #1966 ("WebGL2 plan for
+   kernel-function loops that reduce, scatter, or write a vector or struct element", open on
+   2026-12-03) records the missing plan. A22 does not change step 14. The disagreement stays
+   open until #1966 closes or the tier list changes. OD-11 says the missing plan is open work for
+   the compiler, never a limit of the design.
+2. [fact] The kernel form `numbers[i] *= 2` had no WebGL2 plan (SD0111). #1968, merged as
+   `841705454`, lowers every float compound assignment on the WebGL2 tier, so either form keeps
+   the WebGL2 tier. Integer `+=`, `*=` and the bitwise forms remain open in #1973.
+3. The reader of step 12 does not see the dispatch. A reader who wants to know how many
+   invocations run reads step 15. A22 accepts this cost, as the owner asked.
+4. The site copy and the stills change in `typeshade.github.io` (What it owes downstream, below).
+5. The goldens of the two examples change (What A22 touches, below).
+
+#### Deviations and open items
+
+| Item                                                                                                                                                                                     | Disposition                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-7. `image-blur` blurs a flat `f32` array with a 2D compute entry, not a texture.                                                                                                       | Closed by A22. `image-blur` no longer uses a 2D compute entry. D-9 replaces the part about the texture.                                                                                                                                                                           |
+| D-9 (new). `image-blur` blurs a flat `f32` array in a loop over its pixels, not a texture.                                                                                               | Open. A texture form follows 0138 milestone 5, as D-7 said.                                                                                                                                                                                                                       |
+| D-10 (new). The example `sum-array` lists the tier `webgl2`, and its kernel-function loop has no WebGL2 plan.                                                                            | Open. Closes when issue #1966 is implemented, or when the tier list changes in its own pull request. A22 does not change step 14.                                                                                                                                                 |
+| O-1. `parallel-sum` reads `local_invocation_id` and one workgroup. The lead-in carries `global_invocation_id` and the workgroup count, and `histogram` is the first step that uses them. | Open, for the owner. Option: change `parallel-sum` to use a grid of workgroups. This changes the example, so it needs its own record.                                                                                                                                             |
+| O-2. The forms use the annotations `u32` and `i32` on loop variables. OD-7 says an author writes a number as a number.                                                                   | Decided by the owner on 2026-12-03 ("승인"). The survey compiled the inferred variant `let i = 0` of `image-blur` with both plans. The implementing pull request writes each loop counter so where the CPU result stays equal, and records each counter that keeps an annotation. |
+
+[fact] D-9 and D-10 are the next free deviation numbers: the text of 0145 holds D-1 to D-8.
+
+#### What A22 touches
+
+[proposal] The implementing pull request touches these items, and only these.
+
+1. Files of the two examples:
+   - `examples/path/double-array/double-array.shade.ts`, `host.ts`, `example.json`
+   - `examples/path/image-blur/image-blur.shade.ts`, `host.ts`, `example.json`
+   - `examples/path/parallel-sum/example.json` and the first comment of `host.ts`
+     (the lead-in of step 15)
+2. The registry text: `examples/path/index.ts` holds the shade source, the host source and the
+   blurb of each step as strings. Regenerate it with its generator. `examples/path/_order.ts`
+   keeps its order.
+3. Test and check tables:
+   - `examples/path-examples.test.ts`: `KERNEL_FUNCTIONS` takes `double-array` and `image-blur`,
+     and `COMPUTE_SHADERS` loses them.
+   - `examples/path/_oracle-cases.ts`: the cases of the two steps (`kind: 'compute'`, an entry
+     name and a workgroup count) no longer fit a kernel function. [not verified] How `sum-array`
+     is held there. It has no case today. The pull request decides, and records the choice.
+   - `examples/path/_reference.ts` and `examples/path/_drive.ts` keep their expected values. The
+     `run()` of each host keeps its signature, so [inference] they need no change.
+   - Both halves (CLAUDE.md, "A test reads both halves"): `compile()` and the language service
+     on the same two sources, with `bothTake`.
+4. `RUN_CALLS` of `examples/run-calls.ts`: [inference] the entries `'double-array'` and
+   `'image-blur'` keep their argument lists, because the `run()` signatures stay. The pull
+   request reads `examples/run-calls.test.ts` to confirm it.
+5. Goldens: `examples/__emit-goldens__/double-array.wgsl` and `image-blur.wgsl` change. The pull
+   request bakes them and a reviewer reads the diff. [not verified] Whether GLSL goldens exist
+   for the two examples: the listing shows only `.wgsl` files.
+6. References: `examples/README.md` (the sentence about step 13), the `ATTRIBUTION.md` of
+   `image-blur` (read only), `scripts/user-journey.ts` (it copies `painting.ts` only, so no change
+   is expected), and the text of 0145 that names step 12 and step 13 as `@compute` steps:
+   the path table, the `host.ts` form table ("Which host API each part uses", part 4), and D-7.
+   `bun run docs:impact` and `bun run docs:refs` list the rest.
+7. The site (`typeshade.github.io`): see What it owes downstream, below.
+
+#### What it owes downstream
+
+- `typeshade.github.io`: the en and ko blurbs of steps 12, 13 and 15, the step texts, the host
+  and shade source that the pages show, and the stills of steps 12 and 13. The Playground starters
+  for the two steps run the new host call. `compiler-changes.md` records 0145 and A22.
+- `vscode-typeshade`: [not verified] Whether its skill names the two examples as `@compute`
+  examples. The implementing pull request searches for `double-array` and `image-blur` there.
+
+#### The owner's decisions that A22 rests on
+
+A22 reverses no entry of `docs/owner-decisions.md`. The agent checked each entry on 2026-12-03.
+
+- **OD-2.** A kernel function is not an entry point. No stage is written as a fixed function
+  name. `@compute` stays the way to write a stage, and step 15 and step 16 teach it.
+- **OD-3.** The change removes what the author must state (a workgroup size, a bound check, a
+  count) and leaves it to the compiler.
+- **OD-5.** The kernel functions write their array parameters with no qualifier.
+- **OD-7.** O-2: a loop counter is written `let i = 0` where the CPU result stays equal.
+- **OD-9.** The compiler turns a loop into a GPU dispatch. The emit need not look like the source.
+- **OD-11.** The missing WebGL2 plans are recorded as open work (cost 1 and 2), not as a limit.
+  Both changed examples keep the tier `webgl2`.
+- **OD-12.** The integer compound assignments with no WebGL2 plan (cost 2, #1973) are a gap, listed as open work.
+- **OD-1, OD-4, OD-6, OD-8, OD-10.** OD-1: the `.shade.ts` is not read as TypeScript. OD-4: this
+  amendment shows the before and after. OD-6: nothing is released. OD-8 and OD-10 do not apply.
+
+#### Verification and audit record
+
+- [not run] No functional check ran for this draft. The agent only read files. The numbers in
+  `What changes` come from the survey file, which compiled and ran the forms on 2026-12-03.
+- [not run] `scripts/changes.ts`, `bun run docs:impact`, `bun run docs:refs`.
+- The implementing pull request records the commit, the tool versions and each result.
+
+#### Status record
+
+- A22, proposed, 2026-12-03.
+- A22, approved by the owner, 2026-12-03 ("승인").

@@ -16,10 +16,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `cutout.shade.ts` draws it.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -36,11 +32,11 @@ function next(): f32 {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   const cell = vec2u(u32((v.uv.x + 1) * 32), u32((v.uv.y + 1) * 32));
   seed = cell.x * 1973 + cell.y * 9277 + 26699;
   const r = next();
   const g = next();
   const b = next();
-  return { color: vec4(r, g, b, 1) };
+  return vec4(r, g, b, 1);
 }

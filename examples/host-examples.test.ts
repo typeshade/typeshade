@@ -114,9 +114,7 @@ describe('the CPU tier: each host gives the reference exactly where _order.ts li
     const pixels: number[] = [];
     for (let y = 0; y < size; y++)
       for (let x = 0; x < size; x++) {
-        const { color } = m.fns['fs']!([x + 0.5, y + 0.5, 0, 1]) as unknown as {
-          color: number[];
-        };
+        const color = m.fns['fs']!([x + 0.5, y + 0.5, 0, 1]) as unknown as number[];
         for (const c of color) pixels.push(Math.round(Math.min(1, Math.max(0, c)) * 255));
       }
     expect(compare('host-program', { pixels })).toEqual([]);
