@@ -53,8 +53,12 @@ const UNCOVERED: Readonly<Record<string, string>> = {
   'hosts/loop-fuse': NOT_PROBED,
   'hosts/host-set-unique': NOT_PROBED,
   'hosts/string-keys-record': NOT_PROBED,
-  'path/sum-array':
-    'a kernel function has no entry; examples/path-examples.test.ts holds its oracle sum',
+  ...Object.fromEntries(
+    ['double-array', 'image-blur', 'sum-array'].map((id) => [
+      `path/${id}`,
+      'a kernel function has no entry; examples/path-examples.test.ts holds its oracle result',
+    ]),
+  ),
   ...Object.fromEntries(
     [
       'kernel-push',
@@ -200,7 +204,7 @@ describe('C5: the CPU run() is held to the f64 oracle of the same IR', () => {
       return oracleOutputs(source, `${entry.id}.shade.ts`, CASES[id]!).exact;
     };
     expect(exactOf('path/first-color')).toBe(true);
-    expect(exactOf('path/double-array')).toBe(true);
+    expect(exactOf('path/histogram')).toBe(true);
     expect(exactOf('path/ray-tracer')).toBe(false);
   });
 

@@ -4,6 +4,7 @@ import { unsupportedTypeSyntax } from './type-map/unsupported-syntax.js';
 import { isBrandType, isShapeLiteral, shapeNameOf } from './type-map/shapes.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { settleUnion } from './union/map.js';
+import { mapFunctionTypeNode } from './function-values/written-type.js';
 import ts from 'typescript';
 import { ATTRIBUTE_TYPES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
 import { type ShaderType } from '../../core/ir/types.js';
@@ -567,16 +568,9 @@ function mapType(
   if (isShapeLiteral(typeNode)) return structT(shapeNameOf(typeNode, sourceFile));
 
   if (ts.isFunctionTypeNode(typeNode)) {
-    const text = typeNode.getText(sourceFile);
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      typeNode,
-      `"${text}" is a function type, and nothing a shader holds is a function: a function ` +
-        `takes one as a parameter, "f: ${text}", and a call hands it a function by its name ` +
-        `or as an arrow function written there (Rule 8.18).`,
+    return mapFunctionTypeNode(typeNode, sourceFile, diagnostics, (t) =>
+      mapType(t, sourceFile, diagnostics, resolving, sizeOverrides),
     );
-    return undefined;
   }
 
   pushDiag(diagnostics, sourceFile, typeNode, unsupportedTypeSyntax(typeNode, sourceFile));

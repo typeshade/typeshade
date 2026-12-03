@@ -14,6 +14,7 @@ export {
 } from './expression-misc/scalar-calls.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
+import { withoutValueArguments } from '../function-values/arguments.js';
 import { captureArguments } from './local-functions.js';
 import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
@@ -228,7 +229,12 @@ export function lowerGenericCall(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const takesFunction = scope.functionParamsOf(name) ?? new Set<number>();
+  const takesFunction = withoutValueArguments(
+    scope.functionParamsOf(name),
+    node,
+    sourceFile,
+    scope,
+  );
   const lowered: (Expr | undefined)[] = [];
   const written: ts.Expression[] = [];
   const argTypes: (ShaderType | undefined)[] = [];
