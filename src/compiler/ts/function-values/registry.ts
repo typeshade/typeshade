@@ -1,3 +1,5 @@
+// Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
+
 import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
