@@ -103,6 +103,16 @@ describe('invariant on a bare result that is not a vertex position is refused (R
   it('refuses builtin<"frag_depth", { invariant: true }> in both halves with the same line', () => {
     bothRefuse(fragment('builtin<"frag_depth", { invariant: true }>', '0.'), 'TS8010', INVARIANT);
   });
+
+  it('keeps the one TS8020 of a vertex result that is another built-in with the option', () => {
+    const halves = bothRefuse(
+      vertex('builtin<"frag_depth", { invariant: true }>', '0.'),
+      'TS8020',
+      '"vs" is a vertex entry, so it returns the position: a vec4, which is the position on ' +
+        'its own, or a struct with a field typed builtin<"position">. It returns f32.',
+    );
+    expect(halves.compiler).toHaveLength(1);
+  });
 });
 
 describe('a built-in result that is not a fragment output is refused (Rule 6.6)', () => {

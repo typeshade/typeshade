@@ -52,8 +52,7 @@ export function refuseBareResultAttribute(
     checkBuiltinStage(diagnostics, sourceFile, resultType, name, 'fragment', 'output');
     if (diagnostics.length > before) return true;
   }
-  const invariant = isInvariantTrue(attributeArgumentsOf(written).options);
-  if (invariant && !(stage === 'vertex' && name === 'position')) {
+  if (stage === 'fragment' && isInvariantTrue(attributeArgumentsOf(written).options)) {
     pushDiag(diagnostics, sourceFile, resultType, INVARIANT_SENTENCE, TS_CODES.STRUCT_FIELD);
     return true;
   }
