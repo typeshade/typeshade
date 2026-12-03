@@ -376,6 +376,10 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **The determinism report no longer claims that `pack2x16float` is correctly rounded for every
+  input** (issue #1941; Rule 11.2, Rule 1.3; surface §38). For an input outside the range of a
+  16-bit float WGSL leaves the result indeterminate, so the oracle's value and a device's value may
+  differ. An input in range keeps the claim. No code changes.
 - **A float literal past the range of `f64` gets the refusal that `1e40` gets, in both halves**
   (issue #1950; Rule 5.4, Rule 12.7; surface §52). Before: `1e400` and `-1e400` passed the
   language service, and `compile()` failed with `TS8015` (`SD0017`, "literal cannot be spelled by
