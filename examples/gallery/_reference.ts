@@ -24,6 +24,9 @@ export const INPUTS = {
   windows: { count: 100 },
   logged: { count: 8 },
   rules: { count: 8 },
+  fall: { count: 8, dt: 0.125 },
+  bounce: { count: 20, delta: 0.25 },
+  scratch: { count: 100 },
 } as const;
 
 const EXACT: Tolerance = { absolute: 0 };
@@ -161,6 +164,60 @@ function looped(): Record<string, Expected> {
   };
 }
 
+function fallen(): Record<string, Expected> {
+  const { count, dt } = INPUTS.fall;
+  const pos: number[] = [];
+  const vel: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const p = [i, 0.0625 * (i % 4), 0.5 * i, 1];
+    const v = [0.5, i % 2 === 0 ? -2 : 3, 0.25 * i, 0];
+    const w = v.map((x, axis) => x + (axis === 1 ? -9.8 * dt : 0));
+    const q = p.map((x, axis) => x + w[axis] * dt);
+    if (q[1] < 0) {
+      q[1] = -q[1];
+      w[1] = -w[1] * 0.8;
+    }
+    pos.push(...q);
+    vel.push(...w);
+  }
+  return { pos: part(pos, FLOAT), vel: part(vel, FLOAT) };
+}
+
+function ticked(): Record<string, Expected> {
+  const { count, delta } = INPUTS.bounce;
+  const pos: number[] = [];
+  const vel: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const slow = i % 7 === 6;
+    const v = [slow ? 0.002 : 0.5 + 0.25 * (i % 3), slow ? 0.004 : i % 3 === 0 ? -2 : 1];
+    const p = [0.5 * i + v[0] * delta, 0.125 + 0.25 * (i % 4) + v[1] * delta];
+    if (p[1] < 0) {
+      p[1] = -p[1];
+      v[1] = -v[1] * 0.8;
+    }
+    if (Math.hypot(v[0], v[1]) < 0.01) v.fill(0);
+    pos.push(...p);
+    vel.push(...v);
+  }
+  return {
+    pos: part(pos, FLOAT),
+    vel: part(vel, FLOAT),
+    age: part(Array<number>(count).fill(1), EXACT),
+  };
+}
+
+function squared(): Record<string, Expected> {
+  const { count } = INPUTS.scratch;
+  const xs = Array.from({ length: count }, (_, i) => (i % 9) - 4);
+  return {
+    dst: part(
+      xs.map((x) => x * x),
+      EXACT,
+    ),
+    counts: part(Array<number>(count).fill(2), EXACT),
+  };
+}
+
 /** The reference of each gallery example with a host, by id, each part with its tolerance. */
 export function reference(): Readonly<Record<string, Readonly<Record<string, Expected>>>> {
   const { count, threshold } = INPUTS.push;
@@ -179,6 +236,9 @@ export function reference(): Readonly<Record<string, Readonly<Record<string, Exp
     'compute-reduction-twin': windowed(),
     'gpu-console': doubled(),
     'loop-on-cpu': looped(),
+    'loop-struct-array': fallen(),
+    'particle-step': ticked(),
+    'workgroup-scratch': squared(),
   };
 }
 

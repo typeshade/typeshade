@@ -1,7 +1,7 @@
 // ═══ The gallery hosts (change 0145, M4.7) ═══
 //
 // A gallery example whose manifest says `"host": "run"` has a `host.ts` of the form of change 0145.
-// This suite holds the examples of the first two batches of M4.7: the kernel-function modules, and
+// This suite holds the examples of the first three batches of M4.7: the kernel-function modules, and
 // the modules whose host calls a `@compute` entry with its bindings by name and a workgroup count,
 // and `loop-on-cpu`, whose kernel functions run on the CPU tier:
 //
@@ -40,8 +40,18 @@ const ids = [
   'compute-reduction-twin',
   'gpu-console',
   'loop-on-cpu',
+  'loop-struct-array',
+  'particle-step',
+  'workgroup-scratch',
 ];
-const entryIds = ['array-length', 'atomic-histogram', 'compute-reduction-twin', 'gpu-console'];
+const entryIds = [
+  'array-length',
+  'atomic-histogram',
+  'compute-reduction-twin',
+  'gpu-console',
+  'particle-step',
+  'workgroup-scratch',
+];
 const read = (id: string, file: string): string => readFileSync(join(GALLERY, id, file), 'utf8');
 
 describe('the manifest and the form of each host', () => {
@@ -120,6 +130,12 @@ describe('the CPU tier: each run() gives the reference', () => {
     expect(part('loop-on-cpu', 'nearest')).toEqual([4]);
     expect(part('loop-on-cpu', 'prefix')).toEqual([0, 5, 8, 6, 12, 16, 18, 15]);
     expect(part('gpu-console', 'out')).toEqual([2, 4, 6, 8, 10, 12, 14, 16]);
+    expect(part('loop-struct-array', 'pos')).toHaveLength(32);
+    expect(part('loop-struct-array', 'vel')[1]).toBeCloseTo(2.58, 5);
+    expect(part('particle-step', 'age')).toEqual(Array<number>(20).fill(1));
+    expect(part('particle-step', 'vel').slice(12, 14)).toEqual([0, 0]);
+    expect(part('workgroup-scratch', 'dst').slice(0, 9)).toEqual([16, 9, 4, 1, 0, 1, 4, 9, 16]);
+    expect(part('workgroup-scratch', 'counts')).toEqual(Array<number>(100).fill(2));
   });
 
   it('compare() sees a wrong value and a failed run (the instrument is not blind)', () => {
