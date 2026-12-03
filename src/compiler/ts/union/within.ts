@@ -1,5 +1,3 @@
-// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
-
 import type { ShaderType } from '../../../core/ir/types.js';
 import { isUnion } from './registry.js';
 import type { StructLookup } from '../optional/values.js';

@@ -1,11 +1,9 @@
-// Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
-
 import ts from 'typescript';
-import type { Expr } from '../../../core/ir/nodes.js';
+import type { Expr, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey, u32T } from '../../../core/ir/types.js';
 import { isIntegerWritten } from '../integer-written.js';
-import { unionMembers, unionTagOf } from './registry.js';
+import { isUnion, unionMembers, unionTagOf } from './registry.js';
 import { zeroOfInner, type StructLookup } from '../optional/values.js';
 
 const memberKeyed = (members: readonly ShaderType[], key: string): ShaderType | undefined =>
@@ -38,4 +36,14 @@ export function unionOf(union: ShaderType, value: Expr, structs: StructLookup): 
       ...members.map((m, i) => (i === tag ? value : zeroOfInner(m, structs))),
     ],
   };
+}
+
+export function withUnionTag(
+  value: Expr | undefined,
+  contextual: ShaderType | undefined,
+  scope: { structByName(name: string): StructDecl | undefined },
+): Expr | undefined {
+  if (value === undefined || !isUnion(contextual) || typeKey(value.type) === typeKey(contextual!))
+    return value;
+  return unionOf(contextual!, value, (n) => scope.structByName(n)) ?? value;
 }
