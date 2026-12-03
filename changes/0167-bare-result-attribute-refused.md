@@ -1,7 +1,7 @@
 ---
 id: '0167'
 title: An attribute that a bare entry result cannot carry is refused in both halves
-status: accepted
+status: implemented
 rules:
   - '6.6'
 surface:
@@ -508,7 +508,9 @@ Open items found by the review: the Tint rows F8b, V5, V6 and C4 are not measure
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the evidence below. It is future evidence, not a result.
+**Delivered configuration (2026-12-03).** The compiler repository's work of this proposal is complete on `main` at `ff569e7b`, the merge of pull request #1972 (head `56c16be5`). The owner approved the merge on 2026-12-03 with the word "승인". The four required checks were green on that head. Before the merge, `origin/main` `84170545` merged with the head passed the policy tests, `bunx tsc --noEmit -p tsconfig.json`, the changed test files (10 files, 342 tests), `bun scripts/bundle-boundary.ts` and `python3 scripts/doorstop-check.py -C -e -F`. The body of pull request #1972 holds the functional and the document validation that ran, the Tint measurement and the downstream search (no program writes R1, R2 or R3, and `downstream` stays empty). Not measured on Tint: `clip_distances` as a fragment result, and row S3 (D4). Deviations, each shown to the owner before the merge and delivered as built: (1) row V7, `location<0, vec2>` on a vertex result, gets R1's sentence; (2) R2's `TS8010` is reported for a fragment entry only, and a vertex result with two mistakes keeps its one `TS8020` line; (3) Rule 8.2 is not edited, and the test carries `Verifies: Rule 8.2`; (4) `src/compiler/ts/stage3.test.ts` changed the result type of the source of one test, and the second diagnostic after a refused stage attribute is open, outside this proposal. Issue #1919 is closed. Issues #1952, #1955 and #1956 stay open.
+
+The list below is the evidence that the delivery required.
 
 Functional validation:
 
