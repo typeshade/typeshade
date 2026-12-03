@@ -23,7 +23,7 @@ _opt_f32_ root(float x) {
   return _opt_f32_(sqrt(x), true);
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   float x = ((uv.x * 2.0) - 1.0);
@@ -83,5 +83,5 @@ void main() {
   _opt_Hit_ hit = _i3ret;
   float _i4ret = mix(0.0, hit.value.t, hit.present);
   vec2 n = mix(_cse2, hit.value.normal, bvec2(hit.present));
-  color = vec4(r, g, ((_i4ret * 0.5) + (n.x * 0.25)), 1.0);
+  _ret = vec4(r, g, ((_i4ret * 0.5) + (n.x * 0.25)), 1.0);
 }

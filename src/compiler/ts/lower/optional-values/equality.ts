@@ -15,6 +15,7 @@ import {
   valueOf,
 } from '../../optional.js';
 import { optionalHelper } from '../../optional/helpers.js';
+import { optionalMethodPresence } from '../../tagged/optional-member.js';
 import { pushDiag } from './diagnostic.js';
 import { unnarrowedReadSentence, anOf } from './sentences.js';
 import { lowerOptionalOperand, once, readsOnce } from './operands.js';
@@ -37,6 +38,11 @@ export function lowerUndefinedTest(
   if (!isEqualityOp(node.operatorToken.kind)) return 'not-a-test';
   const tested = optionalTestOperand(node);
   if (tested === undefined) return 'not-a-test';
+  const presence = optionalMethodPresence(tested, sourceFile, scope, diagnostics);
+  if (presence !== 'none') {
+    if (presence === undefined) return undefined;
+    return isEqualsOp(node.operatorToken.kind) ? notOf(presence) : presence;
+  }
   const value = lowerOptionalOperand(tested, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
   if (!isOptional(value.type)) {

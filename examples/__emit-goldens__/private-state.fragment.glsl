@@ -11,7 +11,7 @@ float next() {
   return (float((seed >> 8u)) * 5.960464477539063e-8);
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   uvec2 cell = uvec2(_f2u(((uv.x + 1.0) * 32.0)), _f2u(((uv.y + 1.0) * 32.0)));
@@ -19,5 +19,5 @@ void main() {
   float r = next();
   float g = next();
   float b = next();
-  color = vec4(r, g, b, 1.0);
+  _ret = vec4(r, g, b, 1.0);
 }

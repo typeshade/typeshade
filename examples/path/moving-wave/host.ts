@@ -1,4 +1,4 @@
-// Step 3. Time is one more uniform field. `run` draws one frame, and `animate` draws a frame each tick.
+// Step 3. A uniform with fields takes an object: the host passes `size` and `time`. `run` draws one frame, and `animate` draws a frame each tick.
 import { fs } from './moving-wave.shade.ts';
 
 export async function run(canvas: HTMLCanvasElement | OffscreenCanvas, time = 0): Promise<void> {

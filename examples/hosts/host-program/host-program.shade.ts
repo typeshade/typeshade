@@ -19,10 +19,6 @@ interface VsOut {
   pos: builtin<"position">;
 }
 
-interface Color {
-  color: vec4;
-}
-
 // Three vertices that cover the target: the host draws `{ count: 3 }` and binds no vertex buffer.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -32,7 +28,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(p: builtin<"position">): Color {
+export function fs(p: builtin<"position">): vec4 {
   const uv = p.xy / sky.size;
-  return { color: vec4(uv.x, 1. - uv.y, 0.5 + 0.5 * cos(sky.time), 1.) };
+  return vec4(uv.x, 1. - uv.y, 0.5 + 0.5 * cos(sky.time), 1.);
 }

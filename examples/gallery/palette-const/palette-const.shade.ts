@@ -26,10 +26,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
   const x = f32(vi & 1) * 4 - 1;
@@ -39,7 +35,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   const t = v.uv.x * HALF + HALF;
   let band: vec4 = SKY;
   if (t > STOPS[0]) {
@@ -52,5 +48,5 @@ export function fs(v: VsOut): Color {
     band = PALETTE[2];
   }
   const tinted: vec3 = band.rgb * HALF + GREY * HALF;
-  return { color: vec4(tinted, 1) };
+  return vec4(tinted, 1);
 }

@@ -8,9 +8,10 @@ import { zeroExprOf } from '../lower/class-methods/construct.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { extraOf, lowerFromTagged } from './convert.js';
 import { hierarchyOf, TAG_FIELD } from './hierarchy.js';
+import { fieldGetter, fieldSetter } from './field-getter.js';
 import { isTaggedBase } from './state.js';
 
-export type Role = 'method' | 'get';
+export type Role = 'method' | 'get' | 'set';
 
 interface Target {
   readonly cls: string;
@@ -102,11 +103,19 @@ export function dispatchDecl(
   diagnostics: TsCompilerDiagnostic[],
   role: Role = 'method',
 ): FuncDecl | undefined {
+  const contract = scope.classOrigins().find((s) => s.decl.name === base)?.contract !== undefined;
   const targets: Target[] = hierarchyOf(base, scope.classOrigins()).flatMap((cls, tag) => {
     const found = memberFunctionOf(cls, member, role, scope);
-    return found === undefined ? [] : [{ cls, tag, decl: found.decl }];
+    if (found !== undefined) return [{ cls, tag, decl: found.decl }];
+    const viaField = !contract
+      ? undefined
+      : role === 'get'
+        ? fieldGetter(cls, member, scope)
+        : role === 'set'
+          ? fieldSetter(cls, member, scope)
+          : undefined;
+    return viaField === undefined ? [] : [{ cls, tag, decl: viaField }];
   });
-  const contract = scope.classOrigins().find((s) => s.decl.name === base)?.contract !== undefined;
   if (targets.length === 0) return undefined;
   if (!contract && targets.every((t) => t.decl.name === decl.name)) return undefined;
   for (const t of targets)
@@ -120,6 +129,23 @@ export function dispatchDecl(
     const body = caseBody(t, base, scope, params, inout, returns);
     if (body === undefined) return undefined;
     cases.push({ values: [t.tag], body });
+  }
+  const optional =
+    scope
+      .classOrigins()
+      .find((s) => s.decl.name === base)
+      ?.contract?.some((m) => m.name === member && m.optional === true) ?? false;
+  if (optional) {
+    const zero = returns ? zeroExprOf(decl.ret, scope) : undefined;
+    if (returns && zero === undefined) return undefined;
+    const have = new Set(targets.map((t) => t.tag));
+    hierarchyOf(base, scope.classOrigins()).forEach((_cls, tag) => {
+      if (tag === 0 || have.has(tag)) return;
+      cases.push({
+        values: [tag],
+        body: zero === undefined ? [] : [{ s: 'return', expr: zero }],
+      });
+    });
   }
   const last = cases.pop()!;
   const thisRef: Expr = inout

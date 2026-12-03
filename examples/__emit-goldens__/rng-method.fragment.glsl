@@ -20,7 +20,7 @@ Rng Rng_new(uint seed) {
   return self_;
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   uvec2 cell = uvec2(_f2u(((uv.x + 1.0) * 96.0)), _f2u(((uv.y + 1.0) * 96.0)));
@@ -38,5 +38,5 @@ void main() {
   }
   float sparkle = _seq4;
   vec3 base = mix(vec3(0.08, 0.1, 0.16), vec3(0.3, 0.22, 0.35), ((uv.y * 0.5) + 0.5));
-  color = vec4(((base + ((grain - vec3(0.5)) * 0.12)) + vec3(sparkle)), 1.0);
+  _ret = vec4(((base + ((grain - vec3(0.5)) * 0.12)) + vec3(sparkle)), 1.0);
 }

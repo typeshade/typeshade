@@ -17,11 +17,11 @@ float gain(uint c, float x, float[3] by) {
     }
   }
 }
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec4 p = gl_FragCoord;
   uint c = ((p.x < 16.0) ? 2u : ((p.x < 32.0) ? 1u : 0u));
   float[3] by = float[3](0.5, 0.5, 0.5);
-  color = vec4(gain(c, 1.0, by), 0.25, 0.5, 1.0);
+  _ret = vec4(gain(c, 1.0, by), 0.25, 0.5, 1.0);
 }
