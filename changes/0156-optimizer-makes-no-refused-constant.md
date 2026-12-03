@@ -1,7 +1,7 @@
 ---
 id: '0156'
 title: A constant outside a builtin's domain compiles, written in the call or passed through a helper, and no emitted function holds a constant expression that a target refuses
-status: accepted
+status: implemented
 rules:
   - '11.27'
 surface:
@@ -2165,6 +2165,8 @@ hardware GPU was measured.
 | `bun run gate:compile`, the whole gate                                                                                        | exit 1, the WebGPU run legs of the container, as on `origin/main` (above). The failures were not counted in this run |
 
 **Status of the steps.** Step 1: done (#1903). Step 2: done (#1907). Step 3: done (#1931, merged in `7527d363`). Step 4: delivered in the draft #1933, not merged; deviation (o) is open for follow-up F6, and deviation (p) is open until the orchestrating session applies the patch.
+
+**Delivered configuration (2026-12-03).** The compiler repository's work of this proposal is complete on `main` at `f58bb99b`. Step 1: #1903. Step 2: #1907. Step 3: #1927 (the nested constant call and the vector `bitcast`) and #1931 (`smoothstep` with equal edges). Step 4: #1934 (the front end, surface §38 and §52). The four required checks were green on the head of each pull request before its merge; the section of each step holds the checks that ran and the checks that did not. Open after delivery: deviation (o) (`constCallOutsideDomain` stays, follow-up F6), an `f16` `smoothstep` with equal edges (#1932), and the follow-ups F1 to F7. The downstream work is not part of this status.
 
 ## Open items and out of scope
 
