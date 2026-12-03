@@ -1248,6 +1248,13 @@ export function lowerSourceFunctions(
     if (keys.length > 0) file.captures.set(emitted, keys);
     localCopies.set(key, stub);
     callees.set(emitted, stub);
+    recordParamDefaults(
+      stub,
+      fn.node.parameters.filter((_, i) => !fnAt.has(i)),
+      hidden.length,
+    );
+    defaulted.push({ stub, prefix: '' });
+    lowerAll(diagnostics, true);
     writtenAs.set(emitted, fn.localName);
     const declared = writtenFunctionOf(fn.stub);
     if (declared !== undefined) recordLocalFunction(stub, declared);
@@ -1461,6 +1468,13 @@ export function lowerSourceFunctions(
     const made = { decl: stub, writes };
     memberCopies.set(key, made);
     callees.set(emitted, stub);
+    recordParamDefaults(
+      stub,
+      cf.node!.parameters.filter((_, i) => !fnAt.has(i)),
+      stub.params.length - ownParams.length,
+    );
+    defaulted.push({ stub, prefix: '' });
+    lowerAll(diagnostics, true);
     writtenAs.set(emitted, cf.shown);
     registerClassCopy(stub, cf, writes);
     const receiver: Receiver | undefined =

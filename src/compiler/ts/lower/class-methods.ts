@@ -253,7 +253,8 @@ export function collectClassFunctions(
         };
         (stub as { span?: SourceSpan }).span = spanOf(sourceFile, method);
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, method.name);
-        if (fnAt.size === 0) recordParamDefaults(stub, method.parameters, isStatic ? 0 : 1);
+        if (fnAt.size === 0 && !(half === undefined && takesWidthCopies(method)))
+          recordParamDefaults(stub, method.parameters, isStatic ? 0 : 1);
         const cf: ClassFunction = {
           stub,
           kind: isStatic ? 'static' : 'method',

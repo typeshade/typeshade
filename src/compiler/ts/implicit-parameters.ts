@@ -69,4 +69,4 @@ export function widthsOfImplicitParameters(
 
 export const takesWidthCopies = (node: ts.SignatureDeclaration): boolean =>
   implicitParameterNames(node).length > 0 &&
-  node.parameters.every((p) => p.initializer === undefined && p.questionToken === undefined);
+  node.parameters.every((p) => p.questionToken === undefined);
