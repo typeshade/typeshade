@@ -131,6 +131,30 @@ ${fs}
     expect(glsl).toContain('_err_out = _err_word;');
   });
 
+  it('refuses a fragment entry that writes the location of the record', () => {
+    const halves = bothHalves(`"use typeshade";
+${shapes}
+interface Colors { a: location<0, vec4>; b: location<1, vec4>; }
+${vs}
+@fragment export function fs(): Colors { ${check} return { a: vec4(q.side), b: vec4(0.) }; }
+`);
+    expect(halves.editor).toEqual([]);
+    expect(halves.compiler).toEqual([]);
+    expect(halves.result.glsl).toBeUndefined();
+    expect(halves.result.diagnostics.map((d) => d.message).join('\n')).toContain(
+      'A run-time check in "fs" (it writes @location(1), the draw buffer of the record) is not supported yet (change 0161).',
+    );
+  });
+
+  it('writes only the packed word for a fragment entry that returns nothing', () => {
+    const glsl = fragmentGlsl(
+      '',
+      `@fragment export function fs(): void { ${check} if (q.side > 1.) { return; } }`,
+    );
+    expect(glsl).toContain('layout(location = 1) out uint _err_out;');
+    expect(glsl).toContain('_err_out = _err_word;');
+  });
+
   it('leaves the GLSL of a fragment entry with no check without the record', () => {
     const glsl = fragmentGlsl('', '@fragment export function fs(): vec4 { return vec4(1.); }');
     expect(glsl).not.toContain('_err');

@@ -1,6 +1,7 @@
 import type { Expr, FuncDecl, StructDecl, StructField } from '../../ir/index.js';
-import { retIoAttrOf } from '../../ir/entry-io.js';
+import { ioAttrOf, retIoAttrOf } from '../../ir/entry-io.js';
 import { u32T } from '../../ir/types.js';
+import { UnsupportedFeatureError } from '../../backend.js';
 import { ERROR_NAMES } from './names.js';
 
 export const ERROR_LOCATION = 1;
@@ -36,6 +37,10 @@ export function fragmentOutput(
   let name = `${f.name}_checked`;
   while (taken.has(name)) name += '_';
   const fields = field(f, structs);
+  if (fields.some((x) => ioAttrOf(x).location === ERROR_LOCATION))
+    throw new UnsupportedFeatureError(
+      `A run-time check in "${f.name}" (it writes @location(${ERROR_LOCATION}), the draw buffer of the record) is not supported yet (change 0161).`,
+    );
   const struct: StructDecl = {
     name: `${ERROR_NAMES.struct}_${f.name}`,
     fields: [
