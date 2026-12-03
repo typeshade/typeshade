@@ -8,7 +8,6 @@
 import ts from 'typescript';
 import { emitGlslModule } from '../../core/backends/glsl.js';
 import { emitModule } from '../../core/backends/wgsl.js';
-import type { ConsoleLog } from '../../core/console.js';
 import { generateModuleJs } from '../../core/cpu-codegen.js';
 import { zeroOf } from '../../core/cpu-runtime.js';
 import { type EntryBinding, type HandleBinding, type Layout } from '../../core/host-entry.js';
@@ -20,6 +19,7 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { addsTo } from './host-face/entry-shapes.js';
 import { keyedStructsOf } from './host-face/private-keys.js';
 import { grownChecked, lowerKernelFor, madeFace } from './host-face/made.js';
+import { recordedEntries } from './host-face/recorded-entries.js';
 import { exportsOf, type ExportRef } from './host-face/exports.js';
 import { wgslLoweredOf } from './source-file/wgsl-lowered.js';
 import { buildManifest, layoutOf } from '../../core/manifest.js';
@@ -30,12 +30,11 @@ import {
   reachOf,
   type BindingReach,
 } from '../../core/manifest/reach.js';
-import { CONSOLE_NAMES, consoleBuffer } from '../../core/passes/console-buffer.js';
 import { fnReads, fnWrites } from '../../core/passes/effects.js';
 import { lowerKernelGl } from '../../core/passes/kernel-lower.js';
 import { projectKernelInputs } from '../../core/passes/kernel-project.js';
 import { proveKernels, type KernelProof } from '../../core/passes/parallel-loop.js';
-import { emittedName, inheritSpellings, spellingsOf } from '../../core/spelling-plan.js';
+import { emittedName, spellingsOf } from '../../core/spelling-plan.js';
 import { authorTypeText } from './context.js';
 import { hostContentReads } from './host-content-access.js';
 import { exportDocs, type ExportDocs } from './host-docs.js';
@@ -222,36 +221,13 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     return e;
   });
 
-  let wgsl = r.wgsl ?? '';
-  let emitted: ModuleDecl = m;
-  let log: ConsoleLog | undefined;
-  let logged = final;
-  if (options.console === 'gpu') {
-    const recorded = consoleBuffer(m);
-    if (recorded.log !== undefined) {
-      log = recorded.log;
-      // Why: the recorded module takes the plan of `m`, so its entries keep the host's names.
-      emitted = inheritSpellings(recorded.module, m);
-      wgsl = emitModule(emitted);
-      const rm = recorded.module;
-      const rDeclared = new Set(rm.funcs.map((f) => f.name));
-      const rCallees = new Map(rm.funcs.map((f) => [f.name, calleesOf(f, rDeclared)]));
-      const rTouched = new Map(
-        rm.funcs.map((f) => [
-          f.name,
-          new Set([...(fnReads(rm).get(f.name) ?? []), ...(fnWrites(rm).get(f.name) ?? [])]),
-        ]),
-      );
-      const reaches = (fn: string): boolean =>
-        [...closureOf(fn, rCallees)].some((g) => rTouched.get(g)?.has(CONSOLE_NAMES.binding));
-      logged = final.map((e): FaceExport => {
-        if ((e.kind === 'compute' || e.kind === 'fragment') && reaches(e.entry.fn))
-          return { ...e, entry: { ...e.entry, console: true } } as FaceExport;
-        return e;
-      });
-    }
-  }
-
+  const {
+    wgsl,
+    emitted,
+    log,
+    logged: recordedExports,
+  } = recordedEntries(m, final, options, r.wgsl ?? '');
+  let logged = recordedExports;
   const wgslInteger =
     guardOf(wgsl).guard !== undefined ? emitModule(emitted, { fp64Flavor: 'integer' }) : undefined;
 

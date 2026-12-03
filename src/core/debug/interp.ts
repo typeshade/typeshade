@@ -1,3 +1,4 @@
+import { checkOrThrow, isCheckCall } from '../check-message.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod } from '../console.js';
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../ir/index.js';
 import type { SourceSpan } from '../ir/span.js';
@@ -38,7 +39,7 @@ import { fnWrites } from '../passes/effects.js';
 import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parallel-loop.js';
 import type { StepFrame, StepCtx, Step, Signal } from './interp/types.js';
 import { rootName, whole, markStub } from './interp/stub-marks.js';
-import { setSlot, setColumn } from './interp/memory-writes.js';
+import { setSlot, setColumn, isMemoryRoot } from './interp/memory-writes.js';
 import { declaredTypes } from './interp/declared-types.js';
 export type {
   StepFrame,
@@ -154,6 +155,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
         } else args.push(yield* evalExpr(a, env, ctx));
         argStubbed.push(ctx.stubHits > before);
       }
+      if (isCheckCall(e)) return checkOrThrow(e, args[0], args[1]) as unknown as CpuValue;
       if (e.declRef === undefined && e.fn.startsWith('console.')) {
         ctx.consoleSink?.({
           method: e.fn.slice('console.'.length) as ConsoleMethod,
@@ -324,15 +326,6 @@ export function* runFunction(
   } finally {
     ctx.frames.pop();
   }
-}
-
-function isMemoryRoot(root: string | undefined, env: Map<string, CpuValue>, ctx: StepCtx): boolean {
-  return (
-    root !== undefined &&
-    !env.has(root) &&
-    !(root in ctx.privates) &&
-    (root in ctx.bindings || root in ctx.vars)
-  );
 }
 
 function* refOf(

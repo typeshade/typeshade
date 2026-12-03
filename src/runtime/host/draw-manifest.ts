@@ -18,6 +18,7 @@ import {
 } from '../../rhi/cpu-program.js';
 import { slotOf, packBindingOf } from '../../core/host-pack-binding.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
+import { ERROR_SLOT, errorSlot } from './error-slot.js';
 
 export const VERTEX = 'typeshade_fullscreen_vertex';
 
@@ -83,15 +84,17 @@ export function drawManifestOf(e: FragmentEntry, cpu: GeneratedCpu, tier: DrawTi
   const hit = byTier.get(tier);
   if (hit !== undefined) return hit;
   // Why: the CPU backend binds buffers only, and an entry it draws reaches no texture (Rule 8.24).
-  const bindings = e.bindings
+  const reached = e.bindings
     .filter((b) => tier !== 'cpu' || isBuffer(b))
     .map((b) => packBindingOf(b, b.glsl));
+  const raised = tier === 'webgpu' ? e.errors : undefined;
+  const bindings = raised === undefined ? reached : [...reached, errorSlot(raised, 'fragment')];
   const entry: PackEntry = {
     name: e.name,
     emitted: e.entryPoint ?? e.fn,
     stage: 'fragment',
     outputs: [{ name: e.out ?? 'colour', type: 'vec4<f32>', location: 0 }],
-    bindings: bindings.map((b) => ({ name: b.name, writes: false })),
+    bindings: bindings.map((b) => ({ name: b.name, writes: b.name === ERROR_SLOT })),
   };
   const vertex: PackEntry = { name: VERTEX, emitted: VERTEX, stage: 'vertex', bindings: [] };
   const wgsl = `${e.wgsl}\n${FULLSCREEN_WGSL}\n`;

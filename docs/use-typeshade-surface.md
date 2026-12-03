@@ -8378,6 +8378,8 @@ entry runs on takes the limits and features that `configure({ limits, features }
 `callDevice()` reports it (§65, change 0051). `configure()` is deprecated (change 0138, Amendment
 A1): a device is opened by `createDevice({ limits, features })`.
 
+A host call may reject with a `RangeError` or a `TypeError` when the program fails a checked operation: an unproved `a as B` whose value is not a `B` rejects with a `TypeError` (the CPU tier names the class: `a value of class X is not a B`; a GPU tier names the operation and the site), and a stack overflow (proposal 0163) with `RangeError`. The message names the source file and the line. The runtime reads one error word after the call and before the result resolves, and at the end of a `fuse` scope. The values that a failed call wrote are unspecified, and the host does not read them. The CPU tier throws the same errors at the failing operation (Rules 8.21, 11.7, 11.8 and 11.13, change 0161).
+
 A trailing parameter that has a constant default is optional in the host call, as it is in TypeScript: `scale(x: f32, k: f32 = 2)` is declared `scale(x: f32, k?: f32)`, and `scale(3)` and `scale(3, undefined)` use `2`. A parameter whose default reads a binding, an `override` or a module variable, or calls a function, stays required, and the declaration's doc comment says so (change 0164, Rule 8.21).
 
 ```ts

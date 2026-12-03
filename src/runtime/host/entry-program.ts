@@ -44,6 +44,9 @@ import {
 import type { RuntimeImpl } from '../runtime.js';
 import type { GlRuntimeImpl } from '../gl.js';
 import { glHandles, callManifestOf } from './entry-manifest.js';
+import { ERROR_SLOT } from './error-slot.js';
+import { checkRaised } from '../../core/check-message.js';
+import type { WithChecks } from '../../core/check-sites.js';
 
 export function callCompute(
   cpu: GeneratedCpu,
@@ -134,7 +137,7 @@ function readBack(b: EntryBinding, dv: DataView, values: Record<string, unknown>
 
 async function onGpuProgram(
   d: GpuDevice,
-  e: ComputeEntry,
+  e: ComputeEntry & WithChecks,
   checked: Checked,
   wg: Workgroups,
 ): Promise<void> {
@@ -146,6 +149,8 @@ async function onGpuProgram(
   const written: { b: EntryBinding; buffer: RhiBuffer; size: number }[] = [];
   let staged: { b: EntryBinding; staging: RhiBuffer; size: number }[];
   let printed: (() => Promise<unknown>) | undefined;
+  let raised: RhiBuffer | undefined;
+  let pendingRecord: RhiBuffer | undefined;
   let done: Promise<void>;
   let error: Promise<string | null>;
   rhi.pushValidationScope();
@@ -176,6 +181,13 @@ async function onGpuProgram(
       values[slotOf(b)] = new CallBuffer(buffer, bytes.byteLength);
       if (b.space === 'storage' && b.writes) written.push({ b, buffer, size: bytes.byteLength });
     }
+    if (e.errors !== undefined) {
+      const record = rt.pool.take(4, ['storage', 'copy-src', 'copy-dst']);
+      rhi.writeBuffer(record, 0, new Uint32Array(1));
+      values[ERROR_SLOT] = new CallBuffer(record, 4);
+      raised = rt.pool.take(4, ['map-read', 'copy-dst']);
+      pendingRecord = record;
+    }
     const native = rhi.toNative(encoder) as { clearBuffer?(b: object): void };
     for (const buffer of [
       ...(checked.onDevice?.values() ?? []),
@@ -195,6 +207,7 @@ async function onGpuProgram(
       'buffer' in wg ? { buffer: wg.buffer as unknown as RhiBuffer, offset: wg.offset } : wg,
     );
     pass.end();
+    if (raised !== undefined) encoder.copyBufferToBuffer(pendingRecord!, 0, raised, 0, 4);
     staged = written.map((w) => {
       const staging = rt.pool.take(w.size, ['map-read', 'copy-dst']);
       encoder.copyBufferToBuffer(w.buffer, 0, staging, 0, w.size);
@@ -213,6 +226,14 @@ async function onGpuProgram(
   const read = (async () => {
     const refused = await error;
     if (refused !== null) throw new Error(`${e.name}(): WebGPU refused the call: ${refused}`);
+    if (raised !== undefined) {
+      let word = 0;
+      await readMapped(rhi.toNative(raised) as MappableBuffer, (bytes) => {
+        word = new Uint32Array(bytes)[0]!;
+      });
+      const failure = checkRaised(word, e.errors!.sites);
+      if (failure !== undefined) throw failure;
+    }
     for (const { b, staging, size } of staged) {
       await readMapped(rhi.toNative(staging) as MappableBuffer, (bytes) =>
         readBack(b, new DataView(bytes, 0, size), checked.values),

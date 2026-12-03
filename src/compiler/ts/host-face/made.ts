@@ -1,4 +1,5 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
+import { hasCheck } from '../../../core/passes/error-record/rewrite.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../../../core/ir/nodes.js';
 import { lowerKernelPruned } from '../../../core/passes/kernel-prune.js';
 import type { LowerOptions } from '../../../core/passes/kernel-lower-ir.js';
@@ -79,10 +80,16 @@ export function lowerKernelFor(
   proof: KernelProof,
   options: LowerOptions = {},
 ): ReturnType<typeof lowerKernelPruned> {
-  return lowerKernelPruned(f, m, proof, {
+  const plan = lowerKernelPruned(f, m, proof, {
     ...options,
     ...(madeArrayOf(f)?.counted === true ? { exactTotal: true } : {}),
   });
+  return 'noGpu' in plan || !plan.module.funcs.some((g) => hasCheck(g.body))
+    ? plan
+    : {
+        noGpu:
+          'it reaches an unproved "as" cast, which is not supported yet on the GPU for a kernel function (change 0161)',
+      };
 }
 
 export function madeFace(
