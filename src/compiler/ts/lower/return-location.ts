@@ -7,7 +7,9 @@ import {
   builtinNameOf,
   isAttributeType,
   locationRefusal,
+  typeDecoratorsOfType,
 } from '../attribute-types.js';
+import { interpolateDecoratorArg } from '../builtin-check.js';
 
 function pushOnce(diagnostics: TsCompilerDiagnostic[], diagnostic: TsCompilerDiagnostic): void {
   const repeated = diagnostics.some(
@@ -45,6 +47,21 @@ function refuseBlendSource(
   }
 }
 
+function returnInterpolate(
+  resultType: ts.TypeNode | undefined,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): string {
+  const found: TsCompilerDiagnostic[] = [];
+  const spelled = interpolateDecoratorArg(
+    found,
+    sourceFile,
+    typeDecoratorsOfType(resultType, resultType!.parent),
+  );
+  for (const diagnostic of found) pushOnce(diagnostics, diagnostic);
+  return spelled === undefined ? '' : ` ${spelled}`;
+}
+
 export function returnLocationAttr(
   resultType: ts.TypeNode | undefined,
   entryName: string,
@@ -63,7 +80,7 @@ export function returnLocationAttr(
       if (argument !== undefined && ts.isNumericLiteral(argument)) {
         const value = Number(argument.text);
         if (Number.isInteger(value) && value >= 0 && value <= MAX_LOCATION)
-          return `@location(${String(value)})`;
+          return `@location(${String(value)})${returnInterpolate(resultType, sourceFile, diagnostics)}`;
       }
       const diagnostic = makeDiagnostic(
         sourceFile,
@@ -72,7 +89,7 @@ export function returnLocationAttr(
         TS_CODES.ATTRIBUTE_NAME,
       );
       pushOnce(diagnostics, diagnostic);
-      return '@location(0)';
+      return `@location(0)${returnInterpolate(resultType, sourceFile, diagnostics)}`;
     }
     at = attributeArgumentsOf(at).value;
   }

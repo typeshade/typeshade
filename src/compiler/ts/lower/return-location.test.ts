@@ -161,3 +161,86 @@ describe('a bare entry result keeps the built-in it states', () => {
     );
   });
 });
+
+const UNKNOWN_TYPE = 'interpolate type "wavy" is not one WGSL has: perspective, linear, flat.';
+const FLAT_SAMPLING = 'interpolate type "flat" takes the sampling first or either, not "centroid".';
+
+const fieldForm = (written: string, value = 'vec4(0.)'): string =>
+  `${USE}class O { a!: ${written} }
+@fragment export function fs(): O { return { a: ${value} } }`;
+
+const diagnosticsOf = (halves: BothHalves): readonly (readonly string[])[] => [
+  halves.compiler,
+  halves.editor,
+];
+
+describe('a bare fragment result takes the interpolate option it states', () => {
+  it('emits { interpolate: "flat" } as the struct field does', () => {
+    const halves = bothTake(bare('location<0, vec4, { interpolate: "flat" }>'));
+    expect(halves.result.wgsl).toContain('fn fs() -> @location(0) @interpolate(flat) vec4<f32>');
+    expect(reflectedLocation(halves)).toBe(0);
+    const field = bothTake(fieldForm('location<0, vec4, { interpolate: "flat" }>'));
+    expect(field.result.wgsl).toContain('@location(0) @interpolate(flat) a: vec4<f32>');
+  });
+
+  it('emits the two-value form as the struct field spells it', () => {
+    const halves = bothTake(bare('location<0, vec4, { interpolate: ["linear", "centroid"] }>'));
+    expect(halves.result.wgsl).toContain(
+      'fn fs() -> @location(0) @interpolate(linear, centroid) vec4<f32>',
+    );
+    const field = bothTake(fieldForm('location<0, vec4, { interpolate: ["linear", "centroid"] }>'));
+    expect(field.result.wgsl).toContain('@location(0) @interpolate(linear, centroid) a: vec4<f32>');
+  });
+
+  it('takes the option at a location other than 0, and a scalar result', () => {
+    const at1 = bothTake(bare('location<1, vec4, { interpolate: "flat" }>'));
+    expect(at1.result.wgsl).toContain('fn fs() -> @location(1) @interpolate(flat) vec4<f32>');
+    expect(reflectedLocation(at1)).toBe(1);
+    const scalar = bothTake(fragmentBare('location<0, f32, { interpolate: "flat" }>', '0.5'));
+    expect(scalar.result.wgsl).toContain('fn fs() -> @location(0) @interpolate(flat) f32');
+  });
+
+  it('keeps a result without the option unchanged', () => {
+    const halves = bothTake(bare('location<0, vec4>'));
+    expect(halves.result.wgsl).toContain('fn fs() -> @location(0) vec4<f32>');
+    expect(halves.result.wgsl).not.toContain('@interpolate');
+  });
+
+  it('takes an integer result with "flat" and without the option', () => {
+    const flat = bothTake(fragmentBare('location<0, vec4u, { interpolate: "flat" }>', 'vec4u(0)'));
+    expect(flat.result.wgsl).toContain('fn fs() -> @location(0) @interpolate(flat) vec4<u32>');
+    const plain = bothTake(fragmentBare('location<0, vec4u>', 'vec4u(0)'));
+    expect(plain.result.wgsl).toContain('fn fs() -> @location(0) vec4<u32>');
+  });
+
+  it('gives a bad type the sentence of the struct field', () => {
+    const halves = bothHalves(bare('location<0, vec4, { interpolate: "wavy" }>'));
+    const field = bothHalves(fieldForm('location<0, vec4, { interpolate: "wavy" }>'));
+    expect(halves.compiler).toEqual([`typeshade TS8028: ${UNKNOWN_TYPE}`]);
+    expect(halves.editor).toContain(`typeshade TS8028: ${UNKNOWN_TYPE}`);
+    expect(diagnosticsOf(halves)).toEqual(diagnosticsOf(field));
+  });
+
+  it('gives a bad sampling the sentence of the struct field', () => {
+    const written = 'location<0, vec4, { interpolate: ["flat", "centroid"] }>';
+    const halves = bothRefuse(bare(written), 'TS8028', FLAT_SAMPLING);
+    const field = bothRefuse(fieldForm(written), 'TS8028', FLAT_SAMPLING);
+    expect(diagnosticsOf(halves)).toEqual(diagnosticsOf(field));
+  });
+
+  it('reports a bad type once', () => {
+    const halves = bothHalves(bare('location<0, vec4, { interpolate: "wavy" }>'));
+    expect(halves.result.diagnostics.filter((d) => d.code === 'TS8028')).toHaveLength(1);
+  });
+});
+
+describe('GLSL gives a fragment output no interpolation qualifier', () => {
+  it('declares the bare output and the struct field output without a qualifier', () => {
+    const bareForm = bothTake(bare('location<0, vec4, { interpolate: "flat" }>'));
+    const field = bothTake(fieldForm('location<0, vec4, { interpolate: "flat" }>'));
+    expect(bareForm.result.glsl?.fragment).toContain('layout(location = 0) out vec4 _ret;');
+    expect(field.result.glsl?.fragment).toContain('layout(location = 0) out vec4 a;');
+    expect(bareForm.result.glsl?.fragment).not.toMatch(/\bflat\b[^\n]*\bout\b/);
+    expect(field.result.glsl?.fragment).not.toMatch(/\bflat\b[^\n]*\bout\b/);
+  });
+});
