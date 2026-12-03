@@ -409,6 +409,13 @@ f32`. After: in a function and in a compound assignment, each form has the value
   sizes did not move: `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse`
   125499 bytes before and after.
 
+- **The module-constant sentence no longer says "with a non-zero divisor"** (change 0168,
+  Amendment A2.4). Before: a module const or a static field that is not constant got "... a
+  constructor over those, or arithmetic over those with a non-zero divisor. It may call ...", and
+  the clause was false: a divisor of zero is not what the rule refuses. After: "... a constructor
+  over those, or arithmetic over those. It may call ...", in both halves, for `Module const "K"`
+  and `Static field "S.K"`. No code or name changes. The bundle sizes did not move.
+
 - **A bare entry result that carries an attribute it cannot hold is refused in both halves**
   (change 0167; Rule 6.6; surface §3 and §53). Breaking: a program that wrote one of the three
   forms now gets an error. Before: all three compiled with no diagnostic and the compiler dropped

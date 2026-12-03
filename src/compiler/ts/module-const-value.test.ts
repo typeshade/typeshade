@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { compileTsSource } from './source-file.js';
 import { compile } from './compile.js';
+import { TS_CODES } from './codes.js';
 import { typeKey } from '../../core/ir/types.js';
 import type { ConstDecl } from '../../core/ir/nodes.js';
-import { bothHalves } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse } from '../../testing/both-halves.js';
 
 function editorAgrees(source: string): ReturnType<typeof compileTsSource> {
   const r = compileTsSource(source);
@@ -175,16 +176,16 @@ describe('an array module constant', () => {
 
 describe('what a module constant still is not', () => {
   it('rejects a value that is not constant', () => {
-    expect(
-      diagnose(`
+    bothRefuse(
+      `"use typeshade";
         const V = vec3(fwidth(1.), 0., 0.)
         export function f(): vec3 {
           return V;
         }
-      `),
-    ).toBe(
+      `,
+      TS_CODES.TYPE_MISMATCH,
       'Module const "V" must be constant: a literal, a whole earlier module const, a ' +
-        'constructor over those, or arithmetic over those with a non-zero divisor. It may ' +
+        'constructor over those, or arithmetic over those. It may ' +
         'call a math builtin over those, but not a declared function or a derivative, and it ' +
         'cannot read a resource or take a component, field or element.',
     );
