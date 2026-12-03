@@ -127,26 +127,26 @@ English: Good, but this is a fresh design, so it need not be bound to the existi
 The owner's words are a decision about the direction. They are not an approval of this text.
 No id clashes with an existing example id, so no name is changed.
 
-| Part                  | Step | Example id        | Result                 | New concepts of the step                                                                      |
-| --------------------- | ---- | ----------------- | ---------------------- | --------------------------------------------------------------------------------------------- |
-| 1 First pixels        | 1    | `first-color`     | one colour             | `"use typeshade"`, a fragment entry. Host: `fs(canvas)`, `run(canvas)`.                       |
-|                       | 2    | `uv-gradient`     | a gradient             | the `position` builtin, vectors, swizzle. A uniform carries the canvas size.                  |
-|                       | 3    | `moving-wave`     | a moving wave          | time as one more uniform field. Host: `animate(canvas)`.                                      |
-|                       | 4    | `sdf-shapes`      | a circle and a box     | writing functions; `length`, `smoothstep`                                                     |
-| 2 The language        | 5    | `tile-pattern`    | repeated tiles         | loops, conditions, `fract`                                                                    |
-|                       | 6    | `fractal`         | the Mandelbrot set     | iteration with an early exit                                                                  |
-|                       | 7    | `palette`         | a colour palette       | arrays, module constants                                                                      |
-|                       | 8    | `bouncing-balls`  | bouncing balls         | a class, methods, objects are references (change 0142)                                        |
-| 3 Drawing shapes      | 9    | `triangle`        | a triangle             | vertex and fragment entries, vertex data. Host: the program runtime (`runtime()`, `rt.load`). |
-|                       | 10   | `spinning-cube`   | a spinning cube        | matrices, a camera, depth. Host: `frame.pass`.                                                |
-|                       | 11   | `textured-cube`   | a textured cube        | textures and samplers                                                                         |
-| 4 GPU compute         | 12   | `double-array`    | a list of numbers      | the first compute kernel, a run, reading results back                                         |
-|                       | 13   | `image-blur`      | a blurred image        | an image kernel                                                                               |
-|                       | 14   | `sum-array`       | a sum                  | a kernel function that takes an array and returns a number (amendment A21, change 0158)       |
-|                       | 15   | `parallel-sum`    | a sum                  | workgroup memory, barriers: what a kernel function does underneath                            |
-|                       | 16   | `histogram`       | a bar chart            | atomics                                                                                       |
-| 5 Putting it together | 16   | `particle-system` | thousands of particles | compute moves them, render draws them. No new concept: it joins steps 9 to 15.                |
-|                       | 17   | `ray-tracer`      | a ray-traced scene     | everything together. No new concept.                                                          |
+| Part                  | Step | Example id        | Result                 | New concepts of the step                                                                       |
+| --------------------- | ---- | ----------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| 1 First pixels        | 1    | `first-color`     | one colour             | `"use typeshade"`, a fragment entry. Host: `fs(canvas)`, `run(canvas)`.                        |
+|                       | 2    | `uv-gradient`     | a gradient             | the `position` builtin, vectors, swizzle. A uniform carries the canvas size.                   |
+|                       | 3    | `moving-wave`     | a moving wave          | time as one more uniform field. Host: `animate(canvas)`.                                       |
+|                       | 4    | `sdf-shapes`      | a circle and a box     | writing functions; `length`, `smoothstep`                                                      |
+| 2 The language        | 5    | `tile-pattern`    | repeated tiles         | loops, conditions, `fract`                                                                     |
+|                       | 6    | `fractal`         | the Mandelbrot set     | iteration with an early exit                                                                   |
+|                       | 7    | `palette`         | a colour palette       | arrays, module constants                                                                       |
+|                       | 8    | `bouncing-balls`  | bouncing balls         | a class, methods, objects are references (change 0142)                                         |
+| 3 Drawing shapes      | 9    | `triangle`        | a triangle             | vertex and fragment entries, vertex data. Host: the program runtime (`runtime()`, `rt.load`).  |
+|                       | 10   | `spinning-cube`   | a spinning cube        | matrices, a camera, depth. Host: `frame.pass`.                                                 |
+|                       | 11   | `textured-cube`   | a textured cube        | textures and samplers                                                                          |
+| 4 GPU compute         | 12   | `double-array`    | a list of numbers      | the first GPU function: a loop over an array, a run, reading results back (amendment A22)      |
+|                       | 13   | `image-blur`      | a blurred image        | an image is a loop over its pixels (amendment A22)                                             |
+|                       | 14   | `sum-array`       | a sum                  | a kernel function that takes an array and returns a number (amendment A21, change 0158)        |
+|                       | 15   | `parallel-sum`    | a sum                  | the first `@compute` entry: workgroup memory, barriers, what a kernel function does underneath |
+|                       | 16   | `histogram`       | a bar chart            | atomics                                                                                        |
+| 5 Putting it together | 16   | `particle-system` | thousands of particles | compute moves them, render draws them. No new concept: it joins steps 9 to 15.                 |
+|                       | 17   | `ray-tracer`      | a ray-traced scene     | everything together. No new concept.                                                           |
 
 Rules of the path:
 
@@ -245,13 +245,13 @@ The harness reads the same `run`, so the checks still run the code the reader se
 
 The API below is what `main` at `64593b03` has. Nothing here is a new name.
 
-| Part                  | Host API on `main`                                                                                                                                      | Tiers                               | Depends on 0138 milestone 5?                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 First pixels        | A full-screen `@fragment` entry called as `fs(canvas, bindings?)` (surface §67, Rule 8.24). Step 1 passes no bindings.                                  | WebGPU, then WebGL2, then CPU.      | No.                                                                                                                                           |
-| 2 The language        | The same call. Step 8 passes class instances as bindings.                                                                                               | As part 1, checked per step at M2.  | No. Step 8 depends on 0142 (`accepted`). Whether 0142's stages are implemented is not verified here. M2 checks it first.                      |
-| 3 Drawing shapes      | A vertex and fragment entry pair on the program runtime: `runtime()`, `rt.load(program).render(...)`, `rt.frame().pass(...)` (as `host-program`).       | WebGPU and WebGL2. No CPU tier.     | Yes. 0138 R5 replaces this form (The cost of Part 3).                                                                                         |
-| 4 GPU compute         | A `@compute` entry called as `scale(bindings, workgroups)`; kernel functions called as `await kernel(args)`; `array`, `zeros` from `typeshade/runtime`. | Checked per step at M3.             | No for steps 12 and 13. Steps 14 and 15 are not checked against the 0138 milestone 4 slices (A10) here. M3 checks it.                         |
-| 5 Putting it together | Step 16 draws and computes in one frame: program runtime plus resources. Step 17 is a full-screen entry plus an image kernel.                           | Step 16: WebGPU and WebGL2 at most. | Yes for step 16 (0138 milestone 5 and the milestone 4 graphs). Step 17 depends on part 3 only if it draws through a render pass. It does not. |
+| Part                  | Host API on `main`                                                                                                                                                                              | Tiers                               | Depends on 0138 milestone 5?                                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 First pixels        | A full-screen `@fragment` entry called as `fs(canvas, bindings?)` (surface §67, Rule 8.24). Step 1 passes no bindings.                                                                          | WebGPU, then WebGL2, then CPU.      | No.                                                                                                                                           |
+| 2 The language        | The same call. Step 8 passes class instances as bindings.                                                                                                                                       | As part 1, checked per step at M2.  | No. Step 8 depends on 0142 (`accepted`). Whether 0142's stages are implemented is not verified here. M2 checks it first.                      |
+| 3 Drawing shapes      | A vertex and fragment entry pair on the program runtime: `runtime()`, `rt.load(program).render(...)`, `rt.frame().pass(...)` (as `host-program`).                                               | WebGPU and WebGL2. No CPU tier.     | Yes. 0138 R5 replaces this form (The cost of Part 3).                                                                                         |
+| 4 GPU compute         | Kernel functions called as `await kernel(args)` (steps 12 to 14, A22); a `@compute` entry called as `scale(bindings, workgroups)` (steps 15 and 16); `array`, `zeros` from `typeshade/runtime`. | Checked per step at M3.             | No for steps 12 and 13. Steps 14 and 15 are not checked against the 0138 milestone 4 slices (A10) here. M3 checks it.                         |
+| 5 Putting it together | Step 16 draws and computes in one frame: program runtime plus resources. Step 17 is a full-screen entry plus an image kernel.                                                                   | Step 16: WebGPU and WebGL2 at most. | Yes for step 16 (0138 milestone 5 and the milestone 4 graphs). Step 17 depends on part 3 only if it draws through a render pass. It does not. |
 
 Facts read at `64593b03`: `src/runtime.ts` exports `array`, `texture`, `uniform`, `zeros`,
 `configure`, `createDevice`, the `Device` type and the program runtime. It exports no `show`
@@ -623,12 +623,12 @@ go-ahead.
   0054 runs both. Commit `233906c3` corrected it before the merge, and OD-11 now records the
   owner's decision against that reasoning.
 
-| Deviation                                                                                                                                                         | Disposition                                                       |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| D-5. The text says step 8 passes class instances as bindings. Step 8 builds its balls in the fragment entry, so no instance crosses the host boundary.            | Open. The text is amended, or a later step shows a class binding. |
-| D-6. The text leaves the compute host form open. Steps 12 to 15 use `run(args = default): Promise<result>`, which returns an array or a number and draws nothing. | Open. The host form section is amended to name it.                |
-| D-7. `image-blur` blurs a flat `f32` array with a 2D compute entry, not a texture.                                                                                | Open. A texture form follows 0138 milestone 5.                    |
-| D-8. `ray-tracer` offsets its floor checker by 0.31 and 0.17, so no tile edge falls on a pixel centre, where f32 and f64 disagree.                                | Closed. The offset changes no concept the step teaches.           |
+| Deviation                                                                                                                                                         | Disposition                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| D-5. The text says step 8 passes class instances as bindings. Step 8 builds its balls in the fragment entry, so no instance crosses the host boundary.            | Open. The text is amended, or a later step shows a class binding.                                            |
+| D-6. The text leaves the compute host form open. Steps 12 to 15 use `run(args = default): Promise<result>`, which returns an array or a number and draws nothing. | Open. The host form section is amended to name it.                                                           |
+| D-7. `image-blur` blurs a flat `f32` array with a 2D compute entry, not a texture.                                                                                | Open. A texture form follows 0138 milestone 5. A22 closes the part about the 2D compute entry and opens D-9. |
+| D-8. `ray-tracer` offsets its floor checker by 0.31 and 0.17, so no tile edge falls on a pixel centre, where f32 and f64 disagree.                                | Closed. The offset changes no concept the step teaches.                                                      |
 
 ### Status record, 2026-11-24 (handoff)
 
