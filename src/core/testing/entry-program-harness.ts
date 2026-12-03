@@ -115,6 +115,10 @@ export function fakeGpu(options: FakeOptions = {}) {
       pipelines.push(d.compute.entryPoint);
       return { getBindGroupLayout: () => ({}) };
     },
+    createRenderPipelineAsync: async (d: { fragment: { entryPoint: string } }) => {
+      pipelines.push(d.fragment.entryPoint);
+      return { getBindGroupLayout: () => ({}) };
+    },
     createTexture: (d: { format: string }) => {
       const t: FakeTexture = { format: d.format, destroys: 0 };
       textures.push(t);
@@ -179,6 +183,21 @@ export function fakeGpu(options: FakeOptions = {}) {
         },
         dispatchWorkgroups: (x: number) => {
           commands.push(`dispatch ${x}`);
+          options.onDispatch?.(
+            made
+              .filter((b) => (b.usage & STORAGE) !== 0 && (b.usage & COPY_SRC) !== 0)
+              .map((b) => b.bytes),
+          );
+        },
+        end: () => undefined,
+      }),
+      beginRenderPass: () => ({
+        setPipeline: () => undefined,
+        setBindGroup: () => undefined,
+        setViewport: () => undefined,
+        setScissorRect: () => undefined,
+        draw: () => {
+          commands.push('draw');
           options.onDispatch?.(
             made
               .filter((b) => (b.usage & STORAGE) !== 0 && (b.usage & COPY_SRC) !== 0)

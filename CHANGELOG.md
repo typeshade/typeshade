@@ -19,6 +19,18 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **An unproved `a as B` throws a `TypeError` when the value is not a `B`** (change 0161, part 2).
+  The CPU tier throws it at once. A WebGPU `@compute` entry call and a WebGPU fragment draw reject
+  with it after the call: the WGSL binds one atomic `u32` record, raises it with `atomicMax`, and
+  the runtime reads it and names the file and line of the operation. A WebGL2 fragment draw writes
+  the packed word to a second `R32UI` attachment, which the runtime reads on the CPU. A checked
+  entry call in a `fuse` scope runs in a submission of its own. A kernel function, a WebGL2
+  compute entry, a vertex entry and a manifest of such a program are not supported yet. Two bundle
+  budgets rise, inside the ceilings of `scripts/bundle-ceiling.json`: `typeshade/emit` bytes,
+  split initial and split total from 125811 to 125862 (ceiling 125895), and `typeshade/fuse` split
+  total from 124858 to 124859 (ceiling 124888). The numbers are those of `origin/main` at
+  `79bb187a` plus the measured rise of this change.
+
 - **An object type literal stands wherever a type stands** (change 0165, Rule 4.2). A parameter, a
   result, a local, a field, an array element, a type argument and the argument of `uniform<…>` or
   `storage<…>` take `{ width: f32; height: f32 }` with no alias. The compiler makes one anonymous

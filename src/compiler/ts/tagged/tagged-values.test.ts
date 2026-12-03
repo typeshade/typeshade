@@ -159,15 +159,4 @@ class Derived extends Base { f(): f32 { return 2.; } }
       message('the binding "g"'),
     );
   });
-
-  it('refuses an unproved downcast until the run-time error flag exists', () => {
-    bothRefuse(
-      program(
-        '',
-        'const s: Shape = new Square(); const q = s as Square; return vec4(q.side, 0., 0., 1.);',
-      ),
-      'TS8099',
-      '"s as Square" reads the tag of a Shape that no "instanceof" test proved; a failed cast needs the run-time error flag, which is not supported yet. Test the value with "instanceof Square" first.',
-    );
-  });
 });

@@ -52,7 +52,6 @@ import {
   retargetIntLitCtx,
   shiftAmountMessage,
 } from '../lit-coerce.js';
-import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { lowerThis } from './class-methods.js';
@@ -66,7 +65,8 @@ import { refuseIdentityKind, refuseNegationKind, refuseOperatorKind } from './op
 import { recordLoweredExpression } from '../symbols.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { lowerTypeTest } from '../tagged/type-test.js';
-import { narrowedIdentifier, pushClaimMismatch } from '../tagged/narrow.js';
+import { narrowedIdentifier } from '../tagged/narrow.js';
+import { lowerTypeClaim } from './expression/type-claim.js';
 import { refuseConstCall } from './const-call.js';
 import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
@@ -121,31 +121,6 @@ export { keyMismatchSentence } from './expression/key-operands.js';
 export { exprType } from './expression/operand-shapes.js';
 export { skipParens } from './expression/parentheses.js';
 export { unknownIdentifierSentence } from '../unknown-sentences.js';
-
-function lowerTypeClaim(
-  node: ts.Expression,
-  typeNode: ts.TypeNode,
-  keyword: 'as' | 'satisfies',
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-  contextual: ShaderType | undefined,
-): Expr | undefined {
-  const operand = (node as ts.AsExpression | ts.SatisfiesExpression | ts.TypeAssertion).expression;
-  const isConst =
-    ts.isTypeReferenceNode(typeNode) &&
-    ts.isIdentifier(typeNode.typeName) &&
-    typeNode.typeName.text === 'const';
-  const claimed = isConst ? undefined : mapTsTypeToShaderType(typeNode, sourceFile, /* quiet */ []);
-  if (claimed === undefined && writesRefusedType(typeNode, sourceFile)) return undefined;
-  const lowered = lowerExpression(operand, sourceFile, scope, diagnostics, claimed ?? contextual);
-  if (!lowered || claimed === undefined) return lowered;
-  if (typeKey(lowered.type) !== typeKey(claimed)) {
-    pushClaimMismatch(node, typeNode, keyword, lowered, claimed, sourceFile, scope, diagnostics);
-    return undefined;
-  }
-  return lowered;
-}
 
 export function lowerExpression(
   node: ts.Expression,
