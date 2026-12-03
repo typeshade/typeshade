@@ -61,7 +61,7 @@ export function narrowedMember(
   const key = pathKey(x);
   if (key === undefined || testsTheTag(node)) return undefined;
   const tag = singleTag(tagMaskAt(x, key, readingOf(value.type, scope)));
-  if (tag === undefined) return undefined;
+  if (tag === undefined || tag >= members.length) return undefined;
   return { op: 'member', type: members[tag]!, base: value, field: unionSlotName(tag) };
 }
 

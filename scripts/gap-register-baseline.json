@@ -259,8 +259,8 @@
   },
   "B-8": {
     "status": "open",
-    "compiler": ["typeshade TS8002"],
-    "editor": ["typeshade TS8002"]
+    "compiler": ["typeshade TS8003"],
+    "editor": ["typeshade TS8003"]
   },
   "B-4": {
     "status": "closed"

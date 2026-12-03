@@ -96,12 +96,7 @@ export function heldMask(
   const field = discriminantTest(e);
   if (field !== undefined) {
     if (pathKey(field.base) !== key) return undefined;
-    return maskWhere(
-      reading.members,
-      (m) =>
-        m.kind === 'struct' &&
-        reading.keysOfField(m.name, field.name)?.includes(field.value) === true,
-    );
+    return discriminantMask(field.name, field.value, reading);
   }
   const absent = absentTest(e);
   if (absent !== undefined) {
@@ -113,12 +108,36 @@ export function heldMask(
   }
   const test = typeofWord(e);
   if (test === undefined || pathKey(test.operand) !== key) return undefined;
-  return (
-    typeofMask(reading.members, test.word) |
-    (test.word === 'undefined' ? bitOf(reading.undefinedTag) : 0) |
-    (test.word === 'object' ? bitOf(reading.nullTag) : 0)
-  );
+  return typeofHeld(test.word, reading);
 }
+
+const discriminantMask = (field: string, value: string, reading: Reading): number =>
+  maskWhere(
+    reading.members,
+    (m) => m.kind === 'struct' && reading.keysOfField(m.name, field)?.includes(value) === true,
+  );
+
+const typeofHeld = (word: string, reading: Reading): number =>
+  typeofMask(reading.members, word) |
+  (word === 'undefined' ? bitOf(reading.undefinedTag) : 0) |
+  (word === 'object' ? bitOf(reading.nullTag) : 0);
+
+export type SwitchScrutinee =
+  | { readonly kind: 'typeof'; readonly operand: ts.Expression }
+  | { readonly kind: 'field'; readonly operand: ts.Expression; readonly name: string };
+
+export function switchScrutinee(e: ts.Expression): SwitchScrutinee | undefined {
+  const x = skip(e);
+  if (ts.isTypeOfExpression(x)) return { kind: 'typeof', operand: x.expression };
+  if (ts.isPropertyAccessExpression(x) && x.questionDotToken === undefined)
+    return { kind: 'field', operand: x.expression, name: x.name.text };
+  return undefined;
+}
+
+export const labelMask = (scrutinee: SwitchScrutinee, label: string, reading: Reading): number =>
+  scrutinee.kind === 'typeof'
+    ? typeofHeld(label, reading)
+    : discriminantMask(scrutinee.name, label, reading);
 
 const bitOf = (tag: number | undefined): number => (tag === undefined ? 0 : 1 << tag);
 
