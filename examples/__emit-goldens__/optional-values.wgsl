@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 struct Hit {
   t: f32,
   normal: vec2<f32>,
@@ -45,7 +41,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let x = ((v.uv.x * 2.0) - 1.0);
   var _cse0: _opt_f32_ = _opt_f32_(0.0, false);
   var shade: _opt_f32_;
@@ -104,5 +100,5 @@ fn fs(v: VsOut) -> Color {
   var hit: _opt_Hit_ = _i3ret;
   let _i4ret = select(0.0, hit.value.t, hit.present);
   let n = select(_cse2, hit.value.normal, hit.present);
-  return Color(vec4<f32>(r, g, ((_i4ret * 0.5) + (n.x * 0.25)), 1.0));
+  return vec4<f32>(r, g, ((_i4ret * 0.5) + (n.x * 0.25)), 1.0);
 }

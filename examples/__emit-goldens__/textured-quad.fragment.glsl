@@ -10,7 +10,7 @@ precision highp int;
 #endif
 uniform sampler2D tex;
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec4 texel = texture(tex, uv);
@@ -20,5 +20,5 @@ void main() {
   float grey = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
   vec3 mixed = mix(texel.rgb, vec3(grey, grey, grey), vec3(desaturate, desaturate, desaturate));
   vec3 shaded = (mixed * (tint * edge));
-  color = vec4(shaded, texel.a);
+  _ret = vec4(shaded, texel.a);
 }

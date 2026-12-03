@@ -16,10 +16,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `rng-method.shade.ts` draws it.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -35,7 +31,7 @@ class Light {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   const p = v.uv;
   const lights = array<Light, 3>(
     { pos: vec2(-0.5, -0.3), radius: 0.35, color: vec3(1, 0.45, 0.2) },
@@ -59,5 +55,5 @@ export function fs(v: VsOut): FsOut {
   }
   // A ring at 0.2 around the nearest light.
   col += vec3(1 - smoothstep(0, 0.012, abs(nearest - 0.2)));
-  return { color: vec4(col, 1) };
+  return vec4(col, 1);
 }

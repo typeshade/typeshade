@@ -83,13 +83,14 @@ describe('the host form: run, and animate only where the step moves', () => {
     expect(host, id).not.toMatch(/createDevice|bindGroup|createBuffer|createRenderPipeline/);
   });
 
-  it('step 1 passes no bindings (Rule 8.24) and step 3 adds time only to the uniform of step 2', () => {
+  it('step 1 passes no bindings (Rule 8.24) and step 3 is the first uniform with fields', () => {
     const source = (id: string): string => pathExamples.find((s) => s.id === id)!.shadeSource;
     const host = (id: string): string => pathExamples.find((s) => s.id === id)!.hostSource;
     expect(host('first-color')).toContain('await fs(canvas);');
-    expect(source('uv-gradient')).toMatch(/interface Frame \{\s*size: vec2;\s*\}/);
+    expect(source('uv-gradient')).toContain('declare const size: uniform<vec2>;');
+    expect(source('uv-gradient')).not.toContain('interface');
     expect(source('moving-wave')).toMatch(/interface Frame \{\s*size: vec2;\s*time: f32;\s*\}/);
-    expect(host('uv-gradient')).toContain('{ frame: { size: [canvas.width, canvas.height] } }');
+    expect(host('uv-gradient')).toContain('{ size: [canvas.width, canvas.height] }');
   });
 });
 
@@ -158,13 +159,13 @@ describe('both halves read each module the same way (Rule 12.7)', () => {
     expect(right).toEqual(Array.from({ length: width }, (_, x) => row[4 * x]));
   });
 
-  it('the editor types the position builtin and the uniform field as the compiler does', () => {
+  it('the editor types the position builtin and the uniform as the compiler does', () => {
     const halves = bothTake(pathExamples.find((s) => s.id === 'uv-gradient')!.shadeSource, {
       fileName: 'uv-gradient.shade.ts',
     });
-    expect(halves.hover('size: vec2')).toContain('vec2');
+    expect(halves.hover('size: uniform')).toContain('vec2');
     expect(halves.hover('uv =')).toContain('vec2');
-    expect(halves.result.module.bindings.map((b) => b.name)).toEqual(['frame']);
+    expect(halves.result.module.bindings.map((b) => b.name)).toEqual(['size']);
   });
 });
 
@@ -240,7 +241,7 @@ describe('each host file type-checks as an application does (surface §64)', () 
     const wrong = join(PATH, 'uv-gradient', 'wrong.ts').replace(/\\/g, '/');
     const base = ts.createCompilerHost(config.options);
     const text =
-      "import { fs } from './uv-gradient.shade.ts';\nexport const f = fs({} as OffscreenCanvas, { frame: { size: [1] } });\n";
+      "import { fs } from './uv-gradient.shade.ts';\nexport const f = fs({} as OffscreenCanvas, { size: [1] });\n";
     const virtual: ts.CompilerHost = {
       ...base,
       fileExists: (f) => f === wrong || base.fileExists(f),

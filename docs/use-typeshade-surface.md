@@ -1118,9 +1118,9 @@ field that no code writes follow the same rule. §13 gives the rule for a `/` ov
 constant.
 
 The value must be **constant**: a literal, a **whole** constant declared earlier in the file,
-a constructor over those, arithmetic over those with a divisor that is not zero, or a **math
+a constructor over those, arithmetic over those, or a **math
 builtin** over those (`const K: f32 = sin(1.)`, `const UP: vec3 = normalize(vec3(1., 1., 0.))`,
-`const N: i32 = max(i32(4), 8)`). Except for a scalar `f64` constant described below, a constant that calls a builtin is emitted as the call, since
+`const N: i32 = max(i32(4), 8)`). A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero is not supported yet in a module constant (§22). Except for a scalar `f64` constant described below, a constant that calls a builtin is emitted as the call, since
 a builtin over constants is a constant expression in WGSL and in GLSL ES 3.00, so the GPU
 computes its own `sin(1.0)`; the front end still knows the value, so an integer one can bound
 a loop, and the CPU oracle computes the same call. The annotation has to agree with the call's
@@ -1201,9 +1201,9 @@ required, perform the conversion inside the function instead of declaring a new 
 The final double and both words produced by the existing split must be finite; an out-of-range
 or nonfinite result is `TS8003` at the declaration. This gives the significand of the emulation,
 not binary64's exponent range. Tiny values follow the existing split's underflow behavior.
-The CPU preserves negative zero; the GPU zero sign is not guaranteed. Division by zero,
-declared-function calls, resources, field or element reads and nonconstant operands retain
-their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
+The CPU preserves negative zero; the GPU zero sign is not guaranteed. A division or remainder by a proven
+zero gets the "not supported yet" refusal of §22. Declared-function calls, resources, field or
+element reads and nonconstant operands retain their refusals. Namespace constants and unwritten static fields (§26) use the same rules.
 
 ### A `Math` member bound to a name
 
@@ -1675,8 +1675,9 @@ the initializer, where it left the value undefined.
 target. For `&=`, `|=` and `^=` the right-hand side takes the target's type (`y &= 3` on a
 `u32` is `y &= 3u`) and must have it. A SHIFT amount is a `u32` whatever the target is, which
 is WGSL's only scalar overload: `y <<= 1` emits `y <<= 1u`, and an `i32` amount is passed
-through the `u32(...)` cast rather than refused (`y <<= k` emits `y <<= u32(k)`). A negative
-shift amount is refused, as is a negative value on a `u32` target. A float target is refused
+through the `u32(...)` cast rather than refused (`y <<= k` emits `y <<= u32(k)`). A shift amount
+outside 0 to 31, a negative one included, is taken modulo 32 (§22). `&=`, `|=` and `^=` refuse a
+negative value on a `u32` target. A float target is refused
 here; `>>>=`, like `>>>`, is not supported.
 
 **`{ pos, uv }`** is the shorthand for `{ pos: pos, uv: uv }` and builds the identical

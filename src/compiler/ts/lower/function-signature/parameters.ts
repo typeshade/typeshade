@@ -49,6 +49,7 @@ export function parseParams(
   const fnName = opts.fnName ?? opts.owner ?? 'this entry';
   const site = stage ? 'a parameter' : 'a parameter of a function that is not an entry';
   for (const p of parameters) {
+    const before = diagnostics.length;
     let unknownAttribute = false;
     for (const d of decoratorsOf(p))
       if (checkAttributeName(diagnostics, sourceFile, d, site)) unknownAttribute = true;
@@ -322,7 +323,7 @@ export function parseParams(
         );
       } else paramLocations.set(location, p.name.text);
     }
-    const invariantAttr = invariantPositionAttr(p, builtin);
+    const invariantAttr = invariantPositionAttr(p, builtin, sourceFile, diagnostics, before);
     const param: FuncDecl['params'][number] = {
       name: p.name.text,
       type: pType,

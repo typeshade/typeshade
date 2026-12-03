@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { INVARIANT_SENTENCE } from '../../structs/io-place-messages.js';
 
 const USE = '"use typeshade"\n';
 const INVARIANT_POSITION = 'fn fs(@invariant @builtin(position) p: vec4<f32>)';
@@ -47,14 +48,14 @@ describe('a fragment parameter keeps the invariant option of its position', () =
     expect(halves.result.wgsl).not.toContain('@invariant');
   });
 
-  it('leaves a front_facing parameter with the option unchanged', () => {
-    const halves = bothTake(
+  it('refuses the option on a front_facing parameter', () => {
+    bothRefuse(
       `${USE}@fragment export function fs(f: builtin<"front_facing", { invariant: true }>): vec4 {
   return f ? vec4(1.) : vec4(0.);
 }`,
+      'TS8010',
+      INVARIANT_SENTENCE,
     );
-    expect(halves.result.wgsl).toContain('fn fs(@builtin(front_facing) f: bool)');
-    expect(halves.result.wgsl).not.toContain('@invariant');
   });
 });
 

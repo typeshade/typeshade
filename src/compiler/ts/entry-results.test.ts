@@ -84,7 +84,14 @@ ${VS_OUT}
   });
 
   it('finds a struct the program names nowhere else, and never a resource struct', () => {
-    const example = exampleSource('loops-over-data');
+    const example = exampleSource('loops-over-data')
+      .replace('interface Frame {', 'interface Color {\n  color: vec4;\n}\n\ninterface Frame {')
+      .replace('function fs(v: VsOut): vec4 {', 'function fs(v: VsOut): Color {')
+      .replace(
+        'return vec4(ring, fract(n / 7), s, 1);',
+        'return { color: vec4(ring, fract(n / 7), s, 1) };',
+      );
+    expect(example).toContain('): Color {');
     const after = example
       .replace(
         'function vs(vi: builtin<"vertex_index">): VsOut {',

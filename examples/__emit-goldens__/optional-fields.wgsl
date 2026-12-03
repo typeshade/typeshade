@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 struct _opt_vec2_f32_ {
   value: vec2<f32>,
   present: bool,
@@ -63,7 +59,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let o = ((v.uv * 2.0) - vec2<f32>(1.0, 1.0));
   let _i1a0 = (o - vec2<f32>(0.0, 2.0));
   let _cse0 = vec2<f32>(0.0, 1.0);
@@ -93,5 +89,5 @@ fn fs(v: VsOut) -> Color {
   let g = shadeOf(&flat, _cse0);
   var samples: array<_opt_f32_, 4> = array<_opt_f32_, 4>(_opt_f32_(v.uv.x, true), _cse2, _opt_f32_(v.uv.y, true), _cse2);
   let b = (clampTo_value(sampleAll(&samples), _opt_f32_(0.75, true)) + clampTo_function((v.uv.x * 0.1), &_cse2));
-  return Color(vec4<f32>(r, g, b, 1.0));
+  return vec4<f32>(r, g, b, 1.0);
 }

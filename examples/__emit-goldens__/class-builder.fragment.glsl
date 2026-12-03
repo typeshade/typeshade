@@ -72,7 +72,7 @@ Capped Capped_unit() {
   return d;
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   Disc a = Disc_unit();
@@ -89,5 +89,5 @@ void main() {
   vec3 col = mix(vec3(0.07, 0.08, 0.14), a.tint, Disc_coverage(a, uv));
   col = mix(col, b.tint, (1.0 - _smoothstep_f32((b.radius - 0.01), b.radius, length((uv - b.center)))));
   col = mix(col, c.tint, Disc_coverage(c, uv));
-  color = vec4(col, 1.0);
+  _ret = vec4(col, 1.0);
 }

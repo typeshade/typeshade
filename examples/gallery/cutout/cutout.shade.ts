@@ -23,10 +23,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle: three vertices covering the screen, with a centred [-1, 1] uv. No
 // vertex buffer — the position comes from the vertex index alone.
 @vertex
@@ -52,12 +48,12 @@ export function discardOutsideCircle(p: vec2): vec4 {
   // arithmetic (`vec3 * f32`) yields `number`, which is a TS2345 the moment either result is
   // passed on. Both are language-service gaps in #21's family, not compiler ones — the
   // annotated `const` is the shape TS2322 filtering already covers.
-  const tint: vec3 = mix(vec3(0.06, 0.1, 0.35), vec3(1, 1, 1), vec3(fall, fall, fall));
+  const tint: vec3 = mix(vec3(0.06, 0.1, 0.35), vec3(1), vec3(fall));
   const shaded: vec3 = tint * rim;
   return vec4(shaded, 1);
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
-  return { color: discardOutsideCircle(v.uv) };
+export function fs(v: VsOut): vec4 {
+  return discardOutsideCircle(v.uv);
 }

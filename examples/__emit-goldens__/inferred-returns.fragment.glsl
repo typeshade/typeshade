@@ -24,7 +24,7 @@ vec2 Orbit_at(Orbit self_, float t) {
   return (vec2(cos(a), sin(a)) * self_.radius);
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec2 p = uv;
@@ -44,5 +44,5 @@ void main() {
   }
   float _i4a1 = (1.0 - smoothstep(0.0, 0.01, abs((length(p) - (orbit.radius * 0.6)))));
   vec3 col = min(vec3(((0.3 * glow) + _i4a1), ((0.6 * glow) + (0.8 * _i4a1)), (glow + (0.5 * _i4a1))), vec3(1.0));
-  color = vec4(col, 1.0);
+  _ret = vec4(col, 1.0);
 }

@@ -17,10 +17,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `private-state.shade.ts` draws it.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -49,7 +45,7 @@ class Rng {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   const cell = vec2u(u32((v.uv.x + 1) * 96), u32((v.uv.y + 1) * 96));
   let rng = new Rng(cell.x * 1973 + cell.y * 9277 + 26699);
   // Three draws in one constructor: three lets ahead of it, first to last.
@@ -58,5 +54,5 @@ export function fs(v: VsOut): FsOut {
   // `select` would draw on every pixel.
   const sparkle = rng.next() > 0.985 ? rng.next() : 0;
   const base = mix(vec3(0.08, 0.1, 0.16), vec3(0.3, 0.22, 0.35), v.uv.y * 0.5 + 0.5);
-  return { color: vec4(base + (grain - vec3(0.5)) * 0.12 + vec3(sparkle), 1) };
+  return vec4(base + (grain - vec3(0.5)) * 0.12 + vec3(sparkle), 1);
 }

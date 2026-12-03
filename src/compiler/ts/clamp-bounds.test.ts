@@ -127,6 +127,54 @@ describe('a crossed clamp proved through constants is written as min(max(e, low)
     }
   });
 
+  it('writes a crossed pair of vector constants as min(max) at every level', () => {
+    const local = '  const lo = vec2(1., 0.)\n  const hi = vec2(0.5, 1.)\n';
+    const localInt = '  const lo = vec2i(3, 0)\n  const hi = vec2i(1, 2)\n';
+    const module = 'const LO = vec2(1., 0.);\nconst HI = vec2(0.5, 1.);';
+    const moduleInt = 'const LO = vec2i(3, 0);\nconst HI = vec2i(1, 2);';
+    const cases: [string, string, string, string, number][] = [
+      ['clamp(uv, lo, hi).x', local, '', 'min(max(uv, lo), hi)', 0.5],
+      ['clamp(uv, lo, vec2(0.5, 1.)).x', local, '', 'min(max(uv, lo), ', 0.5],
+      ['clamp(uv, LO, HI).x', '', module, 'min(max(uv, LO), HI)', 0.5],
+      ['f32(clamp(vec2i(uv * 4.), lo, hi).x)', localInt, '', 'min(max(vec2<i32>(', 1],
+      ['f32(clamp(vec2i(uv * 4.), LO, HI).x)', '', moduleInt, 'min(max(vec2<i32>(', 1],
+      ['clamp(uv, vec2(1., 0.), vec2(0.5, 1.)).x', '', '', 'min(max(uv, vec2<f32>(1.0, 0.0))', 0.5],
+    ];
+    for (const [expr, before, module, wgsl, want] of cases) {
+      const halves = takeForm(expr, before, module);
+      for (const level of LEVELS) {
+        expect(wgslAt(halves, level), `${expr} ${level}`).toContain(wgsl);
+        expect(wgslAt(halves, level), `${expr} ${level}`).not.toContain('clamp(');
+      }
+      for (const x of AT) expect(expectValue(halves, x), `${expr} at ${String(x)}`).toBe(want);
+    }
+  });
+
+  it('takes a vector pair crossed in one component the way the literal form does', () => {
+    const local = '  const lo = vec2(1., 0.)\n  const hi = vec2(0., 0.5)\n';
+    const written = takeForm('clamp(uv, vec2(1., 0.), vec2(0., 0.5)).y', '');
+    const named = takeForm('clamp(uv, lo, hi).y', local);
+    for (const level of LEVELS) {
+      expect(wgslAt(written, level)).toContain('min(max(uv, vec2<f32>(1.0, 0.0))');
+      expect(wgslAt(named, level)).toContain('min(max(uv, lo), hi)');
+    }
+    for (const x of AT) expect(expectValue(named, x)).toBe(expectValue(written, x));
+  });
+
+  it('keeps clamp for a vector pair in order and for a vector that is written to', () => {
+    const cases: [string, string][] = [
+      ['clamp(uv, lo, hi).x', '  const lo = vec2(0., 0.)\n  const hi = vec2(1., 1.)\n'],
+      [
+        'clamp(uv, lo, hi).x',
+        '  const lo = vec2(1., 0.)\n  const hi = vec2(0.5, 1.)\n  lo.x = 0.\n',
+      ],
+      ['clamp(uv, lo, hi).x', '  let lo = vec2(1., 0.)\n  const hi = vec2(0.5, 1.)\n'],
+    ];
+    for (const [expr, before] of cases) {
+      expect(wgslAt(takeForm(expr, before), 'O0'), before).toContain('clamp(');
+    }
+  });
+
   it('keeps clamp for an uncrossed pair and for a bound that is not constant', () => {
     for (const [expr, before] of [
       ['clamp(uv.x, lo, hi)', 'const lo = 0.5\n  const hi = 1.\n'],
