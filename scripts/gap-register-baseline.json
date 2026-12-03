@@ -295,7 +295,7 @@
   "A-6": {
     "status": "stands",
     "compiler": ["typeshade TS8031"],
-    "editor": ["typeshade TS8031"]
+    "editor": ["typescript 7023", "typeshade TS8031"]
   },
   "A-7": {
     "status": "stands",

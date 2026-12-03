@@ -47,12 +47,7 @@ import {
   withheldTableOf,
 } from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import {
-  diagnosticAtSpan,
-  keepUses,
-  makeDiagnostic,
-  noteUse,
-} from '../diagnostic.js';
+import { diagnosticAtSpan, keepUses, makeDiagnostic, noteUse } from '../diagnostic.js';
 import { calleeNamesOf } from '../function-call-graph.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
@@ -139,11 +134,7 @@ import {
   type LocalFunctionDecl,
 } from './local-functions.js';
 import { bodyReturnsAbsence, recordedValueType } from './optional-values.js';
-import {
-  paramDefaultNodes,
-  recordParamDefaults,
-  setParamDefault,
-} from './param-defaults.js';
+import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
 import { checkReferenceAliases } from './references.js';
 import { deferRefusal, resolvePendingShares } from './pending-shares.js';
 import { lowerStatements, lowerVoidArrowBody } from './statement.js';

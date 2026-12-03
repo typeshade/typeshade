@@ -1,5 +1,10 @@
 import type { FuncDecl, Stmt } from './ir/index.js';
-import { STACK_OVERFLOW_OPERATION, checkFacts, isCheckCall, isStackOverflow } from './check-message.js';
+import {
+  STACK_OVERFLOW_OPERATION,
+  checkFacts,
+  isCheckCall,
+  isStackOverflow,
+} from './check-message.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
 
 export interface CheckSite {

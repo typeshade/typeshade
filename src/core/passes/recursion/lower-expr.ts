@@ -89,9 +89,7 @@ function emitCall(call: Call, c: Ctx, wantResult: boolean): Expr {
   blocks.begin(continuation);
   if (!wantResult || callee.ret.kind === 'void') return u32(0);
   const slot = temp(c, callee.ret);
-  blocks.emit(
-    assign(slot, { op: 'varref', type: callee.ret, name: result.get(callee.name)! }),
-  );
+  blocks.emit(assign(slot, { op: 'varref', type: callee.ret, name: result.get(callee.name)! }));
   return slot;
 }
 
@@ -111,10 +109,7 @@ function ordered(e: Expr, c: Ctx): Expr {
   return mapChildren(e, () => lowered[at++]!);
 }
 
-function conditional(
-  e: Extract<Expr, { op: 'logical' | 'select' | 'matchExpr' }>,
-  c: Ctx,
-): Expr {
+function conditional(e: Extract<Expr, { op: 'logical' | 'select' | 'matchExpr' }>, c: Ctx): Expr {
   const { blocks } = c.group;
   const join = blocks.open();
   if (e.op === 'logical') {

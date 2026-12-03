@@ -23,7 +23,13 @@ export function lowerCallCycles(
     if (e instanceof RecursionRefusal) {
       const at = funcs.find((f) => f.name === e.fn);
       diagnostics.push(
-        diagnosticAtSpan(sourceFile, at?.nameSpan ?? at?.span, undefined, e.message, TS_CODES.RECURSION),
+        diagnosticAtSpan(
+          sourceFile,
+          at?.nameSpan ?? at?.span,
+          undefined,
+          e.message,
+          TS_CODES.RECURSION,
+        ),
       );
       return vars;
     }

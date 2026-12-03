@@ -16,7 +16,10 @@ const lit = (value: number) => ({ op: 'lit', type: u32T, value }) as const;
 function refuse(members: readonly FuncDecl[]): void {
   for (const f of members) {
     if (f.stage !== undefined || f.kernel === true)
-      throw new RecursionRefusal(f.name, `Recursion through the entry "${f.name}" is not supported yet`);
+      throw new RecursionRefusal(
+        f.name,
+        `Recursion through the entry "${f.name}" is not supported yet`,
+      );
     for (const p of f.params) {
       if (p.mode === 'inout' || p.builtin !== undefined)
         throw new RecursionRefusal(
