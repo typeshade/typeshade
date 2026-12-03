@@ -12,6 +12,9 @@ const cases: [string, string][] = [
   ['control: emitModule(compile().module) of K=sqrt(-1.)', `${H}const K: f32 = sqrt(-1.);\n${FS} return vec4(K, 0, 0, 1); }\n`],
   ['E var mix', `${H}let v: f32 = mix(0., 3e38, 3.);\n${FS} v = v + 1; return vec4(v, 0, 0, 1); }\n`],
   ['F2 helper', `${H}const K: f32 = sqrt(-1.);\nconst L = K * 2;\nconst M: f32 = mix(0., 3e38, 3.);\nlet v: f32 = acos(1.5);\nfunction readK(x: f32): f32 { let s = 0.; for (let i = 0; i < 4; i++) { s = s + K + L + M + x; } return s; }\n@vertex export function vs(i: builtin<"vertex_index">): vec4 { v = v + 1; return vec4(L, M, v, 1); }\n@fragment export function fs(): vec4 { v = v + 1; return vec4(K, L, readK(v), 1); }\n`],
+  ['F7A guard on lifted const', `${H}${T}const K: f32 = sqrt(-1.);\n${FS} if (K > 0.) { return textureSample(t, smp, uv); } return vec4(0.); }\n`],
+  ['F7B guard on lifted var', `${H}${T}let v: f32 = acos(1.5);\n${FS} if (v > 0.) { return textureSample(t, smp, uv); } return vec4(0.); }\n`],
+  ['F7C guard in helper reading lifted var (loop keeps it out of the inliner)', `${H}${T}let v: f32 = acos(1.5);\nfunction g(uv: vec2): vec4 { let s = vec4(0.); for (let i = 0; i < 3; i++) { if (v > 0.) { s = s + textureSample(t, smp, uv); } } return s; }\n${FS} return g(uv); }\n`],
   ['F5 compute', `${H}const K: f32 = sqrt(-1.);\nlet v: f32 = acos(1.5);\ndeclare const out: storage<f32[], "read_write">;\n@compute([1]) export function main() { v = v + 1; out[0] = K; out[1] = v; }\n`],
 ];
 const settings = gateBrowserSettings(process.env);
@@ -43,12 +46,12 @@ const out = await page.evaluate(async (items) => {
       }
       g = parts.join(', ');
     } else if (!it.fs) g = 'no GLSL program';
-    res.push(`${it.name}: ${w}; ${g}`);
+    res.push(`${it.name}: ${w}; ${g}${it.diag !== '' ? '; compile: ' + it.diag : ''}`);
   }
   return res;
 }, cases.map(([name, src]) => {
   const r = compile(src, { fileName: 't.shade.ts' });
-  return { name, wgsl: name.startsWith('control') ? emitModule(r.module) : (r.wgsl ?? ''), vs: r.glsl?.vertex, fs: r.glsl?.fragment, diag: r.diagnostics.length };
+  return { name, wgsl: name.startsWith('control') ? emitModule(r.module) : (r.wgsl ?? ''), vs: r.glsl?.vertex, fs: r.glsl?.fragment, diag: r.diagnostics.map((d) => `${d.code}: ${d.message}`).join(' | ').slice(0, 260) };
 }));
 console.log(out.join('\n'));
 await browser.close();
