@@ -119,13 +119,7 @@ export function setEntryAttributes(
     );
   }
   if (invariant && builtin !== 'position' && !hasRefusedIoAttribute(field)) {
-    diagnostics.push(
-      diag(
-        sourceFile,
-        member,
-        INVARIANT_SENTENCE,
-      ),
-    );
+    diagnostics.push(diag(sourceFile, member, INVARIANT_SENTENCE));
   }
   if (loc !== undefined) (field as { location?: number }).location = loc;
   if (builtin) (field as { builtin?: string }).builtin = builtin;
