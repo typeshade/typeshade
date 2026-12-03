@@ -26,13 +26,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0169, `status: draft`. The front matter is the identity and lifecycle authority. This proposal is follow-up F6 of proposals 0156 and 0168.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the same agent made on the same day, in a scratch worktree, as the orchestrating session asked. The owner decided on 2026-12-03 (question 10 of proposal 0168, "추천대로") that a separate proposal for F6 is drafted with design E. The orchestrating session relayed that decision. A reviewing agent reviewed revision `8d10fec` on 2026-12-03, and this text is the revision after that review (see "Independent review record"). The revised text has had no second review. This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                              |
-| Applicability / Effectivity   | `src/compiler/ts/module-const.ts`, `src/compiler/ts/module-names.ts`, `src/compiler/ts/module-vars.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/loop-bound/const-proofs.ts`, the lift (a new file; its place depends on question 1: in shape E it is a file of `src/core/passes/` with a call in `src/core/passes/const-expr.ts`), the tests that pin the module-scope refusals, `docs/language-design.md` (Rules 6.3, 6.5, 11.27, the rationale of Rule 8.13 and the sentence of section 6.1), `docs/use-typeshade-surface.md` §12, §24, §26 and §52, `AGENTS.md` (the `ConstDecl.valueExpr` bullet), `src/AGENTS.md` (the rows of `const-expr.ts` and of the lift), `reqs/` (derived), `CHANGELOG.md`. Targets: WGSL, GLSL ES 3.00, the WebGL2 pass program of a `@compute` entry, the CPU oracle. No release is assigned (OD-6). |
-| Review baseline               | `origin/main` at `0340ade6cc47f334d2d1325bc4ba4ad581eddf24`. Every measurement below is of this commit plus the scratch branch named in "The prototype record".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Review and revision authority | The pull request is #1962. Git records revisions. PR review and merge records establish decisions. No approval of this proposal exists at this revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0169, `status: draft`. The front matter is the identity and lifecycle authority. This proposal is follow-up F6 of proposals 0156 and 0168.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the same agent made on the same day, in a scratch worktree, as the orchestrating session asked. The owner decided on 2026-12-03 (question 10 of proposal 0168, "추천대로") that a separate proposal for F6 is drafted with design E. The orchestrating session relayed that decision. A reviewing agent reviewed revision `8d10fec` on 2026-12-03, and this text is the revision after that review (see "Independent review record"). A later revision of 2026-12-03 re-measured every fact that depends on `main` after proposal 0168 was implemented (see "Re-measurement record"). That revision changed no decision and no design. The revised text has had no second review. This row is attribution, not approval.                                                                                                                                                                                                                                              |
+| Applicability / Effectivity   | `src/compiler/ts/module-const.ts`, `src/compiler/ts/module-names.ts`, `src/compiler/ts/module-vars.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/lower/expression/module-zero-division.ts`, `src/compiler/ts/lower/module-run-time-sentence.ts`, `src/compiler/ts/loop-bound/const-proofs.ts`, the lift (a new file; its place depends on question 1: in shape E it is a file of `src/core/passes/` with a call in `src/core/passes/const-expr.ts`), the tests that pin the module-scope refusals, `docs/language-design.md` (Rules 6.3, 6.5, 11.27, the rationale of Rule 8.13 and the sentence of section 6.1), `docs/use-typeshade-surface.md` §12, §24, §26 and §52, `AGENTS.md` (the `ConstDecl.valueExpr` bullet), `src/AGENTS.md` (the rows of `const-expr.ts` and of the lift), `reqs/` (derived), `CHANGELOG.md`. Targets: WGSL, GLSL ES 3.00, the WebGL2 pass program of a `@compute` entry, the CPU oracle. No release is assigned (OD-6). |
+| Review baseline               | `origin/main` at `0340ade6cc47f334d2d1325bc4ba4ad581eddf24`. The prototype measurements below are of this commit plus the scratch branch named in "The prototype record". The facts about `main` were re-measured on `origin/main` at `bbfbf65c` ("Re-measurement record").                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Review and revision authority | The pull request is #1962. Git records revisions. PR review and merge records establish decisions. No approval of this proposal exists at this revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Each statement below is labelled where the difference matters: **Fact** (measured, with its
 configuration), **Inference**, **Estimate**, **Proposal**, **Decision** or **Question**. A device
@@ -50,6 +50,31 @@ infinity or a NaN, and this text claims none for a hardware GPU. WGSL was judged
 and from an `RGBA32F` framebuffer (column G), each of one pixel. The CPU oracle is
 `compile().eval`. "Both halves" are `compile()` and the language service
 (`bothHalves` of `src/testing/both-halves.ts`).
+
+### Re-measurement record (fact)
+
+The first revisions of this text were measured on `0340ade`, before proposal 0168 was implemented.
+This revision re-measured each statement that depends on `main`.
+
+- **Configuration.** Date 2026-12-03 (`date -u`: 23:12 UTC). Commit: `origin/main` at `bbfbf65c`
+  (the merge of pull request #1994, `status: implemented` of 0168). Bun 1.4.4. The branch of this
+  proposal was already up to date with it.
+- **What 0168 delivered (fact).** The merge commits of its pull requests are on `main`: #1964
+  `88f1566b`, #1977 `76da0e44`, #1988 `1dfdfc8a`, #1989 `c757c12f`, #1996 `2f828dae`, #1997
+  `ef8d3658`, #1994 `bbfbf65c` (`git log origin/main --merges`).
+- **Method.** A scratch probe ran `bothHalves` of `src/testing/both-halves.ts` (`compile()` and the
+  language service) on each program of the tables below. The probe was not committed. It also read
+  `result.wgsl` and called `buildGlCompute` for F5. `bun scripts/bundle-boundary.ts` ran once, and
+  `scripts/bundle-ceiling.json`, `scripts/bundle-budget.json` and `OWNER_RAISED` of
+  `src/bundle-ceiling-policy.test.ts` were read. `bunx vitest run examples/emit-goldens.test.ts`
+  ran once: 70 passed.
+- **Not re-measured.** The prototype numbers of shape E (`fd8ed2ec`) and shape H (`e98799b2`)
+  stay with their configuration (`76da0e44`). The prototype outputs (the "After" columns, F1 to F11)
+  stay with their configuration (`0340ade` and the scratch branch). No Tint, ANGLE or device run was
+  repeated: a text that this revision shows as unchanged was compared as text only.
+- **Result.** In the text, a statement
+  that changed says "`bbfbf65c`". Findings that touch the design or a decision are in "Open items
+  and out of scope", under "Findings of the re-measurement".
 
 ## What changes
 
@@ -71,65 +96,82 @@ The proposal removes refusals and adds no form. The author writes the same sourc
 
 ### How 0169 depends on 0168 (fact)
 
-- Proposal 0168 is `accepted` on `main` at `0340ade`. It is not implemented. Its implementation is
-  pending.
-- 0156 is implemented. Today the class D calls (`sqrt(-1.)`, `acos(1.5)`, `normalize(vec2(0., 0.))`
-  and the rest of Rule 11.27's list) compile inside a function. At module scope they are refused
-  with the "not supported yet" sentence (`refuseConstCall` in
+- **Fact (`bbfbf65c`).** Proposal 0168 is `implemented` on `main`. Its pull requests are #1964,
+  #1977, #1988, #1989, #1996, #1997 and #1994 (Re-measurement record). The text of the next
+  bullets as drafted at `0340ade` said "not implemented"; the bullets below are corrected.
+- 0156 is implemented. Today (`bbfbf65c`) the class D calls (`sqrt(-1.)`, `acos(1.5)`,
+  `normalize(vec2(0., 0.))` and the rest of Rule 11.27's list) compile inside a function. At module
+  scope they are refused with the "not supported yet" sentence (`refuseConstCall` in
   `src/compiler/ts/lower/const-call.ts`, `constCallOutsideDomain` in
-  `src/compiler/ts/loop-bound/const-proofs.ts`).
+  `src/compiler/ts/loop-bound/const-proofs.ts`). Re-measured on `bbfbf65c`.
 - The forms that 0168 owns are `1. / 0.`, `1. % 0.`, `exp(100.)`, `10. ** 40.`, `3e38 * 10.` and
-  `3e38 + 3e38`. They are refused today in a function and at module scope alike (`TS8003`, table
-  below). Until 0168 is implemented, the front end refuses them before the IR holds them, and no
-  lift can see them.
+  `3e38 + 3e38`. **Fact (`bbfbf65c`, probe).** They compile in a function in both halves with no
+  diagnostic. For example `const a = 1. / 0.; const c = exp(100.); const e = 3e38 * 10.` in an entry
+  emits `let _c7 = 1.0;` and `let a = (_c7 / 0.0);`, `let _c9 = 100.0;` and `let c = exp(_c9);`,
+  `let _c11 = 3e+38;` and `let e = (_c11 * 10.0);`. At module scope each is refused with the
+  sentence S-M (`TS8003`, table below), for a `const` and for a `let`. The front end refuses them
+  before the IR holds them, so no lift can see them. **Fact (`0340ade`, history).** Before 0168 was
+  implemented they were refused in a function too.
 - `const K: f32 = mix(0., 3e38, 3.)` compiles in both halves today, and Tint refuses its WGSL
   (0156's known gap, follow-up F6). This proposal closes it.
 - **Decision (dependency, question 3, 2026-12-03).** The implementation of 0169 is one pull
   request, for the class D forms, the `mix` form and the six forms that 0168 owns. Pull request
   #1964 (0168) has merged. The text of this section that describes two pull requests is the record
-  of the earlier recommendation.
-- **Fact (what the prototype did about the dependency).** The prototype stubs the module-scope
-  part of the 0168 checks only (the divisor check, the f32 range check, the foldable check of
-  `isFoldableValueExpr`), so that the lift can be measured on the six forms. Those stubs are not
-  0168's implementation. In a function the six forms are still refused in the prototype.
+  of the earlier recommendation. **Fact (`bbfbf65c`).** Every pull request of 0168 has merged, so
+  the dependency no longer exists in any form.
+- **Fact (what the prototype did about the dependency; `0340ade`, history).** The prototype stubs
+  the module-scope part of the 0168 checks only (the divisor check, the f32 range check, the
+  foldable check of `isFoldableValueExpr`), so that the lift can be measured on the six forms.
+  Those stubs are not 0168's implementation. In a function the six forms were still refused in the
+  prototype, since 0168 was not implemented on its base. **Fact (`bbfbf65c`).** The sites of these
+  checks moved when 0168 was implemented. The division check is `moduleZeroDivision`
+  (`src/compiler/ts/lower/expression/module-zero-division.ts`), the range check is
+  `refuseF32OutOfRange` (`src/compiler/ts/lower/expression/operand-reads.ts`) and the module
+  branches of `refuseConstCall`, and the sentence is `moduleRunTimeSentence`
+  (`src/compiler/ts/lower/module-run-time-sentence.ts`). `isFoldableValueExpr` still refuses a
+  divisor that folds to zero (`foldsToZero`, `src/compiler/ts/module-names.ts`).
 
-### What the front end does today (fact)
+### What the front end does today (fact, `bbfbf65c`, re-measured 2026-12-03)
 
 Each form is written in `const K: f32 = <form>;` or in `let K: f32 = <form>;` at module scope and
 read in a `@fragment` entry. The editor gave the same text as `compile()` in every cell
-(`bothHalves`, base commit `0340ade`). `S-D` is the sentence below the table, with the call, the
-domain and the module kind in it.
+(`bothHalves`, `bbfbf65c`). `S-D` and `S-M` are the sentences below the table, with the call or the
+form and the module kind in them. The cells of the six forms differ from the first revision, which
+measured `0340ade`: they gave the sentences S5 and S9 to S12 there (below).
 
 | Form                | Module constant (`const`) today                        | Module variable (`let`) today                      |
 | ------------------- | ------------------------------------------------------ | -------------------------------------------------- |
 | `sqrt(-1.)`         | `TS8003` S-D, "A module constant with such a call"     | `TS8003` S-D, "A module variable with such a call" |
 | `acos(1.5)`         | `TS8003` S-D                                           | `TS8003` S-D                                       |
 | `mix(0., 3e38, 3.)` | both halves accept; Tint refuses the WGSL (fact below) | both halves accept                                 |
-| `1. / 0.`           | `TS8003` S5                                            | `TS8003` S5                                        |
-| `1. % 0.`           | `TS8003` S5                                            | `TS8003` S5                                        |
-| `exp(100.)`         | `TS8003` S9                                            | `TS8003` S9                                        |
-| `10. ** 40.`        | `TS8003` S10                                           | `TS8003` S10                                       |
-| `3e38 * 10.`        | `TS8003` S11                                           | `TS8003` S11                                       |
-| `3e38 + 3e38`       | `TS8003` S12                                           | `TS8003` S12                                       |
+| `1. / 0.`           | `TS8003` S-M                                           | `TS8003` S-M                                       |
+| `1. % 0.`           | `TS8003` S-M                                           | `TS8003` S-M                                       |
+| `exp(100.)`         | `TS8003` S-M                                           | `TS8003` S-M                                       |
+| `10. ** 40.`        | `TS8003` S-M                                           | `TS8003` S-M                                       |
+| `3e38 * 10.`        | `TS8003` S-M                                           | `TS8003` S-M                                       |
+| `3e38 + 3e38`       | `TS8003` S-M                                           | `TS8003` S-M                                       |
 
 The sentences, as the base commit prints them.
 
-| Id  | Text                                                                                                                                                                                                                                          |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-D | `"sqrt(-1.)" is outside the domain of sqrt: -1 is below 0. A module constant with such a call is not supported yet. The call compiles inside a function, where it is evaluated when the shader runs.` (`acos(1.5)`: `1.5 is outside [-1, 1]`) |
-| S5  | `Division by zero: "0." is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.`                                                                                                                                      |
-| S9  | `"exp(100.)" is about 2.69e+43, outside the range of f32 (about ±3.4e38), and there is no wider type here for it to take.`                                                                                                                    |
-| S10 | the same sentence for `"10. ** 40."`, about `1e+40`                                                                                                                                                                                           |
-| S11 | the same sentence for `"3e38 * 10."`, about `3e+39`                                                                                                                                                                                           |
-| S12 | the same sentence for `"3e38 + 3e38"`, about `6e+38`                                                                                                                                                                                          |
+| Id  | Text                                                                                                                                                                                                                                                                                                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| S-D | `"sqrt(-1.)" is outside the domain of sqrt: -1 is below 0. A module constant with such a call is not supported yet. The call compiles inside a function, where it is evaluated when the shader runs.` (`acos(1.5)`: `1.5 is outside [-1, 1]`)                                                                            |
+| S-M | `"1. / 0." is evaluated when the shader runs, and a module constant has no such time. A module constant with this form is not supported yet. The form compiles inside a function.` (the quoted text is the source of the refused operation: `"1. % 0."`, `"exp(100.)"`, `"10. ** 40."`, `"3e38 * 10."`, `"3e38 + 3e38"`) |
 
 The module variable gives S-D with "A module variable with such a call" in place of "A module
-constant with such a call". The module constant `const K: f32 = mix(0., 3e38, 3.);` gives WGSL
-`const M: f32 = mix(0.0, 3e+38, 3.0);`. Tint refuses it: `value
+constant with such a call", and S-M with "a module variable has no such time. A module variable
+with this form" in place of the module constant's words. **History (`0340ade`, first revision).**
+The six forms gave S5 (`Division by zero: "0." is 0 on every invocation. WGSL refuses it and GLSL ES
+3.00 leaves it undefined.`) and, for the four forms past the range of f32, a sentence of the shape
+`"exp(100.)" is about 2.69e+43, outside the range of f32 (about ±3.4e38), and there is no wider type
+here for it to take.` Pull request #1964 replaced them with S-M. The sentence S-M is
+`moduleRunTimeSentence` (`src/compiler/ts/lower/module-run-time-sentence.ts`). The module constant `const K: f32 = mix(0., 3e38, 3.);` gives WGSL
+`const M: f32 = mix(0.0, 3e+38, 3.0);` (`bbfbf65c`: the text is unchanged; the Tint verdict below was
+measured at `0340ade` and not repeated). Tint refuses it: `value
 900000000000000111965549931454372249600.0 cannot be represented as 'f32'`. ANGLE accepts the
 GLSL and gives Infinity.
 
-### What stays refused, and the rule that states it (fact, base commit `0340ade` and the prototype)
+### What stays refused, and the rule that states it (fact, the prototype at `0340ade`; today's sentences at `bbfbf65c` below the table)
 
 The prototype ran each program in both halves. The sentence is the one the front end gives; the
 prototype's front end changes do not change it. `N` is an integer constant whose initializer needs
@@ -145,6 +187,21 @@ a run-time value: `const N: i32 = i32(sqrt(-1.))`.
 | `for (let i = 0; i < N; i++)`                      | the `TS8003` above                                                                                                                     | No rule found. A loop bound may read a run-time value (Rule 7.5).                                                                                                                                                                                                                            |
 | an `override` default that reads a lifted constant | `TS8014`: `override "O" default must be a literal; the declaration each backend emits carries it.` (the editor adds `typescript 1039`) | Rule 6.4 gives the form `const x: override<T> = default`. Surface §15 says "the default must be a literal of that type, since the declaration each backend emits carries it". That is the compiler's reason, and no rule of `docs/language-design.md` states it. The sentence is `TS8014`'s. |
 | a scalar `f64` constant with such an initializer   | not changed by this proposal                                                                                                           | Surface §12 (scalar `f64` constants): "Division by zero, declared-function calls, resources, field or element reads and nonconstant operands retain …". Not designed here.                                                                                                                   |
+
+**Fact (`bbfbf65c`, probe; every program has `N = i32(sqrt(-1.))` unless said).** The "both halves give" column is what the prototype's relaxed front end gave. On `main` the module-scope
+sentence S-D comes first, since the front end refuses the initializer before it asks whether the
+declaration is constant. The integer constant read in an entry, `a[N]`, `case N:` and the `for` bound give S-D
+only. `@compute([N])`, `@compute([K])` and the `override` default give S-D (for the `override`, the constant `K`) and then
+`TS8037` or `TS8014`, with the sentences of the table. `new Array<f32>(N)` gives S-D and then `TS8099`
+(`"new Array<f32>(N)" makes an array of holes in JavaScript, and a hole is not supported yet. Fill it:
+new Array(N).fill(v).`). The editor gave the same list in each case. `const N: i32 = i32(1. / 0.)`
+and `i32(exp(100.))` give S-M. `const N: i32 = i32(mix(0., 3e38, 3.))` gives the i32 range sentence
+(`i32(9.000000000000001e+38) is out of range: …`), so `mix` gives no run-time form in an integer
+position. A scalar `f64` constant `f64(1.) / f64(0.)` gives S-M (deviation D-h of 0168), as the last row says.
+The sentence "must be constant: a literal, a whole earlier module const, a constructor over those,
+or arithmetic over those. It may call a math builtin over those, …" is the one of
+`src/compiler/ts/module-const.ts` today. Pull request #1997 removed "with a divisor that is not
+zero" from it. The text of the first column keeps its elision.
 
 **Inference.** Under OD-12 a refusal stands only when a rule refuses the form for the program's
 meaning on the GPU, or an owner decision does. The workgroup size has that rule (Rule 8.7) and the
@@ -178,7 +235,7 @@ expression in a function.
   emit goldens (`examples/emit-goldens.test.ts`, 70 tests) pass on the prototype of shape E and of
   shape F.
 - P5 (front end). The module-scope refusal of a call outside its domain goes (the module branch of
-  `refuseConstCall`). So does its sentence. **Fact** (search of `src/` at `0340ade`):
+  `refuseConstCall`). So does its sentence. **Fact** (search of `src/` at `0340ade`, repeated at `bbfbf65c` with the same result):
   `constCallOutsideDomain` has three readers: `refuseConstCall` (`src/compiler/ts/lower/const-call.ts`),
   its re-export in `src/compiler/ts/loop-bound.ts`, and `src/compiler/ts/loop-bound-fold.test.ts`.
   The implementation removes the function with the module branch, or keeps it for the guard of
@@ -186,7 +243,11 @@ expression in a function.
   (`src/compiler/ts/module-const.ts`) accepts a scalar. The scalar path
   stores no value for a result that is not finite in f32: the `mix` form folds to a finite double,
   and a value of 9e38 is no f32. `foldConstValue` stores no value for an out-of-domain call
-  (`(-2.) ** 2.`: see fact F8). Deviation (o) of 0156 closes with this change.
+  (`(-2.) ** 2.`: see fact F8). Deviation (o) of 0156 closes with this change. **Fact (`bbfbf65c`).** The module-scope
+  refusals that 0168 added live in `moduleZeroDivision` (a float divisor of zero), `refuseF32OutOfRange`
+  (a value past the range of f32), the range branch of `refuseConstCall` and `foldsToZero` of
+  `isFoldableValueExpr`. P5 names the domain branch only. The six forms need these sites
+  removed too (question 3, decided). Finding 1 of the re-measurement records this.
 - P6 (the refusals that stay). The table above stays as it is. The implementation adds no
   sentence, since each refusal keeps the sentence it has.
 - P7 (names). The lift takes its names (`_k_<name>` and `_c<n>`) with collision avoidance, as Rule
@@ -224,7 +285,11 @@ The six hunks of F1 (**fact**, `git show 5e5e49d`):
    divisor.
 
 These hunks stub the module-scope checks of 0168 as the section above says. They are not its
-implementation.
+implementation. **Fact (`bbfbf65c`).** The hunks name sites of `0340ade`. Hunk 2 is now
+`moduleZeroDivision` (`src/compiler/ts/lower/expression/module-zero-division.ts`) and hunk 3 is
+`refuseF32OutOfRange`, which `operand-reads.ts` still holds. Hunks 1, 4, 5 and 6 are in the files
+that the hunks name: `refuseConstCall`, `isValueExprType` (`module-const.ts`, line 328), `lowerOne`
+and `isFoldableValueExpr`. The prototype branch was not rebased.
 
 **Estimate (lower bound).** A real implementation of E adds more than the prototype: the call of
 the lift in the pass chain of the WebGL2 pass program (fact F5), the guard of fact F8, the tests'
@@ -236,21 +301,26 @@ measurement in the next table. The estimate is not a measurement.
 ### The bundle numbers (fact)
 
 Measured with `bun scripts/bundle-boundary.ts` (about 21 s) on the base commit and on each shape.
+**Fact (`bbfbf65c`, re-measured 2026-12-03).** The check passes on `origin/main`, and each number
+of the column "Measured today" below, of the two tables of this section and of the table of question 1, is
+equal at `bbfbf65c` to its value at `0340ade`. The ceiling file, the budget file and `OWNER_RAISED`
+are equal too. The columns of shape E and shape F are prototype numbers (`0340ade` and the
+scratch branches), not re-measured.
 The check prints "over budget" for a cell above `scripts/bundle-budget.json`; the numbers below are
 the measured sizes in bytes, minified and gzipped. Nothing in `scripts/bundle-ceiling.json` or
 `scripts/bundle-budget.json` was edited.
 
-| Bundle and cell    | Ceiling today | Measured today (`0340ade`) | Shape E, measured | Shape F, measured |
-| ------------------ | ------------- | -------------------------- | ----------------- | ----------------- |
-| runtime, `bytes`   | 181937        | 181937                     | 182335 (+398)     | 181937 (+0)       |
-| runtime, `initial` | 52563         | 52270                      | 52273 (+3)        | 52270 (+0)        |
-| runtime, `total`   | 183500        | 183500                     | 183919 (+419)     | 183500 (+0)       |
-| emit, `bytes`      | 126357        | 126357                     | 126734 (+377)     | 126357 (+0)       |
-| emit, `initial`    | 126357        | 126357                     | 126734 (+377)     | 126357 (+0)       |
-| emit, `total`      | 126357        | 126357                     | 126734 (+377)     | 126357 (+0)       |
-| fuse, `bytes`      | 125499        | 125499                     | 125922 (+423)     | 125499 (+0)       |
-| fuse, `initial`    | 17780         | 17768                      | 17768 (+0)        | 17768 (+0)        |
-| fuse, `total`      | 125958        | 125958                     | 126335 (+377)     | 125958 (+0)       |
+| Bundle and cell    | Ceiling today | Measured today (`0340ade`; equal at `bbfbf65c`) | Shape E, measured | Shape F, measured |
+| ------------------ | ------------- | ----------------------------------------------- | ----------------- | ----------------- |
+| runtime, `bytes`   | 181937        | 181937                                          | 182335 (+398)     | 181937 (+0)       |
+| runtime, `initial` | 52563         | 52270                                           | 52273 (+3)        | 52270 (+0)        |
+| runtime, `total`   | 183500        | 183500                                          | 183919 (+419)     | 183500 (+0)       |
+| emit, `bytes`      | 126357        | 126357                                          | 126734 (+377)     | 126357 (+0)       |
+| emit, `initial`    | 126357        | 126357                                          | 126734 (+377)     | 126357 (+0)       |
+| emit, `total`      | 126357        | 126357                                          | 126734 (+377)     | 126357 (+0)       |
+| fuse, `bytes`      | 125499        | 125499                                          | 125922 (+423)     | 125499 (+0)       |
+| fuse, `initial`    | 17780         | 17768                                           | 17768 (+0)        | 17768 (+0)        |
+| fuse, `total`      | 125958        | 125958                                          | 126335 (+377)     | 125958 (+0)       |
 
 - **Fact.** Shape E is over its ceiling in seven cells (every cell with a room of 0). Two cells
   stay under: `runtime` `initial` (room 293 bytes before, 290 after) and `fuse` `initial` (room 12
@@ -263,14 +333,14 @@ the measured sizes in bytes, minified and gzipped. Nothing in `scripts/bundle-ce
 - **Fact (the other two bundles).** The orchestrating session measured `typeshade/algorithms` and
   `typeshade/random` on shape E (`5172d2f`) on 2026-12-03. Both are unchanged from `0340ade`.
 
-  | Cell                  | Ceiling today | Measured today (`0340ade`) | Shape E, measured |
-  | --------------------- | ------------- | -------------------------- | ----------------- |
-  | algorithms, `bytes`   | 71875         | 71834                      | 71834 (+0)        |
-  | algorithms, `initial` | 70844         | 70781                      | 70781 (+0)        |
-  | algorithms, `total`   | 70844         | 70781                      | 70781 (+0)        |
-  | random, `bytes`       | 53268         | 53252                      | 53252 (+0)        |
-  | random, `initial`     | 52353         | 52252                      | 52252 (+0)        |
-  | random, `total`       | 52353         | 52252                      | 52252 (+0)        |
+  | Cell                  | Ceiling today | Measured today (`0340ade`; equal at `bbfbf65c`) | Shape E, measured |
+  | --------------------- | ------------- | ----------------------------------------------- | ----------------- |
+  | algorithms, `bytes`   | 71875         | 71834                                           | 71834 (+0)        |
+  | algorithms, `initial` | 70844         | 70781                                           | 70781 (+0)        |
+  | algorithms, `total`   | 70844         | 70781                                           | 70781 (+0)        |
+  | random, `bytes`       | 53268         | 53252                                           | 53252 (+0)        |
+  | random, `initial`     | 52353         | 52252                                           | 52252 (+0)        |
+  | random, `total`       | 52353         | 52252                                           | 52252 (+0)        |
 
 - **Fact (how many cells).** Seven cells are measured over their ceilings in the prototype. The
   prototype has no real implementation's bytes. **Inference:** a real implementation could put
@@ -352,12 +422,12 @@ the measured sizes in bytes, minified and gzipped. Nothing in `scripts/bundle-ce
   for a `@compute` entry that reads a lifted variable throws `GlComputeError: a private variable
 whose initializer is not a literal` on shape E. The lift of E runs in the emit, and the pass
   program does not call it. **Fact (baseline):** `let v: f32 = sqrt(4.)` and a `@compute` entry
-  give the same error on `origin/main` `0340ade` today. So the gap exists already for any
+  give the same error on `origin/main` `0340ade` and on `bbfbf65c` (probe, 2026-12-03). So the gap exists already for any
   non-literal initializer. In shape F the pass program holds the entry with its assignment, and
   `buildGlCompute` gives a vertex program with `v = acos(_c2);` in the first phase, which ANGLE
   accepts and Tint accepts for the WGSL. The values of that pass program were not read (the
   executor was not run). OD-11 makes this a gap of the design, not of the tier. The error is
-  thrown at `src/core/passes/gl-compute/lanes.ts`, line 145 (`0340ade`).
+  thrown at `src/core/passes/gl-compute/lanes.ts`, line 145 (`0340ade` and `bbfbf65c`).
   **Proposal (acceptance condition).** The implementing pull request is not complete until a test
   runs the WebGL2 pass program of a `@compute` entry that reads a lifted variable, and reads the
   values it gives.
@@ -372,7 +442,7 @@ uv); }` with a lifted `K` gives `let _k_K = sqrt(_c3);` and an unchanged `textur
   accepts it, since a `let` of constants is uniform. B: the same guard over `let v: f32 =
 acos(1.5)` gives `let hoist_gx_h1 = dpdx(...)` ahead of the `if`, and `textureSampleGrad` inside
   it. Tint accepts it.
-  - **Fact (code, read at `0340ade`).** The pass that makes `hoist_gx…` and `textureSampleGrad` is
+  - **Fact (code, read at `0340ade`; the same line numbers at `bbfbf65c`).** The pass that makes `hoist_gx…` and `textureSampleGrad` is
     `rewriteDerivatives` (`src/core/passes/derivative-rewrite.ts`). `compileTsSource` calls it in
     `src/compiler/ts/source-file.ts` (line 398), before any lift. `hoistGuardFetch`
     (`src/core/passes/fp64-lower/guard.ts`) is the fp64 guard fetch and is not this pass.
@@ -392,7 +462,9 @@ acos(1.5)` gives `let hoist_gx_h1 = dpdx(...)` ahead of the `if`, and `textureSa
   prototype lifts `K` (`let _k_K = pow(-2.0, _c2);`) and prints `const L: f32 = 8.0;`, since the
   front end folds `(-2.) ** 2.` to 4 in JavaScript and `L` to 8. The device runs `pow(-2.0, 2.0)`
   at run time. So `foldConstValue` must give no value for an out-of-domain call. The prototype
-  has no such guard. 0168 names the guard. The implementation needs it.
+  has no such guard. 0168 names the guard. The implementation needs it. **Fact (`bbfbf65c`).**
+  `src/compiler/ts/loop-bound/fold-const.ts` holds no domain test, and `(-2.) ** 2.` at module
+  scope is refused with S-D today, so the guard is not reached until the module-scope refusal goes.
 - **F9. The cost of shape F.** (a) The host view of a lifted constant is lost. `export const K: f32 =
 sqrt(-1.)` gives `never` (`the host view does not describe this kind of export`) on F and
   `const K` on E. (b) A host-facing call of a function that is no entry and reads a lifted
@@ -425,7 +497,7 @@ let v: f32 = acos(1.5);
 @fragment export function fs(uv: location<0, vec2>): vec4 { v = v + 1; return vec4(K, L, v, 1); }
 ```
 
-|              | Before (fact, `0340ade`)                                                                                                                                                                                                                                                                                                                                 | After (prototype output, shape E)                                                                                                                                                                      |
+|              | Before (fact, `0340ade`; the two sentences are the same at `bbfbf65c`)                                                                                                                                                                                                                                                                                   | After (prototype output, shape E)                                                                                                                                                                      |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Both halves  | `TS8003: "sqrt(-1.)" is outside the domain of sqrt: -1 is below 0. A module constant with such a call is not supported yet. …` and `TS8003: "acos(1.5)" is outside the domain of acos: 1.5 is outside [-1, 1]. A module variable with such a call is not supported yet. …` (the same two in the editor)                                                  | no diagnostic in either half                                                                                                                                                                           |
 | WGSL         | none                                                                                                                                                                                                                                                                                                                                                     | `var<private> v: f32;` then in `fs`: `let _c5 = (-1.0);` `let _c6 = 1.5;` `let _k_K = sqrt(_c5);` `let _k_L = (_k_K * 2.0);` `v = acos(_c6);` `v = (v + 1.0);` `return vec4<f32>(_k_K, _k_L, v, 1.0);` |
@@ -436,7 +508,7 @@ let v: f32 = acos(1.5);
 **Program C: a module constant that compiles today and that Tint refuses (`mix`).** Source:
 `const M: f32 = mix(0., 3e38, 3.);` read as `vec4(M, 0, 0, 1)`.
 
-|             | Before (fact, `0340ade`)                                                                                      | After (prototype output, shape E; with `L` and a helper, program `p3`)                                      |
+|             | Before (fact, `0340ade`; the same at `bbfbf65c`)                                                              | After (prototype output, shape E; with `L` and a helper, program `p3`)                                      |
 | ----------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Both halves | no diagnostic                                                                                                 | no diagnostic                                                                                               |
 | WGSL        | `const M: f32 = mix(0.0, 3e+38, 3.0);`                                                                        | `let _c14 = 3.0;` `let _k_M = mix(0.0, 3e+38, _c14);` at the top of each function that reads `M`            |
@@ -444,25 +516,26 @@ let v: f32 = acos(1.5);
 | Value       | oracle `9.000000000000001e+38`; W none (Tint refuses); G Infinity                                             | oracle `9.000000000000001e+38`; W Infinity; G Infinity. The oracle and the device differ (OD-5, 2026-12-03) |
 
 **Programs D1 to D6: the six forms of 0168 at module scope.** The sources are
-`const K1: f32 = 1. / 0.;` and the five like it. **Depends on the implementation of 0168** (see
-"How 0169 depends on 0168"): today each is refused. The "After" column is prototype output with the
-module-scope checks of 0168 stubbed. It is the output that the lift gives once the front end lets the
-form through.
+`const K1: f32 = 1. / 0.;` and the five like it. **Fact (`bbfbf65c`).** 0168 is implemented. Each
+form compiles in a function and is refused at module scope with S-M (see "How 0169 depends on
+0168"). The "After" column is prototype output (`0340ade`) with the module-scope checks of 0168
+stubbed. It is the output that the lift gives once the front end lets the form through. The "Before"
+column of the table below names the sentence of `bbfbf65c`; the first revision named S5 and S9 to S12.
 
-| Form          | Before (fact, `0340ade`; both halves) | After: both halves (prototype) | After: WGSL of the lifted `let` (prototype, shape E) | Oracle                 | W (SwiftShader) | G (SwiftShader)                                |
-| ------------- | ------------------------------------- | ------------------------------ | ---------------------------------------------------- | ---------------------- | --------------- | ---------------------------------------------- |
-| `1. / 0.`     | `TS8003` S5                           | no diagnostic                  | `let _c5 = 1.0;` `let _k_K1 = (_c5 / 0.0);`          | Infinity               | Infinity        | Infinity                                       |
-| `1. % 0.`     | `TS8003` S5                           | no diagnostic                  | `let _c6 = 1.0;` `let _k_K6 = (_c6 % 0.0);`          | NaN                    | NaN             | **1** (GLSL: `(_c6 - 0.0 * trunc(_c6 / 0.0))`) |
-| `exp(100.)`   | `TS8003` S9                           | no diagnostic                  | `let _c6 = 100.0;` `let _k_K2 = exp(_c6);`           | 2.6881171418161356e+43 | Infinity        | Infinity                                       |
-| `10. ** 40.`  | `TS8003` S10                          | no diagnostic                  | `let _c7 = 40.0;` `let _k_K3 = pow(10.0, _c7);`      | 1e+40                  | Infinity        | Infinity                                       |
-| `3e38 * 10.`  | `TS8003` S11                          | no diagnostic                  | `let _c8 = 3e+38;` `let _k_K4 = (_c8 * 10.0);`       | 3e+39                  | Infinity        | Infinity                                       |
-| `3e38 + 3e38` | `TS8003` S12                          | no diagnostic                  | `let _c5 = 3e+38;` `let _k_K5 = (_c5 + 3e+38);`      | 6e+38                  | Infinity        | Infinity                                       |
+| Form          | Before (fact, `bbfbf65c`; both halves) | After: both halves (prototype) | After: WGSL of the lifted `let` (prototype, shape E) | Oracle                 | W (SwiftShader) | G (SwiftShader)                                |
+| ------------- | -------------------------------------- | ------------------------------ | ---------------------------------------------------- | ---------------------- | --------------- | ---------------------------------------------- |
+| `1. / 0.`     | `TS8003` S5                            | no diagnostic                  | `let _c5 = 1.0;` `let _k_K1 = (_c5 / 0.0);`          | Infinity               | Infinity        | Infinity                                       |
+| `1. % 0.`     | `TS8003` S5                            | no diagnostic                  | `let _c6 = 1.0;` `let _k_K6 = (_c6 % 0.0);`          | NaN                    | NaN             | **1** (GLSL: `(_c6 - 0.0 * trunc(_c6 / 0.0))`) |
+| `exp(100.)`   | `TS8003` S9                            | no diagnostic                  | `let _c6 = 100.0;` `let _k_K2 = exp(_c6);`           | 2.6881171418161356e+43 | Infinity        | Infinity                                       |
+| `10. ** 40.`  | `TS8003` S10                           | no diagnostic                  | `let _c7 = 40.0;` `let _k_K3 = pow(10.0, _c7);`      | 1e+40                  | Infinity        | Infinity                                       |
+| `3e38 * 10.`  | `TS8003` S11                           | no diagnostic                  | `let _c8 = 3e+38;` `let _k_K4 = (_c8 * 10.0);`       | 3e+39                  | Infinity        | Infinity                                       |
+| `3e38 + 3e38` | `TS8003` S12                           | no diagnostic                  | `let _c5 = 3e+38;` `let _k_K5 = (_c5 + 3e+38);`      | 6e+38                  | Infinity        | Infinity                                       |
 
 Tint accepted every WGSL text and ANGLE linked every GLSL text. The `1. % 0.` row repeats fact M4
 of 0168: SwiftShader takes `0.0 * trunc(inf)` as 0. The difference exists today for `h(1., 0.)`.
 
 **Program E: the module variable with each of the nine forms** (`let v: f32 = <form>;` and an
-entry `v = v + 1; return vec4(v, 0, 0, 1);`). Before: `TS8003` (the table above) for the eight forms
+entry `v = v + 1; return vec4(v, 0, 0, 1);`). Before (`bbfbf65c`, re-measured): `TS8003` (the table above, S-D or S-M) for the eight forms
 that are refused, no diagnostic for `mix`. After (prototype, forms of 0168 stubbed): no
 diagnostic in either half, and Tint and ANGLE accept all nine. The values of `v` after `v + 1` are:
 `sqrt(-1.)`, `acos(1.5)`: NaN on oracle, W and G; `mix`: oracle `9.000000000000001e+38`, W and G
@@ -482,7 +555,11 @@ and `O2`, and ANGLE accepts the GLSL. The oracle runs it (`NaN` values).
 ### The text of the rules and the surface that changes (proposal)
 
 The old sentence is copied word for word from `docs/language-design.md`, `docs/use-typeshade-surface.md`,
-`AGENTS.md` and `src/AGENTS.md` at `0340ade`. The new sentence is a proposal. The owner has not read
+`AGENTS.md` and `src/AGENTS.md`. **Fact (`bbfbf65c`).** Each old sentence was compared with the text
+of `bbfbf65c`. The quotes of section 6.1, Rules 6.3, 6.5 and 8.13, the statement of Rule 11.27,
+surface §12 (edit 1 and edit 3), §24, §26 and §52 and the `AGENTS.md` bullet are word for word.
+The quote of surface §12 edit 2 drifted (below), and so did each line number. The new sentences are
+as before. The new sentence is a proposal. The owner has not read
 these words. The rule text says what the program means. It names no shape: the oracle and the host
 see the constant and the variable start from the initializer on every shape that question 1 offers.
 The file that holds the lift is written "the lift (its file depends on question 1)".
@@ -556,9 +633,9 @@ their initializer the statement that WGSL's module scope lacks." `Derives from` 
 proposal. `Enforced by` gains the lift (its file depends on question 1) and its test.
 
 **Fact (the P8 sentence).** The `Enforced by` text of Rule 11.27 at `0340ade` holds no sentence of
-0156's P8. The module-scope refusal of P8 lives in `refuseConstCall`
-(`src/compiler/ts/lower/const-call.ts`) and in surface §52. The implementation removes it there.
-Rule 11.27 loses no sentence.
+0156's P8, and at `bbfbf65c` it names the in-place and module-scope legs of 0168 and holds no sentence of P8 either. The module-scope refusal of P8 lives in `refuseConstCall`
+(`src/compiler/ts/lower/const-call.ts`) and in surface §52. The implementation removes it there. **Fact (`bbfbf65c`).** Rule 7.4 and surface §22 hold the
+sentence of 0168 that says the same for the float forms (finding 2). Rule 11.27 loses no sentence.
 
 **Surface §12 (module constants), three edits.**
 
@@ -566,12 +643,16 @@ Rule 11.27 loses no sentence.
    value as an expression every backend emits and evaluates:". New: the same, then: "A constant
    whose value needs the shader to run (`const K: f32 = sqrt(-1.)`) has no value at declaration;
    each function that reads it computes it."
-2. Old: "The value must be **constant**: a literal, a **whole** constant declared earlier in the
-   file, a constructor over those, arithmetic over those with a divisor that is not zero, or a
-   **math builtin** over those". New: the divisor clause reads "arithmetic over those", and a
-   sentence follows that says an integer constant must still have a value at compile time (the
-   refusals that stay).
-3. Old (lines 1118 to 1121 at `0340ade`): "Except for a scalar `f64` constant described below, a
+2. Old (`bbfbf65c`, line 1120; the text drifted): "The value must be **constant**: a literal, a
+   **whole** constant declared earlier in the file, a constructor over those, arithmetic over those,
+   or a **math builtin** over those". Pull request #1989 had already removed the divisor clause that
+   the first revision quoted ("with a divisor that is not zero"). New: a sentence follows that says
+   an integer constant must still have a value at compile time (the refusals that stay). **Fact
+   (`bbfbf65c`).** The same paragraph now holds the sentence "A typed integer divisor that is zero
+   folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero is not
+   supported yet in a module constant (§22)." The second of these two sentences is false after this
+   proposal. The edit list does not name it (finding 2 of the re-measurement).
+3. Old (lines 1123 to 1126 at `bbfbf65c`; unchanged text): "Except for a scalar `f64` constant described below, a
    constant that calls a builtin is emitted as the call, since a builtin over constants is a
    constant expression in WGSL and in GLSL ES 3.00, so the GPU computes its own `sin(1.0)`; the
    front end still knows the value, so an integer one can bound a loop, and the CPU oracle
@@ -597,26 +678,31 @@ the sentence names the call and its domain as before, and ends `A module constan
 is not supported yet. The call compiles inside a function, where it is evaluated when the shader
 runs.` (`A module variable …` for a `let` at module scope.)" New: "A module constant or a module
 variable whose initializer is such a call compiles. Each function that reads the constant computes
-it when the shader runs, and each entry sets the variable first." Proposal 0168 edits the
-neighbouring sentences of this bullet (the sentence on a call past the range of f32) when its
-implementation lands. The implementation of 0169 reads the text of that moment.
+it when the shader runs, and each entry sets the variable first." **Fact (`bbfbf65c`, lines 7403 to
+7408).** Pull request #1964 edited the neighbouring sentences of this bullet: it removed the
+sentence on a call past the range of f32 and the sentence on arithmetic over literals. The old text
+above is the text of `bbfbf65c`, and the sentence that follows it reads "A call with a run-time argument is no constant and passes, as Tint takes it."
 
-**`AGENTS.md`, lines 461 to 467 (the `ConstDecl.valueExpr` bullet).** Old: "A non-scalar constant
+**`AGENTS.md`, lines 462 to 467 at `bbfbf65c` (the `ConstDecl.valueExpr` bullet).** Old: "A non-scalar constant
 (vec, array, struct) sets `ConstDecl.valueExpr` instead: a constant-foldable literal Expr that
 every backend uses." New: "A non-scalar constant (vec, array, struct) sets `ConstDecl.valueExpr`
 instead: an Expr that every backend evaluates. When it holds an operation that Rule 11.27 binds in
 a function, the emit lifts it into each function that reads it (change 0169)." The bullet's
 "literal" and "uses" are false for a lifted constant.
 
-**`src/AGENTS.md`.** The row of `core/passes/const-expr.ts` (line 196 at `0340ade`) ends with the sentence
+**`src/AGENTS.md`.** The row of `core/passes/const-expr.ts` (line 199 at `bbfbf65c`) ends with the sentence
 "`constTable` gives the values of the module constants." New: the row also says that a module
 constant or a module variable whose initializer needs the bind is lifted into the functions or the
 entries (change 0169). A new row names the lift, in its file (the file depends on question 1).
 
 **Sentences that this proposal does not edit.**
 
-- Surface §22 (line 2991 at `0340ade`) says the zero-divisor refusal applies "in a module const's
-  initializer". Proposal 0168 edits that paragraph (its "What it touches"). This proposal does not.
+- Surface §22. **Fact (`bbfbf65c`, lines 2979 to 3030).** The sentence that the first revision
+  quoted ("in a module const's initializer") is gone: pull request #1964 rewrote §22. §22 now says
+  that the integer form folds at module scope and, in its bullet "A float form at module scope is
+  not supported yet", that a module constant and a module variable with `1. / 0.`, `1. % 0.` and the
+  operations past the range of f32 get S-M. This proposal as drafted does not edit §22. That bullet
+  is false after this proposal (finding 2 of the re-measurement).
 - Surface §15 says the default of an `override` "must be a literal of that type". It stays true,
   since the `override` default stays refused (the table "What stays refused").
 
@@ -795,7 +881,7 @@ no diagnostic code and no surface form. It removes refusals.
 - Not measured: a hardware GPU, Dawn's D3D and Metal backends, GLSL values on any real driver, the
   values of the WebGL2 pass program, a fused entry, the kernel face on shape E, a class static or a
   namespace member, a struct-typed constant, the run-time cost of a helper that recomputes its
-  constants, the goldens of the six forms of 0168 (the forms are not on `main`), shape H, shape F
+  constants, a golden of the six forms at module scope (0168 is on `main`, and the front end refuses the forms there, so no such golden exists), shape H, shape F
   with a hook, and the name collisions on shape E.
 - Unknown: the duration and the cost of the work.
 - Decided on 2026-12-03: questions 1, 2a, 2b, 3, 4, 5 and 6. To resolve before acceptance: the
@@ -891,23 +977,23 @@ OD-12 (see "Check against the entries").
    - **The cells (fact, from the bundle tables).** For each cell: ceiling today, measured today,
      measured with E.
 
-     | Cell                 | Ceiling today | Measured today | Measured with E |
-     | -------------------- | ------------- | -------------- | --------------- |
-     | runtime `bytes`      | 181937        | 181937         | 182335          |
-     | runtime `initial`    | 52563         | 52270          | 52273           |
-     | runtime `total`      | 183500        | 183500         | 183919          |
-     | emit `bytes`         | 126357        | 126357         | 126734          |
-     | emit `initial`       | 126357        | 126357         | 126734          |
-     | emit `total`         | 126357        | 126357         | 126734          |
-     | fuse `bytes`         | 125499        | 125499         | 125922          |
-     | fuse `initial`       | 17780         | 17768          | 17768           |
-     | fuse `total`         | 125958        | 125958         | 126335          |
-     | algorithms `bytes`   | 71875         | 71834          | 71834           |
-     | algorithms `initial` | 70844         | 70781          | 70781           |
-     | algorithms `total`   | 70844         | 70781          | 70781           |
-     | random `bytes`       | 53268         | 53252          | 53252           |
-     | random `initial`     | 52353         | 52252          | 52252           |
-     | random `total`       | 52353         | 52252          | 52252           |
+     | Cell                 | Ceiling today | Measured today (`0340ade`; equal at `bbfbf65c`) | Measured with E |
+     | -------------------- | ------------- | ----------------------------------------------- | --------------- |
+     | runtime `bytes`      | 181937        | 181937                                          | 182335          |
+     | runtime `initial`    | 52563         | 52270                                           | 52273           |
+     | runtime `total`      | 183500        | 183500                                          | 183919          |
+     | emit `bytes`         | 126357        | 126357                                          | 126734          |
+     | emit `initial`       | 126357        | 126357                                          | 126734          |
+     | emit `total`         | 126357        | 126357                                          | 126734          |
+     | fuse `bytes`         | 125499        | 125499                                          | 125922          |
+     | fuse `initial`       | 17780         | 17768                                           | 17768           |
+     | fuse `total`         | 125958        | 125958                                          | 126335          |
+     | algorithms `bytes`   | 71875         | 71834                                           | 71834           |
+     | algorithms `initial` | 70844         | 70781                                           | 70781           |
+     | algorithms `total`   | 70844         | 70781                                           | 70781           |
+     | random `bytes`       | 53268         | 53252                                           | 53252           |
+     | random `initial`     | 52353         | 52252                                           | 52252           |
+     | random `total`       | 52353         | 52252                                           | 52252           |
 
      **Budget column note (fact).** The gate checks `scripts/bundle-budget.json`. It holds the
      ceiling's number in every runtime, emit and fuse cell except `runtime` `initial` (52335) and
@@ -974,14 +1060,13 @@ OD-12 (see "Check against the entries").
      the same answer on every target". Rule 1.3 names the CPU oracle "the reference evaluation of
      the meaning", so the oracle's NaN is the meaning and GLSL's 1 is the difference. Rule 6.3's
      rationale gives "one value on every backend" as its reason.
-   - **The side of 0168 question 6 and OD-12.** 0168 question 6 decided option 1 ("추천대로", accepted,
-     not implemented): the form compiles in a function, with this difference as a recorded cost.
+   - **The side of 0168 question 6 and OD-12.** 0168 question 6 decided option 1 ("추천대로"; implemented, `bbfbf65c`): the form compiles in a function, with this difference as a recorded cost.
      OD-12 says a form that TypeScript accepts is not refused for the compiler's convenience.
    - **Example under Rule 1.6.** `const K: f32 = 1. % 0.;` read in a fragment gives NaN on WGSL and
      the oracle and 1 on GLSL: one source, two answers, and no function was written.
    - **Example under 0168 question 6 and OD-12.** `h(1., 0.)` with `h(a, b) = a % b` compiles today
-     and gives NaN on W and 1 on G. The direct form `return 1. % 0.;` in a function compiles once
-     0168 is implemented, with the same pair.
+     and gives NaN on W and 1 on G. The direct form `return 1. % 0.;` in a function compiles
+     (0168 is implemented; `bbfbf65c`, probe: no diagnostic in either half), with the same pair.
    - **Option (a).** The module constant compiles with the recorded difference, as in a function.
      Risk: a program that reads it differs between WebGPU and WebGL2. Undo: possible (OD-6).
    - **Option (b).** The module constant `1. % 0.` stays refused as "not supported yet" until the
@@ -997,6 +1082,8 @@ OD-12 (see "Check against the entries").
    place of the one that the text had before (two pull requests, the six forms after 0168). Reason:
    pull request #1964 (0168) has merged, so the dependency that made two pull requests no longer
    exists. The text below is the earlier recommendation and its alternative, kept as the record.
+   Its statements about the state of `main` are those of `0340ade`: at `bbfbf65c` 0168 is
+   implemented and the six forms compile in a function.
    - **Action.** Decide whether the implementation is one pull request after 0168 or two pull requests.
    - Reason: the class D forms compile in a function today, so the module-scope gap is OD-12's gap
      with no dependency. The six forms are refused in a function today, and a module scope that
@@ -1077,9 +1164,10 @@ OD-12 (see "Check against the entries").
 
 Open, each with its reason and its next action:
 
-- Proposal 0168 was accepted and not implemented when this text was drafted. Pull request #1964 has
-  merged since (question 3). Next action: the implementing pull request reads the six forms against
-  the implemented 0168 and replaces the prototype's stubs (F1) with its checks.
+- Proposal 0168 was accepted and not implemented when this text was drafted. It is implemented on
+  `main` at `bbfbf65c` (Re-measurement record). Next action: the implementing pull request reads
+  the six forms against the implemented 0168 and removes its module-scope refusals (finding 1),
+  where the prototype stubbed them (F1).
 - Shape E lacks the lift in the WebGL2 pass program (F5). Reason: the pass program does not run the
   pass. The same error exists today for any non-literal initializer. Next action: the implementation
   calls the lift in the pass chain and reads the pass program's values. This is an acceptance
@@ -1116,6 +1204,44 @@ Open, each with its reason and its next action:
 - The revised text has had no second independent review. Next action: the orchestrating session
   runs it before the proposal is accepted.
 - Downstream repositories were not searched (below).
+
+**Findings of the re-measurement (fact, `bbfbf65c`, 2026-12-03).** Each finding touches the
+design as drafted. This revision does not adapt the design to a finding. It records the evidence.
+Each next action belongs to the owner or to the reviewer of the proposal.
+
+1. **P5 names too few refusal sites.** P5 says the module branch of `refuseConstCall` goes, with its
+   sentence. On `bbfbf65c` the module-scope refusal of the six forms of 0168 is a second set of
+   sites: `moduleZeroDivision`, `refuseF32OutOfRange`, the range branch of `refuseConstCall`,
+   `foldsToZero` of `isFoldableValueExpr` and the sentence builder `moduleRunTimeSentence`. Question
+   3 (decided) says that the one implementing pull request covers the six forms, so these sites
+   must go. The front-end list of "What it touches" and the Applicability row now name the files
+   (this revision added `module-zero-division.ts` and `module-run-time-sentence.ts` to the
+   Applicability row, as facts about where the code is). The tests that pin S-M are
+   `src/compiler/ts/module-scope-forms.test.ts`, `module-const-invariants.test.ts`,
+   `zero-divisor.test.ts`, `const-call-domain.test.ts` and `module-const-f64.test.ts` (the last one
+   for `f64`, which stays refused). Next action: the reviewer reads P5 and the touched list.
+2. **Texts that this proposal makes false are not on its edit list.** The proposal edits Rules
+   6.3, 6.5, 8.13 and 11.27 and surface §12, §24, §26 and §52. On `bbfbf65c` these texts also say
+   that a float form at module scope is refused, and this proposal makes them false:
+   - Rule 7.4 (`docs/language-design.md`, line 691): "At module scope the float forms of the last
+     sentence are not implemented yet. They are refused with the "not supported yet" sentence of
+     surface §22 until F6 of `changes/0168-constants-written-in-place-compile.md` (OD-9)."
+     The `Enforced by` line of Rule 7.4 says `moduleZeroDivision` refuses the float form.
+   - Surface §22 (lines 2979 to 3030): the bullet "A float form at module scope is not supported
+     yet."
+   - Surface §12 (line 1123): "A float division or remainder by a constant zero is not supported
+     yet in a module constant (§22)."
+   - `AGENTS.md`, the `scripts/compile-gate.ts` paragraph (line 34): "six hand-written module
+     constants of the float forms that stay refused until F6, each of which Tint must refuse", and
+     `CONST_BIND_MODULE_REFUSED` of `scripts/compile-gate.ts` (line 1597).
+   - The front matter lists neither Rule 7.4 nor surface §22 and §14. `surface` lists 12, 24, 26 and 52. Next action: the owner or the reviewer decides whether the proposal's edit list and its
+     front matter widen, in this proposal's own pull request (`changes/README.md`).
+3. **The "Before" of programs D1 to D6 differs.** The refusal sentence is S-M, not the first
+   revision's S5 and S9 to S12. This is a correction of a fact. It changes no decision.
+4. **Nothing else undermined a decision.** The forms that the proposal lifts are still refused at
+   module scope on `bbfbf65c`, `mix` still compiles in both halves, the bundle numbers and ceilings
+   equal those of `0340ade`, and each rule quote that the proposal calls "old" holds word for word
+   (the quote of surface §12 edit 2 drifted, which is a quote and no decision).
 
 Out of scope: a scalar `f64` constant with such an initializer; a call of a declared function in a
 module initializer; a `workgroup` variable with an initializer; a warning; rounding of the oracle's
