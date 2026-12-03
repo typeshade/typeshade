@@ -16,6 +16,7 @@ import { collectStatements } from './structs/collect-statements.js';
 import type { CollectionState } from './structs/collection-state.js';
 import { finaliseStructs } from './structs/finalise-structs.js';
 import { reachableCandidates } from './structs/inheritance.js';
+import { collectLiteralStructs } from './object-classes/literal-struct.js';
 export { inferredFieldOf } from './structs/field-shapes.js';
 export { hasRefusedIoAttribute } from './structs/entry-io.js';
 export { noteRefusedGenerics } from './structs/candidates.js';
@@ -64,6 +65,7 @@ export function collectStructs(
     statements.push({ stmt, prefix });
   });
   collectStatements(state, { statements, reachable, refusedGenerics });
+  collectLiteralStructs(state);
   return finaliseStructs(state, candidates, reachable);
 }
 
