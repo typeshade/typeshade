@@ -142,7 +142,19 @@ The orchestrating session relayed on 2026-12-02 that the owner approved with the
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the implementing commits, the delivered configuration and the observed results of the functional and document checks.
+Delivery is in parts. Part 1 delivers the representation (Proposal item 1), the tag from the value's origin for an assignment, an argument and a `return` (item 3, first half), the positions (item 5) and the Rule 7.10, Rule 7.8, Rule 5.3 and surface §28 and §76 text. The observed results of Part 1 are in its pull request.
+
+**Deviations** (the delivered work against the approved text, as of Part 1):
+
+| #   | Difference                                                                                                                                                                                                              | Disposition                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 1   | The narrowing forms of item 3 (`typeof`, a discriminant field, `instanceof`, the control-flow forms) are not read by the compiler. A read of a union as one member is not refused with the `TS8003` sentence of item 2. | open: Part 2.                                    |
+| 2   | Arithmetic and builtins on a union (item 4, Definitions 2 to 4) are not a `switch` on the tag.                                                                                                                          | open: Part 3.                                    |
+| 3   | A union with `undefined` or `null` (item 6) keeps the old `TS8002` sentence "A union is more than one type…".                                                                                                           | open: Part 3, and OD-12 makes it a gap to close. |
+| 4   | A union as a field or an element is not tested, and the tag of an argument that carries a union is held as the struct, not recomputed (Definition 5).                                                                   | open: Part 2.                                    |
+| 5   | A union that holds a texture, a sampler, an atomic or an array with no size is refused by the member's own refusal, not by the sentence of the table.                                                                   | open: Part 2.                                    |
+| 6   | A union of struct members with no discriminant (Definition 6) has no test.                                                                                                                                              | open: Part 2, with proposal 0161.                |
+| 7   | The CPU oracle holds the union as a struct, as the emitted code does. No Tint measurement of a branch exists, since Part 1 emits no branch.                                                                             | open: Part 2 (Rule 13.3).                        |
 
 ## What it owes downstream
 

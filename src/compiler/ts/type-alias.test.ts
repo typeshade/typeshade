@@ -188,18 +188,15 @@ describe('what a type alias still does not do', () => {
     );
   });
 
-  it('a union of two types and a generic alias keep their refusals', () => {
+  it('a union of two types is taken and a generic alias keeps its refusal', () => {
     expect(
       errorsOf(
         file(
           `type N = f32 | i32\nfunction f(a: N): f32 {\n  return 1.\n}\n`,
           `  return vec4(1., 0., 0., 1.)`,
         ),
-      )[0],
-    ).toContain(
-      'A union is more than one type and a GPU value has exactly one, so "f32 | i32" would ' +
-        'have to be f32 in one place and i32 in another. Write one function per type.',
-    );
+      ),
+    ).toEqual([]);
     expect(
       errorsOf(
         file(
