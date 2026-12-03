@@ -211,6 +211,7 @@ import { allKindsModule, type AllKindsNames } from '../src/core/testing/all-kind
 import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js';
 
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
+import { RECURSION_SOURCE } from './compile-gate-recursion.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
 import {
   CLASS_D_FORMS,
@@ -1280,6 +1281,17 @@ const SCALAR_CAST_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: 
   return [{ id: 'scalar-cast/typed', module: c.module, renderable: true }];
 })();
 
+/** `recursion/cycles`, judged as an example is: direct and mutual call cycles in a fragment entry
+ *  (change 0163). Tint and ANGLE must accept the state machine and its stack. */
+const RECURSION_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: boolean }[] => {
+  const c = compile(RECURSION_SOURCE);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) {
+    throw new Error(`the recursion program does not compile: ${errors[0]!.message}`);
+  }
+  return [{ id: 'recursion/cycles', module: c.module, renderable: true }];
+})();
+
 // ── The const-call leg (#613, Rule 13.3) ──
 
 /** A render pair whose fragment entry makes the calls Tint accepts beside the ones it refuses:
@@ -2032,6 +2044,7 @@ function jobs(): Job[] {
     ...ENTRY_IO_EXAMPLES,
     ...OPEN_LOOP_EXAMPLES,
     ...SCALAR_CAST_EXAMPLES,
+    ...RECURSION_EXAMPLES,
   ]
     .map((ex) => {
       const cut = ex.id === CUT;

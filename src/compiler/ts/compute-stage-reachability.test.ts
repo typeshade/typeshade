@@ -222,15 +222,7 @@ for (const barrier of [false, true]) {
   });
 }
 
-it('keeps a recursive helper refusal and terminates the stage walk', () => {
+it('terminates the stage walk on a call cycle and takes it', () => {
   const body = `function recur(): f32 { return recur(); }\n${entry('fragment', 'return vec4(recur());')}`;
-  paired(body, [
-    {
-      text: 'recur()',
-      start: `"use typeshade";\n${body}`.indexOf('return recur()') + 7,
-      code: 'TS8031',
-      message:
-        'Recursive call: "recur" -> "recur". WGSL has no call stack, so a function must not take part in a call cycle.',
-    },
-  ]);
+  paired(body);
 });

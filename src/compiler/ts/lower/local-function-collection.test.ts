@@ -114,8 +114,8 @@ describe('a local function with no written result type infers it (Rule 8.19, cha
     const body = (decl: string): string =>
       `"use typeshade";\nexport function t(vi: u32): u32 {\n  ${decl}\n  return f(vi);\n}\n`;
     const sentence =
-      'Recursive call: "t_f" -> "t_f". WGSL has no call stack, so a function must not take ' +
-      'part in a call cycle.';
+      '"t_f" calls itself and does not write its result type. A function in a call cycle writes ' +
+      'its result type, which is not supported yet: write the result type of "t_f" (change 0163).';
     bothRefuse(
       body('const f = (n: u32) => { if (n > 0) { return f(n - 1) + 1; } return 0; };'),
       'TS8031',
