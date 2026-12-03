@@ -27,6 +27,7 @@ import {
   readingsOf,
   intLiteralRangeMessage,
   retargetIntLitCtx,
+  outOfRangeIntLit,
   reportIntLitRange,
   shiftAmountMessage,
 } from '../../lit-coerce.js';
@@ -128,7 +129,10 @@ function lowerBitwiseAssignOpTo(
   if (isKindlessBitwise(value)) {
     const kind = bop === '<<' || bop === '>>' ? u32T : target.type;
     value = retargetIntLitCtx(value, right, kind);
-    if (reportIntLitRange(value, right, kind, sourceFile, diagnostics)) return undefined;
+    const past = bop === '<<' || bop === '>>' ? outOfRangeIntLit(value, right, kind) : undefined;
+    if (past !== undefined) {
+      value = { op: 'lit', type: u32T, value: past.value & 31 };
+    } else if (reportIntLitRange(value, right, kind, sourceFile, diagnostics)) return undefined;
   }
   const isShift = bop === '<<' || bop === '>>';
   const want = isShift ? u32T : target.type;
