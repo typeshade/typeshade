@@ -72,6 +72,7 @@ import type { ModuleDecl } from '../src/index.js';
 import { hasManifest, parseSpecFields, readManifest, type ExampleSpec } from './_manifest.js';
 import type { ShaderExample, ShaderPass } from './_shared.js';
 import { SHADE_EXT, SHADE_FILES } from './_example-file.js';
+import { isFragmentOnly, suppliedVertexRefusal } from './_pair.js';
 
 export {
   exampleFile,
@@ -185,6 +186,14 @@ function shadeExample(spec: ShadeSpec): ShaderExample {
       (d) => `  ${d.category} ${d.line}:${d.character} ${d.code ?? '—'} ${d.message}`,
     );
     throw new Error(`typeshade: ${file} does not compile\n${lines.join('\n')}`);
+  }
+  if (spec.renderable && isFragmentOnly(module)) {
+    const refusal = suppliedVertexRefusal(module);
+    if (refusal !== null)
+      throw new Error(
+        `typeshade: ${file} is "renderable": true with a fragment entry and no vertex entry, ` +
+          `and the runtime's fullscreen vertex cannot draw it: ${refusal}`,
+      );
   }
   const passes = spec.passes?.map((pass) => compilePass(file, pass));
   if (passes !== undefined) checkPasses(file, spec.id, module, passes);
