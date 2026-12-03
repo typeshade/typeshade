@@ -30,21 +30,29 @@ function isBuiltinCallee(callee: ts.Expression, scope: LoweringScope): boolean {
   );
 }
 
+const isPath = (node: ts.Node): boolean =>
+  ts.isIdentifier(node) ||
+  (ts.isPropertyAccessExpression(node) &&
+    node.questionDotToken === undefined &&
+    isPath(node.expression)) ||
+  (ts.isElementAccessExpression(node) &&
+    node.questionDotToken === undefined &&
+    isPath(node.expression) &&
+    (ts.isIdentifier(node.argumentExpression) || ts.isNumericLiteral(node.argumentExpression)));
+
 function readsUnionPath(node: ts.Node, sourceFile: ts.SourceFile, scope: LoweringScope): boolean {
   if (ts.isFunctionLike(node)) return false;
-  if (
-    ts.isIdentifier(node) ||
-    ts.isPropertyAccessExpression(node) ||
-    ts.isElementAccessExpression(node)
-  ) {
+  if (isPath(node)) {
     const mark = scope.hoistMark();
-    const peeked = peekingReads(() => scope.lower.expression(node, sourceFile, scope, []));
+    const peeked = peekingReads(() =>
+      scope.lower.expression(node as ts.Expression, sourceFile, scope, []),
+    );
     scope.takeHoisted(mark);
     return isUnion(peeked?.type);
   }
   const children: ts.Node[] = [];
-  const operands = ts.isCallExpression(node) ? node.arguments : undefined;
-  if (operands !== undefined) children.push(...operands);
+  if (ts.isCallExpression(node)) children.push(...node.arguments);
+  else if (ts.isPropertyAccessExpression(node)) children.push(node.expression);
   else ts.forEachChild(node, (c) => void children.push(c));
   return children.some((c) => readsUnionPath(c, sourceFile, scope));
 }
@@ -83,6 +91,7 @@ export function lowerUnionCall(
     }
   }
   return dispatchOnTags(
+    node,
     operands,
     { prepare: (cases) => cases, lower: lowerWithin },
     scope,

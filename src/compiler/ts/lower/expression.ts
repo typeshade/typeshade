@@ -64,6 +64,8 @@ import { narrowedIdentifier } from '../tagged/narrow.js';
 import { settleUnionRead } from '../union/read.js';
 import { lowerUnionTest } from '../union/test.js';
 import { lowerUnionBinary } from '../union/binary.js';
+import { lowerUnionUnary } from '../union/unary.js';
+import { lowerLogicalNot } from './expression/logical-not.js';
 import { lowerTypeClaim } from './expression/type-claim.js';
 import { lowerPower } from './expression/power.js';
 import { keysOf } from '../key-types.js';
@@ -302,6 +304,8 @@ function lowerPrefixUnary(
   let operand = lowerExpression(node.operand, sourceFile, scope, diagnostics);
   if (!operand) return undefined;
   if (refuseOptionalUse(operand, node.operand, sourceFile, diagnostics)) return undefined;
+  const unionOperand = lowerUnionUnary(node, operand, sourceFile, scope, diagnostics);
+  if (unionOperand !== 'not-a-union-op') return unionOperand;
   if (node.operator === ts.SyntaxKind.MinusToken) {
     if (isKindlessBitwise(operand)) {
       const negated: Expr = { op: 'unop', type: operand.type, a: operand };
@@ -371,39 +375,8 @@ function lowerPrefixUnary(
     if (!written) return complement;
     return foldKindlessOrRefuse(complement, node, sourceFile, diagnostics);
   }
-  if (node.operator === ts.SyntaxKind.ExclamationToken) {
-    if (operand.type.kind === 'vec' && operand.type.elem === 'bool') {
-      const no: Expr = { op: 'lit', type: boolT, value: false };
-      return {
-        op: 'compare',
-        type: operand.type,
-        cop: '==',
-        a: operand,
-        b: {
-          op: 'construct',
-          type: operand.type,
-          args: Array.from({ length: operand.type.n }, () => no),
-        },
-      };
-    }
-    if (typeKey(operand.type) !== 'bool') {
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Unary "!" requires a bool operand, got ${authorTypeText(operand.type)}.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-    return {
-      op: 'compare',
-      type: boolT,
-      cop: '==',
-      a: operand,
-      b: { op: 'lit', type: boolT, value: false },
-    };
-  }
+  if (node.operator === ts.SyntaxKind.ExclamationToken)
+    return lowerLogicalNot(operand, node, sourceFile, diagnostics);
   pushDiag(diagnostics, sourceFile, node, 'Unsupported unary operator.', TS_CODES.UNSUPPORTED);
   return undefined;
 }

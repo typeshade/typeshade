@@ -8,6 +8,8 @@ import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText } from '../context.js';
 import { anOf } from '../lower/optional-values/sentences.js';
+import { TS_CODES } from '../codes.js';
+import { pushDiag } from '../lower/push-diag.js';
 import { once } from '../lower/optional-values/operands.js';
 import { unionOf } from './coerce.js';
 import { mayBeUnionMember, unionMembers, unionSlotName, unionT } from './registry.js';
@@ -69,12 +71,24 @@ export const canHoldUnion = (types: readonly ShaderType[]): boolean =>
   types.every(mayBeUnionMember);
 
 export function dispatchOnTags(
+  site: ts.Expression,
   operands: readonly TaggedOperand[],
   how: CaseLowering,
   scope: LoweringScope,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
+  if (!scope.canHoist()) {
+    pushDiag(
+      diagnostics,
+      sourceFile,
+      site,
+      `"${site.getText(sourceFile)}" dispatches on the tag of a union, so it needs a statement of its ` +
+        `own: take it in a const on a line of its own first, or, in a loop's condition, in a local the body assigns.`,
+      TS_CODES.UNSUPPORTED,
+    );
+    return undefined;
+  }
   const settled: Settled[] = [];
   for (const operand of operands) {
     const members = unionMembers(operand.value.type);

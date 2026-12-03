@@ -55,6 +55,7 @@ export function lowerUnionBinary(
     return undefined;
   };
   return dispatchOnTags(
+    node,
     operands,
     {
       prepare(cases, out) {
