@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 @group(0) @binding(0) var trail: texture_2d<f32>;
 
 @vertex
@@ -17,9 +13,9 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let hdr = textureLoad(trail, vec2<i32>(v.pos.xy), 0u).rgb;
   let mapped = (hdr / (hdr + vec3<f32>(1.0, 1.0, 1.0)));
   let ground = vec3<f32>(0.03, 0.03, 0.06);
-  return Color(vec4<f32>((ground + mapped), 1.0));
+  return vec4<f32>((ground + mapped), 1.0);
 }

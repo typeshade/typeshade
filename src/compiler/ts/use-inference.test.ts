@@ -1159,10 +1159,6 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
 
   it.each([
     [
-      'return 1 << ((1 << 30) * 4);',
-      'TS8003: The value has to fit: 4294967296 is outside u32, which holds 0 to 4294967295 (§13).',
-    ],
-    [
       'return ii + ((1 << 30) * 4);',
       'TS8003: The value has to fit: 4294967296 is outside i32, which holds -2147483648 to 2147483647 (§13).',
     ],
@@ -1172,6 +1168,10 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ],
   ])('one diagnostic with true text: %s', (body, message) => {
     expect(one(T(body))).toBe(message);
+  });
+
+  it('a shift amount past u32 is taken modulo 32', () => {
+    accepted5(T('return 1 << ((1 << 30) * 4);'), 1);
   });
 
   it('vi + (1 << 31) / 2 is the i32 -1073741824 beside a u32', () => {

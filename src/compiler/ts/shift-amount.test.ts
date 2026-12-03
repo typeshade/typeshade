@@ -66,6 +66,55 @@ describe('a constant shift amount outside 0 to 31, written in a function (change
   });
 });
 
+describe('a constant shift amount past the range of u32 or i32 (change 0168, P2b, D-b)', () => {
+  const PAST = '((1<<30)*4)';
+
+  it('folds the amount to amount & 31, which is the value of JavaScript', () => {
+    const cases: [string, string, number][] = [
+      [`f32(1 << ${PAST})`, '(1 << 0u)', 1],
+      [`f32(u32(uv.x) << ${PAST})`, '(u32(uv.x) << 0u)', 3],
+      [`f32(u32(uv.x) >> (${PAST} + 5))`, '(u32(uv.x) >> 5u)', 0],
+      [`f32(i32(uv.x) << (-(1<<30)*4 - 1))`, '(i32(uv.x) << 31u)', -2147483648],
+      ['f32(1 << -4294967296)', '1.0', 1],
+    ];
+    for (const [expr, wgsl, want] of cases) {
+      const halves = takeForm(expr);
+      expect(wgslAt(halves, 'O0'), expr).toContain(wgsl);
+      expect(expectValue(halves, 3), expr).toBe(want);
+    }
+    const negative = takeForm('f32(1 << (-(1<<30)*4 - 1))');
+    for (const level of LEVELS) expect(wgslAt(negative, level)).toContain('-2147483648');
+    expect(expectValue(negative, 3)).toBe(-2147483648);
+  });
+
+  it('pins the neighbours that were taken before', () => {
+    const cases: [string, string, number][] = [
+      ['f32(1 << 31)', '-2147483648.0', -2147483648],
+      ['f32(1 << 32)', '1.0', 1],
+      ['f32(1 << 40)', '256.0', 256],
+      ['f32(i32(1 << 4294967295))', '-2147483648.0', -2147483648],
+    ];
+    for (const [expr, wgsl, want] of cases) {
+      const halves = takeForm(expr);
+      for (const level of LEVELS) expect(wgslAt(halves, level), expr).toContain(wgsl);
+      expect(expectValue(halves, 3), expr).toBe(want);
+    }
+  });
+
+  it('folds the amount of a compound shift', () => {
+    const cases: [string, 'u32' | 'i32', string, number][] = [
+      [`x <<= ${PAST}`, 'u32', 'x <<= 0u;', 3],
+      [`x >>= ${PAST} + 3`, 'i32', 'x >>= 3u;', 0],
+      ['x <<= -(1<<30)*4 - 1', 'u32', 'x <<= 31u;', 2147483648],
+    ];
+    for (const [body, type, wgsl, want] of cases) {
+      const halves = takeForm('f32(x)', `  let x: ${type} = ${type}(uv.x)\n  ${body}\n`);
+      for (const level of LEVELS) expect(wgslAt(halves, level), body).toContain(wgsl);
+      expect(expectValue(halves, 3), body).toBe(want);
+    }
+  });
+});
+
 describe('a constant vector shift amount outside 0 to 31, written in a function (change 0168, P2b)', () => {
   const vec = (body: string, type: 'vec2u' | 'vec2i' = 'vec2u') =>
     formEntry(

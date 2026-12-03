@@ -16,10 +16,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
   // vec2<u32> → vec2<f32>: WGSL `vec2<f32>(v)`, GLSL `vec2(v)`.
@@ -33,12 +29,12 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   // f32 → u32 (saturating, which is the rule this item documents) and straight back, so the
   // fragment reads the cell index of a 4×4 grid as a float again.
   const scaled = v.uv * 4;
   const cell = vec2u(scaled);
   const back = vec2(cell);
   const shade = (back.x + back.y) / 6;
-  return { color: vec4(shade, 1 - shade, 0.35, 1) };
+  return vec4(shade, 1 - shade, 0.35, 1);
 }

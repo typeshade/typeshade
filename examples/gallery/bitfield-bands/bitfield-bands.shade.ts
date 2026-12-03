@@ -5,10 +5,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(i: builtin<"vertex_index">): VsOut {
   let x: f32;
@@ -27,7 +23,7 @@ export function vs(i: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   let band: i32 = i32(v.uv.x * 4);
   band &= 3;
   band |= 0;
@@ -42,7 +38,7 @@ export function fs(v: VsOut): Color {
   shade ^= 0;
 
   let rgb: vec3;
-  rgb = vec3(0, 0, 0);
+  rgb = vec3(0);
   switch (shade) {
     case 0:
       rgb = vec3(0.1, 0.1, 0.12);
@@ -61,5 +57,5 @@ export function fs(v: VsOut): Color {
     default:
       rgb = vec3(0.85, 0.85, 0.9);
   }
-  return { color: vec4(rgb, 1) };
+  return vec4(rgb, 1);
 }

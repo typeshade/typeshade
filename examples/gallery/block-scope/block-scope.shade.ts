@@ -22,10 +22,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `cutout.shade.ts` draws it: no vertex buffer, a centred [-1, 1] uv.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -35,7 +31,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   const r = length(v.uv);
   // Where in its ring this pixel is, 0 at the inner edge and 1 at the outer: a float `%=`.
   let band: f32 = r * RINGS;
@@ -60,7 +56,7 @@ export function fs(v: VsOut): FsOut {
   let tint: vec3 = vec3(0.1, 0.2, 0.5);
   if (r < 0.5) {
     const p = 1 - r * 2;
-    tint = mix(tint, vec3(1, 0.9, 0.6), vec3(p, p, p));
+    tint = mix(tint, vec3(1, 0.9, 0.6), vec3(p));
   }
   // Sixteen levels of the band, a shift down and back up inside the range a 32-bit integer has.
   const levels: u32 = u32(band * 255) >> 4;
@@ -71,5 +67,5 @@ export function fs(v: VsOut): FsOut {
   // interiors lift.
   const grid = min(abs(cell.x), abs(cell.y));
   const shaded: vec3 = tint * acc + stepped * 0.1 + grid * 0.05;
-  return { color: vec4(shaded / RINGS * 4, 1) };
+  return vec4(shaded / RINGS * 4, 1);
 }

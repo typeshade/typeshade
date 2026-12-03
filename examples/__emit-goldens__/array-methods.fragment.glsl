@@ -61,7 +61,7 @@ bool array_every_fs_p_1(float[3] d) {
   return true;
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec2 p = uv;
@@ -75,5 +75,5 @@ void main() {
   bool _ifc1 = array_every_fs_p_1(d);
   col = mix(col, (col * 0.6), bvec3(_ifc1));
   col += vec3((1.0 - smoothstep(0.0, 0.012, abs((nearest - 0.2)))));
-  color = vec4(col, 1.0);
+  _ret = vec4(col, 1.0);
 }
