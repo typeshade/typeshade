@@ -23,6 +23,7 @@ export function parseStage(
   workgroupSizeOverrides?: readonly [string | undefined, string | undefined, string | undefined];
   workgroupSizeExpressions?: readonly [string | undefined, string | undefined, string | undefined];
   kernelWorkgroup?: KernelWorkgroupAttr;
+  stageRefused?: true;
 } {
   const decos = decoratorsOf(node);
   const isEntry = decos.some((d) => /^@(vertex|fragment|compute)\b/.test(d.getText(sourceFile)));
@@ -131,6 +132,7 @@ export function parseStage(
     else stage = sc.callee;
   }
   let firstStage: string | undefined;
+  let stageRefused = false;
   for (const d of decos) {
     const name = /^@(vertex|fragment|compute)\b/.exec(d.getText(sourceFile))?.[1];
     if (name === undefined) continue;
@@ -142,6 +144,7 @@ export function parseStage(
       `"@${name}" is a second stage attribute on "${node.name?.text ?? 'this function'}", ` +
       `after "@${firstStage}": an entry has exactly one stage, "@vertex", "@fragment" or ` +
       `"@compute([…])" (Rule 8.1).`;
+    stageRefused = true;
     const start = d.getStart(sourceFile);
     if (!diagnostics.some((x) => x.start === start && x.message === message))
       diagnostics.push(makeDiagnostic(sourceFile, d, message, TS_CODES.ATTRIBUTE_NAME));
@@ -204,6 +207,7 @@ export function parseStage(
   }
   return {
     stage,
+    ...(stageRefused ? { stageRefused: true as const } : {}),
     workgroupShape,
     workgroupSizeOverrides,
     workgroupSizeExpressions,
