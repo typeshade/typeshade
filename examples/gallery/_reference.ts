@@ -27,6 +27,10 @@ export const INPUTS = {
   fall: { count: 8, dt: 0.125 },
   bounce: { count: 20, delta: 0.25 },
   scratch: { count: 100 },
+  sync: { count: 64 },
+  override: { count: 1000 },
+  sums: { groups: 16 },
+  tile: { width: 20, height: 12 },
 } as const;
 
 const EXACT: Tolerance = { absolute: 0 };
@@ -218,6 +222,54 @@ function squared(): Record<string, Expected> {
   };
 }
 
+const SYNC_CLAIMS = 64;
+
+function synchronised(winner: number): Record<string, Expected> {
+  const out = Array.from(
+    { length: INPUTS.sync.count },
+    (_, i) => i * 3 + winner + (i === winner ? 0 : winner + 1),
+  );
+  return { claimed: part([winner + 1], EXACT), out: part(out, EXACT) };
+}
+
+function overridden(): Record<string, Expected> {
+  const { count } = INPUTS.override;
+  return {
+    dst: part(
+      Array.from({ length: count }, (_, i) => (i % 17) - 8),
+      EXACT,
+    ),
+  };
+}
+
+function summed(): Record<string, Expected> {
+  const { groups } = INPUTS.sums;
+  const sums = Array.from({ length: groups }, (_, g) =>
+    Array.from({ length: 64 }, (_, i) => ((g * 64 + i) % 7) - 3).reduce((a, x) => a + x, 0),
+  );
+  return { sums: part(sums, EXACT) };
+}
+
+function blurred(): Record<string, Expected> {
+  const { width, height } = INPUTS.tile;
+  const at = (x: number, y: number): number =>
+    ((Math.min(y, height - 1) * width + Math.min(x, width - 1)) * 3) % 11;
+  const dst: number[] = [];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const [lx, ly] = [x % 8, y % 8];
+      const [x0, y0] = [x - lx, y - ly];
+      const sum =
+        at(x, y) +
+        at(x0 + Math.max(lx - 1, 0), y) +
+        at(x0 + Math.min(lx + 1, 7), y) +
+        at(x, y0 + Math.max(ly - 1, 0)) +
+        at(x, y0 + Math.min(ly + 1, 7));
+      dst.push(sum / 5);
+    }
+  return { dst: part(dst, FLOAT) };
+}
+
 /** The reference of each gallery example with a host, by id, each part with its tolerance. */
 export function reference(): Readonly<Record<string, Readonly<Record<string, Expected>>>> {
   const { count, threshold } = INPUTS.push;
@@ -239,6 +291,10 @@ export function reference(): Readonly<Record<string, Readonly<Record<string, Exp
     'loop-struct-array': fallen(),
     'particle-step': ticked(),
     'workgroup-scratch': squared(),
+    'compute-sync': synchronised(0),
+    'workgroup-override': overridden(),
+    'workgroup-reduce': summed(),
+    'workgroup-tile-2d': blurred(),
   };
 }
 
@@ -247,6 +303,7 @@ export function reference(): Readonly<Record<string, Readonly<Record<string, Exp
  *  held to the set of values its first arrival may hold, since which invocation counts itself
  *  first is not named. */
 export function compare(id: string, got: Outputs | string | undefined): string[] {
+  if (id === 'compute-sync' && typeof got === 'object') return compareSync(got);
   const lines = compareParts(id, got, reference()[id]);
   if (id === 'atomic-histogram' && typeof got === 'object') {
     const first = got['firstValue']?.[0];
@@ -254,4 +311,14 @@ export function compare(id: string, got: Outputs | string | undefined): string[]
       lines.push(`${id}.firstValue: ${first} is a value of no element of the input`);
   }
   return lines;
+}
+
+/** `compute-sync` is held to the result of the winner it reports: which invocation wins the
+ *  compare-exchange is not named, so `claimed` may hold the claim of any of the 64 invocations, and
+ *  `out` must be what that winner gives. */
+function compareSync(got: Outputs): string[] {
+  const claimed = got['claimed']?.[0];
+  if (claimed === undefined || !Number.isInteger(claimed) || claimed < 1 || claimed > SYNC_CLAIMS)
+    return [`compute-sync.claimed: ${claimed} is the claim of no invocation (1 to ${SYNC_CLAIMS})`];
+  return compareParts('compute-sync', got, synchronised(claimed - 1));
 }

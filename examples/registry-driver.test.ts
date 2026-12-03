@@ -11,9 +11,10 @@
 //       `f64` oracle of the same IR (`_oracle.ts`), exact where the determinism report of the
 //       module lists no operation, within `PIXEL` and `RELATIVE` otherwise.
 //
-// What C5 does not cover is `UNCOVERED`, with the reason; `path/parallel-sum` and
-// `hosts/host-program` list no CPU tier, so neither C4 nor C5 runs them. A new example that is in neither list
-// fails the last test of this file, so a hole is never silent.
+// What C5 does not cover is `UNCOVERED`, with the reason; `path/parallel-sum`, `hosts/host-program`
+// and the four gallery modules that reach `workgroupBarrier()` list no CPU tier, so neither C4 nor C5
+// runs them (`gallery-hosts.test.ts` holds their refusal on the CPU tier). A new example that is in
+// neither list fails the last test of this file, so a hole is never silent.
 
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -182,7 +183,14 @@ describe('C5: the CPU run() is held to the f64 oracle of the same IR', () => {
       runnables()
         .filter((r) => !r.tiers.includes('cpu'))
         .map(key),
-    ).toEqual(['path/parallel-sum', 'hosts/host-program']);
+    ).toEqual([
+      'path/parallel-sum',
+      'gallery/compute-sync',
+      'gallery/workgroup-override',
+      'gallery/workgroup-reduce',
+      'gallery/workgroup-tile-2d',
+      'hosts/host-program',
+    ]);
   });
 
   it('is exact where the determinism report lists no operation, and loose where it does', () => {
