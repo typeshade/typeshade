@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 import { compileModule } from '../../../../core/oracle.js';
+import type { Expr } from '../../../../core/ir/nodes.js';
+import { f32T, u32T, type ShaderType } from '../../../../core/ir/types.js';
+import { LoweringScope } from '../../context.js';
+import { repeatedAssign } from './repeated-assign.js';
 import { MAX_ELEMENTS_OUTSIDE_STORAGE } from '../../array-limits/limits.js';
 
 const KERNEL = `@compute([1]) export function k(): void`;
@@ -109,9 +113,54 @@ interface C { a: array<f32, 70000>; b: f32; }
 declare const s: storage<C, "read_write">;
 ${KERNEL} { const v = s.b; s.a = new Array(70000).fill(v + 1.); }
 `;
+    expect(bothTake(source).result.wgsl).toContain('_rep');
     const got = run(source, 's', { a: new Array<number>(70000).fill(0), b: 3 }) as {
       a: number[];
     };
     expect(got.a.every((x) => x === 4)).toBe(true);
+  });
+
+  describe('repeatedAssign on a hand-built value', () => {
+    const count = MAX_ELEMENTS_OUTSIDE_STORAGE + 1;
+    const list: ShaderType = { kind: 'array', elem: f32T, size: count };
+    const target: Expr = { op: 'varref', type: list, name: 's' };
+    const repeating = (element: Expr): Expr => ({
+      op: 'construct',
+      type: list,
+      args: Array.from({ length: count }, () => element),
+    });
+    const read: Expr = {
+      op: 'index',
+      type: f32T,
+      base: target,
+      idx: { op: 'lit', type: u32T, value: 0 },
+    };
+    const scope = (): LoweringScope => new LoweringScope();
+
+    it('keeps the list when the element reads the target', () => {
+      expect(repeatedAssign(target, repeating(read), scope())).toBeUndefined();
+    });
+
+    it('keeps the list when the element calls a function', () => {
+      const call: Expr = { op: 'call', type: f32T, fn: 'g', args: [] };
+      expect(repeatedAssign(target, repeating(call), scope())).toBeUndefined();
+    });
+
+    it('keeps the list when the element reads a binding or a module variable', () => {
+      const binding: Expr = { op: 'varref', type: f32T, name: 't' };
+      expect(repeatedAssign(target, repeating(binding), scope())).toBeUndefined();
+    });
+
+    it('writes a loop for a literal element', () => {
+      const literal: Expr = { op: 'lit', type: f32T, value: 0 };
+      expect(repeatedAssign(target, repeating(literal), scope())?.s).toBe('for');
+    });
+
+    it('writes a loop for a local element', () => {
+      const lexical = scope();
+      const name = lexical.defineTemp('_v', f32T);
+      const local: Expr = { op: 'varref', type: f32T, name };
+      expect(repeatedAssign(target, repeating(local), lexical)?.s).toBe('for');
+    });
   });
 });

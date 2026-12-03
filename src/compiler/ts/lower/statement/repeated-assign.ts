@@ -11,6 +11,29 @@ function repeatedElement(value: Expr): { element: Expr; count: number } | undefi
   return rest.every((a) => a === first) ? { element: first, count: value.args.length } : undefined;
 }
 
+function readsOnlyLocalValues(e: Expr, scope: LoweringScope): boolean {
+  switch (e.op) {
+    case 'lit':
+    case 'constref':
+    case 'overrideref':
+    case 'param':
+      return true;
+    case 'varref': {
+      const kind = scope.resolveIr(e.name)?.kind;
+      return kind === 'local' || kind === 'param';
+    }
+    case 'unop':
+      return readsOnlyLocalValues(e.a, scope);
+    case 'binop':
+    case 'compare':
+      return readsOnlyLocalValues(e.a, scope) && readsOnlyLocalValues(e.b, scope);
+    case 'construct':
+      return e.args.every((a) => readsOnlyLocalValues(a, scope));
+    default:
+      return false;
+  }
+}
+
 function callsNothing(e: Expr): boolean {
   let calls = false;
   eachExpr(e, (x) => {
@@ -21,7 +44,12 @@ function callsNothing(e: Expr): boolean {
 
 export function repeatedAssign(target: Expr, value: Expr, scope: LoweringScope): Stmt | undefined {
   const repeated = repeatedElement(value);
-  if (repeated === undefined || value.type.kind !== 'array' || !callsNothing(target))
+  if (
+    repeated === undefined ||
+    value.type.kind !== 'array' ||
+    !callsNothing(target) ||
+    !readsOnlyLocalValues(repeated.element, scope)
+  )
     return undefined;
   const name = scope.defineTemp('_rep', u32T, true);
   const i: Expr = { op: 'varref', type: u32T, name };
