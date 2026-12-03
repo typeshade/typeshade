@@ -361,16 +361,14 @@ ${FS}`;
     expect(editorOf(enumRead)).toEqual([`typeshade ${refused}`]);
   });
 
-  it('a function read as a value is a function, generic or not', () => {
-    for (const head of [
-      'function PI(): f32 {\n  return 1.;\n}\n',
-      'function PI<T>(x: T): T {\n  return x;\n}\n',
-    ]) {
-      const src = `"use typeshade";\n${head}function g(): f32 {\n  return PI;\n}\n${FS}`;
-      const sentence = `${TS_CODES.UNSUPPORTED} "PI" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "PI(...)", or hand it to a parameter that takes a function (Rule 8.18).`;
-      expect(diagnosticsOf(src)).toEqual([sentence]);
-      expect(editorOf(src)).toEqual([`typeshade ${sentence}`]);
-    }
+  it('a generic function read as a value is refused, a plain one is a function value', () => {
+    const generic = `"use typeshade";\nfunction PI<T>(x: T): T {\n  return x;\n}\nfunction g(): f32 {\n  return PI;\n}\n${FS}`;
+    const sentence = `${TS_CODES.UNSUPPORTED} "PI" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "PI(...)", or hand it to a parameter that takes a function (Rule 8.18).`;
+    expect(diagnosticsOf(generic)).toEqual([sentence]);
+    expect(editorOf(generic)).toEqual([`typeshade ${sentence}`]);
+    const plain = `"use typeshade";\nfunction PI(): f32 {\n  return 1.;\n}\nfunction g(): f32 {\n  const h = PI;\n  return h();\n}\n${FS}`;
+    expect(diagnosticsOf(plain)).toEqual([]);
+    expect(editorOf(plain)).toEqual([]);
   });
 
   it('an interface declares no value, so the constant still reads through it', () => {

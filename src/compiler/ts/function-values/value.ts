@@ -18,11 +18,7 @@ export function functionValueEligible(decl: FuncDecl, scope: LoweringScope): boo
   );
 }
 
-export function lowerFunctionValue(
-  decl: FuncDecl,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-): Expr {
+export function lowerFunctionValue(decl: FuncDecl, sourceFile: ts.SourceFile): Expr {
   const type = functionValueT({ params: decl.params.map((p) => p.type), ret: decl.ret! });
   const structName = (type as { name: string }).name;
   wantFunctionValue(sourceFile, structName, decl.name);

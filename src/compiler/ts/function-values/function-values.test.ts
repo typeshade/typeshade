@@ -39,8 +39,8 @@ describe('a function held in a local (proposal 0162)', () => {
       program('const k = 2.; const g = k > 1. ? sq : neg; return vec4(g(3.), 0., 0., 1.);'),
     );
     expect(result.wgsl).toContain('switch');
-    expect(result.glsl.fragment).toContain('switch (');
-    expect(result.glsl.fragment).toContain('uint tag');
+    expect(result.glsl?.fragment).toContain('switch (');
+    expect(result.glsl?.fragment).toContain('uint tag');
   });
   it('keeps the refusal of a local function that captures a variable (part 2)', () => {
     bothRefuse(

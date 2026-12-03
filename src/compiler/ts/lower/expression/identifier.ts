@@ -79,7 +79,7 @@ export function lowerIdentifier(
     if (c !== undefined && !declaresValue(declared)) return { op: 'lit', type: f32T, value: c };
     const asValue = scope.resolveCallee(node.text);
     if (asValue !== undefined && functionValueEligible(asValue, scope)) {
-      return lowerFunctionValue(asValue, sourceFile, scope);
+      return lowerFunctionValue(asValue, sourceFile);
     }
     if (
       scope.resolveCallee(node.text) !== undefined ||

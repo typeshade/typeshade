@@ -136,7 +136,9 @@ export function lowerCall(
   const heldValue = ts.isIdentifier(callee) ? scope.resolve(callee.text) : undefined;
   if (heldValue !== undefined && functionValueSignature(heldValue.type) !== undefined) {
     const held = scope.lower.expression(callee, sourceFile, scope, diagnostics);
-    return held === undefined ? undefined : lowerHeldCall(node, held, sourceFile, scope, diagnostics);
+    return held === undefined
+      ? undefined
+      : lowerHeldCall(node, held, sourceFile, scope, diagnostics);
   }
   const mathBinding = ts.isIdentifier(callee) ? mathBindingOf(callee) : undefined;
   const refuseVectorArgs = (args: readonly Expr[], member: string, fixId = member): boolean => {
