@@ -1,4 +1,6 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
+import { functionValueSignature } from '../function-values/registry.js';
+import { lowerHeldCall } from '../function-values/value.js';
 import { isUndecidedRead } from '../use-inference.js';
 import {
   isAbstractRead,
@@ -131,6 +133,11 @@ export function lowerCall(
   let ctor: { n: 2 | 3 | 4; elem: VecCtorElem } | undefined;
   let ctorName = '';
 
+  const heldValue = ts.isIdentifier(callee) ? scope.resolve(callee.text) : undefined;
+  if (heldValue !== undefined && functionValueSignature(heldValue.type) !== undefined) {
+    const held = scope.lower.expression(callee, sourceFile, scope, diagnostics);
+    return held === undefined ? undefined : lowerHeldCall(node, held, sourceFile, scope, diagnostics);
+  }
   const mathBinding = ts.isIdentifier(callee) ? mathBindingOf(callee) : undefined;
   const refuseVectorArgs = (args: readonly Expr[], member: string, fixId = member): boolean => {
     const vector = args.find(

@@ -30,7 +30,7 @@ export function orderedStructDecls<S extends { readonly decl: StructDecl }>(
     const decl = optional.get(name);
     if (decl === undefined || placed.has(name)) return;
     const self: ShaderType = { kind: 'struct', name };
-    const held = unionMembers(self) ?? [optionalInner(self)!];
+    const held = unionMembers(self) ?? [optionalInner(self)].filter((t) => t !== undefined);
     const deps = new Set<string>();
     for (const m of held) structNamesOf(m, deps);
     for (const dep of deps) {
