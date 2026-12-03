@@ -574,13 +574,13 @@ describe('examples/gallery/inferred-returns/inferred-returns.shade.ts', () => {
     expect(emitModuleAt(r.module, 'O1')).toContain('fn ring(p: vec2<f32>, r: f32) -> f32 {');
     const at = (uv: number[]): number[] => {
       const arg = [{ pos: [0, 0, 0, 1], uv }];
-      const oracle = r.eval('fs', arg) as { color: number[] };
+      const oracle = r.eval('fs', arg) as number[];
       expect(compileModuleJs(r.module).fns['fs']!(...(arg as never[]))).toEqual(oracle);
       const s = startDebugSession(r.module, 'fs', arg as never[]);
       s.continue();
-      const stepped = (s.result as { color: number[] }).color;
-      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle.color[i]!, 5));
-      return oracle.color.map((c) => Math.round(c * 1000) / 1000);
+      const stepped = s.result as number[];
+      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
+      return oracle.map((c) => Math.round(c * 1000) / 1000);
     };
     expect(at([0.447, -0.053])).toEqual([0.611, 1, 1, 1]);
     expect(at([0.27, 0])).toEqual([1, 0.9, 0.667, 1]);

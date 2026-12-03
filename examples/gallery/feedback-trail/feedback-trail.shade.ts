@@ -14,10 +14,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
   const x = f32(vi & 1) * 4 - 1;
@@ -26,9 +22,9 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   const hdr = textureLoad(trail, vec2i(v.pos.xy), 0).rgb;
   const mapped = hdr / (hdr + vec3(1, 1, 1));
   const ground = vec3(0.03, 0.03, 0.06);
-  return { color: vec4(ground + mapped, 1) };
+  return vec4(ground + mapped, 1);
 }

@@ -30,7 +30,7 @@ void fs_rings(inout float glow, float width, vec2 p, float first, float gap) {
   fs_ring(glow, width, p, (first + (gap * 2.0)));
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec2 p = uv;
@@ -45,5 +45,5 @@ void main() {
   col = mix(col, vec3(1.0), bvec3((length((p - spots_0)) < 0.08)));
   col = mix(col, vec3(1.0), bvec3((length((p - spots_1)) < 0.08)));
   col = mix(col, vec3(1.0), bvec3((length((p - spots_2)) < 0.08)));
-  color = vec4(col, 1.0);
+  _ret = vec4(col, 1.0);
 }

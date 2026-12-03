@@ -405,6 +405,19 @@ f32`. After: in a function and in a compound assignment, each form has the value
   `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse` 125499 bytes before and
   after. This entry is not a release note (OD-6).
 
+- **A shift amount past the range of `u32` or `i32`, and a crossed `clamp` of local vector
+  constants, compile** (change 0168, Amendment A2.3, D-b and D-j; Rules 7.4 and 12.6). Before:
+  `1 << ((1<<30)*4)` in a function, in a compound shift (`x <<= (1<<30)*4`) and at module scope
+  was refused with `TS8003` "The value has to fit: 4294967296 is outside u32, which holds 0 to
+  4294967295 (§13)." in both halves;
+  `clamp(uv, lo, hi)` over `const lo = vec2(1., 0.)` and `const hi = vec2(0.5, 1.)` emitted a
+  run-time `clamp`. After: the amount is `amount & 31`, which is the
+  value of JavaScript (`1 << ((1<<30)*4)` is 1), and the clamp with bounds proved crossed through
+  local vector constants is `min(max(uv, lo), hi)` at every level, as the literal form is. A vector
+  constant that is written to later keeps `clamp`. No sentence, code or name changes. The bundle
+  sizes did not move: `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse`
+  125499 bytes before and after.
+
 - **A bare entry result that carries an attribute it cannot hold is refused in both halves**
   (change 0167; Rule 6.6; surface §3 and §53). Breaking: a program that wrote one of the three
   forms now gets an error. Before: all three compiled with no diagnostic and the compiler dropped

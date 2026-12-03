@@ -63,15 +63,37 @@ export function lowerHeldCall(
   };
 }
 
+function heldCallee(
+  callee: ts.Expression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  if (ts.isParenthesizedExpression(callee))
+    return heldCallee(callee.expression, sourceFile, scope, diagnostics);
+  if (ts.isIdentifier(callee)) {
+    const held = scope.resolve(callee.text);
+    if (held === undefined || functionValueSignature(held.type) === undefined) return undefined;
+    return scope.lower.expression(callee, sourceFile, scope, diagnostics);
+  }
+  if (
+    !ts.isCallExpression(callee) &&
+    !ts.isElementAccessExpression(callee) &&
+    !ts.isPropertyAccessExpression(callee)
+  ) {
+    return undefined;
+  }
+  const value = scope.lower.expression(callee, sourceFile, scope, []);
+  return functionValueSignature(value?.type) === undefined ? undefined : value;
+}
+
 export function lowerHeldCallOf(
   node: ts.CallExpression,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly expr: Expr | undefined } | undefined {
-  const callee = node.expression;
-  const held = ts.isIdentifier(callee) ? scope.resolve(callee.text) : undefined;
-  if (held === undefined || functionValueSignature(held.type) === undefined) return undefined;
-  const value = scope.lower.expression(callee, sourceFile, scope, diagnostics);
-  return { expr: value && lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
+  const value = heldCallee(node.expression, sourceFile, scope, diagnostics);
+  if (value === undefined) return undefined;
+  return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };
 }

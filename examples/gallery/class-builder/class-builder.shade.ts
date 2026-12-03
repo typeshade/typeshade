@@ -15,10 +15,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `rng-method.shade.ts` draws it.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -81,7 +77,7 @@ class Capped extends Disc {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   // A chain as a statement: `at`, then `tinted`, each on `a`.
   let a = Disc.unit();
   a.at(vec2(-0.45, 0)).tinted(vec3(0.95, 0.74, 0.32));
@@ -95,5 +91,5 @@ export function fs(v: VsOut): FsOut {
   let col = mix(vec3(0.07, 0.08, 0.14), a.tint, a.coverage(v.uv));
   col = mix(col, b.tint, b.coverage(v.uv));
   col = mix(col, c.tint, c.coverage(v.uv));
-  return { color: vec4(col, 1) };
+  return vec4(col, 1);
 }

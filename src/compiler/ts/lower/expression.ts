@@ -12,10 +12,11 @@ import {
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
-import { literalPastF32Sentence } from './literal-range-text.js';
+import { lowerWrittenFunctionValue } from '../function-values/written-function.js';
+import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { f32T, boolT, i32T, u32T, isF64, isVec64 } from '../../../core/ir/types.js';
+import { boolT, i32T, u32T, isF64, isVec64 } from '../../../core/ir/types.js';
 import {
   holdReadings,
   integerQuotientIn,
@@ -181,15 +182,7 @@ function lowerExpressionNode(
   if (node.kind === ts.SyntaxKind.ThisKeyword)
     return lowerThis(node, sourceFile, scope, diagnostics);
   if (ts.isNewExpression(node)) return lowerNewOrArray(node, sourceFile, scope, diagnostics);
-  if (ts.isNumericLiteral(node)) {
-    const pastRange = literalPastF32Sentence(node, sourceFile);
-    if (pastRange !== undefined) {
-      pushDiag(diagnostics, sourceFile, node, pastRange, TS_CODES.TYPE_MISMATCH);
-      return undefined;
-    }
-    const v = Number(node.text);
-    return { op: 'lit', type: f32T, value: v };
-  }
+  if (ts.isNumericLiteral(node)) return lowerNumericLiteral(node, sourceFile, diagnostics);
   if (node.kind === ts.SyntaxKind.TrueKeyword) return { op: 'lit', type: boolT, value: true };
   if (node.kind === ts.SyntaxKind.FalseKeyword) return { op: 'lit', type: boolT, value: false };
   if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
@@ -231,6 +224,10 @@ function lowerExpressionNode(
   if (ts.isPropertyAccessExpression(node))
     return lowerPropertyAccess(node, sourceFile, scope, diagnostics);
   if (ts.isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
+  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+    const written = lowerWrittenFunctionValue(node, contextual, sourceFile, scope, diagnostics);
+    if (written !== undefined) return written;
+  }
   if (ts.isConditionalExpression(node))
     return lowerSelect(node, sourceFile, scope, diagnostics, contextual);
   if (ts.isArrayLiteralExpression(node)) {

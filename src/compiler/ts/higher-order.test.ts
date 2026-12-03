@@ -653,7 +653,7 @@ export function run(k: f32): f32 {
 
   it('a choice made at run time, a value, a builtin, or nothing', () => {
     expect(
-      only(
+      errorsOf(
         RUN(`${APPLY}function cube(x: f32): f32 {
   return x * x * x;
 }
@@ -661,9 +661,7 @@ export function run(k: f32): f32 {
   return apply(k > 1. ? sq : cube, k);
 }`),
       ),
-    ).toBe(
-      `${F.UNSUPPORTED} "f" of "apply" takes a function, which a call hands over by its name or as an arrow function written there; "k > 1. ? sq : cube" would choose one at run time, and a shader has no function value to choose with.`,
-    );
+    ).toEqual([]);
     expect(
       only(
         RUN(`${APPLY}export function run(k: f32): f32 {
@@ -708,27 +706,19 @@ export function run(k: f32): f32 {
 }`),
       ),
     ).toEqual([]);
-    const fnType = `${F.UNKNOWN_TYPE} "(x: f32) => f32" is a function type, and nothing a shader holds is a function: a function takes one as a parameter, "f: (x: f32) => f32", and a call hands it a function by its name or as an arrow function written there (Rule 8.18).`;
     expect(
-      only(
+      errorsOf(
         RUN(`function make(): (x: f32) => f32 {
   return (x) => x;
 }
-export function run(k: f32): f32 {
-  return k;
-}`),
-      ),
-    ).toBe(fnType);
-    expect(
-      only(
-        RUN(`class C {
+class C {
   f: (x: f32) => f32;
 }
 export function run(k: f32): f32 {
-  return k;
+  return make()(k);
 }`),
       ),
-    ).toBe(fnType);
+    ).toEqual([]);
   });
 
   it('a parameter of function type on a setter or an entry, and two references into one variable', () => {
@@ -994,13 +984,13 @@ describe('examples/gallery/higher-order/higher-order.shade.ts', () => {
     expect(r.diagnostics).toEqual([]);
     const at = (uv: number[]): number[] => {
       const arg = [{ pos: [0, 0, 0, 1], uv }];
-      const oracle = r.eval('fs', arg) as { color: number[] };
+      const oracle = r.eval('fs', arg) as number[];
       expect(compileModuleJs(r.module).fns['fs']!(...(arg as never[]))).toEqual(oracle);
       const s = startDebugSession(r.module, 'fs', arg as never[]);
       s.continue();
-      const stepped = (s.result as { color: number[] }).color;
-      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle.color[i]!, 5));
-      return oracle.color.map((c) => Math.round(c * 1000) / 1000);
+      const stepped = s.result as number[];
+      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
+      return oracle.map((c) => Math.round(c * 1000) / 1000);
     };
     expect(at([0, 0])).toEqual([0.959, 0.706, 0.318, 1]);
     expect(at([0.5, 0])).toEqual([0.32, 0.714, 0.991, 1]);
