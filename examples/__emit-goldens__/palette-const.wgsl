@@ -10,10 +10,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let x = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -22,7 +18,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let t = ((v.uv.x * HALF) + HALF);
   var band: vec4<f32> = SKY;
   if ((t > STOPS[0])) {
@@ -35,5 +31,5 @@ fn fs(v: VsOut) -> Color {
     band = PALETTE[2];
   }
   let tinted = ((band.rgb * HALF) + (GREY * HALF));
-  return Color(vec4<f32>(tinted, 1.0));
+  return vec4<f32>(tinted, 1.0);
 }
