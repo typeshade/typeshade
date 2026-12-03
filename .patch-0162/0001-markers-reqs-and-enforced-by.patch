@@ -1,0 +1,121 @@
+diff --git a/docs/language-design.md b/docs/language-design.md
+index a53b39623..140a60756 100644
+--- a/docs/language-design.md
++++ b/docs/language-design.md
+@@ -1010,7 +1010,7 @@ A function named as the callback of a fold (`any(xs, isBig)`, `zip(xs, ys, f)`)
+   A call is where TypeScript would read a variable that is not declared yet, so that is where the refusal stands.
+   Before this rule a local function that read a name from the function around it was refused, with the parameter to add instead.
+ - Derives from: ECMAScript [function environment records](https://tc39.es/ecma262/#sec-function-environment-records) (a closure reads the binding, not a copy of it), [FunctionDeclarationInstantiation](https://tc39.es/ecma262/#sec-functiondeclarationinstantiation) (a `function` declaration is instantiated before its block runs), [`let` and `const` declarations](https://tc39.es/ecma262/#sec-let-and-const-declarations) (a binding may not be read before its declaration is evaluated) and [arrow functions](https://tc39.es/ecma262/#sec-arrow-function-definitions) (`this` is the enclosing one); Rule 6.10; Rule 8.8; Rule 8.10; Rule 8.13; surface §14.
+-- Enforced by: `TS8022 UNKNOWN_NAME` for a call before a captured variable's declaration (`"f" reads "y", which is not declared yet where "f" is called: a let or a const is not there before its declaration, and TypeScript throws. Call "f" after "y" is declared.`), `TS8018 ASSIGN_TARGET` and `TS8005 CONST_ASSIGN` for a write through a parameter or a `const`; pinned by `src/compiler/ts/closures.test.ts`, which holds WGSL, GLSL ES 3.00, the CPU oracle, the codegen and the debugger to one value for each form; `src/compiler/ts/function-values/function-values.test.ts` for a function value, its tag and the switch of a call (change 0162); `examples/gallery/closures/closures.shade.ts` in the compile gate.
++- Enforced by: `TS8022 UNKNOWN_NAME` for a call before a captured variable's declaration (`"f" reads "y", which is not declared yet where "f" is called: a let or a const is not there before its declaration, and TypeScript throws. Call "f" after "y" is declared.`), `TS8018 ASSIGN_TARGET` and `TS8005 CONST_ASSIGN` for a write through a parameter or a `const`; pinned by `src/compiler/ts/closures.test.ts`, which holds WGSL, GLSL ES 3.00, the CPU oracle, the codegen and the debugger to one value for each form; `src/compiler/ts/function-values/function-values.test.ts` for a function value, its tag and the switch of a call, and `src/compiler/ts/function-values/function-value-positions.test.ts` for a function value returned, handed on, stored in a field or an element of an array, and an arrow function written where one is expected (change 0162); `examples/gallery/closures/closures.shade.ts` in the compile gate.
+ 
+ **Rule 8.18.** A function whose parameter has a function type, written out (`f: (x: f32) => f32`) or through a type alias of one, takes a function: a function declared at the top of the file or of a namespace, a method, a static method, a constructor, a field that holds a function (Rule 8.16) and a local function (Rule 8.17). It is compiled once for each set of functions its calls hand it, as a generic function is once for each set of type arguments (Rule 8.9), and in each copy a call of the parameter calls the function handed over (`apply_sq`, `apply_run_f`, `Swarm_each_sq`, `run_twice_run_f`).
+ A call hands a function over by its name (a module function, a local function, or a parameter of function type of the function the call is in) or as an arrow function or a function expression written in the call, which is a local function of the calling body (Rule 8.17) and takes its parameter types, and its return type where it writes none, from the parameter's type.
+diff --git a/reqs/rules/RULE-0817.md b/reqs/rules/RULE-0817.md
+index a538eea85..72ca624c0 100644
+--- a/reqs/rules/RULE-0817.md
++++ b/reqs/rules/RULE-0817.md
+@@ -12,6 +12,12 @@ references:
+ - keyword: Rule 8.17
+   path: src/compiler/ts/closures.test.ts
+   type: file
++- keyword: Rule 8.17
++  path: src/compiler/ts/function-values/arguments.ts
++  type: file
++- keyword: Rule 8.17
++  path: src/compiler/ts/function-values/function-value-positions.test.ts
++  type: file
+ - keyword: Rule 8.17
+   path: src/compiler/ts/function-values/function-values.test.ts
+   type: file
+@@ -21,6 +27,12 @@ references:
+ - keyword: Rule 8.17
+   path: src/compiler/ts/function-values/value.ts
+   type: file
++- keyword: Rule 8.17
++  path: src/compiler/ts/function-values/written-function.ts
++  type: file
++- keyword: Rule 8.17
++  path: src/compiler/ts/function-values/written-type.ts
++  type: file
+ - keyword: Rule 8.17
+   path: src/compiler/ts/mutable-parameters.test.ts
+   type: file
+@@ -49,4 +61,4 @@ A function named as the callback of a fold (`any(xs, isBig)`, `zip(xs, ys, f)`)
+   A call is where TypeScript would read a variable that is not declared yet, so that is where the refusal stands.
+   Before this rule a local function that read a name from the function around it was refused, with the parameter to add instead.
+ - Derives from: ECMAScript [function environment records](https://tc39.es/ecma262/#sec-function-environment-records) (a closure reads the binding, not a copy of it), [FunctionDeclarationInstantiation](https://tc39.es/ecma262/#sec-functiondeclarationinstantiation) (a `function` declaration is instantiated before its block runs), [`let` and `const` declarations](https://tc39.es/ecma262/#sec-let-and-const-declarations) (a binding may not be read before its declaration is evaluated) and [arrow functions](https://tc39.es/ecma262/#sec-arrow-function-definitions) (`this` is the enclosing one); Rule 6.10; Rule 8.8; Rule 8.10; Rule 8.13; surface §14.
+-- Enforced by: `TS8022 UNKNOWN_NAME` for a call before a captured variable's declaration (`"f" reads "y", which is not declared yet where "f" is called: a let or a const is not there before its declaration, and TypeScript throws. Call "f" after "y" is declared.`), `TS8018 ASSIGN_TARGET` and `TS8005 CONST_ASSIGN` for a write through a parameter or a `const`; pinned by `src/compiler/ts/closures.test.ts`, which holds WGSL, GLSL ES 3.00, the CPU oracle, the codegen and the debugger to one value for each form; `src/compiler/ts/function-values/function-values.test.ts` for a function value, its tag and the switch of a call (change 0162); `examples/gallery/closures/closures.shade.ts` in the compile gate.
+\ No newline at end of file
++- Enforced by: `TS8022 UNKNOWN_NAME` for a call before a captured variable's declaration (`"f" reads "y", which is not declared yet where "f" is called: a let or a const is not there before its declaration, and TypeScript throws. Call "f" after "y" is declared.`), `TS8018 ASSIGN_TARGET` and `TS8005 CONST_ASSIGN` for a write through a parameter or a `const`; pinned by `src/compiler/ts/closures.test.ts`, which holds WGSL, GLSL ES 3.00, the CPU oracle, the codegen and the debugger to one value for each form; `src/compiler/ts/function-values/function-values.test.ts` for a function value, its tag and the switch of a call, and `src/compiler/ts/function-values/function-value-positions.test.ts` for a function value returned, handed on, stored in a field or an element of an array, and an arrow function written where one is expected (change 0162); `examples/gallery/closures/closures.shade.ts` in the compile gate.
+\ No newline at end of file
+diff --git a/reqs/rules/RULE-0818.md b/reqs/rules/RULE-0818.md
+index 7344031f5..0a2f3d63d 100644
+--- a/reqs/rules/RULE-0818.md
++++ b/reqs/rules/RULE-0818.md
+@@ -15,6 +15,12 @@ references:
+ - keyword: Rule 8.18
+   path: src/compiler/ts/array-methods.test.ts
+   type: file
++- keyword: Rule 8.18
++  path: src/compiler/ts/function-values/arguments.ts
++  type: file
++- keyword: Rule 8.18
++  path: src/compiler/ts/function-values/function-value-positions.test.ts
++  type: file
+ - keyword: Rule 8.18
+   path: src/compiler/ts/function-values/function-values.test.ts
+   type: file
+@@ -24,6 +30,12 @@ references:
+ - keyword: Rule 8.18
+   path: src/compiler/ts/function-values/value.ts
+   type: file
++- keyword: Rule 8.18
++  path: src/compiler/ts/function-values/written-function.ts
++  type: file
++- keyword: Rule 8.18
++  path: src/compiler/ts/function-values/written-type.ts
++  type: file
+ - keyword: Rule 8.18
+   path: src/compiler/ts/higher-order.test.ts
+   type: file
+diff --git a/src/compiler/ts/function-values/arguments.ts b/src/compiler/ts/function-values/arguments.ts
+index 08d7e92a6..fa0caae12 100644
+--- a/src/compiler/ts/function-values/arguments.ts
++++ b/src/compiler/ts/function-values/arguments.ts
+@@ -1,3 +1,5 @@
++// Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
++
+ import ts from 'typescript';
+ import type { LoweringScope } from '../context.js';
+ import type { TsCompilerDiagnostic } from '../diagnostic.js';
+diff --git a/src/compiler/ts/function-values/function-value-positions.test.ts b/src/compiler/ts/function-values/function-value-positions.test.ts
+index 555ac23d0..2653b09bd 100644
+--- a/src/compiler/ts/function-values/function-value-positions.test.ts
++++ b/src/compiler/ts/function-values/function-value-positions.test.ts
+@@ -1,3 +1,5 @@
++// Verifies: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
++
+ import { describe, expect, it } from 'vitest';
+ import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+ import { compileModule } from '../../../core/oracle.js';
+diff --git a/src/compiler/ts/function-values/written-function.ts b/src/compiler/ts/function-values/written-function.ts
+index 41b6a7db5..dbb1a39f3 100644
+--- a/src/compiler/ts/function-values/written-function.ts
++++ b/src/compiler/ts/function-values/written-function.ts
+@@ -1,3 +1,5 @@
++// Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
++
+ import type ts from 'typescript';
+ import type { Expr } from '../../../core/ir/nodes.js';
+ import type { ShaderType } from '../../../core/ir/types.js';
+diff --git a/src/compiler/ts/function-values/written-type.ts b/src/compiler/ts/function-values/written-type.ts
+index a60c7fd26..3d3ac8a51 100644
+--- a/src/compiler/ts/function-values/written-type.ts
++++ b/src/compiler/ts/function-values/written-type.ts
+@@ -1,3 +1,5 @@
++// Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
++
+ import ts from 'typescript';
+ import type { ShaderType } from '../../../core/ir/types.js';
+ import type { TsCompilerDiagnostic } from '../diagnostic.js';
