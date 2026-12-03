@@ -41,6 +41,7 @@ export function parseParams(
     readonly fnName?: string;
     readonly mayBeKernel?: boolean;
     readonly references?: boolean;
+    readonly setter?: boolean;
   } = {},
 ): FuncDecl['params'][number][] | undefined {
   const params: FuncDecl['params'][number][] = [];
@@ -138,7 +139,7 @@ export function parseParams(
       );
       return undefined;
     }
-    if (functionTypeOf(p.type) !== undefined) {
+    if (opts.setter === true && functionTypeOf(p.type) !== undefined) {
       pushDiag(
         diagnostics,
         sourceFile,
