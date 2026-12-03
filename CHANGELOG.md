@@ -363,9 +363,10 @@ below 0. WGSL evaluates a call whose arguments are all constant when it creates 
 refuses this one. It has no value to write; change the argument.` The same constants passed
   through a helper compiled. After: the call compiles in both halves and is evaluated when the
   shader runs. `sqrt(-1.)` is `let _c2 = -1.0;` and `sqrt(_c2)`; `smoothstep(0.25, 0.25, uv.x)` is
-  `f32((uv.x > 0.25))`. A module constant whose initializer is such a call stays refused with
-  `TS8003`, and its sentence now ends: `A module constant with such a call is not supported yet. The
-call compiles inside a function, where it is evaluated when the shader runs.` The refusals that
+  `f32((uv.x > 0.25))`. A module constant or a module variable whose initializer is such a call stays
+  refused with `TS8003` (decisions D12 and D26). Its sentence now ends "A module constant with such a
+  call is not supported yet. The call compiles inside a function, where it is evaluated when the
+  shader runs.", or "A module variable …" for a `let` at module scope. The refusals that
   stay are unchanged: the range sentence (`exp(100.)`), a division by a constant zero, a shift
   amount, crossed `clamp` bounds and `TS8016`. `TS8003` stays a code. The compile gate's const-bind
   leg gains a program of 18 class D calls written in the entry and 13 neighbours inside the domain,
