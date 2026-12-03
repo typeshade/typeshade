@@ -1,8 +1,4 @@
-struct Frame {
-  size: vec2<f32>,
-}
-
-@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn rounds(c: vec2<f32>) -> f32 {
   var z: vec2<f32> = vec2<f32>(0.0, 0.0);
@@ -19,7 +15,7 @@ fn rounds(c: vec2<f32>) -> f32 {
 
 @fragment
 fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-  let uv = (((2.0 * p.xy) - frame.size) / frame.size.y);
+  let uv = (((2.0 * p.xy) - size) / size.y);
   let t = rounds(((1.3 * uv) - vec2<f32>(0.6, 0.0)));
   return vec4<f32>(t, (sqrt(t) * 0.8), (1.0 - t), 1.0);
 }

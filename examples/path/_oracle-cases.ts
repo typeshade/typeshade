@@ -10,9 +10,11 @@
 import type { OracleCase } from '../_oracle.js';
 import { INPUTS } from './_reference.js';
 
-const frame = (time?: number): OracleCase['bindings'] => {
+const canvasSize = (): OracleCase['bindings'] => () => ({ size: [INPUTS.size, INPUTS.size] });
+
+const frame = (time: number): OracleCase['bindings'] => {
   const size = [INPUTS.size, INPUTS.size];
-  return () => ({ frame: { size, ...(time === undefined ? {} : { time }) } });
+  return () => ({ frame: { size, time } });
 };
 
 const drawing = (entry: string, bindings: OracleCase['bindings'] = () => ({})): OracleCase => ({
@@ -24,14 +26,14 @@ const drawing = (entry: string, bindings: OracleCase['bindings'] = () => ({})): 
 
 export const ORACLE_CASES: Readonly<Record<string, OracleCase>> = {
   'first-color': drawing('fs'),
-  'uv-gradient': drawing('fs', frame()),
+  'uv-gradient': drawing('fs', canvasSize()),
   'moving-wave': drawing('fs', frame(INPUTS.time)),
-  'sdf-shapes': drawing('fs', frame()),
-  'tile-pattern': drawing('fs', frame()),
-  fractal: drawing('fs', frame()),
-  palette: drawing('fs', frame()),
+  'sdf-shapes': drawing('fs', canvasSize()),
+  'tile-pattern': drawing('fs', canvasSize()),
+  fractal: drawing('fs', canvasSize()),
+  palette: drawing('fs', canvasSize()),
   'bouncing-balls': drawing('fs', frame(INPUTS.time)),
-  'ray-tracer': drawing('fs', frame()),
+  'ray-tracer': drawing('fs', canvasSize()),
   histogram: {
     kind: 'compute',
     entry: 'histogram',

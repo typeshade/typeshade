@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 var<private> seed: u32 = 7u;
 
 @vertex
@@ -22,11 +18,11 @@ fn next() -> f32 {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let cell = vec2<u32>(u32(((v.uv.x + 1.0) * 32.0)), u32(((v.uv.y + 1.0) * 32.0)));
   seed = (((cell.x * 1973u) + (cell.y * 9277u)) + 26699u);
   let r = next();
   let g = next();
   let b = next();
-  return FsOut(vec4<f32>(r, g, b, 1.0));
+  return vec4<f32>(r, g, b, 1.0);
 }

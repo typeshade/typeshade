@@ -19,10 +19,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 interface Frame {
   steps: i32;
   depth: i32;
@@ -87,7 +83,7 @@ function isqrt(x: f32): f32 {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   const ring = march(v.uv, frame.steps);
   const n = f32(leaves(frame.depth));
   let s = 0;
@@ -96,5 +92,5 @@ export function fs(v: VsOut): Color {
     s += w * isqrt(v.uv.x * 4 + k) * 0.5;
     k += 1;
   }
-  return { color: vec4(ring, fract(n / 7), s, 1) };
+  return vec4(ring, fract(n / 7), s, 1);
 }

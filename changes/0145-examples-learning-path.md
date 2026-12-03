@@ -131,7 +131,7 @@ No id clashes with an existing example id, so no name is changed.
 | --------------------- | ---- | ----------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
 | 1 First pixels        | 1    | `first-color`     | one colour             | `"use typeshade"`, a fragment entry. Host: `fs(canvas)`, `run(canvas)`.                        |
 |                       | 2    | `uv-gradient`     | a gradient             | the `position` builtin, vectors, swizzle. A uniform carries the canvas size.                   |
-|                       | 3    | `moving-wave`     | a moving wave          | time as one more uniform field. Host: `animate(canvas)`.                                       |
+|                       | 3    | `moving-wave`     | a moving wave          | a uniform with fields, `size` and `time`. Host: `animate(canvas)`.                             |
 |                       | 4    | `sdf-shapes`      | a circle and a box     | writing functions; `length`, `smoothstep`                                                      |
 | 2 The language        | 5    | `tile-pattern`    | repeated tiles         | loops, conditions, `fract`                                                                     |
 |                       | 6    | `fractal`         | the Mandelbrot set     | iteration with an early exit                                                                   |
@@ -594,7 +594,7 @@ with its disposition; and the pending work.
 | Deviation                                                                                                                                                                                                  | Disposition                                                         |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | D-1. The four modules carry `"renderable": false, "reason": "no entry point"`, as `host-draw` does. A module with only a fragment entry has no vertex stage, and the `shade-examples` GLSL test needs one. | Open. M5 decides what the site reads for a step that draws.         |
-| D-2. The uniform is `interface Frame`, where `host-draw` uses `class Frame`. Step 8 stays the first step with a class.                                                                                     | Closed. The path rule "a step uses only earlier concepts" asks it.  |
+| D-2. The uniform of steps 3 and 8 is `interface Frame`, where `host-draw` uses `class Frame`. Step 8 stays the first step with a class.                                                                    | Closed. The path rule "a step uses only earlier concepts" asks it.  |
 | D-3. `examples/index.ts` names the generator scripts/gen-example-registry.ts, which does not exist, so `pathExamples` was added by hand.                                                                   | Closed by M4.1: the generator is written and a drift test holds it. |
 | D-4. Steps 1 to 4 also use `abs`, `max`, `sin`, `const` locals and swizzles, which the path table does not list.                                                                                           | Open. The path table is amended to list them.                       |
 

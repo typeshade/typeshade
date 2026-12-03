@@ -5,10 +5,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 struct Frame {
   steps: i32,
   depth: i32,
@@ -70,7 +66,7 @@ fn isqrt(x: f32) -> f32 {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let ring = march(v.uv, frame.steps);
   let n = f32(leaves(frame.depth));
   let _u0_w = WEIGHTS[0u];
@@ -80,5 +76,5 @@ fn fs(v: VsOut) -> Color {
   let s_2 = (s_1 + ((_u1_w * isqrt((_cse0 + 1.0))) * 0.5));
   let _u2_w = WEIGHTS[2u];
   let s_3 = (s_2 + ((_u2_w * isqrt((_cse0 + 2.0))) * 0.5));
-  return Color(vec4<f32>(ring, fract((n / 7.0)), s_3, 1.0));
+  return vec4<f32>(ring, fract((n / 7.0)), s_3, 1.0);
 }

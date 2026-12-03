@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 struct Ray {
   origin: vec2<f32>,
   dir: vec2<f32>,
@@ -32,7 +28,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   var a: f32 = v.uv.x;
   var b: f32 = v.uv.y;
   let _ifc0 = (a > b);
@@ -46,7 +42,7 @@ fn fs(v: VsOut) -> Color {
   var basis: mat2x2<f32> = mat2x2<f32>(vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0));
   basis[1] = (basis[1] * 0.5);
   let q = (basis * (v.uv - vec2<f32>(0.5, 0.5)));
-  return Color(vec4<f32>(fract((r.origin.x * 3.0)), (w[0] * w[1]), (w[2] * (1.0 - length(q))), 1.0));
+  return vec4<f32>(fract((r.origin.x * 3.0)), (w[0] * w[1]), (w[2] * (1.0 - length(q))), 1.0);
 }
 
 fn liftAll_liftAt(ws: ptr<function, array<f32, 3>>, k: f32, i: i32) {
