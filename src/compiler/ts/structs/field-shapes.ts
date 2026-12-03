@@ -27,6 +27,7 @@ import type { CollectedStruct } from '../struct-model.js';
 import { classDiag, diag } from './diagnostics.js';
 import { setEntryAttributes } from './entry-io.js';
 import { memberNameDiag } from './member-name-diag.js';
+import type { ContractMethod } from '../struct-model.js';
 
 export function promoteClassValues(
   structs: readonly CollectedStruct[],
@@ -206,9 +207,19 @@ export function signatureFields(
   diagnostics: TsCompilerDiagnostic[],
   symbols?: DeclaredSymbolSink,
   withheld?: Set<string>,
+  contract?: ContractMethod[],
 ): StructField[] {
   const fields: StructField[] = [];
   for (const member of members) {
+    if (
+      contract !== undefined &&
+      ts.isMethodSignature(member) &&
+      member.questionToken === undefined &&
+      ts.isIdentifier(member.name)
+    ) {
+      contract.push({ name: member.name.text, arity: member.parameters.length });
+      continue;
+    }
     if (ts.isMethodSignature(member)) {
       diagnostics.push(
         diag(

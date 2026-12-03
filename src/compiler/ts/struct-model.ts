@@ -5,7 +5,13 @@ import type { KeywordAccess } from './class-names.js';
 
 export type StructSpelling = 'class' | 'interface' | 'type';
 
+export interface ContractMethod {
+  readonly name: string;
+  readonly arity: number;
+}
+
 export type CollectedStruct = {
+  readonly contract?: readonly ContractMethod[];
   readonly decl: StructDecl;
   readonly packing: 'wgsl';
   readonly spelling: StructSpelling;

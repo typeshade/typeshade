@@ -105,7 +105,9 @@ export function dispatchDecl(
     const found = memberFunctionOf(cls, member, role, scope);
     return found === undefined ? [] : [{ cls, tag, decl: found.decl }];
   });
-  if (targets.length === 0 || targets.every((t) => t.decl.name === decl.name)) return undefined;
+  const contract = scope.classOrigins().find((s) => s.decl.name === base)?.contract !== undefined;
+  if (targets.length === 0) return undefined;
+  if (!contract && targets.every((t) => t.decl.name === decl.name)) return undefined;
   for (const t of targets)
     if (!scope.calleeReady(t.decl, node, sourceFile, diagnostics)) return undefined;
   const self = structT(base);
