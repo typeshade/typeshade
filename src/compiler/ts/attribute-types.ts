@@ -104,8 +104,16 @@ export function typeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
     return [];
   const known = cache.get(node);
   if (known !== undefined) return known;
+  const out = typeDecoratorsOfType((node as { type?: ts.TypeNode }).type, node);
+  cache.set(node, out);
+  return out;
+}
+
+export function typeDecoratorsOfType(
+  type: ts.TypeNode | undefined,
+  node: ts.Node,
+): readonly ts.Decorator[] {
   const out: ts.Decorator[] = [];
-  const type = (node as { type?: ts.TypeNode }).type;
   const f = ts.factory;
   const decorator = (
     callee: ts.Identifier,
@@ -155,7 +163,6 @@ export function typeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
     }
     at = attributeArgumentsOf(ref).value;
   }
-  cache.set(node, out);
   return out;
 }
 

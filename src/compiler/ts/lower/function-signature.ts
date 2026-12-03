@@ -253,6 +253,7 @@ export function parseSignature(
     (decl as { retAttr?: string }).retAttr = returnLocationAttr(
       node.type,
       name,
+      ret,
       sourceFile,
       diagnostics,
     );
