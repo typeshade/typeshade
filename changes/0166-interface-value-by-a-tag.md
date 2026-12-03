@@ -1,7 +1,7 @@
 ---
 id: '0166'
 title: A value typed by an interface that declares a method, and an object literal with a method, are values with a tag; a method call on them is a branch on the tag
-status: proposed
+status: draft
 rules:
   - '6.9'
   - '8.9'
@@ -24,7 +24,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                     |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0166, `status: proposed`. The front matter is the identity and lifecycle authority.                                                                                                               |
+| Identity and status           | Proposal 0166, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                               |
 | Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it for gap register row G-33, for the orchestrating session `session_017fz53SGjwDwHVKa9RHKiEm`. The owner has not read this text.         |
 | Applicability / Effectivity   | The interface check of `src/compiler/ts/structs/field-shapes.ts`, the class lowering that proposal 0161 adds, the three backends, the CPU oracle, `src/language-service/`. No release version is assigned. |
 | Review baseline               | `origin/main` at `494023e8792d3bd7fbcd390f013159f284beb8da`. Every fact below was measured on that commit.                                                                                                 |
