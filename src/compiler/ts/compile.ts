@@ -14,6 +14,7 @@ import { consoleBuffer } from '../../core/passes/console-buffer.js';
 import { inheritSpellings } from '../../core/spelling-plan.js';
 import { TS_CODES } from './codes.js';
 import { emittedStructDecls } from './structs.js';
+import { settleLargeZeros } from './large-zero/settle.js';
 import { renderPart } from './render-part.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 
@@ -193,7 +194,7 @@ export function compile(source: string, options: CompileOptions = {}): CompileRe
     consts: [...r.consts],
     structs: emittedStructDecls(r.structs),
     bindings: [...r.bindings],
-    funcs: [...r.funcs],
+    funcs: settleLargeZeros(r.funcs, emittedStructDecls(r.structs)),
     overrides: [...r.overrides],
     vars: [...r.vars],
     enables: [...r.enables],

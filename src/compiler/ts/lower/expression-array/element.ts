@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { zeroArrayOf } from '../../large-zero/marker.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
@@ -87,7 +88,7 @@ export function zeroOfArrayElement(type: ShaderType, scope: LoweringScope): Expr
       if (type.size === undefined) return undefined;
       const elem = zeroOfArrayElement(type.elem, scope);
       if (!elem) return undefined;
-      return { op: 'construct', type, args: Array.from({ length: type.size }, () => elem) };
+      return zeroArrayOf(type, elem);
     }
     case 'struct': {
       const decl = scope.structByName(type.name);
