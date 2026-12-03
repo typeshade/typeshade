@@ -33,6 +33,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
 import { constShiftAmountOutOfRange, foldConstNumber } from '../loop-bound.js';
+import { foldShiftAmount } from '../loop-bound/shift-amount-fold.js';
 import { broadcastResultType, f64WidenResultType, numericMismatch } from '../numeric.js';
 import {
   foldNumericLit,
@@ -742,20 +743,19 @@ function lowerBinary(
     }
     const isShift = bit === '<<' || bit === '>>';
     if (isShift) {
-      const amount = constShiftAmountOutOfRange(right, scope);
-      if (amount !== undefined) {
+      right = foldShiftAmount(right, scope);
+      const outOfRange = constShiftAmountOutOfRange(right, scope);
+      if (outOfRange !== undefined) {
         retractKindlessRefusal(right);
         pushDiag(
           diagnostics,
           sourceFile,
           node.right,
-          shiftAmountMessage(amount),
+          shiftAmountMessage(outOfRange),
           TS_CODES.TYPE_MISMATCH,
         );
         return undefined;
       }
-    }
-    if (isShift) {
       left = bitOperandLeaf(left, node.left, scope);
       right = bitOperandLeaf(right, node.right, scope);
       const [l, r] = [left, right];
