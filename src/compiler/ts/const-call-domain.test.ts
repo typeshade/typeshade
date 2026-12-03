@@ -1,7 +1,7 @@
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, it } from 'vitest';
-import { bothRefuse } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { TS_CODES } from './codes.js';
 
 const fs = (body: string, consts = ''): string => `"use typeshade"
@@ -65,6 +65,37 @@ describe('a module constant with a call outside its domain is refused (decision 
       'smoothstep(1., 1., 0.5)',
       outside('smoothstep(1., 1., 0.5)', 'smoothstep', 'the low and the high edge are both 1'),
     );
+  });
+});
+
+describe('a module variable with a call outside its domain is refused (decision D26)', () => {
+  const program = (initializer: string): string => `"use typeshade"
+let v: f32 = ${initializer}
+@fragment export function fs(uv: location<0, vec2>): vec4 {
+  return vec4(v, uv.x, 0., 1.)
+}
+`;
+  const sentence = (text: string, fn: string, why: string): string =>
+    `"${text}" is outside the domain of ${fn}: ${why}. A module variable with such a call is ` +
+    'not supported yet. The call compiles inside a function, where it is evaluated when the ' +
+    'shader runs.';
+
+  it('refuses sqrt, smoothstep and an operator', () => {
+    bothRefuse(program('sqrt(-1.)'), T, sentence('sqrt(-1.)', 'sqrt', '-1 is below 0'));
+    bothRefuse(
+      program('smoothstep(1., 1., 0.5)'),
+      T,
+      sentence('smoothstep(1., 1., 0.5)', 'smoothstep', 'the low and the high edge are both 1'),
+    );
+    bothRefuse(
+      program('(-2.) ** 0.5'),
+      T,
+      sentence('(-2.) ** 0.5', '**', 'the base -2 is below 0'),
+    );
+  });
+
+  it('takes sqrt(4.)', () => {
+    bothTake(program('sqrt(4.)'));
   });
 });
 

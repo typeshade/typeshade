@@ -901,7 +901,7 @@ function lowerBinary(
     noteDemand(left, intElem(right.type) === undefined ? kindless(right) : right.type);
     noteDemand(right, intElem(left.type) === undefined ? kindless(left) : left.type);
     const float = [left.type, right.type].find(isFloatBitOperand);
-    if (float !== undefined && !(scope.atModuleConstant() && isWholeF32Pair(left, right, scope))) {
+    if (float !== undefined && !isWholeF32Pair(left, right, scope)) {
       pushDiag(
         diagnostics,
         sourceFile,

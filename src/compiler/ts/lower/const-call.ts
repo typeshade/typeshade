@@ -22,9 +22,9 @@ export function refuseConstCall(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const text = node.getText(sourceFile);
-  const outside = scope.atModuleConstant()
-    ? constCallOutsideDomain(call.fn, call.args, scope)
-    : undefined;
+  const moduleKind = scope.moduleScopeKind();
+  const outside =
+    moduleKind !== undefined ? constCallOutsideDomain(call.fn, call.args, scope) : undefined;
   if (outside !== undefined) {
     const where = outside.index >= 0 ? `in .${'xyzw'[outside.index]!}, ` : '';
     diagnostics.push(
@@ -32,7 +32,7 @@ export function refuseConstCall(
         sourceFile,
         node,
         `"${text}" is outside the domain of ${display}: ${where}${outside.why}. ` +
-          'A module constant with such a call is not supported yet. The call compiles inside a ' +
+          `A module ${moduleKind} with such a call is not supported yet. The call compiles inside a ` +
           'function, where it is evaluated when the shader runs.',
         TS_CODES.TYPE_MISMATCH,
       ),
