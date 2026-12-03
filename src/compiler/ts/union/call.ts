@@ -25,6 +25,14 @@ function namesUserFunction(name: string, scope: LoweringScope): boolean {
   );
 }
 
+function namesPlainFunction(name: string, scope: LoweringScope): boolean {
+  return (
+    (scope.resolveCallee(name) !== undefined || scope.resolveFileCallee(name) !== undefined) &&
+    !scope.isGenericFunction(name) &&
+    !scope.isFileGenericFunction(name)
+  );
+}
+
 function isBuiltinCallee(callee: ts.Expression, scope: LoweringScope): boolean {
   if (ts.isIdentifier(callee)) return !namesUserFunction(callee.text, scope);
   return (
@@ -33,6 +41,9 @@ function isBuiltinCallee(callee: ts.Expression, scope: LoweringScope): boolean {
     callee.expression.text === 'Math'
   );
 }
+
+const callName = (node: ts.CallExpression): string =>
+  ts.isIdentifier(node.expression) ? node.expression.text : '';
 
 const isPath = (node: ts.Node): boolean =>
   ts.isIdentifier(node) ||
@@ -53,6 +64,12 @@ function readsUnionPath(node: ts.Node, sourceFile: ts.SourceFile, scope: Lowerin
     );
     scope.takeHoisted(mark);
     return isUnion(peeked?.type);
+  }
+  if (ts.isCallExpression(node) && namesPlainFunction(callName(node), scope)) {
+    const mark = scope.hoistMark();
+    const peeked = peekingReads(() => scope.lower.expression(node, sourceFile, scope, []));
+    scope.takeHoisted(mark);
+    if (isUnion(peeked?.type)) return true;
   }
   const children: ts.Node[] = [];
   if (ts.isCallExpression(node)) children.push(...node.arguments);

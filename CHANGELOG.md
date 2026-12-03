@@ -376,6 +376,15 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **A float literal past the range of `f64` gets the refusal that `1e40` gets, in both halves**
+  (issue #1950; Rule 5.4, Rule 12.7; surface §52). Before: `1e400` and `-1e400` passed the
+  language service, and `compile()` failed with `TS8015` (`SD0017`, "literal cannot be spelled by
+  the target"). After: both halves refuse them with `TS8003` and the sentence of `1e40`. The
+  sentence shows the literal as written (`1e400 is outside the range of f32 (about ±3.4e38), and
+there is no wider type here for it to take.`); a finite literal keeps its text (`1e+40 …`). A
+  changed form: `const K: f64 = 1e400` was refused in both halves with "two finite f32 words"; it
+  now gets the sentence of `const K: f64 = 1e40`. The bundle sizes did not move.
+
 - **A crossed `clamp`, a division or remainder by a constant zero, a shift amount outside 0 to 31
   and an operation past the range of `f32` compile** (change 0168, Amendment A1; Rules 5.4, 7.4,
   11.27 and 12.6). Before: these forms were refused with `TS8003` in both halves, for example
@@ -408,6 +417,13 @@ f32`. After: in a function and in a compound assignment, each form has the value
   constant that is written to later keeps `clamp`. No sentence, code or name changes. The bundle
   sizes did not move: `typeshade/runtime` 181937, `typeshade/emit` 126357 and `typeshade/fuse`
   125499 bytes before and after.
+
+- **The module-constant sentence no longer says "with a non-zero divisor"** (change 0168,
+  Amendment A2.4). Before: a module const or a static field that is not constant got "... a
+  constructor over those, or arithmetic over those with a non-zero divisor. It may call ...", and
+  the clause was false: a divisor of zero is not what the rule refuses. After: "... a constructor
+  over those, or arithmetic over those. It may call ...", in both halves, for `Module const "K"`
+  and `Static field "S.K"`. No code or name changes. The bundle sizes did not move.
 
 - **A bare entry result that carries an attribute it cannot hold is refused in both halves**
   (change 0167; Rule 6.6; surface §3 and §53). Breaking: a program that wrote one of the three

@@ -3,6 +3,7 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { fullMask, maskWhere, TYPEOF_WORDS, typeofMask } from './classes.js';
+import { optionalTestOperand } from '../optional/syntax.js';
 
 export interface Facts {
   readonly t: number;
@@ -11,6 +12,9 @@ export interface Facts {
 
 export interface Reading {
   readonly members: readonly ShaderType[];
+  readonly count: number;
+  readonly undefinedTag: number | undefined;
+  readonly nullTag: number | undefined;
   readonly extendsStruct: (derived: string, base: string) => boolean;
   readonly keysOfField: (struct: string, field: string) => readonly string[] | undefined;
 }
@@ -52,7 +56,7 @@ export function conditionFacts(
   key: string,
   reading: Reading,
 ): Facts | undefined {
-  const all = fullMask(reading.members.length);
+  const all = fullMask(reading.count);
   const x = skip(cond);
   if (ts.isPrefixUnaryExpression(x) && x.operator === ts.SyntaxKind.ExclamationToken) {
     const inner = conditionFacts(x.operand, key, reading);
@@ -92,16 +96,66 @@ export function heldMask(
   const field = discriminantTest(e);
   if (field !== undefined) {
     if (pathKey(field.base) !== key) return undefined;
-    return maskWhere(
-      reading.members,
-      (m) =>
-        m.kind === 'struct' &&
-        reading.keysOfField(m.name, field.name)?.includes(field.value) === true,
+    return discriminantMask(field.name, field.value, reading);
+  }
+  const absent = absentTest(e);
+  if (absent !== undefined) {
+    if (pathKey(absent.operand) !== key) return undefined;
+    return (
+      (absent.undefined ? bitOf(reading.undefinedTag) : 0) |
+      (absent.null ? bitOf(reading.nullTag) : 0)
     );
   }
   const test = typeofWord(e);
   if (test === undefined || pathKey(test.operand) !== key) return undefined;
-  return typeofMask(reading.members, test.word);
+  return typeofHeld(test.word, reading);
+}
+
+const discriminantMask = (field: string, value: string, reading: Reading): number =>
+  maskWhere(
+    reading.members,
+    (m) => m.kind === 'struct' && reading.keysOfField(m.name, field)?.includes(value) === true,
+  );
+
+const typeofHeld = (word: string, reading: Reading): number =>
+  typeofMask(reading.members, word) |
+  (word === 'undefined' ? bitOf(reading.undefinedTag) : 0) |
+  (word === 'object' ? bitOf(reading.nullTag) : 0);
+
+export type SwitchScrutinee =
+  | { readonly kind: 'typeof'; readonly operand: ts.Expression }
+  | { readonly kind: 'field'; readonly operand: ts.Expression; readonly name: string };
+
+export function switchScrutinee(e: ts.Expression): SwitchScrutinee | undefined {
+  const x = skip(e);
+  if (ts.isTypeOfExpression(x)) return { kind: 'typeof', operand: x.expression };
+  if (ts.isPropertyAccessExpression(x) && x.questionDotToken === undefined)
+    return { kind: 'field', operand: x.expression, name: x.name.text };
+  return undefined;
+}
+
+export const labelMask = (scrutinee: SwitchScrutinee, label: string, reading: Reading): number =>
+  scrutinee.kind === 'typeof'
+    ? typeofHeld(label, reading)
+    : discriminantMask(scrutinee.name, label, reading);
+
+const bitOf = (tag: number | undefined): number => (tag === undefined ? 0 : 1 << tag);
+
+export function absentTest(e: ts.BinaryExpression):
+  | {
+      readonly operand: ts.Expression;
+      readonly undefined: boolean;
+      readonly null: boolean;
+    }
+  | undefined {
+  const operand = optionalTestOperand(e);
+  if (operand === undefined) return undefined;
+  const literal = skip(operand === e.left ? e.right : e.left);
+  const loose =
+    e.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken ||
+    e.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken;
+  const isNull = literal.kind === ts.SyntaxKind.NullKeyword;
+  return { operand, undefined: loose || !isNull, null: loose || isNull };
 }
 
 export function discriminantTest(

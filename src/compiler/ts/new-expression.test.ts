@@ -3,6 +3,7 @@ import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { compileTsSources } from './module.js';
 import { TS_CODES } from './codes.js';
+import { bothRefuse } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
@@ -572,13 +573,11 @@ describe('a module-scope value, and every read and write of it, says one sentenc
   });
 
   it('a static field that is not constant is named as written, and a read adds nothing', () => {
-    expect(
-      errorsOf(
-        `"use typeshade"\nclass S {\n  static K: f32 = dpdx(1.)\n}\n${fs('  return vec4(S.K)')}`,
-      ),
-    ).toEqual([
-      `${TS_CODES.TYPE_MISMATCH} Static field "S.K" must be constant: a literal, a whole earlier module const, a constructor over those, or arithmetic over those with a non-zero divisor. It may call a math builtin over those, but not a declared function or a derivative, and it cannot read a resource or take a component, field or element.`,
-    ]);
+    bothRefuse(
+      `"use typeshade"\nclass S {\n  static K: f32 = dpdx(1.)\n}\n${fs('  return vec4(S.K)')}`,
+      TS_CODES.TYPE_MISMATCH,
+      'Static field "S.K" must be constant: a literal, a whole earlier module const, a constructor over those, or arithmetic over those. It may call a math builtin over those, but not a declared function or a derivative, and it cannot read a resource or take a component, field or element.',
+    );
     expect(
       errorsOf(
         `"use typeshade"\nclass S {\n  static K: f32 = dpdx(1.)\n}\n${fs('  S.K = 2.\n  return vec4(S.K)')}`,

@@ -12,12 +12,13 @@ export function lowerNumericLiteral(
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   const v = Number(node.text);
-  if (Number.isFinite(v) && Math.abs(v) > F32_MAX) {
+  if (Math.abs(v) > F32_MAX) {
+    const shown = Number.isFinite(v) ? node.text : node.getText(sourceFile);
     pushDiag(
       diagnostics,
       sourceFile,
       node,
-      `${node.text} is outside the range of f32 (about ±3.4e38), and there is no wider ` +
+      `${shown} is outside the range of f32 (about ±3.4e38), and there is no wider ` +
         `type here for it to take.`,
       TS_CODES.TYPE_MISMATCH,
     );

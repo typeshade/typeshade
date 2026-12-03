@@ -671,7 +671,7 @@ function mapUnion(
     mapType(members[0]!, sourceFile, diagnostics, resolving, sizeOverrides);
     return undefined;
   }
-  const settled = settleUnion(typeNode, mapped, optional, members.length, sourceFile, diagnostics);
+  const settled = settleUnion(typeNode, mapped, absence, members.length, sourceFile, diagnostics);
   if (settled !== 'refuse') return settled;
   const a = members[0]?.getText(sourceFile) ?? '?';
   const b = members.find((t) => t.getText(sourceFile) !== a)?.getText(sourceFile) ?? '?';

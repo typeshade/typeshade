@@ -8,7 +8,10 @@ export type StructSpelling = 'class' | 'interface' | 'type';
 export interface ContractMethod {
   readonly name: string;
   readonly arity: number;
+  readonly params?: readonly (ShaderType | undefined)[];
   readonly ret?: ShaderType;
+  readonly kind?: 'get' | 'set';
+  readonly optional?: true;
 }
 
 export type CollectedStruct = {

@@ -16,6 +16,7 @@ export function memberTest(
   member: ShaderType,
   name: string,
   spelling: Spelling,
+  nullable = false,
 ): string | undefined {
   if (member.kind === 'struct' && spelling.isClass(member.name))
     return `${name} instanceof ${member.name}`;
@@ -25,6 +26,7 @@ export function memberTest(
   }
   const same = members.filter((m) => typeofClassOf(m) === typeofClassOf(member));
   if (same.length !== 1 || same.some((m) => m.kind === 'struct')) return undefined;
+  if (nullable && typeofClassOf(member) === 'object') return undefined;
   return `typeof ${name} === "${typeofClassOf(member)}"`;
 }
 

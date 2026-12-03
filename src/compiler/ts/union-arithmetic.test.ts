@@ -244,11 +244,12 @@ export function f(x: f32): f32 { const a: M = i32(1); return g(a); }`,
   it('refuses a dispatch in a loop header, where no statement can hold it', () => {
     refuse(
       `${head}
-export function f(x: f32): f32 {
-  const a: N = x; const b: N = i32(3); let t = 0;
+function g(a: N, b: N): f32 {
+  let t = 0;
   for (let i = 0; a < b && i < 3; i++) { t += 1; }
   return t;
-}`,
+}
+export function f(x: f32): f32 { const a: N = x; const b: N = i32(3); return g(a, b); }`,
       [
         `"a < b" dispatches on the tag of a union, so it needs a statement of its own: take it in a const on a line of its own first, or, in a loop's condition, in a local the body assigns.`,
       ],

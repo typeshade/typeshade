@@ -12,6 +12,7 @@ import { keyTypeText, keysOf, sameKeys } from '../../key-types.js';
 import { TS_CODES } from '../../codes.js';
 import { fallsIntoABody } from '../../fallthrough.js';
 import { pushDiag } from '../push-diag.js';
+import { lowerUnionSwitch } from '../../union/switch.js';
 
 export function lowerSwitch(
   node: ts.SwitchStatement,
@@ -19,6 +20,8 @@ export function lowerSwitch(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Stmt | undefined {
+  const unionSwitch = lowerUnionSwitch(node, sourceFile, scope, diagnostics);
+  if (unionSwitch !== 'not-a-union-switch') return unionSwitch;
   const scrut = scope.lower.expression(node.expression, sourceFile, scope, diagnostics);
   if (scrut) noteDemand(scrut, 'int');
   if (!scrut) return undefined;

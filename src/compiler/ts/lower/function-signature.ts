@@ -93,13 +93,14 @@ export function parseReturnType(
 export function parseSignature(
   node: ts.FunctionDeclaration,
   sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
+  reported: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[] = [],
   irName?: string,
   skip?: ReadonlySet<number>,
   consts: readonly ScopedConst[] = [],
   overrides: readonly OverrideDecl[] = [],
 ): FuncDecl | undefined {
+  let diagnostics = reported;
   if (!node.name || !ts.isIdentifier(node.name)) {
     if (
       decoratorsOf(node).length > 0 &&
@@ -127,6 +128,7 @@ export function parseSignature(
   }
   const name = irName ?? node.name.text;
   const stageInfo = parseStage(node, sourceFile, diagnostics, consts, overrides);
+  if (stageInfo.stageRefused) diagnostics = [];
   const made = madeCandidate(node, stageInfo.stage === undefined && isExported(node));
   const params = parseParams(
     skip === undefined ? node.parameters : node.parameters.filter((_, i) => !skip.has(i)),

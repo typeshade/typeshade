@@ -4,6 +4,7 @@ import { TS_CODES } from '../codes.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { aliasTargetsOf, setRefusedGenerics } from '../type-map.js';
 import type { Candidate } from './candidate.js';
+import { declaresContractMember } from './contract-declared.js';
 import { duplicateStructMessage } from './add-struct.js';
 import { reachableCandidates } from './inheritance.js';
 
@@ -81,7 +82,9 @@ export function refuseGenericsOf(
 ): ReadonlySet<string> {
   const reached = reachableCandidates(sourceFile, candidates, aliasTargetsOf(sourceFile));
   const names = new Set(
-    [...candidates.values()].filter((c) => c.generic && reached.has(c.name)).map((c) => c.name),
+    [...candidates.values()]
+      .filter((c) => c.generic && reached.has(c.name) && !declaresContractMember(c.members))
+      .map((c) => c.name),
   );
   setRefusedGenerics(sourceFile, names);
   return names;
