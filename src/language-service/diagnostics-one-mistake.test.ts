@@ -76,6 +76,18 @@ describe('one mistake reads as one diagnostic across the two halves (Rule 12.4)'
       fn('  const d = new Date()\n  return x'),
       'typeshade TS8022',
     ],
+    'an invariant option on a fragment struct field (TS2559)': [
+      '"use typeshade"\ninterface O { a: location<0, vec4, { invariant: true }> }\n@fragment export function fs(): O { return { a: vec4(1.) }; }',
+      'typeshade TS8010',
+    ],
+    'an invariant option on a bare fragment result (TS2559)': [
+      '"use typeshade"\n@fragment export function fs(): location<0, vec4, { invariant: true }> { return vec4(1.); }',
+      'typeshade TS8010',
+    ],
+    'an invariant option on a bare vertex result (TS2559)': [
+      '"use typeshade"\n@vertex export function vs(): location<0, vec4, { invariant: true }> { return vec4(1.); }',
+      'typeshade TS8020',
+    ],
     'a new of a WGSL constructor (TS7009)': [
       fn('  const d = new vec3f(1.)\n  return x'),
       'typeshade TS8035',

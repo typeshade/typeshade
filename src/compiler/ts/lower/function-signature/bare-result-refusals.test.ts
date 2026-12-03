@@ -45,10 +45,12 @@ describe('a vertex result written at a location is refused (Rule 8.2)', () => {
   });
 
   it('gives a location and an invariant option on a vertex result the location refusal alone', () => {
-    const halves = bothHalves(vertex('location<0, vec4, { invariant: true }>'));
-    const line = `typeshade TS8020: ${locationOnVertex('0', 'vec4')}`;
-    expect(halves.compiler).toEqual([line]);
-    expect(typeshadeOnly(halves.editor)).toEqual([line]);
+    const halves = bothRefuse(
+      vertex('location<0, vec4, { invariant: true }>'),
+      'TS8020',
+      locationOnVertex('0', 'vec4'),
+    );
+    expect(halves.editor).toHaveLength(1);
     expect(halves.result.wgsl).toBeUndefined();
   });
 
@@ -112,6 +114,101 @@ describe('invariant on a bare result that is not a vertex position is refused (R
         'its own, or a struct with a field typed builtin<"position">. It returns f32.',
     );
     expect(halves.compiler).toHaveLength(1);
+  });
+});
+
+describe('an invariant option on a location is one refusal in both halves (Rule 12.4)', () => {
+  const struct = (field: string, stage = 'fragment'): string =>
+    `${USE}interface O { ${field} }\n@${stage} export function f(): O { return { ${
+      stage === 'vertex' ? 'p: vec4(1.), ' : ''
+    }a: vec4(1.) }; }`;
+
+  it.each([
+    ['a fragment struct field', struct('a: location<0, vec4, { invariant: true }>')],
+    [
+      'a vertex struct field',
+      struct('p: builtin<"position">; a: location<0, vec4, { invariant: true }>', 'vertex'),
+    ],
+    ['an invariant: false field', struct('a: location<0, vec4, { invariant: false }>')],
+    ['a bare fragment result', fragment('location<0, vec4, { invariant: true }>', 'vec4(1.)')],
+  ])('shows the one TS8010 for %s', (_name, source) => {
+    const halves = bothRefuse(source, 'TS8010', INVARIANT);
+    expect(halves.editor).toHaveLength(1);
+  });
+
+  it('keeps the TypeScript 2559 of a second, different option mistake beside the TS8010', () => {
+    const halves = bothHalves(
+      struct(
+        'a: location<0, vec4, { invariant: true }>; b: location<1, vec4, { interpolat: "flat" }>',
+      ).replace('a: vec4(1.) }', 'a: vec4(1.), b: vec4(1.) }'),
+    );
+    expect(halves.compiler).toEqual([`typeshade TS8010: ${INVARIANT}`]);
+    expect(halves.editor.map((line) => line.slice(0, 15))).toEqual([
+      'typeshade TS801',
+      'typescript 2559',
+    ]);
+    expect(halves.editor[1]).toContain('Type \'{ interpolat: "flat"; }\'');
+  });
+});
+
+describe('a TypeScript 2559 that the compiler does not repeat stays in the editor', () => {
+  const option = (written: string): string =>
+    `Type '{ ${written}; }' has no properties in common with type`;
+  const editorLines = (source: string): string[] => {
+    const halves = bothHalves(source);
+    expect(halves.compiler).toEqual([]);
+    return halves.editor.map((line) => line.slice(0, line.indexOf(' with type ') + 10));
+  };
+
+  it('keeps it on a fragment result with invariant: false, which the compiler takes', () => {
+    const halves = bothHalves(fragment('location<0, vec4, { invariant: false }>', 'vec4(1.)'));
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor).toHaveLength(1);
+    expect(halves.editor[0]).toContain(`typescript 2559: ${option('invariant: false')}`);
+    expect(entryLine(halves.result.wgsl, 'fs')).toContain('-> @location(0) vec4<f32> {');
+  });
+
+  it('keeps it on a fragment parameter with invariant: true, which the compiler takes', () => {
+    const lines = editorLines(
+      `${USE}@fragment export function fs(a: location<0, vec4, { invariant: true }>): location<0, vec4> { return a; }`,
+    );
+    expect(lines).toEqual([`typescript 2559: ${option('invariant: true')}`]);
+  });
+
+  it.each([
+    [
+      'a fragment parameter',
+      `${USE}@fragment export function fs(a: location<0, vec4, { interpolat: "flat" }>): location<0, vec4> { return a; }`,
+    ],
+    [
+      'a struct field read as a fragment input',
+      `${USE}interface I { a: location<0, vec4, { interpolat: "flat" }> }\n@fragment export function fs(i: I): location<0, vec4> { return i.a; }`,
+    ],
+    [
+      'a struct field of a fragment result',
+      `${USE}interface O { a: location<0, vec4, { interpolat: "flat" }> }\n@fragment export function fs(): O { return { a: vec4(1.) }; }`,
+    ],
+  ])('keeps it for a misspelled option on %s', (_name, source) => {
+    expect(editorLines(source)).toEqual([`typescript 2559: ${option('interpolat: "flat"')}`]);
+  });
+
+  it('keeps the TypeScript 2741 of builtin<"position", { invariant: false }> on a vertex result', () => {
+    const halves = bothHalves(vertex('builtin<"position", { invariant: false }>', 'vec4(1.)'));
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor).toEqual([
+      "typescript 2741: Property 'invariant' is missing in type 'vec4' but required in type '{ invariant: false; }'.",
+    ]);
+    expect(entryLine(halves.result.wgsl, 'vs')).toContain('-> @builtin(position) vec4<f32> {');
+  });
+
+  it('keeps the TypeScript 2741 and the invariant position of a struct field with invariant: false', () => {
+    const halves = bothHalves(
+      `${USE}interface O { p: builtin<"position", { invariant: false }> }\n@vertex export function vs(): O { return { p: vec4(1.) }; }`,
+    );
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor).toHaveLength(1);
+    expect(halves.editor[0]).toContain("typescript 2741: Property 'invariant' is missing");
+    expect(halves.result.wgsl).toContain('@invariant @builtin(position) p: vec4<f32>,');
   });
 });
 
