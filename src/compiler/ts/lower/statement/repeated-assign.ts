@@ -3,8 +3,10 @@ import { boolT, u32T } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import { eachExpr } from '../../../../core/ir/visit.js';
 import { MAX_ELEMENTS_OUTSIDE_STORAGE } from '../../array-limits/limits.js';
+import { isLargeZero, largeZeroElement } from '../../large-zero/marker.js';
 
 function repeatedElement(value: Expr): { element: Expr; count: number } | undefined {
+  if (isLargeZero(value)) return { element: largeZeroElement(value), count: value.type.size! };
   if (value.op !== 'construct' || value.type.kind !== 'array') return undefined;
   const [first, ...rest] = value.args;
   if (first === undefined || value.args.length <= MAX_ELEMENTS_OUTSIDE_STORAGE) return undefined;

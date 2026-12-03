@@ -3159,6 +3159,17 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **The zero value of a large fixed-size array is settled in the front end** (bug fix, part of
+  #1860). A zero array with more than 65536 literals (`array<array<f32, 1000>, 1000>()`,
+  `array<vec4<f32>, 65535>()`, a class field of such a type) was written out one element at a
+  time, and every pass walked the whole list: 2.7 s for the first, 1.9 s for the second. Now the
+  front end binds the element once and builds the list from references to it; an assignment to a
+  place is a loop, and a module variable loses its initializer. The WGSL text of the first
+  program falls from 12214 to 8210 characters and its compile time from 2655 ms to 34 ms.
+  The GLSL text of none of the measured programs grows: one that had 12292 characters has 8288
+  now. No bundle cell of `scripts/bundle-boundary.ts` changes. A list past 65535 elements outside
+  storage is still refused with `TS8002`.
+
 - **The program runtime's buffer pool keeps at most 64 MiB of free buffers** (bug fix, part of
   #1794). Past that, it destroys the buffers returned longest ago, and it destroys a buffer larger
   than that when it comes back. Before, sizes that changed at every call kept one buffer for each size
