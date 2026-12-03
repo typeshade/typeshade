@@ -4,14 +4,8 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { LoweringScope } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { moduleRunTimeSentence } from './module-run-time-sentence.js';
 import { constCallOutsideDomain, constF32OutOfRange } from '../loop-bound.js';
-
-export function f32RangeSentence(text: string, value: number): string {
-  return (
-    `"${text}" is about ${String(Number(value.toPrecision(3)))}, outside the ` +
-    `range of f32 (about ±3.4e38), and there is no wider type here for it to take.`
-  );
-}
 
 export function refuseConstCall(
   call: Expr & { op: 'call' },
@@ -39,10 +33,14 @@ export function refuseConstCall(
     );
     return true;
   }
-  const past = constF32OutOfRange(call, scope);
-  if (past !== undefined) {
+  if (moduleKind !== undefined && constF32OutOfRange(call, scope) !== undefined) {
     diagnostics.push(
-      makeDiagnostic(sourceFile, node, f32RangeSentence(text, past), TS_CODES.TYPE_MISMATCH),
+      makeDiagnostic(
+        sourceFile,
+        node,
+        moduleRunTimeSentence(text, moduleKind),
+        TS_CODES.TYPE_MISMATCH,
+      ),
     );
     return true;
   }

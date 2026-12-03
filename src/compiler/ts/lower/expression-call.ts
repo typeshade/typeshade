@@ -71,6 +71,7 @@ import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs, mathTakesElem } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound.js';
 import { refuseConstCall } from './const-call.js';
+import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
 import { stageCallRefusalAt } from '../stage-call.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { isConsoleMethod } from '../../../core/console.js';
@@ -816,32 +817,10 @@ export function lowerCall(
     if (refuseVectorArgs(args, member, intrinsicId)) return undefined;
   }
   if (!checkMathArgs(intrinsicId, display, args, node, sourceFile, diagnostics)) return undefined;
-  if (intrinsicId === 'clamp' && args.length === 3) {
-    const crossed = crossedClampBounds(args[1]!, args[2]!, scope);
-    if (crossed !== undefined) {
-      const [e, low, high] = node.arguments.map((a) => a.getText(sourceFile)) as [
-        string,
-        string,
-        string,
-      ];
-      const pair =
-        Number(low) === crossed.low && Number(high) === crossed.high
-          ? `the low bound ${low} is above the high bound ${high}`
-          : `${args[1]!.type.kind === 'vec' ? `in .${'xyzw'[crossed.index]!}, ` : ''}the low ` +
-            `bound "${low}" is ${String(crossed.low)} and the high bound "${high}" is ` +
-            `${String(crossed.high)}`;
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Crossed clamp bounds: ${pair} on every invocation. WGSL refuses the pair when both are ` +
-          `constant, and GLSL ES 3.00 leaves the result undefined. Swap them, or write ` +
-          `min(max(${e}, ${low}), ${high}) for the answer a crossed pair gives.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-  }
+  const crossed =
+    intrinsicId === 'clamp' &&
+    args.length === 3 &&
+    crossedClampBounds(args[1]!, args[2]!, scope) !== undefined;
   const loweredArgs = broadcastComponentwiseScalar(intrinsicId, args);
   const type = mathResultType(intrinsicId, loweredArgs);
   const call: Expr & { op: 'call' } = {
@@ -851,7 +830,7 @@ export function lowerCall(
     args: loweredArgs,
   };
   if (refuseConstCall(call, display, node, sourceFile, scope, diagnostics)) return undefined;
-  return call;
+  return crossed ? crossedClampAsMinMax(call) : call;
 }
 
 function isBareNumericLiteral(node: ts.Expression): boolean {

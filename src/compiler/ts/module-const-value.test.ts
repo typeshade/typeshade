@@ -215,7 +215,7 @@ describe('what a module constant still is not', () => {
             return Y;
           }
         `),
-      ).toContain('Division by zero');
+      ).toContain('is evaluated when the shader runs');
     }
     const c = compile(`
       "use typeshade";
@@ -242,7 +242,7 @@ describe('what a module constant still is not', () => {
             return Y;
           }
         `),
-      ).toContain('Division by zero');
+      ).toContain('is evaluated when the shader runs');
     }
     for (const src of [
       'const Z = vec3(1., 2., 1.)\nconst A = vec3(2., 4., 6.)\nconst Y = A / Z',

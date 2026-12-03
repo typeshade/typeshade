@@ -1,6 +1,7 @@
 // Verifies: Rule 5.1 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
+import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { compile } from './compile.js';
 import { checkedEditCompiles } from './abstract-const.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
@@ -728,15 +729,12 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(compile(arg).eval('t', [0])).toBe(9);
   });
 
-  it('a shift amount ~0 is out of range, and ~0 & 3 is 3', () => {
-    const message =
-      'A shift amount must be between 0 and 31, got -1: a 32-bit integer has no bit to shift ' +
-      'into.';
+  it('a shift amount ~0 folds to 31, and ~0 & 3 is 3 (change 0168, P2b)', () => {
     const source = mod('', 'return vi << ~0;', 'u32', 'vi: u32');
-    expect(compile(source).diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([
-      `TS8003: ${message}`,
-    ]);
-    expect(editor(source)).toEqual([`TS8003: ${message}`]);
+    expect(compile(source).diagnostics).toEqual([]);
+    expect(editor(source)).toEqual([]);
+    expect(emitModuleAt(compile(source).module, 'O0')).toContain('(vi << 31u)');
+    expect(compile(source).eval('t', [1])).toBe(2147483648);
     const masked = mod('', 'return vi << (~0 & 3);', 'u32', 'vi: u32');
     expect(compile(masked).diagnostics).toEqual([]);
     expect(editor(masked)).toEqual([]);
@@ -1162,7 +1160,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   it.each([
     [
       'return 1 << ((1 << 30) * 4);',
-      'TS8003: A shift amount must be between 0 and 31, got 4294967296: a 32-bit integer has no bit to shift into.',
+      'TS8003: The value has to fit: 4294967296 is outside u32, which holds 0 to 4294967295 (§13).',
     ],
     [
       'return ii + ((1 << 30) * 4);',
@@ -1170,7 +1168,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     ],
     [
       'return ((1 << 30) * 4) % 0;',
-      'TS8003: Division by zero: "0" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.',
+      'TS8003: The value has to fit: 4294967296 is outside u32, which holds 0 to 4294967295 (§13).',
     ],
   ])('one diagnostic with true text: %s', (body, message) => {
     expect(one(T(body))).toBe(message);
@@ -1225,13 +1223,12 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
   );
 
   it.each([
-    ['(1 | 2) / 0', '0'],
-    ['0 / (0 | 0)', '(0 | 0)'],
-    ['1 / ((0 | 0) * -1)', '((0 | 0) * -1)'],
-  ])('a / by zero over a tree is one refusal, as on main: %s', (init, divisor) => {
+    ['(1 | 2) / 0', '1 | 2', 'f32(1 | 2) / 0'],
+    ['0 / (0 | 0)', '0 | 0', '0 / f32(0 | 0)'],
+    ['1 / ((0 | 0) * -1)', '(0 | 0) * -1', '1 / f32((0 | 0) * -1)'],
+  ])('a / over a tree has no declared type: %s', (init, subject, edit) => {
     expect(one(T(`return ${init};`, 'f32'))).toBe(
-      `TS8003: Division by zero: "${divisor}" is 0 on every invocation. WGSL refuses it and ` +
-        'GLSL ES 3.00 leaves it undefined.',
+      `TS8003: "${subject}" is an integer by its bit operator, and no operand of "${init}" has a declared type, so the "/" does not say which division it is. Write "${edit}" for the float division.`,
     );
   });
 
@@ -3246,16 +3243,8 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
     expect(both(source)[0]).toContain('Write "u32(5|2)/2" for the integer division.');
   });
 
-  it.each([
-    ['let a = 1|2;\n  a /= 0;\n  return a;', 'i32', '', '0'],
-    ['return f32((1|2) / Z);', 'f32', 'const Z = 0;\n', 'Z'],
-  ])(
-    'a zero divisor is the one mistake, before D-b and Amendment A2: %s',
-    (body, ret, pre, divisor) => {
-      expect(one(T(body, ret, pre))).toBe(
-        `TS8003: Division by zero: "${divisor}" is 0 on every invocation. WGSL refuses it and ` +
-          'GLSL ES 3.00 leaves it undefined.',
-      );
-    },
-  );
+  it('a zero divisor with no declared type reads as a kindless division (change 0168)', () => {
+    const kind = `"Z" is an i32 where another line reads it, and no operand of "(1|2) / Z" has a declared type, so the "/" does not say which division it is. Write "(1|2) / i32(Z)" for the integer division.`;
+    expect(one(T('return f32((1|2) / Z);', 'f32', 'const Z = 0;\n'))).toBe(`TS8003: ${kind}`);
+  });
 });

@@ -66,13 +66,14 @@ describe('a module constant that calls what the file declares', () => {
 
 describe('a module constant of a vector is refused for a divisor it can prove is zero', () => {
   const zero = (shown: string): string =>
-    `Division by zero: "${shown}" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.`;
+    `"${shown}" is evaluated when the shader runs, and a module constant has no such time. ` +
+    'A module constant with this form is not supported yet. The form compiles inside a function.';
 
   it('refuses a remainder by a vector with a zero component', () => {
     bothRefuse(
       program('const Y = vec3(1., 2., 3.) % vec3(1., 0., 1.);', ONE),
       'TS8003',
-      zero('vec3(1., 0., 1.)'),
+      zero('vec3(1., 2., 3.) % vec3(1., 0., 1.)'),
     );
   });
 
@@ -80,7 +81,7 @@ describe('a module constant of a vector is refused for a divisor it can prove is
     bothRefuse(
       program('const Z = vec3(1., 0., 1.);', 'const Y = vec3(1., 2., 3.) % Z;', ONE),
       'TS8003',
-      zero('Z'),
+      zero('vec3(1., 2., 3.) % Z'),
     );
   });
 

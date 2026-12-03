@@ -33,6 +33,7 @@ import {
 import { lowerExpression } from '../expression.js';
 import { foldNumericLit } from '../../lit-coerce.js';
 import { constShiftAmountOutOfRange } from '../../loop-bound.js';
+import { foldShiftAmount } from '../../loop-bound/shift-amount-fold.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
@@ -136,14 +137,12 @@ function lowerBitwiseAssignOpTo(
   );
   if (takesIntLiteral(folded, right)) {
     if (folded !== value) noteIntegerRead(right, typeKey(want) === 'u32' ? 'u32' : 'i32');
-    if (folded.value < 0 && (isShift || typeKey(want) === 'u32')) {
+    if (folded.value < 0 && !isShift && typeKey(want) === 'u32') {
       pushDiag(
         diagnostics,
         sourceFile,
         right,
-        isShift
-          ? shiftAmountMessage(folded.value)
-          : `Bitwise "${bop}=" on a u32 target needs a non-negative value, got ${String(folded.value)}.`,
+        `Bitwise "${bop}=" on a u32 target needs a non-negative value, got ${String(folded.value)}.`,
         TS_CODES.TYPE_MISMATCH,
       );
       return undefined;
@@ -160,6 +159,7 @@ function lowerBitwiseAssignOpTo(
     }
     value = { op: 'lit', type: want, value: folded.value };
   }
+  if (isShift) value = foldShiftAmount(value, scope);
   const amount = isShift ? constShiftAmountOutOfRange(value, scope) : undefined;
   if (amount !== undefined) {
     pushDiag(diagnostics, sourceFile, right, shiftAmountMessage(amount), TS_CODES.TYPE_MISMATCH);

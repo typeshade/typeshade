@@ -2977,47 +2977,67 @@ steps as `p_1`.
 
 ## 22. Constant checks on a shift amount and a divisor
 
-Three more things a program is told at compile time instead of by the driver, and one spelling
-the GLSL writer owed the compound assignment.
+Three constant forms that compile with the value of their run-time form, and one spelling the
+GLSL writer owed the compound assignment.
 
-**A shift amount is 0 to 31.** WGSL requires the amount of `<<` and `>>` on a 32-bit integer
-to be less than 32 when it is a constant, and masks a run-time amount to its low five bits;
-GLSL ES 3.00 leaves both undefined. An amount the front end can fold (a literal, arithmetic over
-literals, a module const) that is outside 0 to 31 is refused with TS8003, for `x >> 33`,
-`x >> (16 + 16)` and `x <<= 32` alike (issue #71). A run-time amount passes, and the GLSL writer
-masks it the way WGSL does, `x << (n & 31u)`, so `x << n` with `n` at 32 is `x` on every target
-(Rule 11.12).
+**A shift amount outside 0 to 31 is taken modulo 32.** WGSL makes a constant amount of `<<` and
+`>>` on a 32-bit integer at or past 32 a shader-creation error, and masks a run-time amount to its
+low five bits; GLSL ES 3.00 leaves both undefined. The compiler folds a constant amount (a
+literal, arithmetic over literals, a module const) to `amount & 31` before the IR, a negative
+amount included, so no form is refused (change 0168, Rule 7.4). `x << 40` is `x << 8`, and
+`x << -1` is `x << 31`. The same holds for `x >> 33`, for `x <<= 32` and for each component of a
+vector amount. At module scope the amount folds the same way: `const K: i32 = 1 << 40` is 256,
+`const K: i32 = 1 << -1` is -2147483648 and `const K: u32 = u32(3) >> 32` is 3. A run-time amount
+passes, and the GLSL writer masks it the way WGSL does, `x << (n & 31u)`, so `x << n` with `n` at 32
+is `x` on every target (Rule 11.12).
 
-**A divisor that is provably zero is refused where the division is lowered.** The proof is a
-componentwise constant folder over literals, negation, vector constructors, whole module consts
-(a scalar by its value, a vector by its initializer) and arithmetic over those. One zero
-component is enough, because the division is componentwise and Tint refuses the module for the
-component it cannot represent. The refusal is TS8003, `Division by zero: "K" is 0 on every
-invocation`, in a function body, in a compound `/=` or `%=`, and in a module const's initializer,
-which used to be the one place it was checked (issue #68). A divisor the folder cannot prove
-anything about passes: the point is to refuse what is certainly a mistake, not to demand a proof
-of safety. Where an operand has a declared integer type, such a divisor that is zero at run
-time gives WGSL's answer on every target: `x / 0` is `x`. The GLSL writer spells an integer `/`
-and `%` by a run-time divisor through `_idiv`, `_irem`, `_udiv` and `_urem`, which also give
-WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12).
-Where no operand has a declared type and a position that states an integer type reads the
-quotient (§13), a divisor that is zero at run time gives TypeScript's value instead, 0 (the
-owner's decision of 2026-11-17, Amendment A8 of change 0134). `x % 0` is 0 in both cases. With
-`function gg() { return 5 | 0; }`, `let a = (-7|0); let z = gg() - 5; let j: i32 = a / z;`
-makes `j` 0. The zero test is a generated helper, `_opt_div0_i32_i32_` or `_opt_div0_u32_u32_`.
-It evaluates each operand once and in order, so a divisor that is a call runs once. A quotient of
-an inferred `i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it, and the
-edit named for a read through a binding or arithmetic is an open deviation (#1467).
+**A division or remainder by a constant zero compiles.** WGSL makes a constant divisor of zero a
+shader-creation error, and gives a run-time divisor that is zero a value. The compiler gives the
+constant divisor the value of the run-time divisor (change 0168, Rule 7.4, Rule 11.27). The forms
+are written in a function body, in a compound `/=` or `%=`, and as the initializer of a module
+const or a module variable.
 
-**A `clamp` whose constant bounds cross is refused.** WGSL makes `clamp(e, low, high)` with
-`low` above `high` a shader-creation error when both bounds are constant, and GLSL ES 3.00 leaves
-the result undefined. The bounds fold as a divisor does, and one crossed component of a vector
-pair is enough. The refusal is TS8003, `Crossed clamp bounds: the low bound 5 is above the high
-bound 2 on every invocation`, and it gives the value of a bound written as a const and the
-component of a vector pair that crosses (issue #373). A float pair is compared in `f32`, so
-`clamp(y, 1.00000001, 1.)`, whose bounds are one `f32`, compiles as Tint compiles it. A pair
-that only the optimizer makes constant, `(k - k) + 5` against `(k - k) + 2`, is written
-`min(max(e, low), high)`, the answer an integer `clamp` gives crossed bounds (issue #372).
+- An integer form. Where an operand has a declared integer type, such a divisor gives WGSL's
+  answer on every target: `x / 0` is `x`, and `x % 0` is 0. The GLSL writer spells an integer `/`
+  and `%` by a run-time divisor through `_idiv`, `_irem`, `_udiv` and `_urem`, which also give
+  WGSL's least `i32` over -1 and its truncating remainder of a negative operand (Rule 11.12). At
+  module scope the front end folds the integer form to that value: `const K: i32 = i32(7) / 0` is
+  7, and `const K: u32 = u32(7) % 0` is 0.
+- A float form, written in a function. The compiler binds the numerator to a `let`, and the
+  division or remainder is evaluated when the shader runs. `1. / 0.` is `let _c1 = 1.0;` and
+  `(_c1 / 0.0)`, and is Infinity on the oracle and on both measured devices. `1. % 0.` is
+  `(_c1 % 0.0)`.
+- The cost of `1. % 0.`. It is NaN on WGSL and on the oracle, and 1 on GLSL on SwiftShader, so the
+  value differs between WebGPU and WebGL2. The same difference exists for a run-time divisor of 0.
+  The GLSL value is open work.
+- A float form at module scope is not supported yet. A module constant with `1. / 0.` gets
+  `"1. / 0." is evaluated when the shader runs, and a module constant has no such time. A module constant with this form is not supported yet. The form compiles inside a function.`
+  A module variable gets the same sentence with "module variable" in place of "module constant"
+  (both are `TS8003`). The same sentence covers `1. % 0.` and the operations past the range of
+  f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`, `3e38 + 3e38`).
+- Where no operand has a declared type and a position that states an integer type reads the
+  quotient (§13), a divisor that is zero at run time gives TypeScript's value instead, 0 (the
+  owner's decision of 2026-11-17, Amendment A8 of change 0134). With
+  `function gg() { return 5 | 0; }`, `let a = (-7|0); let z = gg() - 5; let j: i32 = a / z;`
+  makes `j` 0. A kindless `7 / 0` is a float quotient, so `const K: i32 = 7 / 0` is refused with
+  the sentence of its valid neighbour `7 / 2`: at module scope `Module const "K" is declared i32
+  but its value is f32.`, and for a module variable `TS8033`, `"V" is declared i32 but its
+  initializer is f32.` Issue #1965 holds that case.
+
+The zero test is a generated helper, `_opt_div0_i32_i32_` or `_opt_div0_u32_u32_`. It evaluates
+each operand once and in order, so a divisor that is a call runs once. A quotient of an inferred
+`i32` and an inferred `u32` operand is refused where `u32()` or `i32()` reads it, and the edit
+named for a read through a binding or arithmetic is an open deviation (#1467).
+
+**A `clamp` whose constant bounds cross compiles.** WGSL makes `clamp(e, low, high)` with `low`
+above `high` a shader-creation error when both bounds are constant, and GLSL ES 3.00 leaves the
+result undefined. Written in a function, such a `clamp` has the value of `min(max(e, low), high)`
+on every target and on the oracle: with `low` 2 and `high` 1 it is 1 at `e` 0.5, 1.5 and 3 (change
+0168, Rule 11.27). The compiler writes it as `min(max(e, low), high)`. A vector pair compiles
+when one component crosses. At module scope a float pair compiles the same way, and
+`const K: f32 = clamp(0.5, 2., 1.)` is 1. A kindless `const K: i32 = clamp(5, 2, 1)` is a float
+`clamp`, and is refused with the sentence of `clamp(5, 1, 2)`: `Module const "K" is i32, but its
+initializer is f32. Cast it, e.g. i32(...), or change the annotation.`
 
 **A float `%=` on GLSL ES 3.00** is written `x = (x - y * trunc(x / y));`, the `floatMod`
 spelling the binary `%` has always taken there, because GLSL's `%` is for integers. The compound
@@ -7372,11 +7392,7 @@ or of a namespace does: move the write there, or return the new value.`
   builtin. The editor reads the line as the compiler does and draws no `TS2304` on its `_`
   (§19).
 - A decimal literal past the f32 range is refused. `1e40` reached the writer, which printed
-  `1e+40` — a value no f32 holds, so the shader ran on a number nobody wrote. Arithmetic over
-  literals and consts whose value is past the range is refused in the same sentence,
-  `"1e30 * 1e30" is about 1e+60, outside the range of f32 (about ±3.4e38)`, and so is `K * K`
-  over `const K: f32 = 1e30` (issue #374). The value folds as a divisor's does (§22). A value
-  within an `f32` rounding of the largest one is left to Tint.
+  `1e+40` — a value no f32 holds, so the shader ran on a number nobody wrote.
 - A constant call of a builtin outside its domain compiles (issue #613, change 0156, Rule 11.27).
   `sqrt(-1.)`, `pow(-2., 0.5)`, `log(0.)`, `acos(1.5)`, `normalize(vec2(0., 0.))` and the rest of
   the builtins Tint checks, written in the call or passed through a function, are evaluated when
@@ -7387,9 +7403,7 @@ or of a namespace does: move the write there, or return the new value.`
   initializer is such a call is not supported yet and is refused (`TS8003`): the sentence names
   the call and its domain as before, and ends `A module constant with such a call is not
   supported yet. The call compiles inside a function, where it is evaluated when the shader
-  runs.` (`A module variable …` for a `let` at module scope.) A constant call past the range of f32
-  (`10. ** 40.`, `exp(89.)`) takes the sentence above, and so does a module constant, which said
-  "f32 is neither" before. A call with a run-time argument is no constant and passes, as Tint
+  runs.` (`A module variable …` for a `let` at module scope.) A call with a run-time argument is no constant and passes, as Tint
   takes it.
 
 **What this deliberately does not reach.**
