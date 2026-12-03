@@ -806,7 +806,9 @@ Configuration: `main` at `494023e8`. Labels: [fact] was observed, [proposal] is 
    8.20, 8.22 and 8.24): one export `run`, a leading comment of one line, the module imported by
    its own name, and no pipeline code. Four call a `@compute` entry as `entry(bindings, workgroups)`.
    `loop-on-cpu` calls its six kernel functions. Each `example.json` says `"host": "run"` and has no
-   `waitsFor`.
+   `waitsFor`. The `example.json` of `loop-on-cpu` lists only the CPU tier: each of its loops is one
+   the proof refuses (TS8070), and the gallery arm of `gate:journeys` failed on WebGPU and WebGL2
+   while it listed the default tiers (run 47027074625).
 2. [fact] Each result is held to a plain-JavaScript reference in `examples/gallery/_reference.ts`
    (C6), on the CPU tier by `examples/gallery-hosts.test.ts`. The driver, the `RUN_CALLS` entries and
    the `UNCOVERED` list of C5 (`examples/registry-driver.test.ts`) have the five ids as batch 1 has
