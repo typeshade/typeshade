@@ -16,7 +16,7 @@ links:
 - RULE-0822: s_iz4qFiUMmMbYzOuSGWMTFmEpxaQmZHWDR2neEjLHw=
 - RULE-1204: Br6-D_V_cHOS5iEGBhWj77lj4rHWJKy7yliVtPlKYWE=
 - RULE-1206: upz1XerMqnFRrkbVP19wH5qi3kq8SAz7Zqb0fAsYZAY=
-- RULE-1207: zBqNGNO1SeBtvd_R2nJJfEPw9mdQGto6cN3IzjSDcJM=
+- RULE-1207: 1-ulF-p8d3u2pZKKyu8hB-CwYNXYHHF7LYaSOshrQKw=
 normative: true
 ref: ''
 reviewed: UkLPMDJhsVCkWu9P5fVXrQYxsjwJvy-7qpOQSY0_dGc=
