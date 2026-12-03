@@ -1,0 +1,18 @@
+Part 2, deviation D-1 (object literal with a method is one anonymous class).
+
+Rule 6.9 / 8.9 / surface 2 and 26 state (0166 items 4, 5, 6): each literal site is one anonymous class,
+an unannotated literal has its own class type and a call on it is direct, a literal where a contract is
+expected enters its set, captures follow local functions (Rule 8.17), `this` is the literal itself.
+
+Built: all of that, for literals of identifier fields (and shorthand) plus methods.
+  - class name ObjectLiteral_<pos>; fields = literal fields + captured_<name> for each captured local
+  - capture is BY VALUE at the site, stored in a field, read in the method by a prologue `let`
+  - a method called through a contract goes through the existing 0161 tag switch
+
+Rule/surface text that is wider than what is built (recorded as Deviations D-11, not as narrower rule text):
+  1. A local read by a method and written after the literal exists: refused TS8099 (needs the 0162 promoted cell).
+  2. A method that calls a function declared inside the enclosing function: refused TS8099.
+  3. A getter or setter inside a literal that has a method: refused TS8099 (needs 0161 D-3 setter state).
+  Also unchanged: async / generator method in a literal keeps the old TS8099 text
+  "Object literals must use identifier fields, ..." (tests in honest-refusals and semantic-async-refusals).
+No edit of docs/language-design.md, docs/use-typeshade-surface.md or reqs/ is needed for items 4-6.
