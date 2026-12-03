@@ -369,8 +369,8 @@ export function run(k: f32): f32 {
 });
 
 describe('what is refused, each said once', () => {
-  const RECURSION = (path: string): string =>
-    `${TS_CODES.RECURSION} Recursive call: ${path}. WGSL has no call stack, so a function must not take part in a call cycle.`;
+  const RECURSION = (name: string): string =>
+    `${TS_CODES.RECURSION} "${name}" calls itself and does not write its result type. A function in a call cycle writes its result type, which is not supported yet: write the result type of "${name}" (change 0163).`;
 
   it('a call cycle, whose return type would wait on itself', () => {
     expect(
@@ -385,7 +385,7 @@ export function run(k: f32): f32 {
   return f32(fact(3)) + k;
 }`),
       ),
-    ).toBe(RECURSION('"fact" -> "fact"'));
+    ).toBe(RECURSION('fact'));
     expect(
       only(
         RUN(`function a(n: i32) {
@@ -398,7 +398,7 @@ export function run(k: f32): f32 {
   return f32(a(1)) + k;
 }`),
       ),
-    ).toBe(RECURSION('"a" -> "b" -> "a"'));
+    ).toBe(RECURSION('a'));
     expect(
       only(
         RUN(`export function run(k: f32): f32 {
@@ -409,7 +409,7 @@ export function run(k: f32): f32 {
   return f32(a(1)) + k;
 }`),
       ),
-    ).toBe(RECURSION('"run_a" -> "run_b" -> "run_a"'));
+    ).toBe(RECURSION('run_a'));
     expect(
       only(
         RUN(`class A {
@@ -426,7 +426,7 @@ export function run(k: f32): f32 {
   return f32(top(3)) + k;
 }`),
       ),
-    ).toBe(RECURSION('"A.f" -> "top" -> "A.f"'));
+    ).toBe(RECURSION('A.f'));
     expect(
       only(
         RUN(`class A {
@@ -442,7 +442,7 @@ export function run(k: f32): f32 {
   return new A().v + k;
 }`),
       ),
-    ).toBe(RECURSION('"A.v" -> "A.w" -> "A.v"'));
+    ).toBe(RECURSION('A.v'));
     expect(
       only(
         RUN(`function r<T>(a: T, k: i32) {
@@ -455,7 +455,7 @@ export function run(k: f32): f32 {
   return r(k, 3);
 }`),
       ),
-    ).toBe(RECURSION('"r" -> "r"'));
+    ).toBe(RECURSION('r'));
   });
 
   it('a default that calls one, since a default is lowered before any body', () => {
