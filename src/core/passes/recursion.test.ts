@@ -1,3 +1,4 @@
+// Verifies: Rule 8.4 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import type { Expr, FuncDecl } from '../ir/index.js';
 import { u32T } from '../ir/types.js';
