@@ -255,9 +255,12 @@
     "editor": []
   },
   "B-3": {
+    "status": "closed"
+  },
+  "B-8": {
     "status": "open",
     "compiler": ["typeshade TS8002"],
-    "editor": ["typescript 1184", "typeshade TS8002"]
+    "editor": ["typeshade TS8002"]
   },
   "B-4": {
     "status": "closed"
