@@ -19,6 +19,15 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **A kernel function that reaches a run-time check runs on WebGPU, and a `fuse` scope keeps a
+  checked call in its batch** (change 0161, deviations D-10 and D-9). The bundle budgets rise to
+  the measured sizes. The owner approved raising the ceilings of `typeshade/runtime` and
+  `typeshade/fuse` on 2026-12-03 (option 1 of the orchestrator's request, "추천대로"). Each number
+  (old budget, old ceiling, new number, gzip bytes): `typeshade/runtime` bytes 181426, 181426,
+  181937 and split total 183077, 183077, 183500; `typeshade/fuse` bytes 124933, 124933, 125499
+  and split total 125450, 125450, 125958; `typeshade/algorithms` bytes 71386, 71875, 71834 and
+  split initial and total 70341, 70844, 70781; `typeshade/random` bytes 52789, 53268, 53252 and
+  split initial and total 51889, 52353, 52252. Only the four runtime and fuse ceilings change.
 - **An unproved `a as B` throws a `TypeError` when the value is not a `B`** (change 0161, part 2).
   The CPU tier throws it at once. A WebGPU `@compute` entry call and a WebGPU fragment draw reject
   with it after the call: the WGSL binds one atomic `u32` record, raises it with `atomicMax`, and
@@ -366,6 +375,23 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
   and `tshc migrate`, which rewrites it. The release after this one refuses the written type.
 
 ### Changed
+
+- **A constant call outside a builtin's domain, written in a function, compiles** (change 0156, step
+  4 of 4; decisions D8 and D12; Rule 11.27). Before: `sqrt(-1.)`, `(-2.) ** 0.5`, `log(0.)`,
+  `acos(1.5)`, `normalize(vec2(0., 0.))`, `smoothstep(0.25, 0.25, uv.x)` and the other calls of class
+  D were refused in both halves with `TS8003`: `"sqrt(-1.)" is outside the domain of sqrt: -1 is
+below 0. WGSL evaluates a call whose arguments are all constant when it creates the shader, and
+refuses this one. It has no value to write; change the argument.` The same constants passed
+  through a helper compiled. After: the call compiles in both halves and is evaluated when the
+  shader runs. `sqrt(-1.)` is `let _c2 = -1.0;` and `sqrt(_c2)`; `smoothstep(0.25, 0.25, uv.x)` is
+  `f32((uv.x > 0.25))`. A module constant or a module variable whose initializer is such a call stays
+  refused with `TS8003` (decisions D12 and D26). Its sentence now ends "A module constant with such a
+  call is not supported yet. The call compiles inside a function, where it is evaluated when the
+  shader runs.", or "A module variable …" for a `let` at module scope. The refusals that
+  stay are unchanged: the range sentence (`exp(100.)`), a division by a constant zero, a shift
+  amount, crossed `clamp` bounds and `TS8016`. `TS8003` stays a code. The compile gate's const-bind
+  leg gains a program of 18 class D calls written in the entry and 13 neighbours inside the domain,
+  which Tint and WebGL2 accept. No golden changes and no bundle budget changes.
 
 - **`smoothstep` with equal edges has one value: 1 where `x` is above the edge, 0 elsewhere** (change
   0156, step 3 of 4; Rule 11.27, decisions D4, D5, D13 to D16, D22 to D25). Before: `smoothstep(lo, hi, x)`

@@ -800,7 +800,7 @@ export function run(k: f32): f32 {
 }`),
       )[0],
     ).toBe(
-      `${F.RECURSION} "rep" calls itself, through the functions it is handed, with a function made anew for each call, so there is no last copy of it to compile. WGSL has no call stack, so a function must not take part in a call cycle (Rule 8.4).`,
+      `${F.RECURSION} "rep" calls itself, through the functions it is handed, with a function made anew for each call, so there is no last copy of it to compile. This is not supported yet (change 0163).`,
     );
   });
 

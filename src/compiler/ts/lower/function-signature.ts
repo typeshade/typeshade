@@ -8,13 +8,14 @@ import { hasNoWrittenResult } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
 import { parseStage } from './function-signature/stage.js';
 import { authorTypeText } from '../context.js';
-import { refuseOptionalAt, logicalTypeKey as typeKey } from '../optional.js';
+import { refuseOptionalAt } from '../optional.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import {
   refuseF64EntryIo,
   refuseVertexWithoutPosition,
+  isVertexPosition,
   decoratorsOf,
   checkStructBuiltinFields,
 } from './function-signature/entry-refusals.js';
@@ -22,7 +23,7 @@ export { refuseF64EntryIo, decoratorsOf } from './function-signature/entry-refus
 export type { F64IoPlace } from './function-signature/entry-refusals.js';
 import { refuseAtomicDeclaration } from './atomics.js';
 import { recordParamDefaults } from './param-defaults.js';
-import { returnLocationAttr } from './return-location.js';
+import { returnBuiltinOf, returnLocationAttr } from './return-location.js';
 import { madeCandidate, refuseResultArray, type MadeResult } from './made-array/candidate.js';
 import { markMadeResult } from './made-array/lower.js';
 import { pushDiag } from './push-diag.js';
@@ -236,20 +237,28 @@ export function parseSignature(
       `@compute ${workgroupSizeAttr(shape ?? [64, 1, 1], stageInfo.workgroupSizeExpressions)}`,
     );
   if (attrs.length) (decl as { attrs?: string[] }).attrs = attrs;
-  if (stageInfo.stage === 'vertex' && typeKey(ret).startsWith('vec4')) {
-    (decl as { retAttr?: string }).retAttr = '@builtin(position)';
+  const written = returnBuiltinOf(node.type);
+  if (stageInfo.stage === 'vertex' && isVertexPosition(ret)) {
+    const invariant = written?.name === 'position' && written.invariant ? '@invariant ' : '';
+    (decl as { retAttr?: string }).retAttr = `${invariant}@builtin(position)`;
     (decl as { retBuiltin?: string }).retBuiltin = 'position';
-  }
-  if (stageInfo.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
+  } else if (
+    stageInfo.stage === 'fragment' &&
+    (written?.name === 'frag_depth' || written?.name === 'sample_mask')
+  ) {
+    (decl as { retAttr?: string }).retAttr = `@builtin(${written.name})`;
+    (decl as { retBuiltin?: string }).retBuiltin = written.name;
+  } else if (stageInfo.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
     (decl as { retAttr?: string }).retAttr = returnLocationAttr(
       node.type,
       name,
+      ret,
       sourceFile,
       diagnostics,
     );
   }
   if (stageInfo.stage === 'vertex' && node.type !== undefined) {
-    refuseVertexWithoutPosition(ret, node, name, sourceFile, diagnostics, structs);
+    refuseVertexWithoutPosition(ret, node, name, sourceFile, diagnostics, structs, written);
   }
   return decl;
 }

@@ -4,8 +4,13 @@ title: A function may call itself; the compiler unrolls a recursion of known dep
 status: accepted
 rules:
   - '8.4'
+  - '8.19'
+  - '12.1'
 surface:
   - 4
+  - 14
+  - 26
+  - 68
 exports: []
 exports-removed: []
 codes: []
@@ -100,6 +105,7 @@ The compiler cannot accept a cycle without a rule: Rule 8.4 refuses every cycle.
 
 - `rules: 8.4`. The first sentence, the dropped-branch sentence and the rationale ("WGSL has no call stack, and matching the optimizer would make the answer depend on constant folding an author cannot predict") change as items 1 to 6 say; the `Enforced by` line moves from `TS8031 RECURSION` to the new tests.
 - `surface: 4`. The line on recursion in §4 changes.
+- `rules: 8.19, 12.1` and `surface: 14, 26, 68` (amendment, 2026-12-03). These places still describe every call cycle as refused, and the prose follows the code. Rule 8.19: the sentence "A call back into a body still being lowered is a call cycle, and must be refused as one (Rule 8.4)", the rationale's "which is refused anyway" and the `TS8031` text of its `Enforced by` line. Rule 12.1: the pinned `TS8031` sentence quoted in its `Derives from` line. Surface §14: a default that calls back into the caller ("That is a call cycle, and it is refused as one") and "a function whose type waits on itself, which is a call cycle and refused as one (§4)". Surface §26: "A call cycle through methods" and its `TS8031` listing, and the cycle check through a dotted name. Surface §68: "A call cycle through them is still refused (Rule 8.4)". Each sentence changes to say that the cycle is accepted (Rule 8.4), or, for a form the delivered work does not take yet, that it is not supported yet (OD-11). No rule gains or loses a requirement beyond what items 1 to 6 already state.
 - `codes`: none. `TS8031` stays for the tier sentence only; the cycle sentence is removed.
 - `names`: none.
 
@@ -145,6 +151,22 @@ Third review: the orchestrating session's reviewer, 2026-12-02, reading the head
 ### Approval and plan record
 
 The orchestrating session relayed these owner statements of 2026-12-02: "네 승인할게요", after the owner was told about the B proposals, and "승인" for the recommendation that a GPU run-time error is reported to the host through an error flag (the decision above). This agent did not see the owner's words; it records what was relayed. The status line is `accepted` in this pull request, and the agreement is the merge of this pull request (`changes/README.md`, The lifecycle). Responsibilities and milestones are not assigned. No duration or cost estimate is established.
+
+### Deviations
+
+Part 1 of the implementation is pull request 1937. Each row is a difference between the text above and the delivered work.
+
+| No. | Approved text                                                                                                                                                  | Delivered work                                                                                                                                                                                                                                                            | Disposition |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| D1  | Item 1: the compiler unrolls a cycle of proved constant depth, and the emit holds no call cycle. The Before and after example emits `fact` inlined five times. | The unroll is not delivered. Every cycle runs on the explicit stack, so `fact(5)` gives 120 on the stack. The emit holds no call cycle, but it holds the machine.                                                                                                         | open        |
+| D2  | A function in a cycle is accepted.                                                                                                                             | A function in a cycle that writes no result type is refused as `TS8031`, "not supported yet": the compiler infers the result from the body, and a cycle gives it no first return to read. This is a gap to close (OD-12).                                                 | open        |
+| D3  | A function in a cycle is accepted.                                                                                                                             | A cycle through a function that writes a parameter (an object parameter the function writes, a setter) is refused as `TS8031`, "not supported yet": the frame copies a parameter by value. This is a gap to close (OD-5, OD-12).                                          | open        |
+| D4  | Item 2: a frame holds the parameters, the locals live across a call and the return point.                                                                      | A frame holds every local of the function, live or not. The result is the same.                                                                                                                                                                                           | open        |
+| D5  | Item 4: the compiler chooses the capacity and grows it where the tier lets it.                                                                                 | The capacity is 128 frames for every cycle and does not grow.                                                                                                                                                                                                             | open        |
+| D6  | Refusals that remain: a tier without the stack storage refuses with `recursion on this tier is not supported yet`.                                             | The overflow check is a run-time check of change 0161, so a vertex entry, and a stage that cannot take the record, refuse with the sentence of change 0161: `A run-time check ... is not supported yet (change 0161).`                                                    | open        |
+| D7  | Rule 8.4 accepts every cycle.                                                                                                                                  | A cycle through the functions a call hands to a parameter of function type ("calls itself, through the functions it is handed") is still refused as `TS8031`. Change 0162 owns that form.                                                                                 | open        |
+| D8  | The prose follows the code.                                                                                                                                    | The sentences of Rule 8.19, Rule 12.1 and surface sections 14, 26 and 68 that described the refusal of a cycle now say that a cycle is accepted (Rule 8.4), or that the two forms of D2 and D3 are not supported yet. Pull request of branch `claude/0163-d8-prose`.      | closed      |
+| D9  | The prose follows the code.                                                                                                                                    | The table row of surface section 7 (`a function that reaches itself, directly or through other functions` gives `TS8031`, naming the whole cycle) still describes the old refusal. Section 7 is not declared by this proposal. A proposal that declares it owes the edit. | open        |
 
 ### Configuration and validation record
 

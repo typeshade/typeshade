@@ -21,7 +21,6 @@ import type { ResidentArrayState } from '../resident.js';
 import { usedGl } from '../submission.js';
 import type { PlanRun } from '../host-kernel.js';
 import { entryPrograms } from './entry-programs.js';
-import type { WithChecks } from '../check-sites.js';
 import { entryTierFit } from './tier-fit.js';
 import { onGl } from './gl-run.js';
 import type { IndirectCount, CheckedEntry } from './checked-entry.js';
@@ -73,12 +72,6 @@ export async function runEntry(
       if (run === undefined)
         return (entryPrograms.run?.gpu ?? onGpu)(d, ge, { ...checked, onDevice }, grid);
       run.tiers.add('webgpu');
-      if ((ge as WithChecks).errors !== undefined && entryPrograms.run !== undefined) {
-        await run.flush();
-        recordDispatches(run.counts, run.group);
-        run.counts.submissions++;
-        return entryPrograms.run.gpu(d, ge, { ...checked, onDevice }, grid);
-      }
       await run.batchOn(d).add(ge, { ...checked, onDevice }, grid);
       return;
     }

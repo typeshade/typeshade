@@ -22,7 +22,8 @@ const agree = (source: string, expected: RegExp | undefined): void => {
   expect(editorSide).toEqual(compiler);
 };
 
-const RECURSIVE = /^TS8031: Recursive call: "[\w.]+" -> "[\w.]+"\./;
+const RECURSIVE =
+  /^TS8031: "[\w.]+" calls itself and does not write its result type\. .*\(change 0163\)\.$/;
 
 describe('a method with no written result type (class-methods.ts)', () => {
   it('the probe of #1295: both halves accept it and read the result as u32', () => {
@@ -36,13 +37,23 @@ export function t(x: u32): u32 { return new C().m(x); }
     expect(service.getHover('a.ts', { line: 1, character: 11 })?.contents).toContain('): u32');
   });
 
-  it('a recursive method is the one TS8031 on both halves', () => {
+  it('a recursive method that writes no result type is the one TS8031 on both halves', () => {
     agree(
       `"use typeshade";
 class C { m(n: u32) { if (n > 0) { return this.m(n - 1) + 1; } return 0; } }
 export function t(vi: u32): u32 { return new C().m(vi); }
 `,
       RECURSIVE,
+    );
+  });
+
+  it('a recursive method that writes its result type is taken by both halves', () => {
+    agree(
+      `"use typeshade";
+class C { m(n: u32): u32 { if (n > 0) { return this.m(n - 1) + 1; } return 0; } }
+export function t(vi: u32): u32 { return new C().m(vi); }
+`,
+      undefined,
     );
   });
 
@@ -68,13 +79,23 @@ export function t(vi: u32): u32 { const a: u32 = C.m(); const b: u32 = new C().n
 });
 
 describe('a getter with no written result type (class-methods.ts, local-numeric-inference.ts)', () => {
-  it('a recursive getter is the one TS8031 on both halves', () => {
+  it('a recursive getter that writes no result type is the one TS8031 on both halves', () => {
     agree(
       `"use typeshade";
 class C { v: u32 = 1; get m() { if (this.v > 0) { return this.m + 1; } return 0; } }
 export function t(vi: u32): u32 { return new C().m; }
 `,
       RECURSIVE,
+    );
+  });
+
+  it('a recursive getter that writes its result type is taken by both halves', () => {
+    agree(
+      `"use typeshade";
+class C { v: u32 = 1; get m(): u32 { if (this.v > 0) { return this.m + 1; } return 0; } }
+export function t(vi: u32): u32 { return new C().m; }
+`,
+      undefined,
     );
   });
 

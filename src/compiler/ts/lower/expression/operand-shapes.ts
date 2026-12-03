@@ -19,6 +19,7 @@ export function isFloatPowOperand(t: ShaderType): boolean {
 }
 
 export function isWholeF32Pair(a: Expr, b: Expr, scope: LoweringScope): boolean {
+  if (scope.moduleScopeKind() !== 'constant') return false;
   return [a, b].every((e) => {
     if (typeKey(e.type) !== 'f32') return false;
     const v = foldConstNumber(e, scope);

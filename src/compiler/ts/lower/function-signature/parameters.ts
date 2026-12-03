@@ -26,6 +26,7 @@ import { functionTypeOf } from '../function-types.js';
 import { referenceOf } from '../../object-reference/written.js';
 import { refuseRuntimeArraySignature } from '../runtime-array.js';
 import { pushDiag } from '../push-diag.js';
+import { invariantPositionAttr } from './invariant-position.js';
 import type { CollectedStruct } from '../../struct-model.js';
 
 export function parseParams(
@@ -320,6 +321,7 @@ export function parseParams(
         );
       } else paramLocations.set(location, p.name.text);
     }
+    const invariantAttr = invariantPositionAttr(p, builtin);
     const param: FuncDecl['params'][number] = {
       name: p.name.text,
       type: pType,
@@ -328,6 +330,7 @@ export function parseParams(
       ...(interpolate !== undefined
         ? { interpolate, attr: `@location(${String(location)}) ${interpolateAttr!}` }
         : {}),
+      ...(invariantAttr !== undefined ? { attr: invariantAttr } : {}),
       ...(kernelArray || referenced !== undefined ? { mode: 'inout' as const } : {}),
     };
     if (builtin === undefined && location === undefined && (builtinArg || unknownAttribute))

@@ -4,9 +4,13 @@ import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   MAX_LOCATION,
   attributeArgumentsOf,
+  builtinNameOf,
   isAttributeType,
   locationRefusal,
+  typeDecoratorsOfType,
 } from '../attribute-types.js';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { checkLocationType, interpolateDecoratorArg } from '../builtin-check.js';
 
 function pushOnce(diagnostics: TsCompilerDiagnostic[], diagnostic: TsCompilerDiagnostic): void {
   const repeated = diagnostics.some(
@@ -44,9 +48,36 @@ function refuseBlendSource(
   }
 }
 
+function returnInterpolate(
+  resultType: ts.TypeNode | undefined,
+  entryName: string,
+  ret: ShaderType,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): string {
+  const found: TsCompilerDiagnostic[] = [];
+  const spelled = interpolateDecoratorArg(
+    found,
+    sourceFile,
+    typeDecoratorsOfType(resultType, resultType!.parent),
+  );
+  if (spelled !== undefined)
+    checkLocationType(
+      found,
+      sourceFile,
+      resultType!,
+      entryName,
+      ret,
+      spelled.slice('@interpolate('.length, -1),
+    );
+  for (const diagnostic of found) pushOnce(diagnostics, diagnostic);
+  return spelled === undefined ? '' : ` ${spelled}`;
+}
+
 export function returnLocationAttr(
   resultType: ts.TypeNode | undefined,
   entryName: string,
+  ret: ShaderType,
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): string {
@@ -62,7 +93,7 @@ export function returnLocationAttr(
       if (argument !== undefined && ts.isNumericLiteral(argument)) {
         const value = Number(argument.text);
         if (Number.isInteger(value) && value >= 0 && value <= MAX_LOCATION)
-          return `@location(${String(value)})`;
+          return `@location(${String(value)})${returnInterpolate(resultType, entryName, ret, sourceFile, diagnostics)}`;
       }
       const diagnostic = makeDiagnostic(
         sourceFile,
@@ -71,9 +102,45 @@ export function returnLocationAttr(
         TS_CODES.ATTRIBUTE_NAME,
       );
       pushOnce(diagnostics, diagnostic);
-      return '@location(0)';
+      return `@location(0)${returnInterpolate(resultType, entryName, ret, sourceFile, diagnostics)}`;
     }
     at = attributeArgumentsOf(at).value;
   }
   return '@location(0)';
+}
+
+export interface ReturnBuiltin {
+  readonly name: string;
+  readonly nameNode: ts.TypeNode;
+  readonly invariant: boolean;
+}
+
+function isInvariantTrue(options: ts.TypeNode | undefined): boolean {
+  if (options === undefined || !ts.isTypeLiteralNode(options)) return false;
+  return options.members.some(
+    (m) =>
+      ts.isPropertySignature(m) &&
+      ts.isIdentifier(m.name) &&
+      m.name.text === 'invariant' &&
+      m.type !== undefined &&
+      ts.isLiteralTypeNode(m.type) &&
+      m.type.literal.kind === ts.SyntaxKind.TrueKeyword,
+  );
+}
+
+export function returnBuiltinOf(resultType: ts.TypeNode | undefined): ReturnBuiltin | undefined {
+  let at = resultType;
+  while (isAttributeType(at)) {
+    if ((at.typeName as ts.Identifier).text === 'builtin') {
+      const name = builtinNameOf(at);
+      if (name === undefined) return undefined;
+      return {
+        name,
+        nameNode: at.typeArguments![0]!,
+        invariant: isInvariantTrue(attributeArgumentsOf(at).options),
+      };
+    }
+    at = attributeArgumentsOf(at).value;
+  }
+  return undefined;
 }

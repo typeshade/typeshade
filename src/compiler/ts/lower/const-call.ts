@@ -22,28 +22,18 @@ export function refuseConstCall(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   const text = node.getText(sourceFile);
-  const outside = constCallOutsideDomain(call.fn, call.args, scope);
+  const moduleKind = scope.moduleScopeKind();
+  const outside =
+    moduleKind !== undefined ? constCallOutsideDomain(call.fn, call.args, scope) : undefined;
   if (outside !== undefined) {
-    const value =
-      call.fn === 'pow' && outside.index < 0 && outside.values.length === 2
-        ? Math.pow(outside.values[0]!, outside.values[1]!)
-        : Number.NaN;
     const where = outside.index >= 0 ? `in .${'xyzw'[outside.index]!}, ` : '';
-    const remedy = Number.isFinite(value)
-      ? `Write its value, ${String(Number(value.toPrecision(6)))}, instead.`
-      : call.fn === 'smoothstep'
-        ? 'Give the edges two different values.'
-        : 'It has no value to write; change the argument.';
-    const when =
-      call.fn === 'smoothstep'
-        ? 'WGSL refuses two equal constant edges when it creates the shader, whatever x is.'
-        : 'WGSL evaluates a call whose arguments are all constant when it creates the shader, ' +
-          'and refuses this one.';
     diagnostics.push(
       makeDiagnostic(
         sourceFile,
         node,
-        `"${text}" is outside the domain of ${display}: ${where}${outside.why}. ${when} ${remedy}`,
+        `"${text}" is outside the domain of ${display}: ${where}${outside.why}. ` +
+          `A module ${moduleKind} with such a call is not supported yet. The call compiles inside a ` +
+          'function, where it is evaluated when the shader runs.',
         TS_CODES.TYPE_MISMATCH,
       ),
     );

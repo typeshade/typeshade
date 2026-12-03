@@ -167,7 +167,7 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
   { id: 'A-5', decls: 'function g(r: Record<string, f32>): f32 { return r["a"]; }', body: '' },
   {
     id: 'A-6',
-    decls: 'function r(x: f32): f32 { return x > 0. ? r(x - 1.) : 0.; }',
+    decls: 'function r(x: f32) { return x > 0. ? r(x - 1.) : 0.; }',
     body: 'const x = r(2.);',
   },
   { id: 'A-7', decls: 'declare function ext(x: f32): f32;', body: '' },

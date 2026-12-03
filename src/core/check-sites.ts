@@ -1,5 +1,10 @@
 import type { FuncDecl, Stmt } from './ir/index.js';
-import { checkFacts, isCheckCall } from './check-message.js';
+import {
+  STACK_OVERFLOW_OPERATION,
+  checkFacts,
+  isCheckCall,
+  isStackOverflow,
+} from './check-message.js';
 import { eachExpr, eachStmtExpr } from './ir/visit.js';
 
 export interface CheckSite {
@@ -19,6 +24,10 @@ export interface CheckTable {
   readonly sites: readonly CheckSite[];
 }
 
+export interface KernelErrors extends CheckTable {
+  readonly entries: readonly string[];
+}
+
 export function collectCheckSites(funcs: readonly FuncDecl[]): readonly CheckSite[] {
   const found = new Map<number, CheckSite>();
   const scan = (s: Stmt): void => {
@@ -33,7 +42,7 @@ export function collectCheckSites(funcs: readonly FuncDecl[]): readonly CheckSit
               site: facts.site,
               file: facts.span.file,
               line: facts.span.line + 1,
-              operation: `as ${facts.expected}`,
+              operation: isStackOverflow(facts) ? STACK_OVERFLOW_OPERATION : `as ${facts.expected}`,
             });
         }),
       scan,

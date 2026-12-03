@@ -615,7 +615,7 @@ entry may also return nothing, which is what a program that only writes to stora
 | JS `Array` / `filter` length change | IR + WGSL constraints |
 | A function held in a variable, returned, or chosen at run time | Neither target has a function value; a local function and a closure's variables are §14's, and every call of one is written where it is in scope (Rule 8.17), as every function a call hands to a parameter of function type is named there (Rule 8.18) |
 | Implicit `gid` / `vid` / `pid` globals | Hidden stage inputs make dependencies less explicit |
-| Recursion, direct or mutual | WGSL has no call stack; Tint rejects the module outright. The check reads the calls as written, and a method call, an accessor and `new` as they lower, before the optimizer runs, so a call in code the optimizer would drop (`if (false) { f() }`, an unread `const x = f()`) is a cycle too. That is stricter than Tint for that class, and deliberately so: matching the optimizer would accept `if (false)` and reject `if (DEBUG)` for `const DEBUG: bool = false`, which no author could predict |
+| Recursion, direct or mutual | Accepted (Rule 8.4, change 0163). The compiler lowers each call cycle to a loop over an explicit stack that it owns, and a full stack rejects the call with `RangeError` (`Maximum call stack size exceeded`) |
 
 ---
 
@@ -1845,7 +1845,7 @@ TypeScript's own rule.
 
 One thing the fill changes beyond the call: a default carries its calls into the body that wrote
 the call, so `g` whose body is `return f()`, where `f` defaults to `g()`, emits `f(g())` and
-calls itself. That is a call cycle, and it is refused as one, at the call that closes it.
+calls itself. That is a call cycle, which Rule 8.4 accepts: the compiler lowers it to a loop over an explicit stack.
 
 A call from host code (§64) fills a trailing run of constant defaults in the same way: the generated declaration writes each parameter of that run optional, `export declare function fillRandom(xs: Float32Array, seed?: f32): Promise<void>`, and `fillRandom(xs)` and `fillRandom(xs, undefined)` run with the default (change 0164, Rule 8.21). A default that reads a binding, an `override` or a module variable, or calls a function, is not filled by a host call yet, so its parameter stays required there.
 
@@ -2104,8 +2104,7 @@ or not, so the editor completes `glow(uv).` and reports nothing. Plain `tsc` has
 front of it and still types the function `number`; there the return type, written, is the fix. A
 return of a call, a constructor or a field keeps its type either way.
 
-Refused, each with the reason: a function whose type waits on itself, which is a call cycle and
-refused as one (§4); `return`s of two types (`Function "f" returns f32 at its first "return" and
+Refused, each with the reason: a function whose type waits on itself, which is a call cycle through a function with no written result type, and `TS8031` says it is not supported yet (§4); `return`s of two types (`Function "f" returns f32 at its first "return" and
 vec2 at another`); a bare `return` beside one with a value where the result is written as a plain `T` (with no written result the pair is `T | undefined`, §76); a default parameter value that
 calls such a function, since every default is lowered before any body; and a setter's value with
 no type and no getter, or beside a getter that returns nothing, since nothing says what it takes.
@@ -3686,8 +3685,8 @@ definition from `r.at` lands on the method. The TypeScript checker already knows
 members, so the language service adds nothing for them and the compiler's symbols record each
 method under its class name.
 
-A cycle through method calls is TS8031 at the call that closes it (below). It reached Tint until
-then, as did a chain through a changing method, `v.setX(1.).setY(2.)`, until it compiled (below).
+A cycle through method calls is accepted (Rule 8.4, §4). It reached Tint before change 0163, and a
+chain through a changing method, `v.setX(1.).setY(2.)`, reached it until it compiled (below).
 
 ### Getters and setters
 
@@ -4447,20 +4446,18 @@ interface's type said so again at each use.
 
 ### A call cycle through methods
 
-`this.g(n)` names no function in its text, so the recursion check (§4) could not follow a call on
-a value, and a cycle through methods reached Tint. The check reads the calls each body lowers to
-now, a method call, a getter, a setter and `new` included, and says TS8031 at the call that closes
-the cycle, naming it as written (Rule 8.4):
+`this.g(n)` names no function in its text, so a check that read only the written calls could not
+follow a call on a value. The compiler reads the calls each body lowers to, a method call, a getter,
+a setter and `new` included, and lowers a cycle through them as it lowers any other (Rule 8.4): a
+loop over an explicit stack. A cycle through a setter, or through any function that writes a
+parameter, is `TS8031` and not supported yet:
 
 ```
-TS8031  Recursive call: "N.f" -> "N.g" -> "N.f". WGSL has no call stack, so a function must not
-        take part in a call cycle.
+TS8031  Recursion in "N_set_v" that writes the parameter "self_" is not supported yet (change 0163)
 ```
 
-A body a class inherits is lowered once more for that class, and the cycle it closes there is said
-once, as is the one each instance of a generic function closes, under the name the function was
-written with. A static called through its class, `N.f()`, is named `"N.f"` too, where the check
-said `"N_f"` before.
+A body a class inherits is lowered once more for that class, and each instance of a generic
+function is lowered once.
 
 ### `namespace`
 
@@ -4518,8 +4515,8 @@ the namespace and each one around it, then the file. So `WARM` above is `Palette
 of the same name shadows it, a member namespace may be written by its short name inside its
 parent (`B.two()` inside `A`), and a top-level function is reachable from inside.
 
-A call written through a dotted name is in the cycle check (§ recursion), so `A.f()` calling
-itself is TS8031 rather than WGSL Tint refuses.
+A call written through a dotted name is read as a call (§4), so `A.f()` calling
+itself is a cycle that Rule 8.4 accepts.
 
 A namespace holds functions, constants, classes and namespaces. An enum, a type or a variable
 inside one is refused and told to be declared at the top level of the file, because each already
@@ -5666,6 +5663,11 @@ the grouping is computed in integers, or in values no step rounds.
 | `emulated`  | an `f64` operation: f32 pairs whose error terms hold while the driver neither reassociates nor fuses them                                  | every arithmetic operator, `floor`, and every bounded builtin on `f64`, `vecNf64` and `matNf64`                                            |
 | `order`     | a floating-point reduction of a kernel function's loop (§65): one answer on every tier, the tree of Rule 7.2, which is not the loop's sequential order | `s += x` and `s *= x` on `f32` or `f64`, listed under the kernel function after its own operations                                          |
 | `order`     | an `f32` scatter with `+=` at a computed index (§65): one answer on the CPU tier, the tree of Rule 7.2 over the iterations; no GPU tier lowers it yet, so the answer holds only where it runs | `g[idx[i]] += x[i]` on an `f32` parameter array, listed under the kernel function after its own operations                                                     |
+
+**`smoothstep` with equal edges.** `smoothstep` is `inherited` from `t * t * (3 - 2 * t)`,
+`t = clamp((x - edge0) / (edge1 - edge0), 0, 1)`. With `edge0` equal to `edge1` the formula divides
+by zero, so for `f32` operands the compiler fixes the value on every target and on the CPU oracle:
+1 where `x` is above the edge, and 0 elsewhere (Rule 11.27). The `note` of the row of `smoothstep` says so.
 
 **What is not listed.** Integer arithmetic, comparisons and the bit builtins, which have a correct
 result. A reduction by `min` or `max`, or on integers, which is exact in any order, and one in a
@@ -7370,15 +7372,20 @@ or of a namespace does: move the write there, or return the new value.`
   `"1e30 * 1e30" is about 1e+60, outside the range of f32 (about ±3.4e38)`, and so is `K * K`
   over `const K: f32 = 1e30` (issue #374). The value folds as a divisor's does (§22). A value
   within an `f32` rounding of the largest one is left to Tint.
-- A constant call of a builtin outside its domain is refused (issue #613). WGSL evaluates a call
-  whose arguments are all constant when it creates the shader, and Tint refused `pow(-2., 0.5)`,
-  `pow(-2., 2.)` (every negative base, before it computes the power), `pow(0., -1.)`,
-  `sqrt(-1.)`, `log(0.)`, `acos(1.5)`, `normalize(vec2(0., 0.))` and the rest of the builtins it
-  checks, and `smoothstep` with two equal constant edges whatever its `x`. Each is refused at the
-  call: `"pow(-2., 2.)" is outside the domain of pow: the base -2 is below 0`, with its value
-  (4) where it has one. A constant call past the range of f32 (`10. ** 40.`, `exp(89.)`) takes
-  the sentence above, and so does a module constant, which said "f32 is neither" before. A call
-  with a run-time argument is no constant and passes, as Tint takes it.
+- A constant call of a builtin outside its domain compiles (issue #613, change 0156, Rule 11.27).
+  `sqrt(-1.)`, `pow(-2., 0.5)`, `log(0.)`, `acos(1.5)`, `normalize(vec2(0., 0.))` and the rest of
+  the builtins Tint checks, written in the call or passed through a function, are evaluated when
+  the shader runs: the compiler binds an operand to a `let`, so that WGSL does not evaluate the
+  call when it creates the shader. `smoothstep` of `f32` operands with equal edges is 1 where `x` is above the edge
+  and 0 elsewhere, on every target and on the oracle. A value the oracle gives as a NaN or an
+  infinity may differ by device. A module constant or a module variable whose
+  initializer is such a call is not supported yet and is refused (`TS8003`): the sentence names
+  the call and its domain as before, and ends `A module constant with such a call is not
+  supported yet. The call compiles inside a function, where it is evaluated when the shader
+  runs.` (`A module variable …` for a `let` at module scope.) A constant call past the range of f32
+  (`10. ** 40.`, `exp(89.)`) takes the sentence above, and so does a module constant, which said
+  "f32 is neither" before. A call with a run-time argument is no constant and passes, as Tint
+  takes it.
 
 **What this deliberately does not reach.**
 
@@ -10578,7 +10585,7 @@ checks.
   slot of the entry's.
 - A generic function or class is compiled once per set of type arguments the program uses
   (Rule 8.9), and a static field is a constant when nothing in the program writes it (Rule 8.13).
-- Two files may import each other. A call cycle through them is still refused (Rule 8.4).
+- Two files may import each other. A call cycle through them is accepted like any other (Rule 8.4).
 
 **A pure root alias (Rule 3.9, change 0126).** A requested file containing only the directive
 and one value export-star preserves its terminal target as a whole module.

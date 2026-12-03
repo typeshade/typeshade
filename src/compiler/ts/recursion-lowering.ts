@@ -1,0 +1,42 @@
+import type ts from 'typescript';
+import type { FuncDecl, ModuleVarDecl, StructDecl } from '../../core/ir/nodes.js';
+import { UnsupportedFeatureError } from '../../core/backend.js';
+import { lowerRecursion, RecursionRefusal } from '../../core/passes/recursion.js';
+import { TS_CODES } from './codes.js';
+import { backendDiagnostic, diagnosticAtSpan } from './diagnostic.js';
+import type { TsCompilerDiagnostic } from './diagnostic.js';
+
+export function lowerCallCycles(
+  sourceFile: ts.SourceFile,
+  funcs: FuncDecl[],
+  vars: readonly ModuleVarDecl[],
+  structs: readonly StructDecl[],
+  reserved: readonly string[],
+  diagnostics: TsCompilerDiagnostic[],
+): readonly ModuleVarDecl[] {
+  if (diagnostics.some((d) => d.category === 'error')) return vars;
+  try {
+    const lowered = lowerRecursion({ funcs, vars, structs, reserved });
+    if (lowered.funcs !== funcs) funcs.splice(0, funcs.length, ...lowered.funcs);
+    return lowered.vars;
+  } catch (e) {
+    if (e instanceof RecursionRefusal) {
+      const at = funcs.find((f) => f.name === e.fn);
+      diagnostics.push(
+        diagnosticAtSpan(
+          sourceFile,
+          at?.nameSpan ?? at?.span,
+          undefined,
+          e.message,
+          TS_CODES.RECURSION,
+        ),
+      );
+      return vars;
+    }
+    if (e instanceof UnsupportedFeatureError) {
+      diagnostics.push(backendDiagnostic(sourceFile, e));
+      return vars;
+    }
+    throw e;
+  }
+}

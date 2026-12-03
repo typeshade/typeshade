@@ -215,12 +215,10 @@ function b_c(x: f32): f32 { return x }`,
     expect(wgsl).toContain('fn both_a_b_c_1(v: f32) -> f32 {\n  return a(b_c(v));');
   });
 
-  it('refuses a generic function that calls itself at the same types', () => {
+  it('takes a generic function that calls itself at the same types', () => {
     const h = read(entry('function pick<T>(a: T, b: T): T { return pick(a, b) }', 'pick(1., 2.)'));
-    expect(h.compiler).toEqual([
-      'typeshade TS8031: Recursive call: "pick" -> "pick". WGSL has no call stack, so a function must not take part in a call cycle.',
-    ]);
-    expect(h.editor).toEqual(h.compiler);
+    expect(h.compiler).toEqual([]);
+    expect(h.editor).toEqual([]);
   });
 
   it('names the template, not the instance, in a message about an instance', () => {

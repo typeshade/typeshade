@@ -220,7 +220,7 @@ export function collectModuleConsts(
 ): ConstDecl[] {
   const scope = createLoweringScope(undefined, symbols);
   scope.setStructs(structs);
-  scope.markModuleConstants();
+  scope.markModuleScope('constant');
   const out: ConstDecl[] = [];
   const valueExprs = new Map<string, Expr>();
   const sites: { stmt: ts.Statement; prefix: string }[] = [];

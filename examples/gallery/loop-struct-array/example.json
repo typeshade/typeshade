@@ -2,8 +2,11 @@
   "title": "A loop over an array of structs",
   "blurb": "The particle step as a loop over `array<Particle>`: each iteration reads and writes only its own particle, so the loop runs on the GPU, one invocation per particle. A host passes an array of plain objects, `{ pos: [x, y, z, w], vel: [...] }`, and gets it back updated in place, or keeps it on the device across frames with `array(Particle, ps)`.",
   "group": "feature",
-  "host": "pending",
-  "waitsFor": "0145 M4.7",
+  "tiers": ["webgpu", "cpu"],
+  "tierNotes": {
+    "webgl2": "The WebGL2 tier runs no kernel loop that writes an array of structs yet: its output texel is one f32, i32 or u32 (Rule 11.8)."
+  },
+  "host": "run",
   "renderable": false,
   "reason": "no entry point"
 }

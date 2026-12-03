@@ -694,14 +694,14 @@ export class LoweringScope {
     return this.ownerDecl;
   }
 
-  private moduleConstants = false;
+  private moduleKind: 'constant' | 'variable' | undefined;
 
-  markModuleConstants(): void {
-    this.moduleConstants = true;
+  markModuleScope(kind: 'constant' | 'variable'): void {
+    this.moduleKind = kind;
   }
 
-  atModuleConstant(): boolean {
-    return this.moduleConstants;
+  moduleScopeKind(): 'constant' | 'variable' | undefined {
+    return this.moduleKind;
   }
 
   setOwnerNode(node: ts.SignatureDeclaration | undefined): void {
