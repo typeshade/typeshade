@@ -102,6 +102,8 @@ import {
 } from '../use-inference.js';
 import { bindHiddenCaptures } from './function/local-hidden-captures.js';
 import { handedSignatures } from './function/handed-signatures.js';
+import { classSelf } from './function/class-self.js';
+import { withoutValueArguments } from '../function-values/arguments.js';
 import { hiddenCaptures } from './function/hidden-captures.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
@@ -184,27 +186,6 @@ function writtenModuleNames(
   }
   for (const [emitted, written] of writtenConstNames(sourceFile)) values.set(emitted, written);
   return { values, functions };
-}
-
-function classSelf(cf: ClassFunction): LiftedThis | undefined {
-  return cf.receiver !== undefined
-    ? {
-        receiver: {
-          type: cf.receiver.type,
-          mode: cf.receiver.mode === 'param' ? 'param' : 'inout',
-          superMethods: cf.receiver.superMethods,
-        },
-        bindsThis: true,
-        shown: cf.shown,
-      }
-    : cf.staticOwner !== undefined
-      ? {
-          staticOwner: cf.staticOwner,
-          staticSuper: cf.staticSuper,
-          bindsThis: true,
-          shown: cf.shown,
-        }
-      : undefined;
 }
 
 export function lowerSourceFunctions(
@@ -982,7 +963,7 @@ export function lowerSourceFunctions(
         ? undefined
         : copyLocal(name, local, node, argTypes, sf, diags, scope);
     }
-    const fnAt = fns.fnParams.get(name) ?? new Set<number>();
+    const fnAt = withoutValueArguments(fns.fnParams.get(name), node, sf, scope);
     const order = typeParameterOrder(generic.node);
     const named = handedSignatures(fnAt, node, file.captures, scope, sf, diags);
     const bound = typeArgumentsFor(generic.node, order, node, argTypes, sf, diags, named);
@@ -1009,7 +990,7 @@ export function lowerSourceFunctions(
           name,
           order.map((n) => bound.get(n)!),
         );
-        const key = [typed, ...targets.map((t) => t.fn.name)].join('|');
+        const key = [typed, [...fnAt].join(), ...targets.map((t) => t.fn.name)].join('|');
         const had = instances.get(key);
         if (had !== undefined) return had;
         if (fnAt.size > 0 && making.includes(name)) {
@@ -1162,7 +1143,7 @@ export function lowerSourceFunctions(
     scope: LoweringScope,
   ): FuncDecl | undefined => {
     const fn = t.fn;
-    const fnAt = fn.takesFunctions!;
+    const fnAt = withoutValueArguments(fn.takesFunctions, node, sf, scope);
     const owner = scope.owner();
     if (owner === undefined) return undefined;
     const targets: { param: ts.ParameterDeclaration; fn: FuncDecl }[] = [];
@@ -1174,9 +1155,13 @@ export function lowerSourceFunctions(
       if (handedFn === undefined) return undefined;
       targets.push({ param, fn: handedFn });
     }
-    const key = [name, owner.name, widths?.suffix ?? '', ...targets.map((x) => x.fn.name)].join(
-      '|',
-    );
+    const key = [
+      name,
+      owner.name,
+      widths?.suffix ?? '',
+      [...fnAt].join(),
+      ...targets.map((x) => x.fn.name),
+    ].join('|');
     const had = localCopies.get(key);
     if (had !== undefined) return had;
     if (making.includes(name)) {
@@ -1332,9 +1317,9 @@ export function lowerSourceFunctions(
     diags: TsCompilerDiagnostic[],
     scope: LoweringScope,
   ): { readonly decl: FuncDecl; readonly writes: boolean } | undefined => {
-    const fnAt = cf.takesFunctions;
     const member = cf.node;
-    if (fnAt === undefined || member === undefined) return undefined;
+    if (cf.takesFunctions === undefined || member === undefined) return undefined;
+    const fnAt = withoutValueArguments(cf.takesFunctions, node, sf, scope);
     const targets: { param: ts.ParameterDeclaration; fn: FuncDecl }[] = [];
     for (const i of [...fnAt].sort((a, b) => a - b)) {
       const param = member.parameters[i]!;
