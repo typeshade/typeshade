@@ -7,29 +7,18 @@
 // comparison as an operator and GLSL ES 3.00 as `lessThan(a, b)` with `mix(f, t, mask)` for the
 // pick; both go through the compile gate, so the two spellings agree about the picture.
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const xs: array<f32, 3> = [-1, 3, -1];
-  const ys: array<f32, 3> = [-1, -1, 3];
-  const i = i32(vi);
-  const p: vec2 = vec2(xs[i], ys[i]);
-  return { pos: vec4(p, 0, 1), uv: p * 0.5 + vec2(0.5, 0.5) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): vec4 {
-  const past = v.uv > vec2(0.5, 0.5);
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(p.x / size.x, 1 - p.y / size.y);
+  const past = uv > vec2(0.5, 0.5);
   const cool = vec3(0.1, 0.3, 0.8);
   const warm = vec3(0.9, 0.5, 0.1);
   // Per channel: x past the middle picks red and green, y past it picks blue. Built with the
   // constructor from scalar comparisons, since the editor types `past` as one boolean and
   // cannot follow `past.x`; the compiler takes either spelling.
-  const mask = vec3b(v.uv.x > 0.5, v.uv.x > 0.5, v.uv.y > 0.5);
+  const mask = vec3b(uv.x > 0.5, uv.x > 0.5, uv.y > 0.5);
   let color = select(cool, warm, mask);
   if (all(past)) {
     color = color * 1.2;
