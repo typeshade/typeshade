@@ -1,7 +1,7 @@
 ---
 id: '0168'
 title: A crossed clamp, a division by zero, a shift amount past 31 and a constant past the range of f32 compile where the author writes the constants, as they do through a function
-status: accepted
+status: implemented
 rules:
   - '5.4'
   - '7.4'
@@ -28,7 +28,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0168, `status: accepted`. The front matter is the identity and lifecycle authority. The pull request that merges this file with `status: accepted` is the agreement (`changes/README.md`, The lifecycle). That merge is not done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Identity and status           | Proposal 0168, `status: implemented`. The front matter is the identity and lifecycle authority. Pull request #1948 merged this file with `status: accepted`. The Configuration and validation record holds the delivered configuration.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the orchestrating session made and checked on the same day, and amended it on 2026-12-03 after the independent review (see "Independent review record"). The orchestrating session chose the design that this text records as proposals. The owner's decisions of 2026-12-03 (Asia/Seoul) are recorded in this text ("The questions for the owner" and "Approval and plan record"). The session that edited the file to record them did not witness them. The orchestrating session relayed them. This row is attribution, not approval.                                                                                                     |
 | Applicability / Effectivity   | `src/compiler/ts/loop-bound/const-proofs.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/lower/expression-call.ts`, `src/compiler/ts/lower/statement/bitwise-assign.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/module-names.ts`, the tests that pin these refusals, `docs/language-design.md` (Rules 5.4, 7.4, 11.27, 12.6), `docs/use-typeshade-surface.md` §22 and §52, `AGENTS.md` (the `bun run gate:compile` paragraph), `reqs/rules/RULE-0504.md`, `RULE-0704.md`, `RULE-1127.md` and `RULE-1206.md` (derived by `bun run reqs:sync`), `CHANGELOG.md` (an `Unreleased` entry). Targets: WGSL and GLSL ES 3.00. No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `7cd87cccecd19ae8628e0c87e5157b0170479590`. The measurements are of commit `7cd87ccc`. The branch merged `origin/main` at `5fafc1a7` after them (merge commit `b088bdf`). The measurements were not repeated on that commit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -816,12 +816,43 @@ file to record them did not read the owner's own messages.
 
 ### Configuration and validation record
 
-This record does not yet apply. The proposal is accepted, not implemented. Delivery will require the accepted revision and the implementing
-commits; functional verification (the tests of both halves, the value on both CPU engines, the
-const legs of the compile gate with both instruments, `bun scripts/bundle-boundary.ts`,
-`bun run bake:goldens`), each with its command, date, commit, tool versions and result; the
-document audit (`bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes.ts` and the
-`reqs/` check), kept apart; and each deviation with its disposition.
+**Delivered configuration (2026-12-03).** The compiler repository's work of this proposal is complete on `main` at `1dfdfc8a`. Four pull requests delivered it. Each merge commit is on `main`.
+
+| Pull request | Head       | Merge commit | What it delivered                                                                                  |
+| ------------ | ---------- | ------------ | -------------------------------------------------------------------------------------------------- |
+| #1964        | `19d86922` | `88f1566b`   | The implementation of P1 to P5 and the rule and surface text (Amendment A2.1 holds its record).    |
+| #1977        | `d22387ec` | `76da0e44`   | Amendment A2: the record of #1964 and its deviations. It changed this file only.                   |
+| #1988        | `36bcdb07` | `1dfdfc8a`   | D-b and D-j of A2.3: a shift amount past the range of u32, and a crossed clamp of local constants. |
+| #1989        | `132f3fa4` | `c757c12f`   | The three sentences of surface §12 and §14 that A2.4 names.                                        |
+
+The orchestrating session merged #1988 and #1989 and relayed the merges. The session that wrote this record did not witness the approval of a merge.
+
+Functional validation of #1988 (2026-12-03, head `36bcdb07`, Bun 1.4.4):
+
+- `bun run build`, `tsc` for `tsconfig.json` and `tsconfig.tests.json`, `bun run lint` and `bun run format:check` passed.
+- vitest for `src/compiler/ts`, `src/language-service`, `src/testing` and the policy tests passed: 577 files, 11116 tests.
+- `bun scripts/bundle-boundary.ts` passed. `typeshade/runtime` was 181937 bytes, `typeshade/emit` 126357 and `typeshade/fuse` 125499, before and after.
+- The four required checks were green on the head: `typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)` and `user journeys (packed tarball, WebGPU)`.
+- The body of #1988 holds the before and after of each form, and the measurement of D-j on `0340ade`.
+
+Document validation (2026-12-03):
+
+- #1988: `bun run docs:impact` (no must-fix item), `bun run docs:refs`, `bun scripts/changes.ts --base origin/main`, `bun run reqs:sync` (no change) and `python3 scripts/doorstop-check.py -C` passed.
+- #1989, head `132f3fa4`: the same five checks and `bun run format:check` passed. `typecheck + unit` and `traceability (Doorstop)` were green on the head. The two other required checks were skipped by the change scope, since the pull request changed one document.
+
+Not run for #1988 and #1989: a device value, `scripts/gpu-differential.ts`, `bun run bake:goldens`. The local runs did not include Tint. The compile gate of CI ran it for #1988.
+
+Deviations of #1988 and #1989, each with its disposition:
+
+1. D-b (A2.3). Closed by #1988. `1 << ((1<<30)*4)` compiles as `amount & 31` in a function, in a compound shift and at module scope.
+2. D-j (A2.3). Closed by #1988. **Fact:** on `0340ade` the form `const lo = vec2(1., 0.); const hi = vec2(0.5, 1.); clamp(uv, lo, hi)` compiled in both halves as a run-time `clamp`. It was never refused. It now emits `min(max(uv, lo), hi)` at `O0`, `O1` and `O2`. Bounds that cross in some components only take the same form, as the literal vector bounds do.
+3. Two files outside the Applicability row changed in #1988: `src/compiler/ts/lower/statement/declaration-kind.ts` (a local vector constant keeps its initializer for the proof) and `src/compiler/ts/loop-bound/shift-amount-fold.ts`. Disposition: delivered as built, and recorded here.
+4. `f32(1 << 4294967295)` is refused in both halves with the existing sentence "… so the "f32()" does not say which value it means …", and `f32(1 << 31)` compiles. Disposition: not part of this change. It is the kindless question, and issue #1965 holds it.
+5. Surface §12, the `f64` paragraph (#1989). The old sentence was not false, since the form is still refused at module scope. The new sentence names the refusal that the form gets. Disposition: delivered as built.
+6. Surface §14 (#1989). The edit also narrows the clause on a negative value on a `u32` target to `&=`, `|=` and `^=`. A2.4 names the shift clause only. Disposition: delivered as built, since `x <<= -1` on a `u32` compiles.
+7. The module-constant diagnostic of `src/compiler/ts/module-const.ts` says "arithmetic over those with a non-zero divisor". **Fact (2026-12-03, `76da0e4`):** the clause is false. `const K: i32 = i32(7) / 0` compiles, and a float zero divisor gets the "not supported yet" sentence. Disposition: open. Next action: a pull request with `Change: 0168` removes the clause from the sentence and from its static-field variant (A2.4).
+
+The deviations of #1964 keep the dispositions of A2.2. D-m stays as A2.2 records it: no person read the Doorstop items.
 
 ### The questions for the owner
 
@@ -1301,8 +1332,8 @@ module-variable sentence of item 6 included; merge when green." The owner answer
 
 **A2.3 Deviations that stay open.** Each one is closed by an implementing pull request with `Change: 0168`. They need no new decision: the approved text holds.
 
-- D-b. `1 << ((1<<30)*4)` in a function is refused with "The value has to fit: 4294967296 is outside u32, which holds 0 to 4294967295 (§13)." Rule 7.4 says that an amount outside 0 to 31 is taken modulo 32. Next action: the front end folds an amount past u32 too.
-- D-j. `const lo = vec2(1., 0.); const hi = vec2(0.5, 1.); clamp(uv, lo, hi)` emits a run-time `clamp` at every level, because `crossedClampBounds` does not read a local vector constant. P1 says `min(max(…))`. Whether the form compiled before pull request #1964 was not measured. Next action: measure it on `0340ade`, then widen the proof.
+- D-b (closed by pull request #1988, 2026-12-03). `1 << ((1<<30)*4)` in a function is refused with "The value has to fit: 4294967296 is outside u32, which holds 0 to 4294967295 (§13)." Rule 7.4 says that an amount outside 0 to 31 is taken modulo 32. Next action: the front end folds an amount past u32 too.
+- D-j (closed by pull request #1988, 2026-12-03; the form compiled on `0340ade`). `const lo = vec2(1., 0.); const hi = vec2(0.5, 1.); clamp(uv, lo, hi)` emits a run-time `clamp` at every level, because `crossedClampBounds` does not read a local vector constant. P1 says `min(max(…))`. Whether the form compiled before pull request #1964 was not measured. Next action: measure it on `0340ade`, then widen the proof.
 
 **A2.4 The surface widens (D-l).** Three sentences outside §22 and §52 are no longer true, and pull request #1964 did not edit them, because the proposal declared §22 and §52 only. This amendment adds §12 and §14 to `surface`. A pull request with `Change: 0168` then corrects: §12, "arithmetic over those with a divisor that is not zero" (a typed integer divisor that is zero now folds, and a float one is "not supported yet"); §12, the `f64` paragraph, "Division by zero … retain their refusals"; §14, the compound assignments, "a negative shift amount is refused". The same pull request corrects the module-constant sentence that says "with a non-zero divisor" only if the sentence is false for a form that compiles; that is not measured yet.
 
@@ -1337,7 +1368,7 @@ Open, each with its reason and its next action:
   makes the fold and measures it in both halves.
 - Not measured: GLSL at `O0` and `O1` for the direct forms; compute entries; a hardware GPU; the
   three bundle sizes again (M8); the F6 bundle cost; Tint and ANGLE on any F6 candidate.
-- Downstream repositories were not searched (below).
+- The two downstream repositories of `downstream` were searched on 2026-12-03 (below). Their text is not changed yet. Next action: each repository corrects the lines when it pins a compiler that carries 0168.
 - The second independent review of the revised text has not run. The owner decided on
   2026-12-03 before it ran, against the order that `changes/README.md` gives. This deviation is
   open. Next action: the orchestrating session shows it to the owner.
@@ -1352,8 +1383,24 @@ f32; `1e400`.
 
 ## What it owes downstream
 
-This session has access to `typeshade/typeshade` only. No downstream repository was searched. The
-search is pending.
+The first sessions had access to `typeshade/typeshade` only. A later session searched two
+repositories on 2026-12-03, on shallow clones, and changed nothing there. The search was for text
+that says that a crossed clamp, a division by a constant zero, a shift amount past 31 or a
+constant operation past the range of f32 is refused. The bullets below this list are the earlier
+estimate. `radiance`, `typenn`, `typecv` and `typeaudio` were not searched. A path below is a
+path of the downstream repository, not of this one.
+
+- `typeshade/vscode-typeshade` at `db3f4171`:
+  - plugins/typeshade/skills/typeshade/references/language.md, lines 638 to 639: "A constant
+    shift of 32 or more, a constant zero divisor and a constant index out of range are compile
+    errors."
+  - plugins/typeshade/skills/typeshade/references/diagnostics.md, line 21: the `TS8003` row
+    lists "a constant division by zero".
+- `typeshade/typeshade.github.io` at `bca21345`:
+  - src/i18n/en.ts, line 742, and src/i18n/ko.ts, line 772: the description of `TS8003` lists
+    "a shift amount past 31, a divisor of 0, clamp bounds that cross, an f32 past its range".
+  - Related, and not a claim of a refusal: src/i18n/function-lessons-en.ts, line 249, and
+    src/i18n/function-lessons-ko.ts, line 236, say that a zero divisor of `mod` is invalid.
 
 - `vscode-typeshade`: the skill and the docs text that say that one of these forms is refused
   follow the new text (**inference**, not searched). `compiler-changes.md` records 0168.
