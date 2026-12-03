@@ -5,10 +5,12 @@ status: draft
 rules:
   - '6.3'
   - '6.5'
+  - '8.13'
   - '11.27'
 surface:
   - 12
   - 24
+  - 26
   - 52
 exports: []
 exports-removed: []
@@ -19,18 +21,18 @@ downstream:
   - repo: vscode-typeshade
     what: The skill's and the docs' text that says a module constant or a module variable with a call outside the domain of its builtin, a division by a constant zero or a value past the range of f32 is refused follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0169
   - repo: typeshade.github.io
-    what: A page that shows the module-scope TS8003 sentence of one of these forms as a refusal, or that quotes surface §12, §24 or the module-scope sentence of §52, follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0169
+    what: A page that shows the module-scope TS8003 sentence of one of these forms as a refusal, or that quotes surface §12, §24, §26 or the module-scope sentence of §52, follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0169
 ---
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0169, `status: draft`. The front matter is the identity and lifecycle authority. This proposal is follow-up F6 of proposals 0156 and 0168.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the same agent made on the same day, in a scratch worktree, as the orchestrating session asked. The owner decided on 2026-12-03 (question 10 of proposal 0168, "추천대로") that a separate proposal for F6 is drafted with design E. The orchestrating session relayed that decision. This row is attribution, not approval.                                                                                                                                                                                                                                                                                                   |
-| Applicability / Effectivity   | `src/compiler/ts/module-const.ts`, `src/compiler/ts/module-names.ts`, `src/compiler/ts/module-vars.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/loop-bound/const-proofs.ts`, `src/core/passes/const-expr.ts` and a new file of `src/core/passes/` (shape E), the tests that pin the module-scope refusals, `docs/language-design.md` (Rules 6.3, 6.5, 11.27 and the sentence of section 6.1), `docs/use-typeshade-surface.md` §12, §24 and §52, `reqs/` (derived), `CHANGELOG.md`. Targets: WGSL, GLSL ES 3.00, the WebGL2 pass program of a `@compute` entry, the CPU oracle. No release is assigned (OD-6). |
-| Review baseline               | `origin/main` at `0340ade6cc47f334d2d1325bc4ba4ad581eddf24`. Every measurement below is of this commit plus the scratch branch named in "The prototype record".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Review and revision authority | The pull request is #1962. Git records revisions. PR review and merge records establish decisions. No approval of this proposal exists at this revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0169, `status: draft`. The front matter is the identity and lifecycle authority. This proposal is follow-up F6 of proposals 0156 and 0168.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted it from measurements that the same agent made on the same day, in a scratch worktree, as the orchestrating session asked. The owner decided on 2026-12-03 (question 10 of proposal 0168, "추천대로") that a separate proposal for F6 is drafted with design E. The orchestrating session relayed that decision. A reviewing agent reviewed revision `8d10fec` on 2026-12-03, and this text is the revision after that review (see "Independent review record"). The revised text has had no second review. This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                              |
+| Applicability / Effectivity   | `src/compiler/ts/module-const.ts`, `src/compiler/ts/module-names.ts`, `src/compiler/ts/module-vars.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/loop-bound/const-proofs.ts`, the lift (a new file; its place depends on question 1: in shape E it is a file of `src/core/passes/` with a call in `src/core/passes/const-expr.ts`), the tests that pin the module-scope refusals, `docs/language-design.md` (Rules 6.3, 6.5, 11.27, the rationale of Rule 8.13 and the sentence of section 6.1), `docs/use-typeshade-surface.md` §12, §24, §26 and §52, `AGENTS.md` (the `ConstDecl.valueExpr` bullet), `src/AGENTS.md` (the rows of `const-expr.ts` and of the lift), `reqs/` (derived), `CHANGELOG.md`. Targets: WGSL, GLSL ES 3.00, the WebGL2 pass program of a `@compute` entry, the CPU oracle. No release is assigned (OD-6). |
+| Review baseline               | `origin/main` at `0340ade6cc47f334d2d1325bc4ba4ad581eddf24`. Every measurement below is of this commit plus the scratch branch named in "The prototype record".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Review and revision authority | The pull request is #1962. Git records revisions. PR review and merge records establish decisions. No approval of this proposal exists at this revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 Each statement below is labelled where the difference matters: **Fact** (measured, with its
 configuration), **Inference**, **Estimate**, **Proposal**, **Decision** or **Question**. A device
@@ -59,9 +61,11 @@ change 0156 (`settleConstExprs`, Rule 11.27) could bind an operand to a `let`. S
 constant or a module variable whose initializer holds an operation that the pass binds in a
 function is refused today. Proposal 0156 decided this in its P8 and its decisions D12 and D26.
 Proposal 0168 repeated it in its P5. The owner decided on 2026-12-03 that this separate proposal
-is drafted with design E of 0168 (question 10 of 0168): a lift inside `settleConstExprs`, A' for a
-module constant (one `let` at the top of each function that reads it) and B for a module variable
-(`var<private>` with no initializer, and an assignment at the top of each entry).
+is drafted with design E of 0168 (question 10 of 0168, "추천대로"). The decision line of 0168 says only
+that. The description of E is what the owner was shown with the recommendation (0168, "Follow-up
+F6"): a lift inside `settleConstExprs`, A' for a module constant (one `let` at the top of each
+function that reads it) and B for a module variable (`var<private>` with no initializer, and an
+assignment at the top of each entry).
 
 The proposal removes refusals and adds no form. The author writes the same source.
 
@@ -130,21 +134,22 @@ The prototype ran each program in both halves. The sentence is the one the front
 prototype's front end changes do not change it. `N` is an integer constant whose initializer needs
 a run-time value: `const N: i32 = i32(sqrt(-1.))`.
 
-| Form                                               | Both halves give                                                                                                                       | The rule or sentence that states the refusal                                                                                                                                                                                         |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| the integer constant `N` read in an entry          | `TS8003`: `Module const "N" must be constant: a literal, a whole earlier module const, a constructor over those, …` (same in both)     | Surface §12 ("The value must be **constant**: …"). Rule 6.3 says a scalar "must fold to one value". No rule says why an integer that is read only as a value must fold.                                                              |
-| `@compute([N])` with `N` as above                  | the `TS8003` above, then `TS8037` (`"[N]" is not a workgroup shape`)                                                                   | Rule 8.7: the size is "positive whole-number literals, integer module constants or `u32` override names". A workgroup size is fixed when the pipeline is created, so no compilation gives it a run-time value (OD-9, second reason). |
-| `@compute([K])` with `K: f32`                      | `TS8037`                                                                                                                               | Rule 8.7 (the same).                                                                                                                                                                                                                 |
-| `new Array<f32>(N)`, `a[N]` with a list of three   | the `TS8003` above, then `TS8099` or `TS8002`                                                                                          | No rule of `docs/language-design.md` found. Surface §63 and the sentence "a length that is no constant … is not supported yet here" (surface, array constructors) say "not supported yet".                                           |
-| `case N:` in a `switch`                            | the `TS8003` above                                                                                                                     | No rule found. Surface §12 (the enum paragraph) says a member "may … stand in a `switch` case, because a constant is what those need". 0168 records that a `case` label can be rewritten as an `if` chain, so it is a gap.           |
-| `for (let i = 0; i < N; i++)`                      | the `TS8003` above                                                                                                                     | No rule found. A loop bound may read a run-time value (Rule 7.5).                                                                                                                                                                    |
-| an `override` default that reads a lifted constant | `TS8014`: `override "O" default must be a literal; the declaration each backend emits carries it.` (the editor adds `typescript 1039`) | Rule 6.4 gives the form `const x: override<T> = default`. No rule found that says the default is a literal. The sentence is `TS8014`'s.                                                                                              |
-| a scalar `f64` constant with such an initializer   | not changed by this proposal                                                                                                           | Surface §12 (scalar `f64` constants): "Division by zero, declared-function calls, resources, field or element reads and nonconstant operands retain …". Not designed here.                                                           |
+| Form                                               | Both halves give                                                                                                                       | The rule or sentence that states the refusal                                                                                                                                                                                                                                                 |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the integer constant `N` read in an entry          | `TS8003`: `Module const "N" must be constant: a literal, a whole earlier module const, a constructor over those, …` (same in both)     | Surface §12 ("The value must be **constant**: …"). Rule 6.3 says a scalar "must fold to one value". No rule says why an integer that is read only as a value must fold.                                                                                                                      |
+| `@compute([N])` with `N` as above                  | the `TS8003` above, then `TS8037` (`"[N]" is not a workgroup shape`)                                                                   | Rule 8.7: the size is "positive whole-number literals, integer module constants or `u32` override names". A workgroup size is fixed when the pipeline is created, so no compilation gives it a run-time value (OD-9, second reason).                                                         |
+| `@compute([K])` with `K: f32`                      | `TS8037`                                                                                                                               | Rule 8.7 (the same).                                                                                                                                                                                                                                                                         |
+| `new Array<f32>(N)`, `a[N]` with a list of three   | the `TS8003` above, then `TS8099` or `TS8002`                                                                                          | No rule of `docs/language-design.md` found. Surface §63 and the sentence "a length that is no constant … is not supported yet here" (surface, array constructors) say "not supported yet".                                                                                                   |
+| `case N:` in a `switch`                            | the `TS8003` above                                                                                                                     | No rule found. Surface §12 (the enum paragraph) says a member "may … stand in a `switch` case, because a constant is what those need". 0168 records that a `case` label can be rewritten as an `if` chain, so it is a gap.                                                                   |
+| `for (let i = 0; i < N; i++)`                      | the `TS8003` above                                                                                                                     | No rule found. A loop bound may read a run-time value (Rule 7.5).                                                                                                                                                                                                                            |
+| an `override` default that reads a lifted constant | `TS8014`: `override "O" default must be a literal; the declaration each backend emits carries it.` (the editor adds `typescript 1039`) | Rule 6.4 gives the form `const x: override<T> = default`. Surface §15 says "the default must be a literal of that type, since the declaration each backend emits carries it". That is the compiler's reason, and no rule of `docs/language-design.md` states it. The sentence is `TS8014`'s. |
+| a scalar `f64` constant with such an initializer   | not changed by this proposal                                                                                                           | Surface §12 (scalar `f64` constants): "Division by zero, declared-function calls, resources, field or element reads and nonconstant operands retain …". Not designed here.                                                                                                                   |
 
 **Inference.** Under OD-12 a refusal stands only when a rule refuses the form for the program's
 meaning on the GPU, or an owner decision does. The workgroup size has that rule (Rule 8.7) and the
 reason of OD-9. The integer constant, the array length, the `case` label and the `override`
-default have none. They are gaps. This proposal records them as open work (Open items), and does
+default have none (the `override` default has surface §15's sentence, whose reason is the emitted
+declaration). They are gaps. This proposal records them as open work (Open items), and does
 not close them (question 6).
 
 ### The design E in this tree (proposal)
@@ -164,20 +169,29 @@ expression in a function.
   Each entry starts with `v = <initializer>;`, in declaration order, before its other statements.
   A variable with an untainted initializer prints as today. In GLSL the variable is a global
   with the zero initializer the writer already gives (`float v = 0.0;`).
-- P3 (readers). `compile()` returns the module as the front end built it. The oracle, the CPU
-  codegen, the host export, the language service and an imported constant read it. They need no
-  change (shape E; shape F differs, see question 1).
+- P3 (readers). On every shape that question 1 offers, the oracle, the CPU codegen, the host
+  export, the language service and an imported constant see the constant and the variable start
+  from the initializer. They need no lift and no change. Shape E gives this because `compile()`
+  returns the module as the front end built it. Shape F as built does not (fact F9).
 - P4 (untainted declarations). A declaration that is not tainted prints as today. **Fact:** the
   emit goldens (`examples/emit-goldens.test.ts`, 70 tests) pass on the prototype of shape E and of
   shape F.
 - P5 (front end). The module-scope refusal of a call outside its domain goes (the module branch of
-  `refuseConstCall`). So does its sentence, and `constCallOutsideDomain`, which no other code
-  reads (**fact**, by search of `src/`). `valueExprConst` accepts a scalar. The scalar path
+  `refuseConstCall`). So does its sentence. **Fact** (search of `src/` at `0340ade`):
+  `constCallOutsideDomain` has three readers: `refuseConstCall` (`src/compiler/ts/lower/const-call.ts`),
+  its re-export in `src/compiler/ts/loop-bound.ts`, and `src/compiler/ts/loop-bound-fold.test.ts`.
+  The implementation removes the function with the module branch, or keeps it for the guard of
+  fact F8. It then edits the re-export and the test. `isValueExprType`
+  (`src/compiler/ts/module-const.ts`) accepts a scalar. The scalar path
   stores no value for a result that is not finite in f32: the `mix` form folds to a finite double,
   and a value of 9e38 is no f32. `foldConstValue` stores no value for an out-of-domain call
   (`(-2.) ** 2.`: see fact F8). Deviation (o) of 0156 closes with this change.
 - P6 (the refusals that stay). The table above stays as it is. The implementation adds no
   sentence, since each refusal keeps the sentence it has.
+- P7 (names). The lift takes its names (`_k_<name>` and `_c<n>`) with collision avoidance, as Rule
+  3.2 gives every name an emitted spelling (`sanitizeVariableNames` in
+  `src/core/passes/variable-names.ts` and the spelling plan). An author's local, parameter or module
+  name never collides with a name of the lift (fact F11).
 
 ### The prototype record (fact)
 
@@ -188,16 +202,26 @@ real implementation are higher (see the estimate below).
 
 | Commit    | What it holds                                                                                                                                                                                            | `git diff --stat`                                                                                |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `5e5e49d` | F1. The front end lets the module-scope forms through: five edits (below). Shared by every shape.                                                                                                        | `src/compiler/`: 5 files, 9 insertions, 3 deletions. `src/core/`: none.                          |
+| `5e5e49d` | F1. The front end lets the module-scope forms through: six hunks in five files (below). Shared by every shape.                                                                                           | `src/compiler/`: 5 files, 9 insertions, 3 deletions. `src/core/`: none.                          |
 | `5172d2f` | E. The lift inside `settleConstExprs`: a new file `const-lift` of 76 lines in `src/core/passes/` and a call in `src/core/passes/const-expr.ts`.                                                          | `src/core/`: 2 files, 84 insertions, 5 deletions, against F1. `src/compiler/`: none, against F1. |
 | `edd6141` | A revert of E, so that F starts from F1.                                                                                                                                                                 |                                                                                                  |
 | `9d68658` | F. The same lift as a front-end pass: a new file `lift-run-time-constants` (83 lines) in `src/compiler/ts/`, called in `compileTsSource` before the WGSL of the front end is made, and `source-file.ts`. | `src/core/`: none, against F1. `src/compiler/`: 2 files, 95 insertions, against F1.              |
 
-The five edits of F1: `refuseConstCall` returns at module scope; the zero-divisor refusal and
-`refuseF32OutOfRange` do not apply at module scope; the divisor test of `isFoldableValueExpr` skips
-an `f32` divisor; `valueExprConst` accepts a scalar; the scalar path of `module-const.ts` takes
-`valueExprConst` when the folded `f32` is not finite. These five edits stub the module-scope
-checks of 0168 as the section above says. They are not its implementation.
+The six hunks of F1 (**fact**, `git show 5e5e49d`):
+
+1. `refuseConstCall` (`src/compiler/ts/lower/const-call.ts`) returns at module scope.
+2. The zero-divisor refusal of `lowerBinary` (`src/compiler/ts/lower/expression.ts`) does not apply
+   to an `f32` divisor at module scope.
+3. `refuseF32OutOfRange` (`src/compiler/ts/lower/expression/operand-reads.ts`) returns at module
+   scope.
+4. `isValueExprType` (`src/compiler/ts/module-const.ts`) accepts a scalar.
+5. The scalar path of `lowerOne` (`src/compiler/ts/module-const.ts`) takes the `valueExprConst`
+   path when the folded `f32` is not finite.
+6. The divisor test of `isFoldableValueExpr` (`src/compiler/ts/module-names.ts`) skips an `f32`
+   divisor.
+
+These hunks stub the module-scope checks of 0168 as the section above says. They are not its
+implementation.
 
 **Estimate (lower bound).** A real implementation of E adds more than the prototype: the call of
 the lift in the pass chain of the WebGL2 pass program (fact F5), the guard of fact F8, the tests'
@@ -228,7 +252,52 @@ the measured sizes in bytes, minified and gzipped. Nothing in `scripts/bundle-ce
 - **Fact.** Shape E is over its ceiling in seven cells (every cell with a room of 0). Two cells
   stay under: `runtime` `initial` (room 293 bytes before, 290 after) and `fuse` `initial` (room 12
   bytes before and after).
-- **Fact.** Shape F changes no byte, since it changes no file of `src/core/`.
+- **Fact (the budget file).** The gate `bun scripts/bundle-boundary.ts` checks
+  `scripts/bundle-budget.json`, not the ceiling file. The budget file holds the ceiling's number in
+  every cell of the table except two: `split.initial` is 52335 for `runtime` (ceiling 52563) and
+  17770 for `fuse` (ceiling 17780). Under E the measured 52273 and 17768 leave 62 and 2 bytes of
+  budget room, against 290 and 12 of ceiling room.
+- **Fact (the other two bundles).** The orchestrating session measured `typeshade/algorithms` and
+  `typeshade/random` on shape E (`5172d2f`) on 2026-12-03. Both are unchanged from `0340ade`.
+
+  | Cell                  | Ceiling today | Measured today (`0340ade`) | Shape E, measured |
+  | --------------------- | ------------- | -------------------------- | ----------------- |
+  | algorithms, `bytes`   | 71875         | 71834                      | 71834 (+0)        |
+  | algorithms, `initial` | 70844         | 70781                      | 70781 (+0)        |
+  | algorithms, `total`   | 70844         | 70781                      | 70781 (+0)        |
+  | random, `bytes`       | 53268         | 53252                      | 53252 (+0)        |
+  | random, `initial`     | 52353         | 52252                      | 52252 (+0)        |
+  | random, `total`       | 52353         | 52252                      | 52252 (+0)        |
+
+- **Fact (how many cells).** Seven cells are measured over their ceilings in the prototype. The
+  prototype has no real implementation's bytes. **Inference:** a real implementation could put
+  `runtime` `initial` and `fuse` `initial` over their budget or ceiling too, so the count is seven
+  measured and up to nine. The estimate of 450 to 650 bytes applies to the deferred chunks. How
+  much of it lands in an initial chunk was +3 and +0 in the prototype.
+- **Fact (what was not read).** The numbers of the reference commit `c4a12d3f` were not read: the
+  file has another path there. Each of the seven ceilings is an owner-raised value or
+  `floor(reference * 1.01)`, as `src/bundle-ceiling-policy.test.ts` computes it. `OWNER_RAISED` of
+  that test has an entry for each of the seven cells (set for 0156 and 0161); a rise replaces the
+  entry's `ceiling`, `decided` and `change`. It has no entry for `runtime` `split.initial` and
+  `fuse` `split.initial`, the two cells that could be added.
+- **Fact (shape F, measured, not offered).** Shape F changes no byte, since it changes no file of
+  `src/core/`. It stays in this text as the measurement that the lift costs 0 bundle bytes when no
+  file of `src/core/` changes. **Shape F as built is not an option.** OD-9's last bullet bounds the
+  compiler by "the same values the host sees". Fact F9 shows the host view `never` for
+  `export const K` and the oracle value 0 where the initializer gives NaN. Those are two costs read
+  against OD-9. F also departs from the placement of 0168's question 10 ("a lift inside
+  `settleConstExprs`"). It was measured because the task of the ceiling asked for a shape with fewer
+  core bytes.
+- **Shape F with a hook** (the front end keeps the constant and the variable in the module, and the
+  writers skip them) and **shape H** (below) are the shapes that could keep the host's values.
+  Neither is built.
+- **Shape H (inference, not built, not measured).** `compile().module` stays as the front end built
+  it, for the oracle, the host view and the language service. A lifted copy of the module goes to
+  the writers, to `buildGlCompute` and to the manifest (`packModule`). The lift sits in a module
+  that only `src/compiler/` imports. **Fact (the reviewer's import crawl):** `src/emit.ts`,
+  `src/fuse.ts` and `src/runtime.ts` each reach `src/core/passes/const-expr.ts`. So whether the
+  runtime bundles need the lift depends on whether the manifest carries the lifted IR. **Unknown:**
+  the cost of a second IR, and what the host export and the fuse paths read from it.
 - **Shape G** (E, and delete the core bytes that only the module-scope refusal uses). **Fact, by
   reading:** nothing of `src/core/` exists for the refusal alone. `OUTSIDE_DOMAIN` of
   `src/core/builtin-domain.ts` is read by `src/core/passes/const-value.ts`, which `checkedOperand`
@@ -266,20 +335,38 @@ whose initializer is not a literal` on shape E. The lift of E runs in the emit, 
   non-literal initializer. In shape F the pass program holds the entry with its assignment, and
   `buildGlCompute` gives a vertex program with `v = acos(_c2);` in the first phase, which ANGLE
   accepts and Tint accepts for the WGSL. The values of that pass program were not read (the
-  executor was not run). OD-11 makes this a gap of the design, not of the tier.
+  executor was not run). OD-11 makes this a gap of the design, not of the tier. The error is
+  thrown at `src/core/passes/gl-compute/lanes.ts`, line 145 (`0340ade`).
+  **Proposal (acceptance condition).** The implementing pull request is not complete until a test
+  runs the WebGL2 pass program of a `@compute` entry that reads a lifted variable, and reads the
+  values it gives.
 - **F6. A fused entry and a kernel function.** A kernel function that reads a module variable has
   no GPU face on `origin/main` today (`face.noGpu`: `it reaches "v", which the call does not
 pass`). So a fused entry never needs the assignment of a variable. A kernel function that
   reads a lifted constant keeps its GPU face: on shape F its WebGL2 kernel text holds `float _c5 =
 -1.0;` and `float _k_K = sqrt(_c5);`. On shape E the kernel face was **not measured**. A fused
   entry was **not built** on either shape.
-- **F7. Uniformity.** A: `if (K > 0.) { return textureSample(t, smp, uv); }` with a lifted `K`
-  gives `let _k_K = sqrt(_c3);` and an unchanged `textureSample`. Tint accepts it, since a `let`
-  of constants is uniform. B: the same guard over `let v: f32 = acos(1.5)` gives
-  `let hoist_gx_h1 = dpdx(...)` ahead of the `if`, and `textureSampleGrad` inside it. Tint accepts
-  it. The hoist is `hoistGuardFetch`, which exists today for any read of a module variable: a
-  control with `let v: f32 = 5` is rewritten the same way. This answers 0168's open item (1) and
-  contradicts its sentence that a `private` read "would be refused".
+- **F7. Uniformity, and the order of the passes.** A: `if (K > 0.) { return textureSample(t, smp,
+uv); }` with a lifted `K` gives `let _k_K = sqrt(_c3);` and an unchanged `textureSample`. Tint
+  accepts it, since a `let` of constants is uniform. B: the same guard over `let v: f32 =
+acos(1.5)` gives `let hoist_gx_h1 = dpdx(...)` ahead of the `if`, and `textureSampleGrad` inside
+  it. Tint accepts it.
+  - **Fact (code, read at `0340ade`).** The pass that makes `hoist_gx…` and `textureSampleGrad` is
+    `rewriteDerivatives` (`src/core/passes/derivative-rewrite.ts`). `compileTsSource` calls it in
+    `src/compiler/ts/source-file.ts` (line 398), before any lift. `hoistGuardFetch`
+    (`src/core/passes/fp64-lower/guard.ts`) is the fp64 guard fetch and is not this pass.
+  - **Fact (code).** `rewriteDerivatives` refuses with the reason `memory` when a function reads a
+    module variable that some function writes (`checkMemory` in
+    `src/core/passes/derivative-rewrite/purity.ts`, line 27).
+  - **Inference.** The result of B depends on the order of the passes. The rewrite sees the
+    variable before B adds the assignment at the start of each entry, so no function writes it yet.
+  - **Not measured.** (a) A guard inside a helper that is not inlined and that reads the variable.
+    (b) The order of `rewriteDerivatives` against the lift on shape E. The first revision of this
+    text reported the same rewrite for a control with `let v: f32 = 5`. It named the wrong pass,
+    and the control was not run again against `rewriteDerivatives`.
+  - This answers 0168's open item (1) for A'. 0168's sentence that a `private` read "would be
+    refused" is about candidate B applied to a constant. E applies A' to a constant, so F7 neither
+    supports nor contradicts that sentence.
 - **F8. The guard of `foldConstValue`.** For `const K: f32 = (-2.) ** 2.; const L = K * 2;` the
   prototype lifts `K` (`let _k_K = pow(-2.0, _c2);`) and prints `const L: f32 = 8.0;`, since the
   front end folds `(-2.) ** 2.` to 4 in JavaScript and `L` to 8. The device runs `pow(-2.0, 2.0)`
@@ -290,10 +377,16 @@ sqrt(-1.)` gives `never` (`the host view does not describe this kind of export`)
   `const K` on E. (b) A host-facing call of a function that is no entry and reads a lifted
   variable sees 0 on F (`eval('readV')` is `0`) and NaN on E, where the oracle starts the variable
   from its initializer (surface §24, "On the CPU"). E keeps the module unmodified, so E has neither
-  cost.
-- **F10. What the prototype did not do.** No integer constant with a run-time value (the front end
-  refuses it, table above). No `f64` constant. No class static or namespace member (they reach the
-  IR as the same `constref`; not run). No `@compute` execution on the WebGL2 tier.
+  cost. Both costs read against OD-9's last bullet, "the same values the host sees", so shape F as
+  built is not offered (the bundle section, question 1).
+- **F10. What the prototype did not do.** No integer constant with a run-time value: the front end
+  refuses it before the lift, as the table above shows. No `f64` constant. No class static or
+  namespace member (they reach the IR as the same `constref`; not run). No struct-typed constant
+  (no one ran it). No `@compute` execution on the WebGL2 tier.
+- **F11. Name collisions (fact of the reviewer, shape F at `9d68658`; not measured on E).** A local
+  or a parameter named `_k_K` beside a lifted `K` gives `Backend emit failed … [SD0112]
+no-shadowed-local`. The names `_k_<name>` and `_c<n>` can collide with an author's identifier
+  (Rule 3.2). Proposal P7 answers it.
 
 ### Examples before and after (OD-4)
 
@@ -367,9 +460,11 @@ and `O2`, and ANGLE accepts the GLSL. The oracle runs it (`NaN` values).
 
 ### The text of the rules and the surface that changes (proposal)
 
-The old sentence is copied word for word from `docs/language-design.md` and
-`docs/use-typeshade-surface.md` at `0340ade`. The new sentence is a proposal. The owner has not
-read these words.
+The old sentence is copied word for word from `docs/language-design.md`, `docs/use-typeshade-surface.md`,
+`AGENTS.md` and `src/AGENTS.md` at `0340ade`. The new sentence is a proposal. The owner has not read
+these words. The rule text says what the program means. It names no shape: the oracle and the host
+see the constant and the variable start from the initializer on every shape that question 1 offers.
+The file that holds the lift is written "the lift (its file depends on question 1)".
 
 **Section 6.1 (a definition paragraph, no rule number).**
 
@@ -383,12 +478,14 @@ read these words.
 **Rule 6.3.** The first sentence reads today: "A top-level `const` is a module constant: a scalar
 must fold to one value carried at double precision for the oracle and at the target's precision for
 emit, and a vector, array, or struct must carry a constant-foldable expression every backend
-evaluates." New text, added after it:
+evaluates." The sentence holds for a constant that has no operation of the next sentence. New text,
+added after it:
 
 > A constant whose initializer holds an operation that Rule 11.27 binds in a function (or that
-> reads such a constant) has no value at compile time: the oracle computes it at double precision,
-> and each function that reads it computes it when the shader runs. Its value on the device may
-> differ from the oracle's.
+> reads such a constant) has no value at compile time. The oracle and the host compute it from its
+> initializer at double precision. Each function that reads it computes it when the shader runs. Its
+> value may differ between the oracle and a target. It may differ between targets where Rule
+> 11.27's run-time form does.
 
 The rationale of Rule 6.3 reads today: "a module constant must be one value on every backend, and
 the dual-precision scalar is how the oracle stays exact where the target rounds." The proposal
@@ -397,7 +494,7 @@ can compute it; where the target refuses to compute it when it creates the shade
 gives it the value of its run-time form (OD-9, Rule 11.27), which is the value a function gets for
 the same expression, and the dual-precision scalar is how the oracle stays exact where the target
 rounds." `Derives from` gains `changes/0169-module-constant-with-a-run-time-value.md`.
-`Enforced by` gains the lift (a new file `const-lift` of `src/core/passes/` in shape E) and its test.
+`Enforced by` gains the lift (its file depends on question 1) and its test.
 
 **Rule 6.5.** The text reads today: "A top-level `let` is a module variable in the per-invocation
 (`private`) address space; workgroup memory must be written `let x: workgroup<T>`; a module variable
@@ -405,31 +502,61 @@ must take no `declare`. A sized array in workgroup memory may use a scalar integ
 outer element count; its default is the count used by the CPU oracle, and the selected override
 specializes the WGSL array." New text, added after the first sentence:
 
-> A module variable whose initializer holds an operation that Rule 11.27 binds in a function is set
-> from that initializer at the start of each entry, in declaration order.
+> A module variable whose initializer holds an operation that Rule 11.27 binds in a function starts
+> from that initializer on every target, as every module variable does. Where the target refuses to
+> compute it when it creates the shader, each entry sets it from that initializer at its start, in
+> declaration order.
+
+**Rule 8.13 (the rationale only).** Old: "one no code writes folds as a top-level `const` does".
+New: "one no code writes is a module constant as a top-level `const` is". Reason: a static field
+that is lifted (Rule 6.3) has no folded value. Fact F10 says that a static was not run. The rule's
+statement and its `Enforced by` do not change.
 
 **Rule 11.27.** The statement reads today: "A function of an emitted module must hold no constant
 expression that its target refuses to evaluate, or evaluates to a value outside what the stated
-accuracy of the operation allows at run time: …". New first words: "An emitted module must hold, in
-a function and at module scope, no constant expression that its target refuses to evaluate, …" and
-a sentence at the end:
+accuracy of the operation allows at run time: the pass that settles constant expressions binds an
+operand of such an operation to a `let`, and the operation is evaluated when the shader runs. A
+`smoothstep` of `f32` operands (a scalar or a vector) whose edges are equal must have one value on
+every target and on the oracle: 1 where `x` is above the edge, and 0 elsewhere." The new statement
+in full:
 
-> A declaration at module scope that holds such an expression is lifted into the functions that
-> read it (a module constant) or into the entries (a module variable), and the operation is
-> evaluated when the shader runs.
+> An emitted module must hold no constant expression, in a function or at module scope, that its
+> target refuses to evaluate, or evaluates to a value outside what the stated accuracy of the
+> operation allows at run time. In a function, the pass that settles constant expressions binds an
+> operand of such an operation to a `let`, and the operation is evaluated when the shader runs. At
+> module scope, a module constant that holds such an expression is lifted into each function that
+> reads it, and a module variable that holds one is set at the start of each entry. The expression
+> is then in a function, and the same bind applies. A `smoothstep` of `f32` operands (a scalar or a
+> vector) whose edges are equal must have one value on every target and on the oracle: 1 where `x`
+> is above the edge, and 0 elsewhere.
 
 The rationale gains: "A module constant and a module variable are no exception: the lift gives
 their initializer the statement that WGSL's module scope lacks." `Derives from` gains this
-proposal. `Enforced by` gains the lift and drops the module-scope sentence of 0156's P8.
+proposal. `Enforced by` gains the lift (its file depends on question 1) and its test.
 
-**Surface §12 (module constants).** Old: "A scalar one folds to a single value at declaration; a
-**vector or array** one carries its value as an expression every backend emits and evaluates:".
-New: the same, then: "A constant whose value needs the shader to run (`const K: f32 = sqrt(-1.)`)
-has no value at declaration; each function that reads it computes it."
-Old: "The value must be **constant**: a literal, a **whole** constant declared earlier in the file, a
-constructor over those, arithmetic over those with a divisor that is not zero, or a **math builtin**
-over those". New: the divisor clause reads "arithmetic over those", and a sentence follows that
-says an integer constant must still have a value at compile time (the refusals that stay).
+**Fact (the P8 sentence).** The `Enforced by` text of Rule 11.27 at `0340ade` holds no sentence of
+0156's P8. The module-scope refusal of P8 lives in `refuseConstCall`
+(`src/compiler/ts/lower/const-call.ts`) and in surface §52. The implementation removes it there.
+Rule 11.27 loses no sentence.
+
+**Surface §12 (module constants), three edits.**
+
+1. Old: "A scalar one folds to a single value at declaration; a **vector or array** one carries its
+   value as an expression every backend emits and evaluates:". New: the same, then: "A constant
+   whose value needs the shader to run (`const K: f32 = sqrt(-1.)`) has no value at declaration;
+   each function that reads it computes it."
+2. Old: "The value must be **constant**: a literal, a **whole** constant declared earlier in the
+   file, a constructor over those, arithmetic over those with a divisor that is not zero, or a
+   **math builtin** over those". New: the divisor clause reads "arithmetic over those", and a
+   sentence follows that says an integer constant must still have a value at compile time (the
+   refusals that stay).
+3. Old (lines 1118 to 1121 at `0340ade`): "Except for a scalar `f64` constant described below, a
+   constant that calls a builtin is emitted as the call, since a builtin over constants is a
+   constant expression in WGSL and in GLSL ES 3.00, so the GPU computes its own `sin(1.0)`; the
+   front end still knows the value, so an integer one can bound a loop, and the CPU oracle
+   computes the same call." New: the same sentence, then: "A constant whose call Rule 11.27 binds
+   in a function is the exception: it is emitted as a `let` in each function that reads it, and
+   the front end holds no value for it."
 
 **Surface §24 (module variables).** Old: "a non-constant initializer, an initializer of another
 type, and a type the space cannot hold are TS8033 with the fix." Unchanged for a non-constant
@@ -437,6 +564,11 @@ initializer. New paragraph under "In the IR and the emit": "A variable whose ini
 constant operation that WGSL refuses at module scope (`let v: f32 = acos(1.5)`) is declared with no
 initializer, and each entry sets it first. On the CPU the variable still starts from its
 initializer."
+
+**Surface §26 (classes), one word.** Old: "It folds by the rules §12 already states, so it may
+name a constant declared earlier and may bound a `for` loop". New: "It follows the rules §12
+already states, so it may name a constant declared earlier and may bound a `for` loop". The word
+"folds" is false for a lifted static.
 
 **Surface §52, the bullet on a constant call outside its domain.** Old: "A module constant or a
 module variable whose initializer is such a call is not supported yet and is refused (`TS8003`):
@@ -447,6 +579,25 @@ variable whose initializer is such a call compiles. Each function that reads the
 it when the shader runs, and each entry sets the variable first." Proposal 0168 edits the
 neighbouring sentences of this bullet (the sentence on a call past the range of f32) when its
 implementation lands. The implementation of 0169 reads the text of that moment.
+
+**`AGENTS.md`, lines 461 to 467 (the `ConstDecl.valueExpr` bullet).** Old: "A non-scalar constant
+(vec, array, struct) sets `ConstDecl.valueExpr` instead: a constant-foldable literal Expr that
+every backend uses." New: "A non-scalar constant (vec, array, struct) sets `ConstDecl.valueExpr`
+instead: an Expr that every backend evaluates. When it holds an operation that Rule 11.27 binds in
+a function, the emit lifts it into each function that reads it (change 0169)." The bullet's
+"literal" and "uses" are false for a lifted constant.
+
+**`src/AGENTS.md`.** The row of `core/passes/const-expr.ts` (line 196 at `0340ade`) ends with the sentence
+"`constTable` gives the values of the module constants." New: the row also says that a module
+constant or a module variable whose initializer needs the bind is lifted into the functions or the
+entries (change 0169). A new row names the lift, in its file (the file depends on question 1).
+
+**Sentences that this proposal does not edit.**
+
+- Surface §22 (line 2991 at `0340ade`) says the zero-divisor refusal applies "in a module const's
+  initializer". Proposal 0168 edits that paragraph (its "What it touches"). This proposal does not.
+- Surface §15 says the default of an `override` "must be a literal of that type". It stays true,
+  since the `override` default stays refused (the table "What stays refused").
 
 No other rule changes. Rule 12.6's `Enforced by` is edited by 0168 and not by this proposal.
 
@@ -461,17 +612,18 @@ scope says "not supported yet". That is OD-9's first reason, and OD-12 calls it 
 `let` per used constant in each reading function. B, a `var<private>` and an assignment in each
 entry. C, a generated function per constant. D, the compiler's own f32 evaluator writes the bits.
 The owner decided on 2026-12-03 for E, A' for a constant and B for a variable. This proposal
-carries E. **Shapes of E** (the place of the lift in the pipeline) are not new designs: E, F and
-the variants of the bundle table give the same A' and B text. They differ in which readers see the
-lift and in the bytes (question 1).
+carries E. **Shapes of E** (the place of the lift in the pipeline) are not new designs: E, F, F with
+a hook and H give the same A' and B text. They differ in which readers see the lift and in the
+bytes (question 1).
 
 **Assumptions (inference).** The device values are values of SwiftShader. The oracle's f64 values
 (`2.69e+43`, `9e+38`) differ from the device's Infinity: OD-5's addition of 2026-12-03 says a number's
 value on the device may differ from JavaScript's value, and decision D6 of 0156 accepted the same
 difference for a function.
 
-**Unresolved.** The six questions below. The proposal has no recommendation where two rules or
-principles point different ways and no decision settles them.
+**Unresolved.** Seven decisions in six numbered questions (1, 2a, 2b, 3, 4, 5 and 6). Where two rules
+or principles point different ways and no decision settles them, the question has no
+recommendation.
 
 ## Owner's decisions
 
@@ -488,74 +640,97 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 - OD-9. A form is refused for two reasons only. The compiler does not implement it yet and says
   so, or no compilation gives it its meaning. The module-scope refusal is the first reason. This
   proposal removes it for the forms above. The workgroup size has the second reason (Rule 8.7).
-- OD-11. The WebGL2 tier is TypeShade's work to provide. Fact F5 is a gap of shape E on that tier,
-  so the implementation provides the lift for the pass program, and the gap is open work.
+  The last bullet of OD-9 bounds the compiler by "the same values the host sees". Shape F as built
+  reads against it (fact F9).
+- OD-11. The WebGL2 tier is TypeShade's work to provide. Fact F5 is a gap of shape E on that tier.
+  The implementing pull request provides the lift for the pass program, and that is an
+  acceptance condition.
 - OD-12. A form that TypeScript accepts is not refused for the compiler's convenience. A refusal
   stands only when a rule refuses it for the program's meaning on the GPU, or an owner decision
   does. The table "What stays refused" lists each refusal that stays, with its rule or with "no
   rule found". The refusals with no rule are gaps and stay on the list of open work.
 - OD-6. Nothing is released, so no warning release is owed for a refusal that goes.
-- The owner's decision of 2026-12-03 on question 10 of 0168: this proposal is drafted with design E.
-  The words are "추천대로". The orchestrating session relayed them.
+- The owner's decision of 2026-12-03 on question 10 of 0168: a separate proposal for F6 is drafted
+  with design E. The words are "추천대로". The orchestrating session relayed them.
+- **Supersession (proposal).** When this proposal is accepted, it supersedes decisions D12 and D26 of
+  0156 and the module-scope refusal of P5 of 0168, for the forms that it compiles, as question 10 of
+  0168 asked. The refusals that stay (the table "What stays refused") keep their decisions.
 - Precedence of `docs/owner-decisions.md` (item 2): where another document can be read against an
-  entry, the entry holds and the other document is the one to fix. Question 2 applies it.
+  entry, the entry holds and the other document is the one to fix. Question 2a applies it.
 
 **Check against the entries.** The proposal was checked against OD-1 to OD-12. No option in the
-questions reverses an entry. Every option compiles the forms. Question 1 offers a ceiling rise and
-shapes that cost no core bytes, and no option keeps a refusal or drops a tier.
+questions reverses an entry, with one exception that is not offered: shape F as built reads against
+the last bullet of OD-9 (the host's values, fact F9). It stays in the text as a measurement and is
+no option of question 1. The other shapes keep the host's values, or are not built and say so.
+Every offered option compiles the forms. Question 1 offers a ceiling rise, shapes that are not built
+and a search for core bytes. No offered option keeps a refusal or drops a tier, except where a
+question names it as an option with its cost (questions 2b and 6, each with no recommendation).
 
 ## Why the compiler cannot do it
 
-Not applicable: the proposal adds no author-facing name, no diagnostic code and no surface form. It
-removes refusals. It edits three rule paragraphs (Rules 6.3, 6.5 and 11.27), which is a criterion
-of `changes/README.md`, and adds one sentence to each of Rules 6.3, 6.5 and 11.27. Those sentences
-state what the compiler does. The compiler does all of the work, and the author writes the source
-that is accepted in a function today.
+The compiler does all of it (OD-3). The author writes nothing new: the source is the one that a
+function accepts today. The proposal exists for a different reason. It edits three rule paragraphs
+(Rules 6.3, 6.5 and 11.27), the rationale of Rule 8.13 and four surface sections, and
+`changes/README.md` makes that a criterion for a proposal. The proposal adds no author-facing name,
+no diagnostic code and no surface form. It removes refusals.
 
 ## What it touches
 
 - Rule 6.3 (`rules`): a sentence on a constant with no compile-time value, and its rationale.
 - Rule 6.5 (`rules`): a sentence on the start of an entry.
-- Rule 11.27 (`rules`): the words "A function of", a sentence on module scope, the rationale,
-  `Derives from` and `Enforced by`.
-- Surface §12, §24 and §52 (`surface`): the sentences of "The text of the rules and the surface
+- Rule 8.13 (`rules`): the rationale only, one phrase.
+- Rule 11.27 (`rules`): the statement in full, the rationale, `Derives from` and `Enforced by`.
+- Surface §12, §24, §26 and §52 (`surface`): the sentences of "The text of the rules and the surface
   that changes". The definition sentence of section 6.1 is no rule paragraph and is no front-matter
-  entry. It changes with Rule 6.3.
+  entry. It changes with Rule 6.3. Surface §22 is edited by 0168 and not here. Surface §15 does not
+  change.
 - No export, code, example or name. `TS8003` and `TS8014` stay codes.
-- `reqs/` (derived, never edited by hand): `bun run reqs:sync` after the edit of Rules 6.3, 6.5 and
-  11.27 changes `RULE-0603.md`, `RULE-0605.md` and `RULE-1127.md`, and marks the surface items of
-  §12, §24 and §52 suspect. `python scripts/doorstop-check.py -C` then fails until a person reads
-  each flagged item (`reqs/README.md`).
-- `AGENTS.md`: the `bun run gate:compile` paragraph names the const-bind leg. It gains the module
-  forms. `src/AGENTS.md` was not searched for these refusals.
+- `reqs/` (derived, never edited by hand): `bun run reqs:sync` after the edit of Rules 6.3, 6.5, 8.13
+  and 11.27 changes the derived rule items, and marks the surface items of §12, §24, §26 and §52
+  suspect. `python scripts/doorstop-check.py -C` then fails until a person reads each flagged
+  item (`reqs/README.md`).
+- `AGENTS.md`: the `ConstDecl.valueExpr` bullet (lines 461 to 467), and the `bun run gate:compile`
+  paragraph, which names the const-bind leg and gains the module forms. `src/AGENTS.md`: the row of
+  `core/passes/const-expr.ts` and a row of the lift.
 - `CHANGELOG.md`: an `Unreleased` entry, with the bundle sizes if any moves.
-- The front end: the module branch of `refuseConstCall`, `constCallOutsideDomain`, the module-scope
-  tests of `src/compiler/ts/const-call-domain.test.ts` and `loop-bound-fold.test.ts`, the five edits of
-  F1 (made as real changes of 0168's implementation for the six forms), `valueExprConst`, the
-  scalar path of `module-const.ts`, and the guard of F8.
-- `src/core/passes/` (shape E): a new file for the lift, a call in `const-expr.ts`, and a call in the
-  pass chain of the WebGL2 pass program (F5).
+- The front end: the module branch of `refuseConstCall`, `constCallOutsideDomain` with its re-export
+  in `src/compiler/ts/loop-bound.ts` and its readers in `loop-bound-fold.test.ts`, the module-scope
+  tests of `src/compiler/ts/const-call-domain.test.ts`, the six hunks of F1 (made as real changes of
+  0168's implementation for the six forms), `isValueExprType`, the scalar path of `lowerOne` in
+  `module-const.ts`, and the guard of F8.
+- The lift (its file depends on question 1). In shape E: a new file of `src/core/passes/`, a call in
+  `const-expr.ts`, and a call in the pass chain of the WebGL2 pass program (F5).
 - Evidence the implementation owes: the tests below; `bothTake` and `bothRefuse` of
   `src/testing/both-halves.ts` for each form and each refusal that stays (Rule 12.7); the value on
   both CPU engines and on the oracle; the const-bind leg of `scripts/compile-gate.ts` with the
   module forms, and Tint on each emitted text (Rule 13.3); the WebGL2 pass program run for a
-  lifted variable; `bun scripts/bundle-boundary.ts` with the numbers of the bundle table;
-  `bun run bake:goldens` with no drift; `bun run docs:impact`, `bun run docs:refs`,
-  `bun scripts/changes.ts` and the `reqs/` check.
+  lifted variable, with its values read (the acceptance condition of F5); `bun scripts/bundle-boundary.ts`
+  with the numbers of the bundle tables; `bun run bake:goldens` with no drift; `bun run docs:impact`,
+  `bun run docs:refs`, `bun scripts/changes.ts` and the `reqs/` check.
 
-**The tests (not written in this proposal).** A test of each form at module scope in both halves.
-A test that `L = K * 2` after a lifted `K` keeps no folded value (F8, with `(-2.) ** 2.`). A test
-of a vector and an array constant. A test of a helper that reads a lifted constant. A test of an
-entry that sets a lifted variable. A test of the WebGL2 pass program for a lifted variable. A test
-that an untainted declaration prints as today.
+**The tests (not written in this proposal).**
+
+- Each form at module scope, in both halves.
+- `L = K * 2` after a lifted `K` keeps no folded value (F8, with `(-2.) ** 2.`).
+- A vector constant and an array constant.
+- A struct-typed constant (not run by anyone: F10).
+- A helper that reads a lifted constant.
+- An entry that sets a lifted variable.
+- The WebGL2 pass program for a lifted variable, with its values read (acceptance condition, F5).
+- An untainted declaration prints as today.
+- The determinism report (surface §38): the row of a lifted constant.
+- An `export const K` that a host reads, and an imported constant in another file.
+- A local and a parameter named `_k_K` beside a lifted `K`, and a name like `_c5` (F11, P7).
+- A guard inside a helper that is not inlined and reads the variable, and the order of
+  `rewriteDerivatives` against the lift (F7).
 
 ### Draft impact estimate
 
 - Known (facts): the lift prototype has 76 lines in `src/core/passes/` and a call of 8 changed lines
-  in `const-expr.ts` (shape E), or 83 and 12 lines in `src/compiler/ts/` (shape F). The bundle table
-  has the measured bytes. The front-end checks that go or narrow are in six files of "What it
-  touches". Three rules and three surface sections change in text. The emit goldens do not move
-  (F3).
+  in `const-expr.ts` (shape E), or 83 and 12 lines in `src/compiler/ts/` (shape F). The bundle
+  tables have the measured bytes. The front-end checks that go or narrow are in the files of "What
+  it touches". Three rules, one rationale and four surface sections change in text. The emit goldens
+  do not move (F3).
 - Estimate (basis: 4.5 to 5.0 bytes for each added line, measured on the 84 lines of E): a real E
   adds 450 to 650 bytes to each cell that the table marks. 0168's own estimate for F6 was 0.8 to
   1.1 kB, from a count of 90 to 110 lines and 10 lines of wiring. The prototype measured 377 to 423
@@ -564,24 +739,61 @@ that an untainted declaration prints as today.
 - Estimate: E2 saves 90 to 100 bytes (about 20 lines). Not built.
 - Not measured: a hardware GPU, Dawn's D3D and Metal backends, GLSL values on any real driver, the
   values of the WebGL2 pass program, a fused entry, the kernel face on shape E, a class static or a
-  namespace member, the run-time cost of a helper that recomputes its constants, the goldens of
-  the six forms of 0168 (the forms are not on `main`).
+  namespace member, a struct-typed constant, the run-time cost of a helper that recomputes its
+  constants, the goldens of the six forms of 0168 (the forms are not on `main`), shape H, shape F
+  with a hook, and the name collisions on shape E.
 - Unknown: the duration and the cost of the work.
-- To resolve before acceptance: questions 1 to 6.
+- To resolve before acceptance: questions 1, 2a, 2b, 3, 4, 5 and 6.
 
 ### Independent review record
 
-Not yet applicable: the independent review of `changes/README.md` has not run on this revision.
-The review runs before the owner decides. It will record the reviewer, the date, the revision
-reviewed, each finding and the author's answer to it.
+- **Reviewer.** A reviewing agent that did not write the proposal, run by the orchestrating session.
+- **Date and revision.** 2026-12-03, on the text at `8d10fec`.
+- **Verdict.** "Not ready for the owner until findings 1 to 3 are fixed."
+- **Disposition.** The orchestrating session decided each disposition. The table gives where each
+  finding is fixed. No finding is kept. The revised text has not had a second review.
+
+| No  | Severity   | Finding                                                                                                                                                                          | Disposition                                                                                                               |
+| --- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 1   | must-fix   | F7 and question 5 named the wrong pass (`hoistGuardFetch`). `rewriteDerivatives` makes the hoist and refuses on `memory`, so order matters.                                      | Fixed: F7 rewritten; question 5; open items; tests list.                                                                  |
+| 2   | must-fix   | Shape F as built reads against OD-9's last bullet (host view `never`, oracle 0 for NaN), so it cannot be offered.                                                                | Fixed: bundle section (shape F, F with a hook, H), question 1, "Check against the entries", F9.                           |
+| 3   | should-fix | "No recommendation" of question 1 was not kept in P3, Rules 6.3 and 11.27, surface §24, Applicability and "What it touches".                                                     | Fixed: those texts are shape-neutral; "the lift (its file depends on question 1)".                                        |
+| 4   | should-fix | Question 2 mixed the oracle against the device with WGSL against GLSL.                                                                                                           | Fixed: questions 2a and 2b, each with an example; 2b has no recommendation.                                               |
+| 5   | should-fix | Questions 4 and 5 used "Two principles" and "Decided"; the basis of the recommendations was not stated; Rule 8.5 does not name `private`.                                        | Fixed: questions 4 and 5 rewritten; the recommendation rests on 0168's candidate table; finding 9 added to question 4.    |
+| 6   | should-fix | Sentences made false and not listed (surface §12, Rule 8.13, surface §26, `AGENTS.md`, `src/AGENTS.md`, §22, §15, Rule 11.27 `Enforced by`).                                     | Fixed: "The text of the rules and the surface that changes"; front matter gains `8.13` and `26`.                          |
+| 7   | should-fix | The bundle tables lacked `algorithms` and `random`, the budget file and the count of cells; Rule 11.11 was cited for the ceilings.                                               | Fixed: bundle section, question 1 (cites `AGENTS.md` and `CLAUDE.md`, and Rules 11.11 and 11.13 for their `Enforced by`). |
+| 8   | should-fix | `_k_<name>` and `_c<n>` can collide with an author's identifier (`SD0112` on shape F).                                                                                           | Fixed: F11, P7, tests list. Not measured on E.                                                                            |
+| 9   | should-fix | The taint unit is the whole declaration; one tainted element lifts a whole array or struct.                                                                                      | Fixed: cost in question 4; open item.                                                                                     |
+| 10  | should-fix | The WebGL2 pass program for a lifted variable was only an open item.                                                                                                             | Fixed: acceptance condition in F5, "Owner's decisions" (OD-11) and "What it touches".                                     |
+| 11  | should-fix | A third shape, H, was missing.                                                                                                                                                   | Fixed: bundle section and question 1, option 3.                                                                           |
+| 12  | should-fix | Question 6 offered one option; a second option shows what OD-12 asks.                                                                                                            | Fixed: question 6, option 2, with no recommendation.                                                                      |
+| 13  | should-fix | "Why the compiler cannot do it" said "Not applicable".                                                                                                                           | Fixed: the section gives the real answer.                                                                                 |
+| 14  | note       | Wrong code claims: `valueExprConst` for `isValueExprType`; F1 hunks; readers of `constCallOutsideDomain`.                                                                        | Fixed: P5, the prototype record (six hunks in five files), "What it touches".                                             |
+| 15  | note       | The quoted old sentences of section 6.1, Rules 6.3 and 11.27 and surface §12, §24 and §52 are word for word. The cited rules and the decisions of 0156 say what the text claims. | No change needed.                                                                                                         |
+| 16  | note       | The new Rule 11.27 statement was not given in full for the module scope case.                                                                                                    | Fixed: "The text of the rules and the surface that changes", Rule 11.27.                                                  |
+| 17  | note       | The supersession of D12 and D26 of 0156 and of P5 of 0168 was not stated.                                                                                                        | Fixed: "Owner's decisions".                                                                                               |
+| 18  | note       | The tests list lacked the determinism row, an exported and an imported constant, and a struct-typed constant.                                                                    | Fixed: tests list; F10.                                                                                                   |
+| 19  | note       | Questions 3 to 6 had no "Action:" line.                                                                                                                                          | Fixed: each question has one.                                                                                             |
+
+**The reviewer's answers to the five questions of `changes/README.md`.**
+
+1. What an author learns: nothing in syntax. An author learns that a module constant may be
+   computed in each reading function, and that its device value may differ from the oracle's.
+2. Can the compiler do it: yes, the compiler does it. The section "Why the compiler cannot do it"
+   now says so.
+3. Conflicts: Rule 6.3's rationale and section 6.1 (question 2a); Rules 1.6 and 1.3 across targets
+   (question 2b); OD-9 against shape F (finding 2).
+4. Example before and after: yes. Programs A to F and D1 to D6.
+5. What the change removes: the module branch of `refuseConstCall`, `constCallOutsideDomain`, their
+   tests and the P8 sentence. No bundle bytes are removed.
 
 ### Approval and plan record
 
 This record does not yet apply. The proposal is a draft. Acceptance will require the owner's
-decision on the questions below, the independent review, the pull request evidence (#1962), the
-approved proposal revision and scope, assigned responsibilities and agreed milestones, and the
-finalized impact declarations. The proposal must be merged as `accepted` before the implementation
-(`changes/README.md`).
+decision on the questions below, a second review of the revised text, the pull request evidence
+(#1962), the approved proposal revision and scope, assigned responsibilities and agreed milestones,
+and the finalized impact declarations. The proposal must be merged as `accepted` before the
+implementation (`changes/README.md`).
 
 ### Configuration and validation record
 
@@ -598,85 +810,129 @@ check), kept apart from the functional verification, and each deviation with its
 Each question gives its action, its reason, its risk and whether it can be undone. The
 recommendation comes first where one is allowed. Where two rules or principles point different ways
 and no entry or accepted proposal decides it, the question names both with their sources, shows one
-example under each, and gives no recommendation. Each question was checked against OD-1 to OD-12.
-No option reverses an entry.
+example under each, and gives no recommendation. Each offered option was checked against OD-1 to
+OD-12 (see "Check against the entries").
 
-1. **Bundle size: decide how the design meets the ceilings of `scripts/bundle-ceiling.json`.** No
-   recommendation. The decision is the owner's alone (`CLAUDE.md`, Merging).
-   - **Two principles.** Rule 11.11 and the ceilings of `scripts/bundle-ceiling.json` hold the size of
-     the three bundles (the ceilings are 1% above the numbers at `c4a12d3f`, raised by the owner
-     for 0156 and 0161). OD-9 and OD-12 (with the decision of 0168, question 10, for design E)
-     say that the forms compile, and shape E needs bytes in `src/core/`. The two do not meet in
-     the cells where the room is 0.
-   - **Example under the size principle.** Today `emit` is `126357` bytes against a ceiling of
-     `126357`. Shape E measures `126734`. The implementation PR could not merge on the
-     "approved in advance" rule for a rise inside an accepted proposal, since the rise is above
-     the ceiling (`CLAUDE.md`, Merging, last paragraph of the rises).
+1. **Bundle size and the shape of the lift.** No recommendation. The decision is the owner's alone
+   (`CLAUDE.md`, Merging).
+   - **Action.** Choose how the design meets the ceilings of `scripts/bundle-ceiling.json`.
+   - **The two sides.** The size side: the ceilings of `scripts/bundle-ceiling.json` hold the three
+     bundles (`AGENTS.md`, the `gate:boundary` paragraph, lines 135 to 149; `CLAUDE.md`, Merging;
+     Rule 11.11's `Enforced by` names the boundary of the three subpaths, and Rule 11.13's names
+     "the boundary and the budget" of `gate:boundary`). The forms side: OD-9 and OD-12, and question
+     10 of 0168 (design E, a lift inside `settleConstExprs`), which needs bytes in `src/core/`. The
+     two do not meet in the cells where the room is 0.
+   - **Example under the size side.** Today `emit` is `126357` bytes against a ceiling of `126357`.
+     Shape E measures `126734`. The implementing pull request could not merge on the "approved in
+     advance" rule for a rise inside an accepted proposal, since the rise is above the ceiling
+     (`CLAUDE.md`, Merging, last paragraph of the rises).
    - **Example under OD-12.** `const K: f32 = mix(0., 3e38, 3.)` is accepted by both halves today and
-     Tint refuses its text. Shape F gives the same device text with no byte.
-   - **The cells (fact, from the bundle table).** For each cell: ceiling today, measured today,
+     Tint refuses its text. A shape that does not compile it keeps a gap that OD-12 calls a gap to
+     close.
+   - **The cells (fact, from the bundle tables).** For each cell: ceiling today, measured today,
      measured with E.
 
-     | Cell              | Ceiling today | Measured today | Measured with E |
-     | ----------------- | ------------- | -------------- | --------------- |
-     | runtime `bytes`   | 181937        | 181937         | 182335          |
-     | runtime `initial` | 52563         | 52270          | 52273           |
-     | runtime `total`   | 183500        | 183500         | 183919          |
-     | emit `bytes`      | 126357        | 126357         | 126734          |
-     | emit `initial`    | 126357        | 126357         | 126734          |
-     | emit `total`      | 126357        | 126357         | 126734          |
-     | fuse `bytes`      | 125499        | 125499         | 125922          |
-     | fuse `initial`    | 17780         | 17768          | 17768           |
-     | fuse `total`      | 125958        | 125958         | 126335          |
+     | Cell                 | Ceiling today | Measured today | Measured with E |
+     | -------------------- | ------------- | -------------- | --------------- |
+     | runtime `bytes`      | 181937        | 181937         | 182335          |
+     | runtime `initial`    | 52563         | 52270          | 52273           |
+     | runtime `total`      | 183500        | 183500         | 183919          |
+     | emit `bytes`         | 126357        | 126357         | 126734          |
+     | emit `initial`       | 126357        | 126357         | 126734          |
+     | emit `total`         | 126357        | 126357         | 126734          |
+     | fuse `bytes`         | 125499        | 125499         | 125922          |
+     | fuse `initial`       | 17780         | 17768          | 17768           |
+     | fuse `total`         | 125958        | 125958         | 126335          |
+     | algorithms `bytes`   | 71875         | 71834          | 71834           |
+     | algorithms `initial` | 70844         | 70781          | 70781           |
+     | algorithms `total`   | 70844         | 70781          | 70781           |
+     | random `bytes`       | 53268         | 53252          | 53252           |
+     | random `initial`     | 52353         | 52252          | 52252           |
+     | random `total`       | 52353         | 52252          | 52252           |
 
-   - **The shapes, with their costs elsewhere.**
-     1. Shape E and a rise of seven ceilings: by 398, 419, 377, 377, 377, 423 and 377 bytes for the
-        prototype, and by an estimate of 450 to 650 bytes each for a real implementation. Action:
-        the owner raises the ceilings, and `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts`
-        records each. Cost elsewhere: none in behaviour. Risk: three bundles grow, and each later
-        form that needs core bytes meets the same limit. Undo: the owner can lower a ceiling
-        again, and a smaller code can follow (shape E2).
-     2. Shape E2 (front end marks the taint; core lift reads the mark). Inference: 90 to 100 bytes
-        fewer than E. Still above the ceilings in the same cells. Not built.
-     3. Shape F (the lift in the front end, 0 bytes in `src/core/`, measured). Cost elsewhere (F9):
-        the host export of a lifted constant is `never`, and the oracle gives a host-facing call of
-        a non-entry that reads a lifted variable the value 0 in place of the initializer (surface
-        §24). F passes the WebGL2 pass program (F5). Undo: a later change can add the core hook.
-     4. Shape F with a core hook (the front end keeps the constant and the variable in the module,
-        and the writers skip them). It removes both costs of F. It adds core bytes in the writers.
-        Not built. The size is unknown (an estimate would be a guess, since the writer's code
-        was not read for it).
-     5. Shape G (E, and delete core bytes that only the refusal uses). Measured by reading: 0 bytes
-        freed (the section "The bundle numbers"). Another place to delete core bytes was not
-        searched.
+     **Budget column note (fact).** The gate checks `scripts/bundle-budget.json`. It holds the
+     ceiling's number in every runtime, emit and fuse cell except `runtime` `initial` (52335) and
+     `fuse` `initial` (17770), where E leaves 62 and 2 bytes of room. Seven cells are measured over
+     their ceilings, and up to nine could be over with a real implementation.
+
+   - **The options.**
+     1. **Shape E and a rise of the ceilings.** Action: the owner raises the ceilings, and
+        `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts` records each. The prototype rises are
+        398, 419, 377, 377, 377, 423 and 377 bytes, and an estimate of 450 to 650 bytes each for a
+        real implementation. Cost elsewhere: none in behaviour. Risk: three bundles grow, and each
+        later form that needs core bytes meets the same limit. Undo: the owner can lower a ceiling
+        again, and a smaller code can follow (option 2).
+     2. **Shape E2** (the front end marks the taint; the core lift reads the mark). Estimate: 90 to
+        100 bytes fewer than E. It is still above the ceilings in the same cells. Not built.
+        Risk: a field on `ConstDecl` and `ModuleVarDecl`. Undo: possible.
+     3. **Build and measure shape H, or shape F with a hook, before the owner decides the ceiling.**
+        Both could keep the host's values (H: a second IR for the writers, the pass program and
+        the manifest; F with a hook: the writers skip the declarations). Cost: one more prototype
+        session. The form stays refused meanwhile, a gap under OD-12. Unknown: the cost of a second
+        IR, what the host export and the fuse paths read, and whether the runtime bundles need the
+        lift (they do when the manifest carries the lifted IR). Undo: the prototype is a scratch
+        branch.
+     4. **Delete core bytes elsewhere.** Not searched. Shape G (delete the core bytes that only the
+        module-scope refusal uses) frees 0 bytes, by reading. Cost and size: unknown.
+   - **Listed after the options, measured and not offered: shape F as built.** It costs 0 bundle
+     bytes. It reads against OD-9's last bullet (fact F9: host view `never`, oracle value 0 for a
+     NaN), so it is no option. F departs from the placement of 0168's question 10.
    - Risk of the question: none by itself. Undo: the question starts nothing.
-   - Rests on: OD-9, OD-12, Rule 11.11, `CLAUDE.md` (Merging).
+   - Rests on: OD-9, OD-12, `AGENTS.md` (`gate:boundary`), `CLAUDE.md` (Merging), Rules 11.11 and
+     11.13 (their `Enforced by`).
 
-2. **Rule 6.3, section 6.1, Rule 6.5 and Rule 11.27: confirm the words.** Recommended: apply the new
-   sentences of "The text of the rules and the surface that changes" in the implementing pull
-   request.
-   - **Two principles.** Rule 6.3's rationale says "a module constant must be one value on every
-     backend", and section 6.1 says a module constant is "a value fixed at compile time". Rule 1.6
-     says TypeShade code "gives the same answer on every target". OD-9, OD-12 and OD-5's addition of
-     2026-12-03 say that TypeScript's forms are not refused for the compiler's convenience and that a
-     number's value on the device may differ from JavaScript's.
-   - **Example under Rule 6.3.** `const K: f32 = exp(100.)` is `2.6881171418161356e+43` on the oracle
-     and Infinity on the device (SwiftShader). It is not one value on every backend.
-   - **Example under OD-9 and OD-12.** `h(100.)` with `h(a) = exp(a)` compiles today and gives the
-     same pair of values (decision D6 of 0156). TypeScript accepts `const K = Math.exp(100)`.
-   - **What decides it (the entries).** `docs/owner-decisions.md`, Precedence item 2: "Where another
-     document can be read against an entry, the entry holds, and the other document is the one to
-     fix." OD-12 names a refusal that stands: a rule that refuses the form for the program's meaning
-     on the GPU. The rationale of Rule 6.3 gives "one value on every backend" as its reason. With the
-     narrow reading of OD-5 (2026-12-03) and decision D6 of 0156, the entries hold, so the rationale
-     is the sentence to fix. The proposal's words do that. Decision 0168 question 10 decided design E,
-     whose cost is this difference.
+2. **The words of Rules 6.3, 6.5 and 11.27 and of section 6.1, in two parts.**
+
+   **2a. The oracle against the device.** Recommended: apply the new sentences of "The text of the
+   rules and the surface that changes" in the implementing pull request.
+   - **Action.** Confirm the new words of section 6.1 and of Rules 6.3, 6.5 and 11.27.
+   - **The words that read against an entry.** Rule 6.3's rationale says "a module constant must be
+     one value on every backend", and section 6.1 says a module constant is "a value fixed at
+     compile time". OD-5's addition of 2026-12-03 says a number's value on the device may differ
+     from JavaScript's value. Decision D6 of 0156 accepted that difference for a function.
+   - **Example.** `const K: f32 = exp(100.)` is `2.6881171418161356e+43` on the oracle and Infinity
+     on the device (SwiftShader). `h(100.)` with `h(a) = exp(a)` compiles today and gives the same
+     pair of values.
+   - **What decides it.** `docs/owner-decisions.md`, Precedence item 2: "Where another document can
+     be read against an entry, the entry holds, and the other document is the one to fix." With the
+     narrow reading of OD-5 (2026-12-03) and decision D6 of 0156, the entries hold, so the words
+     of section 6.1 and of Rules 6.3, 6.5 and 11.27 are the sentences to fix. The proposal's words
+     do that.
    - Risk: the oracle and the device give different values for a module constant, as they do for a
      function (recorded cost, OD-5 addition). Undo: a later change to the text is a pull request.
-   - Rests on: OD-5, OD-9, OD-12, OD precedence.
+   - Rests on: OD-5, OD-9, OD-12, the precedence of `docs/owner-decisions.md`.
+
+   **2b. WGSL against GLSL for one constant.** No recommendation.
+   - **Action.** Decide whether `const K: f32 = 1. % 0.` compiles at module scope with a value that
+     differs between WGSL and GLSL ES 3.00.
+   - **Fact.** `1. % 0.` is NaN on WGSL and on the oracle, and 1 on GLSL ES 3.00 on SwiftShader
+     (programs D1 to D6; fact M4 of 0168). No other form of D1 to D6 differs between the two
+     targets.
+   - **The side of Rule 1.6, Rule 1.3 and Rule 6.3's rationale.** Rule 1.6: TypeShade code "gives
+     the same answer on every target". Rule 1.3 names the CPU oracle "the reference evaluation of
+     the meaning", so the oracle's NaN is the meaning and GLSL's 1 is the difference. Rule 6.3's
+     rationale gives "one value on every backend" as its reason.
+   - **The side of 0168 question 6 and OD-12.** 0168 question 6 decided option 1 ("추천대로", accepted,
+     not implemented): the form compiles in a function, with this difference as a recorded cost.
+     OD-12 says a form that TypeScript accepts is not refused for the compiler's convenience.
+   - **Example under Rule 1.6.** `const K: f32 = 1. % 0.;` read in a fragment gives NaN on WGSL and
+     the oracle and 1 on GLSL: one source, two answers, and no function was written.
+   - **Example under 0168 question 6 and OD-12.** `h(1., 0.)` with `h(a, b) = a % b` compiles today
+     and gives NaN on W and 1 on G. The direct form `return 1. % 0.;` in a function compiles once
+     0168 is implemented, with the same pair.
+   - **Option (a).** The module constant compiles with the recorded difference, as in a function.
+     Risk: a program that reads it differs between WebGPU and WebGL2. Undo: possible (OD-6).
+   - **Option (b).** The module constant `1. % 0.` stays refused as "not supported yet" until the
+     GLSL value is fixed (0168 question 6, option 3, open work). OD-9's first reason names it.
+     Cost: a gap stays under OD-12. `h(1., 0.)` and the direct form in a function compile, and the
+     module constant does not. Undo: the fix of the GLSL value closes it.
+   - Why no recommendation: 0168 question 6 decided the form in a function. Whether that decision
+     also covers a module constant is the owner's to say.
+   - Rests on: OD-5, OD-9, OD-12, Rules 1.3, 1.6 and 6.3, 0168 question 6.
 
 3. **The order of the implementation against 0168.** Recommended: implement the class D forms and the
    `mix` form now, and the six forms of 0168 when 0168 is implemented.
+   - **Action.** Decide whether the implementation is one pull request after 0168 or two pull requests.
    - Reason: the class D forms compile in a function today, so the module-scope gap is OD-12's gap
      with no dependency. The six forms are refused in a function today, and a module scope that
      accepted them before a function would be a new difference.
@@ -688,46 +944,62 @@ No option reverses an entry.
    - Rests on: OD-9, OD-12. It reverses no entry.
 
 4. **A helper function computes a lifted constant again on each call.** Recommended: accept the cost.
-   - **Two principles.** `docs/compiler-owns-performance.md` (a design note, not a rule) says "The
-     same source gives the same values with a later compiler, and runs as fast or faster". Rule
-     1.6 says the same answer. Decision D19 of 0156 and question 10 of 0168 chose the `let` at the
-     top of each function that reads the constant (A'), and 0168 records "A helper function
-     computes them again on each call" as its cost.
-   - **Example.** `readK` of program F has a loop and reads `K`, `L` and `M`. It computes
-     `sqrt(_c13)`, `mix(...)` and `(_k_K * 2.0)` at each call. A call of it in a loop of 1000
-     iterations computes them 1000 times unless the driver folds them (**inference**: a driver's
-     compiler folds a `let` of constants, as 0156 says; not measured).
-   - Decided: 0168 question 10 (accepted proposal) chose A' for a constant. This question asks
-     the owner to accept the recorded cost, so that the implementation does not re-open it.
-   - Risk: a hot helper is slower than a literal would be. The compiler can improve this without
-     a change of source (an optimization that passes the constant in or hoists it). That work is
-     not part of this proposal. Undo: a later optimization changes no source.
-   - Rests on: 0168 question 10, decision D19 of 0156, OD-3.
+   - **Action.** Accept the recorded cost that a helper that reads a lifted constant computes it
+     again at each call, and that the unit of the lift is the whole declaration.
+   - **Basis of the recommendation.** The candidate table of 0168 ("Follow-up F6") records the cost
+     of A': "A helper function computes them again on each call". The owner was shown that table
+     before "추천대로". The decision line of 0168 says only that the proposal is drafted with
+     design E. So the recommendation rests on the table, not on a decision of this cost.
+   - **Cost 1 (a helper).** `readK` of program F has a loop and reads `K`, `L` and `M`. It computes
+     `sqrt(_c13)`, `mix(...)` and `(_k_K * 2.0)` at each call. A call in a loop of 1000 iterations
+     computes them 1000 times unless the driver folds them (**inference**: a driver's compiler folds
+     a `let` of constants, as 0156 says; not measured). `docs/compiler-owns-performance.md` (a
+     design note, not a rule) says "The same source gives the same values with a later compiler, and
+     runs as fast or faster". Decision D19 of 0156 chose the placement of the `let`.
+   - **Cost 2 (the unit is the whole declaration).** One tainted element lifts a whole array or
+     struct constant into every function that reads it, and the helper rebuilds all of it at each
+     call. Lifting only the tainted element is not designed and not measured (open item).
+   - Risk: a hot helper is slower than a literal would be. The compiler can improve this without a
+     change of source (an optimization that passes the constant in or hoists it, or lifts one
+     element). That work is not part of this proposal. Undo: a later optimization changes no source.
+   - Rests on: 0168's candidate table, decision D19 of 0156, OD-3.
 
-5. **A module variable is set at the start of each entry (B).** Recommended: accept B.
-   - **Two principles.** The uniformity rule (Rule 8.5): a derivative or `textureSample` must be in
-     uniform control flow, and a read of a `private` variable is not uniform. Design E's choice of B
-     (0168, question 10): the variable keeps its state, and each entry sets it.
-   - **Example.** `if (v > 0.) { return textureSample(t, smp, uv); }` over `let v: f32 =
-acos(1.5)`. Fact F7: the compiler hoists the derivatives (`hoistGuardFetch`) and Tint accepts
-     it. The text changes from `textureSample` to `textureSampleGrad` for any module variable, with
-     or without this proposal.
-   - Decided: 0168 question 10 chose B for a module variable. The measurement shows no refusal.
-   - Risk: a compute entry on the WebGL2 tier needs the lift in its pass program, which shape E lacks
-     today (F5). OD-11 makes that work, not a limit. A fused entry and a kernel function need no
-     assignment (F6). Undo: the lift can move to another shape (question 1).
-   - Rests on: 0168 question 10, OD-9, OD-11.
+5. **A module variable is set at the start of each entry (B).** Recommended: accept B and its costs.
+   - **Action.** Accept the recorded cost of B for a module variable: the assignment at the start
+     of each entry, and the effect on uniform control flow.
+   - **Basis of the recommendation.** The candidate table of 0168 records B as "the only candidate
+     that keeps the variable's state" and, for a constant, "a branch on a `private` read is
+     non-uniform for Tint". The owner was shown it before "추천대로". The decision line of 0168
+     says only that the proposal is drafted with design E.
+   - **Fact about the rule.** Rule 8.5 says only that a collective operation must be in uniform
+     control flow. It does not say a `private` read is non-uniform. That is Tint's analysis.
+   - **Example.** `if (v > 0.) { return textureSample(t, smp, uv); }` over `let v: f32 = acos(1.5)`.
+     Fact F7: `rewriteDerivatives` hoists the derivatives and Tint accepts the text. The result
+     depends on the order of the passes. A guard inside a helper that is not inlined, and the order
+     of `rewriteDerivatives` against the lift on shape E, are not measured.
+   - Risk: a compute entry on the WebGL2 tier needs the lift in its pass program, which shape E
+     lacks today (F5). OD-11 makes that work, not a limit, and it is an acceptance condition. A
+     fused entry and a kernel function need no assignment (F6). Undo: the lift can move to another
+     shape (question 1).
+   - Rests on: 0168's candidate table, OD-9, OD-11.
 
-6. **Integer constants with a run-time value, a `case` label and an array length: separate follow-up.**
-   Recommended: record them as open work and draft one proposal for them after this one.
-   - Reason: OD-12 says a refusal with no rule is a gap to keep on the list of open work. The table
-     "What stays refused" finds no rule for the integer constant, the array length, the `case` label
-     and the `override` default. Rule 8.7 and OD-9 refuse the workgroup size. This proposal covers the
-     scalar, vector, array and struct constants that WGSL evaluates itself; an integer that a
-     position needs at compile time is a second design (a value the compiler must know, or a
-     rewrite such as an `if` chain for `case`).
-   - Risk: the gap stays for a time, and the refusal sentence for an integer is the generic one of
-     §12. Undo: the follow-up proposal closes it.
+6. **Integer constants with a run-time value, a `case` label and an array length.** No
+   recommendation.
+   - **Action.** Decide whether this proposal also lifts an integer constant that is read only as a
+     value, or leaves every integer constant to a follow-up.
+   - **Fact.** The table "What stays refused" finds no rule for the integer constant, the array
+     length, the `case` label and the `override` default. Rule 8.7 and OD-9 refuse the workgroup size.
+     OD-12 says "이런식으로 막혀있는게 또 있으면 안된다", which is the reason to show option 2.
+   - **Option 1.** Record the integer constant, the array length, the `case` label and the
+     `override` default as open work, and draft one proposal for them after this one. Cost: the gap
+     stays for a time, and the refusal sentence for an integer is the generic one of §12.
+   - **Option 2.** This proposal lifts an integer constant that is only read as a value, as in
+     `x + N` with `const N: i32 = i32(sqrt(-1.))`. The positions that need a compile-time value
+     (`@compute([N])`, an array length, a `case` label) stay for the follow-up. Not prototyped. F10's
+     reason: the front end refuses the constant before the lift. The cost is unknown.
+   - Risk: option 1 leaves an integer constant refused where a function accepts it. Option 2 adds
+     work of unknown size to this proposal. Undo: the follow-up proposal closes the rest.
+   - Why no recommendation: no entry decides the scope of this proposal.
    - Rests on: OD-9, OD-12. It reverses no entry. No option keeps the refusal for the compiler's
      convenience.
 
@@ -739,25 +1011,35 @@ Open, each with its reason and its next action:
   action: the owner decides question 3.
 - Shape E lacks the lift in the WebGL2 pass program (F5). Reason: the pass program does not run the
   pass. The same error exists today for any non-literal initializer. Next action: the implementation
-  calls the lift in the pass chain and measures the pass program's values (OD-11).
-- The values of the WebGL2 pass program were not read, and no fused entry was built. Next action:
-  the implementation runs both.
+  calls the lift in the pass chain and reads the pass program's values. This is an acceptance
+  condition of the implementing pull request (OD-11).
+- No fused entry was built. Next action: the implementation runs one.
 - The kernel face on shape E was not measured. Next action: the implementation measures it.
 - The guard of `foldConstValue` for an out-of-domain call is not in the prototype (F8). Next action:
   the implementation adds it with a test.
-- The numbers of a real implementation are an estimate. Next action: the implementation measures
-  each cell, and stops if a cell is above its ceiling (question 1).
+- A guard that reads a lifted variable inside a helper that is not inlined, and the order of
+  `rewriteDerivatives` against the lift on shape E, are not measured (F7). Next action: a test in
+  the implementation.
+- The names of the lift can collide with an author's identifier (F11). Next action: P7 and its
+  tests. Not measured on shape E.
+- The unit of the lift is the whole declaration (question 4, cost 2). Lifting only the tainted
+  element is not designed and not measured. Next action: a later design, if the owner asks.
+- Shape H and shape F with a hook are not built (question 1, option 3). Next action: the owner's
+  decision on question 1.
+- The numbers of a real implementation are an estimate: seven cells are measured over their ceilings
+  and up to nine could be. Next action: the implementation measures each cell, and stops if a cell
+  is above its ceiling (question 1).
 - A hardware GPU, Dawn's D3D and Metal backends were not measured. A device value is a value of
   SwiftShader.
 - `1. % 0.` is 1 on GLSL on SwiftShader and NaN on WGSL and the oracle (0168, M4). It holds for a
-  lifted constant too. Next action: 0168's issue holds the GLSL value.
+  lifted constant too (question 2b). Next action: 0168's issue holds the GLSL value.
 - The oracle does not round an `f32` result (`3e+39` against Infinity), as in 0156 and 0168. Out of
   scope.
 - The integer constant, the array length, the `case` label and the `override` default are gaps
-  (question 6). Next action: the follow-up proposal.
+  (question 6). Next action: the owner's decision on question 6, then the follow-up proposal.
 - The run-time cost of a helper that recomputes its constants is not measured (question 4).
-- The independent review has not run. Next action: the orchestrating session runs it before the owner
-  decides.
+- The revised text has had no second independent review. Next action: the orchestrating session
+  runs it before the owner decides.
 - Downstream repositories were not searched (below).
 
 Out of scope: a scalar `f64` constant with such an initializer; a call of a declared function in a
@@ -775,7 +1057,7 @@ search is pending.
   of `f32` is refused follow the new text (**inference**, not searched). `compiler-changes.md`
   records 0169.
 - `typeshade.github.io`: a page that shows the module-scope `TS8003` sentence of one of these
-  forms as a refusal, or that quotes surface §12, §24 or the module-scope sentence of §52,
+  forms as a refusal, or that quotes surface §12, §24, §26 or the module-scope sentence of §52,
   follows the new text (**inference**, not searched). `compiler-changes.md` records 0169.
 - `radiance`, `typenn`, `typecv`, `typeaudio`: no work is expected, since no name, code, export or
   example changes (**inference**, not searched). A program of one of them that was refused for
