@@ -56,7 +56,7 @@ bool array_some_fs_p(vec2 p, float[3] bands) {
   return false;
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec2 p = uv;
@@ -73,5 +73,5 @@ void main() {
   float[3] bands = float[3](0.8, 0.88, 0.96);
   bool _ifc0 = array_some_fs_p(p, bands);
   col = mix(col, vec3(1.0), bvec3(_ifc0));
-  color = vec4(col, 1.0);
+  _ret = vec4(col, 1.0);
 }

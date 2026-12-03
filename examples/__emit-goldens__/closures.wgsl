@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Brush {
   paint: vec3<f32>,
   tint: vec3<f32>,
@@ -30,7 +26,7 @@ fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let p = v.uv;
   var glow: f32 = 0.0;
   fs_rings(&glow, 0.03, p, 0.3, 0.25);
@@ -43,7 +39,7 @@ fn fs(v: VsOut) -> FsOut {
   col = select(col, vec3<f32>(1.0), (length((p - spots_0)) < 0.08));
   col = select(col, vec3<f32>(1.0), (length((p - spots_1)) < 0.08));
   col = select(col, vec3<f32>(1.0), (length((p - spots_2)) < 0.08));
-  return FsOut(vec4<f32>(col, 1.0));
+  return vec4<f32>(col, 1.0);
 }
 
 fn fs_ring(glow: ptr<function, f32>, width: f32, p: vec2<f32>, r: f32) {

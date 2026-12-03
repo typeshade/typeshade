@@ -6,7 +6,7 @@ int _f2i(float x) {
   return int(mix(clamp(x, -2147483648.0, 2147483520.0), 0.0, isnan(x)));
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   int band = _f2i((uv.x * 4.0));
@@ -20,7 +20,7 @@ void main() {
   shade <<= 1u;
   shade >>= 1u;
   shade ^= 0;
-  vec3 rgb = vec3(0.0, 0.0, 0.0);
+  vec3 rgb = vec3(0.0);
   switch (shade) {
     case 0: {
       rgb = vec3(0.1, 0.1, 0.12);
@@ -42,5 +42,5 @@ void main() {
       rgb = vec3(0.85, 0.85, 0.9);
     }
   }
-  color = vec4(rgb, 1.0);
+  _ret = vec4(rgb, 1.0);
 }

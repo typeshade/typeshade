@@ -14,10 +14,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface FsOut {
-  color: vec4;
-}
-
 // Fullscreen triangle, as `rng-method.shade.ts` draws it.
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
@@ -42,7 +38,7 @@ class Brush {
 }
 
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(v: VsOut): vec4 {
   const p = v.uv;
   const width = 0.03;
   let glow = 0;
@@ -73,5 +69,5 @@ export function fs(v: VsOut): FsOut {
       col = vec3(1);
     }
   }
-  return { color: vec4(col, 1) };
+  return vec4(col, 1);
 }
