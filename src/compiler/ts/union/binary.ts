@@ -2,17 +2,16 @@
 
 import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
-import { f32T, typeKey } from '../../../core/ir/types.js';
+import { typeKey } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { arithOperator, compareOperator } from '../lower/expression/operators.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { dispatchOnTags, type CaseOperand } from './dispatch.js';
+import { converted, isInteger } from './mix.js';
 import { unionMembers } from './registry.js';
 import { writtenNumber, type Written } from './written.js';
-
-const isInteger = (key: string): boolean => key === 'i32' || key === 'u32';
 
 interface Side {
   readonly node: ts.Expression;
@@ -22,11 +21,6 @@ interface Side {
 
 const kindOf = (s: Side): string =>
   s.case === undefined ? (s.written ?? 'other') : typeKey(s.case.value.type);
-
-function converted(side: Side): CaseOperand {
-  const c = side.case!;
-  return { ...c, value: { op: 'call', type: f32T, fn: 'f32', args: [c.value] } };
-}
 
 export function lowerUnionBinary(
   node: ts.BinaryExpression,
@@ -85,8 +79,8 @@ export function lowerUnionBinary(
         const floatA = ka === 'f32' || (ka === 'float' && hasFloat);
         const floatB = kb === 'f32' || (kb === 'float' && hasFloat);
         const adjusted = cases.map((c) => {
-          if (floatA && isInteger(kb) && c === b.case) return converted(b);
-          if (floatB && isInteger(ka) && c === a.case) return converted(a);
+          if (floatA && isInteger(kb) && c === b.case) return converted(b.case!);
+          if (floatB && isInteger(ka) && c === a.case) return converted(a.case!);
           return c;
         });
         return adjusted;
