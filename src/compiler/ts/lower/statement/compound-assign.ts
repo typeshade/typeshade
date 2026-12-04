@@ -50,6 +50,7 @@ import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
 import { carriedOf } from '../../inferred-origin.js';
 import { undecidedTarget } from './undecided-target.js';
+import { lowerUnionCompound, takesUnionCompound } from '../../union/compound.js';
 
 export function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
   switch (kind) {
@@ -103,6 +104,20 @@ function lowerAssignOpTo(
     refuseReadonlyWrite(target, left, sourceFile, scope, diagnostics)
   ) {
     return undefined;
+  }
+  if (accessor === 'not-an-accessor' && takesUnionCompound(target, bop)) {
+    const operator = ts.isBinaryExpression(left.parent) ? left.parent.operatorToken : left.parent;
+    return lowerUnionCompound(
+      left.parent as ts.Expression,
+      operator,
+      left,
+      bop,
+      right,
+      target,
+      sourceFile,
+      scope,
+      diagnostics,
+    );
   }
   let value = lowerExpression(right, sourceFile, scope, diagnostics);
   if (!value) return undefined;

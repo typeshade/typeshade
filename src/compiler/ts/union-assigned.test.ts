@@ -119,3 +119,59 @@ export function f(x: f32): f32 {
     expect(oracle(result.module)(3)).toBe(3);
   });
 });
+
+describe('a union local is narrowed by the value of its last write (change 0160, row 1)', () => {
+  const head = `"use typeshade";
+type N = f32 | vec3;
+`;
+
+  it('reads the member of the last write, as TypeScript narrows by assignment', () => {
+    const { result } = bothTake(`${head}export function f(x: f32): f32 {
+  let c: N = x;
+  c = vec3(x);
+  const d: vec3 = c;
+  c = 2;
+  const e: f32 = c;
+  return d.y + e;
+}`);
+    expect(oracle(result.module)(3)).toBe(3 + 2);
+  });
+
+  it('reads the member of a write inside a branch for the code after it in the branch', () => {
+    const { result } = bothTake(`${head}export function f(x: f32): f32 {
+  let c: N = x;
+  if (x > 0) { c = vec3(x); const d: vec3 = c; return d.y; }
+  return 0;
+}`);
+    expect(oracle(result.module)(3)).toBe(3);
+  });
+
+  it('keeps dropping the narrowing where a write sits in a branch or a loop before the read', () => {
+    const sentence =
+      '"c" is "f32 | vec3" here, and "d" is declared an f32. Test it first, "if (typeof c === "number")".';
+    refusesRead(
+      `${head}export function f(x: f32): f32 {
+  let c: N = x;
+  c = 1;
+  if (x > 0) { c = vec3(x); }
+  const d: f32 = c;
+  return d;
+}`,
+      sentence,
+    );
+    refusesRead(
+      `${head}export function f(x: f32): f32 {
+  let c: N = x;
+  c = 1;
+  let s = 0;
+  for (let i = 0; i < 3; i++) {
+    const d: f32 = c;
+    s += d;
+    c = vec3(x);
+  }
+  return s;
+}`,
+      sentence,
+    );
+  });
+});
