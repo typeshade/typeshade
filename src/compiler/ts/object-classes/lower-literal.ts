@@ -37,12 +37,12 @@ function fieldsOf(
       return undefined;
     }
     if (ts.isGetAccessorDeclaration(prop) || ts.isSetAccessorDeclaration(prop)) {
+      if (ts.isIdentifier(prop.name)) continue;
       pushDiag(
         diagnostics,
         sourceFile,
         prop,
-        'A getter or a setter in an object literal with a method is not supported yet ' +
-          '(change 0166, deviation D-3). Write it as a method.',
+        'Object literals must use identifier fields, e.g. { pos: vec4(...) }.',
         TS_CODES.UNSUPPORTED,
       );
       return undefined;

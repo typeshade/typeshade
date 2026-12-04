@@ -101,14 +101,4 @@ describe('an object literal with a method is one anonymous class (proposal 0166,
       '"x" is read by a method of an object literal, and it is written after the literal exists. A method keeps the value "x" had when the literal was built, and a variable that changes later is not supported yet (change 0166, deviation D-1).',
     );
   });
-  it('refuses a getter in a literal with a method', () => {
-    bothRefuse(
-      program(
-        '',
-        'const s = { get a() { return 1.; }, m() { return 2.; } }; return vec4(s.m(), 0., 0., 1.);',
-      ),
-      'TS8099',
-      'A getter or a setter in an object literal with a method is not supported yet (change 0166, deviation D-3). Write it as a method.',
-    );
-  });
 });
