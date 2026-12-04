@@ -3163,6 +3163,19 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **The zero value of a large fixed-size array is settled in the front end** (bug fix, part of
+  #1860). A zero array with more than 65536 literals (`array<array<f32, 1000>, 1000>()`,
+  `array<vec4<f32>, 65535>()`) was written out one element at a
+  time, and every pass walked the whole list: 2.7 s for the first, 1.9 s for the second. Now the
+  front end binds the element once and builds the list from references to it; an assignment to a
+  place is a loop, and a module variable loses its initializer. The WGSL text of the first
+  program falls from 12214 to 8210 characters and its compile time from 2655 ms to 34 ms.
+  The GLSL text of none of the measured programs grows: one that had 12292 characters has 8288
+  now. No bundle cell of `scripts/bundle-boundary.ts` changes. A list past 65535 elements outside
+  storage is still refused with `TS8002` (`docs/gap-register.md` G-47). Only an entry function is settled: a
+  helper, a class constructor and a method keep the written-out list, so their compile time and
+  text are those of before.
+
 - **A constant remainder in a function reads as it does at module scope** (bug fix, part of #1965;
   Rule 5.1, Rule 12.7). Before: `const K: i32 = 7 % 2` folded to 1 at module scope, and in a
   function body it was refused with `Type mismatch: cannot let/const K i32 and f32`. After: both

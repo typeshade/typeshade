@@ -1,3 +1,4 @@
+import { isZeroValue, zeroArrayOf } from './large-zero/marker.js';
 import type { Expr, FuncDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { i32T } from '../../core/ir/types.js';
@@ -62,6 +63,7 @@ export function unrollZip(
 }
 
 export function fillArray(elem: ShaderType, n: number, v: Expr): Expr {
+  if (isZeroValue(v)) return zeroArrayOf({ kind: 'array', elem, size: n }, v);
   return {
     op: 'construct',
     type: { kind: 'array', elem, size: n },
