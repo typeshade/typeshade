@@ -1,4 +1,4 @@
-// Implements: Rule 6.1, Rule 6.2 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 4.8, Rule 6.1, Rule 6.2 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
 import type { BindingDecl, StructDecl } from '../../core/ir/nodes.js';
@@ -66,7 +66,6 @@ export function collectBindings(
           next,
         );
         if (b) {
-          // Implements: Rule 4.8
           checkHostShareable(b, byName, sourceFile, decl, diagnostics);
           out.push(b);
           const as = isExported ? b.name : listed.get(b.name);
