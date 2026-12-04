@@ -673,7 +673,7 @@ This section keeps the history: the text above stays as it was written, and each
 
 ### Amendment A2. The value of `invariant` is read through aliases, and a non-literal `boolean` is refused in both halves (2026-12-04)
 
-**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC) and revised it the same day, after the owner answered Q1. That session is a Claude Code agent session. This line is attribution, not approval. The owner decided the direction (A2.1). The owner has not read the words of the sentences of A2.4 and A2.5. They are proposals, and the owner reads them before the merge of this pull request. Decisions D1 to D4, the delivered configuration and Amendment A1 are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A2.7 is not started.
+**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC) and revised it the same day, after the owner answered Q1. That session is a Claude Code agent session. This line is attribution, not approval. The owner decided the direction, the reason, the words and the scope (A2.1). A2 is ready for an independent review (`changes/README.md`, Independent review). The owner has not yet said "merge" for this pull request. Decisions D1 to D4, the delivered configuration and Amendment A1 are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A2.7 is not started.
 
 **What the first draft said.** The first draft of this amendment (pull request #2014, head `79530557`) read the value as written text and refused an alias to `true` or `false` as Question Q1. The owner's answer to Q1 replaced that reading. The rule, the sentences and the tables below are the revised ones.
 
@@ -697,7 +697,21 @@ Decision on an alias that resolves to `true` or `false` (Q1):
 - The owner's word: "지원 추가하자" (English: let us add the support).
 - Reading of the orchestrating session (inference, not the owner's words): option 2. An alias that resolves to the literal `true` or `false` is read as that literal, in both halves.
 
-Not answered by those words, and open: Q2 and Q3 (A2.9). The scope questions Q4 and Q5 are new (A2.9).
+Decisions on Q2 to Q5:
+
+- Date: 2026-12-04. The orchestrating session showed the owner, in the conversation (relayed; the session that records this did not read the owner's own message): the example of A2.8 with `type Yes = true`; the scope facts of A2.3 (aliases declared in the file are in, imported aliases are not confirmed, and an indexed access, a conditional type, `typeof`, an enum member and a namespace member stay "not supported yet", each with a row of `docs/gap-register.md`); text T1 (the plain `boolean` form in full, and the alias variant described), text T2 in full, the sentence of Rule 6.6 in full and the sentence of §53 in full; and four questions, each with its recommendation first.
+- Q2. Option 1, recommended: the reason for refusing `boolean` stands (OD-9, second reason). Option 2: it does not, and `boolean` stays no option.
+- Q3. Option 1, recommended: approve the words and the scope (aliases of the file) as they are. Risk shown: imported aliases are not measured, and go to the gap register if the implementation cannot read them. Option 2: name words or a scope to change.
+- Q4. Option 1, recommended: the same reading applies to the values of `interpolate` and `blend_src`, recorded apart as Amendment A3. Option 2: `invariant` only this time.
+- Q5. Option 1, recommended: a whole-option alias is read too, as a new proposal of its own (it reaches Rule 6.9), and the stray WGSL struct line `interpolate: u32,` is opened as a bug issue before that. Option 2: not done, gap register only.
+- The owner's word: "승인", once, for the four questions.
+- Reading of the orchestrating session (inference, not the owner's words): option 1 of each of Q2, Q3, Q4 and Q5.
+
+Consequences:
+
+- The words of A2 (T1, T2, the sentence of Rule 6.6, the sentence and the row of §53) are approved as shown. A2.5 keeps their text.
+- Q4: A2 stays about `invariant`. Next action: Amendment A3 of proposal 0167, in its own pull request. The text of A2.9, item 3, is input for A3 and is not part of A2.
+- Q5: next actions: a new proposal that declares Rules 6.6 and 6.9, and a bug issue for the stray struct line. The issue is #2015 (opened 2026-12-04, re-measured on `origin/main` at `7cb33c579`). The text of A2.9, item 4, is input for that proposal and is not part of A2.
 
 #### A2.2 What the compiler and the editor read today (fact)
 
@@ -868,23 +882,23 @@ type B = boolean;
 
 Downstream search. Date 2026-12-04. Directories `/home/user/typenn`, `/home/user/typecv`, `/home/user/typeaudio` and `/home/user/typeplot`, files `.ts`, `.tsx`, `.js` and `.md`, without `node_modules`, `dist` and `.git`. Command: `grep -rnE "invariant\s*[:?]"`. Result: no line in any of the four. The sites (`typeshade.github.io`, `vscode-typeshade`) are not searched. `downstream` stays empty.
 
-#### A2.9 Questions for the owner, open items, and the entries it rests on
+#### A2.9 The questions as shown, input for later records, open items, and the entries it rests on
 
-Each question gives the recommendation first. None offers a design that reverses an entry of `docs/owner-decisions.md`.
+Questions Q2 to Q5 are decided (A2.1). Each item below keeps the text that the owner was shown, with the recommendation first. Items 1 and 2 are decided. Items 3 and 4 are input for Amendment A3 and for a proposal of its own, and they are not part of the text that A2 approves. None offers a design that reverses an entry of `docs/owner-decisions.md`.
 
-1. Q2. Does the reason for refusing `boolean` stand under OD-12? Recommended: yes.
+1. Q2 (decided: option 1, A2.1). Does the reason for refusing `boolean` stand under OD-12? Recommended: yes.
    - Action: keep the refusal of A2.3 rule item 3.
    - Reason (inference): `invariant` is a promise that the compiler writes into the module as an attribute, so it needs the answer when it compiles. A type that is both `true` and `false` gives no answer, and no compilation gives it one meaning (OD-9, second reason). OD-12 reads: "A refusal stands only when a rule of `docs/language-design.md` refuses the form for the program's meaning on the GPU, or an owner decision does, and the refusal cites it." The sentence of A2.5 is the rule that the refusal cites, and the owner's "추천대로" of A2.1 is the owner decision.
    - Risk: OD-12 also holds the owner's words "타입스크립트는 되는데 이게 안될 이유가 뭔데". If the owner finds the reason too weak, option 2 of A2.1 is the other answer, with the risk of A2.1.
    - Can be undone: yes, by a later amendment.
-2. Q3. Does the owner accept the words of the sentences T1 and T2 (A2.4), of the sentence of Rule 6.6 and of the sentence and the row of §53 (A2.5)? Recommended: read them and answer. Reason: the text is part of the contract (Rule 12.5), and the owner has not read them. Risk: a later change of a sentence is a change to the surface. Can be undone: before the implementation, yes.
-3. Q4. Does the same reading apply to the values of `interpolate` and `blend_src`? Recommended: yes, one rule for the three options, because the reader of A2.6 is the same.
+2. Q3 (decided: option 1, A2.1). Does the owner accept the words of the sentences T1 and T2 (A2.4), of the sentence of Rule 6.6 and of the sentence and the row of §53 (A2.5)? Recommended: read them and answer. Reason: the text is part of the contract (Rule 12.5), and the owner has not read them. Risk: a later change of a sentence is a change to the surface. Can be undone: before the implementation, yes.
+3. Q4 (decided: option 1, A2.1; input for Amendment A3). Does the same reading apply to the values of `interpolate` and `blend_src`? Recommended: yes, one rule for the three options, because the reader of A2.6 is the same.
    - Facts, measured on Main, in a fragment result or a struct: `{ interpolate: "flat" }` emits `@interpolate(flat)`. `type S = "flat"`, `{ interpolate: S }` gives `TS8028` in both halves. `type S = "flat" | "linear"` gives the same `TS8028`. `{ interpolate: ["linear", C] }` with `type C = "centroid"` gives no diagnostic and emits `@interpolate(linear)`: the alias in the sampling place is dropped with no word. `type Zero = 0`, `{ blend_src: Zero }` gives `TS8010: Struct "P" declares { blend_src: 1 } and not { blend_src: 0 }`, which does not say what is wrong.
    - Action: one reader for the three options. A value that resolves to one literal is read as that literal. A union of literals, or a form the reader does not read, keeps the `TS8028` sentence that the option has today. The silent drop of an aliased sampling goes away.
    - Cost: the reader is shared, so the code cost is small. The `interpolate` refusal of `S` (today a refusal) becomes an accepted form. `src/compiler/ts/builtin-check.ts` and the tests of `interpolate` change. OD-12 asks for this direction (the form is a gap), and no entry is reversed.
    - Text if yes. Rule 6.6, after the sentence of A2.5: "The values of `interpolate` and `blend_src` are read the same way: a literal, or a type alias of the file that resolves to the literal, for each string of a pair too." Surface §53, the same sentence as for `invariant`, with `type S = "flat"`, `{ interpolate: S }` is `{ interpolate: "flat" }`. The refusal text of `interpolate` is unchanged.
    - README. The change reaches Rule 6.6 and §53, which the front matter already declares. `scripts/changes.ts` would pass it. One record carries one change (`CLAUDE.md`, Writing and configuration management), and the subject of proposal 0167 is an attribute that a bare result cannot carry. Proposal: record it as a second amendment (A3) of 0167 only if the owner says that the subject is "what an option value may be". Otherwise it is its own proposal.
-4. Q5. Does the same reading apply to a whole-option alias (`type O = { invariant: true }`)? Recommended: yes, as its own proposal, after the owner answers.
+4. Q5 (decided: option 1, A2.1; input for a new proposal and for issue #2015). Does the same reading apply to a whole-option alias (`type O = { invariant: true }`)? Recommended: yes, as its own proposal, after the owner answers.
    - Facts, measured on Main: `type ObjI = { interpolate: "flat" }`, `location<0, vec4, ObjI>` gives no diagnostic, drops the option, and the WGSL holds a stray struct line `interpolate: u32,`. `type ObjT = { invariant: true }`, the same place, gives `TS8002: Unsupported type syntax "true"` in both halves. `builtin<"position", ObjT>` gives `TS8003`, `TS8002`, `TS8020` and `TS8003`, because the second argument of `builtin` is read as the value type unless it is a type literal.
    - Action: an alias of a type literal whose members are all option names is read as options, in the third argument of `location` and in the second of `builtin`. It is not collected as a struct.
    - Cost: the alias table skips an alias of a type literal because the struct table takes it (Rule 6.9: an entry I/O struct may be a `type`). The change touches that rule and the struct collection, which are outside the front matter of 0167. `CLAUDE.md` says that a commit that reaches past its proposal needs the proposal widened first, in its own pull request, so this is a new proposal that declares Rules 6.6 and 6.9. A struct of one field named `invariant` could be read as options, and the rule must say which wins.
@@ -892,16 +906,18 @@ Each question gives the recommendation first. None offers a design that reverses
 
 Open items, each with its reason and next action:
 
-1. The words (Q3) and the reason (Q2) are not approved. Next action: show them to the owner before the merge.
-2. Which pull request implements A2. Pull request #2003 implements A1 and is a draft. A2 can ride in it, or in a pull request of its own with `Change: 0167`. Next action: the orchestrating session chooses, after Q2 to Q5.
-3. An imported alias (A2.3). Not read: whether the linker puts the declaration in the file of the use. Next action: the implementing session reads `src/compiler/ts/link.ts` and `link/statements.ts` first, and adds a gap-register row if the reader cannot see it.
-4. A form that TypeScript itself refuses (a cycle, `string` as the value) gives T2 beside the editor's `typescript` line. That is two diagnostics for one mistake (Rule 12.4). Not measured on a design. Next action: the implementing session measures it, and records the disposition.
-5. Not run: Tint, ANGLE, any device, hover and completion of the editor, `bun scripts/bundle-boundary.ts`, and every "After A2" cell. The imported alias was run through `compile()` only, with no `invariant`.
+1. Imported aliases (A2.3). Not read: whether the linker puts the declaration in the file of the use. Next action: the implementing session reads `src/compiler/ts/link.ts` and `link/statements.ts` first, and adds a gap-register row if the reader cannot see it. The owner accepted this risk (Q3).
+2. A form that TypeScript itself refuses (a cycle, `string` as the value) gives T2 beside the editor's `typescript` line. That is two diagnostics for one mistake (Rule 12.4). Not measured on a design. Next action: the implementing session measures it and records the disposition.
+3. Hover and completion of the editor were not run. Next action: the implementing session runs them.
+4. Which pull request implements A2. Pull request #2003 implements A1 and is a draft. A2 can ride in it, or in a pull request of its own with `Change: 0167`. Next action: the orchestrating session chooses.
+5. The independent review of A2 (`changes/README.md`) and the owner's "merge" of this pull request. Neither is done. Next action: an independent review, then the owner.
+6. Amendment A3 (Q4) and the proposal for a whole-option alias (Q5). Next action: each in its own pull request. Issue #2015 holds the bug part of Q5.
+7. Not run: Tint, ANGLE, any device, `bun scripts/bundle-boundary.ts`, and every "After A2" cell. The imported alias was run through `compile()` only, with no `invariant`.
 
 Rests on, checked one by one against `docs/owner-decisions.md` (OD-1 to OD-12):
 
 - OD-1: "Whether a TypeScript tool accepts a form is not a criterion for the language." The editor's acceptance of `boolean` is not a reason to take it. An alias is read because its meaning is clear, not because TypeScript takes it.
-- OD-3: the amendment adds no name and no code. It removes a silent drop and one refusal (the `interpolate` alias, if Q4 is yes). It adds one sentence to Rule 6.6 and one row and one sentence to §53.
+- OD-3: the amendment adds no name and no code. It removes a silent drop. (A3, if written, removes the refusal of the `interpolate` alias.) It adds one sentence to Rule 6.6 and one row and one sentence to §53.
 - OD-4: A2.8 shows one example before and after for each reading, and the questions give the owner the options with their costs.
 - OD-6: nothing is released. No warning release is owed for a refusal of a form that was dropped (inference, from OD-6).
 - OD-9: the first reason (the compiler does not implement it yet) covers the forms of A2.3 that stay unread. The second reason (no compilation gives the form its meaning) is the reason of Q2.
@@ -912,7 +928,7 @@ Rests on, checked one by one against `docs/owner-decisions.md` (OD-1 to OD-12):
 #### A2.10 Status
 
 - The status of the proposal stays `implemented`. The rule followed is the one of A1.8: `changes/README.md` has no sentence on an amended proposal that is `implemented`, its lifecycle step 4 and the "implemented" row of its evidence table keep pending work pending, and `scripts/changes.ts` accepts `Change: 0167` for an `implemented` proposal.
-- Status of A2: drafted and revised on 2026-12-04. The direction is decided (A2.1). The words, Q2, Q4 and Q5 wait for the owner. The implementation is not started.
+- Status of A2: drafted and revised on 2026-12-04. The direction is decided (A2.1). The owner decided Q2 to Q5 on 2026-12-04 (A2.1), and the words are approved as shown. The independent review and the owner's "merge" are not done. The implementation is not started.
 
 ## What it owes downstream
 
