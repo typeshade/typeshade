@@ -414,7 +414,7 @@ Fact. A pair of fields with `{ blend_src: 0 }` and `{ blend_src: 1 }` at one loc
 **D5. Rows outside this proposal.** These are open items, not decisions of this proposal.
 
 1. Row P3. A fragment parameter `p: builtin<"position", { invariant: true }>` drops the option. Tint accepts the hand-written form (Table 4). Next action when drafted: issue #1951. Status: done. Pull request #1959 is merged as `fb8c0030`, and issue #1951 is closed.
-2. The editor reports an extra `typescript 2559` line beside `TS8010` on the struct path (rows F3s, S4) and beside the bare result `location<n, T, { invariant: true }>` (rows F3, V6). The two halves differ by that line. After R2 the difference stays for the `location` form. Next action: issue #1952, which also covers `{ invariant: false }`. Amendment A1 records the owner's reading of `{ invariant: false }`, and pull request #2003 implements it.
+2. The editor reports an extra `typescript 2559` line beside `TS8010` on the struct path (rows F3s, S4) and beside the bare result `location<n, T, { invariant: true }>` (rows F3, V6). The two halves differ by that line. After R2 the difference stays for the `location` form. Next action: issue #1952, which also covers `{ invariant: false }`. Dated correction, 2026-12-04: the line is gone for `{ invariant: true }`; see Amendment A1.9. Amendment A1 records the owner's reading of `{ invariant: false }`, and pull request #2003 implements it.
 3. The bare fragment result `builtin<"clip_distances", array<f32, 4>>` (fact (ii)) emits `-> array<f32, 4>` with no attribute. Tint was not measured on it. R3 covers it, because `clip_distances` is not a fragment output. The owner is shown it with D1 item 3.
 4. Dependency. R2 and R3 touch the lines of `function-signature.ts` that pull request #1949 also changes. Status: closed. Pull request #1949 is merged as `5fefeb3e`, so the implementing pull request of this proposal no longer waits for it.
 5. The value type of a vertex position (Table 5). `@vertex vs(): vec4u`, `vec4i` and `builtin<"position", vec4u>` give no diagnostic and emit `-> @builtin(position) vec4<u32>` or `vec4<i32>`. Tint refuses that module. The cause is the `startsWith('vec4')` test of `function-signature.ts`. The refusal is about the type of the position, not an attribute that was dropped. R1 covers C3 and C4, because a location is written there. C1, C2 and C5 are not covered. Rule 12.6 asks the front end to check what Tint refuses. Status: done for C1, C2 and C5. Issue #1954 is closed by pull request #1960 (merge `5fafc1a7`). The "Changed since Table 5" note gives the sentences. C3 and C4 get today's `TS8020` sentence until R1 is implemented.
@@ -530,7 +530,7 @@ Each record will give the command, the date, the commit, the tool versions and t
 
 ### Amendment A1. `{ invariant: false }` reads as no option (2026-12-03)
 
-**Status of this amendment.** The drafting session wrote it on 2026-12-03 (UTC). That session is a Claude Code agent session. This line is attribution, not approval. The owner decided the reading (A1.1). The owner has not yet seen the words of the Rule 6.6 sentences of A1.3. Decisions D1 to D4 and the delivered configuration above are not changed. The front matter stays as it is: `rules` already lists `6.6`, and `surface` already lists 3 and 53. The status of the proposal stays `implemented` (A1.8). The work of A1.6 is not done: pull request #2003 is a draft.
+**Status of this amendment.** The drafting session wrote it on 2026-12-03 (UTC). That session is a Claude Code agent session. This line is attribution, not approval. The owner decided the reading (A1.1). The owner saw the words of the Rule 6.6 sentence of A1.3 on 2026-12-03, and approved the merge of this pull request on 2026-12-04 (A1.9). The first version of this line said that the owner had not yet seen them; A1.9 records the change. Decisions D1 to D4 and the delivered configuration above are not changed. The front matter stays as it is: `rules` already lists `6.6`, and `surface` already lists 3 and 53. The status of the proposal stays `implemented` (A1.8). The work of A1.6 is not done: pull request #2003 is a draft.
 
 **Measurement configuration.** Date 2026-12-03. Tool: Bun, `bothHalves` of `src/testing/both-halves.ts`. A scratch probe (not committed) read three spellings (no option, `{ invariant: false }`, `{ invariant: true }`) in six places, with a seventh set of non-literal spellings. "Before" is `origin/main` at `155b1726`. "After" is the head `ddbbe843` of pull request #2003, whose base is `bbfbf65c`. The pull request body gives the same table for its base. In each cell below, C is `compile()` and E is the language service. A dash means no diagnostic. **Not run:** Tint, ANGLE and any device. The GLSL column says only whether the GLSL text holds the word `invariant`.
 
@@ -647,7 +647,29 @@ Rests on (checked one by one against `docs/owner-decisions.md`, OD-1 to OD-12):
 #### A1.8 Status
 
 - Rule followed. `changes/README.md` has no sentence on an amended proposal that is `implemented`. Its lifecycle step 4 sets `status: implemented` when the compiler repository's work is finished, and its "Evidence by lifecycle stage" table says "pending work remains pending" for that status. `scripts/changes.ts` (lines 514 to 518) accepts `Change: 0167` for a proposal that is `accepted` or `implemented`. Proposal 0168 handled its amendments the same way. So the status stays `implemented`.
-- Status of A1: drafted on 2026-12-03, waiting for the owner's "merge" of this pull request. The implementation (pull request #2003) is in progress, as a draft. The Rule 6.6 edit is not done. A closing note ("Amendment A2") records the delivered configuration after pull request #2003 merges.
+- Status of A1: drafted on 2026-12-03, approved for merge by the owner on 2026-12-04 (A1.9); the merge is the orchestrating session's. The implementation (pull request #2003) is in progress, as a draft. The Rule 6.6 edit is not done. A closing note ("Amendment A2") records the delivered configuration after pull request #2003 merges.
+
+#### A1.9 The owner's approval and two dated corrections (2026-12-04)
+
+This section keeps the history: the text above stays as it was written, and each correction is dated here.
+
+**The owner's approval (fact).**
+
+- On 2026-12-03 the orchestrating session showed the owner, in the conversation, the example of A1.5 and the Rule 6.6 sentence of A1.3: "`{ invariant: false }` is the same as no option: every place that takes options takes it, a position, a location, a parameter, a result and a struct field, and it changes nothing in the emit." It asked one more question: what a non-literal `boolean` does. Recommended: refuse it in both halves. Alternative: leave it as no option.
+- The required checks were green on `817df266`: `typecheck + unit` and `traceability (Doorstop)` succeeded. The GPU gates were skipped, since the change is documentation only.
+- On 2026-12-04 the owner answered with the word "머지승인", in reply to a list of six pending decisions. This pull request was one of them.
+- Reading of the orchestrating session (inference, not the owner's words): the word approves the merge of pull requests #2005, #1962 and #2004.
+- The word does not answer the question about a non-literal `boolean`. No decision on it is recorded. It stays open (A1.7, item 1). Next action: the orchestrating session asks the owner again before pull request #2003 is marked ready.
+
+**Correction 1: the editor's `typescript 2559` line (fact, measured).** Date 2026-12-04. Configuration: this branch merged with `origin/main` at `25abbbe18`, `bothHalves` of `src/testing/both-halves.ts`, a scratch probe (not committed), Bun. Pull request #2003 is not merged: the `false` forms keep their old behaviour.
+
+- `{ invariant: true }` on a `location<0, vec4, …>` fragment result, a fragment parameter, a struct field of a fragment result and a struct field of a vertex result: `compile()` and the editor each give one `TS8010` with the sentence of Rule 6.6, and no `typescript 2559` line. `builtin<"frag_depth", { invariant: true }>` as a fragment result gives the same.
+- `{ invariant: true }` on a `location<0, vec4>` vertex result: one `TS8020` in each half (R1).
+- So the sentences of this proposal that say the editor's `typescript 2559` line stays are no longer true for `true`: line 43 and the "After" of Example R2 (lines 93 and 94), line 149, line 164, rows F3, F3s, V6 and S4, D5 item 2 and the draft impact estimate. Those cells keep their values as measured on their dates. The two halves no longer differ for `{ invariant: true }`.
+- `{ invariant: false }` on a `location<0, vec4, …>` fragment result still gives `typescript 2559` in the editor and nothing in `compile()`. A struct field position with `false` still emits `@invariant` and gets `typescript 2741` twice. A non-literal `{ invariant: boolean }` on a position gets `typescript 2741` and no `@invariant`. Pull request #2003 closes the `false` forms. The `boolean` form is the open item of A1.7.
+- Not run: a search of which pull request removed the line for `true`.
+
+**Correction 2: the status line of A1.** The paragraph "Status of this amendment" said that the owner had not yet seen the words of the Rule 6.6 sentence. That is no longer true. The paragraph now says so and points here.
 
 ## What it owes downstream
 
