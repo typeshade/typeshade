@@ -129,6 +129,7 @@
     "examples/_manifest.ts",
     "examples/_mrt-gate.ts",
     "examples/_oracle.ts",
+    "examples/_pair.ts",
     "examples/_scan.ts",
     "examples/_shade.ts",
     "examples/_twin-diff.ts",
