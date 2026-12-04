@@ -390,7 +390,7 @@ function valueExprConst(
     ...listBinding(init),
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
-  return { name, type, wgslValue: 0, cpuValue: 0, valueExpr: init };
+  return { name, type, wgslValue: 0, cpuValue: type.kind === 'scalar' ? NaN : 0, valueExpr: init };
 }
 
 type ConstSite = ts.VariableDeclaration | ts.PropertyDeclaration;

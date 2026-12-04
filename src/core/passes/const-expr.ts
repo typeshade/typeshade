@@ -192,20 +192,27 @@ function constEntry(c: ModuleDecl['consts'][number], valueExpr: Expr | undefined
       : undefined;
 }
 
-export function constTable(m: ModuleDecl): ReadonlyMap<string, Components> {
+export function constTable(
+  m: ModuleDecl,
+  round?: (x: number) => number,
+): ReadonlyMap<string, Components> {
   const consts = new Map<string, Components>();
   for (const c of m.consts) {
-    const v = constEntry(c, c.valueExpr, { consts });
+    const v = constEntry(c, c.valueExpr, { consts, round });
     if (v !== undefined) consts.set(c.name, v);
   }
   return consts;
 }
 
-export const floatingEnvs = (consts: ReadonlyMap<string, Components>): Env[] =>
-  [Number, Math.fround].map((round) => ({ consts, memo: new WeakMap(), round }));
+const floatingEnvs = (m: ModuleDecl): Env[] =>
+  [Number, Math.fround].map((round) => ({
+    consts: constTable(m, round),
+    memo: new WeakMap(),
+    round,
+  }));
 
 export const liftConstants = (m: ModuleDecl): ModuleDecl =>
-  liftRunTimeConstants(m, floatingEnvs(constTable(m)));
+  liftRunTimeConstants(m, floatingEnvs(m));
 
 export function settleConstExprs(m: ModuleDecl): ModuleDecl {
   const consts = new Map<string, Components>();
@@ -222,9 +229,10 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     return valueExpr === undefined ? c : { ...c, valueExpr };
   });
   const env: Env = { consts, memo: new WeakMap() };
-  const floating = floatingEnvs(consts);
-  const lifted = liftRunTimeConstants({ ...m, consts: settledConsts }, floating);
-  const names = declaredNames(lifted);
+  const settled = { ...m, consts: settledConsts };
+  const floating = floatingEnvs(settled);
+  const lifted = liftRunTimeConstants(settled, floating);
+  let names: Set<string> | undefined;
   const f = (e: Expr): Expr => settleNode(e, env, writes);
   return {
     ...lifted,
@@ -240,7 +248,11 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
       const taken = fn.body.length;
       const freshName = (): string => {
         let k = taken + lets.length;
-        while (names.has(`_c${k}`) || lets.some((l) => l.s === 'let' && l.name === `_c${k}`)) k++;
+        while (
+          (names ??= declaredNames(lifted)).has(`_c${k}`) ||
+          lets.some((l) => l.s === 'let' && l.name === `_c${k}`)
+        )
+          k++;
         return `_c${k}`;
       };
       const g = (x: Expr): Expr => {

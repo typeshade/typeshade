@@ -31,7 +31,7 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
   const lifted = m.consts.filter((c) => tainted.has(c.name));
   const spelled = new Map(
     lifted.map((c) => {
-      let name = `_k_${c.name}`;
+      let name = `_k_${c.name.replace(/\W/g, '_')}`;
       while (taken.has(name)) name += '_';
       taken.add(name);
       return [c.name, name];

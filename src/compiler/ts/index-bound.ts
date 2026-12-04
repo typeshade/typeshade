@@ -49,6 +49,13 @@ export function foldIndexConst(expr: Expr, scope: LoweringScope): number | undef
   return value !== undefined && fitsTarget(value, expr.type) ? value : undefined;
 }
 
+export const moduleScalarValue = (c: {
+  readonly type: ShaderType;
+  readonly valueExpr?: Expr;
+  readonly cpuValue?: number | boolean;
+}): number | boolean | undefined =>
+  c.type.kind !== 'scalar' || Object.is(c.cpuValue, NaN) ? undefined : c.cpuValue;
+
 export function moduleIndexConst(
   c: Pick<ConstDecl, 'type' | 'valueExpr'> & Partial<Pick<ConstDecl, 'wgslValue'>>,
   scope: LoweringScope,

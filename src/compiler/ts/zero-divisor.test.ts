@@ -78,11 +78,13 @@ const Y: vec3 = A / -Z;
 
   it('2: vector arithmetic over consts, in a module const', () => {
     const { result } = bothTake(`"use typeshade";
-const STEP: vec3 = vec3(2., 0., 2.);
+const SIZE: vec3 = vec3(4., 0., 4.);
+const STEP: vec3 = SIZE * 0.5;
 const Q: vec3 = vec3(1., 2., 3.) / STEP;
 @fragment export function fs(): vec4 { return vec4(Q, 1.); }
 `);
     expect(result.wgsl).toContain('let _k_Q = ');
+    expect(result.wgsl).not.toMatch(/^const Q/m);
     expect(result.eval('fs', [])).toEqual([0.5, Infinity, 1.5, 1]);
   });
 
