@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
 
-export type OptionValue = 'true' | 'false' | 'boolean' | 'unreadable' | 'unsupported';
+export type OptionValue = 'true' | 'false' | 'boolean' | 'unreadable' | 'unsupported' | 'foreign';
 
 type Settled = 'true' | 'false' | 'boolean';
 
@@ -36,6 +36,7 @@ function read(
   ) {
     return 'unsupported';
   }
+  if (ts.isTypeReferenceNode(type) && ts.isQualifiedName(type.typeName)) return 'foreign';
   if (!ts.isTypeReferenceNode(type) || !ts.isIdentifier(type.typeName)) return 'unreadable';
   if (type.typeArguments !== undefined) return 'unreadable';
   const name = type.typeName.text;

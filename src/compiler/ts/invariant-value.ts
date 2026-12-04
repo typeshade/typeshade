@@ -9,9 +9,9 @@ import { writtenText } from './written-context.js';
 export function invariantValueOf(options: ts.TypeNode | undefined): ts.TypeNode | undefined {
   if (options === undefined || !ts.isTypeLiteralNode(options)) return undefined;
   for (const member of options.members) {
-    if (ts.isPropertySignature(member) && ts.isIdentifier(member.name)) {
-      if (member.name.text === 'invariant' && member.type !== undefined) return member.type;
-    }
+    if (!ts.isPropertySignature(member)) continue;
+    if (!ts.isIdentifier(member.name) && !ts.isStringLiteral(member.name)) continue;
+    if (member.name.text === 'invariant' && member.type !== undefined) return member.type;
   }
   return undefined;
 }
@@ -26,7 +26,7 @@ const TAIL =
 
 function refusalOf(value: ts.TypeNode): string | undefined {
   const kind = optionValueOf(value);
-  if (kind === 'true' || kind === 'false') return undefined;
+  if (kind === 'true' || kind === 'false' || kind === 'foreign') return undefined;
   const written = writtenText(value);
   if (kind === 'boolean') {
     const resolved = written === 'boolean' ? '' : ', which is boolean';

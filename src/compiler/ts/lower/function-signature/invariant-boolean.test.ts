@@ -192,3 +192,52 @@ describe('a result with two mistakes reports the value first (Rule 12.4)', () =>
     bothRefuse(source, 'TS8028', booleanText('boolean'));
   });
 });
+
+describe('a quoted member name is the same member (Rule 6.6)', () => {
+  const quoted = (written: string): string => `, { "invariant": ${written} }`;
+
+  it.each(POSITIONS)(
+    '%s: "invariant": true emits the promise, as invariant: true does',
+    (_name, place) => {
+      const promise = bothTake(place(value('true'))).result;
+      const read = bothTake(place(quoted('true'))).result;
+      expect(read.wgsl).toBe(promise.wgsl);
+      expect(read.glsl).toEqual(promise.glsl);
+    },
+  );
+
+  it.each(LOCATIONS)('%s: "invariant": true is refused as true is (TS8010)', (_name, place) => {
+    bothRefuse(place(quoted('true')), 'TS8010', INVARIANT_PLACE);
+  });
+
+  it.each(PLACES)('%s: "invariant": boolean is refused with T1', (_name, place) => {
+    bothRefuse(place(quoted('boolean')), 'TS8028', booleanText('boolean'));
+  });
+
+  it.each(PLACES)('%s: "invariant": string gives T2 in both halves', (_name, place) => {
+    const halves = bothHalves(place(quoted('string')));
+    const line = `typeshade TS8028: ${unreadableText('string')}`;
+    expect(halves.compiler).toEqual([line]);
+    expect(halves.editor).toContain(line);
+  });
+});
+
+describe('a qualified name is no new refusal (A2.3: not a gap)', () => {
+  it('an enum member gives what the compiler gave before: nothing', () => {
+    const source = withAliases(vertexResult(value('E.On')), 'enum E { On = 1 }\n');
+    const halves = bothHalves(source);
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor.every((line) => line.startsWith('typescript '))).toBe(true);
+  });
+
+  it('a namespace member gives the TS8014 of the namespace and no TS8028', () => {
+    const source = withAliases(
+      vertexResult(value('N.Yes')),
+      'namespace N { export type Yes = true; }\n',
+    );
+    const halves = bothHalves(source);
+    expect(halves.compiler).toHaveLength(1);
+    expect(halves.compiler[0]).toMatch(/^typeshade TS8014: /);
+    expect(halves.editor).toEqual(halves.compiler);
+  });
+});
