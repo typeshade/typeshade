@@ -1,3 +1,4 @@
+// Verifies: Rule 6.9 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
