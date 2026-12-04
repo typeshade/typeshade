@@ -12,6 +12,12 @@ export const hasLiteralMethod = (node: ts.ObjectLiteralExpression): boolean =>
 export const literalMethodsOf = (node: ts.ObjectLiteralExpression): ts.MethodDeclaration[] =>
   node.properties.filter(ts.isMethodDeclaration);
 
+export const literalAccessorsOf = (node: ts.ObjectLiteralExpression): ts.AccessorDeclaration[] =>
+  node.properties.filter(
+    (p): p is ts.AccessorDeclaration =>
+      ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p),
+  );
+
 const shells = new WeakMap<ts.ObjectLiteralExpression, ts.ClassDeclaration>();
 
 function shellOf(node: ts.ObjectLiteralExpression): ts.ClassDeclaration {
@@ -43,7 +49,7 @@ function addLiteralStruct(
     members: {
       node: shellOf(node),
       methods: literalMethodsOf(node),
-      accessors: [],
+      accessors: literalAccessorsOf(node),
       ctor: undefined,
       fieldInits: [],
       paramProps: [],
