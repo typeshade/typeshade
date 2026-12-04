@@ -12,6 +12,7 @@ import { TS_CODES } from '../../codes.js';
 import { unknownNameAlreadyReported } from '../../refused-names.js';
 import { pushDiag } from '../push-diag.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';
+import { lowerUnionCompound, takesUnionCompound } from '../../union/compound.js';
 import { refuseStepThatDoesNotFit } from '../for-step-fit.js';
 import { refuseParamWrite } from '../statement/writable.js';
 import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
@@ -111,6 +112,20 @@ export function lowerUpdate(
     }
     if (!target) return undefined;
     const token = op === ts.SyntaxKind.PlusPlusToken ? '++' : '--';
+    const stepOp = op === ts.SyntaxKind.PlusPlusToken ? '+' : '-';
+    if (accessor === 'not-an-accessor' && takesUnionCompound(target, stepOp)) {
+      return lowerUnionCompound(
+        expr,
+        expr,
+        targetExpr,
+        stepOp,
+        undefined,
+        target,
+        sourceFile,
+        scope,
+        diagnostics,
+      );
+    }
     if (!isSteppable(target.type)) {
       pushDiag(
         diagnostics,
