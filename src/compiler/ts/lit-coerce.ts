@@ -10,11 +10,10 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { makeDiagnostic } from './diagnostic.js';
 import { noteDemand } from './use-inference.js';
 import { TS_CODES } from './codes.js';
-import { isIntegerWritten } from './integer-written.js';
+import { isIntegerLiteralNode, isIntegerLiteralTree } from './integer-literal-tree.js';
 import {
   abstractLiteralOf,
   abstractTreeOf,
-  isIntegerWrittenRead,
   noteF64Read,
   noteIntegerContext,
   noteIntegerRead,
@@ -23,34 +22,11 @@ import {
 import { foldIntLit, intElemOf, wrapInt } from '../../core/passes/opt/expr-utils.js';
 import { foldFloatLit } from './lit-fold-float.js';
 
-export function isIntegerLiteralNode(node: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(node)) return isIntegerLiteralNode(node.expression);
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
-    return isIntegerLiteralNode(node.operand);
-  }
-  return (ts.isNumericLiteral(node) && isIntegerWritten(node)) || isIntegerWrittenRead(node);
-}
+export { isIntegerLiteralNode, isIntegerLiteralTree };
 
 export function isIntScalar(t: ShaderType): boolean {
   const k = typeKey(t);
   return k === 'i32' || k === 'u32';
-}
-
-export function isIntegerLiteralTree(node: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(node)) return isIntegerLiteralTree(node.expression);
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
-    return isIntegerLiteralTree(node.operand);
-  }
-  if (ts.isBinaryExpression(node)) {
-    const k = node.operatorToken.kind;
-    const arith =
-      k === ts.SyntaxKind.PlusToken ||
-      k === ts.SyntaxKind.MinusToken ||
-      k === ts.SyntaxKind.AsteriskToken ||
-      k === ts.SyntaxKind.SlashToken;
-    return arith && isIntegerLiteralTree(node.left) && isIntegerLiteralTree(node.right);
-  }
-  return isIntegerLiteralNode(node);
 }
 
 export function fitsTarget(v: number, target: ShaderType): boolean {
@@ -73,7 +49,11 @@ export function foldNumericLit(expr: Expr): Expr {
   }
   if (
     expr.op === 'binop' &&
-    (expr.bop === '+' || expr.bop === '-' || expr.bop === '*' || expr.bop === '/')
+    (expr.bop === '+' ||
+      expr.bop === '-' ||
+      expr.bop === '*' ||
+      expr.bop === '/' ||
+      expr.bop === '%')
   ) {
     const a = foldNumericLit(expr.a);
     const b = foldNumericLit(expr.b);
@@ -636,7 +616,7 @@ export function retargetIntLitCtx(
   const quotient = integerQuotientAt(expr, target, declared);
   if (quotient !== undefined) return quotient;
   const inner = stripParens(node);
-  if (!ts.isConditionalExpression(inner) && !isIntegerLiteralTree(inner)) return expr;
+  if (!ts.isConditionalExpression(inner) && !isIntegerLiteralTree(inner, true)) return expr;
   if (expr.op === 'select' && ts.isConditionalExpression(inner)) {
     const ifTrue = retargetIntLitCtx(expr.ifTrue, inner.whenTrue, target);
     const ifFalse = retargetIntLitCtx(expr.ifFalse, inner.whenFalse, target);
@@ -681,7 +661,7 @@ export function outOfRangeIntLit(
     retractKindlessRefusal(expr);
     return { value: v, node: inner };
   }
-  if (!isIntegerLiteralTree(inner)) return undefined;
+  if (!isIntegerLiteralTree(inner, true)) return undefined;
   const folded = foldNumericLit(abstractLiteralOf(expr) ?? expr);
   if (folded.op !== 'lit' || typeof folded.value !== 'number') return undefined;
   if (!Number.isInteger(folded.value) || fitsTarget(folded.value, target)) return undefined;
