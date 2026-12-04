@@ -66,7 +66,6 @@ import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound.js';
-import { refuseConstCall } from './const-call.js';
 import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
 import { stageCallRefusalAt } from '../stage-call.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
@@ -831,7 +830,6 @@ export function lowerCall(
     fn: divergentIntegerId(intrinsicId, loweredArgs[0]?.type, type),
     args: loweredArgs,
   };
-  if (refuseConstCall(call, display, node, sourceFile, scope, diagnostics)) return undefined;
   return crossed ? crossedClampAsMinMax(call) : call;
 }
 

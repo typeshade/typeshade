@@ -328,7 +328,7 @@ export function collectModuleConsts(
 function isValueExprType(t: ShaderType): boolean {
   // Why: ANGLE does not accept the nested array type that the GLSL ES 3.00 writer spells inline.
   if (t.kind === 'array') return t.elem.kind !== 'array';
-  return t.kind === 'vec' || t.kind === 'struct' || t.kind === 'mat';
+  return t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'struct' || t.kind === 'mat';
 }
 
 function valueExprConst(
@@ -596,7 +596,7 @@ function lowerOne(
   if (annotated !== undefined && (typeKey(annotated) === 'i32' || typeKey(annotated) === 'u32')) {
     noteIntegerRead(decl.initializer, typeKey(annotated) === 'u32' ? 'u32' : 'i32');
   }
-  const folded = foldConstValue(init, scope);
+  const folded = foldConstValue(init, scope, typeKey(annotated ?? init.type) === 'f32');
   if (typeof folded !== 'number' && typeof folded !== 'boolean') {
     return valueExprConst(name, decl, init, annotated, sourceFile, scope, diagnostics, valueExprs);
   }

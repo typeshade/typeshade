@@ -104,7 +104,6 @@ import {
   bitOperandLeaf,
   integerOperand,
   noKindOperand,
-  refuseF32OutOfRange,
 } from './expression/operand-reads.js';
 import { moduleZeroDivision } from './expression/module-zero-division.js';
 import { operandOrigin } from './expression/operand-origin.js';
@@ -564,13 +563,7 @@ function lowerBinary(
       const broadcast = broadcastResultType(left.type, right.type, arith);
       if (broadcast) {
         if (refuseOperatorKind(arith, broadcast, node, sourceFile, diagnostics)) return undefined;
-        return refuseF32OutOfRange(
-          { op: 'binop', type: broadcast, bop: arith, a: left, b: right },
-          node,
-          sourceFile,
-          scope,
-          diagnostics,
-        );
+        return { op: 'binop', type: broadcast, bop: arith, a: left, b: right };
       }
       const widened = f64WidenResultType(left.type, right.type, arith);
       if (widened) return { op: 'binop', type: widened, bop: arith, a: left, b: right };
@@ -630,10 +623,10 @@ function lowerBinary(
       return undefined;
     }
     const sum: Expr = { op: 'binop', type: left.type, bop: arith, a: left, b: right };
-    return refuseF32OutOfRange(sum, node, sourceFile, scope, diagnostics);
+    return sum;
   }
   if (node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken)
-    return lowerPower(left, right, node, sourceFile, scope, diagnostics);
+    return lowerPower(left, right, node, sourceFile, diagnostics);
   const bit = bitwiseOperator(node.operatorToken.kind);
   if (bit !== undefined) {
     {

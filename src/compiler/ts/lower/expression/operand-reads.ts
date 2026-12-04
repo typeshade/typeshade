@@ -3,9 +3,8 @@ import { abstractLiteralOf, isAbstractRead, isIntegerWrittenRead } from '../../a
 import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { i32T } from '../../../../core/ir/types.js';
-import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
-import { constF32OutOfRange, foldConstComponents, foldConstNumber } from '../../loop-bound.js';
+import { foldConstComponents, foldConstNumber } from '../../loop-bound.js';
 import { retargetLit } from '../../numeric.js';
 import {
   foldNumericLit,
@@ -15,9 +14,6 @@ import {
   integerQuotientAt,
 } from '../../lit-coerce.js';
 import { foldF64ModuleConst } from '../../module-const-f64.js';
-import { pushDiag } from '../push-diag.js';
-import { TS_CODES } from '../../codes.js';
-import { moduleRunTimeSentence } from '../module-run-time-sentence.js';
 import { skipParens } from './parentheses.js';
 import { intElem } from './operand-shapes.js';
 
@@ -89,23 +85,4 @@ export function divisorIsZero(e: Expr, scope: LoweringScope): boolean {
   if (scope.preservesConstantF32()) return foldF64ModuleConst(e, scope) === 0;
   const parts = foldConstComponents(e, scope);
   return parts !== undefined && parts.some((v) => v === 0);
-}
-
-export function refuseF32OutOfRange(
-  e: Expr,
-  node: ts.Expression,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const kind = scope.moduleScopeKind();
-  if (kind === undefined || constF32OutOfRange(e, scope) === undefined) return e;
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    moduleRunTimeSentence(node.getText(sourceFile), kind),
-    TS_CODES.TYPE_MISMATCH,
-  );
-  return undefined;
 }

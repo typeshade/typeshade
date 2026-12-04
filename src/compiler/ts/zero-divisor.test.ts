@@ -4,16 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { compileTsSource } from './source-file.js';
 import { TS_CODES } from './codes.js';
-import { bothRefuse } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 import { LEVELS, expectValue, takeForm, wgslAt } from '../../testing/direct-form.js';
 
 const errorsOf = (src: string) =>
   compileTsSource(src)
     .diagnostics.filter((d) => d.category === 'error')
     .map((d) => `${d.code} ${d.message}`);
-
-const RUN_TIME = (text: string) =>
-  `"${text}" is evaluated when the shader runs, and a module constant has no such time. A module constant with this form is not supported yet. The form compiles inside a function.`;
 
 const fs = (body: string, consts = '') => `"use typeshade"
 ${consts}
@@ -69,29 +66,24 @@ describe('a division by a constant zero, written in a function (change 0168, P2a
 
 describe('division by a constant zero (#68)', () => {
   it('1: a negated vector const with a zero component, in a module const', () => {
-    bothRefuse(
-      `"use typeshade";
+    const { result } = bothTake(`"use typeshade";
 const A: vec3 = vec3(1., 2., 3.);
 const Z: vec3 = vec3(1., 0., 1.);
 const Y: vec3 = A / -Z;
 @fragment export function fs(): vec4 { return vec4(Y, 1.); }
-`,
-      TS_CODES.TYPE_MISMATCH,
-      RUN_TIME('A / -Z'),
-    );
+`);
+    expect(result.wgsl).toContain('let _k_Y = ');
+    expect(result.eval('fs', [])).toEqual([-1, -Infinity, -3, 1]);
   });
 
   it('2: vector arithmetic over consts, in a module const', () => {
-    bothRefuse(
-      `"use typeshade";
-const SIZE: vec3 = vec3(4., 0., 4.);
-const STEP: vec3 = SIZE * 0.5;
+    const { result } = bothTake(`"use typeshade";
+const STEP: vec3 = vec3(2., 0., 2.);
 const Q: vec3 = vec3(1., 2., 3.) / STEP;
 @fragment export function fs(): vec4 { return vec4(Q, 1.); }
-`,
-      TS_CODES.TYPE_MISMATCH,
-      RUN_TIME('vec3(1., 2., 3.) / STEP'),
-    );
+`);
+    expect(result.wgsl).toContain('let _k_Q = ');
+    expect(result.eval('fs', [])).toEqual([0.5, Infinity, 1.5, 1]);
   });
 
   it('3: in a function body, a float division by a constant zero compiles (P2c)', () => {

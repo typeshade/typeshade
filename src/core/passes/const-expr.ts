@@ -23,6 +23,8 @@ import { intElemOf, wrapInt } from './opt/expr-utils.js';
 import { constValue, I32_MIN, zip, type Components, type Env } from './const-value.js';
 import { checkedOperand } from './const-bind.js';
 import { mapChildren } from '../ir/visit.js';
+import { liftRunTimeConstants } from './const-lift.js';
+import { declaredNames } from './kernel-lower-ir/names.js';
 
 function spell(values: Components, t: ShaderType): Expr {
   if (t.kind !== 'vec') return { op: 'lit', type: t, value: values[0]! };
@@ -199,6 +201,12 @@ export function constTable(m: ModuleDecl): ReadonlyMap<string, Components> {
   return consts;
 }
 
+export const floatingEnvs = (consts: ReadonlyMap<string, Components>): Env[] =>
+  [Number, Math.fround].map((round) => ({ consts, memo: new WeakMap(), round }));
+
+export const liftConstants = (m: ModuleDecl): ModuleDecl =>
+  liftRunTimeConstants(m, floatingEnvs(constTable(m)));
+
 export function settleConstExprs(m: ModuleDecl): ModuleDecl {
   const consts = new Map<string, Components>();
   let table: FnWrites | undefined;
@@ -214,28 +222,32 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     return valueExpr === undefined ? c : { ...c, valueExpr };
   });
   const env: Env = { consts, memo: new WeakMap() };
-  const floating: Env[] = [Number, Math.fround].map((round) => ({
-    consts,
-    memo: new WeakMap(),
-    round,
-  }));
+  const floating = floatingEnvs(consts);
+  const lifted = liftRunTimeConstants({ ...m, consts: settledConsts }, floating);
+  const names = declaredNames(lifted);
   const f = (e: Expr): Expr => settleNode(e, env, writes);
   return {
-    ...m,
-    consts: settledConsts,
-    ...(m.vars !== undefined
+    ...lifted,
+    ...(lifted.vars !== undefined
       ? {
-          vars: m.vars.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) })),
+          vars: lifted.vars.map((v) =>
+            v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) },
+          ),
         }
       : {}),
-    funcs: m.funcs.map((fn) => {
+    funcs: lifted.funcs.map((fn) => {
       const lets: Stmt[] = [];
       const taken = fn.body.length;
+      const freshName = (): string => {
+        let k = taken + lets.length;
+        while (names.has(`_c${k}`) || lets.some((l) => l.s === 'let' && l.name === `_c${k}`)) k++;
+        return `_c${k}`;
+      };
       const g = (x: Expr): Expr => {
         const e = f(x);
         const operand = checkedOperand(e, floating);
         if (operand === undefined) return e;
-        const name = `_c${taken + lets.length}`;
+        const name = freshName();
         lets.push({ s: 'let', name, expr: operand });
         return mapChildren(e, (c) =>
           c === operand ? { op: 'varref', type: operand.type, name } : c,

@@ -26,6 +26,8 @@ downstream:
     what: A page that shows the module-scope TS8003 sentence of one of these forms as a refusal, or that quotes surface §12, §24, §26 or the module-scope sentence of §52, follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0169
 ---
 
+<!-- doc-refs: skip-file — a proposal that names src/compiler/ts/lower/const-call.ts and its functions, which its own implementation removed -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |

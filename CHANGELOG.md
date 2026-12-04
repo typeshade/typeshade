@@ -19,6 +19,15 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **A module constant or a module variable whose initializer holds a call outside the domain of its
+  builtin, a float division or remainder by a constant zero, or an operation past the range of
+  f32 compiles** (change 0169). The constant is computed in each function that reads it, and the
+  variable is set at the start of each entry. The value on a device may differ from the oracle's.
+  An integer constant with such an initializer stays refused, and so does the scalar `f64`
+  constant divided by a proven zero.
+
+BUNDLE-NUMBERS-0169
+
 - **A kernel function that reaches a run-time check runs on WebGPU, and a `fuse` scope keeps a
   checked call in its batch** (change 0161, deviations D-10 and D-9). The bundle budgets rise to
   the measured sizes. The owner approved raising the ceilings of `typeshade/runtime` and

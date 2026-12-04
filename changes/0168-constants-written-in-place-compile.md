@@ -24,6 +24,8 @@ downstream:
     what: A page that shows the TS8003 sentence of one of these forms as a refusal, or that quotes surface §22 or the bullet of surface §52 on the f32 range, follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0168
 ---
 
+<!-- doc-refs: skip-file — a proposal that names src/compiler/ts/lower/const-call.ts and its functions, which change 0169 removed -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
