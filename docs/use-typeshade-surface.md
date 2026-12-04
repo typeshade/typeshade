@@ -5702,7 +5702,7 @@ product is a sum of products and is listed. `abs`, `floor`, `ceil`, `trunc`, `ro
 `min`, `max`, `clamp`, `saturate` and `step`, the builtins the optimizer folds at compile time
 because they have one answer (issue #73). `fract` is not among them: the spec words it as
 inherited from `x - floor(x)` and says `fract` of a tiny negative may be 1.0, so it is listed. The
-casts, `pack2x16float` and `unpack2x16float`, which are correctly rounded on both targets. Texel
+casts and `unpack2x16float`, which are correctly rounded on both targets. `pack2x16float` is correctly rounded for an input in the range of a 16-bit float. For an input outside that range WGSL leaves the result indeterminate, so the oracle's value and a device's value may differ. Texel
 fetches (`textureLoad`), sizes, stores and atomics. A call to one of the module's own helpers is
 not listed itself; its body is, under the helper's name. A `raw` statement is opaque WGSL and is
 not read.

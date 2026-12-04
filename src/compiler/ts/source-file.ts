@@ -38,6 +38,8 @@ import {
   warnDecoratedForm,
 } from './decorated-form.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
+import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
+import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
@@ -451,6 +453,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
       diagnostics,
     ),
   ];
+  vars = settleLargeZeros(funcs, consts, vars);
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
   let wgsl: string | undefined;
@@ -773,36 +776,6 @@ const isSourceSpan = (v: unknown): v is SourceSpan =>
   typeof (v as SourceSpan).file === 'string' &&
   typeof (v as SourceSpan).start === 'number' &&
   typeof (v as SourceSpan).length === 'number';
-
-function reportMisplacedDirective(
-  sourceFile: ts.SourceFile,
-  directive: ts.ExpressionStatement,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  const first = sourceFile.statements[0];
-  if (first === undefined || first === directive) return;
-  diagnostics.push(
-    makeDiagnostic(
-      sourceFile,
-      directive,
-      `"${USE_TYPESHADE}" must be the file's first statement: here it follows ${describeStatement(first)}, ` +
-        `so TypeScript reads it as an ordinary string and not as a directive. Move it to the top of the file.`,
-      TS_CODES.MISPLACED_DIRECTIVE,
-    ),
-  );
-}
-
-function describeStatement(stmt: ts.Statement): string {
-  if (ts.isClassDeclaration(stmt)) return 'a class declaration';
-  if (ts.isFunctionDeclaration(stmt)) return 'a function declaration';
-  if (ts.isInterfaceDeclaration(stmt)) return 'an interface declaration';
-  if (ts.isTypeAliasDeclaration(stmt)) return 'a type alias';
-  if (ts.isVariableStatement(stmt)) return 'a variable declaration';
-  if (ts.isImportDeclaration(stmt)) return 'an import';
-  if (ts.isExpressionStatement(stmt) && ts.isStringLiteral(stmt.expression))
-    return `the "${stmt.expression.text}" directive`;
-  return 'another statement';
-}
 
 /** Return whether a TypeScript source string opts into TypeShade with the "use typeshade" directive. */
 export function isTypeshadeSource(source: string, fileName = 'check.ts'): boolean {
