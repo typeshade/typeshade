@@ -77,6 +77,7 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
     decls: 'function g(p: f32, q: f32 = p * 2.): f32 { return q; }',
     body: 'const x = g(1.);',
   },
+  { id: 'G-47', body: 'const l = array<f32, 70000>(); const x = l[0];' },
   { id: 'G-17', body: 'const l: f32[] = [1., 2., 3.]; const x = l[0];' },
   { id: 'G-18', body: 'const l = a.filter((v) => v > 0.);' },
   { id: 'G-19', decls: 'function g(l: f32[]): f32 { return l[0]; }', body: '' },

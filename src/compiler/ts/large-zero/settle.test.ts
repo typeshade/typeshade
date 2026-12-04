@@ -121,6 +121,30 @@ describe('a marker is settled wherever a statement of a function holds an expres
     expect(standsIn(settle(funcOf(...body)).func)).toBe(false);
   });
 
+  it('writes the marker out in a function that holds raw text, which may use any name', () => {
+    const raw: Stmt = { s: 'raw', wgsl: 'z = 1.0;' };
+    const { func } = settle(funcOf(raw, { s: 'let', name: 'a', expr: grid }));
+    expect(func.body).toHaveLength(2);
+    expect(standsIn(func)).toBe(false);
+  });
+
+  it('writes the marker out in a function that a loop calls', () => {
+    const call: Stmt = { s: 'let', name: 'v', expr: { op: 'call', type: f32T, fn: 'g', args: [] } };
+    const i: Expr = { op: 'varref', type: u32T, name: 'i' };
+    const loop: Stmt = {
+      s: 'for',
+      init: { s: 'var', name: 'i', type: u32T, init: { op: 'lit', type: u32T, value: 0 } },
+      cond: { op: 'compare', type: { kind: 'scalar', scalar: 'bool' }, cop: '<', a: i, b: i },
+      update: { s: 'assign', target: i, expr: i },
+      body: [call],
+    };
+    const callee: FuncDecl = { ...funcOf({ s: 'let', name: 'a', expr: grid }), name: 'g' };
+    const funcs = [funcOf(loop), callee];
+    settleLargeZeros(funcs, [], []);
+    expect(funcs[1]!.body).toHaveLength(1);
+    expect(standsIn(funcs[1]!)).toBe(false);
+  });
+
   it('keeps the identity of a function that holds no marker', () => {
     const plain = funcOf({ s: 'let', name: 'a', expr: zero });
     expect(settle(plain).func).toBe(plain);

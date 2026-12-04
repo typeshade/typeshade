@@ -3172,7 +3172,8 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   program falls from 12214 to 8210 characters and its compile time from 2655 ms to 34 ms.
   The GLSL text of none of the measured programs grows: one that had 12292 characters has 8288
   now. No bundle cell of `scripts/bundle-boundary.ts` changes. A list past 65535 elements outside
-  storage is still refused with `TS8002`.
+  storage is still refused with `TS8002` (`docs/gap-register.md` G-47). A function that a loop calls keeps
+  the written-out list, so its compile time and text are those of before.
 
 - **The program runtime's buffer pool keeps at most 64 MiB of free buffers** (bug fix, part of
   #1794). Past that, it destroys the buffers returned longest ago, and it destroys a buffer larger

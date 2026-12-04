@@ -32,3 +32,13 @@ export class FreshNames {
     }
   }
 }
+
+export function holdsRaw(f: FuncDecl): boolean {
+  let found = false;
+  const stmt = (s: Stmt): void => {
+    if (s.s === 'raw') found = true;
+    eachStmtExpr(s, () => undefined, stmt);
+  };
+  f.body.forEach(stmt);
+  return found;
+}
