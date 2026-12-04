@@ -11,19 +11,6 @@
 
 let seed: u32 = 7;
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-// Fullscreen triangle, as `cutout.shade.ts` draws it.
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const x = f32(vi & 1) * 4 - 1;
-  const y = f32(vi >> 1) * 4 - 1;
-  return { pos: vec4(x, y, 0, 1), uv: vec2(x, y) };
-}
-
 // A linear congruential step on the invocation's own state, then the top 24 bits as a float
 // in [0, 1).
 function next(): f32 {
@@ -31,9 +18,12 @@ function next(): f32 {
   return f32(seed >> 8) / 16777216;
 }
 
+declare const size: uniform<vec2>;
+
 @fragment
-export function fs(v: VsOut): vec4 {
-  const cell = vec2u(u32((v.uv.x + 1) * 32), u32((v.uv.y + 1) * 32));
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(2 * p.x / size.x - 1, 1 - 2 * p.y / size.y);
+  const cell = vec2u(u32((uv.x + 1) * 32), u32((uv.y + 1) * 32));
   seed = cell.x * 1973 + cell.y * 9277 + 26699;
   const r = next();
   const g = next();
