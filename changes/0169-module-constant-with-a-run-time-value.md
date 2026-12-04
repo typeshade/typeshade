@@ -1,7 +1,7 @@
 ---
 id: '0169'
 title: A module constant and a module variable whose initializer needs a run-time value compile
-status: draft
+status: accepted
 rules:
   - '6.3'
   - '6.5'
@@ -30,12 +30,12 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0169, `status: draft`. The front matter is the identity and lifecycle authority. This proposal is follow-up F6 of proposals 0156 and 0168.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Identity and status           | Proposal 0169, `status: accepted`. The front matter is the identity and lifecycle authority. This proposal is follow-up F6 of proposals 0156 and 0168.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Date and attribution          | 2026-12-03, UTC (the drafting date). A Claude Code agent drafted the text from measurements that the same agent made on the same day. The measurements ran in a scratch worktree, as the orchestrating session asked. The owner decided on 2026-12-03 that a separate proposal for F6 is drafted with design E (question 10 of proposal 0168, "추천대로"). The orchestrating session relayed that decision. This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Revisions and reviews         | A reviewing agent reviewed revision `8d10fec` on 2026-12-03 (see "Independent review record"). A later revision re-measured each fact that depends on `main` after 0168 was implemented (see "Re-measurement record"). That revision changed no decision. It widened the list of edits: Rule 7.4, surface §22, surface §12, the `gate:compile` paragraph and `CONST_BIND_MODULE_REFUSED`. A second review of that revision made twelve findings. This revision applies them (see "Second independent review record"). The text has had no third review.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Revisions and reviews         | A reviewing agent reviewed revision `8d10fec` on 2026-12-03 (see "Independent review record"). A later revision re-measured each fact that depends on `main` after 0168 was implemented (see "Re-measurement record"). That revision changed no decision. It widened the list of edits: Rule 7.4, surface §22, surface §12, the `gate:compile` paragraph and `CONST_BIND_MODULE_REFUSED`. A second review of that revision made twelve findings. This revision applies them (see "Second independent review record"). No third independent review of the final revision ran (see "Approval and plan record").                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Applicability / Effectivity   | `src/compiler/ts/module-const.ts`, `src/compiler/ts/module-names.ts`, `src/compiler/ts/module-vars.ts`, `src/compiler/ts/lower/const-call.ts`, `src/compiler/ts/lower/expression.ts`, `src/compiler/ts/lower/expression/operand-reads.ts`, `src/compiler/ts/lower/expression/module-zero-division.ts`, `src/compiler/ts/lower/module-run-time-sentence.ts`, `src/compiler/ts/loop-bound/const-proofs.ts`, the lift (a new file; its place depends on question 1: in shape E it is a file of `src/core/passes/` with a call in `src/core/passes/const-expr.ts`), the tests that pin the module-scope refusals, `docs/language-design.md` (Rules 6.3, 6.5, 7.4, 11.27, the rationale of Rule 8.13 and the sentence of section 6.1), `docs/use-typeshade-surface.md` §12, §22, §24, §26 and §52, `AGENTS.md` (the `ConstDecl.valueExpr` bullet and the `gate:compile` paragraph), `scripts/compile-gate.ts` (`CONST_BIND_MODULE_REFUSED` and a new job), `src/AGENTS.md` (the rows of `const-expr.ts` and of the lift), `reqs/` (derived), `CHANGELOG.md`. Targets: WGSL, GLSL ES 3.00, the WebGL2 pass program of a `@compute` entry, the CPU oracle. No release is assigned (OD-6). |
-| Review baseline               | `origin/main` at `f2b1eefbe10ad3c664f9b9871586dc5401951642`, which the branch merged on 2026-12-03. The prototype measurements are of `0340ade6cc47f334d2d1325bc4ba4ad581eddf24` plus the scratch branch named in "The prototype record". The facts about `main` were measured at `bbfbf65c` ("Re-measurement record"). The reviewer and this revision re-ran the module-scope forms at `f2b1eefb` with the same result.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Review and revision authority | The pull request is #1962. Git records revisions. PR review and merge records establish decisions. No approval of this proposal exists at this revision.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Review baseline               | `origin/main` at `f2b1eefbe10ad3c664f9b9871586dc5401951642`, which the branch merged on 2026-12-03. The prototype measurements are of `0340ade6cc47f334d2d1325bc4ba4ad581eddf24` plus the scratch branch named in "The prototype record". The facts about `main` were measured at `bbfbf65c` ("Re-measurement record"). The reviewer and this revision re-ran the module-scope forms at `f2b1eefb` with the same result. The approved revision is the text at `ac75c985e`. The branch merged `origin/main` `25abbbe1` after it, with no change to the proposal text.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Review and revision authority | The pull request is #1962. Git records revisions. PR review and merge records establish decisions. The owner's approval is recorded in "Approval and plan record" (2026-12-04).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Each statement below is labelled where the difference matters: **Fact** (measured, with its
 configuration), **Inference**, **Estimate**, **Proposal**, **Decision** or **Question**. A device
@@ -1116,8 +1116,8 @@ no diagnostic code and no surface form. It removes refusals.
   with a hook, the real implementation's bytes, and the name collisions of a name other than
   `_k_K` and `_c2` on shape E. Shape H was measured by another session (above).
 - Unknown: the duration and the cost of the work.
-- Decided on 2026-12-03: questions 1, 2a, 2b, 3, 4, 5 and 6. To resolve before acceptance: the
-  second review and the owner's acceptance of the revised text.
+- Decided on 2026-12-03: questions 1, 2a, 2b, 3, 4, 5 and 6. Approved to merge on 2026-12-04
+  ("Approval and plan record"). No question is open.
 
 ### Independent review record
 
@@ -1186,17 +1186,45 @@ no diagnostic code and no surface form. It removes refusals.
 
 ### Approval and plan record
 
-This record does not yet apply. The proposal is a draft. **Status of the owner's decisions
-(2026-12-03):** all questions (1, 2a, 2b, 3, 4, 5 and 6) are decided. Acceptance will
-require a second review of the revised text, the pull request evidence
-(#1962), the approved proposal revision and scope, assigned responsibilities and agreed milestones,
-and the finalized impact declarations. The proposal must be merged as `accepted` before the
-implementation (`changes/README.md`).
+This record holds what `changes/README.md` requires of an `accepted` proposal. A record that does
+not exist yet says so.
+
+- **Approval decision (fact).** On 2026-12-03, about 23:45 UTC, the orchestrating session showed the
+  owner, in the conversation, the example before and after (`const K: f32 = sqrt(-1.);`), the list
+  of texts that the owner had not read (open items), and three options: (1) merge, recommended;
+  (2) change sentences, then merge; (3) a third independent review first. Some long texts were
+  shown shortened with an ellipsis. The full text is in this file at head `ac75c985e`. On
+  2026-12-04 the owner answered with the word "머지승인", in reply to a list of six pending
+  decisions, of which this pull request was one. **Reading (the orchestrating session's, not the
+  owner's words).** The orchestrating session reads the word as the owner's approval to merge pull
+  requests #2005, #1962 and #2004. The decisions on questions 1 to 6 are those of 2026-12-03
+  ("Owner's decisions").
+- **Pull request evidence.** The pull request is #1962. As the orchestrating session reports, the
+  four required checks were green on `ac75c985e`: `typecheck + unit`, `traceability (Doorstop)`,
+  `compile gate (Tint + WebGL2)` and `user journeys (packed tarball, WebGPU)`. The GPU gates were
+  skipped, since the change is documentation only. This revision did not read the check results.
+- **Approved proposal revision and scope.** The text at `ac75c985e`. The scope is "What it
+  touches": Rules 6.3, 6.5, 7.4, 8.13 and 11.27, surface §12, §22, §24, §26 and §52, the
+  `AGENTS.md` and `src/AGENTS.md` sentences, the front-end sites of P5, the lift, the six tests, the
+  seven ceiling cells. The implementation is shape E, in one implementing pull request (decisions
+  of questions 1 and 3).
+- **Finalized impact declarations.** The front matter (`rules`, `surface`, the two `downstream`
+  entries, no export, code, example or name) and "What it touches" are the declarations. The
+  bundle cost is the raise of seven ceiling cells, each to the measured number, at most the
+  ceiling plus 650 bytes (the table in the bundle section). A rise past a cap goes back to the
+  owner. `OWNER_RAISED` records each cell with `decided: '2026-12-03'` and `change: '0169'`.
+- **Assigned responsibilities.** None assigned for the implementing pull request. The owner decides
+  a rise past a cap. The orchestrating session merges this pull request.
+- **Agreed milestones.** None agreed. No date or schedule exists.
+- **Required validation.** The "Configuration and validation record" lists it.
+- **Resource estimates.** None established. The cost of the work is unknown.
+- **Deviation.** No third independent review of the final revision ran (open items).
+- **Does not yet apply.** Implementation commits and results.
 
 ### Configuration and validation record
 
-This record does not yet apply. The proposal is a draft, not accepted and not implemented. Delivery
-will require the accepted revision and the implementing commits. It will require functional
+This record does not yet apply. The proposal is accepted (front matter) and not implemented.
+Delivery will require the accepted revision and the implementing commits. It will require functional
 verification (the tests of both halves, the value on both CPU engines and the oracle, the const legs
 of the compile gate with both instruments, `bun scripts/bundle-boundary.ts`, `bun run
 bake:goldens`) with the command, date, commit, tool versions and result of each. It will require the
@@ -1501,26 +1529,27 @@ Open, each with its reason and its next action:
   (question 6). The owner decided on 2026-12-03 that a follow-up proposal takes them. Next action:
   draft that proposal.
 - The run-time cost of a helper that recomputes its constants is not measured (question 4).
-- The revised text has had no second independent review. Next action: the orchestrating session
-  runs it before the proposal is accepted.
-- New "after" texts that the owner has not read. **Rule.** A text counts as read only if the text
-  shown to the owner on 2026-12-03 at 11:13 UTC has it word for word. Read word for word: the
-  Rule 6.3 addition, the Rule 6.5 addition and the section 6.1 sentence with its older first
-  clause. Not read, by that rule: the texts below. Next action: show the owner the old and the new
-  text of each before the proposal is accepted. No choice of wording is open.
-  1. The first clause of the section 6.1 sentence (review finding 3).
-  2. The Rule 6.3 rationale and its `Derives from` and `Enforced by` lines.
-  3. Rule 7.4 (the paragraph on module scope and the `Enforced by` clause).
-  4. Rule 8.13 (the rationale phrase). The owner was shown a pointer only.
-  5. Rule 11.27 (the statement, the rationale, `Derives from` and `Enforced by`). The owner was
-     shown a pointer only. Decision 2a covers it by that pointer.
-  6. Surface §12 edit 1, edit 2 (in full), edit 3 and edit 4.
-  7. Surface §22 (the bullet on a float form at module scope, with the `f64` sentence).
-  8. Surface §24 (the new paragraph) and surface §26 (the changed word).
-  9. Surface §52 (the bullet on a constant call outside its domain).
-  10. The `AGENTS.md` bullet on `ConstDecl.valueExpr` and the `gate:compile` paragraph.
-  11. The rows of `src/AGENTS.md`.
-  12. The doc comment of `CONST_BIND_MODULE_REFUSED`.
+- **Deviation (fact).** No third independent review of the final revision ran. Disposition: the
+  owner was offered the option of a third review before the merge, did not choose it, and approved
+  the merge ("머지승인", 2026-12-04). It is closed in that sense only. The final revision has had
+  no review after the second one.
+- The new "after" texts. **Fact.** The orchestrating session showed the owner the texts below on
+  2026-12-03 (about 23:45 UTC), and the owner approved the merge on 2026-12-04 ("머지승인", see
+  "Approval and plan record"). Some long texts were shown shortened with an ellipsis. The full
+  text is in this file at head `ac75c985e`. The texts of "The text of the rules and the surface
+  that changes" are the approved text. Before 23:45 UTC the owner had read word for word only the
+  Rule 6.3 addition, the Rule 6.5 addition and the older first clause of section 6.1 (the text
+  shown on 2026-12-03 at 11:13 UTC). Shown on 2026-12-03 at about 23:45 UTC, with the old and the
+  new text:
+  1. The first clause of the section 6.1 sentence, the older accepted clause and the new one.
+  2. Rule 7.4, before and after.
+  3. The new statement of Rule 11.27.
+  4. The Rule 6.3 rationale.
+  5. The Rule 8.13 rationale.
+  6. Surface §12, four edits.
+  7. Surface §22, §24, §26 and §52.
+     Shown by name only: the `AGENTS.md` bullet on `ConstDecl.valueExpr` and the `gate:compile`
+     paragraph, the rows of `src/AGENTS.md`, and the doc comment of `CONST_BIND_MODULE_REFUSED`.
 - The `f64` constant refusals (a division by a proven zero, a value that two finite f32 words cannot
   hold) are a gap under OD-12 (P5 (j); the table "What stays refused"). They are existing behaviour.
   Next action: a follow-up issue on `typeshade/typeshade` that asks the owner for the `f64` scope.
