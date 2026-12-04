@@ -66,6 +66,7 @@ export function collectBindings(
           next,
         );
         if (b) {
+          // Implements: Rule 4.8
           checkHostShareable(b, byName, sourceFile, decl, diagnostics);
           out.push(b);
           const as = isExported ? b.name : listed.get(b.name);
