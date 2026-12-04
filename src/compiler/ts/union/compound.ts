@@ -10,7 +10,14 @@ import { pushDiag } from '../lower/push-diag.js';
 import { unionOf } from './coerce.js';
 import { isUnion } from './registry.js';
 
-const OPERATOR_TOKENS: Readonly<Record<string, ts.BinaryOperator>> = {
+type ArithmeticToken =
+  | ts.SyntaxKind.PlusToken
+  | ts.SyntaxKind.MinusToken
+  | ts.SyntaxKind.AsteriskToken
+  | ts.SyntaxKind.SlashToken
+  | ts.SyntaxKind.PercentToken;
+
+const OPERATOR_TOKENS: Readonly<Record<string, ArithmeticToken>> = {
   '+': ts.SyntaxKind.PlusToken,
   '-': ts.SyntaxKind.MinusToken,
   '*': ts.SyntaxKind.AsteriskToken,
