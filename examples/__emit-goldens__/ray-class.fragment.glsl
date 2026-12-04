@@ -2,11 +2,6 @@
 precision highp float;
 precision highp int;
 
-struct VsOut {
-  vec4 pos;
-  vec2 uv;
-};
-
 struct Ray {
   vec3 origin;
   vec3 dir;
@@ -16,12 +11,15 @@ struct Sphere {
   vec3 center;
   float radius;
 };
-in vec2 uv;
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 layout(location = 0) out vec4 _ret;
 
-vec4 fs_impl(VsOut v) {
+vec4 fs_impl(vec4 p) {
+  vec2 uv = vec2((((2.0 * p.x) / size._value_.x) - 1.0), (1.0 - ((2.0 * p.y) / size._value_.y)));
   vec3 _i0a0 = vec3(0.0, 0.0, 2.0);
-  vec3 _i0a1 = (vec3(v.uv, 0.0) + vec3(0.0, 0.0, -1.0));
+  vec3 _i0a1 = (vec3(uv, 0.0) + vec3(0.0, 0.0, -1.0));
   Ray _i0_self_ = Ray(_i0a0, normalize(_i0a1));
   Sphere _i2_self_ = Sphere(vec3(0.0, 0.0, 0.0), 1.0);
   vec3 _i1_oc = (_i0a0 - _i2_self_.center);
@@ -37,8 +35,5 @@ vec4 fs_impl(VsOut v) {
 }
 
 void main() {
-  VsOut v;
-  v.pos = gl_FragCoord;
-  v.uv = uv;
-  _ret = fs_impl(v);
+  _ret = fs_impl(gl_FragCoord);
 }

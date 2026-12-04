@@ -23,7 +23,13 @@ const at = (base: Expr, i: number): Expr => ({
   idx: { op: 'lit', type: i32T, value: i },
 });
 
-const funcOf = (...body: Stmt[]): FuncDecl => ({ name: 'f', params: [], ret: f32T, body });
+const funcOf = (...body: Stmt[]): FuncDecl => ({
+  name: 'f',
+  params: [],
+  ret: f32T,
+  body,
+  stage: 'fragment',
+});
 
 const standsIn = (f: FuncDecl): boolean => {
   let found = false;
@@ -128,21 +134,13 @@ describe('a marker is settled wherever a statement of a function holds an expres
     expect(standsIn(func)).toBe(false);
   });
 
-  it('writes the marker out in a function that a loop calls', () => {
-    const call: Stmt = { s: 'let', name: 'v', expr: { op: 'call', type: f32T, fn: 'g', args: [] } };
-    const i: Expr = { op: 'varref', type: u32T, name: 'i' };
-    const loop: Stmt = {
-      s: 'for',
-      init: { s: 'var', name: 'i', type: u32T, init: { op: 'lit', type: u32T, value: 0 } },
-      cond: { op: 'compare', type: { kind: 'scalar', scalar: 'bool' }, cop: '<', a: i, b: i },
-      update: { s: 'assign', target: i, expr: i },
-      body: [call],
-    };
-    const callee: FuncDecl = { ...funcOf({ s: 'let', name: 'a', expr: grid }), name: 'g' };
-    const funcs = [funcOf(loop), callee];
+  it('writes the marker out in a function that is no entry, which the inline pass may place anywhere', () => {
+    const helper: FuncDecl = { ...funcOf({ s: 'let', name: 'a', expr: grid }), name: 'g' };
+    delete (helper as { stage?: string }).stage;
+    const funcs = [helper];
     settleLargeZeros(funcs, [], []);
-    expect(funcs[1]!.body).toHaveLength(1);
-    expect(standsIn(funcs[1]!)).toBe(false);
+    expect(funcs[0]!.body).toHaveLength(1);
+    expect(funcs[0]!.body[0]).toMatchObject({ expr: { op: 'construct', args: { length: 1000 } } });
   });
 
   it('keeps the identity of a function that holds no marker', () => {

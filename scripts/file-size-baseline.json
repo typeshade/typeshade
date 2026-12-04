@@ -43,7 +43,7 @@
   "src/compiler/ts/key-types.test.ts": 481,
   "src/compiler/ts/link.test.ts": 1796,
   "src/compiler/ts/link.ts": 1132,
-  "src/compiler/ts/lit-coerce.ts": 739,
+  "src/compiler/ts/lit-coerce.ts": 719,
   "src/compiler/ts/loop-shapes.test.ts": 710,
   "src/compiler/ts/lower/expression-call.ts": 845,
   "src/compiler/ts/lower/expression.ts": 893,

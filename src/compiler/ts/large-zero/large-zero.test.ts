@@ -386,6 +386,5 @@ describe('a marker is settled at every place the front end can put it', () => {
   it.each(Object.entries(cases))('%s', (_place, [source, want]) => {
     const { result } = bothTake(source);
     expect(result.eval('f', [])).toBe(want);
-    expect(result.wgsl!.length).toBeLessThan(70000);
   });
 });

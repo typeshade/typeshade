@@ -4,7 +4,6 @@ import { expandLargeZeros } from './expand.js';
 import { assertNoLargeZero } from './guard.js';
 import { ZeroHoist } from './hoist.js';
 import { holdsRaw } from './names.js';
-import { loopCalled } from './loop-calls.js';
 import { isLargeZero } from './marker.js';
 
 function holdsLargeZero(e: Expr): boolean {
@@ -32,9 +31,9 @@ function expandedFunc(f: FuncDecl): FuncDecl {
   return { ...f, body: f.body.map(expand) };
 }
 
-function settledFunc(f: FuncDecl, looped: ReadonlySet<string>): FuncDecl {
+function settledFunc(f: FuncDecl): FuncDecl {
   if (!f.body.some(stmtHoldsLargeZero)) return f;
-  if (looped.has(f.name) || holdsRaw(f)) return expandedFunc(f);
+  if (f.stage === undefined || holdsRaw(f)) return expandedFunc(f);
   const h = new ZeroHoist(f);
   const body = f.body.map((s) => settledStmt(s, h));
   return { ...f, body: [...h.top, ...body] };
@@ -59,8 +58,7 @@ export function settleLargeZeros(
   consts: ConstDecl[],
   vars: readonly ModuleVarDecl[],
 ): ModuleVarDecl[] {
-  const looped = loopCalled(funcs);
-  funcs.splice(0, funcs.length, ...funcs.map((f) => settledFunc(f, looped)));
+  funcs.splice(0, funcs.length, ...funcs.map(settledFunc));
   consts.splice(0, consts.length, ...consts.map(settledConst));
   const settledVars = vars.map(settledVar);
   assertNoLargeZero({ funcs, consts, vars: settledVars });
