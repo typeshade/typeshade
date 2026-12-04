@@ -8,60 +8,69 @@ import { stageOf } from '../ir/index.js';
 import { eachExpr, mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from './opt/ir-transform.js';
 import { checkedOperand } from './const-bind.js';
+import { collectLocals } from './opt/expr-utils/statements.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
 import type { Env } from './const-value.js';
 
 export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): ModuleDecl {
-  const tainted = new Set<string>();
+  const taken = declaredNames(m);
+  m.externs?.forEach((x) => taken.add(x.name));
+  const spelled = new Map<string, string>();
+  const spell = (name: string): void => {
+    let spelling = `_k_${name.replace(/\W/g, '_')}`;
+    while (taken.has(spelling)) spelling += '_';
+    taken.add(spelling);
+    spelled.set(name, spelling);
+  };
   const taints = (e: Expr | undefined): boolean => {
     let hit = false;
-    if (e !== undefined) {
+    if (e) {
       eachExpr(e, (x) => {
-        hit ||=
-          (x.op === 'constref' && tainted.has(x.name)) || checkedOperand(x, floating) !== undefined;
+        hit ||= (x.op === 'constref' && spelled.has(x.name)) || !!checkedOperand(x, floating);
       });
     }
     return hit;
   };
-  for (const c of m.consts) if (taints(c.valueExpr)) tainted.add(c.name);
+  for (const c of m.consts) if (taints(c.valueExpr)) spell(c.name);
   const lateVars = (m.vars ?? []).filter((v) => taints(v.init));
-  if (tainted.size + lateVars.length === 0) return m;
-  const taken = declaredNames(m);
-  for (const x of m.externs ?? []) taken.add(x.name);
-  const lifted = m.consts.filter((c) => tainted.has(c.name));
-  const spelled = new Map(
-    lifted.map((c) => {
-      let name = `_k_${c.name.replace(/\W/g, '_')}`;
-      while (taken.has(name)) name += '_';
-      taken.add(name);
-      return [c.name, name];
-    }),
-  );
-  const prologue: Stmt[] = lateVars.map((v) => ({
-    s: 'assign',
-    target: { op: 'varref', type: v.type, name: v.name },
-    expr: v.init!,
-  }));
+  if (spelled.size + lateVars.length === 0) return m;
+  for (const v of lateVars)
+    if (m.funcs.some((f) => stageOf(f) && f.params.some((p) => p.name === v.name))) spell(v.name);
+  const to = (name: string): string => spelled.get(name) ?? name;
   return {
     ...m,
-    consts: m.consts.filter((c) => !tainted.has(c.name)),
-    vars: m.vars?.map((v) => (lateVars.includes(v) ? { ...v, init: undefined } : v)),
+    consts: m.consts.filter((c) => !spelled.has(c.name)),
+    vars: m.vars?.map((v) =>
+      lateVars.includes(v) ? { ...v, name: to(v.name), init: undefined } : v,
+    ),
     funcs: m.funcs.map((fn) => {
       const used = new Set<string>();
+      const own = new Set(fn.params.map((p) => p.name));
+      collectLocals(fn.body, own);
       const read = (e: Expr): Expr =>
         mapExpr(e, (x) => {
+          if (x.op === 'varref') return own.has(x.name) ? x : { ...x, name: to(x.name) };
           if (x.op !== 'constref' || !spelled.has(x.name)) return x;
           used.add(x.name);
-          return { op: 'varref', type: x.type, name: spelled.get(x.name)! };
+          return { op: 'varref', type: x.type, name: to(x.name) };
         });
-      const body = [...(stageOf(fn) === undefined ? [] : prologue), ...fn.body].map((s) =>
-        mapStmtExpr(s, read),
+      const body = [
+        ...(stageOf(fn)
+          ? lateVars.map((v): Stmt => ({
+              s: 'assign',
+              target: { op: 'varref', type: v.type, name: to(v.name) },
+              expr: v.init!,
+            }))
+          : []),
+        ...fn.body,
+      ].map((s) => mapStmtExpr(s, read));
+      const lets = m.consts.reduceRight<Stmt[]>(
+        (acc, c) =>
+          used.has(c.name)
+            ? [{ s: 'let', name: to(c.name), expr: read(c.valueExpr!) }, ...acc]
+            : acc,
+        [],
       );
-      const lets: Stmt[] = [];
-      for (const c of [...lifted].reverse()) {
-        if (used.has(c.name))
-          lets.unshift({ s: 'let', name: spelled.get(c.name)!, expr: read(c.valueExpr!) });
-      }
       return { ...fn, body: [...lets, ...body] };
     }),
   };

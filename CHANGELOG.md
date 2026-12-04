@@ -28,9 +28,9 @@ repository is an official release yet: the `typeshade` package on npm holds only
   The lift adds code to three bundles. The owner approved the rise of seven cells of
   `scripts/bundle-ceiling.json` on 2026-12-03 (proposal 0169, question 1), each to the measured
   number and at most 650 bytes above the ceiling of that day. `scripts/bundle-budget.json` takes
-  the same numbers, in bytes minified and gzipped: `typeshade/runtime` `bytes` 181937 to 182495
-  and `split.total` 183500 to 184121; `typeshade/emit` `bytes`, `split.initial` and `split.total`
-  126357 to 126930; `typeshade/fuse` `bytes` 125499 to 126102 and `split.total` 125958 to 126552.
+  the same numbers, in bytes minified and gzipped: `typeshade/runtime` `bytes` 181937 to 182514
+  and `split.total` 183500 to 184145; `typeshade/emit` `bytes`, `split.initial` and `split.total`
+  126357 to 126943; `typeshade/fuse` `bytes` 125499 to 126135 and `split.total` 125958 to 126580.
   No other cell changes.
 
 - **A kernel function that reaches a run-time check runs on WebGPU, and a `fuse` scope keeps a

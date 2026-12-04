@@ -232,34 +232,23 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
   const settled = { ...m, consts: settledConsts };
   const floating = floatingEnvs(settled);
   const lifted = liftRunTimeConstants(settled, floating);
-  let names: Set<string> | undefined;
+  const declared = declaredNames(lifted);
   const f = (e: Expr): Expr => settleNode(e, env, writes);
   return {
     ...lifted,
-    ...(lifted.vars !== undefined
-      ? {
-          vars: lifted.vars.map((v) =>
-            v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) },
-          ),
-        }
-      : {}),
+    vars: lifted.vars?.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) })),
     funcs: lifted.funcs.map((fn) => {
       const lets: Stmt[] = [];
       const taken = fn.body.length;
-      const freshName = (): string => {
-        let k = taken + lets.length;
-        while (
-          (names ??= declaredNames(lifted)).has(`_c${k}`) ||
-          lets.some((l) => l.s === 'let' && l.name === `_c${k}`)
-        )
-          k++;
-        return `_c${k}`;
-      };
+      const names = new Set(declared);
       const g = (x: Expr): Expr => {
         const e = f(x);
         const operand = checkedOperand(e, floating);
         if (operand === undefined) return e;
-        const name = freshName();
+        let k = taken + lets.length;
+        while (names.has(`_c${k}`)) k++;
+        const name = `_c${k}`;
+        names.add(name);
         lets.push({ s: 'let', name, expr: operand });
         return mapChildren(e, (c) =>
           c === operand ? { op: 'varref', type: operand.type, name } : c,
