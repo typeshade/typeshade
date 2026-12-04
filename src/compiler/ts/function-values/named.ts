@@ -1,0 +1,50 @@
+// Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
+import ts from 'typescript';
+import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
+import { f32T, typeKey, type ShaderType } from '../../../core/ir/types.js';
+import type { LoweringScope } from '../context.js';
+import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { askResultOf, isCallerDecidedResult } from '../use-inference.js';
+import { genericInstanceFor } from './generic-instance.js';
+import { functionValueSignature, functionValueT } from './registry.js';
+import { functionValueEligible, lowerFunctionValue } from './value.js';
+
+function samePassed(decl: FuncDecl, params: readonly ShaderType[]): boolean {
+  return (
+    decl.params.length === params.length &&
+    decl.params.every((p, i) => typeKey(p.type) === typeKey(params[i]!))
+  );
+}
+
+export function lowerNamedFunctionValue(
+  node: ts.Identifier,
+  contextual: ShaderType | undefined,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const signature = functionValueSignature(contextual);
+  const decl =
+    scope.resolveCallee(node.text) ??
+    (signature === undefined
+      ? undefined
+      : genericInstanceFor(node, signature.params, sourceFile, scope, diagnostics));
+  if (decl === undefined || !scope.calleeReady(decl, node, sourceFile, diagnostics)) {
+    return undefined;
+  }
+  if (!functionValueEligible(decl, scope)) return undefined;
+  if (
+    signature !== undefined &&
+    samePassed(decl, signature.params) &&
+    askResultOf(decl, node, sourceFile, signature.ret)
+  ) {
+    return lowerFunctionValue(decl, sourceFile, contextual);
+  }
+  return lowerFunctionValue(
+    decl,
+    sourceFile,
+    isCallerDecidedResult(decl, sourceFile)
+      ? functionValueT({ params: decl.params.map((p) => p.type), ret: f32T })
+      : undefined,
+  );
+}

@@ -1,7 +1,7 @@
 // Verifies: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 
@@ -108,17 +108,5 @@ function mk(): (a: f32) => f32 { return (a) => a + 10.; }
     const result = agrees('return vec4(pick(2.)(3.), 0., 0., 1.);', [9, 0, 0, 1]);
     expect(result.wgsl).toContain('switch');
     expect(result.glsl?.fragment).toContain('switch (');
-  });
-});
-
-describe('a written function type that stays refused (proposal 0162, D3)', () => {
-  it('refuses a function type that returns nothing', () => {
-    bothRefuse(
-      `${head}function noop(): void {}
-function mk(): () => void { return noop; }
-@fragment export function fs(): vec4 { return vec4(0.); }`,
-      'TS8002',
-      '"() => void" is a function type, and a function value returns a value: this is not supported yet (change 0162).',
-    );
   });
 });

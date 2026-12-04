@@ -19,6 +19,8 @@ import { closureUse } from './closures.js';
 import { captureArguments, declaresFunction, namesLocalFunction } from './local-functions.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
+import { genericInstanceFor } from '../function-values/generic-instance.js';
+import { askResultOf, resultCopyOf } from '../use-inference.js';
 import { isAsyncOrGenerator } from '../semantic.js';
 import { optionalDeclaredType, fitsOptional } from '../optional.js';
 import { variableRefused } from '../refused-names.js';
@@ -118,7 +120,9 @@ export function functionArgument(
     return liftWritten(x, shape, pname, scope, sourceFile, diagnostics);
   }
   if (ts.isIdentifier(x)) {
-    const decl = scope.resolveCallee(x.text);
+    const decl =
+      scope.resolveCallee(x.text) ??
+      genericInstanceFor(x, shape.params, sourceFile, scope, diagnostics);
     if (decl !== undefined) {
       if (isValueConstructor(x.text) && !namesLocalFunction(x)) {
         push(
@@ -147,7 +151,8 @@ export function functionArgument(
       if (!scope.calleeReady(decl, x, sourceFile, diagnostics)) return undefined;
       const captured = fileFunctionsOf(scope.calleeTable()).captures.get(decl.name)?.length ?? 0;
       const own = decl.params.slice(captured).map((p) => p.type);
-      const why = misfit(own, decl.ret, shape);
+      const asked = shape.ret !== undefined && askResultOf(decl, x, sourceFile, shape.ret);
+      const why = misfit(own, asked ? shape.ret! : decl.ret, shape);
       if (why !== undefined) {
         push(
           diagnostics,
@@ -158,7 +163,7 @@ export function functionArgument(
         );
         return undefined;
       }
-      return decl;
+      return (asked ? resultCopyOf(decl, shape.ret!, sourceFile) : undefined) ?? decl;
     }
     if (scope.declarationRefused(x.text)) return undefined;
     const message = scope.isGenericFunction(x.text)
