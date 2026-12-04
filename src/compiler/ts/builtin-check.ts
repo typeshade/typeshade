@@ -13,7 +13,6 @@ import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { MAX_CLIP_DISTANCES, MAX_LOCATION, locationRefusal } from './attribute-types.js';
 import { unknownNameSentence } from './unknown-names.js';
-import { isIntegerVarying } from '../../core/passes/varying-interpolate.js';
 export { checkLocationType } from './builtin-check/location-type.js';
 import { unreadDecoratorSite, unreadDecoratorRefusal } from './builtin-check/unread-site.js';
 

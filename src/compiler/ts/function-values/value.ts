@@ -2,10 +2,11 @@
 
 import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
-import { u32T } from '../../../core/ir/types.js';
+import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import { fileFunctionsOf } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { functionValueMembers, functionValueTag, wantFunctionValue } from './state.js';
@@ -19,8 +20,11 @@ export function functionValueEligible(decl: FuncDecl, scope: LoweringScope): boo
   );
 }
 
-export function lowerFunctionValue(decl: FuncDecl, sourceFile: ts.SourceFile): Expr {
-  const type = functionValueT({ params: decl.params.map((p) => p.type), ret: decl.ret! });
+export function lowerFunctionValue(
+  decl: FuncDecl,
+  sourceFile: ts.SourceFile,
+  type: ShaderType = functionValueT({ params: decl.params.map((p) => p.type), ret: decl.ret! }),
+): Expr {
   const structName = (type as { name: string }).name;
   wantFunctionValue(sourceFile, structName, decl.name);
   return {
@@ -37,6 +41,7 @@ export function heldMemberCalls(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr[] | undefined {
+  const signature = functionValueSignature(held.type)!;
   const structName = (held.type as { name: string }).name;
   const decls = functionValueMembers(sourceFile, structName).map((name) =>
     scope.resolveCallee(name),
@@ -44,9 +49,14 @@ export function heldMemberCalls(
   const calls: Expr[] = [];
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
-    const call = lowerUserCall(node, decl, sourceFile, scope, i === 0 ? diagnostics : [], {
-      shown: decl.name,
-    });
+    const call = lowerUserCall(
+      node,
+      resultCopyOf(decl, signature.ret, sourceFile) ?? decl,
+      sourceFile,
+      scope,
+      i === 0 ? diagnostics : [],
+      { shown: decl.name },
+    );
     if (call === undefined) return undefined;
     calls.push(call);
   }
@@ -65,9 +75,12 @@ export function lowerHeldCall(
   if (calls === undefined) return undefined;
   if (calls.length === 0) return { op: 'lit', type: signature.ret, value: 0 };
   if (calls.length === 1) return calls[0]!;
+  const type = calls.every((c) => typeKey(c.type) === typeKey(calls[0]!.type))
+    ? calls[0]!.type
+    : signature.ret;
   return {
     op: 'matchExpr',
-    type: signature.ret,
+    type,
     scrutinee: { op: 'member', type: u32T, base: held, field: 'tag' },
     cases: calls.slice(0, -1).map((call, tag) => [tag, call] as const),
     default: calls[calls.length - 1]!,

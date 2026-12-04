@@ -1,7 +1,7 @@
 // Verifies: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 

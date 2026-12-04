@@ -76,7 +76,7 @@
   "src/compiler/ts/type-structs.test.ts": 568,
   "src/compiler/ts/use-inference-module.test.ts": 645,
   "src/compiler/ts/use-inference.test.ts": 3250,
-  "src/compiler/ts/use-inference.ts": 461,
+  "src/compiler/ts/use-inference.ts": 451,
   "src/core/backend.ts": 444,
   "src/core/builtins/coredef.ts": 721,
   "src/core/compute/runner.test.ts": 597,
