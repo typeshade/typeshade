@@ -18,9 +18,10 @@ function check(body: string): ReturnType<typeof compile> {
   return result;
 }
 
-const captured = 'const sq = (a: f32): f32 => { x += a; return x; };';
+const captured =
+  'const xs: array<f32, 2> = [1., 2.]; const sq = (a: f32): f32 => { xs[0] += a; return xs[0]; };';
 const valueError =
-  '"sq" is a function value, and it reads "x", which it or the code around it writes after the value exists: a function value that holds a changing variable is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "x" as an argument, or call "sq" where its value is needed.';
+  '"sq" is a function value, and it reads "xs", which it or the code around it writes after the value exists: a function value that holds a changing variable is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "xs" as an argument, or call "sq" where its value is needed.';
 const lengthError =
   '"trace" uses "N" as an array length, but generic parameters name types, not lengths (Rule 8.9). Write a helper for each fixed length, or export a kernel taking an unsized array and a separate size argument.';
 const trace = `function trace<N extends number>(a: array<f64, N>, n: u32): f64 {

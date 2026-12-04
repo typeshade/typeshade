@@ -7,7 +7,6 @@ import {
   callersSwitchedOff,
   endUseInferencePass,
   switchCallersOff,
-  switchedOffCalls,
 } from './use-inference.js';
 import {
   compilingCheckedEdit,
@@ -45,6 +44,7 @@ import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
 import { lowerSourceFunctions } from './lower/function.js';
 import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
+import { withCapNotes } from './source-file/cap-notes.js';
 import { applyCells } from './function-values/cells/apply.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, carryRefusals, reportUndeclaredValues } from './semantic.js';
@@ -241,28 +241,6 @@ function compileOneSource(source: string, options: ProgramOptions): ProgramCompi
   }
 }
 
-function withCapNotes(compiled: ProgramCompile, sourceFile: ts.SourceFile): ProgramCompile {
-  const calls = [...switchedOffCalls(sourceFile)].map(([node, name]) => ({
-    start: node.getStart(sourceFile),
-    end: node.getEnd(),
-    name,
-  }));
-  if (calls.length === 0) return compiled;
-  const diagnostics = compiled.result.diagnostics.map((d) => {
-    if (d.category !== 'error' || d.fileName !== sourceFile.fileName) return d;
-    const call = calls.find((c) => c.start >= d.start && c.end <= d.start + d.length);
-    if (call === undefined) return d;
-    return {
-      ...d,
-      message:
-        `${d.message} "${call.name}" returns the f32 the compiler chose: its result passes ` +
-        `through more functions whose calls decide it than the compiler follows. Write its ` +
-        `result type, for example "function ${call.name}(): u32".`,
-    };
-  });
-  return { ...compiled, result: { ...compiled.result, diagnostics } };
-}
-
 function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): ProgramCompile {
   const diagnostics: TsCompilerDiagnostic[] = [];
   const symbols: DeclaredSymbol[] = [];
@@ -350,9 +328,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
       vars,
     ),
   );
-  const cells = applyCells(sourceFile, funcs, diagnostics);
-  funcs.splice(0, funcs.length, ...cells.funcs);
-  vars = [...vars, ...cells.vars];
+  vars = [...vars, ...applyCells(sourceFile, funcs, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...optionalHelpersOf(funcs));

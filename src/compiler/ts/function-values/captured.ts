@@ -83,7 +83,7 @@ const cellableKinds: ReadonlySet<ShaderType['kind']> = new Set([
   'struct',
 ]);
 
-function cellOwnBinding(key: ts.Node | typeof THIS_CAPTURE, scope: LoweringScope) {
+export function cellOwnBinding(key: ts.Node | typeof THIS_CAPTURE, scope: LoweringScope) {
   if (key === THIS_CAPTURE) return undefined;
   const b = scope.bindingOfDeclaration(key);
   if (b === undefined || b.capture !== undefined || scope.owner() === undefined) return undefined;

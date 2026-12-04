@@ -38,7 +38,7 @@ function rewriteStmt(by: ReadonlyMap<string, CelledName>, s: Stmt): Stmt {
       s: 'var',
       name: cellIndexName(s.name),
       type: u32T,
-      init: newCell(name.type, value, name.site),
+      init: name.existing === true ? value : newCell(name.type, value, name.site),
       ...(s.span !== undefined ? { span: s.span } : {}),
     };
   }
@@ -62,16 +62,11 @@ function rewriteFunction(f: FuncDecl, by: ReadonlyMap<string, CelledName>): Func
   return { ...f, body: [...entry, ...rest] };
 }
 
-export interface AppliedCells {
-  readonly funcs: FuncDecl[];
-  readonly vars: ModuleVarDecl[];
-}
-
 export function applyCells(
   sourceFile: ts.SourceFile,
-  funcs: readonly FuncDecl[],
+  funcs: FuncDecl[],
   diagnostics: TsCompilerDiagnostic[],
-): AppliedCells {
+): ModuleVarDecl[] {
   const rewritten = funcs.map((f) => {
     const by = celledIn(f.name);
     return by.size === 0 ? f : rewriteFunction(f, by);
@@ -90,7 +85,10 @@ export function applyCells(
         (b) => b,
       );
   const kinds = cellKinds().filter((k) => used.has(k.makeName) || k.sites.length > 0);
-  if (kinds.length === 0) return { funcs: [...rewritten], vars: [] };
+  if (kinds.length === 0) {
+    funcs.splice(0, funcs.length, ...rewritten);
+    return [];
+  }
   const { counts, unbounded: open } = allocationCounts(
     rewritten,
     new Set(kinds.map((k) => k.makeName)),
@@ -108,7 +106,8 @@ export function applyCells(
     );
     helpers.push(kind.helper);
   }
-  return { funcs: [...helpers, ...rewritten], vars };
+  funcs.splice(0, funcs.length, ...helpers, ...rewritten);
+  return vars;
 }
 
 function unbounded(sourceFile: ts.SourceFile, at: ts.Node): TsCompilerDiagnostic {

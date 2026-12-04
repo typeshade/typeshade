@@ -49,6 +49,47 @@ function after(k: f32): (a: f32) => f32 { const g = k > 1. ? sq : neg; const h =
       [11, -3, 0, 1],
     );
   });
+  it('holds a parameter that the function value writes', () => {
+    agrees(
+      `function mk(start: f32): () => f32 { const next = (): f32 => { start += 1.; return start; }; return next; }
+@fragment export function fs(): vec4 { const a = mk(10.); const t = a(); return vec4(a(), t, mk(1.)(), 1.); }`,
+      [12, 11, 2, 1],
+    );
+  });
+  it('holds a vector that the function value writes', () => {
+    agrees(
+      `function mk(): () => f32 { let v = vec2(1., 2.); const next = (): f32 => { v.x += 1.; v = v + vec2(0., 1.); return v.x + v.y; }; return next; }
+@fragment export function fs(): vec4 { const a = mk(); const t = a(); return vec4(a(), t, 0., 1.); }`,
+      [7, 5, 0, 1],
+    );
+  });
+  it('reads a function value that the enclosing body replaces after the closure exists', () => {
+    agrees(
+      `function sq(a: f32): f32 { return a * a; }
+function neg(a: f32): f32 { return -a; }
+function w(): f32 { let g = sq; const h = (a: f32): f32 => g(a) + 1.; const k = h; g = neg; return k(3.); }
+@fragment export function fs(): vec4 { return vec4(w(), 0., 0., 1.); }`,
+      [-2, 0, 0, 1],
+    );
+  });
+  it('writes an object by an alias of it', () => {
+    agrees(
+      `interface P { x: f32 }
+function mk(): () => f32 { const p: P = { x: 1. }; const q = p; q.x = 5.; const read = (): f32 => p.x; return read; }
+@fragment export function fs(): vec4 { return vec4(mk()(), 0., 0., 1.); }`,
+      [5, 0, 0, 1],
+    );
+  });
+  it('refuses a cell that a function called in a loop creates', () => {
+    bothRefuse(
+      `"use typeshade";
+function mk(): () => f32 { let n = 0.; const next = (): f32 => { n += 1.; return n; }; return next; }
+function once(): f32 { const a = mk(); return a(); }
+@fragment export function fs(): vec4 { let s = 0.; for (let i = 0; i < 3; i++) { s += once(); } return vec4(s, 0., 0., 1.); }`,
+      'TS8099',
+      'This function value holds a variable in a cell, and a loop (or a function that a loop calls) creates cells without a count the compiler knows: that is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Create the function value outside the loop, or pass the variable as an argument.',
+    );
+  });
   it('refuses a cell that a loop creates, as not supported yet', () => {
     bothRefuse(
       `"use typeshade";

@@ -16,6 +16,7 @@ export interface CelledName {
   readonly irName: string;
   readonly type: ShaderType;
   readonly site: ts.Node;
+  readonly existing?: boolean;
 }
 
 const sanitized = (type: ShaderType): string => typeKey(type).replace(/[^A-Za-z0-9]+/g, '_');
