@@ -1,8 +1,3 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
 struct Ray {
   origin: vec3<f32>,
   dir: vec3<f32>,
@@ -13,19 +8,13 @@ struct Sphere {
   radius: f32,
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  var xs: array<f32, 3> = array<f32, 3>(-1.0, 3.0, -1.0);
-  var ys: array<f32, 3> = array<f32, 3>(-1.0, -1.0, 3.0);
-  let i = i32(vi);
-  let p = vec2<f32>(xs[i], ys[i]);
-  return VsOut(vec4<f32>(p, 0.0, 1.0), p);
-}
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 @fragment
-fn fs(v: VsOut) -> @location(0) vec4<f32> {
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let uv = vec2<f32>((((2.0 * p.x) / size.x) - 1.0), (1.0 - ((2.0 * p.y) / size.y)));
   let _i0a0 = vec3<f32>(0.0, 0.0, 2.0);
-  let _i0a1 = (vec3<f32>(v.uv, 0.0) + vec3<f32>(0.0, 0.0, -1.0));
+  let _i0a1 = (vec3<f32>(uv, 0.0) + vec3<f32>(0.0, 0.0, -1.0));
   var _i0_self_: Ray = Ray(_i0a0, normalize(_i0a1));
   var _i2_self_: Sphere = Sphere(vec3<f32>(0.0, 0.0, 0.0), 1.0);
   let _i1_oc = (_i0a0 - _i2_self_.center);
