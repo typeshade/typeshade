@@ -175,4 +175,16 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
   { id: 'A-8', body: 'const t = 1n;' },
   { id: 'A-9', body: 'const t = Date.now();' },
   { id: 'A-10', body: 'const l = [1., , 3.];' },
+  {
+    id: 'G-48',
+    decls:
+      'type Cond = true extends true ? true : false;\n@vertex export function vs(): builtin<"position", { invariant: Cond }> { return vec4(0., 0., 0., 1.); }',
+    body: '',
+  },
+  {
+    id: 'A-11',
+    decls:
+      '@vertex export function vs(): builtin<"position", { invariant: boolean }> { return vec4(0., 0., 0., 1.); }',
+    body: '',
+  },
 ];

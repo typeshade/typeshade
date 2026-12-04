@@ -1,5 +1,6 @@
 // Implements: Rule 6.6, Rule 6.7, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
+import { optionValueOf } from './option-value.js';
 
 export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
   builtin: 1,
@@ -18,14 +19,6 @@ export function locationRefusal(argument: ts.Expression | undefined): string {
   return bounded && +argument.text > MAX_LOCATION
     ? `@location takes one integer literal from 0 to ${String(MAX_LOCATION)}: @location(0).`
     : '@location takes one non-negative integer literal: @location(0).';
-}
-
-function isTrueLiteral(node: ts.TypeNode | undefined): boolean {
-  return (
-    node !== undefined &&
-    ts.isLiteralTypeNode(node) &&
-    node.literal.kind === ts.SyntaxKind.TrueKeyword
-  );
 }
 
 const OPTIONS = ['interpolate', 'invariant', 'blend_src'] as const;
@@ -154,7 +147,8 @@ export function typeDecoratorsOfType(
           if (!(OPTIONS as readonly string[]).includes(member.name.text)) continue;
           const value = member.type;
           if (member.name.text === 'invariant') {
-            if (isTrueLiteral(value)) decorator(member.name, undefined, member);
+            if (value !== undefined && optionValueOf(value) === 'true')
+              decorator(member.name, undefined, member);
             continue;
           }
           const values =

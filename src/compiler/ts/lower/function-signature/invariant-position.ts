@@ -4,7 +4,7 @@ import { hasInvariantDecorator } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { INVARIANT_SENTENCE } from '../../structs/io-place-messages.js';
-import { isInvariantTrue } from '../return-location.js';
+import { isInvariantTrue, refuseInvariantValue } from '../../invariant-value.js';
 import { pushDiag } from '../push-diag.js';
 
 function writesTypedInvariant(parameter: ts.ParameterDeclaration): boolean {
@@ -24,6 +24,7 @@ export function invariantPositionAttr(
   diagnostics: TsCompilerDiagnostic[],
   diagnosticsBefore: number,
 ): string | undefined {
+  if (refuseInvariantValue(parameter.type, sourceFile, diagnostics)) return undefined;
   const written =
     writesTypedInvariant(parameter) || hasInvariantDecorator(ts.getDecorators(parameter) ?? []);
   if (!written) return undefined;

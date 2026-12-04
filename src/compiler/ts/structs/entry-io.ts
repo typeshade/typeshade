@@ -22,6 +22,7 @@ import {
 import { authorTypeText } from '../context.js';
 import { diag } from './diagnostics.js';
 import { eachTypeName } from './type-names.js';
+import { refuseInvariantValue } from '../invariant-value.js';
 import { INTERPOLATE_PLACE, INVARIANT_SENTENCE } from './io-place-messages.js';
 
 const refusedIoFields = new WeakSet<StructField>();
@@ -91,6 +92,7 @@ export function setEntryAttributes(
 ): void {
   const decos = attributeDecoratorsOf(member);
   const io = readIoAttributes(diagnostics, sourceFile, decos);
+  refuseInvariantValue(member.type, sourceFile, diagnostics);
   const { interpolate, blendSrc } = readFieldOptions(member, decos, sourceFile, diagnostics);
   if (io.invalid) {
     refusedIoFields.add(field);
