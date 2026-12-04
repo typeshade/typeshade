@@ -1,32 +1,62 @@
 import type ts from 'typescript';
+import type { ShaderType } from '../../../core/ir/types.js';
+import { typeKey } from '../../../core/ir/types.js';
+import { setFunctionValueSlots, functionValueNames } from './registry.js';
 
-const known = new WeakMap<ts.SourceFile, Map<string, Set<string>>>();
-const wanted = new WeakMap<ts.SourceFile, Map<string, Set<string>>>();
+type Shapes = Map<string, readonly ShaderType[]>;
+type Table = WeakMap<ts.SourceFile, Map<string, Shapes>>;
 
-function membersIn(
-  table: WeakMap<ts.SourceFile, Map<string, Set<string>>>,
-  sourceFile: ts.SourceFile,
-  structName: string,
-): Set<string> {
-  const byStruct = table.get(sourceFile) ?? new Map<string, Set<string>>();
+const known: Table = new WeakMap();
+const wanted: Table = new WeakMap();
+
+function membersIn(table: Table, sourceFile: ts.SourceFile, structName: string): Shapes {
+  const byStruct = table.get(sourceFile) ?? new Map<string, Shapes>();
   table.set(sourceFile, byStruct);
-  const names = byStruct.get(structName) ?? new Set<string>();
+  const names = byStruct.get(structName) ?? new Map<string, readonly ShaderType[]>();
   byStruct.set(structName, names);
   return names;
 }
 
+const sameShape = (a: readonly ShaderType[], b: readonly ShaderType[]): boolean =>
+  a.length === b.length && a.every((t, i) => typeKey(t) === typeKey(b[i]!));
+
 export const functionValueMembers = (
   sourceFile: ts.SourceFile,
   structName: string,
-): readonly string[] => [...membersIn(known, sourceFile, structName)].sort();
+): readonly string[] => [...membersIn(known, sourceFile, structName).keys()].sort();
 
 export function wantFunctionValue(
   sourceFile: ts.SourceFile,
   structName: string,
   functionName: string,
+  captured: readonly ShaderType[] = [],
 ): void {
-  if (membersIn(known, sourceFile, structName).has(functionName)) return;
-  membersIn(wanted, sourceFile, structName).add(functionName);
+  const have = membersIn(known, sourceFile, structName).get(functionName);
+  if (have !== undefined && sameShape(have, captured)) return;
+  membersIn(wanted, sourceFile, structName).set(functionName, captured);
+}
+
+export interface SlotLayout {
+  readonly slots: readonly ShaderType[];
+  readonly of: ReadonlyMap<string, readonly number[]>;
+}
+
+export function slotLayoutOf(sourceFile: ts.SourceFile, structName: string): SlotLayout {
+  const shapes = membersIn(known, sourceFile, structName);
+  const slots: ShaderType[] = [];
+  const of = new Map<string, number[]>();
+  for (const name of [...shapes.keys()].sort()) {
+    const taken = new Set<number>();
+    const mine: number[] = [];
+    for (const type of shapes.get(name)!) {
+      let at = slots.findIndex((s, i) => !taken.has(i) && typeKey(s) === typeKey(type));
+      if (at < 0) at = slots.push(type) - 1;
+      taken.add(at);
+      mine.push(at);
+    }
+    of.set(name, mine);
+  }
+  return { slots, of };
 }
 
 export function settleFunctionValues(sourceFile: ts.SourceFile): boolean {
@@ -35,10 +65,14 @@ export function settleFunctionValues(sourceFile: ts.SourceFile): boolean {
   let changed = false;
   for (const [structName, names] of byStruct ?? []) {
     const members = membersIn(known, sourceFile, structName);
-    for (const n of names) {
-      if (!members.has(n)) changed = true;
-      members.add(n);
+    for (const [n, shape] of names) {
+      const have = members.get(n);
+      if (have === undefined || !sameShape(have, shape)) changed = true;
+      members.set(n, shape);
     }
+  }
+  for (const structName of functionValueNames()) {
+    setFunctionValueSlots(structName, slotLayoutOf(sourceFile, structName).slots);
   }
   return changed;
 }

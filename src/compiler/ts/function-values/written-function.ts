@@ -20,6 +20,6 @@ export function lowerWrittenFunctionValue(
   if (signature === undefined) return undefined;
   const shape = { ...signature, text: authorTypeText(contextual!) };
   const lifted = liftWritten(node, shape, 'value', scope, sourceFile, diagnostics);
-  if (lifted === undefined || !functionValueEligible(lifted, scope)) return undefined;
-  return lowerFunctionValue(lifted, sourceFile);
+  if (lifted === undefined || !functionValueEligible(lifted)) return undefined;
+  return lowerFunctionValue(lifted, node, sourceFile, scope, diagnostics);
 }

@@ -77,8 +77,10 @@ export function lowerIdentifier(
     const c = resolveLangConst(node.text);
     const declared = c === undefined ? undefined : declarationOf(node);
     if (c !== undefined && !declaresValue(declared)) return { op: 'lit', type: f32T, value: c };
+    const reported = diagnostics.length;
     const asValue = lowerNamedFunctionValue(node, contextual, sourceFile, scope, diagnostics);
     if (asValue !== undefined) return asValue;
+    if (diagnostics.length > reported) return undefined;
     if (
       scope.resolveCallee(node.text) !== undefined ||
       scope.isGenericFunction(node.text) ||
