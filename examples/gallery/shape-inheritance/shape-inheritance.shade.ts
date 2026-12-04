@@ -12,11 +12,6 @@
 // TypeScript. Both targets take a struct by value, so the gate runs the same program through
 // Tint and a WebGL2 context.
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
 abstract class Shape {
   center: vec2;
   constructor(center: vec2) {
@@ -67,23 +62,17 @@ class Ring extends Circle {
   }
 }
 
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const xs: array<f32, 3> = [-1, 3, -1];
-  const ys: array<f32, 3> = [-1, -1, 3];
-  const i = i32(vi);
-  const p: vec2 = vec2(xs[i], ys[i]);
-  return { pos: vec4(p, 0, 1), uv: p };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): vec4 {
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(2 * p.x / size.x - 1, 1 - 2 * p.y / size.y);
   const circle = new Circle(vec2(-0.45, 0), 0.3);
   const square = new Square(vec2(0.45, 0), 0.26);
   const ring = new Ring(vec2(0, 0.55), 0.22, 0.05);
   const lit: vec3 =
-    vec3(0.95, 0.42, 0.3) * circle.coverage(v.uv) +
-    vec3(0.36, 0.7, 0.98) * square.coverage(v.uv) +
-    vec3(0.98, 0.86, 0.4) * ring.coverage(v.uv);
+    vec3(0.95, 0.42, 0.3) * circle.coverage(uv) +
+    vec3(0.36, 0.7, 0.98) * square.coverage(uv) +
+    vec3(0.98, 0.86, 0.4) * ring.coverage(uv);
   return vec4(lit + vec3(0.05, 0.05, 0.08), 1);
 }

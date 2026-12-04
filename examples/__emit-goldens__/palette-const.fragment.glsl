@@ -8,11 +8,15 @@ const float[3] STOPS = float[3](0.2, 0.5, 0.8);
 const vec4[3] PALETTE = vec4[3](vec4(0.95, 0.55, 0.2, 1.0), vec4(0.2, 0.7, 0.45, 1.0), vec4(0.55, 0.3, 0.8, 1.0));
 const float HALF = 0.5;
 const vec3 GREY = vec3(HALF, HALF, HALF);
-in vec2 uv;
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 layout(location = 0) out vec4 _ret;
 
 void main() {
-  float t = ((uv.x * HALF) + HALF);
+  vec4 p = gl_FragCoord;
+  float _cse0 = (((2.0 * p.x) / size._value_.x) - 1.0);
+  float t = ((_cse0 * HALF) + HALF);
   vec4 band = SKY;
   if ((t > STOPS[0])) {
     band = PALETTE[0];

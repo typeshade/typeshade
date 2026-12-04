@@ -1,12 +1,9 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
 struct Ray {
   origin: vec2<f32>,
   dir: vec2<f32>,
 }
+
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn advance(r: ptr<function, Ray>, t: f32) {
   (*r).origin = ((*r).origin + ((*r).dir * t));
@@ -18,30 +15,22 @@ fn liftAll(ws: ptr<function, array<f32, 3>>, k: f32) {
   liftAll_liftAt(ws, k, 2);
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  var xs: array<f32, 3> = array<f32, 3>(-1.0, 3.0, -1.0);
-  var ys: array<f32, 3> = array<f32, 3>(-1.0, -1.0, 3.0);
-  let i = i32(vi);
-  let p = vec2<f32>(xs[i], ys[i]);
-  return VsOut(vec4<f32>(p, 0.0, 1.0), ((p * 0.5) + vec2<f32>(0.5, 0.5)));
-}
-
 @fragment
-fn fs(v: VsOut) -> @location(0) vec4<f32> {
-  var a: f32 = v.uv.x;
-  var b: f32 = v.uv.y;
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let uv = vec2<f32>((p.x / size.x), (1.0 - (p.y / size.y)));
+  var a: f32 = (p.x / size.x);
+  var b: f32 = (1.0 - (p.y / size.y));
   let _ifc0 = (a > b);
   let _ifc1 = select(a, b, _ifc0);
   b = select(b, a, _ifc0);
   a = _ifc1;
-  var r: Ray = Ray(v.uv, vec2<f32>(0.5, -0.25));
+  var r: Ray = Ray(uv, vec2<f32>(0.5, -0.25));
   advance(&r, (b - a));
   var w: array<f32, 3> = array<f32, 3>(a, b, 0.5);
   liftAll(&w, 0.25);
   var basis: mat2x2<f32> = mat2x2<f32>(vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0));
   basis[1] = (basis[1] * 0.5);
-  let q = (basis * (v.uv - vec2<f32>(0.5, 0.5)));
+  let q = (basis * (uv - vec2<f32>(0.5, 0.5)));
   return vec4<f32>(fract((r.origin.x * 3.0)), (w[0] * w[1]), (w[2] * (1.0 - length(q))), 1.0);
 }
 
