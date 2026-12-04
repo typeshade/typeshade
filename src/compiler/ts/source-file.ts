@@ -45,6 +45,7 @@ import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
 import { lowerSourceFunctions } from './lower/function.js';
 import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
+import { applyCells } from './function-values/cells/apply.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, carryRefusals, reportUndeclaredValues } from './semantic.js';
 import { collectModuleConsts } from './module-const.js';
@@ -349,6 +350,9 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
       vars,
     ),
   );
+  const cells = applyCells(sourceFile, funcs, diagnostics);
+  funcs.splice(0, funcs.length, ...cells.funcs);
+  vars = [...vars, ...cells.vars];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...optionalHelpersOf(funcs));

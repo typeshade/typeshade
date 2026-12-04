@@ -4,14 +4,15 @@ import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
-import { capturedName } from '../lower/local-functions/captures.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
-import { holdsItself, heldCaptureValues, refuseHeldCapture } from './captured.js';
+import { heldCaptureValues } from './captured.js';
+import { cellRead } from './cells/registry.js';
 import {
+  functionValueCaptures,
   functionValueMembers,
   functionValueTag,
   slotLayoutOf,
@@ -31,28 +32,13 @@ export function lowerFunctionValue(
   contextual?: ShaderType,
   shown: string = decl.name,
 ): Expr | undefined {
-  const captured = heldCaptureValues(decl, shown, node, sourceFile, scope, diagnostics);
-  if (captured === undefined) return undefined;
-  const own = decl.params.slice(captured.length);
+  const own = decl.params.slice(scope.capturesOf(decl.name).length);
   const type = contextual ?? functionValueT({ params: own.map((p) => p.type), ret: decl.ret! });
   const structName = (type as { name: string }).name;
-  if (holdsItself(captured, structName, sourceFile)) {
-    const at = captured.findIndex((c) => holdsItself([c], structName, sourceFile));
-    refuseHeldCapture(
-      { name: capturedName(scope.capturesOf(decl.name)[at] as ts.Node), reason: 'itself' },
-      shown,
-      node,
-      sourceFile,
-      diagnostics,
-    );
-    return undefined;
-  }
-  wantFunctionValue(
-    sourceFile,
-    structName,
-    decl.name,
-    captured.map((c) => c.type),
-  );
+  const held = heldCaptureValues(decl, shown, node, sourceFile, scope, diagnostics, structName);
+  if (held === undefined) return undefined;
+  const captured = held.values;
+  wantFunctionValue(sourceFile, structName, decl.name, held.slots);
   const mine = slotLayoutOf(sourceFile, structName);
   const where = mine.of.get(decl.name) ?? [];
   const args: Expr[] = [
@@ -83,12 +69,17 @@ export function heldMemberCalls(
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
     const slots = layout.of.get(names[i]!) ?? [];
-    const leading = slots.map((slot): Expr => ({
-      op: 'member',
-      type: layout.slots[slot]!,
-      base: held,
-      field: `c${String(slot)}`,
-    }));
+    const mine = functionValueCaptures(sourceFile, structName, names[i]!);
+    const leading = slots.map((slot, j): Expr => {
+      const read: Expr = {
+        op: 'member',
+        type: layout.slots[slot]!,
+        base: held,
+        field: `c${String(slot)}`,
+      };
+      const cell = mine[j]?.cell;
+      return cell === undefined ? read : cellRead(cell, read);
+    });
     const call = lowerUserCall(
       node,
       resultCopyOf(decl, signature.ret, sourceFile) ?? decl,

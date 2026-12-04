@@ -587,17 +587,15 @@ export function run(k: f32): f32 {
   });
 
   it('be a value while it writes a variable it captures (proposal 0162, D5)', () => {
-    const asValue = (name: string): string =>
-      `${TS_CODES.UNSUPPORTED} "${name}" is a function value, and it reads "k", which it or the code around it writes after the value exists: a function value that holds a changing variable is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "k" as an argument, or call "${name}" where its value is needed.`;
     expect(
-      only(
+      errorsOf(
         RUN(`export function run(k: f32): f32 {
   const f = (x: f32): f32 => { k += x; return k; };
   const g = f;
-  return k;
+  return k + g(1.);
 }`),
       ),
-    ).toBe(asValue('f'));
+    ).toEqual([]);
   });
 });
 
