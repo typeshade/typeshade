@@ -673,7 +673,7 @@ This section keeps the history: the text above stays as it was written, and each
 
 ### Amendment A2. The value of `invariant` is read through aliases, and a non-literal `boolean` is refused in both halves (2026-12-04)
 
-**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC) and revised it the same day, after the owner answered Q1. That session is a Claude Code agent session. This line is attribution, not approval. The owner decided the direction, the reason, the words and the scope (A2.1). The independent review ran and its findings are applied (A2.11). The words that the review changed are new, and the owner has not read them. The owner has not yet said "merge" for this pull request. Decisions D1 to D4, the delivered configuration and Amendment A1 are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A2.7 is not started.
+**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC) and revised it the same day, after the owner answered Q1. That session is a Claude Code agent session. This line is attribution, not approval. The owner decided the direction, the reason, the words and the scope (A2.1). The independent review ran and its findings are applied (A2.11). The owner saw the words that the review changed, and approved them as shown on 2026-12-04, except the "Enforced by" bullet, which was not shown word for word (A2.1). The owner approved the merge on 2026-12-04. The merge is the orchestrating session's. Decisions D1 to D4, the delivered configuration and Amendment A1 are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A2.7 is not started.
 
 **What the first draft said.** The first draft of this amendment (pull request #2014, head `79530557`) read the value as written text and refused an alias to `true` or `false` as Question Q1. The owner's answer to Q1 replaced that reading. The rule, the sentences and the tables below are the revised ones.
 
@@ -713,7 +713,25 @@ Decisions on Q2 to Q5:
 
 Consequences:
 
-- The words of A2 (T1, T2, the sentence of Rule 6.6, the sentence and the row of §53) were approved as shown. The independent review (A2.11) changed some of them. The changed words are new texts that the owner has not read. A2.11 lists them with the approved wording beside each.
+- The words of A2 (T1, T2, the sentence of Rule 6.6, the sentence and the row of §53) were approved as shown on 2026-12-04. The independent review (A2.11) changed some of them.
+
+Decision on the revised words and on the merge:
+
+- Date: 2026-12-04. The orchestrating session showed the owner, in the conversation, the approved wording against the new wording (relayed; the session that records this did not read the owner's own message):
+  - the sentence of Rule 6.6, with the new wording in full;
+  - T1, unchanged;
+  - T2, with the phrase "declared in this file" deleted;
+  - T3, in full;
+  - the sentence of §53 ("an alias that the program declares or imports") and the split of the refusal row into three rows (T1, T2, T3);
+  - the order for a `@vertex` result written `location<0, vec4, { invariant: boolean }>`: T1 first, and the `TS8020` of R1 after the author writes `{ invariant: true }`.
+- It also showed the changed facts. Imported aliases are in scope. A namespace member gives `TS8014` today. TypeScript refuses an enum member. An indexed access gives `TS8002` today, and may give two diagnostics until the proposal of issue #2015.
+- It did not show the "Enforced by" bullet word for word.
+- Option 1, recommended: merge, then start the implementing pull request. Risk shown: no re-review after the findings were applied.
+- Option 2: change sentences, then merge.
+- Option 3: a re-review first.
+- The owner's word: "대기항목 승인" (English: approval of the pending items), in reply to a list of pending items of which this pull request was one.
+- Reading of the orchestrating session (inference, not the owner's words): option 1 for this pull request.
+- Deviation, as fact: no re-review ran after the findings of A2.11 were applied. Option 3 was offered and not chosen.
 - Q4: A2 stays about `invariant`. Next action: Amendment A3 of proposal 0167, in its own pull request. The text of A2.9, item 3, is input for A3 and is not part of A2.
 - Q5: next actions: a new proposal that declares Rules 6.6 and 6.9, and a bug issue for the stray struct line. The issue is #2015 (opened 2026-12-04, re-measured on `origin/main` at `7cb33c579`). The text of A2.9, item 4, is input for that proposal and is not part of A2.
 
@@ -793,7 +811,7 @@ After A2, in each of the six places, both halves (proposal, not run):
 - `changes/README.md` counts a code added or removed as a change to what downstream repositories show. A2 adds none, so `codes: []` stays.
 - Rule 12.5: the text is part of the contract. A later change to it is a change to the surface.
 - What the sentences quote. The text that the author wrote, and the resolved type when the written text is an alias. Reason: the author fixes what the author typed, and the resolved type tells why a name that looks like a literal is refused. The linker renames an imported alias on a clash (A2.2), so the quoted text comes from the author's source through `written(start, end)` of `withLinkedOrigin` (`src/compiler/ts/source-file.ts`), not from the joined text (review finding F6).
-- Three texts, one for each reason. The owner approved T1 and the first form of T2 on 2026-12-04. Text T3 and the second form of T2 came from the independent review (A2.11) and are texts that the owner has not read (A2.11, list).
+- Three texts, one for each reason. The owner approved T1 and the first form of T2 on 2026-12-04. Text T3 and the second form of T2 came from the independent review (A2.11) and the owner approved them as shown on 2026-12-04 (A2.1).
 - T1, for a type that resolves to `boolean` (`boolean`, `true | false`, an alias of either). Approved text, unchanged. `<written>` is the text of the value, and `, which is boolean` is left out when the written text is `boolean`:
 
   `invariant is written "<written>", which is boolean: it takes the literal true or false, as { invariant: true }. A type that is both does not say which one the program means. Write { invariant: true } for the promise, or write no option.`
@@ -813,12 +831,12 @@ After A2, in each of the six places, both halves (proposal, not run):
   `invariant is written "<written>", which is not supported yet. Write the literal true or false, or an alias of one: { invariant: true }, or write no option.`
 
 - Rule 12.4, one diagnostic for one mistake. A `location<…>` result written `{ invariant: boolean }` has two mistakes: the value, and the place. Proposal: report the value first, as D2 item 4 does for R1 and R2. After the author writes `{ invariant: true }`, R2 gives its `TS8010`.
-- The same order for a vertex result. A `@vertex` result written `location<0, vec4, { invariant: boolean }>` gets T1 and not the `TS8020` of R1. This is new (finding F7). The owner has not read it. After the author writes `{ invariant: true }`, R1 gives its `TS8020`.
+- The same order for a vertex result. A `@vertex` result written `location<0, vec4, { invariant: boolean }>` gets T1 and not the `TS8020` of R1. This is new (finding F7). The owner approved it as shown on 2026-12-04 (A2.1). After the author writes `{ invariant: true }`, R1 gives its `TS8020`.
 - Two diagnostics stay where TypeScript itself refuses the value: `string` and a cycle (open item 2). T2 or T3 stands beside the editor's `typescript` line.
 
 #### A2.5 The text of Rule 6.6 and of surface §53 (proposed text)
 
-The owner approved the Rule 6.6 sentence, the §53 sentence and the §53 row below on 2026-12-04, "as shown". The independent review found that they turn gaps into designed refusals (F1) and say "of the file" where the linker also joins imported aliases (F6). The "Approved text" lines keep what the owner saw. The "New text" lines are texts that the owner has not read.
+The owner approved the Rule 6.6 sentence, the §53 sentence and the §53 row below on 2026-12-04, "as shown". The independent review found that they turn gaps into designed refusals (F1) and say "of the file" where the linker also joins imported aliases (F6). The "Approved text" lines keep what the owner saw. The "New text" lines are the words that the owner approved as shown on 2026-12-04 (A2.1), except the "Enforced by" bullet, which was not shown word for word.
 
 Rule 6.6. After the sentence of A1.3 ("`{ invariant: false }` is the same as no option: …"):
 
@@ -964,7 +982,7 @@ Open items, each with its reason and next action:
 2. A form that TypeScript itself refuses (a cycle, `string` as the value) gives T2 or T3 beside the editor's `typescript` line. That is two diagnostics for one mistake (Rule 12.4). Next action: the implementing session records the disposition.
 3. Hover and completion of the editor were not run. Next action: the implementing session runs them.
 4. Which pull request implements A2. Pull request #2003 implements A1 and is a draft. A2 can ride in it, or in a pull request of its own with `Change: 0167`. Next action: the orchestrating session chooses.
-5. The words that the review changed (A2.11, list) wait for the owner. The owner's "merge" of this pull request is not given. Next action: show the list to the owner.
+5. The "Enforced by" bullet of A2.5 was not shown to the owner word for word. Next action: the implementing session shows it before its pull request is ready, or the owner accepts it with the implementation. The merge of this pull request is the orchestrating session's.
 6. Amendment A3 (Q4) and the proposal for a whole-option alias (Q5). Next action: each in its own pull request. Issue #2015 holds the bug part of Q5.
 7. The Document control row "Identity and status" of this proposal is stale (A2.11, F9). Next action: a pull request of its own.
 8. Not run: Tint, ANGLE, any device, `bun scripts/bundle-boundary.ts`, and every "After A2" cell.
@@ -983,7 +1001,7 @@ Rests on, checked one by one against `docs/owner-decisions.md` (OD-1 to OD-12):
 #### A2.10 Status
 
 - The status of the proposal stays `implemented`. The rule followed is the one of A1.8: `changes/README.md` has no sentence on an amended proposal that is `implemented`, its lifecycle step 4 and the "implemented" row of its evidence table keep pending work pending, and `scripts/changes.ts` accepts `Change: 0167` for an `implemented` proposal.
-- Status of A2: drafted and revised on 2026-12-04. The direction is decided (A2.1). The owner decided Q2 to Q5 on 2026-12-04 (A2.1). The independent review ran and its findings are applied (A2.11). The changed words are new texts that the owner has not read. The owner's "merge" is not given. The implementation is not started.
+- Status of A2: drafted and revised on 2026-12-04. The direction is decided (A2.1). The owner decided Q2 to Q5 on 2026-12-04 (A2.1). The independent review ran and its findings are applied (A2.11). The owner approved the changed words as shown on 2026-12-04, except the "Enforced by" bullet, which was not shown word for word. The owner approved the merge, and the merge is the orchestrating session's. No re-review ran after the findings were applied (A2.1). The implementation is not started.
 
 #### A2.11 Independent review record
 
@@ -1002,7 +1020,7 @@ Findings, and the answer to each:
 9. F9. Housekeeping. Answer: this section is the record the README asks for. The Document control row "Identity and status" still says `status: accepted` and "the merge is not done" while the front matter says `implemented`. It is old, outside A2, and not changed here. Next action: a pull request of its own corrects it. A2.1 is rewritten in shorter sentences. Issue #2015 and A2 now describe Q5 differently (see below).
 10. Item 8 of the report (implementation notes) is the list "Implementation notes" of A2.7. The test plan no longer has a cycle under `bothRefuse` (A2.7, test 8).
 
-Texts that the owner has not read. Each is new after the owner's "승인" of 2026-12-04, and each waits for the owner. The approved wording is the wording that the owner saw.
+Texts that the review changed, shown and approved. Each is new after the owner's "승인" of 2026-12-04. The owner saw each one on 2026-12-04 and approved it as shown, except the "Enforced by" bullet, which was not shown word for word (A2.1). The approved wording is the wording that the owner saw first.
 
 | Text                                 | Approved wording                                                                                                                                                                                                                                                                                                                | New wording                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Caused by  |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
