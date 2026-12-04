@@ -1,7 +1,7 @@
 // Implements: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
-import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
+import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import { fileFunctionsOf } from '../context.js';
@@ -15,7 +15,6 @@ export function functionValueEligible(decl: FuncDecl, scope: LoweringScope): boo
     decl.stage === undefined &&
     decl.kernel !== true &&
     decl.ret !== undefined &&
-    decl.ret.kind !== 'void' &&
     (fileFunctionsOf(scope.calleeTable()).captures.get(decl.name)?.length ?? 0) === 0
   );
 }
@@ -31,14 +30,13 @@ export function lowerFunctionValue(decl: FuncDecl, sourceFile: ts.SourceFile): E
   };
 }
 
-export function lowerHeldCall(
+export function heldMemberCalls(
   node: ts.CallExpression,
   held: Expr,
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined {
-  const signature = functionValueSignature(held.type)!;
+): Expr[] | undefined {
   const structName = (held.type as { name: string }).name;
   const decls = functionValueMembers(sourceFile, structName).map((name) =>
     scope.resolveCallee(name),
@@ -52,6 +50,19 @@ export function lowerHeldCall(
     if (call === undefined) return undefined;
     calls.push(call);
   }
+  return calls;
+}
+
+export function lowerHeldCall(
+  node: ts.CallExpression,
+  held: Expr,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): Expr | undefined {
+  const signature = functionValueSignature(held.type)!;
+  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
+  if (calls === undefined) return undefined;
   if (calls.length === 0) return { op: 'lit', type: signature.ret, value: 0 };
   if (calls.length === 1) return calls[0]!;
   return {
@@ -60,6 +71,30 @@ export function lowerHeldCall(
     scrutinee: { op: 'member', type: u32T, base: held, field: 'tag' },
     cases: calls.slice(0, -1).map((call, tag) => [tag, call] as const),
     default: calls[calls.length - 1]!,
+  };
+}
+
+export function lowerHeldVoidCall(
+  node: ts.CallExpression,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+): { readonly stmt: Stmt | undefined } | undefined {
+  const held = heldCallee(node.expression, sourceFile, scope, []);
+  if (held === undefined || functionValueSignature(held.type)!.ret.kind !== 'void') {
+    return undefined;
+  }
+  const calls = heldMemberCalls(node, held, sourceFile, scope, diagnostics);
+  if (calls === undefined) return { stmt: undefined };
+  const bodies = calls.map((expr): Stmt[] => [{ s: 'call', expr }]);
+  if (bodies.length === 1) return { stmt: { s: 'call', expr: calls[0]! } };
+  return {
+    stmt: {
+      s: 'switch',
+      scrut: { op: 'member', type: u32T, base: held, field: 'tag' },
+      cases: bodies.slice(0, -1).map((body, tag) => ({ values: [tag], body })),
+      defaultBody: bodies[bodies.length - 1]!,
+    },
   };
 }
 

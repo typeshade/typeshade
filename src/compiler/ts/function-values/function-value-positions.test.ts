@@ -110,15 +110,3 @@ function mk(): (a: f32) => f32 { return (a) => a + 10.; }
     expect(result.glsl?.fragment).toContain('switch (');
   });
 });
-
-describe('a written function type that stays refused (proposal 0162, D3)', () => {
-  it('refuses a function type that returns nothing', () => {
-    bothRefuse(
-      `${head}function noop(): void {}
-function mk(): () => void { return noop; }
-@fragment export function fs(): vec4 { return vec4(0.); }`,
-      'TS8002',
-      '"() => void" is a function type, and a function value returns a value: this is not supported yet (change 0162).',
-    );
-  });
-});
