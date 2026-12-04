@@ -1,11 +1,6 @@
 const Disc_SIZE: f32 = 0.2;
 const Capped_SIZE: f32 = 0.35;
 
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
 struct Disc {
   radius: f32,
   center: vec2<f32>,
@@ -17,6 +12,8 @@ struct Capped {
   center: vec2<f32>,
   tint: vec3<f32>,
 }
+
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
   return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
@@ -82,15 +79,9 @@ fn Capped_super_Disc_set_size(self_: ptr<function, Capped>, r: f32) {
   (*self_).radius = max(r, 0.01);
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  let x = ((f32((vi & 1u)) * 4.0) - 1.0);
-  let y = ((f32((vi >> 1u)) * 4.0) - 1.0);
-  return VsOut(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>(x, y));
-}
-
 @fragment
-fn fs(v: VsOut) -> @location(0) vec4<f32> {
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let uv = vec2<f32>((((2.0 * p.x) / size.x) - 1.0), (1.0 - ((2.0 * p.y) / size.y)));
   var a: Disc;
   Disc_unit_into(&a);
   Disc_at(&a, vec2<f32>(-0.45, 0.0));
@@ -104,8 +95,8 @@ fn fs(v: VsOut) -> @location(0) vec4<f32> {
   Disc_at(&_chain, vec2<f32>(0.0, 0.55));
   Disc_sized(&_chain, 0.1);
   var c: Disc = Disc_tinted(&_chain, vec3<f32>(0.9, 0.3, 0.4));
-  var col: vec3<f32> = mix(vec3<f32>(0.07, 0.08, 0.14), a.tint, Disc_coverage(&a, v.uv));
-  col = mix(col, b.tint, (1.0 - _smoothstep_f32((b.radius - 0.01), b.radius, length((v.uv - b.center)))));
-  col = mix(col, c.tint, Disc_coverage(&c, v.uv));
+  var col: vec3<f32> = mix(vec3<f32>(0.07, 0.08, 0.14), a.tint, Disc_coverage(&a, uv));
+  col = mix(col, b.tint, (1.0 - _smoothstep_f32((b.radius - 0.01), b.radius, length((uv - b.center)))));
+  col = mix(col, c.tint, Disc_coverage(&c, uv));
   return vec4<f32>(col, 1.0);
 }

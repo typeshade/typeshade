@@ -6,6 +6,9 @@ struct Ring {
   int n;
   float radius;
 };
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 float around4_fs_petal(float r, vec2 p) {
   float _licm0 = p.x;
   float _licm1 = p.y;
@@ -55,11 +58,11 @@ bool array_some_fs_p(vec2 p, float[3] bands) {
   }
   return false;
 }
-in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
-  vec2 p = uv;
+  vec4 frag = gl_FragCoord;
+  vec2 p = vec2((((2.0 * frag.x) / size._value_.x) - 1.0), (1.0 - ((2.0 * frag.y) / size._value_.y)));
   vec3 col = vec3(0.05, 0.06, 0.1);
   col = mix(col, vec3(0.95, 0.7, 0.3), (1.0 - smoothstep(0.0, 0.01, (length(p) - 0.2))));
   col = mix(col, vec3(0.3, 0.7, 0.95), (1.0 - smoothstep(0.0, 0.01, around4_fs_petal(0.1, p))));

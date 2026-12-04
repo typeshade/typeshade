@@ -10,6 +10,9 @@ struct Orbit {
   float radius;
   float speed;
 };
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 float Rng_next(inout Rng self_) {
   self_.seed = ((self_.seed * 1664525u) + 1013904223u);
   return (float((self_.seed >> 8u)) * 5.960464477539063e-8);
@@ -23,11 +26,11 @@ vec2 Orbit_at(Orbit self_, float t) {
   float a = (t * self_.speed);
   return (vec2(cos(a), sin(a)) * self_.radius);
 }
-in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
-  vec2 p = uv;
+  vec4 frag = gl_FragCoord;
+  vec2 p = vec2((((2.0 * frag.x) / size._value_.x) - 1.0), (1.0 - ((2.0 * frag.y) / size._value_.y)));
   Orbit orbit = Orbit(0.45, 1.5);
   Orbit_set_span(orbit, 0.9);
   Rng rng = Rng(7u);
