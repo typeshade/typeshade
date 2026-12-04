@@ -1,3 +1,4 @@
+// Verifies: Rule 6.6
 import { describe, expect, it } from 'vitest';
 import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
