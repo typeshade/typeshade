@@ -1,0 +1,351 @@
+---
+id: '0171'
+title: The options of an attribute type may be written as a named object type
+status: draft
+rules:
+  - '6.6'
+  - '6.9'
+surface:
+  - 32
+  - 53
+exports: []
+exports-removed: []
+codes: []
+examples: []
+names: []
+downstream: []
+---
+
+<!-- doc-refs: skip-file — a proposal names the files it will change -->
+
+**Document control**
+
+| Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0171, `status: draft`. The front matter is the identity and lifecycle authority. `rules: ['6.6', '6.9']` is declared because the proposal adds one sentence to Rule 6.6 and one to Rule 6.9. `surface: [32, 53]` is declared for the sentence and the rows of §53 and for the generic-alias row of §32 (question Q3). No approval applies yet.                                                                                                                                 |
+| Date and attribution          | 2026-12-04 (UTC). An AI agent (Claude, a Claude Code session of the orchestrating session of issue #2015) drafted it on that date. The owner decided the direction on 2026-12-04 in the conversation (see "Owner's decisions"). That decision is a direction. It is not an approval of this text. No independent review has run.                                                                                                                                                        |
+| Applicability / Effectivity   | `src/compiler/ts/attribute-types.ts`, `src/compiler/ts/structs/inheritance.ts`, `src/compiler/ts/lower/return-location.ts`, `src/compiler/ts/lower/function-signature/`, `src/compiler/ts/builtin-type-form.ts`, `src/language-service/diagnostics/same-mistake-spans.ts` (readers of the options argument), `docs/language-design.md` Rules 6.6 and 6.9, `docs/use-typeshade-surface.md` §32 and §53, `CHANGELOG.md`. No release version is assigned.                                  |
+| Review baseline               | `origin/main` at `572d0807a` (the merge of pull request #2014, which holds Amendment A2 of proposal 0167). Every measured cell below was measured at that commit on 2026-12-04, with `bothHalves` of `src/testing/both-halves.ts` and Bun. Tint was measured on 2026-12-04 with Chrome for Testing 158.0.8127.36 (WebGPU on SwiftShader). The draft pull request of this branch is `claude/proposal-0171-option-object-alias`. Its number is recorded after the pull request is opened. |
+| Review and revision authority | Issue #2015 holds the bug part. Git records revisions. Pull request review and merge records establish decisions. This proposal states no decision beyond the one in "Owner's decisions".                                                                                                                                                                                                                                                                                               |
+
+## What changes
+
+Issue #2015 reports that a type alias of an options object, written as the third argument of `location<n, T, O>`, drops the option. The WGSL then holds a struct that the author did not write. This proposal records the owner's decision to support the form, and the rule that supports it.
+
+Proposed behaviour (nothing here is implemented):
+
+1. Where an attribute type takes options, the options may be written as a named type: a `type` alias of an object type, an `interface`, an intersection of such types, an alias of one of these, declared in the program or imported.
+2. The compiler reads that type as the options it names, as it reads the same options written in place. Each member is an option name. The value of each option is read by the rules of Amendments A2 and A3 of proposal 0167.
+3. A named type that stands where options stand is not a struct (Rule 6.9). The compiler emits no struct for it.
+4. In the second argument of `builtin<N, …>`, a name that resolves to an object type is the options. Any other name is the written type of the migration form (Rule 6.6).
+5. A form that the reader does not read yet is refused as not supported yet, with a sentence of its own (A3.4 style). It is never dropped.
+
+The places are those of Rule 6.6: the second argument of `builtin<…>` and the third argument of `location<n, T, O>`, on a vertex or fragment result, on a field of an entry struct, and on an entry parameter.
+
+Example, one before and one after (OD-4). The source is the one of issue #2015, and the author writes the options once, as a named type:
+
+```ts
+"use typeshade";
+type ObjI = { interpolate: "flat" };
+@fragment export function fs(): location<0, vec4, ObjI> {
+  return vec4(1);
+}
+```
+
+- Before, `origin/main` at `572d0807a`: no diagnostic in either half. The WGSL is:
+
+```wgsl
+struct ObjI {
+  interpolate: u32,
+}
+
+@fragment
+fn fs() -> @location(0) vec4<f32> {
+  return vec4<f32>(1.0);
+}
+```
+
+The result line has no `@interpolate(flat)`. The struct `ObjI` is a stray line.
+
+- After this proposal, no diagnostic in either half. The WGSL is the emit of `{ interpolate: "flat" }` written in place, and it holds no struct:
+
+```wgsl
+@fragment
+fn fs() -> @location(0) @interpolate(flat) vec4<f32> {
+  return vec4<f32>(1.0);
+}
+```
+
+A second example, for a position. Before, the author who writes `type Pos = { invariant: true }` and `@vertex export function vs(): builtin<"position", Pos>` gets four diagnostics in both halves, and the first one reads `"Pos.invariant" is at a location and is "true"; …`. After, no diagnostic, and the result line is `-> @invariant @builtin(position) vec4<f32>`.
+
+Exclusions:
+
+- The value of each option (an alias of `true`, of `"flat"` or of `0`) is Amendments A2 and A3 of proposal 0167. This proposal reads the object. Those amendments read the value.
+- No new author-facing name, no new code and no new example is added.
+- The decorated form (`@interpolate("flat")`) is not touched.
+
+### The part that is a plain bug, and the part that needs the owner
+
+- Plain bug, no proposal: the module holds a struct that the author never wrote (issue #2015). Rule 6.6 says that an option is written in an object type of options, and the compiler already reads such a type written in place (rows L1, P1). No rule makes a named options type a struct. The struct comes from the struct table: it collects every `type` over an object literal and every `interface` that a type name reaches (`reachableCandidates` of `src/compiler/ts/structs/inheritance.ts` visits every type name of the file, the options argument included). That inference was read from the code. It was not run in a debugger.
+- Not a plain bug, needs the owner: what the compiler does instead of emitting the struct. Two answers exist. Read the options (this proposal), or refuse the form. A refusal needs a new sentence of §53 (Rule 12.5), and OD-9 allows it only as "not supported yet". The owner decided on 2026-12-04 to read the options. Removing the struct alone would leave the dropped option as the one fault left, so it is not a fix.
+- Order: the implementing pull request fixes the struct and reads the options in one change, with `Change: 0171`. A pull request that removes only the struct is not proposed.
+
+## Why
+
+### Measurement record
+
+Configuration. Date 2026-12-04. Tree `origin/main` at `572d0807a`. Tools: `bothHalves` for one file, and `compile()` with `readDocument` beside the language service for the imported rows. The probes are scratch scripts and are not committed. C is `compile()`, E is the language service. A dash means no diagnostic. Pull request #2003 (Amendment A1 of proposal 0167) is not merged, so `{ invariant: false }` is not read yet on this tree. In every row below the two halves gave the same list of diagnostics, except the rows that name a `typescript` line. **Not run:** ANGLE and any WebGL2 driver, any device, hover and completion of the editor, the gzip size of any bundle, every "After" cell (proposal, no code is written).
+
+The places measured:
+
+- Position, with `{ invariant: true }`: a vertex result `@vertex vs(): builtin<"position", O>` (`vres`), a field `pos: builtin<"position", O>` of the struct a vertex entry returns (`spos`) and a fragment parameter `fs(p: builtin<"position", O>)` (`fpar-pos`).
+- Location, with `{ interpolate: "flat" }`: a bare fragment result `location<0, vec4, O>` (`fres`), a field `uv: location<0, f32, O>` of the struct a vertex entry returns (`sloc`), and a fragment parameter written the same way (`fpar-loc`).
+- Pair, with `blend_src`: two fields `a` and `b` of a struct that a fragment entry returns (`pair`).
+
+Table 1. Position places, `O` as the options.
+
+| Row | How the options are written                                                                                            | Main: C, E, emit                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | in place, `{ invariant: true }`                                                                                        | C -. E -. `@invariant` in each place                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| N2  | `type O = { invariant: true }`, `O`                                                                                    | `vres`: four diagnostics in each half. `spos`: two. `fpar-pos`: four. The texts are in Table 4. No module                                                                                                                                                                                                                                                                                                                                                  |
+| N3  | a chain `type O0 = { invariant: true }`, `type O = O0`; and `interface O { invariant: true }`                          | as N2, naming `O0` for the chain                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| N4  | imported: `import type { O as LO }` with `export type O = { invariant: true }`                                         | `vres`: the four codes of N2 in another order (`TS8020` first). No module                                                                                                                                                                                                                                                                                                                                                                                  |
+| N5  | a generic alias `type Opt<T> = { invariant: T }`, `Opt<true>`                                                          | one `TS8010` in each place: `"Opt" is a generic type alias; a generic struct is written as a class, class Opt<T> { invariant: T } (surface §32).`                                                                                                                                                                                                                                                                                                          |
+| N6  | an alias with an unknown key `type O = { invariant: true, color: 1 }`                                                  | the diagnostics of N2, and two more: `TS8003` and `TS8002` for `color`                                                                                                                                                                                                                                                                                                                                                                                     |
+| N7  | the unknown key written in place: `{ invariant: true, color: 1 }`                                                      | C -. E -. `@invariant`. The key `color` is dropped with no word                                                                                                                                                                                                                                                                                                                                                                                            |
+| N8  | an intersection in place, `{ invariant: true } & { invariant: true }`; and an alias intersection `A & B`               | `TS8002` in both halves: `An intersection is one value in every one of its types at once, and { invariant: true } and { invariant: true } have different layouts, so no GPU value is both. Only a brand is erased: a property under a "unique symbol" key, or one typed as a string literal.` The alias form names `A and B`. `TS8002` `Unsupported type syntax "true".` comes beside it, once for the inline form and twice for the alias form. No module |
+| N9  | the alias also used as a value type elsewhere (`class UsesO { o: O }`)                                                 | as N2                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| N10 | a builtin whose second argument is a named type that is the written type: `type U = u32`, `builtin<"vertex_index", U>` | C -. E: the `TS8028` warning of the migration form, `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "tshc migrate".` The same as the written `u32`                                                                                                                                                                                                                                                                  |
+
+Table 2. Location places, `O` as the options.
+
+| Row | How the options are written                                                                                                                                | Main: C, E, emit                                                                                                                                                                      |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L1  | in place, `{ interpolate: "flat" }`                                                                                                                        | C -. E -. `@interpolate(flat)` in each place                                                                                                                                          |
+| L2  | `type ObjI = { interpolate: "flat" }`, `ObjI` (issue #2015)                                                                                                | C -. E -. No `@interpolate`. The module holds `struct ObjI { interpolate: u32, }`. The same in the three places. The GLSL text has no struct and no `flat`                            |
+| L3  | a chain `type O0 = {…}`, `type O = O0`                                                                                                                     | C -. E -. No `@interpolate`. A stray `struct O0 { interpolate: u32, }`                                                                                                                |
+| L4  | `interface O { interpolate: "flat" }`; `class O { interpolate: "flat"; }`                                                                                  | C -. E -. No `@interpolate`. A stray `struct O`                                                                                                                                       |
+| L5  | imported: an alias, an interface, and an alias of an unexported alias `H`                                                                                  | C -. E -. No `@interpolate`. A stray struct: `O` for the alias and the interface, `H` for the last                                                                                    |
+| L6  | a generic alias `type Opt<T> = { interpolate: T }`, `Opt<"flat">`                                                                                          | one `TS8010` in each place: `"Opt" is a generic type alias; a generic struct is written as a class, class Opt<T> { interpolate: T } (surface §32).`                                   |
+| L7  | an alias with an unknown key `type O = { interpolate: "flat", color: 1 }`                                                                                  | one `TS8002` in each place: `Unsupported type syntax "1".` No module                                                                                                                  |
+| L8  | the unknown key written in place: `{ interpolate: "flat", color: 1 }`                                                                                      | C -. E -. `@interpolate(flat)`. The key `color` is dropped with no word                                                                                                               |
+| L9  | the alias also used as a value type                                                                                                                        | as L2                                                                                                                                                                                 |
+| L10 | an alias with two options, `{ interpolate: "flat", invariant: false }`; and `A & { invariant: false }`                                                     | one `TS8002`: `Unsupported type syntax "false".` No module. The cause is the same struct reading (`false` is not a struct field type)                                                 |
+| L11 | an optional member, `type O = { interpolate?: "flat" }`                                                                                                    | C -. E -. No `@interpolate`. Two stray structs: `O` and `_opt_u32_`. In place, `{ interpolate?: "flat" }` is read as `"flat"` (Amendment A2, row `{ invariant?: true }`)              |
+| L12 | an alias of `{}`: `type O = {}`; in place: `{}`                                                                                                            | the alias: `TS8010`: `Struct "O" has no fields. WGSL requires a struct to declare at least one member, so an empty one cannot be emitted.` In place: C -. E -                         |
+| L13 | an intersection that gives one option two values: `A & B`, `type A = { interpolate: "flat" }`, `type B = { interpolate: "linear" }`; and the same in place | C -. E -. No `@interpolate`. The alias form holds stray structs `A` and `B`. The inline form holds none. The option is dropped in both                                                |
+| L14 | an alias of a union of object types, `{ interpolate: "flat" } \| { interpolate: "linear" }`                                                                | C -. E -. No `@interpolate`. No struct                                                                                                                                                |
+| L15 | `Readonly<O>` and `Partial<O>`, `Readonly<{ … }>`                                                                                                          | C -. No `@interpolate`, and a stray `struct O` for the alias forms. E `typescript 2304`: `Cannot find name 'Readonly'.` (the ambient library has no utility types). The halves differ |
+| L16 | `typeof o` with `const o = { interpolate: "flat" } as const`                                                                                               | `TS8022` in both halves: `Object literal { interpolate } does not match a known struct.` No module                                                                                    |
+
+Table 3. Pair, `blend_src`, and a name that is also a struct.
+
+| Row | How it is written                                                                                                                                                         | Main: C, E, emit                                                                                                                                                                                                                                           |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1  | in place, `{ blend_src: 0 }` and `{ blend_src: 1 }`                                                                                                                       | C -. E -. `enable dual_source_blending;`, `@blend_src(0)`, `@blend_src(1)`                                                                                                                                                                                 |
+| P2  | `type O = { blend_src: 0 }` and in place `{ blend_src: 1 }`; the same as an `interface`; an alias intersection `A & B` (`{ interpolate: "flat" }` and `{ blend_src: 0 }`) | `TS8002` `Unsupported type syntax "0".` and `TS8010` `Struct "P" declares { blend_src: 1 } and not { blend_src: 0 }; a dual-source blend mixes two colours, so both sit at the same location<…>.` in both halves. No module. The author wrote both sources |
+| P3  | the same intersection in place, `{ interpolate: "flat" } & { blend_src: 0 }`                                                                                              | the two diagnostics of P2 in the other order                                                                                                                                                                                                               |
+| V1  | a struct that is named like options and stands where a value type stands: `type Q = { interpolate: f32 }`, `fs(q: Q)`                                                     | `TS8010`: `"Q.interpolate" has no location and the vertex results give "interpolate" none: write location<n, T> on it.` It is a struct there, and stays one                                                                                                |
+| V2  | `builtin<"frag_depth", O>` with `type O = { interpolate: "flat" }`                                                                                                        | `TS8003`: `Builtin "frag_depth" is "f32"; this declares it "O".` and `TS8003`: `Function "fs" return type mismatch: declared O, got f32.` The name is read as the written type                                                                             |
+
+Table 4. The texts of rows N2 to N4 (each place, in order). `fpar-pos` adds the parameter case.
+
+| Place      | Diagnostics, in order                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vres`     | 1. `TS8003`: `"O.invariant" is at a location and is "true"; a value passed between stages is a numeric scalar or a numeric vector. Send its components as separate locations.` 2. `TS8002`: `Unsupported type syntax "true".` 3. `TS8020`: `"vs" is a vertex entry, so what it returns has to carry the position: give "O" a field typed builtin<"position">.` 4. `TS8003`: `Function "vs" return type mismatch: declared O, got vec4.` |
+| `spos`     | 1. `TS8002`: `Unsupported type syntax "true".` 2. `TS8003`: `Builtin "position" is "vec4"; this declares it "O".`                                                                                                                                                                                                                                                                                                                       |
+| `fpar-pos` | 1. `TS8003`: the first text of `vres`. 2. `TS8002`: `Unsupported type syntax "true".` 3. `TS8003`: `Builtin "position" is "vec4"; this declares it "O".` 4. `TS8003`: `Function "fs" return type mismatch: declared vec4, got O.`                                                                                                                                                                                                       |
+
+Table 5. Tint, measured 2026-12-04 (Rule 12.6, Rule 13.3). The modules are the emit of the compiler.
+
+| Row | WGSL                                                                              | Tint     |
+| --- | --------------------------------------------------------------------------------- | -------- |
+| S1  | the stray struct of L2 with the fragment result that has no `@interpolate`        | accepted |
+| S2  | `@location(0) @interpolate(flat) vec4<f32>` as a fragment result (the emit of L1) | accepted |
+| S3  | `@invariant @builtin(position) vec4<f32>` as a vertex result (the emit of N1)     | accepted |
+
+Findings:
+
+- F1. The three position places refuse the named form with sentences that name the wrong problem (`"O.invariant" is at a location`, `Builtin "position" is "vec4"; this declares it "O"`). The author wrote a valid option.
+- F2. The location places accept the named form, drop the option and emit a struct (rows L2 to L5, L9, L11, L13). No half says anything.
+- F3. The same cause gives two behaviours: a refusal in the position places and a silent drop in the location places. The cause is that the options argument of `location` is never resolved, and that the second argument of `builtin` is the options only when it is an object type literal (`attributeArgumentsOf` of `src/compiler/ts/attribute-types.ts`).
+- F4. A named type that stands where options stand is collected as a struct, because the struct table reaches every type name of the file (L2 to L5).
+- F5. An intersection, an alias of a union of objects and a conflicting intersection are dropped in place as well (rows L13, L14). This is outside the named form but inside the same silent-drop class.
+- F6. An unknown key is dropped with no word in place (N7, L8). A named type that holds one is refused with the wrong sentence (N6, L7).
+- F7. The ambient library of the editor takes the named form (no `typescript` line in rows L2 to L5), so TypeScript resolves the alias. The two halves differ only on `Readonly` and `Partial` (L15), which the ambient library does not declare.
+- F8. The Tint result is not the problem. Tint accepts the stray struct and the module without the attribute (S1). The fault is the meaning that the author wrote and the compiler dropped (OD-9).
+- F9. Nothing in the three downstream directories searched, in the site workspace, or in the compiler's `examples/` writes a named options type (see "What it owes downstream").
+
+### The text that each refusal rests on
+
+- Rule 6.6 says that the other attributes of an input or output are "an object type of options". The word "object type" does not say that it must be written in place. TypeScript takes a named type there (F7).
+- Rule 6.9 names four spellings of a struct, among them "an object type literal written where a type stands". Rule 6.6 and Rule 6.9 do not say which one holds at an options place. The compiler already reads an object literal in place as options (L1). So the practice holds that Rule 6.6 is the more specific rule (inference).
+
+## Owner's decisions
+
+This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
+
+- OD-3: the language stays small. The proposal adds no name and no code. It removes a refusal and a silent drop.
+- OD-9: a form is refused for two reasons only. The first reason is "the compiler does not implement it yet", and the diagnostic says so. This is the reason of the forms that stay unread (generic alias, class, union of objects, utility types).
+- OD-12: a form TypeScript accepts is not refused for the compiler's convenience. A named options type is such a form. The refusal of a form that stays unread goes on `docs/gap-register.md` as open work.
+- OD-1: a TypeScript tool's acceptance is not a criterion. The named type is read because its meaning is clear, not because the editor takes it.
+- OD-4: the example above and the questions show the owner what changes.
+- OD-6: nothing is released, so no warning release is owed for a refusal of a form that was dropped (inference).
+
+The owner's decision of 2026-12-04 (fact, relayed). The orchestrating session read the owner's word "승인" as option 1 of question Q5 of Amendment A2 of proposal 0167 (A2.1, A2.9 item 4):
+
+- Option 1, recommended by the orchestrating session: a whole-option alias is read too, as a new proposal of its own (it reaches Rule 6.9). The stray struct line is opened as a bug issue before that. The issue is #2015.
+- Option 2: not done, gap register only.
+- The owner's word: "승인", once, for the four questions Q2 to Q5.
+- Reading of the orchestrating session (inference, not the owner's words): option 1.
+- The task of the orchestrating session names the form `Position<vec4f, Opt>` as an example. That spelling is not in the surface. The surface has `builtin<"position", O>` and `location<n, T, O>`. This proposal uses those, which the orchestrating session called "the equivalent forms the surface has".
+
+What the owner has not decided: the words of any sentence, text or question below.
+
+## Why the compiler cannot do it
+
+Not applicable: the proposal adds no author-facing name, no code and no new form of the language. The compiler can read a named options type, and the position of the type tells it that it is options. The proposal exists because the work changes the text of Rules 6.6 and 6.9 and the rows of surface §53 and §32 (criteria `rules` and `visible` of `changes/README.md`).
+
+## What it touches
+
+- Rule 6.6 (`rules`): two sentences (below) and one "Enforced by" bullet.
+- Rule 6.9 (`rules`): one sentence (below).
+- Surface §53 (`surface`): one sentence and the rows of the refusals of the new texts.
+- Surface §32 (`surface`): the row of the generic alias, if question Q3 answers "not supported yet where options stand". If the owner answers otherwise, §32 is removed from the front matter.
+- `docs/gap-register.md`, `src/testing/gap-register-probes.ts` and `scripts/gap-register-baseline.json`: one probe and one row for each form that stays unread (A2.7 gives the ratchet).
+- `docs/language-service-api.md`: one clause in the row of `TS8028`, if the new texts use it.
+- `CHANGELOG.md`: one entry. `reqs/`: `bun run reqs:sync`, `python scripts/doorstop-check.py -C` and a person's review.
+- `codes`, `exports`, `exports-removed`, `examples`, `names`: none. `downstream`: empty (see the end of this document).
+
+### The proposed text of the rules (proposal)
+
+Rule 6.6. One sentence follows the sentence that ends "(change 0111, D7; change 0135, D2.3).":
+
+> The options may be written in place or as a named type that stands where the options stand: a `type` of an object type, an `interface`, an intersection of such types, or an alias of one, declared in the program or imported. `type Pos = { invariant: true }` gives `builtin<"position", Pos>` the options `{ invariant: true }`, and `interface Flat { interpolate: "flat" }` gives `location<0, vec4, Flat>` the options `{ interpolate: "flat" }`. In the second argument of `builtin<…>`, a name that resolves to an object type is the options, and any other name is the written type of the migration form.
+
+Rule 6.9. One sentence follows the first sentence of the rule:
+
+> A type that stands where options stand (Rule 6.6) is not a struct, whatever its spelling, and the compiler emits no struct for it.
+
+"Enforced by" of Rule 6.6 gains one bullet:
+
+> - `src/compiler/ts/lower/function-signature/option-object-named-type.test.ts`, which holds each named form to the emit of the same options written in place, in both halves, in a vertex position result, a struct field position, a fragment position parameter, a location result, a location field and a location parameter, and holds the module to no struct for the named type (change 0171).
+
+The test file carries a `Verifies: Rule 6.6` tag for `bun run reqs:sync`.
+
+Surface §53, the paragraph that begins "**`interpolate`, `invariant` and `blend_src` are attributes an author writes.**". One sentence is added after the sentences that Amendments A2 and A3 of proposal 0167 add:
+
+> The options may be a named type: `type Pos = { invariant: true }`, `builtin<"position", Pos>` is `builtin<"position", { invariant: true }>`.
+
+### The proposed texts (proposal)
+
+No text of an existing refusal changes. The new texts are the sentences of rows G, X, K and C1. `<written>` is the text that the author wrote, taken from the author's source through `written(start, end)` of `withLinkedOrigin` (`src/compiler/ts/source-file.ts`), because the linker renames an imported name on a clash. The code is `TS8028` (`ATTRIBUTE_NAME`): the codes of this part of the compiler are `TS8028` for an attribute that is not written as the language reads it, and `codes: []` stays. Rule 12.5 makes each text part of the contract.
+
+- G, a generic alias where options stand (replaces the `TS8010` sentence of rows N5 and L6 at an options place, and only there):
+
+  `"<written>" is a generic type alias, which is not supported yet where options stand. Write the options in place, { interpolate: "flat" }, or declare an alias with no type parameter.`
+
+- X, a type where options stand that the reader does not read yet (a class, a union of object types, a `typeof` query, a utility type such as `Readonly<O>`):
+
+  `"<written>" stands where options stand, which is not supported yet. Write the options in place, or as a type alias or an interface of option names: { interpolate: "flat" }.`
+
+- K, a member that is not an option name, in a named type (only if question Q2 answers "refuse"):
+
+  `"<written>" stands where options stand, and "<key>" is not an option. The options are interpolate, invariant and blend_src. Remove "<key>".`
+
+- C1, an intersection that gives one option two values:
+
+  `"<written>" gives <key> two values, <first> and <second>, so no value is both. Write the option once.`
+
+Order of two mistakes (Rule 12.4). A refused options type is reported first, once, at the written name. The values inside it are not read after that. After the author fixes it, the value readers of Amendments A2 and A3 of proposal 0167 report theirs.
+
+### The mechanism (proposal)
+
+Read from the code at `572d0807a`. `attributeArgumentsOf` of `src/compiler/ts/attribute-types.ts` is the one function that splits the arguments of an attribute type. It returns the options node as written. Its readers check `ts.isTypeLiteralNode(options)` or read the members of the node, so a name gives nothing. The readers are `typeDecoratorsOfType` (`attribute-types.ts`), `refuseBlendSource` and `isInvariantTrue` (`lower/return-location.ts`), `lower/function-signature/invariant-position.ts` and `bare-result-refusals.ts`, `builtin-type-form.ts` and the editor's `same-mistake-spans.ts`.
+
+Proposal:
+
+1. A function, here called `optionMembersOf` (a name for the proposal; the implementing pull request may choose another), in a file of its own in `src/compiler/ts/`. It takes the options node and the source file, and returns the members, each a property signature of an option name. It resolves a type literal, an `interface`, an alias, an alias of an alias, an intersection (the members of each side, in order), and an imported name (the linker joins an imported name into the source text, so the table of the file holds it; this was measured for rows L5 and N4 as a stray struct, and a reader was not run).
+2. `attributeArgumentsOf` takes a source file and resolves the second argument of `builtin<…>`: a name that resolves to an object type is the options. A name that resolves to anything else stays the value (rows N10, V2).
+3. Every reader of item 1's list reads the members through `optionMembersOf`. The A2 and A3 value readers then read each member.
+4. `reachableCandidates` of `src/compiler/ts/structs/inheritance.ts` does not visit the options argument of an attribute type. A type that is reached only there is not collected as a struct. A type that is also used as a value type stays a struct through that use (rows V1, N9, L9).
+5. Both halves read one function, so Rule 12.7 holds by construction. The ambient types do not change.
+
+Not decided here: where `optionMembersOf` lives for the editor's `same-mistake-spans.ts`. The editor imports from the compiler today (A2.6).
+
+### Tests owed, in both halves
+
+1. `bothTake` for each named form (alias, chain, interface, imported alias, intersection) in the six places, with the emit equal, byte for byte, to the emit of the same options in place, and with no `struct` of that name in the WGSL.
+2. `bothTake` for `blend_src` in a pair (row P2), with the emit equal to row P1.
+3. `bothRefuse` with the full text for G, X, C1 and, if Q2 answers "refuse", K, each in a location place and in a position place.
+4. `bothTake` that a struct named like options and used as a value type stays a struct (rows V1 and N9), and that `builtin<"vertex_index", U>` with `type U = u32` stays the migration form (row N10).
+5. A test that the options argument of an attribute type is not read as a struct in `reachableCandidates`.
+6. The rows of the gap register for each form that stays unread (`src/gap-register-ratchet.test.ts`).
+7. Tint, once, with its valid neighbours (Rule 13.3): the named forms emit the same module as the forms in place, so one run of the in-place modules (Table 5, rows S2 and S3) covers both.
+
+Notes for the implementation: `src/compiler/ts/attribute-types.ts` has 175 lines. `src/compiler/ts/builtin-check.ts` has 538 lines and stands in `scripts/file-size-baseline.json`: it must not grow. No comment line in `src/`, except a `Why:` comment. `scripts/comment-baseline.json` must not rise. `src/both-halves-policy.test.ts` applies to the new test file.
+
+Bundles. `scripts/bundle-boundary.ts` refuses the front end in the bundles that it measures. The reader lives in `src/compiler/ts/`, so no budget of `scripts/bundle-budget.json` can grow from it (inference). Not run: `bun scripts/bundle-boundary.ts`.
+
+### Draft impact estimate
+
+Known impact (from the code read): one new reader file, five to seven edited files in `src/compiler/ts/`, one edited file of the editor, one new test file, two rule sentences, one surface sentence and the rows of the new texts, and the gap-register rows. Compatibility: a program that wrote a named options type compiled and dropped the option, or was refused with a wrong sentence. After the change it compiles with the option. A program that wrote an unknown key in a named type was refused with the wrong sentence (rows N6, L7). Dependencies: the value readers of Amendments A2 and A3 of proposal 0167, which are drafted and not written. This proposal can be implemented with its own object reader first, and it reads a value as the code reads it today (a literal) until those amendments land. Tools: none beyond the repository's gates. Unknown, not zero: the time of the work, and the size of the reader for an imported name.
+
+### Independent review record
+
+Not yet run. `changes/README.md` asks for one review by an agent or a person that did not write this proposal, before the owner decides. The record states the reviewer, the date, the revision, each finding and the answer to it. No finding exists yet.
+
+### Approval and plan record
+
+This record does not yet apply. Acceptance will require the owner's decision with its pull request reference, the approved revision and scope, assigned responsibilities and agreed milestones, and the finalized declared impacts. The owner's decision of 2026-12-04 is a direction, as "Owner's decisions" says.
+
+### Configuration and validation record
+
+This record does not yet apply. Delivery will require the accepted revision, the implementing commits and pull requests, the delivered configuration, the observed results of the tests above, the Tint run, the document audit (`bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C`) and the recorded deviations. Required future evidence is not a completed result.
+
+## Open questions for the owner
+
+Each question has its action, reason, risk and whether it can be undone. The recommendation is first. Questions Q2 and Q6 set two rules against each other, so they have none.
+
+1. Q1. Is a name in the second argument of `builtin<…>` read as the options when it resolves to an object type? Recommended: yes.
+   - Action: apply item 4 of "What changes". A name that resolves to anything else stays the written type (rows N10, V2).
+   - Reason (inference): no built-in value has a struct type, so an object type in that place can only be options. The migration form writes a scalar or vector name, never an object.
+   - Risk: an author who writes an object type there by mistake gets the sentence of the options reader (G, X, K or C1), not the `TS8003` of a wrong written type.
+   - Can be undone: yes.
+2. Q2. What happens to a key that is not an option name, in a named type and in place? No recommendation: two rules point different ways.
+   - Rule A: OD-12 (`docs/owner-decisions.md`): a form TypeScript accepts is not refused for the compiler's convenience, and a refusal stands only on a rule or an owner decision. TypeScript accepts `{ invariant: true, color: 1 }` as the options (rows N7, L8). Example: `location<0, vec4, { interpolate: "flat", color: 1 }>` compiles, as it does today, and `color` is ignored.
+   - Rule B: OD-9, second reason, with the owner's answer to Q2 of Amendment A2 (a value that the compiler drops with no word is refused, A2.1). The key `color` has no meaning on the GPU, and the compiler drops it. Example: the same source gets text K, `"{ interpolate: "flat", color: 1 }" stands where options stand, and "color" is not an option. …`, and the author who typed `invarient: true` learns of it.
+   - Facts: today the inline form ignores the key (N7, L8), and the named form is refused with the wrong sentence (N6, L7). Either answer changes one of the two.
+   - Action for the owner: say which rule holds for an unknown key. Risk: A keeps a typo silent. B adds a refusal of a form TypeScript accepts, in place too. Can be undone: before the implementation, yes.
+3. Q3. A generic alias where options stand (`type Opt<T> = { interpolate: T }`, `Opt<"flat">`). Recommended: not supported yet, with text G, and a row of the gap register.
+   - Action: refuse with text G at an options place. Reason: the reader would need to substitute type arguments, which no other reader of the options needs, and the search found no program that writes it (F9). OD-9, first reason.
+   - Risk: OD-12 names this a gap, and it stays open work. Can be undone: yes, by a later amendment.
+   - Alternative: read it by substitution now. Cost: a larger reader.
+4. Q4. An intersection of option types (`A & B`). Recommended: read it as the members of both sides, in order. One option that gets two different values is refused with text C1.
+   - Reason: TypeScript accepts it and gives the author the keys of both types. No rule refuses it for the program's meaning (OD-12).
+   - Risk: none found beyond the cost of the reader. Today the same intersection written in place is dropped with no word (L13), so the change closes a second silent drop.
+   - Can be undone: yes.
+5. Q5. A `class` and an alias of a union of object types where options stand. Recommended: read an `interface` and refuse the other two with text X as not supported yet, with rows of the gap register.
+   - Reason: an `interface` and a `type` have the same members. A class adds constructors and methods, and a union gives no single set of options. OD-9, first reason.
+   - Risk: OD-12 names both refusals as gaps. Can be undone: yes.
+   - Alternative: read a class by its members. Cost: the reader must refuse the members that make a class not a plain object type (Rule 6.9).
+6. Q6. Texts G, X, C1 and, by Q2, K, with the two sentences of the rules. No recommendation: two rules point different ways on the number of new sentences.
+   - OD-3 (the language stays small, and what the author must read does not grow) favours few texts. Example, `location<0, vec4, Opt<"flat">>`: reuse the existing sentence of rows N5 and L6, `"Opt" is a generic type alias; a generic struct is written as a class, class Opt<T> { interpolate: T } (surface §32).` The sentence says that the author wrote a struct, which is not what the author wrote.
+   - OD-9 and OD-12 (a form not implemented yet is refused as "not supported yet", and a form TypeScript accepts is a gap that says so) favour a text of its own for each. Example, the same source: text G, `"Opt<"flat">" is a generic type alias, which is not supported yet where options stand. …`.
+   - Action for the owner: say which side holds, or accept the drafted words. Risk: any choice sets the text of a refusal, and Rule 12.5 makes it part of the contract. Can be undone: before the implementation, yes.
+7. Q7. Does Rule 6.6 hold over Rule 6.9 at an options place? Recommended: yes, as the first sentence of Rule 6.9 above says.
+   - Reason (inference): the compiler already reads an object literal in place as options (L1), and Rule 6.6 names the options directly. Rule 6.9 says that "an object type literal written where a type stands" is a struct, and an options argument is also a place where a type stands. Without the sentence the two rules can be read against each other.
+   - Risk: none found. Can be undone: yes.
+
+Open items, each with its reason and next action:
+
+1. The reader for an imported name was not run. Measured: the stray struct of an imported alias, interface and chain (L5), so the table of the joined file holds the name. Next action: the implementing session runs test 1 with `readDocument`.
+2. Which pull request implements this proposal, and its order against Amendments A2 and A3 of proposal 0167. Both amendments are drafted and not approved. Next action: the orchestrating session chooses.
+3. `Readonly` and `Partial` give `typescript 2304` in the editor and nothing in `compile()` (L15). That is a difference of the two halves outside this proposal (the ambient library has no utility types). Next action: the orchestrating session decides whether to open an issue.
+4. Hover and completion of the editor were not run. Next action: the implementing session runs them.
+5. No independent review ran. Next action: an independent review, then the owner's answers to Q1 to Q7.
+6. Not run: ANGLE and any WebGL2 driver, any device, `bun scripts/bundle-boundary.ts`, and every "After" cell.
+
+## What it owes downstream
+
+Nothing is declared: `downstream` is empty. Date 2026-12-04. Directories `/home/user/typenn`, `/home/user/typecv`, `/home/user/typeaudio`, `/home/user/typeplot`, `/home/user/web` (the site workspace) and `/home/user/typeshade/examples`, files `.ts`, `.tsx`, `.js`, `.md` and `.mdx`, without `node_modules`, `dist`, `.git` and `changes`. Command: `grep -rnE "(type|interface)\s+\w+\s*=?\s*\{[^}]*\b(interpolate|invariant|blend_src)\b|(location|builtin)<[^>]*,\s*[A-Z]\w*\s*>"`. Result: no line. The pages of the site that write `{ interpolate: "flat" }` write it in place, and no page states the refusal of a named options type as a rule. `vscode-typeshade` was not searched, because no checkout is attached. The expected work is an estimate: none, or one sentence in the page of the attribute types after the implementation. If a search of `vscode-typeshade` finds a page that states the old behaviour, an amendment adds the repository to `downstream` before the implementation merges.
