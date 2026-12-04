@@ -21,24 +21,27 @@ struct _opt_Sample_ {
   Sample value;
   bool present;
 };
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 _opt3_f32_ _opt_widen_struct_opt_f32_2_f32_(_opt_f32_ v0) {
   return _opt3_f32_(v0.value, v0.present, true);
 }
-in vec2 uv;
 layout(location = 0) out vec4 color;
 
 void main() {
-  float _i1a0 = uv.x;
+  vec4 p = gl_FragCoord;
+  float _cse0 = (p.x / size._value_.x);
   _opt_Sample_ _i1ret = _opt_Sample_(Sample(_opt_f32_(0.0, false)), false);
-  _opt_f32_ _cse0 = _opt_f32_(0.0, false);
-  if ((_i1a0 < 0.333)) {
-    _i1ret = _opt_Sample_(Sample(_cse0), false);
+  _opt_f32_ _cse1 = _opt_f32_(0.0, false);
+  if ((_cse0 < 0.333)) {
+    _i1ret = _opt_Sample_(Sample(_cse1), false);
   } else {
     _opt_f32_ _sel0;
-    if ((_i1a0 < 0.666)) {
-      _sel0 = _cse0;
+    if ((_cse0 < 0.666)) {
+      _sel0 = _cse1;
     } else {
-      _sel0 = _opt_f32_(_i1a0, true);
+      _sel0 = _opt_f32_(_cse0, true);
     }
     _opt_f32_ _i1_a0 = _sel0;
     Sample _i1_self_ = Sample(_i1_a0);

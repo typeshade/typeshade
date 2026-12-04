@@ -16,35 +16,39 @@ struct _opt_Hit_ {
   Hit value;
   bool present;
 };
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 _opt_f32_ root(float x) {
   if ((x < 0.0)) {
     return _opt_f32_(0.0, false);
   }
   return _opt_f32_(sqrt(x), true);
 }
-in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
-  float x = ((uv.x * 2.0) - 1.0);
-  _opt_f32_ _cse0 = _opt_f32_(0.0, false);
+  vec4 p = gl_FragCoord;
+  float _cse0 = (p.x / size._value_.x);
+  float _cse1 = (1.0 - (p.y / size._value_.y));
+  vec2 uv = vec2(_cse0, _cse1);
+  float x = ((_cse0 * 2.0) - 1.0);
+  _opt_f32_ _cse2 = _opt_f32_(0.0, false);
   _opt_f32_ shade;
-  if ((uv.y > 0.5)) {
-    shade = _opt_f32_(uv.y, true);
+  if ((_cse1 > 0.5)) {
+    shade = _opt_f32_(_cse1, true);
   } else {
-    shade = _cse0;
+    shade = _cse2;
   }
   _opt_f32_ _gv0 = root(x);
   float _i5ret = mix(_gv0.value, 0.0, (_gv0.present == false));
-  float _i6a0 = uv.x;
-  float _i6ret = mix((_i6a0 * 0.5), 0.0, (true == false));
+  float _i6ret = mix((_cse0 * 0.5), 0.0, (true == false));
   float r = (_i5ret + _i6ret);
-  float _i1a0 = uv.y;
   _opt_f32_ _i1ret;
-  if ((_i1a0 <= 0.0)) {
-    _i1ret = _cse0;
+  if ((_cse1 <= 0.0)) {
+    _i1ret = _cse2;
   } else {
-    _i1ret = _opt_f32_((_i1a0 * 0.5), true);
+    _i1ret = _opt_f32_((_cse1 * 0.5), true);
   }
   float _i2ret;
   if ((_gv0.present && _i1ret.present)) {
@@ -67,14 +71,14 @@ void main() {
   float _i3_b = dot(_i3a0, _i3a1);
   float _i3_c = (dot(_i3a0, _i3a0) - 0.25);
   float _i3_disc = ((_i3_b * _i3_b) - _i3_c);
-  vec2 _cse2 = vec2(0.0, 0.0);
-  _opt_Hit_ _cse1 = _opt_Hit_(Hit(0.0, _cse2), false);
+  vec2 _cse4 = vec2(0.0, 0.0);
+  _opt_Hit_ _cse3 = _opt_Hit_(Hit(0.0, _cse4), false);
   if ((_i3_disc < 0.0)) {
-    _i3ret = _cse1;
+    _i3ret = _cse3;
   } else {
     float _i3_t = ((-_i3_b) - sqrt(_i3_disc));
     if ((_i3_t < 0.0)) {
-      _i3ret = _cse1;
+      _i3ret = _cse3;
     } else {
       Hit _i3_h = Hit(_i3_t, normalize((_i3a0 + (_i3a1 * _i3_t))));
       _i3ret = _opt_Hit_(_i3_h, true);
@@ -82,6 +86,6 @@ void main() {
   }
   _opt_Hit_ hit = _i3ret;
   float _i4ret = mix(0.0, hit.value.t, hit.present);
-  vec2 n = mix(_cse2, hit.value.normal, bvec2(hit.present));
+  vec2 n = mix(_cse4, hit.value.normal, bvec2(hit.present));
   _ret = vec4(r, g, ((_i4ret * 0.5) + (n.x * 0.25)), 1.0);
 }
