@@ -4,34 +4,65 @@ import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { typeKey, u32T, type ShaderType } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
-import { fileFunctionsOf } from '../context.js';
+import { capturedName } from '../lower/local-functions/captures.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { resultCopyOf } from '../use-inference.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { functionValueSignature, functionValueT } from './registry.js';
-import { functionValueMembers, functionValueTag, wantFunctionValue } from './state.js';
+import { zeroOfInner } from '../optional/values.js';
+import { holdsItself, heldCaptureValues, refuseHeldCapture } from './captured.js';
+import {
+  functionValueMembers,
+  functionValueTag,
+  slotLayoutOf,
+  wantFunctionValue,
+} from './state.js';
 
-export function functionValueEligible(decl: FuncDecl, scope: LoweringScope): boolean {
-  return (
-    decl.stage === undefined &&
-    decl.kernel !== true &&
-    decl.ret !== undefined &&
-    (fileFunctionsOf(scope.calleeTable()).captures.get(decl.name)?.length ?? 0) === 0
-  );
+export function functionValueEligible(decl: FuncDecl): boolean {
+  return decl.stage === undefined && decl.kernel !== true && decl.ret !== undefined;
 }
 
 export function lowerFunctionValue(
   decl: FuncDecl,
+  node: ts.Node,
   sourceFile: ts.SourceFile,
-  type: ShaderType = functionValueT({ params: decl.params.map((p) => p.type), ret: decl.ret! }),
-): Expr {
+  scope: LoweringScope,
+  diagnostics: TsCompilerDiagnostic[],
+  contextual?: ShaderType,
+  shown: string = decl.name,
+): Expr | undefined {
+  const captured = heldCaptureValues(decl, shown, node, sourceFile, scope, diagnostics);
+  if (captured === undefined) return undefined;
+  const own = decl.params.slice(captured.length);
+  const type = contextual ?? functionValueT({ params: own.map((p) => p.type), ret: decl.ret! });
   const structName = (type as { name: string }).name;
-  wantFunctionValue(sourceFile, structName, decl.name);
-  return {
-    op: 'construct',
-    type,
-    args: [{ op: 'lit', type: u32T, value: functionValueTag(sourceFile, structName, decl.name) }],
-  };
+  if (holdsItself(captured, structName, sourceFile)) {
+    const at = captured.findIndex((c) => holdsItself([c], structName, sourceFile));
+    refuseHeldCapture(
+      { name: capturedName(scope.capturesOf(decl.name)[at] as ts.Node), reason: 'itself' },
+      shown,
+      node,
+      sourceFile,
+      diagnostics,
+    );
+    return undefined;
+  }
+  wantFunctionValue(
+    sourceFile,
+    structName,
+    decl.name,
+    captured.map((c) => c.type),
+  );
+  const mine = slotLayoutOf(sourceFile, structName);
+  const where = mine.of.get(decl.name) ?? [];
+  const args: Expr[] = [
+    { op: 'lit', type: u32T, value: functionValueTag(sourceFile, structName, decl.name) },
+  ];
+  for (const [i, slot] of mine.slots.entries()) {
+    const j = where.indexOf(i);
+    args.push(j >= 0 ? captured[j]! : zeroOfInner(slot, (n) => scope.structByName(n)));
+  }
+  return { op: 'construct', type, args };
 }
 
 export function heldMemberCalls(
@@ -46,16 +77,25 @@ export function heldMemberCalls(
   const decls = functionValueMembers(sourceFile, structName).map((name) =>
     scope.resolveCallee(name),
   );
+  const layout = slotLayoutOf(sourceFile, structName);
+  const names = functionValueMembers(sourceFile, structName);
   const calls: Expr[] = [];
   for (const [i, decl] of decls.entries()) {
     if (decl === undefined) return undefined;
+    const slots = layout.of.get(names[i]!) ?? [];
+    const leading = slots.map((slot): Expr => ({
+      op: 'member',
+      type: layout.slots[slot]!,
+      base: held,
+      field: `c${String(slot)}`,
+    }));
     const call = lowerUserCall(
       node,
       resultCopyOf(decl, signature.ret, sourceFile) ?? decl,
       sourceFile,
       scope,
       i === 0 ? diagnostics : [],
-      { shown: decl.name },
+      { shown: decl.name, ...(leading.length > 0 ? { leading } : {}) },
     );
     if (call === undefined) return undefined;
     calls.push(call);

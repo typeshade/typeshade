@@ -9,10 +9,9 @@ import { genericInstanceFor } from './generic-instance.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { functionValueEligible, lowerFunctionValue } from './value.js';
 
-function samePassed(decl: FuncDecl, params: readonly ShaderType[]): boolean {
+function samePassed(own: FuncDecl['params'], params: readonly ShaderType[]): boolean {
   return (
-    decl.params.length === params.length &&
-    decl.params.every((p, i) => typeKey(p.type) === typeKey(params[i]!))
+    own.length === params.length && own.every((p, i) => typeKey(p.type) === typeKey(params[i]!))
   );
 }
 
@@ -32,19 +31,24 @@ export function lowerNamedFunctionValue(
   if (decl === undefined || !scope.calleeReady(decl, node, sourceFile, diagnostics)) {
     return undefined;
   }
-  if (!functionValueEligible(decl, scope)) return undefined;
+  if (!functionValueEligible(decl)) return undefined;
+  const own = decl.params.slice(scope.capturesOf(decl.name).length);
   if (
     signature !== undefined &&
-    samePassed(decl, signature.params) &&
+    samePassed(own, signature.params) &&
     askResultOf(decl, node, sourceFile, signature.ret)
   ) {
-    return lowerFunctionValue(decl, sourceFile, contextual);
+    return lowerFunctionValue(decl, node, sourceFile, scope, diagnostics, contextual, node.text);
   }
   return lowerFunctionValue(
     decl,
+    node,
     sourceFile,
+    scope,
+    diagnostics,
     isCallerDecidedResult(decl, sourceFile)
-      ? functionValueT({ params: decl.params.map((p) => p.type), ret: f32T })
+      ? functionValueT({ params: own.map((p) => p.type), ret: f32T })
       : undefined,
+    node.text,
   );
 }
