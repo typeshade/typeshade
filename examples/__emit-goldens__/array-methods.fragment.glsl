@@ -7,6 +7,9 @@ struct Light {
   float radius;
   vec3 color;
 };
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 float[3] array_map_fs_f(vec2 p, Light[3] lights) {
   float[3] out_ = float[3](0.0, 0.0, 0.0);
   out_[0] = distance(lights[0].pos, p);
@@ -60,11 +63,11 @@ bool array_every_fs_p_1(float[3] d) {
   }
   return true;
 }
-in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
-  vec2 p = uv;
+  vec4 frag = gl_FragCoord;
+  vec2 p = vec2((((2.0 * frag.x) / size._value_.x) - 1.0), (1.0 - ((2.0 * frag.y) / size._value_.y)));
   Light[3] lights = Light[3](Light(vec2(-0.5, -0.3), 0.35, vec3(1.0, 0.45, 0.2)), Light(vec2(0.45, -0.1), 0.3, vec3(0.2, 0.6, 1.0)), Light(vec2(0.0, 0.5), 0.25, vec3(0.4, 1.0, 0.5)));
   float[3] d = array_map_fs_f(p, lights);
   float nearest = array_reduce_fs_f_1(d);

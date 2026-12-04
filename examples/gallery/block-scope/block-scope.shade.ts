@@ -17,28 +17,18 @@
 
 const RINGS: f32 = 6;
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-// Fullscreen triangle, as `cutout.shade.ts` draws it: no vertex buffer, a centred [-1, 1] uv.
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const x = f32(vi & 1) * 4 - 1;
-  const y = f32(vi >> 1) * 4 - 1;
-  return { pos: vec4(x, y, 0, 1), uv: vec2(x, y) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): vec4 {
-  const r = length(v.uv);
+export function fs(frag: builtin<"position">): vec4 {
+  const uv = vec2(2 * frag.x / size.x - 1, 1 - 2 * frag.y / size.y);
+  const r = length(uv);
   // Where in its ring this pixel is, 0 at the inner edge and 1 at the outer: a float `%=`.
   let band: f32 = r * RINGS;
   band %= 1;
   // The same operator on a vector: where in its cell this pixel is, both components at once.
   // WGSL keeps `cell %= 1.`; GLSL ES 3.00 takes `floatMod` on the whole `vec2`.
-  let cell: vec2 = v.uv * RINGS;
+  let cell: vec2 = uv * RINGS;
   cell %= 1;
   // Four steps up across the band, then three dips: the same counter name in two loops, and
   // the same `p` in two bodies.

@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { closureUse, declarationOf, functionAround } from '../lower/closures.js';
-import { declaresFunction } from '../lower/local-functions/model.js';
+import { declaresFunction, localFunctionOf } from '../lower/local-functions/model.js';
 import { literalMethodsOf } from './literal-struct.js';
 
 export interface CapturedLocal {
@@ -11,7 +11,6 @@ export interface CapturedLocal {
 
 export interface LiteralCaptures {
   readonly locals: readonly CapturedLocal[];
-  readonly calledLocalFunction: ts.Node | undefined;
 }
 
 function firstUse(body: ts.Node, decl: ts.Node, name: string): ts.Identifier | undefined {
@@ -30,17 +29,28 @@ function firstUse(body: ts.Node, decl: ts.Node, name: string): ts.Identifier | u
 
 export function capturesOfLiteral(node: ts.ObjectLiteralExpression): LiteralCaptures {
   const locals: CapturedLocal[] = [];
-  let calledLocalFunction: ts.Node | undefined;
-  for (const method of literalMethodsOf(node)) {
-    const use = closureUse(method as unknown as ts.FunctionDeclaration, declaresFunction);
-    for (const g of use.calls) calledLocalFunction ??= g;
+  const reached = new Set<ts.Node>();
+  const take = (body: ts.Node, fn: ts.FunctionDeclaration): void => {
+    const use = closureUse(fn, declaresFunction);
     for (const c of use.captures) {
       if (locals.some((l) => l.decl === c.decl)) continue;
-      const at = firstUse(method, c.decl, c.name);
+      const at = firstUse(body, c.decl, c.name);
       if (at !== undefined) locals.push({ decl: c.decl, name: c.name, use: at });
     }
-  }
-  return { locals, calledLocalFunction };
+    for (const g of use.calls) {
+      if (reached.has(g)) continue;
+      reached.add(g);
+      const callee = ts.isFunctionDeclaration(g)
+        ? g
+        : ts.isVariableDeclaration(g)
+          ? localFunctionOf(g)
+          : undefined;
+      if (callee !== undefined) take(callee, callee as unknown as ts.FunctionDeclaration);
+    }
+  };
+  for (const method of literalMethodsOf(node))
+    take(method, method as unknown as ts.FunctionDeclaration);
+  return { locals };
 }
 
 function writtenTarget(node: ts.Node): ts.Expression | undefined {

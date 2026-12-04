@@ -113,10 +113,9 @@ const EXPECTED_REFUSALS: readonly { id: string; stage: string; match: RegExp }[]
   { id: 'msaa-resolve', stage: 'vertex', match: /msaaTextureLoad/ },
   { id: 'msaa-resolve', stage: 'fragment', match: /msaaTextureLoad/ },
   // The packed 4x8 integer family (§47, #152): the GLSL backend does not support any of the eight
-  // yet (Rule 10.3), so both stages are refused by the capability gate. This is the fail-closed half of the
+  // yet (Rule 10.3), so its fragment stage is refused by the capability gate. This is the fail-closed half of the
   // capability, asserted here rather than assumed — the alternative is a writer asked to spell
   // `dot4U8Packed` and throwing from inside the emit.
-  { id: 'packed-bytes', stage: 'vertex', match: /packed4x8Dot/ },
   { id: 'packed-bytes', stage: 'fragment', match: /packed4x8Dot/ },
   // User clip planes (§50): `@builtin("clip_distances")` derives `clipDistances`, which the
   // GLSL backend does not support yet (Rule 10.3). Both stages are refused by the capability gate

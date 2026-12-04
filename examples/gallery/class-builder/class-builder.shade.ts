@@ -10,19 +10,6 @@
 //   `this.SIZE` reads its own static (Rule 8.13);
 // - `private` and `protected` are enforced as TypeScript enforces them (Rule 8.15).
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-// Fullscreen triangle, as `rng-method.shade.ts` draws it.
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const x = f32(vi & 1) * 4 - 1;
-  const y = f32(vi >> 1) * 4 - 1;
-  return { pos: vec4(x, y, 0, 1), uv: vec2(x, y) };
-}
-
 /** A disc: where it is, how big and what colour, each set by a method that hands the disc back. */
 class Disc {
   static SIZE = 0.2;
@@ -76,8 +63,11 @@ class Capped extends Disc {
   }
 }
 
+declare const size: uniform<vec2>;
+
 @fragment
-export function fs(v: VsOut): vec4 {
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(2 * p.x / size.x - 1, 1 - 2 * p.y / size.y);
   // A chain as a statement: `at`, then `tinted`, each on `a`.
   let a = Disc.unit();
   a.at(vec2(-0.45, 0)).tinted(vec3(0.95, 0.74, 0.32));
@@ -88,8 +78,8 @@ export function fs(v: VsOut): vec4 {
   b.size *= 2;
   // A chain that starts at `new` is held in a temporary, and the declaration takes what it built.
   const c = new Disc().at(vec2(0, 0.55)).sized(0.1).tinted(vec3(0.9, 0.3, 0.4));
-  let col = mix(vec3(0.07, 0.08, 0.14), a.tint, a.coverage(v.uv));
-  col = mix(col, b.tint, b.coverage(v.uv));
-  col = mix(col, c.tint, c.coverage(v.uv));
+  let col = mix(vec3(0.07, 0.08, 0.14), a.tint, a.coverage(uv));
+  col = mix(col, b.tint, b.coverage(uv));
+  col = mix(col, c.tint, c.coverage(uv));
   return vec4(col, 1);
 }

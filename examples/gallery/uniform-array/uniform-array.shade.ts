@@ -42,20 +42,11 @@ class Palette {
 
 declare const U: uniform<Palette>;
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const x = f32(vi & 1) * 4 - 1;
-  const y = f32(vi >> 1) * 4 - 1;
-  return { pos: vec4(x, y, 0, 1), uv: vec2(x * 0.5 + 0.5, y * 0.5 + 0.5) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): vec4 {
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(p.x / size.x, 1 - p.y / size.y);
   // Read every padded element, so the emitted `.v` hop is exercised at each index rather
   // than only at a constant one.
   let acc = 0;
@@ -63,6 +54,6 @@ export function fs(v: VsOut): vec4 {
     acc = acc + U.weights[i] * f32(i + 1);
   }
   // …and both unpadded ones, which are read exactly as written.
-  const ramp = mix(U.stops[0], U.stops[1], clamp(v.uv.x, 0, 1));
+  const ramp = mix(U.stops[0], U.stops[1], clamp(uv.x, 0, 1));
   return ramp * (acc / max(U.count, 1));
 }

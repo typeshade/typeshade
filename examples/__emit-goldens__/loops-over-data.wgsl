@@ -1,24 +1,12 @@
 const WEIGHTS: array<f32, 3> = array<f32, 3>(0.25, 0.5, 0.25);
 
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
 struct Frame {
   steps: i32,
   depth: i32,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
-
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  let _cse0 = i32(vi);
-  let x = ((f32((_cse0 / 2)) * 4.0) - 1.0);
-  let y = ((f32((_cse0 % 2)) * 4.0) - 1.0);
-  return VsOut(vec4<f32>(x, y, 0.0, 1.0), ((vec2<f32>(x, y) * 0.5) + vec2<f32>(0.5, 0.5)));
-}
+@group(0) @binding(1) var<uniform> size: vec2<f32>;
 
 fn march(uv: vec2<f32>, steps: i32) -> f32 {
   let _licm0 = length((uv - vec2<f32>(0.5, 0.5)));
@@ -66,11 +54,13 @@ fn isqrt(x: f32) -> f32 {
 }
 
 @fragment
-fn fs(v: VsOut) -> @location(0) vec4<f32> {
-  let ring = march(v.uv, frame.steps);
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let _cse1 = (p.x / size.x);
+  let uv = vec2<f32>(_cse1, (1.0 - (p.y / size.y)));
+  let ring = march(uv, frame.steps);
   let n = f32(leaves(frame.depth));
   let _u0_w = WEIGHTS[0u];
-  let _cse0 = (v.uv.x * 4.0);
+  let _cse0 = (_cse1 * 4.0);
   let s_1 = ((_u0_w * isqrt(_cse0)) * 0.5);
   let _u1_w = WEIGHTS[1u];
   let s_2 = (s_1 + ((_u1_w * isqrt((_cse0 + 1.0))) * 0.5));
