@@ -15,6 +15,9 @@ struct Capped {
 };
 const float Disc_SIZE = 0.2;
 const float Capped_SIZE = 0.35;
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 float _smoothstep_f32(float lo, float hi, float x) {
   return ((lo == hi) ? float((x > lo)) : smoothstep(lo, hi, x));
 }
@@ -71,10 +74,11 @@ Capped Capped_unit() {
   Capped_set_size(d, Capped_SIZE);
   return d;
 }
-in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
+  vec4 p = gl_FragCoord;
+  vec2 uv = vec2((((2.0 * p.x) / size._value_.x) - 1.0), (1.0 - ((2.0 * p.y) / size._value_.y)));
   Disc a = Disc_unit();
   Disc_at(a, vec2(-0.45, 0.0));
   Disc_tinted(a, vec3(0.95, 0.74, 0.32));

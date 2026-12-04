@@ -28,23 +28,11 @@ class Palette {
 
 declare const palette: uniform<Palette>;
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const xs = array(-1, 3, -1);
-  const ys = array(-1, -1, 3);
-  const i = i32(vi);
-  const p: vec2 = vec2(xs[i], ys[i]);
-  const out: VsOut = { pos: vec4(p, 0, 1), uv: p * 0.5 + vec2(0.5, 0.5) };
-  return out;
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): vec4 {
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(p.x / size.x, 1 - p.y / size.y);
   // The two dots: four byte products summed, unsigned into a u32 and signed into an i32.
   const lit: u32 = dot4U8Packed(palette.weights, palette.texels);
   const signedLit: i32 = dot4I8Packed(palette.weights, palette.texels);
@@ -67,5 +55,5 @@ export function fs(v: VsOut): vec4 {
   const b: f32 = f32(u32(signedLit & 255)) / 255;
   const c: f32 = f32((truncated ^ clamped) % 97) / 97;
   const d: f32 = f32((signedPacked ^ signedClamped) % 63) / 63;
-  return vec4(a * v.uv.x, b * v.uv.y, c * 0.5 + d * 0.5, 1);
+  return vec4(a * uv.x, b * uv.y, c * 0.5 + d * 0.5, 1);
 }
