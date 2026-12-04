@@ -671,6 +671,160 @@ This section keeps the history: the text above stays as it was written, and each
 
 **Correction 2: the status line of A1.** The paragraph "Status of this amendment" said that the owner had not yet seen the words of the Rule 6.6 sentence. That is no longer true. The paragraph now says so and points here.
 
+### Amendment A2. A non-literal `boolean` in the `invariant` option is refused in both halves (2026-12-04)
+
+**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC). That session is a Claude Code agent session. This line is attribution, not approval. The owner decided the direction (A2.1). The owner has not read the words of the sentences of A2.2 to A2.4. They are proposals, and the owner reads them before the merge of this pull request. Decisions D1 to D4, the delivered configuration and Amendment A1 are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A2.7 is not started.
+
+**Measurement configuration.** Date 2026-12-04. Tool: Bun, `bothHalves` of `src/testing/both-halves.ts`, a scratch probe (not committed). Two trees. "Main" is `origin/main` at `7cb33c579`. "PR" is the head `06aeb153` of pull request #2003 (a draft, branch `claude/issue-1952-invariant-false`), which implements Amendment A1. C is `compile()`. E is the language service. A dash means no diagnostic. The six places are those of A1.2: a vertex position result (`vres`), a struct field position (`spos`), a fragment position parameter (`fpar`), a `location<…>` result (`lres`), a `location<…>` parameter (`lpar`) and a struct field `location<…>` (`sloc`). **Not run:** Tint, ANGLE and any device.
+
+#### A2.1 The owner's decision (fact)
+
+- Date: 2026-12-04.
+- Question, as the orchestrating session asked it in the conversation (relayed; the session that records this did not read the owner's own message): what does a non-literal `boolean` in the `invariant` option do?
+- Option 1, recommended: refuse it in both halves. Reason: today the editor takes it and the compiler emits no `@invariant`, so what the author wrote disappears with no word. Risk: one new refusal sentence, which must be shown to the owner again. Can be undone: yes.
+- Option 2: leave it as no option. Risk: a value of `true` gives no `@invariant`.
+- The owner's word: "추천대로".
+- Decision: option 1 holds. The words of the refusal sentence are not approved. A2.2 proposes them.
+
+#### A2.2 What is a "non-literal" value (fact, then proposal)
+
+Facts. The compiler reads the option from the written type: `typeDecoratorsOfType` in `src/compiler/ts/attribute-types.ts` takes the members of a type literal and, for `invariant`, makes a decorator only when the member's type is the keyword `true` (`isTrueLiteral`, in the PR tree). It does not resolve an alias. The editor reads the resolved TypeScript type. The two halves read one form differently when an alias hides the literal. `interpolate` already works so: with `type S = "flat"`, `{ interpolate: S }` gives `TS8028` in both halves, with `interpolate takes a type, and optionally a sampling, as strings: …`, and no `flat` in the WGSL (measured on the PR tree).
+
+Today's result of each spelling, the same in each place unless a place is named. The "Main" column also holds the compiler's reading before pull request #2003.
+
+| Spelling of the value                                                | Main: C, E, emit                                                                                                                                                            | PR: C, E, emit                                                             |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `{ invariant: boolean }`                                             | C -. E `typescript 2741` (`vres`, `spos` twice), `2339` (`fpar`), `2559` (`lres`, `lpar`). `sloc`: `TS8010` in both halves. `spos` emits `@invariant`; the others emit none | C -. E -. No `@invariant` in any place, `sloc` included                    |
+| `{ invariant?: boolean }`                                            | as `boolean`, with `typescript 2559` on `vres`, `spos` and the others                                                                                                       | as `boolean`                                                               |
+| `type B = boolean`, then `{ invariant: B }`                          | as `boolean`                                                                                                                                                                | as `boolean`                                                               |
+| `{ invariant: true \| false }`                                       | as `boolean` (TypeScript gives the two spellings one type)                                                                                                                  | as `boolean`                                                               |
+| `type No = false`, then `{ invariant: No }`                          | as `boolean`                                                                                                                                                                | as `boolean`                                                               |
+| `type Yes = true`, then `{ invariant: Yes }`                         | C -. E - (`typescript 2559` on `lres`, `lpar`). `spos` emits `@invariant`. `vres` and `fpar` emit none. `sloc`: `TS8010`                                                    | C -. E -. No `@invariant` in any place. `lres` and `lpar` give no `TS8010` |
+| `{ invariant?: true }`                                               | read as `true`                                                                                                                                                              | read as `true`                                                             |
+| `Opt<boolean>`, `Opt<true>` (a generic alias for the whole option)   | `TS8010` in both halves, with the sentence "is a generic type alias; a generic struct is written as a class" (surface §32)                                                  | the same; the extra `typescript` line of the editor is gone                |
+| `type ObjT = { invariant: true }`, then `builtin<"position", ObjT>`  | `TS8003`, `TS8002` and `TS8020` in both halves on `vres`, `spos`, `fpar`; `TS8002` on `lres`, `lpar`, `sloc`                                                                | the same                                                                   |
+| `type ObjB = { invariant: boolean }`, then `location<0, vec4, ObjB>` | C -. E `typescript 2559`. The option is dropped (`lres`, `lpar`, `sloc`)                                                                                                    | C -. E -. The option is dropped                                            |
+
+Findings that the table shows:
+
+- F1. `{ invariant: Yes }`, where `Yes` is `true`, is dropped by the compiler on the PR tree in every place, and no half says so. On Main the struct field position emitted `@invariant` by accident, because any member made a decorator. This is the same defect as `boolean`, with a literal behind it.
+- F2. `{ invariant: Yes }` on a `location<…>` hides the `TS8010` that `{ invariant: true }` gets (R2).
+- F3. A whole-option alias (`ObjT`, `ObjB`) is not read as options. It is a separate defect and A2 does not cover it (A2.8, item 3).
+
+Proposed rule, one reading for both halves (Rule 12.7). The value of `invariant` is read as written. It is the literal `true` or the literal `false`, as the type of the member of the option. Any other written type is refused with one diagnostic: `boolean`, a union, an alias, a generic parameter. This is the reading that `interpolate` has today. The compiler needs no type resolution for it. The editor gets the refusal from the compiler (A2.5), so the two halves cannot read an alias differently.
+
+Whether an alias that resolves to `true` or `false` is refused is Question Q1 (A2.8). The rule above takes the refusal, as `interpolate` does. The decision of the owner in A2.1 covers the non-literal `boolean`. It does not cover an alias to a literal.
+
+#### A2.3 The diagnostic (proposal)
+
+- Code: `TS8028` (`ATTRIBUTE_NAME`). No new code. Reason: `interpolate` uses `TS8028` for a value that is not written as WGSL's text, in `compile()` and in the editor (measured, A2.2). `TS8010` and `TS8025` belong to the place of an attribute, and `TS8003` to a type that does not fit. `docs/language-service-api.md` describes `TS8028` as an attribute "where the place does not apply it" and "a malformed location argument". A value of an option that is not a literal is the same kind of mistake as a malformed location argument. The row gains one clause (A2.6).
+- `changes/README.md` counts a code added or removed as a change to what downstream repositories show. A2 adds none, so `codes: []` stays.
+- Rule 12.5: the text is part of the contract. A later change to it is a change to the surface.
+- The sentence, in the style of the `interpolate` sentences (it says what is written, what the option takes and what to write):
+
+  `invariant is written "boolean", and it takes the literal true or false: { invariant: true }. A type does not say which one the program means. Write { invariant: true } for the promise, or write no option.`
+
+  The quoted word is the written text of the value, as `interpolate type "bad"` quotes its value. For a union it is `true | false`, for an alias its name.
+
+- Rule 12.4, one diagnostic for one mistake. A `location<…>` result written `{ invariant: boolean }` has two mistakes: the value is not a literal, and the place is not a position. Proposal: report the first, the value, as D2 item 4 does for R1 and R2. After the author writes `{ invariant: true }`, R2 gives its `TS8010`.
+
+#### A2.4 The text of Rule 6.6 and of surface §53 (proposed text)
+
+Rule 6.6. After the sentence of A1.3 ("`{ invariant: false }` is the same as no option: …"), one sentence:
+
+> The value of `invariant` is the literal `true` or `false`, as written: a `boolean`, a union, an alias or any other type is refused (`TS8028`), because a type does not say which one the program means.
+
+Before, the paragraph as it stands on `origin/main` at `7cb33c579` has neither the sentence of A1.3 nor this one. After A1 and A2, the three sentences stand in this order: "`invariant` is an option of `builtin<"position">` only: …", the sentence of A1.3, and the sentence above.
+
+"Enforced by" gains one bullet, after the bullet of A1.3:
+
+> - `src/compiler/ts/lower/function-signature/invariant-boolean.test.ts`, which refuses a value of `invariant` that is not a written `true` or `false` with one `TS8028`, in both halves, in a vertex position result, a struct field position, a fragment position parameter, a location result, a location parameter and a struct field location, and keeps `{ invariant: true }` and `{ invariant: false }` as they are (change 0167, Amendment A2).
+
+The test file needs a `Verifies: Rule 6.6` tag for `bun run reqs:sync` (D-k of proposal 0168).
+
+Surface §53, "What is refused". One row, after the `TS8010` row for `{ invariant: true }`:
+
+> | a value of `invariant` that is not the written literal `true` or `false`: `builtin<"position", { invariant: boolean }>`, an alias, `true \| false` | `TS8028`: `invariant is written "boolean", and it takes the literal true or false: { invariant: true }. A type does not say which one the program means. Write { invariant: true } for the promise, or write no option.` |
+
+Before: §53 has no row for it. No other sentence of §53 changes: the sentences at lines 233 and 7463 say where the option is written, and stay true.
+
+`front matter`: `rules` already lists `6.6`, and `surface` already lists 3 and 53. Nothing is added.
+
+#### A2.5 How the editor half reports it (fact, then proposal)
+
+Two choices exist. They do not give the same result.
+
+- E1. The refusal comes from the compiler's diagnostics through the language service, as the lines of `TS8010` and of `interpolate` do. The ambient types of pull request #2003 stay `{ readonly invariant?: boolean }`. The editor then reports the `TS8028` sentence and nothing else, because TypeScript accepts the value. An alias is read as written, so an alias to `true` is refused as `interpolate: S` is (Q1).
+- E2. The ambient type narrows to the literals `true | false`. This cannot refuse a `boolean`: TypeScript gives `true | false` and `boolean` one type, and the measured rows `{ invariant: true | false }` and `{ invariant: boolean }` read the same. A narrowing to `true` alone would refuse `false`, against A1. TypeScript would also resolve an alias, so the editor would accept `Yes` while the compiler dropped it. So E2 does not meet the decision.
+
+Proposal: E1. This is a choice between mechanisms, not between two rules. Rule 12.7 asks one vocabulary for both halves, and E1 is the way the other `TS8xxx` refusals reach the editor.
+
+#### A2.6 What it touches, and the tests
+
+- Rule 6.6: one sentence and one "Enforced by" bullet (A2.4). `rules: ['6.6']` is declared.
+- Surface §53: one row (A2.4). `surface` already lists 53.
+- `docs/language-service-api.md`, row `TS8028`: one clause, "an option value that is not a written literal (`{ invariant: boolean }`)". It is not a proposal criterion.
+- `codes`, `exports`, `exports-removed`, `examples`, `names`: none. `downstream`: stays empty (A2.7).
+- `CHANGELOG.md`: one entry.
+- `reqs/`: the items of Rule 6.6 need `bun run reqs:sync` and a person's review.
+- Code that the implementation changes (inference, not designed here): the place where `attribute-types.ts` reads the member of `invariant`, which today drops a member that is not `true` with no word, and the place of the `interpolate` refusal (`src/compiler/ts/builtin-check.ts`).
+- Tests, both halves, in `invariant-boolean.test.ts` beside `invariant-false.test.ts`:
+  1. `bothRefuse` with `TS8028` and the full text for each of `boolean`, `{ invariant?: boolean }`, `B`, `true | false` and, if Q1 is answered "refuse", `Yes` and `No`, each in the six places.
+  2. `bothTake` for `{ invariant: true }` on the three position places, `{ invariant: false }` on the six places (A1) and `{ invariant?: true }`.
+  3. A test that a result with two mistakes (a `location<…>` result written `boolean`) gives one diagnostic.
+- Tint (Rule 13.3): a refusal in the front end of a form that has no hand-written WGSL spelling. The valid neighbours (`true`, `false`) are the forms of A1. A new Tint measurement is not needed (inference).
+
+#### A2.7 One example before and after (OD-4), and the downstream search
+
+```ts
+"use typeshade";
+@vertex export function vs(): builtin<"position", { invariant: boolean }> {
+  return vec4(0, 0, 0, 1);
+}
+```
+
+- Before, Main: `compile()` gives no diagnostic. The WGSL result is `-> @builtin(position) vec4<f32>`, with no `@invariant`. The editor gives `typescript 2741: Property 'invariant' is missing in type 'vec4' but required in type '{ invariant: boolean; }'.`
+- Before, PR (Amendment A1 implemented): no diagnostic in either half. The same WGSL.
+- After, both halves: one `TS8028`: `invariant is written "boolean", and it takes the literal true or false: { invariant: true }. A type does not say which one the program means. Write { invariant: true } for the promise, or write no option.` No WGSL.
+
+The author writes `builtin<"position", { invariant: true }>` for the promise, or `builtin<"position">`.
+
+Downstream search. Date 2026-12-04. Directories `/home/user/typenn`, `/home/user/typecv`, `/home/user/typeaudio` and `/home/user/typeplot`, files `.ts`, `.tsx`, `.js` and `.md`, without `node_modules`, `dist` and `.git`. Command: `grep -rnE "invariant\s*[:?]"`. Result: no line in any of the four. The sites (`typeshade.github.io`, `vscode-typeshade`) are not searched. `downstream` stays empty.
+
+#### A2.8 Questions for the owner, open items, and the entries it rests on
+
+Questions, with no recommendation where two rules point different ways:
+
+1. Q1. An alias that resolves to `true` or `false` (`type Yes = true`, then `{ invariant: Yes }`). Two readings:
+   - Reading A: refuse it with the sentence, as `interpolate: S` is refused today. Source: `src/compiler/ts/attribute-types.ts` reads the written text, and the `interpolate` rows of A2.2. The compiler needs no type resolution. Cost: TypeScript accepts `Yes`, and the meaning is known at compile time (OD-12).
+   - Reading B: both halves resolve the alias. Source: OD-12 and OD-1 (below). Cost: new type resolution in the compiler, and `interpolate: S` would still be refused unless another record changes it. Two options of one family would then read an alias differently.
+   - Example: `{ invariant: Yes }` on a vertex position. Under A, both halves give the `TS8028` of A2.3 with `"Yes"`. Under B, both halves take it and the WGSL carries `@invariant`.
+   - The agent does not choose. Today the form is dropped with no word (F1), which neither reading keeps.
+2. Q2. The reason for a refusal that OD-12 asks for. OD-12 reads: "A refusal stands only when a rule of `docs/language-design.md` refuses the form for the program's meaning on the GPU, or an owner decision does, and the refusal cites it." The owner's words in that entry include "타입스크립트는 되는데 이게 안될 이유가 뭔데" (English: what is the reason this does not work when TypeScript accepts it?). The reason proposed here (inference): `invariant` is a promise that the compiler writes into the module as an attribute, so it needs the answer when it compiles. A type `boolean` is a set of two values and gives no answer. No compilation can give the form one meaning (OD-9, second reason). The owner decision of A2.1 is the second source, and the sentence of A2.4 is the rule that the refusal cites. Does the owner hold that this reason stands? If the owner does not, option 2 of A2.1 (leave it as no option) is the other answer, and the risk of that option is in A2.1.
+
+Open items, each with its reason and next action:
+
+1. The pull request that implements A2. Pull request #2003 implements A1 and is a draft. A2 can ride in it, or in a pull request of its own with `Change: 0167`. Next action: the orchestrating session chooses, after the owner answers Q1 and Q2 and reads the words.
+2. The words of the sentences of A2.3 and A2.4 are not approved. Next action: show them to the owner before the merge.
+3. A whole-option alias (`ObjT`, `ObjB`, F3) is not read as options, and `ObjB` on a `location<…>` is dropped with no word. Reason: a separate defect, outside this amendment. Next action: the owner or the orchestrating session opens an issue.
+4. A hover or completion test of the editor was not run. A2 changes no hover.
+
+Rests on, checked one by one against `docs/owner-decisions.md` (OD-1 to OD-12):
+
+- OD-1: "Whether a TypeScript tool accepts a form is not a criterion for the language." The editor's acceptance of `boolean` is not a reason to take it.
+- OD-3: the amendment adds no name and no code. It removes a silent drop. It adds one sentence to Rule 6.6 and one row to §53.
+- OD-4: A2.7 shows one example before and after.
+- OD-6: nothing is released. No warning release is owed for a refusal of a form that was dropped (inference, from OD-6).
+- OD-9: the second reason, that no compilation gives the form its meaning, is the reason of Q2.
+- OD-12: quoted in Q2. The reason is stated and flagged as a question. Q1 is the case where OD-12 and the reading of the written text point different ways.
+- OD-2, OD-5, OD-7, OD-8, OD-10, OD-11: not touched.
+- The amendment reverses no entry. It reverses none of A1: `{ invariant: false }` stays the same as no option.
+
+#### A2.9 Status
+
+- The status of the proposal stays `implemented`. The rule followed is the one of A1.8: `changes/README.md` has no sentence on an amended proposal that is `implemented`, its lifecycle step 4 and the "implemented" row of its evidence table keep pending work pending, and `scripts/changes.ts` accepts `Change: 0167` for an `implemented` proposal.
+- Status of A2: drafted on 2026-12-04. The direction is decided (A2.1). The words, Q1 and Q2 wait for the owner. The implementation is not started.
+
 ## What it owes downstream
 
 Nothing is declared: `downstream` is empty. The search of the downstream repositories (`DOWNSTREAM_REPOS` in `scripts/changes.ts`) for a page, doc or example that writes a `location<…>` vertex result, an `invariant` option on a bare result, or a built-in input as a fragment result was not run. The search covered this repository only. The expected work is an estimate: none, or one example in a page that repeats surface §3. If the search finds such a page, an amendment adds the repository to `downstream` before the implementation merges. The search is an open item. Next action: the implementing session runs the search before its pull request is ready for review.
