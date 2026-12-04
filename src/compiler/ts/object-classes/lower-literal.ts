@@ -85,18 +85,6 @@ export function lowerLiteralClass(
     args.push(expr);
   }
   const captured = capturesOfLiteral(node);
-  if (captured.calledLocalFunction !== undefined) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      node,
-      'A method of an object literal that calls a function declared inside the enclosing ' +
-        'function is not supported yet (change 0166, deviation D-1). Declare the function ' +
-        'at the top of the module.',
-      TS_CODES.UNSUPPORTED,
-    );
-    return undefined;
-  }
   const captures: LiteralCapture[] = [];
   for (const c of captured.locals) {
     const again = writtenAfter(c.decl, node);
@@ -118,9 +106,14 @@ export function lowerLiteralClass(
     const field = `captured_${c.name}`;
     fields.push({ name: field, type: expr.type });
     args.push(expr);
-    captures.push({ field, name: c.name });
+    captures.push({ field, name: c.name, decl: c.decl });
   }
   const name = literalClassName(node);
-  wantLiteralClass(sourceFile, node, { name, fields, captures });
+  wantLiteralClass(sourceFile, node, {
+    name,
+    fields,
+    captures,
+    localFunctions: scope.localFunctions(),
+  });
   return { op: 'construct', type: structT(name), args };
 }

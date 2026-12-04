@@ -38,3 +38,27 @@ describe('a literal with a method may hold a getter or a setter (proposal 0166, 
     );
   });
 });
+
+describe('a method of a literal may call a function declared inside the enclosing function (deviation D-11)', () => {
+  it('calls a local function that captures nothing', () => {
+    agrees(
+      'function make(k: f32): f32 { function triple(a: f32): f32 { return a * 3.; } const s = { r: 2., area() { return triple(this.r); } }; return s.area() + k; }',
+      'return vec4(make(1.), 0., 0., 1.);',
+      [7, 0, 0, 1],
+    );
+  });
+  it('calls a local arrow function that captures a local, by value', () => {
+    agrees(
+      'function make(k: f32): f32 { const w = k * 2.; const scale = (a: f32): f32 => a * w; const s = { r: 2., area() { return scale(this.r); } }; return s.area(); }',
+      'return vec4(make(5.), make(1.), 0., 1.);',
+      [20, 4, 0, 1],
+    );
+  });
+  it('calls a local function that calls another local function', () => {
+    agrees(
+      'function make(k: f32): f32 { const w = k; function inner(a: f32): f32 { return a + w; } function outer(a: f32): f32 { return inner(a) * 2.; } const s = { r: 1., area() { return outer(this.r); } }; return s.area(); }',
+      'return vec4(make(3.), 0., 0., 1.);',
+      [8, 0, 0, 1],
+    );
+  });
+});
