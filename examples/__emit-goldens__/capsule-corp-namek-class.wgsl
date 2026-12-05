@@ -580,7 +580,7 @@ fn ShipDetails_tickRow(self_: ptr<function, ShipDetails>, q: vec2<f32>, seed: ve
   let mid = (0.5 * f32((n - 1)));
   let radius = (((2.0 * mid) * gap) / PI);
   let bendSign = select(1.0, -1.0, (bend < 0.0));
-  var distance: f32 = 1000000000.0;
+  var distance_: f32 = 1000000000.0;
   for (var k: i32 = 0; (k < 9); k = (k + 1)) {
     if ((k >= n)) {
       break;
@@ -594,9 +594,9 @@ fn ShipDetails_tickRow(self_: ptr<function, ShipDetails>, q: vec2<f32>, seed: ve
     base += vec2<f32>((_licm1 * (h.x - 0.5)), (_licm2 * h.y));
     let bladeLength = (len * (1.0 - (spread * Noise_hash12(((seed + (_gv1 * 6.1)) + 97.0)))));
     let angle = (0.5 * (h.z - 0.5));
-    distance = min(distance, (SDF_segment(q, base, (base + (bladeLength * vec2<f32>(sin(angle), cos(angle))))) - ((0.5 + h.w) * lw)));
+    distance_ = min(distance_, (SDF_segment(q, base, (base + (bladeLength * vec2<f32>(sin(angle), cos(angle))))) - ((0.5 + h.w) * lw)));
   }
-  return distance;
+  return distance_;
 }
 
 fn ShipDetails_scuffInk(self_: ptr<function, ShipDetails>, p: vec3<f32>, t: f32, lineA: f32, aa: f32) -> f32 {
@@ -606,7 +606,7 @@ fn ShipDetails_scuffInk(self_: ptr<function, ShipDetails>, p: vec3<f32>, t: f32,
   let lat = asin(clamp(normal.y, -1.0, 1.0));
   let lon = atan2(normal.x, normal.z);
   let lw = ((0.2 * lineA) * t);
-  var distance: f32 = 1000000000.0;
+  var distance_: f32 = 1000000000.0;
   for (var j: i32 = -1; (j <= 1); j = (j + 1)) {
     let ring = (floor((lat / cellA)) + f32(j));
     let ringCells = max(1.0, floor(((TAU * cos(((ring + 0.5) * cellA))) / cellA)));
@@ -641,10 +641,10 @@ fn ShipDetails_scuffInk(self_: ptr<function, ShipDetails>, p: vec3<f32>, t: f32,
       let len = (0.001 + ((0.044 * h.y) * h.y));
       let bend = ((((0.6 * gap) * 0.5) * f32((count - 1))) * ((2.0 * h.z) - 1.0));
       let curl = step(0.85, h.w);
-      distance = min(distance, ShipDetails_tickRow(self_, local, (cell + 101.0), count, gap, len, bend, curl, 0.7, lw));
+      distance_ = min(distance_, ShipDetails_tickRow(self_, local, (cell + 101.0), count, gap, len, bend, curl, 0.7, lw));
     }
   }
-  return (1.0 - _smoothstep_f32((-aa), aa, distance));
+  return (1.0 - _smoothstep_f32((-aa), aa, distance_));
 }
 
 fn Lettering_rect(self_: ptr<function, Lettering>, p: vec2<f32>, x0: f32, y0: f32, x1: f32, y1: f32) -> f32 {
@@ -787,7 +787,7 @@ fn Terrain_normal(x: vec2<f32>, t: f32) -> vec3<f32> {
 
 fn Terrain_march(ro: vec3<f32>, rd: vec3<f32>, tmax: f32) -> f32 {
   let _licm0 = (rd.y > 0.0);
-  let ceil = (GROUND + 1.9);
+  let ceil_ = (GROUND + 1.9);
   let planeT = select(10000000000.0, ((GROUND - ro.y) / rd.y), (rd.y < 0.0));
   let a = max(dot(rd.xz, rd.xz), 0.000001);
   let b = dot(ro.xz, rd.xz);
@@ -800,7 +800,7 @@ fn Terrain_march(ro: vec3<f32>, rd: vec3<f32>, tmax: f32) -> f32 {
       break;
     }
     let p = (ro + (rd * t));
-    if (((p.y > ceil) && _licm0)) {
+    if (((p.y > ceil_) && _licm0)) {
       break;
     }
     let clearance = (p.y - Terrain_heightAt(p.xz));
@@ -870,8 +870,8 @@ fn Terrain_grassInk(x: vec2<f32>, ro: vec3<f32>, t: f32, pixA: f32, lineA: f32) 
       let rowT = ((t * alongRay) / distanceToPoint);
       let lw = (_licm1 * rowT);
       let aa = (_licm2 * rowT);
-      let distance = Terrain_tickRow(local, cell, count, 0.02, 0.015, bend, 0.0, 0.0, lw);
-      ink = max(ink, (1.0 - _smoothstep_f32((-aa), aa, distance)));
+      let distance_ = Terrain_tickRow(local, cell, count, 0.02, 0.015, bend, 0.0, 0.0, lw);
+      ink = max(ink, (1.0 - _smoothstep_f32((-aa), aa, distance_)));
     }
   }
   return (ink * (1.0 - smoothstep(8.0, 12.0, t)));
@@ -884,7 +884,7 @@ fn Terrain_tickRow(q: vec2<f32>, seed: vec2<f32>, n: i32, gap: f32, len: f32, be
   let mid = (0.5 * f32((n - 1)));
   let radius = (((2.0 * mid) * gap) / PI);
   let signBend = select(1.0, -1.0, (bend < 0.0));
-  var distance: f32 = 1000000000.0;
+  var distance_: f32 = 1000000000.0;
   for (var k: i32 = 0; (k < 9); k = (k + 1)) {
     if ((k >= n)) {
       break;
@@ -898,9 +898,9 @@ fn Terrain_tickRow(q: vec2<f32>, seed: vec2<f32>, n: i32, gap: f32, len: f32, be
     base += vec2<f32>((_licm1 * (h.x - 0.5)), (_licm2 * h.y));
     let bladeLength = (len * (1.0 - (spread * Noise_hash12(((seed + (_gv1 * 6.1)) + 97.0)))));
     let angle = (0.5 * (h.z - 0.5));
-    distance = min(distance, (SDF_segment(q, base, (base + (bladeLength * vec2<f32>(sin(angle), cos(angle))))) - ((0.5 + h.w) * lw)));
+    distance_ = min(distance_, (SDF_segment(q, base, (base + (bladeLength * vec2<f32>(sin(angle), cos(angle))))) - ((0.5 + h.w) * lw)));
   }
-  return distance;
+  return distance_;
 }
 
 fn Terrain_brush(a: vec2<f32>, m: vec2<f32>, b: vec2<f32>, width: f32, taper: f32) -> f32 {
@@ -919,7 +919,7 @@ fn Terrain_dirtStrokes(x: vec2<f32>, eye: vec2<f32>, jacobian: mat2x2<f32>, lw: 
   let _licm1 = (2.0 * lw);
   let _licm2 = (0.95 * lw);
   let centerCell = floor((x * 2.0));
-  var distance: f32 = 1000000000.0;
+  var distance_: f32 = 1000000000.0;
   for (var j: i32 = -1; (j <= 1); j = (j + 1)) {
     for (var i: i32 = -1; (i <= 1); i = (i + 1)) {
       let cell = (centerCell + vec2<f32>(f32(i), f32(j)));
@@ -955,18 +955,18 @@ fn Terrain_dirtStrokes(x: vec2<f32>, eye: vec2<f32>, jacobian: mat2x2<f32>, lw: 
         let halfLength = (0.18 * (0.3 + (0.7 * Noise_hash12(((cell + (_gv0 * 7.3)) + 91.0)))));
         let position = ((centerPixels + ((perpendicular * offset) * screenSpacing)) + (directionPixels * ((offset * shift) + (0.06 * (Noise_hash12(((cell + (_gv0 * 5.1)) + 97.0)) - 0.5)))));
         let _lc0 = (directionPixels * halfLength);
-        distance = min(distance, Terrain_brush((position - _lc0), (position + (((perpendicular * bow) * halfLength) * directionLength)), (position + _lc0), _licm2, 1.0));
+        distance_ = min(distance_, Terrain_brush((position - _lc0), (position + (((perpendicular * bow) * halfLength) * directionLength)), (position + _lc0), _licm2, 1.0));
       }
     }
   }
-  return distance;
+  return distance_;
 }
 
 fn Terrain_dirtDots(x: vec2<f32>, eye: vec2<f32>, jacobian: mat2x2<f32>, lw: f32) -> f32 {
   let _licm0 = ((16.0 * lw) * lw);
   let centerCell = floor((x / 0.16));
   let crowd = min(1.0, ((0.0256 * abs(determinant(jacobian))) / ((60.0 * lw) * lw)));
-  var distance: f32 = 1000000000.0;
+  var distance_: f32 = 1000000000.0;
   for (var j: i32 = -1; (j <= 1); j = (j + 1)) {
     for (var i: i32 = -1; (i <= 1); i = (i + 1)) {
       let cell = (centerCell + vec2<f32>(f32(i), f32(j)));
@@ -987,18 +987,18 @@ fn Terrain_dirtDots(x: vec2<f32>, eye: vec2<f32>, jacobian: mat2x2<f32>, lw: f32
       let direction = normalize((jacobian * SDF_rotate(vec2<f32>((-view.y), view.x), (DIRT_TILT + (0.6 * (g.z - 0.5))))));
       let halfLength = ((0.3 + ((1.5 * g.w) * g.w)) * lw);
       let edge = (halfLength * direction);
-      distance = min(distance, Terrain_brush((centerPixels - edge), centerPixels, (centerPixels + edge), ((1.0 + (0.35 * Noise_hash12((cell + 57.7)))) * lw), 0.0));
+      distance_ = min(distance_, Terrain_brush((centerPixels - edge), centerPixels, (centerPixels + edge), ((1.0 + (0.35 * Noise_hash12((cell + 57.7)))) * lw), 0.0));
     }
   }
-  return distance;
+  return distance_;
 }
 
 fn Terrain_dirtInk(x: vec2<f32>, eye: vec2<f32>, t: f32, jacobian: mat2x2<f32>, lw: f32) -> f32 {
   if ((t > 14.0)) {
     return 0.0;
   }
-  let distance = min(Terrain_dirtStrokes(x, eye, jacobian, lw), Terrain_dirtDots(x, eye, jacobian, lw));
-  return ((1.0 - smoothstep(-0.5, 0.5, distance)) * (1.0 - smoothstep(10.0, 14.0, t)));
+  let distance_ = min(Terrain_dirtStrokes(x, eye, jacobian, lw), Terrain_dirtDots(x, eye, jacobian, lw));
+  return ((1.0 - smoothstep(-0.5, 0.5, distance_)) * (1.0 - smoothstep(10.0, 14.0, t)));
 }
 
 fn Terrain_shade(p: vec3<f32>, ro: vec3<f32>, t: f32, pixA: f32, lineA: f32, ship: Ship, trees: NamekTrees) -> vec3<f32> {
@@ -1368,8 +1368,8 @@ fn NamekScene_colorAt(self_: ptr<function, NamekScene>, uv: vec2<f32>) -> vec4<f
 }
 
 fn inverseMat2(a: f32, b: f32, c: f32, d: f32) -> mat2x2<f32> {
-  let determinant = ((a * d) - (b * c));
-  return mat2x2<f32>(vec2<f32>((d / determinant), ((-b) / determinant)), vec2<f32>(((-c) / determinant), (a / determinant)));
+  let determinant_ = ((a * d) - (b * c));
+  return mat2x2<f32>(vec2<f32>((d / determinant_), ((-b) / determinant_)), vec2<f32>(((-c) / determinant_), (a / determinant_)));
 }
 
 @vertex

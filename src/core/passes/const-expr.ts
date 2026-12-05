@@ -239,16 +239,14 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     vars: lifted.vars?.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) })),
     funcs: lifted.funcs.map((fn) => {
       const lets: Stmt[] = [];
-      const taken = fn.body.length;
-      const names = new Set(declared);
+      let next = fn.body.length;
       const g = (x: Expr): Expr => {
         const e = f(x);
         const operand = checkedOperand(e, floating);
         if (operand === undefined) return e;
-        let k = taken + lets.length;
-        while (names.has(`_c${k}`)) k++;
-        const name = `_c${k}`;
-        names.add(name);
+        let name: string;
+        do name = `_c${next++}`;
+        while (declared.has(name));
         lets.push({ s: 'let', name, expr: operand });
         return mapChildren(e, (c) =>
           c === operand ? { op: 'varref', type: operand.type, name } : c,

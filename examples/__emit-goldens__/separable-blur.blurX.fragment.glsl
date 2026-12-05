@@ -17,12 +17,12 @@ layout(location = 0) out vec4 _ret;
 
 void main() {
   vec2 _licm0 = uv;
-  float step = (1.5 / max(u.resolution.x, 1.0));
+  float step_ = (1.5 / max(u.resolution.x, 1.0));
   vec3 sum = vec3(0.0, 0.0, 0.0);
   float total = 0.0;
   for (int i = -4; (i <= 4); i = (i + 1)) {
     float w = exp(((-float((i * i))) * 0.125));
-    sum = (sum + (pattern((_licm0 + vec2((float(i) * step), 0.0))) * w));
+    sum = (sum + (pattern((_licm0 + vec2((float(i) * step_), 0.0))) * w));
     total = (total + w);
   }
   _ret = vec4((sum / total), 1.0);

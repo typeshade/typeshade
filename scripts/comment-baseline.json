@@ -385,7 +385,7 @@
   "src/core/passes/uniformity.test.ts": 313,
   "src/core/passes/validate.test.ts": 24,
   "src/core/passes/validate.ts": 17,
-  "src/core/passes/variable-names.ts": 39,
+  "src/core/passes/variable-names.ts": 38,
   "src/core/passes/varying-interpolate.test.ts": 23,
   "src/core/passes/varying-interpolate.ts": 66,
   "src/core/phase-schedule.ts": 37,

@@ -27,12 +27,12 @@ fn pattern(uv: vec2<f32>) -> vec3<f32> {
 @fragment
 fn fs(v: VsOut) -> @location(0) vec4<f32> {
   let _licm0 = v.uv;
-  let step = (1.5 / max(u.resolution.x, 1.0));
+  let step_ = (1.5 / max(u.resolution.x, 1.0));
   var sum: vec3<f32> = vec3<f32>(0.0, 0.0, 0.0);
   var total: f32 = 0.0;
   for (var i: i32 = -4; (i <= 4); i = (i + 1)) {
     let w = exp(((-f32((i * i))) * 0.125));
-    sum = (sum + (pattern((_licm0 + vec2<f32>((f32(i) * step), 0.0))) * w));
+    sum = (sum + (pattern((_licm0 + vec2<f32>((f32(i) * step_), 0.0))) * w));
     total = (total + w);
   }
   return vec4<f32>((sum / total), 1.0);
