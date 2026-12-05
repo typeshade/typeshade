@@ -1,11 +1,12 @@
 import type ts from 'typescript';
 import type { StructField } from '../../../core/ir/nodes.js';
-import { typeKey } from '../../../core/ir/types.js';
+import { typeKey, type ShaderType } from '../../../core/ir/types.js';
 
 export interface LiteralCapture {
   readonly field: string;
   readonly name: string;
   readonly decl: ts.Node;
+  readonly cell?: ShaderType;
 }
 
 export interface LiteralClass {

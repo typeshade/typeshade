@@ -1,7 +1,7 @@
 // Verifies: Rule 8.17, Rule 8.18 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../../testing/both-halves.js';
+import { bothTake } from '../../../testing/both-halves.js';
 import { compileModule } from '../../../core/oracle.js';
 import { compileModuleJs } from '../../../core/cpu-codegen.js';
 
@@ -44,14 +44,13 @@ describe('a function held in a local (proposal 0162)', () => {
     expect(result.glsl?.fragment).toContain('switch (');
     expect(result.glsl?.fragment).toContain('uint tag');
   });
-  it('keeps the refusal of a local function that captures a variable (part 2)', () => {
-    bothRefuse(
+  it('holds a local function that writes a variable it captures, in a cell (D5)', () => {
+    const { result } = bothTake(
       `"use typeshade";
 function c(): f32 { let k = 1.; const add = (a: f32): f32 => { k += a; return k; }; const g = add; return g(1.); }
 @fragment export function fs(): vec4 { return vec4(c(), 0., 0., 1.); }
 `,
-      'TS8099',
-      '"add" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "add(...)", or hand it to a parameter that takes a function (Rule 8.18).',
     );
+    expect(result.wgsl).toContain('var<private> cells_f32');
   });
 });
