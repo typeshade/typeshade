@@ -3,7 +3,12 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { typeKey } from '../../../core/ir/types.js';
 import { setFunctionValueSlots, functionValueNames } from './registry.js';
 
-type Shapes = Map<string, readonly ShaderType[]>;
+export interface CaptureSlot {
+  readonly type: ShaderType;
+  readonly cell?: ShaderType;
+}
+
+type Shapes = Map<string, readonly CaptureSlot[]>;
 type Table = WeakMap<ts.SourceFile, Map<string, Shapes>>;
 
 const known: Table = new WeakMap();
@@ -12,13 +17,22 @@ const wanted: Table = new WeakMap();
 function membersIn(table: Table, sourceFile: ts.SourceFile, structName: string): Shapes {
   const byStruct = table.get(sourceFile) ?? new Map<string, Shapes>();
   table.set(sourceFile, byStruct);
-  const names = byStruct.get(structName) ?? new Map<string, readonly ShaderType[]>();
+  const names = byStruct.get(structName) ?? new Map<string, readonly CaptureSlot[]>();
   byStruct.set(structName, names);
   return names;
 }
 
-const sameShape = (a: readonly ShaderType[], b: readonly ShaderType[]): boolean =>
-  a.length === b.length && a.every((t, i) => typeKey(t) === typeKey(b[i]!));
+const keyOf = (c: CaptureSlot): string =>
+  `${typeKey(c.type)}/${c.cell === undefined ? '' : typeKey(c.cell)}`;
+
+const sameShape = (a: readonly CaptureSlot[], b: readonly CaptureSlot[]): boolean =>
+  a.length === b.length && a.every((c, i) => keyOf(c) === keyOf(b[i]!));
+
+export const functionValueCaptures = (
+  sourceFile: ts.SourceFile,
+  structName: string,
+  functionName: string,
+): readonly CaptureSlot[] => membersIn(known, sourceFile, structName).get(functionName) ?? [];
 
 export const functionValueMembers = (
   sourceFile: ts.SourceFile,
@@ -29,7 +43,7 @@ export function wantFunctionValue(
   sourceFile: ts.SourceFile,
   structName: string,
   functionName: string,
-  captured: readonly ShaderType[] = [],
+  captured: readonly CaptureSlot[] = [],
 ): void {
   const have = membersIn(known, sourceFile, structName).get(functionName);
   if (have !== undefined && sameShape(have, captured)) return;
@@ -48,7 +62,7 @@ export function slotLayoutOf(sourceFile: ts.SourceFile, structName: string): Slo
   for (const name of [...shapes.keys()].sort()) {
     const taken = new Set<number>();
     const mine: number[] = [];
-    for (const type of shapes.get(name)!) {
+    for (const { type } of shapes.get(name)!) {
       let at = slots.findIndex((s, i) => !taken.has(i) && typeKey(s) === typeKey(type));
       if (at < 0) at = slots.push(type) - 1;
       taken.add(at);

@@ -88,29 +88,7 @@ function plain(a: f32, b: f32): f32 { return a * b; }
 });
 
 describe('a capture a function value cannot hold yet is refused (proposal 0162, D5)', () => {
-  it('refuses a function that writes the variable it reads', () => {
-    const { compiler, editor } = bothRefuse(
-      `"use typeshade";
-function c(): f32 { let k = 1.; const add = (a: f32): f32 => { k += a; return k; }; const g = add; return g(1.); }
-@fragment export function fs(): vec4 { return vec4(c(), 0., 0., 1.); }
-`,
-      'TS8099',
-      '"add" is a function value, and it reads "k", which it or the code around it writes after the value exists: a function value that holds a changing variable is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "k" as an argument, or call "add" where its value is needed.',
-    );
-    expect(compiler.length).toBe(1);
-    expect(editor.length).toBe(1);
-  });
-  it('refuses a function whose variable the enclosing body writes after the value exists', () => {
-    bothRefuse(
-      `"use typeshade";
-function w(): f32 { let k = 1.; const f = (a: f32): f32 => a * k; const g = f; k = 3.; return g(2.); }
-@fragment export function fs(): vec4 { return vec4(w(), 0., 0., 1.); }
-`,
-      'TS8099',
-      '"f" is a function value, and it reads "k", which it or the code around it writes after the value exists: a function value that holds a changing variable is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "k" as an argument, or call "f" where its value is needed.',
-    );
-  });
-  it('refuses a function that reads an object, which a value would hold by reference', () => {
+  it('refuses a function that reads an object parameter, which a value would hold by reference', () => {
     const { compiler } = bothRefuse(
       `"use typeshade";
 interface P { x: f32 }
@@ -119,19 +97,6 @@ function w(p: P): (a: f32) => f32 { const f = (a: f32): f32 => a * p.x; return f
 `,
       'TS8099',
       '"f" is a function value, and it reads "p", an object that a function value would hold by reference: that is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "p" as an argument, or call "f" where its value is needed.',
-    );
-    expect(compiler.length).toBe(1);
-  });
-  it('refuses a function value that would hold a function value of its own signature', () => {
-    const { compiler } = bothRefuse(
-      `"use typeshade";
-function sq(a: f32): f32 { return a * a; }
-function neg(a: f32): f32 { return -a; }
-function after(k: f32): (a: f32) => f32 { const g = k > 1. ? sq : neg; const h = (a: f32): f32 => g(a) + k; return h; }
-@fragment export function fs(): vec4 { return vec4(after(2.)(3.), 0., 0., 1.); }
-`,
-      'TS8099',
-      '"h" is a function value, and it holds "g", a function value that can hold "h" in turn: that is not supported yet (change 0162, deviation D5: the cell of a by-reference capture). Pass "g" as an argument, or call "h" where its value is needed.',
     );
     expect(compiler.length).toBe(1);
   });

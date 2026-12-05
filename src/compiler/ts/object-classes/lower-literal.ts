@@ -1,11 +1,19 @@
 import ts from 'typescript';
 import type { Expr, StructField } from '../../../core/ir/nodes.js';
-import { structT } from '../../../core/ir/types.js';
-import type { LoweringScope } from '../context.js';
+import { structT, u32T } from '../../../core/ir/types.js';
+import { irNameOf, type LoweringScope } from '../context.js';
+import { cellOwnBinding } from '../function-values/captured.js';
+import {
+  cellIndexName,
+  isCelled,
+  noteCelled,
+  wantCell,
+} from '../function-values/cells/registry.js';
+import { functionAround } from '../lower/closures.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/push-diag.js';
-import { capturesOfLiteral, writtenAfter } from './captures.js';
+import { capturesOfLiteral, writesOf, writtenAfter } from './captures.js';
 import { literalClassName, wantLiteralClass, type LiteralCapture } from './registry.js';
 
 interface LiteralField {
@@ -87,7 +95,23 @@ export function lowerLiteralClass(
   const captured = capturesOfLiteral(node);
   const captures: LiteralCapture[] = [];
   for (const c of captured.locals) {
-    const again = writtenAfter(c.decl, node);
+    const again =
+      writtenAfter(c.decl, node) ??
+      writesOf(c.decl).find((w) => functionAround(w) !== functionAround(c.decl));
+    const own = again === undefined ? undefined : cellOwnBinding(c.decl, scope);
+    if (own !== undefined) {
+      if (!isCelled(sourceFile, c.decl)) {
+        wantCell(sourceFile, c.decl);
+        return undefined;
+      }
+      const irName = irNameOf(own);
+      noteCelled(scope.owner()!.name, { irName, type: own.type, site: c.decl });
+      const field = `captured_${c.name}`;
+      fields.push({ name: field, type: u32T });
+      args.push({ op: 'varref', type: u32T, name: cellIndexName(irName) });
+      captures.push({ field, name: c.name, decl: c.decl, cell: own.type });
+      continue;
+    }
     if (again !== undefined) {
       pushDiag(
         diagnostics,
