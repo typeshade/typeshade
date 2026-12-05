@@ -51,4 +51,19 @@ describe('a function value is handed to a parameter of function type of every ca
       [-3, 9, 8, 1],
     );
   });
+  it('an array method takes a held value, a call result, a field and an element', () => {
+    agrees(
+      `function pos(a: f32): bool { return a > 0.; }
+function add(a: f32, b: f32): f32 { return a + b; }
+interface Op { f: (a: f32) => f32 }
+@fragment export function fs(): vec4 {
+  const xs: array<f32, 3> = [1., -2., 3.];
+  const h = pick(0.); const p = pos; const s = add; const o: Op = { f: sq };
+  const t: array<(a: f32) => f32, 2> = [sq, neg];
+  const a = xs.map(h); const b = xs.map(pick(2.)); const c = xs.map(o.f); const d = xs.map(t[1]);
+  return vec4(a[1] + b[1] + c[2] + d[2], xs.some(p) ? 1. : 0., xs.reduce(s, 0.), 3.);
+}`.replace(', );', ');'),
+      [2 + 4 + 9 - 3, 1, 2, 3],
+    );
+  });
 });
