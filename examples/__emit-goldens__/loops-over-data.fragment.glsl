@@ -7,6 +7,10 @@ layout(std140) uniform Frame {
   int steps;
   int depth;
 } frame;
+
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 float march(vec2 uv, int steps) {
   float _licm0 = length((uv - vec2(0.5, 0.5)));
   float acc = 0.0;
@@ -51,18 +55,20 @@ float isqrt(float x) {
   }
   return r;
 }
-in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
+  vec4 p = gl_FragCoord;
+  float _cse1 = (p.x / size._value_.x);
+  vec2 uv = vec2(_cse1, (1.0 - (p.y / size._value_.y)));
   float ring = march(uv, frame.steps);
   float n = float(leaves(frame.depth));
   float _u0_w = WEIGHTS[0u];
-  float _cse0 = (uv.x * 4.0);
+  float _cse0 = (_cse1 * 4.0);
   float s_1 = ((_u0_w * isqrt(_cse0)) * 0.5);
   float _u1_w = WEIGHTS[1u];
   float s_2 = (s_1 + ((_u1_w * isqrt((_cse0 + 1.0))) * 0.5));
   float _u2_w = WEIGHTS[2u];
   float s_3 = (s_2 + ((_u2_w * isqrt((_cse0 + 2.0))) * 0.5));
-  color = vec4(ring, fract((n / 7.0)), s_3, 1.0);
+  _ret = vec4(ring, fract((n / 7.0)), s_3, 1.0);
 }

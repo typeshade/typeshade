@@ -19,6 +19,10 @@ struct DF64Vec2 {
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var _fp64: texture_2d<f32>;
 
+fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let _cse0 = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -52,8 +56,8 @@ fn fs_rtc(vo: VsOut) -> @location(0) vec4<f32> {
   let _v13 = length(vec2<f32>(_v10, _v11));
   let _v14 = (_v0 / (u.resolution.x * 0.5));
   let _v15 = (((-abs((fract((_v13 / _v12)) - 0.5))) + 0.5) * _v12);
-  let _v16 = (1.0 - smoothstep(0.0, ((_v14 * 1.6) + 1e-9), _v15));
-  let _v17 = (1.0 - smoothstep(0.0, ((_v14 * 1.4) + 1e-9), min(abs(_v10), abs(_v11))));
+  let _v16 = (1.0 - _smoothstep_f32(0.0, ((_v14 * 1.6) + 1e-9), _v15));
+  let _v17 = (1.0 - _smoothstep_f32(0.0, ((_v14 * 1.4) + 1e-9), min(abs(_v10), abs(_v11))));
   let _v18 = exp((-(_v13 / ((_v14 * 6.0) + 1e-9))));
   let _v19 = max(0.0, (1.0 - (_v13 / (_v0 * 0.75))));
   let _v20 = mix(vec3<f32>(0.01, 0.04, 0.02), vec3<f32>(0.02, 0.09, 0.045), _v19);

@@ -1,0 +1,35 @@
+import type ts from 'typescript';
+
+const tagged = new WeakMap<ts.SourceFile, Set<string>>();
+const wanted = new WeakMap<ts.SourceFile, Set<string>>();
+
+export const isTaggedBase = (sourceFile: ts.SourceFile, name: string): boolean =>
+  tagged.get(sourceFile)?.has(name) === true;
+
+export function markTagged(sourceFile: ts.SourceFile, name: string): void {
+  const known = tagged.get(sourceFile) ?? new Set<string>();
+  known.add(name);
+  tagged.set(sourceFile, known);
+}
+
+export function wantTag(sourceFile: ts.SourceFile, name: string): void {
+  if (isTaggedBase(sourceFile, name)) return;
+  const names = wanted.get(sourceFile) ?? new Set<string>();
+  names.add(name);
+  wanted.set(sourceFile, names);
+}
+
+export function settleTags(sourceFile: ts.SourceFile): boolean {
+  const names = wanted.get(sourceFile);
+  wanted.delete(sourceFile);
+  if (names === undefined || names.size === 0) return false;
+  const known = tagged.get(sourceFile) ?? new Set<string>();
+  for (const n of names) known.add(n);
+  tagged.set(sourceFile, known);
+  return true;
+}
+
+export function resetTags(sourceFile: ts.SourceFile): void {
+  tagged.delete(sourceFile);
+  wanted.delete(sourceFile);
+}

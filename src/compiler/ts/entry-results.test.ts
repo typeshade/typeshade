@@ -84,20 +84,29 @@ ${VS_OUT}
   });
 
   it('finds a struct the program names nowhere else, and never a resource struct', () => {
-    const example = exampleSource('loops-over-data');
+    const example = exampleSource('loops-over-data')
+      .replace('interface Frame {', 'interface Color {\n  color: vec4;\n}\n\ninterface Frame {')
+      .replace(
+        'function fs(p: builtin<"position">): vec4 {',
+        'function fs(p: builtin<"position">): Color {',
+      )
+      .replace(
+        'return vec4(ring, fract(n / 7), s, 1);',
+        'return { color: vec4(ring, fract(n / 7), s, 1) };',
+      );
+    expect(example).toContain('): Color {');
     const after = example
       .replace(
-        'function vs(vi: builtin<"vertex_index">): VsOut {',
-        'function vs(vi: builtin<"vertex_index">) {',
+        'function fs(p: builtin<"position">): Color {',
+        'function fs(p: builtin<"position">) {',
       )
-      .replace('function fs(v: VsOut): Color {', 'function fs(v: VsOut) {')
       .replace('while (true) {', 'for (;;) {');
     expect(after).not.toBe(example);
     expect(errorsOf(after)).toEqual([]);
     expect(editorErrorsOf(after)).toEqual([]);
     expect(compile(after).wgsl).toBe(compile(example).wgsl);
     expect(compile(after).glsl).toEqual(compile(example).glsl);
-    expect(hoverAt(after, 'function fs', 9)).toContain('fs(v: VsOut): Color');
+    expect(hoverAt(after, 'function fs', 9)).toContain('fs(p: vec4<f32>): Color');
     const frame = `"use typeshade";
 interface Frame { steps: i32; depth: i32 }
 declare const frame: uniform<Frame>;

@@ -162,6 +162,7 @@ const fp64NewtonModule = module({
 
 export const fp64Newton: ShaderExample = {
   id: 'fp64-newton',
+  group: 'precision',
   title: 'fp64 Newton fractal',
   blurb:
     'Newton’s method for z³ = 1, colour = which cube root a pixel falls into — a full complex DIVISION per step, running through df64_div on the f64 side. The basin boundary has the Wada property (all three colours touch at every boundary point), so the interleaving persists to any depth: the f32 left half collapses flat past a ~1e-7 span while the emulated-double right half keeps dividing cleanly. Drag to pan, wheel to zoom, flip the fp64 toggle to compare.',

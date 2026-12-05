@@ -9,7 +9,7 @@ with **no dependency on any host runtime**. They import only from the package's 
 Every example is also exported (`module` + metadata) from [`index.ts`](./index.ts), so the same
 sources power the interactive **/shader-dsl** site page (which renders the renderable ones live
 on a WebGL2 canvas) and the CLI printer.
-`index.ts` is generated: after a change to `_order.ts` or to an example file, run `bun scripts/gen-example-registry.ts`, which rewrites the indexes itself, and `example-index-drift.test.ts` fails when an index is stale.
+`index.ts` is generated: after a change to an example file or to `groups.json`, run `bun scripts/gen-example-registry.ts`, which rewrites the indexes itself, and `example-index-drift.test.ts` fails when an index is stale.
 
 The fullscreen boilerplate — the `{time, resolution, …}` uniform head, the `VsOut` ioStruct,
 and the fullscreen-triangle vertex stage — is shared from [`_fullscreen.ts`](./_fullscreen.ts)
@@ -106,7 +106,7 @@ generated host view in its place (surface §64).
 
 Each one registers itself: a `/* @example { "title": …, "blurb": …, "renderable": … } */` JSON
 block directly after the directive carries what `compile()` cannot infer (and a `reason` when
-`renderable` is false, a `twinOf` for a twin). [`_shade.ts`](./_shade.ts) finds every file by
+`renderable` is false, a `twinOf` for a twin). A module with one fragment entry that reads builtins only and no vertex entry may be `renderable: true`. The runtime draws it with its own fullscreen vertex (`src/core/fullscreen-vertex.ts`), so the goldens and the compile gate take that vertex as its `.vertex.glsl` and its WGSL vertex entry. [`_shade.ts`](./_shade.ts) finds every file by
 its extension, in id order, reads that block and compiles the file into the same
 `ShaderExample` shape the EDSL corpus uses (`category: 'source'`). A reader that needs one file calls `exampleFile(id)` or `exampleSource(id)` from [`_example-file.ts`](./_example-file.ts), which `_shade.ts` re-exports, and names no path. That array is
 `shadeExamples`, kept separate from `examples` because the site consumes `examples` at build
@@ -139,7 +139,7 @@ title, blurb, `group`, `part`, `step`, `tiers`, `host`, `renderable` and, when `
 before it. Its host imports the module and exports `run(canvas)`, and also `animate(canvas)` where
 the step moves; the Playground calls `animate` when both exist, and a check calls `run`. A compute
 step exports `run()` only and returns what the kernel wrote: its numbers, with `values` as the key a
-check reads. Step 13, `image-blur`, is the exception: it blurs a painting (`image-blur/painting.ts`,
+check reads. Step 13, `image-blur`, is the exception: it calls a kernel function that blurs a painting (`image-blur/painting.ts`,
 licence in `ATTRIBUTION.md`) and `run(canvas)` draws the original and the blur side by side, so a
 check reads `pixels`. The host
 holds no pipeline, buffer, bind group or encoder code. `path/tsconfig.json` type-checks the host

@@ -172,6 +172,22 @@ describe('readValue', () => {
     expect(readValue(dv, 0, { k: 's', t: 'f64' } as Layout)).toBe(1.75);
   });
 
+  it('reads the lanes of a vector, an f64 vector and a matrix', () => {
+    const dv = new DataView(new ArrayBuffer(64));
+    for (let i = 0; i < 16; i++) dv.setFloat32(4 * i, i + 0.5, true);
+    const vec = { k: 'v', t: 'f32', n: 3 } as Layout;
+    expect(readValue(dv, 4, vec)).toEqual([1.5, 2.5, 3.5]);
+    const wide = { k: 'v', t: 'f64', n: 2, lo: 8 } as Layout;
+    expect(readValue(dv, 0, wide)).toEqual([0.5 + 2.5, 1.5 + 3.5]);
+    const ints = { k: 'v', t: 'u32', n: 2 } as Layout;
+    const words = new DataView(new ArrayBuffer(8));
+    words.setUint32(0, 7, true);
+    words.setUint32(4, 9, true);
+    expect(readValue(words, 0, ints)).toEqual([7, 9]);
+    const mat = { k: 'm', c: 2, r: 3, cs: 16 } as Layout;
+    expect(readValue(dv, 0, mat)).toEqual([0.5, 1.5, 2.5, 4.5, 5.5, 6.5]);
+  });
+
   it('gives an object with the prototype it is given', () => {
     class P {}
     const layout = { k: 'o', sz: 4, f: [['x', 0, { k: 's', t: 'u32' }]] } as unknown as Layout;

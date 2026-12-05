@@ -100,7 +100,7 @@ export const VECTOR_RELATIONAL_ROWS: readonly Row[] = [
     kind: 'GLSL built-in function',
     name: '`not`',
     covers: ['glsl:builtinFunctions:8.7:not'],
-    evidence: 'src/compiler/ts/lower/expression.ts#lowerPrefixUnary~"elem === \'bool\'"',
+    evidence: 'src/compiler/ts/lower/expression/logical-not.ts#lowerLogicalNot~"elem === \'bool\'"',
     note: '`!` on a bool vector',
     webgpu: typed('src/compiler/ts/bool-vectors.test.ts'),
     webgl2: typed('src/compiler/ts/bool-vectors.test.ts'),

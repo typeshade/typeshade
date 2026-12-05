@@ -2,8 +2,12 @@
   "title": "Workgroup size override",
   "blurb": "One `override<u32>` sets the compute entry's workgroup size and the outer length of its shared scratch array. The host selects 64 or 256 from the input length when it creates the pipeline.",
   "group": "feature",
-  "host": "pending",
-  "waitsFor": "0145 M4.7",
+  "tiers": ["webgpu"],
+  "tierNotes": {
+    "webgl2": "The WebGL2 tier runs only the declared workgroup shape: the host selects 256 for a long input, and a shape other than the default [64, 1, 1] is not supported yet there (Rule 11.8).",
+    "cpu": "The CPU tier refuses this module: its entry reaches workgroupBarrier(), which the CPU tier does not run yet (Rule 8.24). A call there throws with that message, and examples/gallery-hosts.test.ts holds the refusal."
+  },
+  "host": "run",
   "renderable": false,
   "reason": "missing capabilities: storageBuffer, compute"
 }

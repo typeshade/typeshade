@@ -1,8 +1,3 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
 struct Shape {
   center: vec2<f32>,
 }
@@ -23,30 +18,21 @@ struct Ring {
   thickness: f32,
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  var xs: array<f32, 3> = array<f32, 3>(-1.0, 3.0, -1.0);
-  var ys: array<f32, 3> = array<f32, 3>(-1.0, -1.0, 3.0);
-  let i = i32(vi);
-  let p = vec2<f32>(xs[i], ys[i]);
-  return VsOut(vec4<f32>(p, 0.0, 1.0), p);
-}
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 @fragment
-fn fs(v: VsOut) -> @location(0) vec4<f32> {
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let uv = vec2<f32>((((2.0 * p.x) / size.x) - 1.0), (1.0 - ((2.0 * p.y) / size.y)));
   let _cse0 = vec2<f32>(-0.45, 0.0);
   let _i4a0 = vec2<f32>(0.45, 0.0);
   let _i6a0 = vec2<f32>(0.0, 0.55);
-  let _i1a1 = v.uv;
-  let _i1_d = (_i1a1 - _cse0);
+  let _i1_d = (uv - _cse0);
   let _i1_ret = (length(_i1_d) - 0.3);
   let _i1ret = (1.0 - smoothstep(0.0, 0.02, _i1_ret));
-  let _i3a1 = v.uv;
-  let _i3_d = (abs((_i3a1 - _i4a0)) - vec2<f32>(0.26));
+  let _i3_d = (abs((uv - _i4a0)) - vec2<f32>(0.26));
   let _i3_ret = (length(max(_i3_d, vec2<f32>(0.0))) + min(max(_i3_d.x, _i3_d.y), 0.0));
   let _i3ret = (1.0 - smoothstep(0.0, 0.02, _i3_ret));
-  let _i5a1 = v.uv;
-  let _i5_d = (_i5a1 - _i6a0);
+  let _i5_d = (uv - _i6a0);
   let _i5ret = (length(_i5_d) - 0.22);
   let lit = (((vec3<f32>(0.95, 0.42, 0.3) * _i1ret) + (vec3<f32>(0.36, 0.7, 0.98) * _i3ret)) + (vec3<f32>(0.98, 0.86, 0.4) * (1.0 - smoothstep(0.0, 0.02, (abs(_i5ret) - 0.05)))));
   return vec4<f32>((lit + vec3<f32>(0.05, 0.05, 0.08)), 1.0);

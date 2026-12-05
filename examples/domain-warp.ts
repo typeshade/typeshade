@@ -104,6 +104,7 @@ const domainWarpModule = module({
 
 export const domainWarp: ShaderExample = {
   id: 'domain-warp',
+  group: 'works',
   title: 'Domain warping',
   blurb:
     'fbm fed its own output — f(p) = fbm(p + w·fbm(p + fbm(p))) — melts lattice noise into marbled organic flow; the intermediate warp vectors double as colour axes. Warp strength is live.',

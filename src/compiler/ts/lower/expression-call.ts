@@ -1,5 +1,6 @@
 // Implements: Rule 8.22 (docs/language-design.md; traced in reqs/).
-import { isUndecidedRead } from '../use-inference.js';
+import { lowerHeldCallOf } from '../function-values/value.js';
+import { isTypedU32 } from './expression-call/args.js';
 import {
   isAbstractRead,
   refuseTwoReadings,
@@ -10,8 +11,7 @@ import ts from 'typescript';
 import { statesType } from '../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { Expr } from '../../../core/ir/nodes.js';
-import type { ShaderType } from '../../../core/ir/types.js';
-import { f32T, f64T, i32T, isF64, u32T, voidT } from '../../../core/ir/types.js';
+import { f32T, f64T, u32T, voidT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import {
@@ -23,12 +23,10 @@ import {
   resolveMathFn,
 } from '../math-alias.js';
 import { mathBindingOf } from '../math-binding.js';
-import { SCALAR_CAST, literalPeerType } from '../numeric.js';
+import { SCALAR_CAST } from '../numeric.js';
 import { removedCallSentence, removedFoldSentence } from '../removed-names.js';
 import {
-  isIntegerLiteralTree,
   isKindlessBitwise,
-  retargetIntLit,
   retargetIntLitCtx,
   reportIntLitRange,
   retargetDeclaredIntLit,
@@ -66,9 +64,10 @@ import { captureArguments, declaresFunction } from './local-functions.js';
 import { declarationOf, functionAround } from './closures.js';
 import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
-import { checkMathArgs, mathTakesElem } from './math-args.js';
+import { checkMathArgs } from './math-args.js';
 import { crossedClampBounds } from '../loop-bound.js';
 import { refuseConstCall } from './const-call.js';
+import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
 import { stageCallRefusalAt } from '../stage-call.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
 import { isConsoleMethod } from '../../../core/console.js';
@@ -94,6 +93,8 @@ import {
   vectorComponentCount,
 } from './expression-call/vector-ctor.js';
 import { vectorMethodMessage } from './expression-call/vector-method-message.js';
+import { lowerUnionCall } from '../union/call.js';
+import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
 export { isConvertibleVector } from './expression-call/vector-ctor.js';
 
 const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
@@ -114,10 +115,6 @@ const SHORT_SUFFIX: Readonly<Record<string, string>> = {
 
 const READINGS_SENSITIVE: ReadonlySet<string> = new Set(['min', 'max', 'clamp', 'abs', 'sign']);
 
-function isTypedU32(e: Expr): boolean {
-  return typeKey(e.type) === 'u32' && !isKindlessBitwise(e) && e.op !== 'lit';
-}
-
 export function lowerCall(
   node: ts.CallExpression,
   sourceFile: ts.SourceFile,
@@ -126,11 +123,17 @@ export function lowerCall(
 ): Expr | undefined {
   const callee = node.expression;
   if (refuseOptionalCall(node, sourceFile, diagnostics)) return undefined;
+  const dispatched = lowerUnionCall(node, sourceFile, scope, diagnostics, (out) =>
+    lowerCall(node, sourceFile, scope, out),
+  );
+  if (dispatched !== 'not-a-union-call') return dispatched;
   let intrinsicId: string | undefined;
   let viaMath = false;
   let ctor: { n: 2 | 3 | 4; elem: VecCtorElem } | undefined;
   let ctorName = '';
 
+  const heldCall = lowerHeldCallOf(node, sourceFile, scope, diagnostics);
+  if (heldCall !== undefined) return heldCall.expr;
   const mathBinding = ts.isIdentifier(callee) ? mathBindingOf(callee) : undefined;
   const refuseVectorArgs = (args: readonly Expr[], member: string, fixId = member): boolean => {
     const vector = args.find(
@@ -420,7 +423,7 @@ export function lowerCall(
     }
     if (name === 'array') return lowerArrayCtor(node, sourceFile, scope, diagnostics);
     if (!isValueConstructor(name)) {
-      const decl = scope.resolveFileCallee(name);
+      const decl = scope.isFileGenericFunction(name) ? undefined : scope.resolveFileCallee(name);
       if (decl) {
         const leading = captureArguments(decl, name, node, sourceFile, scope, diagnostics);
         if (leading === undefined) return undefined;
@@ -816,32 +819,10 @@ export function lowerCall(
     if (refuseVectorArgs(args, member, intrinsicId)) return undefined;
   }
   if (!checkMathArgs(intrinsicId, display, args, node, sourceFile, diagnostics)) return undefined;
-  if (intrinsicId === 'clamp' && args.length === 3) {
-    const crossed = crossedClampBounds(args[1]!, args[2]!, scope);
-    if (crossed !== undefined) {
-      const [e, low, high] = node.arguments.map((a) => a.getText(sourceFile)) as [
-        string,
-        string,
-        string,
-      ];
-      const pair =
-        Number(low) === crossed.low && Number(high) === crossed.high
-          ? `the low bound ${low} is above the high bound ${high}`
-          : `${args[1]!.type.kind === 'vec' ? `in .${'xyzw'[crossed.index]!}, ` : ''}the low ` +
-            `bound "${low}" is ${String(crossed.low)} and the high bound "${high}" is ` +
-            `${String(crossed.high)}`;
-      pushDiag(
-        diagnostics,
-        sourceFile,
-        node,
-        `Crossed clamp bounds: ${pair} on every invocation. WGSL refuses the pair when both are ` +
-          `constant, and GLSL ES 3.00 leaves the result undefined. Swap them, or write ` +
-          `min(max(${e}, ${low}), ${high}) for the answer a crossed pair gives.`,
-        TS_CODES.TYPE_MISMATCH,
-      );
-      return undefined;
-    }
-  }
+  const crossed =
+    intrinsicId === 'clamp' &&
+    args.length === 3 &&
+    crossedClampBounds(args[1]!, args[2]!, scope) !== undefined;
   const loweredArgs = broadcastComponentwiseScalar(intrinsicId, args);
   const type = mathResultType(intrinsicId, loweredArgs);
   const call: Expr & { op: 'call' } = {
@@ -851,70 +832,7 @@ export function lowerCall(
     args: loweredArgs,
   };
   if (refuseConstCall(call, display, node, sourceFile, scope, diagnostics)) return undefined;
-  return call;
-}
-
-function isBareNumericLiteral(node: ts.Expression): boolean {
-  if (ts.isParenthesizedExpression(node)) return isBareNumericLiteral(node.expression);
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) {
-    return isBareNumericLiteral(node.operand);
-  }
-  return ts.isNumericLiteral(node) || isAbstractRead(node) || isUndecidedRead(node);
-}
-
-const FIXED_LITERAL_KINDS: Readonly<Record<string, Readonly<Record<number, ShaderType>>>> = {
-  ldexp: { 1: i32T },
-  extractBits: { 1: u32T, 2: u32T },
-  insertBits: { 2: u32T, 3: u32T },
-};
-
-function retargetIntrinsicLiterals(
-  args: Expr[],
-  node: ts.CallExpression,
-  intrinsicId: string,
-): void {
-  if (intrinsicId === 'length' || intrinsicId === 'distance' || intrinsicId === 'dot') return;
-  const fixed = FIXED_LITERAL_KINDS[intrinsicId] ?? {};
-  for (const [index, kind] of Object.entries(fixed)) {
-    const i = Number(index);
-    const argNode = node.arguments[i];
-    if (argNode && args[i]) args[i] = retargetIntLitCtx(args[i]!, argNode, kind);
-  }
-  const typedIndex = node.arguments.findIndex(
-    (a, i) => !isBareNumericLiteral(a) && !(args[i] !== undefined && isKindlessBitwise(args[i]!)),
-  );
-  const peerIndex =
-    typedIndex >= 0 ? typedIndex : node.arguments.findIndex((a) => !isBareNumericLiteral(a));
-  const toPeer = (e: Expr, n: ts.Expression, t: ShaderType): Expr =>
-    isKindlessBitwise(e) ? retargetIntLit(e, n, t) : retargetIntLitCtx(e, n, t);
-  const peer = peerIndex >= 0 ? args[peerIndex]?.type : undefined;
-  if (!peer && !mathTakesElem(intrinsicId, 'f32') && mathTakesElem(intrinsicId, 'i32')) {
-    for (let i = 0; i < args.length; i++) {
-      if (fixed[i] !== undefined) continue;
-      const argNode = node.arguments[i];
-      if (argNode && args[i] && isIntegerLiteralTree(argNode)) {
-        args[i] = retargetIntLitCtx(args[i]!, argNode, i32T);
-      }
-    }
-  }
-  if (!peer) return;
-  const target = literalPeerType(peer);
-  if (peerIndex > 0 && target.kind === 'scalar' && mathTakesElem(intrinsicId, target.scalar)) {
-    const argNode = node.arguments[0];
-    if (argNode && args[0] && fixed[0] === undefined) {
-      args[0] = toPeer(args[0], argNode, target);
-    }
-  }
-  for (let i = 1; i < args.length; i++) {
-    if (fixed[i] !== undefined) continue;
-    const argNode = node.arguments[i];
-    if (!argNode) continue;
-    if (intrinsicId === 'mix' && i === 2 && isF64(target)) {
-      args[i] = retargetIntLitCtx(args[i]!, argNode, f32T);
-      continue;
-    }
-    args[i] = toPeer(args[i]!, argNode, target);
-  }
+  return crossed ? crossedClampAsMinMax(call) : call;
 }
 
 function isFunctionArgument(arg: ts.Expression, scope: LoweringScope): boolean {

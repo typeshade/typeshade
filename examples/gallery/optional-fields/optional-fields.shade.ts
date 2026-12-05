@@ -11,15 +11,6 @@
 // written `radius?: f32` that an object literal omits (`circle`), and a helper with `limit?: f32`
 // called with and without the argument (`clampTo`).
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-interface Color {
-  color: vec4;
-}
-
 /** A hit along a ray: the distance, the normal where the surface has one, and the circle's
  *  radius where the object is a circle. */
 class Hit {
@@ -82,24 +73,18 @@ function sampleAll(samples: array<f32 | undefined, 4>): f32 {
   return s;
 }
 
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const xs: array<f32, 3> = [-1, 3, -1];
-  const ys: array<f32, 3> = [-1, -1, 3];
-  const i = i32(vi);
-  const p: vec2 = vec2(xs[i], ys[i]);
-  return { pos: vec4(p, 0, 1), uv: p * 0.5 + vec2(0.5, 0.5) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): Color {
-  const o = v.uv * 2 - vec2(1, 1);
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(p.x / size.x, 1 - p.y / size.y);
+  const o = uv * 2 - vec2(1, 1);
   const hit = intersect(o - vec2(0, 2), vec2(0, 1), 0.5);
-  const flat = circle(v.uv.x);
+  const flat = circle(uv.x);
   const r = shadeOf(hit, normalize(vec2(0.3, 1)));
   const g = shadeOf(flat, vec2(0, 1));
   // Some indices hold a value, and the others hold nothing.
-  const samples: array<f32 | undefined, 4> = [v.uv.x, undefined, v.uv.y, undefined];
-  const b = clampTo(sampleAll(samples), 0.75) + clampTo(v.uv.x * 0.1);
-  return { color: vec4(r, g, b, 1) };
+  const samples: array<f32 | undefined, 4> = [uv.x, undefined, uv.y, undefined];
+  const b = clampTo(sampleAll(samples), 0.75) + clampTo(uv.x * 0.1);
+  return vec4(r, g, b, 1);
 }

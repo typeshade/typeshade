@@ -92,13 +92,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0145, `status: accepted` (owner, 2026-11-23, Approval and plan record). Numbers 0145 and above were free on `main` at `64593b03` and in the open pull requests on 2026-11-23 (checked: `changes/` listing and `gh api repos/typeshade/typeshade/pulls?state=open`).                                                                                                                                                                                          |
-| Date and attribution          | 2026-11-23, UTC. The date is the drafting date. An AI agent session (Claude Code) drafted the text for the session that works for the repository owner. The owner's decisions in `## Why` are quoted from the conversation of 2026-11-23. They are decisions about the direction. They are not an approval of this text.                                                                                                                                              |
-| Applicability / Effectivity   | `examples/` (the `*.shade.ts` files, `examples/hosts/`, `_order.ts`, `_shade.ts`, `_scan.ts`, `index.ts`, `__emit-goldens__/`), `examples/hosts/_order.ts`, `_registry.ts`, `_drive.ts`, `_reference.ts`, the generator that `examples/_order.ts` names, `scripts/compile-gate.ts`, `scripts/user-journey.ts`, `scripts/changes.ts`, the docs that list examples, and the site and Playground repository. No release version is assigned (OD-6: nothing is released). |
-| Review baseline               | `main` at `64593b038fc8d8b201174f482474d5374b395e55`. Proposal 0138 (`accepted`) and proposal 0142 (`accepted`) are read at that commit.                                                                                                                                                                                                                                                                                                                              |
-| Review and revision authority | Pull request #1415. Git records the revisions. The review and merge records of the pull request will record the decision. This text does not name the hash of the commit that contains it.                                                                                                                                                                                                                                                                            |
+| Field                         | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0145, `status: accepted` (owner, 2026-11-23, Approval and plan record). Numbers 0145 and above were free on `main` at `64593b03` and in the open pull requests on 2026-11-23 (checked: `changes/` listing and `gh api repos/typeshade/typeshade/pulls?state=open`).                                                                                                                                                                                                                  |
+| Date and attribution          | 2026-11-23, UTC. The date is the drafting date. An AI agent session (Claude Code) drafted the text for the session that works for the repository owner. The owner's decisions in `## Why` are quoted from the conversation of 2026-11-23. They are decisions about the direction. They are not an approval of this text.                                                                                                                                                                      |
+| Applicability / Effectivity   | `examples/` (the `*.shade.ts` files, `examples/hosts/`, `_order.ts`, `_shade.ts`, `_scan.ts`, `index.ts`, `__emit-goldens__/`), `examples/hosts/_order.ts`, `_registry.ts`, `_drive.ts`, `_reference.ts`, the generator that `_order.ts` of `examples/` (deleted by M4.4) names, `scripts/compile-gate.ts`, `scripts/user-journey.ts`, `scripts/changes.ts`, the docs that list examples, and the site and Playground repository. No release version is assigned (OD-6: nothing is released). |
+| Review baseline               | `main` at `64593b038fc8d8b201174f482474d5374b395e55`. Proposal 0138 (`accepted`) and proposal 0142 (`accepted`) are read at that commit.                                                                                                                                                                                                                                                                                                                                                      |
+| Review and revision authority | Pull request #1415. Git records the revisions. The review and merge records of the pull request will record the decision. This text does not name the hash of the commit that contains it.                                                                                                                                                                                                                                                                                                    |
 
 ## What changes
 
@@ -127,26 +127,26 @@ English: Good, but this is a fresh design, so it need not be bound to the existi
 The owner's words are a decision about the direction. They are not an approval of this text.
 No id clashes with an existing example id, so no name is changed.
 
-| Part                  | Step | Example id        | Result                 | New concepts of the step                                                                      |
-| --------------------- | ---- | ----------------- | ---------------------- | --------------------------------------------------------------------------------------------- |
-| 1 First pixels        | 1    | `first-color`     | one colour             | `"use typeshade"`, a fragment entry. Host: `fs(canvas)`, `run(canvas)`.                       |
-|                       | 2    | `uv-gradient`     | a gradient             | the `position` builtin, vectors, swizzle. A uniform carries the canvas size.                  |
-|                       | 3    | `moving-wave`     | a moving wave          | time as one more uniform field. Host: `animate(canvas)`.                                      |
-|                       | 4    | `sdf-shapes`      | a circle and a box     | writing functions; `length`, `smoothstep`                                                     |
-| 2 The language        | 5    | `tile-pattern`    | repeated tiles         | loops, conditions, `fract`                                                                    |
-|                       | 6    | `fractal`         | the Mandelbrot set     | iteration with an early exit                                                                  |
-|                       | 7    | `palette`         | a colour palette       | arrays, module constants                                                                      |
-|                       | 8    | `bouncing-balls`  | bouncing balls         | a class, methods, objects are references (change 0142)                                        |
-| 3 Drawing shapes      | 9    | `triangle`        | a triangle             | vertex and fragment entries, vertex data. Host: the program runtime (`runtime()`, `rt.load`). |
-|                       | 10   | `spinning-cube`   | a spinning cube        | matrices, a camera, depth. Host: `frame.pass`.                                                |
-|                       | 11   | `textured-cube`   | a textured cube        | textures and samplers                                                                         |
-| 4 GPU compute         | 12   | `double-array`    | a list of numbers      | the first compute kernel, a run, reading results back                                         |
-|                       | 13   | `image-blur`      | a blurred image        | an image kernel                                                                               |
-|                       | 14   | `sum-array`       | a sum                  | a kernel function that takes an array and returns a number (amendment A21, change 0158)       |
-|                       | 15   | `parallel-sum`    | a sum                  | workgroup memory, barriers: what a kernel function does underneath                            |
-|                       | 16   | `histogram`       | a bar chart            | atomics                                                                                       |
-| 5 Putting it together | 16   | `particle-system` | thousands of particles | compute moves them, render draws them. No new concept: it joins steps 9 to 15.                |
-|                       | 17   | `ray-tracer`      | a ray-traced scene     | everything together. No new concept.                                                          |
+| Part                  | Step | Example id        | Result                 | New concepts of the step                                                                       |
+| --------------------- | ---- | ----------------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| 1 First pixels        | 1    | `first-color`     | one colour             | `"use typeshade"`, a fragment entry. Host: `fs(canvas)`, `run(canvas)`.                        |
+|                       | 2    | `uv-gradient`     | a gradient             | the `position` builtin, vectors, swizzle. A uniform carries the canvas size.                   |
+|                       | 3    | `moving-wave`     | a moving wave          | a uniform with fields, `size` and `time`. Host: `animate(canvas)`.                             |
+|                       | 4    | `sdf-shapes`      | a circle and a box     | writing functions; `length`, `smoothstep`                                                      |
+| 2 The language        | 5    | `tile-pattern`    | repeated tiles         | loops, conditions, `fract`                                                                     |
+|                       | 6    | `fractal`         | the Mandelbrot set     | iteration with an early exit                                                                   |
+|                       | 7    | `palette`         | a colour palette       | arrays, module constants                                                                       |
+|                       | 8    | `bouncing-balls`  | bouncing balls         | a class, methods, objects are references (change 0142)                                         |
+| 3 Drawing shapes      | 9    | `triangle`        | a triangle             | vertex and fragment entries, vertex data. Host: the program runtime (`runtime()`, `rt.load`).  |
+|                       | 10   | `spinning-cube`   | a spinning cube        | matrices, a camera, depth. Host: `frame.pass`.                                                 |
+|                       | 11   | `textured-cube`   | a textured cube        | textures and samplers                                                                          |
+| 4 GPU compute         | 12   | `double-array`    | a list of numbers      | the first GPU function: a loop over an array, a run, reading results back (amendment A22)      |
+|                       | 13   | `image-blur`      | a blurred image        | an image is a loop over its pixels (amendment A22)                                             |
+|                       | 14   | `sum-array`       | a sum                  | a kernel function that takes an array and returns a number (amendment A21, change 0158)        |
+|                       | 15   | `parallel-sum`    | a sum                  | the first `@compute` entry: workgroup memory, barriers, what a kernel function does underneath |
+|                       | 16   | `histogram`       | a bar chart            | atomics                                                                                        |
+| 5 Putting it together | 16   | `particle-system` | thousands of particles | compute moves them, render draws them. No new concept: it joins steps 9 to 15.                 |
+|                       | 17   | `ray-tracer`      | a ray-traced scene     | everything together. No new concept.                                                           |
 
 Rules of the path:
 
@@ -164,14 +164,14 @@ Rules of the path:
 ### The gallery
 
 The gallery holds every example in the tree at `64593b03`, so nothing is deleted. Counts below
-come from `find examples -name '*.shade.ts'` and `examples/_order.ts`, run on 2026-11-23 at
+come from `find examples -name '*.shade.ts'` and `_order.ts` of `examples/` (deleted by M4.4), run on 2026-11-23 at
 `26c38ae5`:
 
 - 102 files `examples/*.shade.ts`.
 - 9 files `examples/hosts/<id>/<id>.shade.ts` (`host-draw`, `host-compute`, `host-kernel`,
   `host-resident`, `host-helper`, `host-program`, `loop-fuse`, `string-keys-record`,
   `host-set-unique`), each with a `host.ts`.
-- 36 builder examples `examples/*.ts` that `examples/_order.ts` lists (`CURATED_ORDER`). The
+- 36 builder examples `examples/*.ts` that `_order.ts` of `examples/` (deleted by M4.4) lists (`CURATED_ORDER`). The
   site reads them at build time from `examples/index.ts`. 23 of the 102 `.shade.ts` files are
   twins of these (`twinOf`). The other 13 builder examples have no `.shade.ts` form.
 - 3 support modules, which are not examples: `noise.shade.ts` (once in
@@ -245,13 +245,13 @@ The harness reads the same `run`, so the checks still run the code the reader se
 
 The API below is what `main` at `64593b03` has. Nothing here is a new name.
 
-| Part                  | Host API on `main`                                                                                                                                      | Tiers                               | Depends on 0138 milestone 5?                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 First pixels        | A full-screen `@fragment` entry called as `fs(canvas, bindings?)` (surface §67, Rule 8.24). Step 1 passes no bindings.                                  | WebGPU, then WebGL2, then CPU.      | No.                                                                                                                                           |
-| 2 The language        | The same call. Step 8 passes class instances as bindings.                                                                                               | As part 1, checked per step at M2.  | No. Step 8 depends on 0142 (`accepted`). Whether 0142's stages are implemented is not verified here. M2 checks it first.                      |
-| 3 Drawing shapes      | A vertex and fragment entry pair on the program runtime: `runtime()`, `rt.load(program).render(...)`, `rt.frame().pass(...)` (as `host-program`).       | WebGPU and WebGL2. No CPU tier.     | Yes. 0138 R5 replaces this form (The cost of Part 3).                                                                                         |
-| 4 GPU compute         | A `@compute` entry called as `scale(bindings, workgroups)`; kernel functions called as `await kernel(args)`; `array`, `zeros` from `typeshade/runtime`. | Checked per step at M3.             | No for steps 12 and 13. Steps 14 and 15 are not checked against the 0138 milestone 4 slices (A10) here. M3 checks it.                         |
-| 5 Putting it together | Step 16 draws and computes in one frame: program runtime plus resources. Step 17 is a full-screen entry plus an image kernel.                           | Step 16: WebGPU and WebGL2 at most. | Yes for step 16 (0138 milestone 5 and the milestone 4 graphs). Step 17 depends on part 3 only if it draws through a render pass. It does not. |
+| Part                  | Host API on `main`                                                                                                                                                                              | Tiers                               | Depends on 0138 milestone 5?                                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 First pixels        | A full-screen `@fragment` entry called as `fs(canvas, bindings?)` (surface §67, Rule 8.24). Step 1 passes no bindings.                                                                          | WebGPU, then WebGL2, then CPU.      | No.                                                                                                                                           |
+| 2 The language        | The same call. Step 8 passes class instances as bindings.                                                                                                                                       | As part 1, checked per step at M2.  | No. Step 8 depends on 0142 (`accepted`). Whether 0142's stages are implemented is not verified here. M2 checks it first.                      |
+| 3 Drawing shapes      | A vertex and fragment entry pair on the program runtime: `runtime()`, `rt.load(program).render(...)`, `rt.frame().pass(...)` (as `host-program`).                                               | WebGPU and WebGL2. No CPU tier.     | Yes. 0138 R5 replaces this form (The cost of Part 3).                                                                                         |
+| 4 GPU compute         | Kernel functions called as `await kernel(args)` (steps 12 to 14, A22); a `@compute` entry called as `scale(bindings, workgroups)` (steps 15 and 16); `array`, `zeros` from `typeshade/runtime`. | Checked per step at M3.             | No for steps 12 and 13. Steps 14 and 15 are not checked against the 0138 milestone 4 slices (A10) here. M3 checks it.                         |
+| 5 Putting it together | Step 16 draws and computes in one frame: program runtime plus resources. Step 17 is a full-screen entry plus an image kernel.                                                                   | Step 16: WebGPU and WebGL2 at most. | Yes for step 16 (0138 milestone 5 and the milestone 4 graphs). Step 17 depends on part 3 only if it draws through a render pass. It does not. |
 
 Facts read at `64593b03`: `src/runtime.ts` exports `array`, `texture`, `uniform`, `zeros`,
 `configure`, `createDevice`, the `Device` type and the program runtime. It exports no `show`
@@ -364,7 +364,7 @@ On 2026-11-23 the owner decided the direction (quoted in Korean as said):
 
 Evidence for the problem, read at `64593b03`:
 
-- `examples/_order.ts` orders 36 builder examples editorially: "cartographic first, then generic,
+- `_order.ts` of `examples/` (deleted by M4.4) orders 36 builder examples editorially: "cartographic first, then generic,
   then compute". Its order follows the site's first purpose (a map site), not a reader's
   progress.
 - `examples/_shade.ts` (line 22 and nearby) records that the 102 `.shade.ts` files are not in
@@ -439,20 +439,20 @@ Front matter, one line each:
 
 Files and subsystems at `64593b03` (the implementation touches each):
 
-| Item                                                                         | Change                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `examples/path/<id>/` (new)                                                  | 17 directories with `<id>.shade.ts` and `host.ts`.                                                                                                                                                                                                                                                                                                                                                                 |
-| `examples/gallery/` (new, Q2)                                                | The 147 examples (124 entries, twins once) regrouped in the groups (four with amendment A1). Each gets a `host.ts` as The gallery rules say. The 3 support modules move with their importers.                                                                                                                                                                                                                      |
-| `examples/_order.ts`, `examples/index.ts`, `examples/hosts/_order.ts`        | Split in two: the path order (hand-written, by step) and the gallery order (by group). The two `_order.ts` lists and `examples/hosts/_registry.ts` merge or are replaced.                                                                                                                                                                                                                                          |
-| the script `gen-example-registry`                                            | [fact] The file named in `examples/_order.ts`, `_scan.ts` and `index.ts` does not exist in the tree at `64593b03` (`git ls-files`). M1 finds which script writes `examples/index.ts` and updates it.                                                                                                                                                                                                               |
-| `examples/_shade.ts`, `examples/_scan.ts`, `examples/registry-drift.test.ts` | Discover the new directories. The drift gate reports an id in the order lists that has no file, and a file that no list names.                                                                                                                                                                                                                                                                                     |
-| `examples/__emit-goldens__/` (423 files)                                     | Names follow the id, so a move changes no name. 17 new modules add goldens. A changed module changes its golden.                                                                                                                                                                                                                                                                                                   |
-| `scripts/compile-gate.ts`                                                    | Its example set (`examples`, `shadeExamples`) grows by 17 modules and keeps all the others. Each new step is judged on Tint and ANGLE as the others are.                                                                                                                                                                                                                                                           |
-| `scripts/user-journey.ts`                                                    | Journeys that name `host-draw`, `host-compute` and the other hosts read the new `run` of each.                                                                                                                                                                                                                                                                                                                     |
-| `examples/hosts/_drive.ts`, `examples/hosts/_reference.ts`                   | M4 rewrites both: they call `draw` and `runSpecialized`, which the new form removes. The reference of each new step is computed in plain JavaScript.                                                                                                                                                                                                                                                               |
-| `examples/host-examples.test.ts`, `examples/examples.test.ts`                | Run each new `host.ts` on the CPU tier. A listed tier must pass, an unlisted tier must not pass (as `HOST_ORDER` does today).                                                                                                                                                                                                                                                                                      |
-| Docs that name examples                                                      | Verified by `grep` on 2026-11-23: `README.md` (names `hello.shade.ts`, lines 221 to 229), `docs/language-service-api.md` (`hello.shade.ts`, `hello-uniform-struct.shade.ts`), `AUTHORING.md`, `journeys/README.md`, `docs/capability-coverage.md`, `docs/debugging.md`, `docs/performance.md`, `docs/language-design.md`, `docs/use-typeshade-surface.md`. `bun run docs:impact` lists the rest at each milestone. |
-| `examples/README.md`, `examples/PORTING.md`                                  | Rewritten for the two places and the host form.                                                                                                                                                                                                                                                                                                                                                                    |
+| Item                                                                                          | Change                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `examples/path/<id>/` (new)                                                                   | 17 directories with `<id>.shade.ts` and `host.ts`.                                                                                                                                                                                                                                                                                                                                                                 |
+| `examples/gallery/` (new, Q2)                                                                 | The 147 examples (124 entries, twins once) regrouped in the groups (four with amendment A1). Each gets a `host.ts` as The gallery rules say. The 3 support modules move with their importers.                                                                                                                                                                                                                      |
+| `_order.ts` of `examples/` (deleted by M4.4), `examples/index.ts`, `examples/hosts/_order.ts` | Split in two: the path order (hand-written, by step) and the gallery order (by group). The two `_order.ts` lists and `examples/hosts/_registry.ts` merge or are replaced.                                                                                                                                                                                                                                          |
+| the script `gen-example-registry`                                                             | [fact] The file named in `_order.ts` of `examples/` (deleted by M4.4), `_scan.ts` and `index.ts` does not exist in the tree at `64593b03` (`git ls-files`). M1 finds which script writes `examples/index.ts` and updates it.                                                                                                                                                                                       |
+| `examples/_shade.ts`, `examples/_scan.ts`, `examples/registry-drift.test.ts`                  | Discover the new directories. The drift gate reports an id in the order lists that has no file, and a file that no list names.                                                                                                                                                                                                                                                                                     |
+| `examples/__emit-goldens__/` (423 files)                                                      | Names follow the id, so a move changes no name. 17 new modules add goldens. A changed module changes its golden.                                                                                                                                                                                                                                                                                                   |
+| `scripts/compile-gate.ts`                                                                     | Its example set (`examples`, `shadeExamples`) grows by 17 modules and keeps all the others. Each new step is judged on Tint and ANGLE as the others are.                                                                                                                                                                                                                                                           |
+| `scripts/user-journey.ts`                                                                     | Journeys that name `host-draw`, `host-compute` and the other hosts read the new `run` of each.                                                                                                                                                                                                                                                                                                                     |
+| `examples/hosts/_drive.ts`, `examples/hosts/_reference.ts`                                    | M4 rewrites both: they call `draw` and `runSpecialized`, which the new form removes. The reference of each new step is computed in plain JavaScript.                                                                                                                                                                                                                                                               |
+| `examples/host-examples.test.ts`, `examples/examples.test.ts`                                 | Run each new `host.ts` on the CPU tier. A listed tier must pass, an unlisted tier must not pass (as `HOST_ORDER` does today).                                                                                                                                                                                                                                                                                      |
+| Docs that name examples                                                                       | Verified by `grep` on 2026-11-23: `README.md` (names `hello.shade.ts`, lines 221 to 229), `docs/language-service-api.md` (`hello.shade.ts`, `hello-uniform-struct.shade.ts`), `AUTHORING.md`, `journeys/README.md`, `docs/capability-coverage.md`, `docs/debugging.md`, `docs/performance.md`, `docs/language-design.md`, `docs/use-typeshade-surface.md`. `bun run docs:impact` lists the rest at each milestone. |
+| `examples/README.md`, `examples/PORTING.md`                                                   | Rewritten for the two places and the host form.                                                                                                                                                                                                                                                                                                                                                                    |
 
 Evidence the implementation will give (each milestone below): `bun run gate:compile`,
 `bun run bake:goldens` with its diff, `vitest` runs for the example suites, `bun run
@@ -475,7 +475,7 @@ this repository at `26c38ae5`.
 - The `host.ts` exports `draw` and `animate` in the old form (`examples/hosts/host-draw/host.ts`)
   and `runSpecialized` (`examples/hosts/host-compute/host.ts`). `animate` stays in the new form
   with a new meaning (host form item 3). `draw` and `runSpecialized` go.
-- The single `CURATED_ORDER` list in `examples/_order.ts`. Two lists replace it (the path and
+- The single `CURATED_ORDER` list in `_order.ts` of `examples/` (deleted by M4.4). Two lists replace it (the path and
   the gallery).
 - The `HOST_ORDER` list in `examples/hosts/_order.ts` and `examples/hosts/_registry.ts`
   (merged or replaced).
@@ -594,7 +594,7 @@ with its disposition; and the pending work.
 | Deviation                                                                                                                                                                                                  | Disposition                                                         |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | D-1. The four modules carry `"renderable": false, "reason": "no entry point"`, as `host-draw` does. A module with only a fragment entry has no vertex stage, and the `shade-examples` GLSL test needs one. | Open. M5 decides what the site reads for a step that draws.         |
-| D-2. The uniform is `interface Frame`, where `host-draw` uses `class Frame`. Step 8 stays the first step with a class.                                                                                     | Closed. The path rule "a step uses only earlier concepts" asks it.  |
+| D-2. The uniform of steps 3 and 8 is `interface Frame`, where `host-draw` uses `class Frame`. Step 8 stays the first step with a class.                                                                    | Closed. The path rule "a step uses only earlier concepts" asks it.  |
 | D-3. `examples/index.ts` names the generator scripts/gen-example-registry.ts, which does not exist, so `pathExamples` was added by hand.                                                                   | Closed by M4.1: the generator is written and a drift test holds it. |
 | D-4. Steps 1 to 4 also use `abs`, `max`, `sin`, `const` locals and swizzles, which the path table does not list.                                                                                           | Open. The path table is amended to list them.                       |
 
@@ -623,12 +623,12 @@ go-ahead.
   0054 runs both. Commit `233906c3` corrected it before the merge, and OD-11 now records the
   owner's decision against that reasoning.
 
-| Deviation                                                                                                                                                         | Disposition                                                       |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| D-5. The text says step 8 passes class instances as bindings. Step 8 builds its balls in the fragment entry, so no instance crosses the host boundary.            | Open. The text is amended, or a later step shows a class binding. |
-| D-6. The text leaves the compute host form open. Steps 12 to 15 use `run(args = default): Promise<result>`, which returns an array or a number and draws nothing. | Open. The host form section is amended to name it.                |
-| D-7. `image-blur` blurs a flat `f32` array with a 2D compute entry, not a texture.                                                                                | Open. A texture form follows 0138 milestone 5.                    |
-| D-8. `ray-tracer` offsets its floor checker by 0.31 and 0.17, so no tile edge falls on a pixel centre, where f32 and f64 disagree.                                | Closed. The offset changes no concept the step teaches.           |
+| Deviation                                                                                                                                                         | Disposition                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| D-5. The text says step 8 passes class instances as bindings. Step 8 builds its balls in the fragment entry, so no instance crosses the host boundary.            | Open. The text is amended, or a later step shows a class binding.                                            |
+| D-6. The text leaves the compute host form open. Steps 12 to 15 use `run(args = default): Promise<result>`, which returns an array or a number and draws nothing. | Open. The host form section is amended to name it.                                                           |
+| D-7. `image-blur` blurs a flat `f32` array with a 2D compute entry, not a texture.                                                                                | Open. A texture form follows 0138 milestone 5. A22 closes the part about the 2D compute entry and opens D-9. |
+| D-8. `ray-tracer` offsets its floor checker by 0.31 and 0.17, so no tile edge falls on a pixel centre, where f32 and f64 disagree.                                | Closed. The offset changes no concept the step teaches.                                                      |
 
 ### Status record, 2026-11-24 (handoff)
 
@@ -644,15 +644,15 @@ are in the records above.
 
 #### Status of the milestones
 
-| Item                           | Status      | Identifier                                                                    |
-| ------------------------------ | ----------- | ----------------------------------------------------------------------------- |
-| M4.3a (modules `a` to `h`)     | done        | #1472, merge commit `d31bfbff`                                                |
-| M4.3b (27 modules `i` to `z`)  | done        | #1488, merge commit `b013281e`                                                |
-| A3 (the path edits)            | accepted    | #1485, merge commit `1876866d`                                                |
-| M4.6 (one driver)              | done        | #1464, merge commit `c0814b4e`                                                |
-| M4.3c                          | done, held  | A patch. It waits for the owner's Doorstop review. Base `main` at `b013281e`. |
-| M4.4, M4.5 rest, M4.7 to M4.10 | not started | The table "Not started" below                                                 |
-| M5, M6, M7                     | not started | The same table                                                                |
+| Item                           | Status      | Identifier                                                                     |
+| ------------------------------ | ----------- | ------------------------------------------------------------------------------ |
+| M4.3a (modules `a` to `h`)     | done        | #1472, merge commit `d31bfbff`                                                 |
+| M4.3b (27 modules `i` to `z`)  | done        | #1488, merge commit `b013281e`                                                 |
+| A3 (the path edits)            | accepted    | #1485, merge commit `1876866d`                                                 |
+| M4.6 (one driver)              | done        | #1464, merge commit `c0814b4e`                                                 |
+| M4.3c                          | done        | #1518, merge commit `989e6bde` (merged 2026-11-24). The record below is stale. |
+| M4.4, M4.5 rest, M4.7 to M4.10 | not started | The table "Not started" below                                                  |
+| M5, M6, M7                     | not started | The same table                                                                 |
 
 [fact] M4.1 and M4.2 have no merge commit in this record, so it states no status for them.
 [inference] The tree suggests that both were delivered (`examples/_manifest.ts`, and D-3 closed by M4.1). A later record names their commits.
@@ -722,6 +722,237 @@ review` and `doorstop clear`. This section changes no code, no rule and no examp
 - Not verified: the content of the M4.3c patch. The Doorstop lists are as the orchestrating
   session gave them. They are not re-derived with `bun run reqs:sync` here.
 - Deviations: none open from this section. D-1, D-4, D-5 and D-7 stay open as above.
+
+### Status record, 2026-12-02 (M4.4)
+
+Configuration: `main` at `98e0dcd4`. Labels: [fact] was observed, [proposal] is planned work,
+[decision] is the owner's.
+
+| Item                   | Status      | Identifier                                                                  |
+| ---------------------- | ----------- | --------------------------------------------------------------------------- |
+| M4.3c                  | done        | #1518, merge commit `989e6bde`, merged 2026-11-24. Corrects the line above. |
+| M4.4                   | in progress | The draft pull request of branch `claude/site-errors-performance-xx4je4`.   |
+| M4.4, judgement call 1 | open        | The owner reads the group of each example in the pull request body.         |
+| M4.4, judgement call 2 | open        | The owner decides the label "0145 M4.7" in the pull request body.           |
+
+1. [fact] Every `example.json` (116) carried `group` before M4.4 (M4.2 #1449 and M4.3c #1518). None carried `tags`.
+2. [fact] M4.4 adds `group` to the literal of each of the 36 builder examples, deletes
+   `CURATED_ORDER` and its file, and makes the generator sort `examples/index.ts` by the `order`
+   of the group in `groups.json`, then by id.
+3. Deviation M4.4-D1: [fact] the field `rank` is named in item 5 of the registry text and in no
+   field table. M4.4 adds no `rank`. Open: the order inside a group is the id only. A builder example
+   that must lead its group (`graticule` and `hillshade` led the old order) needs `rank`, which
+   the owner decides.
+4. Deviation M4.4-D2: [fact] no `tags` are added. The proposal names no tag vocabulary, and no
+   existing metadata gives one. The field stays optional and the schema reads it. Open.
+5. [fact] The order of `examples` changes: it is by group, then id. The pull request body shows
+   the before and after.
+
+### Status record, 2026-12-02 (M4.7, batch 1)
+
+Configuration: `main` at `6b22e9e0`. Labels: [fact] was observed, [proposal] is planned work,
+[decision] is the owner's.
+
+| Item                 | Status      | Identifier                                                                   |
+| -------------------- | ----------- | ---------------------------------------------------------------------------- |
+| M4.4                 | done        | #1918, merge commit `6b22e9e0`.                                              |
+| M4.7, batch 1        | in progress | The draft pull request of branch `claude/site-errors-performance-xx4je4`.    |
+| M4.7, later batches  | not started | The 15 modules in the list below, in batches of about five.                  |
+| M4.7, owner's review | delegated   | The decision below. The owner sees one before and after in the conversation. |
+
+1. [decision, owner, 2026-12-02] The owner delegated the review of the form of the first batch to
+   the orchestrating agent: "검토는 직접 진행하세요" and "네 해도 됩니다". The orchestrating agent
+   reads the batch and the form against the text of "The host.ts form". The owner sees one before
+   and after in the conversation. This is the owner's go-ahead of O6 for this batch only.
+2. [fact] Batch 1 holds five modules that have no entry point and that the gallery shows today as
+   "No entry point": `kernel-push`, `kernel-set-unique`, `kernel-array-methods`, `loop-kernel` and
+   `loop-reduction`. Each gets a `host.ts` that calls its kernel functions with real data and
+   returns the values. Each `example.json` says `"host": "run"` and has no `waitsFor`.
+3. [fact] The form is the one of `examples/path/sum-array/host.ts` (surface §65, Rule 8.22): one
+   export `run`, a leading comment of one to three lines, the module imported by its own name,
+   and no pipeline code. `run` has defaults, and `RUN_CALLS` names the inputs of each.
+4. [fact] The gallery gains what the path has: `examples/gallery/tsconfig.json` (the host views
+   and `tsc`), `examples/gallery/_drive.ts` (the driver of the registry, C4) and
+   `examples/gallery/_reference.ts` (a plain-JavaScript reference for C6, optional as O5 says).
+   The root `tsconfig.json` and `tsconfig.tests.json` leave the gallery's host files to that project.
+5. [fact] C4 runs the five hosts on the CPU tier through `examples/_driver.ts`. C5 lists them in
+   `UNCOVERED`: a kernel function has no entry for the oracle call. `examples/gallery-hosts.test.ts`
+   holds each result to the reference on the CPU tier and type-checks each host. `bun run
+gate:journeys` gets a gallery arm that holds WebGPU and WebGL2 to the same reference (C6),
+   in both directions, as the arm of the host examples does.
+6. [fact] Remaining M4.7 modules, for later batches: `array-length`, `atomic-histogram`,
+   `compute-reduction-twin`, `compute-sync`, `gpu-console`, `kernel-image-invert`,
+   `loop-on-cpu`, `loop-struct-array`, `particle-step`, `storage-texture`, `subgroup-reduce`,
+   `workgroup-override`, `workgroup-reduce`, `workgroup-scratch` and `workgroup-tile-2d`. `kernel-image-invert`
+   waits for a form that makes a storage texture without pipeline code (host form item 4).
+7. [fact] Deviation M4.7-D1: the proposal says "the 21 modules, less those that M4.1 marks `none`".
+   The tree has 20 files with `"waitsFor": "0145 M4.7"`, and five are done here. Open: the count of
+   the table above is 15, and the owner decides if the missing one is a module that M4.1 marked `none`.
+
+### Status record, 2026-12-03 (M4.7, batch 2)
+
+Configuration: `main` at `494023e8`. Labels: [fact] was observed, [proposal] is planned work,
+[decision] is the owner's.
+
+| Item                 | Status      | Identifier                                                                                                                          |
+| -------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| M4.7, batch 1        | done        | Commits `a48940da` and `8b05c21e`, on `main`.                                                                                       |
+| M4.7, batch 2        | in progress | Draft pull request #1944, branch `claude/site-errors-performance-xx4je4`.                                                           |
+| M4.7, later batches  | not started | 10 modules with `waitsFor`: 3 feasible (batch 3), 4 that need a device with WebGPU, 2 blocked, 1 waits for the owner (table below). |
+| M4.7, owner's review | delegated   | The decision of the batch 1 record, item 1. The owner sees one before and after in the conversation.                                |
+
+1. [fact] Batch 2 holds five modules: `array-length`, `atomic-histogram`, `compute-reduction-twin`,
+   `gpu-console` and `loop-on-cpu`. Each gets a `host.ts` of the form (surface §65 and §67, Rules
+   8.20, 8.22 and 8.24): one export `run`, a leading comment of one line, the module imported by
+   its own name, and no pipeline code. Four call a `@compute` entry as `entry(bindings, workgroups)`.
+   `loop-on-cpu` calls its six kernel functions. Each `example.json` says `"host": "run"` and has no
+   `waitsFor`. The `example.json` of `loop-on-cpu` lists only the CPU tier: each of its loops is one
+   the proof refuses (TS8070), and the gallery arm of `gate:journeys` failed on WebGPU and WebGL2
+   while it listed the default tiers (run 47027074625).
+2. [fact] Each result is held to a plain-JavaScript reference in `examples/gallery/_reference.ts`
+   (C6), on the CPU tier by `examples/gallery-hosts.test.ts`. The driver, the `RUN_CALLS` entries and
+   the `UNCOVERED` list of C5 (`examples/registry-driver.test.ts`) have the five ids as batch 1 has
+   its five.
+3. [fact] One value is left to the device. `atomic-histogram` stores the first value that an
+   invocation counted (`atomic-histogram.shade.ts`, `before === 0`), and no invocation is named
+   first. `compare()` holds `firstValue` to the set of values the input holds. It holds `bins`,
+   `count` and `maxBin` exactly.
+4. [fact] `loop-on-cpu` has six `TS8070` warnings by design. `bothTake` refuses a warning, so the
+   test of the module reads both halves with `bothHalves` and holds the six messages of the editor
+   equal to the six of `compile()`.
+5. [fact] `gpu-console` prints its `console.log` and `console.table` lines on the CPU tier while the
+   test runs. The host form returns values only, so the lines are not part of `run`'s result.
+6. Survey of the 14 candidates of the batch 1 list. [fact] The probe called each entry on the CPU
+   tier with real data. This container has no WebGPU and no WebGL2 context.
+
+| Module                   | Batch 2? | Form possible today? | Reason                                                                                                                                                                                                                            |
+| ------------------------ | -------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `array-length`           | done     | yes                  | `scale_all({ src, dst }, groups)`; the CPU tier runs it.                                                                                                                                                                          |
+| `atomic-histogram`       | done     | yes                  | `histogram({ src, bins, summary, firstValue }, groups)`; the CPU tier runs it. See item 3.                                                                                                                                        |
+| `compute-reduction-twin` | done     | yes                  | `reduce_windows({ input, output, params }, groups)` with `params` as a `vec4u`.                                                                                                                                                   |
+| `compute-sync`           | no       | needs WebGPU         | The CPU tier refuses it: "it reaches workgroupBarrier() at compute-sync.shade.ts:36, not supported yet on the CPU tier (Rule 8.24)". No check here can run it. Which invocation wins the compare-exchange is not named.           |
+| `gpu-console`            | done     | yes                  | `main({ xs, out }, groups)`; the CPU tier runs it. See item 5.                                                                                                                                                                    |
+| `loop-on-cpu`            | done     | yes                  | Six kernel functions; the loops run on the CPU tier by design (`TS8070`). See item 4.                                                                                                                                             |
+| `loop-struct-array`      | no       | yes                  | `step(ps, dt)` over plain objects ran on the CPU tier with the particles written back. Not taken: five were chosen first. Batch 3.                                                                                                |
+| `particle-step`          | no       | yes                  | `k({ ps, delta }, groups)` over plain objects ran on the CPU tier with the particles written back. Batch 3.                                                                                                                       |
+| `storage-texture`        | no       | blocked              | The host view is `export declare const paint: never`: "Not callable from host code (Rule 8.20): binding "dst" is a texture_storage_2d<"rgba8unorm", "write">, which has no host value yet; #204" (`storage-texture.shade.ts:27`). |
+| `subgroup-reduce`        | no       | blocked              | `histogram cannot be called from host code: parameter "subgroup" is not a builtin the call can fill in` (`subgroup-reduce.shade.ts:26` and `:27`, `subgroup_id` and `num_subgroups`).                                             |
+| `workgroup-override`     | no       | needs WebGPU         | The CPU tier refuses `workgroupBarrier()` at `workgroup-override.shade.ts:18`. The tiers that run it (WebGPU, WebGL2) are not in this container.                                                                                  |
+| `workgroup-reduce`       | no       | needs WebGPU         | The CPU tier refuses `workgroupBarrier()` at `workgroup-reduce.shade.ts:28`.                                                                                                                                                      |
+| `workgroup-scratch`      | no       | yes                  | `scratch({ src, dst, counts }, groups)` ran on the CPU tier. Batch 3.                                                                                                                                                             |
+| `workgroup-tile-2d`      | no       | needs WebGPU         | The CPU tier refuses `workgroupBarrier()` at `workgroup-tile-2d.shade.ts:32`.                                                                                                                                                     |
+
+7. [fact] "Needs WebGPU" means the form allows the host, and the CPU tier refuses the module, so
+   `tiers` could not list `cpu` and the unit suite could not hold its result. WebGPU and WebGL2 are
+   not in this container, so the host could not be held to a reference before it merges.
+   [proposal] A session with WebGPU takes these four, with `tiers` set to what `bun run
+gate:journeys` shows.
+8. [fact] `kernel-image-invert` is not in this batch. It waits for an owner decision (batch 1
+   record, item 6).
+9. [fact] Deviation M4.7-D1 stays open. 10 files carry `"waitsFor": "0145 M4.7"` after this batch.
+   Batch 1 counted 15 listed modules after its five. Five are done, so 10 remain, and the count
+   matches the list. The gap against "the 21 modules" of the proposal is the one the owner decides.
+10. [fact] The checks that ran, the checks that did not run and their results are in the body of
+    pull request #1944.
+
+### Status record, 2026-12-03 (M4.7, batch 3)
+
+Configuration: `main` at `bad2efc1` (merge of #1944). Labels: [fact] was observed, [proposal] is
+planned work, [decision] is the owner's.
+
+| Item                 | Status      | Identifier                                                                                                        |
+| -------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------- |
+| M4.7, batch 2        | done        | #1944, merge commit `bad2efc1`.                                                                                   |
+| M4.7, batch 3        | in progress | Draft pull request #1953, branch `claude/site-errors-performance-xx4je4`.                                         |
+| M4.7, later batches  | not started | 7 modules with `waitsFor`: 4 need a device with WebGPU, 3 are blocked (table of batch 2, item 6, rows unchanged). |
+| M4.7, owner's review | delegated   | The decision of the batch 1 record, item 1. The owner sees one before and after in the conversation.              |
+
+1. [fact] Batch 3 holds three modules: `loop-struct-array`, `particle-step` and `workgroup-scratch`.
+   Each gets a `host.ts` of the form (one export `run`, a leading comment of one line, the module
+   imported by its own name, no pipeline code). `loop-struct-array` calls its kernel function
+   `step(ps, dt)` with plain objects. `particle-step` and `workgroup-scratch` call a `@compute`
+   entry as `entry(bindings, workgroups)`. Each `example.json` says `"host": "run"` and has no
+   `waitsFor`.
+2. [fact] Each result is held to a plain-JavaScript reference in `examples/gallery/_reference.ts`
+   (C6), on the CPU tier by `examples/gallery-hosts.test.ts`. The driver, the `RUN_CALLS` entries
+   and the `UNCOVERED` list of C5 (`examples/registry-driver.test.ts`) have the three ids.
+3. [fact] Tiers. `loop-struct-array` lists `webgpu` and `cpu`. `hostFace` gives it a WebGPU plan and
+   `noWebgl2`: "loop 1 writes "ps", whose element is not one f32, i32 or u32"
+   (`lowerKernelGl`, `src/core/passes/kernel-lower-gl.ts`). Its `tierNotes` names `webgl2`.
+   `particle-step` and `workgroup-scratch` list no `tiers`, so all three tiers: each has no
+   diagnostic, and `buildGlCompute` builds the WebGL2 pass program for each.
+4. [inference] Not verified: this container has no WebGPU and no WebGL2 context. The WebGL2 run of
+   `particle-step` (a read-write storage array of structs from plain objects) and of
+   `workgroup-scratch` (workgroup memory as words) rests on the blurbs of the two examples and on
+   `buildGlCompute`, not on a run. [proposal] If the gallery arm of `gate:journeys` shows a tier
+   that does not give the reference, the `tiers` of that module change, as in batch 2.
+5. [fact] Remaining after this batch: 10 files carried `"waitsFor": "0145 M4.7"` before it, and 7
+   carry it now. Four need a device with WebGPU, because the CPU tier refuses `workgroupBarrier()`:
+   `compute-sync`, `workgroup-override`, `workgroup-reduce` and `workgroup-tile-2d`. Three are
+   blocked: `storage-texture`, `subgroup-reduce` and `kernel-image-invert`, for the reasons in the
+   batch 2 record.
+6. [fact] Deviation M4.7-D1 stays open (the batch 2 record, item 9).
+7. [fact] The checks that ran, the checks that did not run and their results are in the body of
+   pull request #1953.
+
+### Status record, 2026-12-03 (M4.7, batch 4)
+
+Configuration: `main` at `88ffc93b` (merge of #1953). Labels: [fact] was observed, [proposal] is
+planned work, [decision] is the owner's.
+
+| Item                 | Status      | Identifier                                                                                                           |
+| -------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| M4.7, batch 3        | done        | #1953, merge commit `88ffc93b`.                                                                                      |
+| M4.7, batch 4        | in progress | Draft pull request #1957, branch `claude/site-errors-performance-xx4je4`.                                            |
+| M4.7, later batches  | blocked     | 3 modules with `waitsFor`: `storage-texture`, `subgroup-reduce` and `kernel-image-invert`. Each needs compiler work. |
+| M4.7, owner's review | delegated   | The decision of the batch 1 record, item 1. The owner sees one before and after in the conversation.                 |
+
+1. [decision] The owner accepted two recommendations on 2026-12-03: "모두 처리하세요".
+   - (a) `compute-sync`, `workgroup-override`, `workgroup-reduce` and `workgroup-tile-2d` get hosts
+     that are verified only on the GPU tiers, by the gallery arm of `gate:journeys`. They are not
+     verified on the CPU tier.
+   - (b) `storage-texture`, `subgroup-reduce` and `kernel-image-invert` stay without a host and keep
+     `waitsFor`. Each needs new compiler work: a host value for a storage texture (#204), and
+     builtins that a host call fills for subgroups. That work needs its own proposal first.
+2. [fact] Batch 4 holds the four modules of (a). Each gets a `host.ts` of the form (one export
+   `run`, a leading comment of one line, the module imported by its own name, no pipeline code).
+   Each calls its `@compute` entry as `entry(bindings, workgroups)`. Each `example.json` says
+   `"host": "run"` and has no `waitsFor`. 3 files carry `"waitsFor": "0145 M4.7"` now, as (b) says.
+3. [fact] Tiers. The CPU tier refuses each of the four: the call throws "it reaches
+   workgroupBarrier() ..., not supported yet on the CPU tier (Rule 8.24)" (`entryTierFit`,
+   `src/core/host-compute/tier-fit.ts`). So no `example.json` lists `cpu`, and each `tierNotes.cpu`
+   names Rule 8.24 and `workgroupBarrier()`.
+   - `compute-sync`, `workgroup-reduce`, `workgroup-tile-2d` list `webgpu` and `webgl2`. `hostFace`
+     gives each a WebGL2 pass program (`buildGlCompute` builds it, with the barrier as a cut of the
+     phased order).
+   - `workgroup-override` lists `webgpu` only. Its host selects `WG_SIZE: 256` for the default
+     input of 1000 values, and `specializeEntry` then clears the WebGL2 program: "a workgroup shape
+     other than the declared default [64, 1, 1] is not supported yet on the WebGL2 tier (Rule
+     11.8)". Its `tierNotes.webgl2` says so.
+4. [fact] Evidence of the tiers. On 2026-12-03, `bun run gate:journeys` ran in this container with
+   `TYPESHADE_CHROMIUM=/usr/bin/google-chrome` (Chrome for Testing 158.0.8127.36) on the software
+   backend: WebGPU and WebGL2 both ran on SwiftShader. Its gallery arm passed for the four modules,
+   in both directions: `run()` gives the reference on WebGPU for all four, and on WebGL2 for
+   `compute-sync`, `workgroup-reduce` and `workgroup-tile-2d`. `workgroup-override` on WebGL2 failed
+   with the message above, as its `example.json` says. The run as a whole exited 1: see item 7.
+5. [fact] Each result is held to a plain-JavaScript reference in `examples/gallery/_reference.ts`
+   (C6). `compute-sync` is held to the winner it reports: which invocation wins the
+   compare-exchange is not named, so `claimed` may be 1 to 64, and `out` must be what that winner
+   gives (`compare()`). `examples/gallery-hosts.test.ts` also runs each module on the phased oracle
+   (`dispatchCompute`), which runs the barrier, and holds the reference to the oracle's memory.
+6. [fact] `examples/gallery-hosts.test.ts` runs a host on the CPU tier only when its `example.json`
+   lists `cpu`. For the four others it asserts that the call is refused with the Rule 8.24 message,
+   that no `example.json` lists `cpu`, and that the WebGL2 list matches the compiler's plan. In
+   `examples/registry-driver.test.ts` the four are in no `UNCOVERED` entry, because C4 and C5 run
+   only the entries that list `cpu`. The test of the entries with no CPU tier lists them.
+7. [fact] Of the checks of `gate:journeys`, 238 lines of the host examples' arm (`examples/hosts/`,
+   not the gallery) failed with "OperationError: Instance dropped error in getCompilationInfo" on
+   WebGPU, or followed from it. [inference] The cause is the SwiftShader WebGPU instance of this
+   container. Not verified: a run of `main` in the same container. The gallery arm has no failure.
+   CI's `gate:journeys` stays the check that counts.
+8. [fact] Deviation M4.7-D1 stays open (the batch 2 record, item 9).
+9. [fact] The checks that ran, the checks that did not run and their results are in the body of
+   pull request #1957.
 
 ## Open questions for the owner
 
@@ -879,10 +1110,10 @@ No example has a vertex entry, a render pass or a texture. Those wait for 0138 m
 | `three-body`              | Three bodies under gravity. Each pixel replays the system for a fixed number of steps and draws the bodies and their trails.                               | Steps 4 to 8: functions, loops with an early exit, arrays, a class with references.         | WebGPU, WebGL2, CPU (fragment only). |
 | `bloom`                   | A glow around bright points. A procedural image function is sampled at the taps of a Gaussian kernel inside one fragment entry.                            | Steps 4, 5 and 7: functions, loops, a constant array of weights.                            | WebGPU, WebGL2, CPU (fragment only). |
 | `tone-mapping`            | One HDR ramp, split into three bands: clamped, Reinhard and an ACES fit. No input image.                                                                   | Steps 2 and 4: `position`, vectors, functions.                                              | WebGPU, WebGL2, CPU (fragment only). |
-| `game-of-life`            | Conway's rule on a grid. A compute entry reads one buffer and writes the other. A fragment entry draws the cells.                                          | Step 7 (arrays), step 12 (the first compute kernel).                                        | WebGPU, WebGL2, CPU.                 |
-| `boids`                   | Flocking from three rules. A compute entry reads every boid and writes the next state. A fragment entry draws each boid as a disc.                         | Steps 5 and 8 (loops, a class), step 12.                                                    | WebGPU, WebGL2, CPU.                 |
-| `reaction-diffusion`      | Gray-Scott pattern growth on a grid, in a compute entry with two buffers. A fragment entry maps the two chemicals to colour.                               | Steps 7 and 12, and the `palette` ramp of step 7.                                           | WebGPU, WebGL2, CPU.                 |
-| `path-tracer-progressive` | A path tracer that keeps the sum of its samples in a buffer. A compute entry adds one sample for each pixel in each call. A fragment entry shows the mean. | Steps 4 to 8 and step 12. It continues `examples/gallery/path-tracer/path-tracer.shade.ts`. | WebGPU, WebGL2, CPU.                 |
+| `game-of-life`            | Conway's rule on a grid. A compute entry reads one buffer and writes the other. A fragment entry draws the cells.                                          | Step 7 (arrays), step 15 (the first `@compute` entry).                                      | WebGPU, WebGL2, CPU.                 |
+| `boids`                   | Flocking from three rules. A compute entry reads every boid and writes the next state. A fragment entry draws each boid as a disc.                         | Steps 5 and 8 (loops, a class), step 15.                                                    | WebGPU, WebGL2, CPU.                 |
+| `reaction-diffusion`      | Gray-Scott pattern growth on a grid, in a compute entry with two buffers. A fragment entry maps the two chemicals to colour.                               | Steps 7 and 15, and the `palette` ramp of step 7.                                           | WebGPU, WebGL2, CPU.                 |
+| `path-tracer-progressive` | A path tracer that keeps the sum of its samples in a buffer. A compute entry adds one sample for each pixel in each call. A fragment entry shows the mean. | Steps 4 to 8 and step 15. It continues `examples/gallery/path-tracer/path-tracer.shade.ts`. | WebGPU, WebGL2, CPU.                 |
 | `fluid-2d`                | Stable fluids on a grid: advection, divergence, a fixed count of Jacobi pressure iterations and projection, each a kernel function.                        | Steps 5, 7 and 12, and the kernel call of step 12 (`await kernel(args)`).                   | WebGPU, WebGL2, CPU.                 |
 
 Notes on the table.
@@ -1060,7 +1291,7 @@ Until then the count of examples with `host: "pending"` states the gap, and the 
 
 #### The layout
 
-Today five files carry order and metadata. [fact] `examples/_order.ts` (`CURATED_ORDER`, 36 builder
+Today five files carry order and metadata. [fact] `_order.ts` of `examples/` (deleted by M4.4) (`CURATED_ORDER`, 36 builder
 ids), `examples/hosts/_order.ts` (`HOST_ORDER`, 9 ids and tiers), `examples/path/_order.ts`
 (`PATH_ORDER`, 13 entries with part, step and tiers), the `@example` header block of each
 `.shade.ts` (title, blurb, `renderable`, `reason`, `twinOf`, `passes`) and the builder object of
@@ -1140,15 +1371,15 @@ examples/
 
 5. **What the registry replaces.**
 
-   | Today                                                       | After A2                                                                                                                                                |
-   | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-   | `examples/_order.ts`, `CURATED_ORDER`                       | Deleted. The builder example's literal gains `group` and `tags`. Order inside a group is the id, then `rank`.                                           |
-   | `examples/hosts/_order.ts`, `HOST_ORDER`                    | Deleted. `tiers` and `tierNotes` move into each `example.json`. The notes of the file become `tierNotes` text.                                          |
-   | `examples/path/_order.ts`, `PATH_ORDER`                     | Keeps the ids in reading order. `part`, `step` and `tiers` move into each `example.json`. A test checks `step` rises.                                   |
-   | `examples/hosts/_registry.ts`, `examples/path/_registry.ts` | Deleted. scripts/gen-example-registry.ts writes all of it.                                                                                              |
-   | the missing scripts/gen-example-registry.ts (D-3)           | Written.                                                                                                                                                |
-   | `examples/hosts/_drive.ts`, `examples/path/_drive.ts`       | One driver reads the registry (Verification).                                                                                                           |
-   | `examples/hosts/index.ts`, `examples/path/index.ts`         | Folded into `examples/index.ts`. The names `hostExamples` and `pathExamples` stay exported until the site pin moves (OD-6: no warning release is owed). |
+   | Today                                                         | After A2                                                                                                                                                |
+   | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `_order.ts` of `examples/` (deleted by M4.4), `CURATED_ORDER` | Deleted. The builder example's literal gains `group` and `tags`. Order inside a group is the id, then `rank`.                                           |
+   | `examples/hosts/_order.ts`, `HOST_ORDER`                      | Deleted. `tiers` and `tierNotes` move into each `example.json`. The notes of the file become `tierNotes` text.                                          |
+   | `examples/path/_order.ts`, `PATH_ORDER`                       | Keeps the ids in reading order. `part`, `step` and `tiers` move into each `example.json`. A test checks `step` rises.                                   |
+   | `examples/hosts/_registry.ts`, `examples/path/_registry.ts`   | Deleted. scripts/gen-example-registry.ts writes all of it.                                                                                              |
+   | the missing scripts/gen-example-registry.ts (D-3)             | Written.                                                                                                                                                |
+   | `examples/hosts/_drive.ts`, `examples/path/_drive.ts`         | One driver reads the registry (Verification).                                                                                                           |
+   | `examples/hosts/index.ts`, `examples/path/index.ts`           | Folded into `examples/index.ts`. The names `hostExamples` and `pathExamples` stay exported until the site pin moves (OD-6: no warning release is owed). |
 
    The path keeps its own ordered list because a reader's progress is editorial. The gallery has no
    list: its order is data in the manifests, and a new example touches no shared line.
@@ -1783,3 +2014,247 @@ the compiler's work is done. Keep each undelivered obligation pending.
 - [fact] Change 0158 adds `sum-array` as step 14. `parallel-sum` is step 15 and `histogram` is step 16. `ray-tracer` stays step 17 (0158 Q1, recommended answer).
 - [fact] The planned `particle-system` keeps the number 16 in the table of the path until milestone M6 writes it. The table above lists `histogram` as 16 and the step as planned in the same column. This collision is open until M6 (0158 Q1).
 - [fact] The step table above, the title count and the front-matter list follow this order. Steps 12 to 15 in the M3 and Part 4 records above are the historical numbers.
+
+### A22. Part 4 teaches the kernel function before the explicit `@compute` entry (2026-12-03)
+
+- Status: approved, 2026-12-03. [decision, owner, 2026-12-03] The owner gave the direction and
+  then accepted the recommendation to amend 0145 and to change part 4 ("추천대로"). The owner then
+  approved this text and its three recommendations ("승인"): go ahead, step 15 changes only its
+  lead-in, and a loop counter is written `let i = 0` where the CPU result stays equal (O-2).
+  A22 becomes part of the approved text when its pull request merges.
+- Baseline: `main` at `841705454` (the review worktree). The survey of 2026-12-03 ran on `main`
+  at `1ee8a518d`. [fact] Section A of the survey file is the evidence for the claims below.
+- Scope: A22 changes two examples (`double-array` and `image-blur`), the lead-in of step 15
+  (`parallel-sum`) and the text that names them. It adds no rule, no author-facing name, no
+  diagnostic code and no export. No example id changes, so the `examples` list in the front
+  matter stays as it is. [inference] `scripts/changes.ts` should therefore accept the change.
+  It was not run for this draft.
+
+#### Why A22 exists
+
+[decision, owner, 2026-12-03] The owner said: "You could do it with one ordinary GPU function and a
+for loop on the CPU, or implement it with fuse. It feels like it is introduced in too difficult a
+way. It could be simpler and more intuitive. The same goes for the other examples."
+
+[fact] Steps 12 and 13 now teach `@compute`, `global_invocation_id`, a bound check, a workgroup
+size and a workgroup count. The reader meets these before the kernel function of step 14. A
+kernel function (Rule 8.22) needs none of them.
+
+[fact] The survey compiled the kernel-function form of both examples with no diagnostics. Each form
+has a WebGPU plan and a WebGL2 plan. The CPU result of `image-blur` on a 37 by 29 input equals the
+`@compute` version in all 1073 outputs (0 differences). The CPU result of `double-array` equals the
+`@compute` version on 100 elements.
+
+#### What A22 changes
+
+The ids and the step numbers of part 4 stay. The form of steps 12 and 13 changes, and the lead-in
+of step 15 changes.
+
+| Step | Example id     | What the reader sees                    | Concept of the step                                                                                                        |
+| ---- | -------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 12   | `double-array` | a list of numbers, each one doubled     | The first GPU function. A loop over an array. The compiler runs the loop on the GPU. The host calls `doubled(numbers)`.    |
+| 13   | `image-blur`   | the painting and its blur, side by side | A 2D image is a loop over its pixels. A neighbour is read by index. The host calls `blur(width, height, source, blurred)`. |
+| 14   | `sum-array`    | a sum                                   | A function that returns a number: a reduction (A21, change 0158). No change.                                               |
+| 15   | `parallel-sum` | a sum                                   | The explicit `@compute` entry: what a kernel function does underneath. Workgroups, workgroup memory and barriers.          |
+| 16   | `histogram`    | a bar chart                             | Atomics in a `@compute` entry. No change to the example.                                                                   |
+
+Where the moved concepts live now:
+
+- `@compute` first appears at step 15. Its lead-in (the `example.json` blurb and the first comment
+  line of `host.ts`) says what step 12 said before: a `@compute` entry runs once for each
+  invocation, and the host passes the arrays by name and a count of workgroups.
+- [fact] `parallel-sum` reads `local_invocation_id` and dispatches one workgroup (`sum({ numbers,
+total }, 1)`). It does not read `global_invocation_id`.
+- [fact] `histogram` (step 16) is the first step that reads `global_invocation_id`, keeps a bound
+  check and passes `Math.ceil(count / 64)` workgroups. So the dispatch count is shown in code at
+  step 16. The lead-in of step 15 names `global_invocation_id` and the count. Step 16 uses them.
+- The 2D workgroup size `[8, 8]`, the 2D workgroup count and a uniform passed as a plain object
+  leave the path. [fact] No other step of the path teaches them. The gallery still holds
+  examples that use them. [not verified] The agent did not search the gallery for each of the
+  three.
+
+The rule "a step uses only the concepts of the steps before it" holds. Steps 12 and 13 use a `for`
+loop, `clamp`, array indexing and integer casts, and each of these is taught before step 12.
+[inference] Step 15 is read as a lower level of step 14, so its new concepts are the ones that
+the kernel function hides.
+
+#### One example before and after
+
+The example is `image-blur`: its `.shade.ts` and the call in its `host.ts`.
+
+**Before.** [fact] Read from `examples/path/image-blur/`:
+
+```ts
+"use typeshade";
+
+// Step 13. A 2D grid of invocations, one for each pixel. A pixel at an edge reads the nearest pixel inside the image.
+interface Size {
+  width: u32;
+  height: u32;
+}
+
+declare const size: uniform<Size>;
+declare const source: storage<array<f32>>;
+declare const blurred: storage<array<f32>, "read_write">;
+
+@compute([8, 8])
+export function blur(gid: builtin<"global_invocation_id">) {
+  if (gid.x >= size.width || gid.y >= size.height) {
+    return;
+  }
+  let total = 0.0;
+  for (let dy: i32 = -1; dy <= 1; dy++) {
+    for (let dx: i32 = -1; dx <= 1; dx++) {
+      const x = clamp(i32(gid.x) + dx, 0, i32(size.width) - 1);
+      const y = clamp(i32(gid.y) + dy, 0, i32(size.height) - 1);
+      total += source[u32(y) * size.width + u32(x)];
+    }
+  }
+  blurred[gid.y * size.width + gid.x] = total / 9.0;
+}
+```
+
+```ts
+await blur({ size: { width, height }, source, blurred }, [
+  Math.ceil(width / 8),
+  Math.ceil(height / 8),
+]);
+```
+
+**After.** [proposal] Source: the survey file, section A. The final text is the implementing
+pull request's.
+
+```ts
+"use typeshade";
+
+// Step 13. An image is a loop over its pixels. A pixel at an edge reads the nearest pixel inside the image.
+export function blur(width: u32, height: u32, source: array<f32>, blurred: array<f32>) {
+  for (let i: u32 = 0; i < width * height; i++) {
+    const px = i32(i % width);
+    const py = i32(i / width);
+    let total = 0.0;
+    for (let dy: i32 = -1; dy <= 1; dy++) {
+      for (let dx: i32 = -1; dx <= 1; dx++) {
+        const x = clamp(px + dx, 0, i32(width) - 1);
+        const y = clamp(py + dy, 0, i32(height) - 1);
+        total += source[u32(y) * width + u32(x)];
+      }
+    }
+    blurred[i] = total / 9.0;
+  }
+}
+```
+
+```ts
+await blur(width, height, source, blurred);
+```
+
+What the author removes from the reader's screen: the `interface`, the three `declare const`
+bindings, the `@compute` attribute, the workgroup size, the builtin, the bound check, the 2D
+workgroup count and the object that carries the uniform. What the author keeps: a function, a
+loop, the neighbours and one call. The `double-array` pair changes in the same way:
+`await doubled(numbers)` replaces `await doubled({ numbers }, Math.ceil(count / 64))`.
+
+[fact] The host writes into `source` and `blurred` as before: an array that a function writes is
+changed for the caller (OD-5).
+
+#### The cost
+
+1. [fact] `sum-array` has no WebGL2 plan. The survey reads `loop 1 reduces, which the WebGL2 tier
+does not support yet (Rule 11.8)`. The `example.json` of `sum-array` lists `"tiers": ["webgpu",
+"webgl2", "cpu"]`. The plan and the listed tier disagree. Issue #1966 ("WebGL2 plan for
+   kernel-function loops that reduce, scatter, or write a vector or struct element", open on
+   2026-12-03) records the missing plan. A22 does not change step 14. The disagreement stays
+   open until #1966 closes or the tier list changes. OD-11 says the missing plan is open work for
+   the compiler, never a limit of the design.
+2. [fact] The kernel form `numbers[i] *= 2` had no WebGL2 plan (SD0111). #1968, merged as
+   `841705454`, lowers every float compound assignment on the WebGL2 tier, so either form keeps
+   the WebGL2 tier. Integer `+=`, `*=` and the bitwise forms remain open in #1973.
+3. The reader of step 12 does not see the dispatch. A reader who wants to know how many
+   invocations run reads step 15. A22 accepts this cost, as the owner asked.
+4. The site copy and the stills change in `typeshade.github.io` (What it owes downstream, below).
+5. The goldens of the two examples change (What A22 touches, below).
+
+#### Deviations and open items
+
+| Item                                                                                                                                                                                     | Disposition                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-7. `image-blur` blurs a flat `f32` array with a 2D compute entry, not a texture.                                                                                                       | Closed by A22. `image-blur` no longer uses a 2D compute entry. D-9 replaces the part about the texture.                                                                                                                                                                           |
+| D-9 (new). `image-blur` blurs a flat `f32` array in a loop over its pixels, not a texture.                                                                                               | Open. A texture form follows 0138 milestone 5, as D-7 said.                                                                                                                                                                                                                       |
+| D-10 (new). The example `sum-array` lists the tier `webgl2`, and its kernel-function loop has no WebGL2 plan.                                                                            | Open. Closes when issue #1966 is implemented, or when the tier list changes in its own pull request. A22 does not change step 14.                                                                                                                                                 |
+| O-1. `parallel-sum` reads `local_invocation_id` and one workgroup. The lead-in carries `global_invocation_id` and the workgroup count, and `histogram` is the first step that uses them. | Open, for the owner. Option: change `parallel-sum` to use a grid of workgroups. This changes the example, so it needs its own record.                                                                                                                                             |
+| O-2. The forms use the annotations `u32` and `i32` on loop variables. OD-7 says an author writes a number as a number.                                                                   | Decided by the owner on 2026-12-03 ("승인"). The survey compiled the inferred variant `let i = 0` of `image-blur` with both plans. The implementing pull request writes each loop counter so where the CPU result stays equal, and records each counter that keeps an annotation. |
+
+[fact] D-9 and D-10 are the next free deviation numbers: the text of 0145 holds D-1 to D-8.
+
+#### What A22 touches
+
+[proposal] The implementing pull request touches these items, and only these.
+
+1. Files of the two examples:
+   - `examples/path/double-array/double-array.shade.ts`, `host.ts`, `example.json`
+   - `examples/path/image-blur/image-blur.shade.ts`, `host.ts`, `example.json`
+   - `examples/path/parallel-sum/example.json` and the first comment of `host.ts`
+     (the lead-in of step 15)
+2. The registry text: `examples/path/index.ts` holds the shade source, the host source and the
+   blurb of each step as strings. Regenerate it with its generator. `examples/path/_order.ts`
+   keeps its order.
+3. Test and check tables:
+   - `examples/path-examples.test.ts`: `KERNEL_FUNCTIONS` takes `double-array` and `image-blur`,
+     and `COMPUTE_SHADERS` loses them.
+   - `examples/path/_oracle-cases.ts`: the cases of the two steps (`kind: 'compute'`, an entry
+     name and a workgroup count) no longer fit a kernel function. [not verified] How `sum-array`
+     is held there. It has no case today. The pull request decides, and records the choice.
+   - `examples/path/_reference.ts` and `examples/path/_drive.ts` keep their expected values. The
+     `run()` of each host keeps its signature, so [inference] they need no change.
+   - Both halves (CLAUDE.md, "A test reads both halves"): `compile()` and the language service
+     on the same two sources, with `bothTake`.
+4. `RUN_CALLS` of `examples/run-calls.ts`: [inference] the entries `'double-array'` and
+   `'image-blur'` keep their argument lists, because the `run()` signatures stay. The pull
+   request reads `examples/run-calls.test.ts` to confirm it.
+5. Goldens: `examples/__emit-goldens__/double-array.wgsl` and `image-blur.wgsl` change. The pull
+   request bakes them and a reviewer reads the diff. [not verified] Whether GLSL goldens exist
+   for the two examples: the listing shows only `.wgsl` files.
+6. References: `examples/README.md` (the sentence about step 13), the `ATTRIBUTION.md` of
+   `image-blur` (read only), `scripts/user-journey.ts` (it copies `painting.ts` only, so no change
+   is expected), and the text of 0145 that names step 12 and step 13 as `@compute` steps:
+   the path table, the `host.ts` form table ("Which host API each part uses", part 4), and D-7.
+   `bun run docs:impact` and `bun run docs:refs` list the rest.
+7. The site (`typeshade.github.io`): see What it owes downstream, below.
+
+#### What it owes downstream
+
+- `typeshade.github.io`: the en and ko blurbs of steps 12, 13 and 15, the step texts, the host
+  and shade source that the pages show, and the stills of steps 12 and 13. The Playground starters
+  for the two steps run the new host call. `compiler-changes.md` records 0145 and A22.
+- `vscode-typeshade`: [not verified] Whether its skill names the two examples as `@compute`
+  examples. The implementing pull request searches for `double-array` and `image-blur` there.
+
+#### The owner's decisions that A22 rests on
+
+A22 reverses no entry of `docs/owner-decisions.md`. The agent checked each entry on 2026-12-03.
+
+- **OD-2.** A kernel function is not an entry point. No stage is written as a fixed function
+  name. `@compute` stays the way to write a stage, and step 15 and step 16 teach it.
+- **OD-3.** The change removes what the author must state (a workgroup size, a bound check, a
+  count) and leaves it to the compiler.
+- **OD-5.** The kernel functions write their array parameters with no qualifier.
+- **OD-7.** O-2: a loop counter is written `let i = 0` where the CPU result stays equal.
+- **OD-9.** The compiler turns a loop into a GPU dispatch. The emit need not look like the source.
+- **OD-11.** The missing WebGL2 plans are recorded as open work (cost 1 and 2), not as a limit.
+  Both changed examples keep the tier `webgl2`.
+- **OD-12.** The integer compound assignments with no WebGL2 plan (cost 2, #1973) are a gap, listed as open work.
+- **OD-1, OD-4, OD-6, OD-8, OD-10.** OD-1: the `.shade.ts` is not read as TypeScript. OD-4: this
+  amendment shows the before and after. OD-6: nothing is released. OD-8 and OD-10 do not apply.
+
+#### Verification and audit record
+
+- [not run] No functional check ran for this draft. The agent only read files. The numbers in
+  `What changes` come from the survey file, which compiled and ran the forms on 2026-12-03.
+- [not run] `scripts/changes.ts`, `bun run docs:impact`, `bun run docs:refs`.
+- The implementing pull request records the commit, the tool versions and each result.
+
+#### Status record
+
+- A22, proposed, 2026-12-03.
+- A22, approved by the owner, 2026-12-03 ("승인").

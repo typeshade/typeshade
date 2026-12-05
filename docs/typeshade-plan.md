@@ -99,8 +99,8 @@ proposal with a stage for each unit (proposal 0100, decision D4).
 
 ## Notes
 
-Rule 4.6's refusal of `number` stays. `number` names no width, and the sized scalars are what the
-surface borrows from WGSL to say it.
+Rule 4.6 reads `number` as "inferred from its uses" (change 0159). The sized scalars stay what the
+surface borrows from WGSL to fix a width.
 
 Area S is the structure the rest stands on. Every execution path the host offers is used (the
 owner, 2026-10-27: "가능하면 최대한 활용하는게 좋아보여요"): a software adapter such as

@@ -15,6 +15,7 @@ import { refusedBySemantics } from '../../semantic.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
+import { lowerHeldVoidCall } from '../../function-values/value.js';
 import { unwrapParens } from './roots.js';
 import { truncate } from './truncate.js';
 import { assignOp, lowerAssignOp } from './compound-assign.js';
@@ -90,6 +91,8 @@ export function lowerExpressionAsStatement(
     }
     const mutating = lowerMutatingCall(expr, sourceFile, scope, diagnostics);
     if (mutating !== 'not-a-mutating-call') return mutating;
+    const heldVoid = lowerHeldVoidCall(expr, sourceFile, scope, diagnostics);
+    if (heldVoid !== undefined) return heldVoid.stmt;
     const call = lowerCall(expr, sourceFile, scope, diagnostics);
     if (!call) return undefined;
     recordLoweredExpression(sourceFile, expr, call.type);

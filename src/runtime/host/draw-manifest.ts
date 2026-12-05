@@ -8,6 +8,11 @@ import {
   type PackConsole,
   type PackEntry,
 } from '../../core/manifest-types.js';
+import {
+  FULLSCREEN_VERTEX_GLSL,
+  FULLSCREEN_VERTEX_NAME,
+  FULLSCREEN_VERTEX_WGSL,
+} from '../../core/fullscreen-vertex.js';
 import { VERSION } from '../../core/version.js';
 import type { Tier } from '../../core/tiers.js';
 import {
@@ -18,19 +23,9 @@ import {
 } from '../../rhi/cpu-program.js';
 import { slotOf, packBindingOf } from '../../core/host-pack-binding.js';
 import type { FragmentEntry } from '../../core/fragment-entry.js';
+import { ERROR_SLOT, errorSlot } from './error-slot.js';
 
-export const VERTEX = 'typeshade_fullscreen_vertex';
-
-const FULLSCREEN_WGSL = `@vertex fn ${VERTEX}(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
-  return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
-}`;
-
-const FULLSCREEN_GLSL = `#version 300 es
-void main() {
-  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}`;
+export const VERTEX = FULLSCREEN_VERTEX_NAME;
 
 const fullscreenCpu = (i: number): readonly number[] => [
   ((i << 1) & 2) * 2 - 1,
@@ -83,18 +78,20 @@ export function drawManifestOf(e: FragmentEntry, cpu: GeneratedCpu, tier: DrawTi
   const hit = byTier.get(tier);
   if (hit !== undefined) return hit;
   // Why: the CPU backend binds buffers only, and an entry it draws reaches no texture (Rule 8.24).
-  const bindings = e.bindings
+  const reached = e.bindings
     .filter((b) => tier !== 'cpu' || isBuffer(b))
     .map((b) => packBindingOf(b, b.glsl));
+  const raised = tier === 'webgpu' ? e.errors : undefined;
+  const bindings = raised === undefined ? reached : [...reached, errorSlot(raised, 'fragment')];
   const entry: PackEntry = {
     name: e.name,
     emitted: e.entryPoint ?? e.fn,
     stage: 'fragment',
     outputs: [{ name: e.out ?? 'colour', type: 'vec4<f32>', location: 0 }],
-    bindings: bindings.map((b) => ({ name: b.name, writes: false })),
+    bindings: bindings.map((b) => ({ name: b.name, writes: b.name === ERROR_SLOT })),
   };
   const vertex: PackEntry = { name: VERTEX, emitted: VERTEX, stage: 'vertex', bindings: [] };
-  const wgsl = `${e.wgsl}\n${FULLSCREEN_WGSL}\n`;
+  const wgsl = `${e.wgsl}\n${FULLSCREEN_VERTEX_WGSL}\n`;
   let console: PackConsole | undefined;
   if (tier === 'webgpu' && e.log !== undefined) {
     const slot: PackBinding = {
@@ -124,7 +121,7 @@ export function drawManifestOf(e: FragmentEntry, cpu: GeneratedCpu, tier: DrawTi
         samplers[slotOf(b)] = paired === undefined ? sampler : slotOf(paired);
       }
     gl = {
-      vertices: { [VERTEX]: { vertex: FULLSCREEN_GLSL, blocks: {}, samplers: {} } },
+      vertices: { [VERTEX]: { vertex: FULLSCREEN_VERTEX_GLSL, blocks: {}, samplers: {} } },
       draws: {
         [e.name]: { fragment: e.gl.frag, blocks, samplers, ...(data.length > 0 ? { data } : {}) },
       },

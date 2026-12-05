@@ -123,8 +123,17 @@ describe('Phase 2 - type mapping', () => {
     expect(diagnostics).toHaveLength(1);
   });
 
-  it('rejects keyword types (number, boolean, string, any)', () => {
-    for (const kw of ['number', 'boolean', 'string', 'any', 'unknown', 'void']) {
+  it('maps number to f32 and boolean to bool with no diagnostic', () => {
+    const number = map('number');
+    expect(number.type).toEqual({ kind: 'scalar', scalar: 'f32' });
+    expect(number.diagnostics).toEqual([]);
+    const boolean = map('boolean');
+    expect(boolean.type).toEqual({ kind: 'scalar', scalar: 'bool' });
+    expect(boolean.diagnostics).toEqual([]);
+  });
+
+  it('rejects keyword types (string, any, unknown, void, bigint, symbol)', () => {
+    for (const kw of ['string', 'any', 'unknown', 'void', 'bigint', 'symbol']) {
       const { type, diagnostics } = map(kw);
       expect(type).toBeUndefined();
       expect(diagnostics).toHaveLength(1);
@@ -149,21 +158,21 @@ describe('Phase 2 - type mapping', () => {
     expect(type).toBe(vec3uT);
   });
 
-  it('maps f32[] and Array<f32> to the array with no size, and rejects a union', () => {
+  it('maps f32[] and Array<f32> to the array with no size, and holds a union as a struct with a tag (change 0160)', () => {
     expect(map('f32[]')).toEqual(map('array<f32>'));
     expect(map('Array<f32>')).toEqual(map('array<f32>'));
     expect(map('f32[]').type).toEqual({ kind: 'array', elem: f32T, size: undefined });
-    expect(map('f32 | i32').type).toBeUndefined();
+    expect(map('f32 | i32').type).toEqual({ kind: 'struct', name: '__union_f32_i32' });
   });
 
   it('records fileName and 1-based line/character on diagnostics', () => {
-    const { diagnostics } = map('number');
+    const { diagnostics } = map('string');
     expect(diagnostics[0]!.fileName).toBe('type-map-test.ts');
     expect(diagnostics[0]!.line).toBeGreaterThanOrEqual(1);
   });
 
   it('works without a diagnostics array (silent failure)', () => {
-    const { typeNode, sourceFile } = parseType('number');
+    const { typeNode, sourceFile } = parseType('string');
     expect(mapTsTypeToShaderType(typeNode, sourceFile)).toBeUndefined();
   });
 });

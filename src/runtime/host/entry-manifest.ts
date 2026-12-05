@@ -11,6 +11,8 @@ import {
 import { VERSION } from '../../core/version.js';
 import type { Tier } from '../../core/tiers.js';
 import { packBindingOf, slotOf } from '../../core/host-pack-binding.js';
+import type { WithChecks } from '../../core/check-sites.js';
+import { ERROR_SLOT, errorSlot } from './error-slot.js';
 import { CPU_PROGRAM, type CpuCode, type CpuProgram } from '../../rhi/cpu-program.js';
 
 type CallTier = Tier;
@@ -51,7 +53,11 @@ function callCpuProgram(e: ComputeEntry, cpu: GeneratedCpu): CpuProgram {
   };
 }
 
-export function callManifestOf(e: ComputeEntry, tier: CallTier, cpu?: GeneratedCpu): Pack {
+export function callManifestOf(
+  e: ComputeEntry & WithChecks,
+  tier: CallTier,
+  cpu?: GeneratedCpu,
+): Pack {
   let byTier = manifests.get(e);
   if (byTier === undefined) manifests.set(e, (byTier = new Map()));
   const hit = byTier.get(tier);
@@ -65,15 +71,19 @@ export function callManifestOf(e: ComputeEntry, tier: CallTier, cpu?: GeneratedC
     const p = packBindingOf(b, b.name, 'compute', gl ? b.name : slotOf(b));
     return gl && isBuffer(b) && b.space === 'uniform' ? { ...p, layout: packLayout(b.layout) } : p;
   });
+  const raised = tier === 'webgpu' ? e.errors : undefined;
   const entry: PackEntry = {
     name: e.name,
     emitted: e.entryPoint ?? e.fn,
     stage: 'compute',
     workgroupSize: e.wg,
-    bindings: reached.map((b, i) => ({
-      name: bindings[i]!.name,
-      writes: isBuffer(b) && b.writes,
-    })),
+    bindings: [
+      ...reached.map((b, i) => ({
+        name: bindings[i]!.name,
+        writes: isBuffer(b) && b.writes,
+      })),
+      ...(raised !== undefined ? [{ name: ERROR_SLOT, writes: true }] : []),
+    ],
   };
   let console: PackConsole | undefined;
   if (tier === 'webgpu' && e.log !== undefined) {
@@ -94,7 +104,7 @@ export function callManifestOf(e: ComputeEntry, tier: CallTier, cpu?: GeneratedC
     schema: PACK_SCHEMA,
     compiler: VERSION,
     wgsl: e.wgsl,
-    bindings,
+    bindings: raised !== undefined ? [...bindings, errorSlot(raised, 'compute')] : bindings,
     entries: [entry],
     structs: [],
     overrides: [],

@@ -1,4 +1,5 @@
 import type { ConsoleLog } from './console.js';
+import type { CheckTable } from './check-sites.js';
 import type { FragmentBinding } from './host-entry.js';
 
 export interface FragmentEntry {
@@ -18,5 +19,6 @@ export interface FragmentEntry {
   readonly noGl?: string;
   readonly noCpu?: string;
   readonly console?: true;
+  readonly errors?: CheckTable;
   readonly log?: ConsoleLog;
 }

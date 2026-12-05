@@ -1,15 +1,7 @@
 "use typeshade";
 
-interface Clip {
-  pos: builtin<"position">;
-}
-
-interface Color {
-  color: vec4;
-}
-
 @vertex
-export function vs(i: builtin<"vertex_index">): Clip {
+export function vs(i: builtin<"vertex_index">): vec4 {
   let x = -0.8;
   let y = -0.8;
   if (i === 1) {
@@ -19,10 +11,10 @@ export function vs(i: builtin<"vertex_index">): Clip {
     x = 0;
     y = 0.8;
   }
-  return { pos: vec4(x, y, 0, 1) };
+  return vec4(x, y, 0, 1);
 }
 
 @fragment
-export function fs(): Color {
-  return { color: vec4(1, 0, 0, 1) };
+export function fs(): vec4 {
+  return vec4(1, 0, 0, 1);
 }

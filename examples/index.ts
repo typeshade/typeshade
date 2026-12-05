@@ -8,45 +8,46 @@
 // built DSL `module` (emit WGSL/GLSL + reflect from it) plus the metadata the site needs
 // to render + control it. This file is runtime-free and browser-safe (no console / node).
 //
-// The ORDER is curated, not discovered — edit `_order.ts`, then regenerate. Adding an
-// example is: write the file, add its id to `_order.ts`, run the command above.
+// The ORDER is data, not a list: each literal states its `group` (an id of `groups.json`), and
+// the registry sorts by the group's `order`, then by id. Adding an example is: write the file
+// with its `group`, run the command above.
 
-import { graticule } from './graticule.js';
-import { hillshade } from './hillshade.js';
-import { fp64DeepZoom } from './fp64-deep-zoom.js';
-import { fp64CheckerPlane } from './fp64-checker-plane.js';
-import { fp64Loran } from './fp64-loran.js';
-import { fp64MercatorTiles } from './fp64-mercator-tiles.js';
-import { fp64Rtc } from './fp64-rtc.js';
 import { colorRamp } from './color-ramp.js';
-import { discardCutout } from './discard-cutout.js';
-import { plasma } from './shadertoy-plasma.js';
-import { voronoi } from './voronoi.js';
-import { julia } from './julia.js';
-import { mandelbrot } from './mandelbrot.js';
-import { fbmClouds } from './fbm-clouds.js';
 import { domainWarp } from './domain-warp.js';
-import { raymarchSphere } from './raymarch-sphere.js';
-import { raymarchBoxes } from './raymarch-boxes.js';
-import { tunnel } from './tunnel.js';
+import { fbmClouds } from './fbm-clouds.js';
+import { graticule } from './graticule.js';
+import { heart } from './heart.js';
+import { hillshade } from './hillshade.js';
+import { julia } from './julia.js';
+import { kaleidoscope } from './kaleidoscope.js';
+import { mandelbrot } from './mandelbrot.js';
 import { metaballs } from './metaballs.js';
 import { ocean } from './ocean.js';
+import { plasma } from './shadertoy-plasma.js';
+import { raymarchBoxes } from './raymarch-boxes.js';
+import { raymarchSphere } from './raymarch-sphere.js';
 import { starfield } from './starfield.js';
 import { truchet } from './truchet.js';
-import { kaleidoscope } from './kaleidoscope.js';
-import { heart } from './heart.js';
-import { fp64Mandelbrot } from './fp64-mandelbrot.js';
-import { fp64Julia } from './fp64-julia.js';
+import { tunnel } from './tunnel.js';
+import { voronoi } from './voronoi.js';
 import { fp64BurningShip } from './fp64-burning-ship.js';
-import { fp64Newton } from './fp64-newton.js';
-import { fp64MandelbrotDe } from './fp64-mandelbrot-de.js';
-import { fp64Clock } from './fp64-clock.js';
 import { fp64Cancellation } from './fp64-cancellation.js';
+import { fp64CheckerPlane } from './fp64-checker-plane.js';
+import { fp64Clock } from './fp64-clock.js';
+import { fp64DeepZoom } from './fp64-deep-zoom.js';
+import { fp64Julia } from './fp64-julia.js';
+import { fp64Loran } from './fp64-loran.js';
+import { fp64Mandelbrot } from './fp64-mandelbrot.js';
+import { fp64MandelbrotDe } from './fp64-mandelbrot-de.js';
+import { fp64MercatorTiles } from './fp64-mercator-tiles.js';
+import { fp64Newton } from './fp64-newton.js';
+import { fp64Rtc } from './fp64-rtc.js';
 import { fp64SineSweep } from './fp64-sine-sweep.js';
+import { computeReduction } from './compute-reduction.js';
+import { discardCutout } from './discard-cutout.js';
 import { gradient } from './gradient-pass.js';
 import { overrideQuality } from './override-quality.js';
 import { textureArrayLod } from './texture-array-lod.js';
-import { computeReduction } from './compute-reduction.js';
 import type { ShaderExample } from './_shared.js';
 
 export type { ShaderExample, Control, HostExample, PathExample } from './_shared.js';
@@ -57,80 +58,80 @@ export { hostExamples } from './hosts/index.js';
 // listed with their text by `path/index.ts` (written by `path/_registry.ts`).
 export { pathExamples } from './path/index.js';
 export {
-  graticule,
-  hillshade,
-  fp64DeepZoom,
-  fp64CheckerPlane,
-  fp64Loran,
-  fp64MercatorTiles,
-  fp64Rtc,
   colorRamp,
-  discardCutout,
-  plasma,
-  voronoi,
-  julia,
-  mandelbrot,
-  fbmClouds,
   domainWarp,
-  raymarchSphere,
-  raymarchBoxes,
-  tunnel,
+  fbmClouds,
+  graticule,
+  heart,
+  hillshade,
+  julia,
+  kaleidoscope,
+  mandelbrot,
   metaballs,
   ocean,
+  plasma,
+  raymarchBoxes,
+  raymarchSphere,
   starfield,
   truchet,
-  kaleidoscope,
-  heart,
-  fp64Mandelbrot,
-  fp64Julia,
+  tunnel,
+  voronoi,
   fp64BurningShip,
-  fp64Newton,
-  fp64MandelbrotDe,
-  fp64Clock,
   fp64Cancellation,
+  fp64CheckerPlane,
+  fp64Clock,
+  fp64DeepZoom,
+  fp64Julia,
+  fp64Loran,
+  fp64Mandelbrot,
+  fp64MandelbrotDe,
+  fp64MercatorTiles,
+  fp64Newton,
+  fp64Rtc,
   fp64SineSweep,
+  computeReduction,
+  discardCutout,
   gradient,
   overrideQuality,
   textureArrayLod,
-  computeReduction,
 };
 
-/** All examples, cartographic first (they belong on a map site), then generic, then compute. */
+/** All examples, by the order of their group in `groups.json`, then by id. */
 export const examples: readonly ShaderExample[] = [
-  graticule,
-  hillshade,
-  fp64DeepZoom,
-  fp64CheckerPlane,
-  fp64Loran,
-  fp64MercatorTiles,
-  fp64Rtc,
   colorRamp,
-  discardCutout,
-  plasma,
-  voronoi,
-  julia,
-  mandelbrot,
-  fbmClouds,
   domainWarp,
-  raymarchSphere,
-  raymarchBoxes,
-  tunnel,
+  fbmClouds,
+  graticule,
+  heart,
+  hillshade,
+  julia,
+  kaleidoscope,
+  mandelbrot,
   metaballs,
   ocean,
+  plasma,
+  raymarchBoxes,
+  raymarchSphere,
   starfield,
   truchet,
-  kaleidoscope,
-  heart,
-  fp64Mandelbrot,
-  fp64Julia,
+  tunnel,
+  voronoi,
   fp64BurningShip,
-  fp64Newton,
-  fp64MandelbrotDe,
-  fp64Clock,
   fp64Cancellation,
+  fp64CheckerPlane,
+  fp64Clock,
+  fp64DeepZoom,
+  fp64Julia,
+  fp64Loran,
+  fp64Mandelbrot,
+  fp64MandelbrotDe,
+  fp64MercatorTiles,
+  fp64Newton,
+  fp64Rtc,
   fp64SineSweep,
+  computeReduction,
+  discardCutout,
   gradient,
   overrideQuality,
   textureArrayLod,
-  computeReduction,
 ];

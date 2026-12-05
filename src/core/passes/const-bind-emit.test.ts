@@ -29,6 +29,13 @@ const threeE38Times10 = handWritten({
   b: lit(10),
 });
 
+const acosOfSqrtOfFour = handWritten({
+  op: 'call',
+  type: f32T,
+  fn: 'acos',
+  args: [{ op: 'call', type: f32T, fn: 'sqrt', args: [lit(4)] }],
+});
+
 const paths: readonly [string, (m: ModuleDecl) => string][] = [
   ['emitModuleAt O0', (m) => emitModuleAt(m, 'O0')],
   ['emitModuleAt O1', (m) => emitModuleAt(m, 'O1')],
@@ -53,6 +60,15 @@ describe('a constant operation the target refuses is bound on every emit path', 
       const scale = emit(threeE38Times10);
       expect(scale).toMatch(/let _c\d+ = 3e\+38;/);
       expect(scale).toMatch(/\(_c\d+ \* 10\.0\)/);
+    });
+  }
+
+  for (const [name, emit] of paths) {
+    it(`${name}: acos(sqrt(4.0)) becomes a let of sqrt(4.0) and a read of it`, () => {
+      const text = emit(acosOfSqrtOfFour);
+      expect(text).toMatch(/let _c\d+ = sqrt\(4\.0\);/);
+      expect(text).toMatch(/acos\(_c\d+\)/);
+      expect(text).not.toContain('acos(sqrt(4.0))');
     });
   }
 

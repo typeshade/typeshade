@@ -9,6 +9,7 @@ import { optimize } from '../../core/passes/opt/optimize.js';
 import { autoVars } from '../../core/passes/opt/index.js';
 import { emitModuleAt } from '../../core/backends/wgsl.js';
 import { exampleSource } from '../../../examples/_example-file.js';
+import { fragmentOnEveryCpuPath, pixelOfCentredUv } from '../../testing/pixel-paths.js';
 
 const compileKept = keepHelpers((s: string) => compile(s));
 
@@ -369,8 +370,8 @@ export function run(k: f32): f32 {
 });
 
 describe('what is refused, each said once', () => {
-  const RECURSION = (path: string): string =>
-    `${TS_CODES.RECURSION} Recursive call: ${path}. WGSL has no call stack, so a function must not take part in a call cycle.`;
+  const RECURSION = (name: string): string =>
+    `${TS_CODES.RECURSION} "${name}" calls itself and does not write its result type. A function in a call cycle writes its result type, which is not supported yet: write the result type of "${name}" (change 0163).`;
 
   it('a call cycle, whose return type would wait on itself', () => {
     expect(
@@ -385,7 +386,7 @@ export function run(k: f32): f32 {
   return f32(fact(3)) + k;
 }`),
       ),
-    ).toBe(RECURSION('"fact" -> "fact"'));
+    ).toBe(RECURSION('fact'));
     expect(
       only(
         RUN(`function a(n: i32) {
@@ -398,7 +399,7 @@ export function run(k: f32): f32 {
   return f32(a(1)) + k;
 }`),
       ),
-    ).toBe(RECURSION('"a" -> "b" -> "a"'));
+    ).toBe(RECURSION('a'));
     expect(
       only(
         RUN(`export function run(k: f32): f32 {
@@ -409,7 +410,7 @@ export function run(k: f32): f32 {
   return f32(a(1)) + k;
 }`),
       ),
-    ).toBe(RECURSION('"run_a" -> "run_b" -> "run_a"'));
+    ).toBe(RECURSION('run_a'));
     expect(
       only(
         RUN(`class A {
@@ -426,7 +427,7 @@ export function run(k: f32): f32 {
   return f32(top(3)) + k;
 }`),
       ),
-    ).toBe(RECURSION('"A.f" -> "top" -> "A.f"'));
+    ).toBe(RECURSION('A.f'));
     expect(
       only(
         RUN(`class A {
@@ -442,7 +443,7 @@ export function run(k: f32): f32 {
   return new A().v + k;
 }`),
       ),
-    ).toBe(RECURSION('"A.v" -> "A.w" -> "A.v"'));
+    ).toBe(RECURSION('A.v'));
     expect(
       only(
         RUN(`function r<T>(a: T, k: i32) {
@@ -455,7 +456,7 @@ export function run(k: f32): f32 {
   return r(k, 3);
 }`),
       ),
-    ).toBe(RECURSION('"r" -> "r"'));
+    ).toBe(RECURSION('r'));
   });
 
   it('a default that calls one, since a default is lowered before any body', () => {
@@ -573,14 +574,10 @@ describe('examples/gallery/inferred-returns/inferred-returns.shade.ts', () => {
     expect(emitModuleAt(r.module, 'O1')).toContain('fn fs_falloff(d: f32) -> f32 {');
     expect(emitModuleAt(r.module, 'O1')).toContain('fn ring(p: vec2<f32>, r: f32) -> f32 {');
     const at = (uv: number[]): number[] => {
-      const arg = [{ pos: [0, 0, 0, 1], uv }];
-      const oracle = r.eval('fs', arg) as { color: number[] };
-      expect(compileModuleJs(r.module).fns['fs']!(...(arg as never[]))).toEqual(oracle);
-      const s = startDebugSession(r.module, 'fs', arg as never[]);
-      s.continue();
-      const stepped = (s.result as { color: number[] }).color;
-      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle.color[i]!, 5));
-      return oracle.color.map((c) => Math.round(c * 1000) / 1000);
+      const run = fragmentOnEveryCpuPath(r.module, 'fs', pixelOfCentredUv(uv));
+      const oracle = run.oracle as number[];
+      (run.stepped as number[]).forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
+      return oracle.map((c) => Math.round(c * 1000) / 1000);
     };
     expect(at([0.447, -0.053])).toEqual([0.611, 1, 1, 1]);
     expect(at([0.27, 0])).toEqual([1, 0.9, 0.667, 1]);

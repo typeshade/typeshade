@@ -68,6 +68,8 @@ import {
   type Outputs,
   type Surface,
 } from '../examples/hosts/_reference.js';
+import { compare as compareGallery } from '../examples/gallery/_reference.js';
+import { readManifest, type Tier } from '../examples/_manifest.js';
 import { KERNEL_TREE } from '../src/core/kernel-tree.js';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -699,6 +701,7 @@ async function hostImport(
   // the same tarball, and each host's `run()` called in a page with WebGPU, held to the reference
   // the unit suite holds the CPU tier to.
   await hostExamples(app, check);
+  await galleryExamples(app, check);
   return failures.length === 0 ? 0 : 1;
 }
 
@@ -728,6 +731,9 @@ async function hostExamples(
   cpSync(join(REPO, 'examples', 'run-calls.ts'), join(app, 'run-calls.ts'));
   mkdirSync(join(app, 'path'), { recursive: true });
   cpSync(join(REPO, 'examples', 'path', '_reference.ts'), join(app, 'path', '_reference.ts'));
+  // `run-calls.ts` also reads the inputs of the gallery's hosts from `../gallery/_reference.ts`.
+  mkdirSync(join(app, 'gallery'), { recursive: true });
+  cpSync(join(REPO, 'examples', 'gallery', '_reference.ts'), join(app, 'gallery', '_reference.ts'));
   // `path/_reference.ts` reads the painting of step 13 from `./image-blur/painting.ts`.
   mkdirSync(join(app, 'path', 'image-blur'), { recursive: true });
   cpSync(
@@ -795,6 +801,65 @@ async function hostExamples(
         listed
           ? `host example ${id}: run() on ${name} gives the reference${wrong.length ? ` (${wrong.join('; ')})` : ''}`
           : `host example ${id}: _order.ts leaves ${tier} out, and run() on ${name} does not give the reference (${wrong.join('; ') || 'it does: list the tier'})`,
+      );
+    }
+  }
+}
+
+/** The gallery's arm (change 0145, M4.7): copy each `examples/gallery/<id>/` that has a `host.ts`
+ *  into the Vite project `app`, build `gallery/_drive.ts`, run every such host on WebGPU and again
+ *  on WebGL2, and compare each result with `gallery/_reference.ts`. As in the host examples' arm,
+ *  a host passes on a tier exactly when its `example.json` lists that tier: a listed tier that
+ *  fails, and an unlisted one that passes, are each a failure. */
+async function galleryExamples(
+  app: string,
+  check: (ok: boolean, what: string) => void,
+): Promise<void> {
+  const root = join(REPO, 'examples', 'gallery');
+  const hosted = readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(root, d.name, 'host.ts')))
+    .map((d) => d.name)
+    .sort();
+  const gallery = join(app, 'gallery');
+  for (const id of hosted)
+    cpSync(join(root, id), join(gallery, id), {
+      recursive: true,
+      filter: (from) => !from.endsWith('.shade.typeshade.ts'),
+    });
+  cpSync(join(root, '_drive.ts'), join(gallery, '_drive.ts'));
+  writeFileSync(
+    join(app, 'vite.gallery.config.ts'),
+    [
+      "import { defineConfig } from 'vite';",
+      "import { typeshade } from 'typeshade/vite';",
+      '',
+      'export default defineConfig({',
+      '  plugins: [typeshade()],',
+      "  build: { lib: { entry: 'gallery/_drive.ts', formats: ['es'], fileName: 'drive' }, outDir: 'out-gallery' },",
+      '});',
+      '',
+    ].join('\n'),
+  );
+  sh('npx', ['vite', 'build', '--config', 'vite.gallery.config.ts', '--logLevel', 'warn'], app);
+  const tiersOf = (id: string): readonly Tier[] =>
+    readManifest(join(root, id), id).tiers ?? ['webgpu', 'webgl2', 'cpu'];
+  for (const tier of HOST_GPU_TIERS) {
+    const name = tier === 'webgpu' ? 'WebGPU' : 'WebGL2';
+    const ran = await hostsInBrowser(join(app, 'out-gallery'), hosted, tier);
+    check(
+      ran.webgpu === (tier === 'webgpu'),
+      tier === 'webgpu'
+        ? 'gallery hosts: the page has WebGPU, so each host ran on it'
+        : 'gallery hosts: the page hides WebGPU, so each host ran on WebGL2',
+    );
+    for (const id of hosted) {
+      const wrong = ran.error !== undefined ? [ran.error] : compareGallery(id, ran.results?.[id]);
+      const listed = tiersOf(id).includes(tier);
+      check(
+        (wrong.length === 0) === listed,
+        listed
+          ? `gallery example ${id}: run() on ${name} gives the reference${wrong.length ? ` (${wrong.join('; ')})` : ''}`
+          : `gallery example ${id}: example.json leaves ${tier} out, and run() on ${name} does not give the reference (${wrong.join('; ') || 'it does: list the tier'})`,
       );
     }
   }
@@ -954,7 +1019,7 @@ async function hostsInBrowser(
             configure(options: { prefer: readonly string[] }): void;
             drive: Drive;
             reports: Record<string, unknown>;
-            passThenKernel(): Promise<number[]>;
+            passThenKernel?(): Promise<number[]>;
           };
           m.configure({ prefer: [tier] });
           // A canvas the page made, read back through a `2d` copy: the top row first.
@@ -983,8 +1048,8 @@ async function hostsInBrowser(
           const results = (await m.drive(surface, ids)) as Record<string, Outputs | string>;
           // On WebGL2 alone: a kernel call after a program-runtime pass on the same context.
           const afterPass =
-            tier === 'webgl2'
-              ? await m.passThenKernel().then(
+            tier === 'webgl2' && typeof m.passThenKernel === 'function'
+              ? await m.passThenKernel!().then(
                   (v) => v,
                   (e: unknown) => String(e),
                 )

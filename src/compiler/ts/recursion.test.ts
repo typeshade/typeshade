@@ -1,284 +1,238 @@
 // Verifies: Rule 8.4 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { compileTsSource } from './source-file.js';
+import { bothTake } from '../../testing/both-halves.js';
+import { evalEntry } from './eval-entry.js';
 import { compileTsSources } from './module.js';
-import { withEditor } from '../../testing/both-halves.js';
-import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
-const editorCycles = (files: readonly { fileName: string; source: string }[]): string[] => {
-  const service = createTypeshadeLanguageService();
-  for (const f of files) service.openDocument(`/p/${f.fileName}`, f.source);
-  return files.flatMap((f) =>
-    service
-      .getDiagnostics(`/p/${f.fileName}`)
-      .filter((d) => String(d.code) === 'TS8031')
-      .map((d) => `${f.fileName} ${d.message}`),
+const entry = (body: string): string =>
+  `"use typeshade";\n${body}\nexport function f(x: f32): f32 { return ${'RESULT'}; }\n`;
+
+const program = (functions: string, result: string): string =>
+  entry(functions).replace('RESULT', result);
+
+const asFragment = (source: string): string =>
+  source.replace(
+    /export function f\(x: f32\): f32 \{ return (.*); \}\n$/,
+    '@fragment export function fs(): vec4 { const x = 3.; return vec4($1, 0., 0., 1.); }\n',
   );
-};
 
-const fs = (body: string): string =>
-  `"use typeshade"\n${body}\n@fragment\nexport function main_fs(): vec4 { return vec4(0., 0., 0., 1.) }\n`;
+const run = (source: string, x: number): unknown =>
+  evalEntry(bothTake(source).result.module, 'f', [x]);
 
-const errorsOf = (src: string): { code?: string; message: string; line: number }[] =>
-  withEditor(compileTsSource)(src)
-    .diagnostics.filter((d) => d.category === 'error')
-    .map((d) => ({ code: d.code, message: d.message, line: d.line }));
+const cases: readonly {
+  readonly name: string;
+  readonly source: string;
+  readonly inputs: readonly (readonly [number, number])[];
+}[] = [
+  {
+    name: 'direct recursion',
+    source: program(
+      'function fact(n: u32): u32 { if (n <= 1) { return 1; } return n * fact(n - 1); }',
+      'f32(fact(u32(x)))',
+    ),
+    inputs: [
+      [0, 1],
+      [1, 1],
+      [5, 120],
+      [10, 3628800],
+    ],
+  },
+  {
+    name: 'two calls in one expression',
+    source: program(
+      'function fib(n: u32): u32 { if (n < 2) { return n; } return fib(n - 1) + fib(n - 2); }',
+      'f32(fib(u32(x)))',
+    ),
+    inputs: [
+      [0, 0],
+      [1, 1],
+      [10, 55],
+    ],
+  },
+  {
+    name: 'mutual recursion through a conditional',
+    source: program(
+      `function isEven(n: u32): bool { return n == 0 ? true : isOdd(n - 1); }
+function isOdd(n: u32): bool { return n == 0 ? false : isEven(n - 1); }`,
+      'isEven(u32(x)) ? 1 : 0',
+    ),
+    inputs: [
+      [0, 1],
+      [1, 0],
+      [10, 1],
+      [11, 0],
+    ],
+  },
+  {
+    name: 'a cycle of three functions',
+    source: program(
+      `function a(n: u32): u32 { return n == 0 ? 1 : b(n - 1) + 1; }
+function b(n: u32): u32 { return n == 0 ? 2 : c(n - 1) + 2; }
+function c(n: u32): u32 { return n == 0 ? 3 : a(n - 1) + 3; }`,
+      'f32(a(u32(x)) + b(u32(x)))',
+    ),
+    inputs: [
+      [0, 3],
+      [1, 8],
+      [2, 12],
+      [7, 32],
+    ],
+  },
+  {
+    name: 'a call inside a loop with continue',
+    source: program(
+      `function walk(n: u32): u32 {
+  let t: u32 = 0;
+  for (let i = 0; i < 4; i++) {
+    if (i == 2) { continue; }
+    if (n > 0) { t += walk(n - 1); }
+    t += 1;
+  }
+  return t;
+}`,
+      'f32(walk(u32(x)))',
+    ),
+    inputs: [
+      [0, 3],
+      [1, 12],
+      [3, 120],
+    ],
+  },
+  {
+    name: 'a call on the right of a short-circuit operator',
+    source: program(
+      'function below(n: u32): bool { return n == 0 || (n % 7 != 6 && below(n - 1)); }',
+      'below(u32(x)) ? 1 : 0',
+    ),
+    inputs: [
+      [0, 1],
+      [5, 1],
+      [6, 0],
+      [20, 0],
+    ],
+  },
+  {
+    name: 'vector parameters and locals on the stack',
+    source: program(
+      `function g(v: vec3, n: u32): vec3 {
+  if (n == 0) { return v; }
+  const w = v * 2.;
+  return g(w, n - 1) + v;
+}`,
+      'g(vec3(1., 1., 1.), u32(x)).x',
+    ),
+    inputs: [
+      [0, 1],
+      [1, 3],
+      [2, 7],
+      [5, 63],
+    ],
+  },
+  {
+    name: 'a call in every clause of a switch',
+    source: program(
+      `function sw(n: u32): u32 {
+  switch (n % 3) {
+    case 0: return n == 0 ? 0 : sw(n - 1) + 1;
+    case 1: return sw(n - 1) + 10;
+    default: return sw(n - 1) + 100;
+  }
+}`,
+      'f32(sw(u32(x)))',
+    ),
+    inputs: [
+      [0, 0],
+      [1, 10],
+      [2, 110],
+      [3, 111],
+      [4, 121],
+    ],
+  },
+  {
+    name: 'a recursive function that returns nothing',
+    source: program(
+      `let acc: f32 = 0;
+function bump(n: u32): void { if (n == 0) { return; } acc += f32(n); bump(n - 1); }
+function reach(n: u32): f32 { acc = 0; bump(n); return acc; }`,
+      'reach(u32(x))',
+    ),
+    inputs: [
+      [0, 0],
+      [1, 1],
+      [4, 10],
+    ],
+  },
+];
 
-describe('#48 — a call cycle is rejected at the call site that closes it', () => {
-  it('direct self-recursion', () => {
-    const src = fs(`export function fact(n: i32): i32 {
-  if (n <= 1) { return i32(1) }
-  return n * fact(n - 1)
-}`);
-    const errors = errorsOf(src);
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.code).toBe('TS8031');
-    expect(errors[0]?.message).toContain('"fact" -> "fact"');
-    expect(compileTsSource(src).wgsl).toBeUndefined();
+describe('a function may take part in a call cycle (Rule 8.4, change 0163)', () => {
+  for (const c of cases) {
+    it(`both halves take ${c.name}, and the CPU oracle gives its value`, () => {
+      for (const [x, want] of c.inputs) expect(run(c.source, x), `x = ${x}`).toBe(want);
+    });
+
+    it(`the WGSL and GLSL of ${c.name} come from the state machine`, () => {
+      const r = bothTake(asFragment(c.source)).result;
+      expect(r.wgsl).toContain('_rs_run');
+      expect(r.glsl?.fragment ?? '').toContain('_rs_run');
+    });
+  }
+});
+
+describe('a full stack is a RangeError, as in JavaScript', () => {
+  const deep = program(
+    'function d(n: u32): u32 { if (n == 0) { return 0; } return 1 + d(n - 1); }',
+    'f32(d(u32(x)))',
+  );
+
+  it('the CPU oracle rejects with RangeError at the line of the call', () => {
+    expect(run(deep, 100)).toBe(100);
+    expect(() => run(deep, 5000)).toThrow(RangeError);
+    expect(() => run(deep, 5000)).toThrow(/Maximum call stack size exceeded \(.*:2\)/);
   });
 
-  it('mutual recursion, which the noRecursion lint rule does not see', () => {
-    const errors = errorsOf(
-      fs(`export function a(n: i32): i32 {
-  if (n <= 0) { return i32(0) }
-  return b(n - 1)
-}
-export function b(n: i32): i32 {
-  if (n <= 0) { return i32(1) }
-  return a(n - 1)
-}`),
-    );
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.message).toContain('"a" -> "b" -> "a"');
-  });
-
-  it('a three-hop cycle names every hop', () => {
-    const errors = errorsOf(
-      fs(`export function a(n: i32): i32 { if (n <= 0) { return i32(0) } return b(n - 1) }
-export function b(n: i32): i32 { if (n <= 0) { return i32(0) } return c(n - 1) }
-export function c(n: i32): i32 { if (n <= 0) { return i32(0) } return a(n - 1) }`),
-    );
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.message).toContain('"a" -> "b" -> "c" -> "a"');
-  });
-
-  it('reports the CALL, not the directive — the whole reason this is not a core rule', () => {
-    const errors = errorsOf(
+  it('the GPU module records the overflow with code 1 in the error record of change 0161', () => {
+    const wgsl = bothTake(
       `"use typeshade";
-export function fact(n: i32): i32 {
-  if (n <= 1) { return i32(1); }
-  return n * fact(n - 1);
-}
-@fragment export function main_fs(): vec4 { return vec4(0., 0., 0., 1.); }
+declare const out: storage<array<f32>, "read_write">;
+function d(n: u32): u32 { if (n == 0) { return 0; } return 1 + d(n - 1); }
+@compute([4]) export function main(g: builtin<"global_invocation_id">) { out[g.x] = f32(d(g.x * 100)); }
 `,
-    );
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.code).toBe('TS8031');
-    expect(errors[0]?.line).toBe(4);
-  });
-
-  it('one diagnostic per cycle, however many functions reach it', () => {
-    const errors = errorsOf(
-      fs(`export function a(n: i32): i32 { if (n <= 0) { return i32(0) } return b(n - 1) }
-export function b(n: i32): i32 { if (n <= 0) { return i32(0) } return a(n - 1) }
-export function p(n: i32): i32 { return a(n) }
-export function q(n: i32): i32 { return b(n) }
-export function r(n: i32): i32 { return p(n) + q(n) }`),
-    );
-    expect(errors).toHaveLength(1);
+    ).result.wgsl!;
+    expect(wgsl).toContain('atomicMax(&_err.word, 16777216u);');
   });
 });
 
-describe('#48 — a call in statically dead code is still a cycle, deliberately', () => {
-  const rejects = (body: string): void => {
-    const errors = errorsOf(fs(body));
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.code).toBe('TS8031');
-  };
-
-  it('a call under a literal-false branch', () => {
-    rejects(`export function f(n: i32): i32 { if (false) { return f(n - 1) } return n }`);
-  });
-
-  it('a call under a condition that folds to false', () => {
-    rejects(`export function f(n: i32): i32 { if (1 > 2) { return f(n - 1) } return n }`);
-  });
-
-  it('a call bound to a name nobody reads', () => {
-    rejects(`export function f(n: i32): i32 { const unused = f(n - 1)\n return n }`);
-  });
-
-  it('the contrast case, which the optimizer does NOT fold, is rejected for the ordinary reason', () => {
-    rejects(`const DEBUG: bool = false
-export function f(n: i32): i32 { if (DEBUG) { return f(n - 1) } return n }`);
-  });
-});
-
-describe('#48 — what is NOT a cycle still compiles', () => {
-  it('a shared helper called twice from one function', () => {
-    const src = fs(
-      `export function twice(n: i32): i32 { return n * i32(2) }
-export function quad(n: i32): i32 { return twice(twice(n)) }`,
-    );
-    expect(errorsOf(src)).toEqual([]);
-    expect(compileTsSource(src).wgsl).toContain('fn quad');
-  });
-
-  it('a diamond — two callers of one callee — is not a cycle', () => {
-    const src = fs(
-      `export function leaf(n: i32): i32 { return n + i32(1) }
-export function l(n: i32): i32 { return leaf(n) }
-export function r(n: i32): i32 { return leaf(n) }
-export function top(n: i32): i32 { return l(n) + r(n) }`,
-    );
-    expect(errorsOf(src)).toEqual([]);
-  });
-
-  it('intrinsic and constructor calls are not graph edges', () => {
-    const src = fs(
-      `export function wave(x: f32): f32 { return sin(x) * length(vec2(x, x)) }
-export function twice(x: f32): f32 { return wave(x) + wave(x) }`,
-    );
-    expect(errorsOf(src)).toEqual([]);
-  });
-
-  it('a long acyclic chain is not mistaken for a cycle', () => {
-    const chain = Array.from(
-      { length: 12 },
-      (_, i) =>
-        `export function f${String(i)}(n: i32): i32 { return ${i === 11 ? 'n' : `f${String(i + 1)}(n)`} }`,
-    ).join('\n');
-    expect(errorsOf(fs(chain))).toEqual([]);
-  });
-});
-
-describe('#48 — the cycle is reported once, not once per caller', () => {
-  it('a self-recursive function called from two places is still one diagnostic', () => {
-    const errors = errorsOf(
-      fs(`export function down(n: i32): i32 { if (n <= 0) { return i32(0) } return down(n - 1) }
-export function p(n: i32): i32 { return down(n) }
-export function q(n: i32): i32 { return down(n) }`),
-    );
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.message).toContain('"down" -> "down"');
-  });
-});
-
-describe('#48 — across files, where a cycle can be spelled through an import', () => {
-  const file = (fileName: string, source: string): { fileName: string; source: string } => ({
-    fileName,
-    source,
-  });
-
-  it('catches a cycle whose hop goes through an import ALIAS', () => {
-    const files = [
-      file(
-        'a.ts',
-        `"use typeshade";
-import { helper as h } from "./b";
-export function top(n: i32): i32 { if (n <= 0) { return i32(0); } return h(n - 1); }
-`,
+describe('what is not a cycle, and what is left', () => {
+  it('a shared helper called twice is not a cycle and is not rewritten', () => {
+    const r = bothTake(
+      program(
+        `function h(n: u32): u32 { return n + 1; }
+function g(n: u32): u32 { return h(n) + h(n + 1); }`,
+        'f32(g(u32(x)))',
       ),
-      file(
-        'b.ts',
-        `"use typeshade";
-import { top } from "./a";
-export function helper(n: i32): i32 { if (n <= 0) { return i32(1); } return top(n - 1); }
-`,
-      ),
-    ];
-    const r = compileTsSources(files);
-    const errors = r.diagnostics.filter((d) => d.category === 'error');
-    expect(editorCycles(files)).toEqual([`b.ts ${errors[0]?.message}`]);
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.code).toBe('TS8031');
-    expect(errors[0]?.message).toContain('"top" -> "helper" -> "top"');
-    expect(errors[0]?.fileName).toBe('b.ts');
-    expect(r.wgsl).toBeUndefined();
+    ).result;
+    expect(r.wgsl).not.toContain('_rs_run');
   });
 
-  it('the path doc-snippets certifies the docs through checks too', () => {
-    const self = compileTsSources([
-      file(
-        'a.ts',
-        `"use typeshade";
-export function fact(n: i32): i32 { if (n <= 1) { return i32(1); } return n * fact(n - 1); }
-@fragment export function fs(): vec4 { return vec4(f32(fact(i32(5))), 0., 0., 1.); }
-`,
-      ),
-    ]);
-    const selfErrors = self.diagnostics.filter((d) => d.category === 'error');
-    expect(selfErrors).toHaveLength(1);
-    expect(selfErrors[0]?.code).toBe('TS8031');
-    expect(self.wgsl).toBeUndefined();
-
-    const cross = compileTsSources([
-      file(
-        'a.ts',
-        `"use typeshade";
-import { helper as h } from "./b";
-export function top(n: i32): i32 { if (n <= 0) { return i32(0); } return h(n - 1); }
-`,
-      ),
-      file(
-        'b.ts',
-        `"use typeshade";
-import { top } from "./a";
-export function helper(n: i32): i32 { if (n <= 0) { return i32(1); } return top(n - 1); }
-`,
-      ),
-    ]);
-    const crossErrors = cross.diagnostics.filter((d) => d.category === 'error');
-    expect(crossErrors).toHaveLength(1);
-    expect(crossErrors[0]?.message).toContain('"top" -> "helper" -> "top"');
-    expect(cross.wgsl).toBeUndefined();
-  });
-
-  it('an acyclic multi-file program still emits through that same path', () => {
+  it('a cycle across files, through an import alias, is taken', () => {
     const r = compileTsSources([
-      file(
-        'a.ts',
-        `"use typeshade";
-import { helper as h } from "./b";
-export function top(n: i32): i32 { return h(n); }
-`,
-      ),
-      file('b.ts', `"use typeshade"\nexport function helper(n: i32): i32 { return n * i32(2) }\n`),
-    ]);
-    expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    expect(r.wgsl).toContain('fn top');
-  });
-
-  it('a same-named node in another file contributes its edges rather than vanishing', () => {
-    const errors = compileTsSources([
       {
         fileName: 'a.ts',
-        source: `"use typeshade"\nexport function helper(n: i32): i32 { return n + i32(1) }\n`,
+        source: `"use typeshade";
+import { helper as h } from "./b";
+export function top(n: i32): i32 { if (n <= 0) { return i32(0); } return h(n - 1); }
+`,
       },
       {
         fileName: 'b.ts',
         source: `"use typeshade";
-export function helper(n: i32): i32 { if (n <= 0) { return i32(0); } return helper(n - 1); }
+import { top } from "./a";
+export function helper(n: i32): i32 { if (n <= 0) { return i32(1); } return top(n - 1); }
 `,
       },
-    ]).diagnostics.filter((d) => d.category === 'error');
-    expect(errors).toHaveLength(1);
-    expect(errors[0]?.code).toBe('TS8031');
-  });
-
-  it('an acyclic import chain still emits', () => {
-    const r = compileTsSources([
-      file(
-        'a.ts',
-        `"use typeshade";
-import { helper as h } from "./b";
-export function top(n: i32): i32 { return h(n); }
-`,
-      ),
-      file('b.ts', `"use typeshade"\nexport function helper(n: i32): i32 { return n * i32(2) }\n`),
     ]);
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-    expect(r.wgsl).toContain('fn top');
+    expect(r.wgsl).toContain('_rs_run');
   });
 });

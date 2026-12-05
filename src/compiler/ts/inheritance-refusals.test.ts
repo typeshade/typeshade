@@ -55,20 +55,16 @@ describe('what inheritance refuses, and why', () => {
     );
   });
 
-  it('a base-typed name holding a derived override, with the reason', () => {
+  it('a base-typed name holds a derived override, tagged', () => {
     const HEAD = `class Base {\n  x: f32\n  value(): f32 { return this.x }\n}\nclass Derived extends Base {\n  y: f32\n  value(): f32 { return this.y }\n}\n`;
-    const note =
-      ' "Derived" extends "Base", and a name typed as the base cannot hold a derived value ' +
-      'here without a proven read-only, dispatch-equivalent base view. ' +
-      'Keep "Derived" as the type to preserve its methods and receiver writes.';
     expect(
       errorsOf(
         file(
           HEAD,
           `  const d: Derived = { x: 1., y: 2. }\n  const b: Base = d\n  return vec4(b.x, 0., 0., 1.)`,
         ),
-      )[0],
-    ).toContain(note);
+      ),
+    ).toEqual([]);
     expect(
       errorsOf(`"use typeshade"
 ${HEAD}function take(b: Base): f32 {
@@ -78,8 +74,8 @@ ${HEAD}function take(b: Base): f32 {
   const d: Derived = { x: 1., y: 2. }
   return vec4(take(d), 0., 0., 1.)
 }
-`)[0],
-    ).toContain(note);
+`),
+    ).toEqual([]);
   });
 
   it('a generic base is its instance, and a call is read as the mixin it looks like', () => {

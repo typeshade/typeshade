@@ -2,5 +2,5 @@
 import { fs } from './fractal.shade.ts';
 
 export async function run(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<void> {
-  await fs(canvas, { frame: { size: [canvas.width, canvas.height] } });
+  await fs(canvas, { size: [canvas.width, canvas.height] });
 }

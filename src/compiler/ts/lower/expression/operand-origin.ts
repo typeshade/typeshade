@@ -1,0 +1,19 @@
+import type ts from 'typescript';
+import type { Expr } from '../../../../core/ir/nodes.js';
+import type { LoweringScope } from '../../context.js';
+import { kindlessSource, provenTyped } from '../../abstract-const.js';
+import { kindlessOrigin, statesType } from '../../lit-coerce.js';
+import { intElem } from './operand-shapes.js';
+
+export function operandOrigin(
+  e: Expr,
+  n: ts.Expression,
+  scope: LoweringScope,
+  sourceFile: ts.SourceFile,
+): 'kindless' | 'written' | 'typed' {
+  if (statesType(n)) return 'typed';
+  if (kindlessSource(n)) return 'kindless';
+  const ir = kindlessOrigin(e, (name) => scope.resolveIr(name), sourceFile);
+  if (ir !== 'typed' || intElem(e.type) === undefined || e.type.kind !== 'scalar') return ir;
+  return provenTyped(n) ? 'typed' : 'kindless';
+}

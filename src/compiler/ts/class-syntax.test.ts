@@ -1344,10 +1344,8 @@ class Presets extends Material { static SHINY = 0.1; }
       ),
     ).toBeCloseTo(1.1, 6);
     expect(
-      only(PRESETS + `export function run(): f32 { return new Presets().score() }${RUN_TAIL}`),
-    ).toBe(
-      `${TS_CODES.TYPE_MISMATCH} Argument 1 of "weigh" type mismatch. "Presets" extends "Material", and a name typed as the base cannot hold a derived value here without a proven read-only, dispatch-equivalent base view. Keep "Presets" as the type to preserve its methods and receiver writes.`,
-    );
+      runAll(PRESETS + `export function run(): f32 { return new Presets().score() }${RUN_TAIL}`),
+    ).toBeCloseTo(1, 6);
   });
 
   it('a write into a static a base declares changes the one object both classes read', () => {
@@ -1771,18 +1769,12 @@ class Ci implements HasArea { r: f32 = 1.; area(): f32 { return 3. * this.r * th
     expect(runAll(src)).toBe(7);
   });
 
-  it('a value of its own type is refused once, where it declares the method, with the fix', () => {
-    const refusal = `${F} "HasArea" declares a method, so it is a contract a class implements and not a value a shader holds: take the class that implements it, or a type parameter it constrains, "<T extends HasArea>(v: T)".`;
+  it('a value of its own type holds a tag and a call on it is a branch on the tag (proposal 0166)', () => {
     expect(
-      only(
-        `${I}function total(a: HasArea): f32 { return a.area() }\nexport function run(): f32 { return total(new Sq()) }${RUN_TAIL}`,
+      runAll(
+        `${I}function total(a: HasArea): f32 { return a.area() }\nexport function run(): f32 { return total(new Sq()) + total(new Ci()) }${RUN_TAIL}`,
       ),
-    ).toBe(refusal);
-    expect(
-      only(
-        `${I}class Holder { shape: HasArea; x: f32 = 1. }\nexport function run(): f32 { return 1. }${RUN_TAIL}`,
-      ),
-    ).toBe(refusal);
+    ).toBe(7);
   });
 
   it('an interface of fields alone is a struct, as it was', () => {
@@ -1796,62 +1788,61 @@ export function run(): f32 { const p: P = { x: 1., y: 2. }; return len(p) }${RUN
 });
 
 describe('a call cycle through methods (Rule 8.4)', () => {
-  const cycle = (names: string): string =>
-    `${TS_CODES.RECURSION} Recursive call: ${names}. WGSL has no call stack, so a function must not take part in a call cycle.`;
-  const R = (body: string): string => only(`"use typeshade"\n${body}${RUN_TAIL}`);
+  const R = (body: string): string[] => errorsOf(`"use typeshade"\n${body}${RUN_TAIL}`);
 
-  it('is said at the call that closes it, named as written', () => {
+  it('is taken, written result types and all', () => {
     const src = `"use typeshade"
 class N { x: f32 = 1.; f(n: i32): f32 { return n <= 0 ? this.x : this.g(n - 1) } g(n: i32): f32 { return this.f(n) } }
 export function run(): f32 { return new N().f(2) }${RUN_TAIL}`;
-    const d = compile(src).diagnostics.filter((x) => x.category === 'error');
-    expect(d.map((x) => `${x.code} ${x.message}`)).toEqual([cycle('"N.f" -> "N.g" -> "N.f"')]);
-    expect(src.slice(d[0]!.start, d[0]!.start + d[0]!.length)).toBe('this.f(n)');
+    expect(errorsOf(src)).toEqual([]);
+    expect(editorErrors(src)).toEqual([]);
     expect(
       R(`class N { x: f32 = 1.; f(n: i32): f32 { return n <= 0 ? this.x : this.f(n - 1) } }
 export function run(): f32 { return new N().f(2) }`),
-    ).toBe(cycle('"N.f" -> "N.f"'));
+    ).toEqual([]);
     expect(
       R(`class N { x: f32 = 1.; f(n: i32): f32 { return top(this, n) } }
 function top(o: N, n: i32): f32 { return n <= 0 ? o.x : o.f(n - 1) }
 export function run(): f32 { return new N().f(2) }`),
-    ).toBe(cycle('"N.f" -> "top" -> "N.f"'));
+    ).toEqual([]);
     expect(
       R(`class N { x: f32 = 1.; get a(): f32 { return this.b } get b(): f32 { return this.a } }
 export function run(): f32 { return new N().a }`),
-    ).toBe(cycle('"N.a" -> "N.b" -> "N.a"'));
+    ).toEqual([]);
     expect(
       R(`class N { x: f32 = 1.; set v(a: f32) { this.x = a; this.w = a } set w(a: f32) { this.v = a } }
 export function run(): f32 { let n = new N(); n.v = 2.; return n.x }`),
-    ).toBe(cycle('"N.v" -> "N.w" -> "N.v"'));
+    ).toEqual([
+      `${TS_CODES.RECURSION} Recursion in "N_set_v" that writes the parameter "self_" is not supported yet (change 0163)`,
+    ]);
     expect(
       R(`class N { x: f32 = 1.; constructor() { this.x = new N().x } }
 export function run(): f32 { return new N().x }`),
-    ).toBe(cycle('"new N" -> "new N"'));
+    ).toEqual([]);
     expect(
       R(`class N { x: f32 = 1.; f(n: i32): f32 { if (false) { return this.f(n) } return this.x } }
 export function run(): f32 { return new N().f(2) }`),
-    ).toBe(cycle('"N.f" -> "N.f"'));
+    ).toEqual([]);
   });
 
-  it('once for a body a class inherits, once for a generic, and a static by its written name', () => {
+  it('is taken for a body a class inherits, for a generic, and for a static', () => {
     expect(
       R(`class A { x: f32 = 1.; f(n: i32): f32 { return n <= 0 ? this.x : this.g(n - 1) } g(n: i32): f32 { return this.f(n) } }
 class B extends A { y: f32 = 2. }
 export function run(): f32 { return new B().f(2) + new A().f(1) }`),
-    ).toBe(cycle('"A.f" -> "A.g" -> "A.f"'));
+    ).toEqual([]);
     expect(
       R(`function top<T>(n: i32, v: T): T { return n <= 0 ? v : top(n - 1, v) }
 export function run(): f32 { return top(2, 1.) + f32(top(1, 2)) }`),
-    ).toBe(cycle('"top" -> "top"'));
+    ).toEqual([]);
     expect(
       R(`class N { static f(n: i32): f32 { return n <= 0 ? 1. : N.f(n - 1) } }
 export function run(): f32 { return N.f(2) }`),
-    ).toBe(cycle('"N.f" -> "N.f"'));
+    ).toEqual([]);
     expect(
       R(`class N { static f(n: i32): f32 { return n <= 0 ? 1. : this.f(n - 1) } }
 export function run(): f32 { return N.f(2) }`),
-    ).toBe(cycle('"N.f" -> "N.f"'));
+    ).toEqual([]);
   });
 
   it('a method called twice is no cycle', () => {

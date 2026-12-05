@@ -220,7 +220,7 @@ export function collectModuleConsts(
 ): ConstDecl[] {
   const scope = createLoweringScope(undefined, symbols);
   scope.setStructs(structs);
-  scope.markModuleConstants();
+  scope.markModuleScope('constant');
   const out: ConstDecl[] = [];
   const valueExprs = new Map<string, Expr>();
   const sites: { stmt: ts.Statement; prefix: string }[] = [];
@@ -359,7 +359,7 @@ function valueExprConst(
         sourceFile,
         decl,
         `${constantShown(decl, sourceFile)} must be constant: a literal, a whole earlier module ` +
-          `const, a constructor over those, or arithmetic over those with a non-zero divisor. ` +
+          `const, a constructor over those, or arithmetic over those. ` +
           `It may call a math builtin over those, but not a declared function or a derivative, ` +
           `and it cannot read a resource or take a component, field or element.`,
         TS_CODES.TYPE_MISMATCH,

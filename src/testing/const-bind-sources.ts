@@ -1,7 +1,7 @@
-export const entry = (expr: string, helpers = ''): string => `"use typeshade"
+export const entry = (expr: string, helpers = '', before = ''): string => `"use typeshade"
 ${helpers}
 @fragment export function fs(uv: location<0, vec2>): vec4 {
-  return vec4(${expr} + uv.y, 0., 0., 1.);
+${before}  return vec4(${expr} + uv.y, 0., 0., 1.);
 }
 `;
 
@@ -12,6 +12,7 @@ export interface BoundForm {
   readonly bound: string;
   readonly read: string;
   readonly refused: RegExp;
+  readonly before?: string;
 }
 
 export const HELPER_FORMS: readonly BoundForm[] = [
@@ -195,4 +196,176 @@ export const DIRECT_FORMS: readonly BoundForm[] = [
     read: 'bitcast<f32>(#)',
     refused: /bitcast<f32>\(2139095040u\)/,
   },
+];
+
+export const NESTED_FORMS: readonly BoundForm[] = [
+  {
+    name: 'nested call: hs(0.) with sqrt(sin(a) - 2.)',
+    helpers: 'function hs(a: f32): f32 { return sqrt(sin(a) - 2.); }',
+    call: 'hs(0.)',
+    bound: 'let # = (sin(0.0) - 2.0);',
+    read: 'sqrt(#)',
+    refused: /sqrt\(\(sin\(0\.0\) - 2\.0\)\)/,
+  },
+  {
+    name: 'nested call: ga(4.) with acos(sqrt(a))',
+    helpers: 'function ga(a: f32): f32 { return acos(sqrt(a)); }',
+    call: 'ga(4.)',
+    bound: 'let # = sqrt(4.0);',
+    read: 'acos(#)',
+    refused: /acos\(sqrt\(4\.0\)\)/,
+  },
+  {
+    name: 'nested call at the boundary of D17: gb(1.0000000001)',
+    helpers: 'function gb(a: f32): f32 { return acos(sqrt(a)); }',
+    call: 'gb(1.0000000001)',
+    bound: 'let # = sqrt(1.0000000001);',
+    read: 'acos(#)',
+    refused: /acos\(sqrt\(1\.0000000001\)\)/,
+  },
+  {
+    name: 'nested operator: rs(0.) with 1. / sin(a)',
+    helpers: 'function rs(a: f32): f32 { return 1. / sin(a); }',
+    call: 'rs(0.)',
+    bound: 'let # = 1.0;',
+    read: '(# / sin(0.0))',
+    refused: /\(1\.0 \/ sin\(0\.0\)\)/,
+  },
+  {
+    name: 'nested operators: po(1.) with (cos(a) + 3.) * 3e38 * 10.',
+    helpers: 'function po(a: f32): f32 { return (cos(a) + 3.) * 3e38 * 10.; }',
+    call: 'po(1.)',
+    bound: 'let # = (cos(1.0) + 3.0);',
+    read: '((# * 3e+38) * 10.0)',
+    refused: /\(\(\(cos\(1\.0\) \+ 3\.0\) \* 3e\+38\) \* 10\.0\)/,
+  },
+  {
+    name: 'builtin with no value: ui(1.) with sqrt(inverseSqrt(a) - 2.)',
+    helpers: 'function ui(a: f32): f32 { return sqrt(inverseSqrt(a) - 2.); }',
+    call: 'ui(1.)',
+    bound: 'let # = inverseSqrt(1.0);',
+    read: 'sqrt((# - 2.0))',
+    refused: /sqrt\(\(inverseSqrt\(1\.0\) - 2\.0\)\)/,
+  },
+  {
+    name: 'vector bitcast, infinity in the first component: bv(0x7f800000)',
+    helpers: 'function bv(x: u32): f32 { return bitcast<vec2>(vec2u(x, 0)).x; }',
+    call: 'bv(2139095040)',
+    bound: 'let # = vec2<u32>(2139095040u, 0u);',
+    read: 'bitcast<vec2<f32>>(#).x',
+    refused: /bitcast<vec2<f32>>\(vec2<u32>\(2139095040u, 0u\)\)/,
+  },
+  {
+    name: 'vector bitcast, NaN in the second component: bn(0x7fc00000)',
+    helpers: 'function bn(x: u32): f32 { return bitcast<vec2>(vec2u(0, x)).y; }',
+    call: 'bn(2143289344)',
+    bound: 'let # = vec2<u32>(0u, 2143289344u);',
+    read: 'bitcast<vec2<f32>>(#).y',
+    refused: /bitcast<vec2<f32>>\(vec2<u32>\(0u, 2143289344u\)\)/,
+  },
+  {
+    name: 'operator over a builtin with no value: ub(1.) with 1. / (inverseSqrt(a) - 1.)',
+    helpers: 'function ub(a: f32): f32 { return 1. / (inverseSqrt(a) - 1.); }',
+    call: 'ub(1.)',
+    bound: 'let # = inverseSqrt(1.0);',
+    read: '(1.0 / (# - 1.0))',
+    refused: /\(1\.0 \/ \(inverseSqrt\(1\.0\) - 1\.0\)\)/,
+  },
+  {
+    name: 'operator over a builtin with no value: ur(1.) with 1. / (radians(a) * 0.)',
+    helpers: 'function ur(a: f32): f32 { return 1. / (radians(a) * 0.); }',
+    call: 'ur(1.)',
+    bound: 'let # = radians(1.0);',
+    read: '(1.0 / (# * 0.0))',
+    refused: /\(1\.0 \/ \(radians\(1\.0\) \* 0\.0\)\)/,
+  },
+];
+
+const settled = (name: string, call: string, edge: string, helpers = ''): BoundForm => ({
+  name,
+  helpers,
+  call,
+  bound: `f32((uv.x > ${edge}))`,
+  read: `f32((uv.x > ${edge}))`,
+  refused: /smoothstep\(/,
+});
+
+const operand = (call: string, read: string, bound: string, refused: RegExp): BoundForm => ({
+  name: call,
+  helpers: '',
+  call,
+  bound: `let # = ${bound};`,
+  read,
+  refused,
+});
+
+export const CLASS_D_FORMS: readonly BoundForm[] = [
+  operand('(-2.) ** 0.5', 'pow(-2.0, #)', '0.5', /pow\(-2\.0, 0\.5\)/),
+  operand('0. ** 0.', 'pow(0.0, #)', '0.0', /pow\(0\.0, 0\.0\)/),
+  operand('sqrt(-1.)', 'sqrt(#)', '-1.0', /sqrt\(-1(\.0)?\)/),
+  operand('inverseSqrt(0.)', 'inverseSqrt(#)', '0.0', /inverseSqrt\(0\.0\)/),
+  operand('log(0.)', 'log(#)', '0.0', /log\(0\.0\)/),
+  operand('log2(-1.)', 'log2(#)', '-1.0', /log2\(-1\.0\)/),
+  operand('acos(1.5)', 'acos(#)', '1.5', /acos\(1\.5\)/),
+  operand('asin(-1.5)', 'asin(#)', '-1.5', /asin\(-1\.5\)/),
+  operand('acosh(0.5)', 'acosh(#)', '0.5', /acosh\(0\.5\)/),
+  operand('atanh(1.)', 'atanh(#)', '1.0', /atanh\(1\.0\)/),
+  operand('Math.pow(-2., 2.)', 'pow(-2.0, #)', '2.0', /pow\(-2\.0, 2\.0\)/),
+  operand('Math.sqrt(-4.)', 'sqrt(#)', '-4.0', /sqrt\(-4(\.0)?\)/),
+  {
+    name: 'normalize(vec2(0., 0.)).x',
+    helpers: '',
+    call: 'normalize(vec2(0., 0.)).x',
+    bound: 'let # = vec2<f32>(0.0, 0.0);',
+    read: 'normalize(#).x',
+    refused: /normalize\(vec2<f32>\(0\.0, 0\.0\)\)/,
+  },
+  {
+    name: 'sqrt(vec2(1., -1.)).y',
+    helpers: '',
+    call: 'sqrt(vec2(1., -1.)).y',
+    bound: 'let # = vec2<f32>(1.0, -1.0);',
+    read: 'sqrt(#).y',
+    refused: /sqrt\(vec2<f32>\(1\.0, -1\.0\)\)/,
+  },
+  {
+    name: 'a local constant: sqrt(kd)',
+    helpers: '',
+    before: '  const kd = -1.;\n',
+    call: 'sqrt(kd)',
+    bound: 'let # = -1.0;',
+    read: 'sqrt(#)',
+    refused: /sqrt\(-1(\.0)?\)/,
+  },
+  {
+    name: 'a module constant: sqrt(KD)',
+    helpers: 'const KD: f32 = -1.;',
+    call: 'sqrt(KD)',
+    bound: 'let # = KD;',
+    read: 'sqrt(#)',
+    refused: /sqrt\(-1(\.0)?\)/,
+  },
+  settled('smoothstep(0.25, 0.25, uv.x)', 'smoothstep(0.25, 0.25, uv.x)', '0.25'),
+  settled(
+    'smoothstep(EA, EB, uv.x) with two equal module constants',
+    'smoothstep(EA, EB, uv.x)',
+    'EA',
+    'const EA: f32 = 0.25;\nconst EB: f32 = 0.25;',
+  ),
+];
+
+export const CLASS_D_NEIGHBOURS: readonly string[] = [
+  'sqrt(1.)',
+  'Math.pow(2., 2.)',
+  '2. ** 0.5',
+  'inverseSqrt(4.)',
+  'log(1.)',
+  'log2(8.)',
+  'acos(0.5)',
+  'asin(-0.5)',
+  'acosh(2.)',
+  'atanh(0.5)',
+  'normalize(vec2(3., 4.)).x',
+  'sqrt(vec2(1., 4.)).y',
+  'smoothstep(0.25, 0.75, uv.x)',
 ];

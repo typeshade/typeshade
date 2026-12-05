@@ -35,7 +35,8 @@ export function writtenTypeOf(
     decl.initializer !== undefined &&
     untypedListOf(decl.initializer, true) !== undefined &&
     hasNoWrittenType(decl, sourceFile);
-  return projectedList ? undefined : decl.type;
+  if (projectedList || decl.type?.kind === ts.SyntaxKind.NumberKeyword) return undefined;
+  return decl.type;
 }
 
 export function writesFloatLiteral(node: ts.Expression): boolean {

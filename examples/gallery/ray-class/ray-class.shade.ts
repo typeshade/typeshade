@@ -6,13 +6,10 @@
 // (`Ray_at(self: Ray, t: f32)`), the constructor `Ray_new(...)` starts from the zero struct and
 // returns it, and `new Sphere()` on a class with no constructor is the zero struct with its field
 // initializer. Both targets take a struct by value and spell a struct constructor, so the gate
-// runs the same program through Tint and a WebGL2 context; a fullscreen triangle shades the
+// runs the same program through Tint and a WebGL2 context; a full-screen fragment shades the
 // sphere by its normal.
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
+declare const size: uniform<vec2>;
 
 class Ray {
   origin: vec3;
@@ -46,18 +43,10 @@ class Sphere {
   }
 }
 
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const xs: array<f32, 3> = [-1, 3, -1];
-  const ys: array<f32, 3> = [-1, -1, 3];
-  const i = i32(vi);
-  const p: vec2 = vec2(xs[i], ys[i]);
-  return { pos: vec4(p, 0, 1), uv: p };
-}
-
 @fragment
-export function fs(v: VsOut): vec4 {
-  const ray = new Ray(vec3(0, 0, 2), vec3(v.uv, 0) + Ray.forward());
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(2 * p.x / size.x - 1, 1 - 2 * p.y / size.y);
+  const ray = new Ray(vec3(0, 0, 2), vec3(uv, 0) + Ray.forward());
   const sphere = new Sphere();
   const t = sphere.hit(ray);
   if (t < 0) {

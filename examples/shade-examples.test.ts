@@ -49,6 +49,7 @@ import { examples } from './index.js';
 import { checkGolden } from './_goldens.js';
 import { compile, emitModule, emitGlslModule, reflect } from '../src/index.js';
 import { exampleSource } from './_example-file.js';
+import { glslPair } from './_pair.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -183,8 +184,7 @@ describe('"use typeshade" examples — the renderable flag is checked, not trust
     const renderable = shadeExamples.filter((e) => e.renderable);
     expect(renderable.length).toBeGreaterThan(0);
     for (const ex of renderable) {
-      const vs = emitGlslModule(ex.module, 'vertex');
-      const fs = emitGlslModule(ex.module, 'fragment');
+      const { vertex: vs, fragment: fs } = glslPair(ex.module);
       for (const src of [vs, fs]) {
         expect(src.startsWith('#version 300 es'), ex.id).toBe(true);
         // A stage with no entry point emits its declarations and nothing else — which
@@ -238,8 +238,9 @@ describe('"use typeshade" examples — emit goldens', () => {
 
   for (const ex of shadeExamples.filter((e) => e.renderable)) {
     it(`${ex.id}: GLSL ES 3.00 emits (vertex + fragment) are byte-stable`, () => {
-      checkGolden(`${ex.id}.vertex.glsl`, emitGlslModule(ex.module, 'vertex'));
-      checkGolden(`${ex.id}.fragment.glsl`, emitGlslModule(ex.module, 'fragment'));
+      const { vertex, fragment } = glslPair(ex.module);
+      checkGolden(`${ex.id}.vertex.glsl`, vertex);
+      checkGolden(`${ex.id}.fragment.glsl`, fragment);
     });
   }
 });

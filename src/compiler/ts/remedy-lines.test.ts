@@ -509,12 +509,8 @@ describe('every refusal that names a line is pinned above', () => {
       lines: 0,
       note: 'quotes a payload-bearing optional type, `T | null` or `T | undefined`, for an absent-only type: a type, not a declaration (changes 0088, 0098)',
     },
-    {
-      file: 'structs.ts',
-      sites: 4,
-      lines: 0,
-      note: 'quotes a member shape: a field annotation (`name: T`, `name: T = ...`), a `this.name` access, or a static method (`static name(...) { ... }`)',
-    },
+    { file: 'structs/property-member.ts', sites: 3, lines: 0, note: 'quotes a member shape' },
+    { file: 'structs/abstract-checks.ts', sites: 1, lines: 0, note: 'quotes a member shape' },
     {
       file: 'lower/expression-prop/object-literal.ts',
       sites: 1,

@@ -1,14 +1,10 @@
-struct Frame {
-  size: vec2<f32>,
-}
-
 struct Sphere {
   center: vec3<f32>,
   radius: f32,
   color: vec3<f32>,
 }
 
-@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn Sphere_hit(self_: ptr<function, Sphere>, origin: vec3<f32>, direction: vec3<f32>) -> f32 {
   let offset = (origin - (*self_).center);
@@ -27,7 +23,7 @@ fn sky(direction: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-  let uv = (((2.0 * p.xy) - frame.size) / frame.size.y);
+  let uv = (((2.0 * p.xy) - size) / size.y);
   let _cse0 = vec3<f32>(-0.6, -0.2, 0.0);
   let _cse1 = vec3<f32>(0.9, 0.2, 0.2);
   var red: Sphere = Sphere(_cse0, 0.8, _cse1);

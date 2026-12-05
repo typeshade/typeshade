@@ -6,6 +6,5 @@
   "step": 8,
   "tiers": ["webgpu", "webgl2", "cpu"],
   "host": "run",
-  "renderable": false,
-  "reason": "no entry point"
+  "renderable": true
 }

@@ -45,6 +45,7 @@ const overrideModule = module({
 
 export const overrideQuality: ShaderExample = {
   id: 'override-quality',
+  group: 'feature',
   title: 'Specialization constant',
   blurb:
     'A pipeline-overridable `quality` constant (X-GIS #923): WGSL `override` + GLSL `#define`, guarding a branch the DRIVER dead-code-eliminates per variant. One authored module → N driver-specialized pipelines. Shows WGSL + reflection.',

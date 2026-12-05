@@ -12,15 +12,6 @@
 // `?.` on an optional struct (`offsetOf`), a local declared absent and assigned on one path,
 // and an inferred result (`halfOf` writes no result type and returns `undefined` beside a value).
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-interface Color {
-  color: vec4;
-}
-
 class Hit {
   t: f32;
   normal: vec2;
@@ -90,28 +81,22 @@ function offsetOf(h: Hit | undefined, far: f32): f32 {
   return h?.t ?? far;
 }
 
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const xs: array<f32, 3> = [-1, 3, -1];
-  const ys: array<f32, 3> = [-1, -1, 3];
-  const i = i32(vi);
-  const p: vec2 = vec2(xs[i], ys[i]);
-  return { pos: vec4(p, 0, 1), uv: p * 0.5 + vec2(0.5, 0.5) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): Color {
-  const x = v.uv.x * 2 - 1;
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(p.x / size.x, 1 - p.y / size.y);
+  const x = uv.x * 2 - 1;
   // A local declared with no initializer starts absent; one path gives it a value.
   let shade: f32 | undefined;
-  if (v.uv.y > 0.5) {
-    shade = v.uv.y;
+  if (uv.y > 0.5) {
+    shade = uv.y;
   }
-  const r = sampleOr(root, x, 0) + sampleOr(ramp, v.uv.x, 0);
-  const g = nearest(root(x), halfOf(v.uv.y)) * (shade ?? 0.25);
-  const o = v.uv * 2 - vec2(1, 1);
+  const r = sampleOr(root, x, 0) + sampleOr(ramp, uv.x, 0);
+  const g = nearest(root(x), halfOf(uv.y)) * (shade ?? 0.25);
+  const o = uv * 2 - vec2(1, 1);
   const hit = intersect(o - vec2(0, 2), vec2(0, 1), 0.5);
   const b = offsetOf(hit, 0);
   const n = hit?.normal ?? vec2(0, 0);
-  return { color: vec4(r, g, b * 0.5 + n.x * 0.25, 1) };
+  return vec4(r, g, b * 0.5 + n.x * 0.25, 1);
 }

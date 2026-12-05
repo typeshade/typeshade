@@ -1,8 +1,4 @@
-struct Frame {
-  size: vec2<f32>,
-}
-
-@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn rings(cell: vec2<f32>) -> f32 {
   var level: f32 = 0.0;
@@ -15,7 +11,7 @@ fn rings(cell: vec2<f32>) -> f32 {
 
 @fragment
 fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-  let grid = ((6.0 * p.xy) / frame.size.y);
+  let grid = ((6.0 * p.xy) / size.y);
   let tile = floor(grid);
   let level = rings((fract(grid) - 0.5));
   if ((((i32(tile.x) + i32(tile.y)) % 2) == 0)) {

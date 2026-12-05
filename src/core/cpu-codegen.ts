@@ -62,6 +62,7 @@
 // `unsafe-eval` host) throws so the caller can fall the whole module back to the
 // interpreter.
 
+import { checkSource, isCheckCall } from './check-message.js';
 import type {
   Expr,
   Stmt,
@@ -109,6 +110,7 @@ import { fnWrites } from './passes/effects.js';
 import { dispatchCompute, dispatchEach, needsLockstep } from './debug/dispatch.js';
 import { createCodegenRuntime, type CodegenRuntime } from './cpu-codegen-runtime.js';
 import { unboundBindings, zeroLit } from './cpu-codegen/zero-literal.js';
+import { alwaysReturns, returnsNothing } from './cpu-codegen/returns.js';
 
 /** Sentinel: a per-fn body used an IR construct the codegen can't emit
  *  bit-identically. Caught by compileModuleJs → that fn falls back to the
@@ -421,7 +423,7 @@ function callKind(e: Call, fnNames: ReadonlySet<string>): CallKind {
   const intrinsic = e.declRef === undefined;
   if (intrinsic && isBarrierIntrinsic(e.fn)) return 'barrier';
   if (intrinsic && isAtomicIntrinsic(e.fn)) return 'atomic';
-  if (intrinsic && e.fn.startsWith('console.')) return 'console';
+  if (intrinsic && (isCheckCall(e) || e.fn.startsWith('console.'))) return 'console';
   // f32→u32/i32 SATURATES per WGSL — the SAME static-type branch the interpreter takes
   // (oracle.ts 'call'), baked at compile time so the twins stay bit-identical. Integer sources
   // fall through to the wrapping BUILTINS forms.
@@ -564,43 +566,6 @@ interface Absence {
   /** Whether the parameter or local `name` of `fn`, or a module variable or binding of that
    *  name, may hold one. */
   holds(fn: string, name: string): boolean;
-}
-
-/** Whether a `discard`, or a `return` with no value, is anywhere in `body`: the function returns
- *  nothing there. */
-function returnsNothing(body: readonly Stmt[]): boolean {
-  let found = false;
-  const walk = (s: Stmt): void => {
-    if (s.s === 'discard' || (s.s === 'return' && s.expr === undefined)) found = true;
-    eachStmtExpr(s, () => undefined, walk);
-  };
-  body.forEach(walk);
-  return found;
-}
-
-/** Whether every path through `body` ends in a `return` or a `discard`. The core rule
- *  `all-paths-return` reads the last statement of a body alone, so a `return` after a `break`
- *  passes it, and is not counted here. */
-function alwaysReturns(body: readonly Stmt[]): boolean {
-  for (const s of body) {
-    if (s.s === 'return' || s.s === 'discard') return true;
-    if (s.s === 'break' || s.s === 'continue') return false;
-    if (
-      s.s === 'if' &&
-      s.elseBody !== undefined &&
-      s.arms.every((arm) => alwaysReturns(arm.body)) &&
-      alwaysReturns(s.elseBody)
-    )
-      return true;
-    if (
-      s.s === 'switch' &&
-      s.defaultBody !== undefined &&
-      s.cases.every((c) => alwaysReturns(c.body)) &&
-      alwaysReturns(s.defaultBody)
-    )
-      return true;
-  }
-  return false;
 }
 
 /** The variable an assignment to `target` writes into: `v` for `v`, `v.x`, `v[i].pos`. */
@@ -1200,6 +1165,7 @@ function emitCall(e: Call, S: FnCtx): Js {
   });
   switch (kind) {
     case 'console': {
+      if (isCheckCall(e)) return { js: checkSource(e, args[0]!, args[1]!) };
       const method = e.fn.slice('console.'.length);
       const rows = consoleTableRows(
         method,

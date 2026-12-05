@@ -4,7 +4,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { authorTypeText } from '../../context.js';
 import { absentRemedyValue, optionalInner, presenceTest } from '../../optional.js';
 
-function positionPhrase(node: ts.Node, sourceFile: ts.SourceFile): string {
+export function positionPhrase(node: ts.Node, sourceFile: ts.SourceFile): string {
   let at: ts.Node = node;
   while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
   const p = at.parent;

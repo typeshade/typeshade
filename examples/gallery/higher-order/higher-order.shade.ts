@@ -9,23 +9,6 @@
 // - a method takes one the same way, and its copy takes the object: `Ring_each_fs_dot`;
 // - a fold takes an arrow function the same way.
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-interface FsOut {
-  color: vec4;
-}
-
-// Fullscreen triangle, as `rng-method.shade.ts` draws it.
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const x = f32(vi & 1) * 4 - 1;
-  const y = f32(vi >> 1) * 4 - 1;
-  return { pos: vec4(x, y, 0, 1), uv: vec2(x, y) };
-}
-
 /** A distance field: how far `p` is outside a shape, negative inside it. */
 type Field = (p: vec2) => f32;
 
@@ -75,9 +58,11 @@ class Ring {
   }
 }
 
+declare const size: uniform<vec2>;
+
 @fragment
-export function fs(v: VsOut): FsOut {
-  const p = v.uv;
+export function fs(frag: builtin<"position">): vec4 {
+  const p = vec2(2 * frag.x / size.x - 1, 1 - 2 * frag.y / size.y);
   const r = 0.1;
   // A local function, handed to `around4` inside an arrow that `cover` is handed.
   const petal = (q: vec2): f32 => length(q - vec2(0.5, 0)) - r;
@@ -103,5 +88,5 @@ export function fs(v: VsOut): FsOut {
   if (bands.some((b) => abs(length(p) - b) < 0.012)) {
     col = vec3(1);
   }
-  return { color: vec4(col, 1) };
+  return vec4(col, 1);
 }

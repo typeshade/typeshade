@@ -41,3 +41,16 @@ export function setColumn(
   }
   setMatColumn(m, j, rows, v);
 }
+
+export function isMemoryRoot(
+  root: string | undefined,
+  env: Map<string, CpuValue>,
+  ctx: StepCtx,
+): boolean {
+  return (
+    root !== undefined &&
+    !env.has(root) &&
+    !(root in ctx.privates) &&
+    (root in ctx.bindings || root in ctx.vars)
+  );
+}

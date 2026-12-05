@@ -1,15 +1,12 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Brush {
   paint: vec3<f32>,
   tint: vec3<f32>,
+}
+
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
+
+fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
 }
 
 fn Brush_strokes(self_: ptr<function, Brush>, p: vec2<f32>) -> vec3<f32> {
@@ -18,16 +15,9 @@ fn Brush_strokes(self_: ptr<function, Brush>, p: vec2<f32>) -> vec3<f32> {
   return (*self_).paint;
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  let x = ((f32((vi & 1u)) * 4.0) - 1.0);
-  let y = ((f32((vi >> 1u)) * 4.0) - 1.0);
-  return VsOut(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>(x, y));
-}
-
 @fragment
-fn fs(v: VsOut) -> FsOut {
-  let p = v.uv;
+fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
+  let p = vec2<f32>((((2.0 * frag.x) / size.x) - 1.0), (1.0 - ((2.0 * frag.y) / size.y)));
   var glow: f32 = 0.0;
   fs_rings(&glow, 0.03, p, 0.3, 0.25);
   var col: vec3<f32> = mix(vec3<f32>(0.05, 0.06, 0.1), vec3<f32>(0.95, 0.75, 0.35), clamp(glow, 0.0, 1.0));
@@ -39,11 +29,11 @@ fn fs(v: VsOut) -> FsOut {
   col = select(col, vec3<f32>(1.0), (length((p - spots_0)) < 0.08));
   col = select(col, vec3<f32>(1.0), (length((p - spots_1)) < 0.08));
   col = select(col, vec3<f32>(1.0), (length((p - spots_2)) < 0.08));
-  return FsOut(vec4<f32>(col, 1.0));
+  return vec4<f32>(col, 1.0);
 }
 
 fn fs_ring(glow: ptr<function, f32>, width: f32, p: vec2<f32>, r: f32) {
-  (*glow) += (1.0 - smoothstep((width * 0.5), width, abs((length(p) - r))));
+  (*glow) += (1.0 - _smoothstep_f32((width * 0.5), width, abs((length(p) - r))));
 }
 
 fn fs_rings(glow: ptr<function, f32>, width: f32, p: vec2<f32>, first: f32, gap: f32) {
@@ -53,5 +43,5 @@ fn fs_rings(glow: ptr<function, f32>, width: f32, p: vec2<f32>, first: f32, gap:
 }
 
 fn Brush_strokes_dab(self_: ptr<function, Brush>, p: vec2<f32>, c: vec2<f32>, r: f32) {
-  (*self_).paint += ((*self_).tint * (1.0 - smoothstep((r * 0.8), r, length((p - c)))));
+  (*self_).paint += ((*self_).tint * (1.0 - _smoothstep_f32((r * 0.8), r, length((p - c)))));
 }

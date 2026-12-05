@@ -6,7 +6,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import { f32T, u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
-import { foldNumericLit } from '../../lit-coerce.js';
+import { foldNumericLit, isKindlessBitwise } from '../../lit-coerce.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 
@@ -216,4 +216,8 @@ export function arity(
     TS_CODES.ARITY_MISMATCH,
   );
   return false;
+}
+
+export function isTypedU32(e: Expr): boolean {
+  return typeKey(e.type) === 'u32' && !isKindlessBitwise(e) && e.op !== 'lit';
 }

@@ -7,7 +7,6 @@ import {
   callersSwitchedOff,
   endUseInferencePass,
   switchCallersOff,
-  switchedOffCalls,
 } from './use-inference.js';
 import {
   compilingCheckedEdit,
@@ -26,7 +25,6 @@ import type {
   BindingDecl,
   ConstDecl,
   DeclarableCapability,
-  Expr,
   FuncDecl,
   ModuleDecl,
   ModuleVarDecl,
@@ -39,17 +37,22 @@ import {
   warnDecoratedForm,
 } from './decorated-form.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
+import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
+import { settleLargeZeros } from './large-zero/settle.js';
 import { kernelLoopDiagnostics } from './kernel-loops.js';
 import { arrayLimitDiagnostics } from './array-limits/module-check.js';
 import { findUseTypeshadeDirective, hasUseTypeshadeDirective, USE_TYPESHADE } from './directive.js';
 import { lowerSourceFunctions } from './lower/function.js';
-import { settleInference, settleLoweredStorageAccess } from './storage-access.js';
+import { settleAll, settleLoweredStorageAccess } from './tagged/settle.js';
+import { withCapNotes } from './source-file/cap-notes.js';
+import { applyCells } from './function-values/cells/apply.js';
 import { sequenceEffects } from './sequence.js';
 import { analyzeSemantics, carryRefusals, reportUndeclaredValues } from './semantic.js';
 import { collectModuleConsts } from './module-const.js';
 import { collectBindings } from './bindings.js';
 import { collectOverrides } from './overrides.js';
 import { collectModuleVars } from './module-vars.js';
+import { lowerCallCycles } from './recursion-lowering.js';
 import { separateModuleVars } from './module-var-names.js';
 import { collectStructs, emittedStructDecls } from './structs/with-shapes.js';
 import type { DeclaredSymbol, LoweredExpression } from './symbols.js';
@@ -91,6 +94,7 @@ import {
   type LinkedOrigin,
 } from './written-context.js';
 import { uniformityMessage, unreachedMessage } from './source-file/uniformity.js';
+import { calleesAsWritten } from './source-file/callees-as-written.js';
 import type { CollectedStruct } from './struct-model.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 
@@ -230,33 +234,11 @@ function compileOneSource(source: string, options: ProgramOptions): ProgramCompi
     } finally {
       endUseInferencePass(outer);
     }
-    if (!settleInference(sourceFile, compiled.result) || callersSwitchedOff(sourceFile)) {
+    if (!settleAll(sourceFile, compiled.result) || callersSwitchedOff(sourceFile)) {
       return callersSwitchedOff(sourceFile) ? withCapNotes(compiled, sourceFile) : compiled;
     }
     if (pass >= MAX_INFERENCE_PASSES) switchCallersOff(sourceFile);
   }
-}
-
-function withCapNotes(compiled: ProgramCompile, sourceFile: ts.SourceFile): ProgramCompile {
-  const calls = [...switchedOffCalls(sourceFile)].map(([node, name]) => ({
-    start: node.getStart(sourceFile),
-    end: node.getEnd(),
-    name,
-  }));
-  if (calls.length === 0) return compiled;
-  const diagnostics = compiled.result.diagnostics.map((d) => {
-    if (d.category !== 'error' || d.fileName !== sourceFile.fileName) return d;
-    const call = calls.find((c) => c.start >= d.start && c.end <= d.start + d.length);
-    if (call === undefined) return d;
-    return {
-      ...d,
-      message:
-        `${d.message} "${call.name}" returns the f32 the compiler chose: its result passes ` +
-        `through more functions whose calls decide it than the compiler follows. Write its ` +
-        `result type, for example "function ${call.name}(): u32".`,
-    };
-  });
-  return { ...compiled, result: { ...compiled.result, diagnostics } };
 }
 
 function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): ProgramCompile {
@@ -346,6 +328,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
       vars,
     ),
   );
+  vars = [...vars, ...applyCells(sourceFile, funcs, diagnostics)];
   giveEntryLocations(sourceFile, diagnostics, structs, funcs);
   settleLoweredStorageAccess(sourceFile, { funcs, bindings, symbols }, diagnostics);
   funcs.unshift(...optionalHelpersOf(funcs));
@@ -440,6 +423,17 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
     );
   });
   warnDecoratedForm(sourceFile, diagnostics);
+  vars = [
+    ...lowerCallCycles(
+      sourceFile,
+      funcs,
+      vars,
+      emittedStructDecls(structs),
+      [...consts, ...bindings, ...overrides].map((d) => d.name),
+      diagnostics,
+    ),
+  ];
+  vars = settleLargeZeros(funcs, consts, vars);
   dropRepeatedDiagnostics(diagnostics);
   sortDiagnosticsByPosition(diagnostics);
   let wgsl: string | undefined;
@@ -763,36 +757,6 @@ const isSourceSpan = (v: unknown): v is SourceSpan =>
   typeof (v as SourceSpan).start === 'number' &&
   typeof (v as SourceSpan).length === 'number';
 
-function reportMisplacedDirective(
-  sourceFile: ts.SourceFile,
-  directive: ts.ExpressionStatement,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  const first = sourceFile.statements[0];
-  if (first === undefined || first === directive) return;
-  diagnostics.push(
-    makeDiagnostic(
-      sourceFile,
-      directive,
-      `"${USE_TYPESHADE}" must be the file's first statement: here it follows ${describeStatement(first)}, ` +
-        `so TypeScript reads it as an ordinary string and not as a directive. Move it to the top of the file.`,
-      TS_CODES.MISPLACED_DIRECTIVE,
-    ),
-  );
-}
-
-function describeStatement(stmt: ts.Statement): string {
-  if (ts.isClassDeclaration(stmt)) return 'a class declaration';
-  if (ts.isFunctionDeclaration(stmt)) return 'a function declaration';
-  if (ts.isInterfaceDeclaration(stmt)) return 'an interface declaration';
-  if (ts.isTypeAliasDeclaration(stmt)) return 'a type alias';
-  if (ts.isVariableStatement(stmt)) return 'a variable declaration';
-  if (ts.isImportDeclaration(stmt)) return 'an import';
-  if (ts.isExpressionStatement(stmt) && ts.isStringLiteral(stmt.expression))
-    return `the "${stmt.expression.text}" directive`;
-  return 'another statement';
-}
-
 /** Return whether a TypeScript source string opts into TypeShade with the "use typeshade" directive. */
 export function isTypeshadeSource(source: string, fileName = 'check.ts'): boolean {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
@@ -836,36 +800,4 @@ function entryDeclaration(sourceFile: ts.SourceFile, name: string): ts.Node | un
       (ts.isFunctionDeclaration(st) && st.name?.text === name) ||
       stageCallOf(st)?.declaration.name.text === name,
   );
-}
-
-function calleesAsWritten(
-  sourceFile: ts.SourceFile,
-  funcs: readonly FuncDecl[],
-): (call: Extract<Expr, { op: 'call' }>) => string | undefined {
-  let calls: Map<string, string> | undefined;
-  const byName = new Map(funcs.map((f) => [f.name, f]));
-  const textOf = (start: number, length: number): string =>
-    sourceFile.text.slice(start, start + length).replace(/\s+/g, '');
-  return (call) => {
-    if (call.span !== undefined) {
-      if (calls === undefined) {
-        const index = new Map<string, string>();
-        const visit = (node: ts.Node): void => {
-          if (ts.isCallExpression(node)) {
-            const start = node.getStart(sourceFile);
-            const callee = node.expression;
-            const at = callee.getStart(sourceFile);
-            index.set(`${start}:${node.getEnd() - start}`, textOf(at, callee.getEnd() - at));
-          }
-          ts.forEachChild(node, visit);
-        };
-        visit(sourceFile);
-        calls = index;
-      }
-      const written = calls.get(`${call.span.start}:${call.span.length}`);
-      if (written !== undefined) return written;
-    }
-    const name = byName.get(call.fn)?.nameSpan;
-    return name === undefined ? undefined : textOf(name.start, name.length);
-  };
 }

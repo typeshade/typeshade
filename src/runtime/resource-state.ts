@@ -1,4 +1,5 @@
-import type { Layout, LayoutNumber } from '../core/host-entry.js';
+import type { Layout } from '../core/host-entry.js';
+import { readLane, readNumber } from '../core/host-entry/layout-reads.js';
 import { callDefault, type CallOwner } from '../core/owner.js';
 import { handleOf, ResidentArrayState } from '../core/resident.js';
 import { type Range, type Region } from './region.js';
@@ -156,15 +157,6 @@ export function dispose(core: Core): void {
   registry?.unregister(core);
 }
 
-function readNumber(dv: DataView, at: number, t: LayoutNumber): number {
-  if (t === 'f64') return dv.getFloat32(at, true) + dv.getFloat32(at + 4, true);
-  return t === 'f32'
-    ? dv.getFloat32(at, true)
-    : t === 'i32'
-      ? dv.getInt32(at, true)
-      : dv.getUint32(at, true);
-}
-
 export function readValue(
   dv: DataView,
   at: number,
@@ -181,10 +173,7 @@ export function readValue(
     case 'v': {
       const out: (number | boolean)[] = [];
       for (let i = 0; i < l.n; i++) {
-        const x =
-          l.t === 'f64'
-            ? dv.getFloat32(at + 4 * i, true) + dv.getFloat32(at + (l.lo ?? 0) + 4 * i, true)
-            : readNumber(dv, at + 4 * i, l.t);
+        const x = readLane(dv, at, l, i);
         out.push(decode && l.b === 1 ? x !== 0 : x);
       }
       return out;
@@ -192,7 +181,7 @@ export function readValue(
     case 'm': {
       const out: number[] = [];
       for (let c = 0; c < l.c; c++)
-        for (let r = 0; r < l.r; r++) out.push(dv.getFloat32(at + c * l.cs + 4 * r, true));
+        for (let r = 0; r < l.r; r++) out.push(readLane(dv, at, l, c * l.r + r));
       return out;
     }
     case 'a': {

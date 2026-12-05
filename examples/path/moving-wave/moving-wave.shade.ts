@@ -1,6 +1,6 @@
 "use typeshade";
 
-// Step 3. The same uniform as step 2, with one more field: the time in seconds.
+// Step 3. A uniform can hold fields: the canvas size and the time in seconds.
 interface Frame {
   size: vec2;
   time: f32;

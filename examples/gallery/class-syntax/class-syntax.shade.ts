@@ -11,23 +11,6 @@
 // - `static drawn` is written, so it is the per-invocation variable `Ring_drawn`, and `this` in
 //   the static `count()` is the class (Rule 8.13).
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-interface FsOut {
-  color: vec4;
-}
-
-// Fullscreen triangle, as `rng-method.shade.ts` draws it.
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const x = f32(vi & 1) * 4 - 1;
-  const y = f32(vi >> 1) * 4 - 1;
-  return { pos: vec4(x, y, 0, 1), uv: vec2(x, y) };
-}
-
 /** A ring: a centre and a radius, and a band width kept above a minimum by its setter. */
 class Ring {
   static readonly MIN_WIDTH = 0.01;
@@ -70,8 +53,11 @@ class Ring {
   }
 }
 
+declare const size: uniform<vec2>;
+
 @fragment
-export function fs(v: VsOut): FsOut {
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(2 * p.x / size.x - 1, 1 - 2 * p.y / size.y);
   let a = Ring.unit;
   a.relativeWidth = 0.16;
   let b = new Ring(vec2(0.35, 0.2), 0.3);
@@ -79,7 +65,7 @@ export function fs(v: VsOut): FsOut {
   b.width -= 0.1;
   Ring.count();
   Ring.count();
-  const ink = max(a.coverage(v.uv), b.coverage(v.uv));
+  const ink = max(a.coverage(uv), b.coverage(uv));
   const tint = mix(vec3(0.07, 0.08, 0.14), vec3(0.95, 0.74, 0.32), ink);
-  return { color: vec4(tint * (Ring.drawn * 0.5), 1) };
+  return vec4(tint * (Ring.drawn * 0.5), 1);
 }

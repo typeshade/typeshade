@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 @vertex
 fn vs(@builtin(vertex_index) i: u32) -> VsOut {
   var x: f32 = -0.8;
@@ -25,6 +21,6 @@ fn vs(@builtin(vertex_index) i: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
-  return Color(vec4<f32>(v.uv.x, v.uv.y, 0.2, 1.0));
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
+  return vec4<f32>(v.uv.x, v.uv.y, 0.2, 1.0);
 }

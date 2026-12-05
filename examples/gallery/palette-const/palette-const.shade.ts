@@ -4,7 +4,7 @@
 // gate emitted declared one, so the gate said as much about A9 as it did before A9 existed.
 // Every kind this item adds is here: a bare vector const, an annotated one, a float array, an
 // array of vectors, and a vector built out of an earlier constant — declared at module scope
-// and read from both stages, so Tint sees the WGSL `const` and ANGLE the GLSL one.
+// and read from the fragment stage, so Tint sees the WGSL `const` and ANGLE the GLSL one.
 //
 // The constants are all f32-element. An INTEGER module const still emits as a float literal
 // (`const N: i32 = 4` → `4.0`), which is issue #13 and #17's fix, so an example that used one
@@ -21,26 +21,12 @@ const PALETTE = array<vec4, 3>(
 const HALF: f32 = 0.5;
 const GREY = vec3(HALF, HALF, HALF);
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-interface Color {
-  color: vec4;
-}
-
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const x = f32(vi & 1) * 4 - 1;
-  const y = f32(vi >> 1) * 4 - 1;
-  // UP.y is 1., so this is the same triangle with the constant read once per vertex.
-  return { pos: vec4(x, y * UP.y, 0, 1), uv: vec2(x, y) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): Color {
-  const t = v.uv.x * HALF + HALF;
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(2 * p.x / size.x - 1, (1 - 2 * p.y / size.y) * UP.y);
+  const t = uv.x * HALF + HALF;
   let band: vec4 = SKY;
   if (t > STOPS[0]) {
     band = PALETTE[0];
@@ -52,5 +38,5 @@ export function fs(v: VsOut): Color {
     band = PALETTE[2];
   }
   const tinted: vec3 = band.rgb * HALF + GREY * HALF;
-  return { color: vec4(tinted, 1) };
+  return vec4(tinted, 1);
 }

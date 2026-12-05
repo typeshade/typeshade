@@ -30,7 +30,19 @@ const OWNER_RAISED: Record<
   string,
   Record<string, { ceiling: number; decided: string; change: string }>
 > = {
-  'typeshade/runtime': { bytes: { ceiling: 180637, decided: '2026-12-02', change: '0156' } },
+  'typeshade/runtime': {
+    bytes: { ceiling: 181937, decided: '2026-12-03', change: '0161' },
+    'split.total': { ceiling: 183500, decided: '2026-12-03', change: '0161' },
+  },
+  'typeshade/emit': {
+    bytes: { ceiling: 126357, decided: '2026-12-02', change: '0156' },
+    'split.initial': { ceiling: 126357, decided: '2026-12-02', change: '0156' },
+    'split.total': { ceiling: 126357, decided: '2026-12-02', change: '0156' },
+  },
+  'typeshade/fuse': {
+    bytes: { ceiling: 125499, decided: '2026-12-03', change: '0161' },
+    'split.total': { ceiling: 125958, decided: '2026-12-03', change: '0161' },
+  },
 };
 
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(`${ROOT}${path}`, 'utf8')) as T;

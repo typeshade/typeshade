@@ -37,6 +37,7 @@ import {
   inheritedBinding,
 } from './class-methods/effective-members.js';
 import { callerClassRefusal, accessorSignature } from './class-methods/accessor-signatures.js';
+import { takesWidthCopies } from '../implicit-parameters.js';
 import {
   namesConstructed,
   callsSuper,
@@ -252,7 +253,8 @@ export function collectClassFunctions(
         };
         (stub as { span?: SourceSpan }).span = spanOf(sourceFile, method);
         (stub as { nameSpan?: SourceSpan }).nameSpan = spanOf(sourceFile, method.name);
-        if (fnAt.size === 0) recordParamDefaults(stub, method.parameters, isStatic ? 0 : 1);
+        if (fnAt.size === 0 && !(half === undefined && takesWidthCopies(method)))
+          recordParamDefaults(stub, method.parameters, isStatic ? 0 : 1);
         const cf: ClassFunction = {
           stub,
           kind: isStatic ? 'static' : 'method',
@@ -283,7 +285,9 @@ export function collectClassFunctions(
           ...('fromGetter' in signature && signature.fromGetter === true
             ? { valueFromGetter: true as const }
             : {}),
-          ...(fnAt.size > 0 ? { takesFunctions: fnAt } : {}),
+          ...(fnAt.size > 0 || (half === undefined && takesWidthCopies(method))
+            ? { takesFunctions: fnAt }
+            : {}),
         };
         registry.set(stub, cf);
         if (

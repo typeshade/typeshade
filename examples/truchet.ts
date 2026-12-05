@@ -95,6 +95,7 @@ const truchetModule = module({
 
 export const truchet: ShaderExample = {
   id: 'truchet',
+  group: 'works',
   title: 'Truchet tiles',
   blurb:
     'One tile — two quarter-circle arcs — mirrored per cell by a hash bit, and the plane weaves itself into an endless maze. fwidth keeps the strokes screen-constant; energy pulses along the arcs. Tile count is live.',

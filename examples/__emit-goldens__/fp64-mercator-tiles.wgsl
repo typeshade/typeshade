@@ -18,6 +18,10 @@ struct DF64Vec2 {
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var _fp64: texture_2d<f32>;
 
+fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
   let _cse0 = ((f32((vi & 1u)) * 4.0) - 1.0);
@@ -71,7 +75,7 @@ fn fs_tiles(vo: VsOut) -> @location(0) vec4<f32> {
   let _v29 = mix(0.92, 1.05, ((_v24 * 0.6) + (_v25 * 0.4)));
   let _v30 = min(min(_v24, (1.0 - _v24)), min(_v25, (1.0 - _v25)));
   let _v31 = (3.0 / (u.resolution.x * 0.5));
-  let _v32 = smoothstep(0.0, ((_v31 * 1.6) + 1e-9), _v30);
+  let _v32 = _smoothstep_f32(0.0, ((_v31 * 1.6) + 1e-9), _v30);
   let _v33 = step(_v30, (_v31 * 6.0));
   return vec4<f32>((((_v28 * _v29) * mix(0.45, 1.0, _v32)) - (vec3<f32>(0.05, 0.04, 0.02) * _v33)), 1.0);
 }

@@ -3,8 +3,7 @@
 import type { AbstractConst, Carried } from './abstract-const/types.js';
 import type { InferredValue } from './use-inference.js';
 import ts from 'typescript';
-import type { ShaderType } from '../../core/ir/types.js';
-import { CAS_RESULT_STRUCTS } from '../../core/ir/types.js';
+import { CAS_RESULT_STRUCTS, type ShaderType } from '../../core/ir/types.js';
 import { optionalDeclOf } from './optional.js';
 import { authorTypeText } from './written-context.js';
 import type { AddressSpace, Expr } from '../../core/ir/nodes.js';
@@ -223,7 +222,7 @@ export class LoweringScope {
   private withheldMembers: WithheldTable = new Map();
   private readonlyMembers: ReadonlyFieldTable = new Map();
   private restrictedMembers: RestrictedFieldTable = new Map();
-  private readonly chainAliases = new Map<ts.Node, () => Expr>();
+  private readonly chainAliases = new Map<ts.Node, (() => Expr) | undefined>();
   private readonly symbols: DeclaredSymbolSink | undefined;
   private loopDepth = 0;
   private atomicOperandDepth = 0;
@@ -279,10 +278,11 @@ export class LoweringScope {
     cf: ClassFunction,
     node: ts.CallExpression | ts.NewExpression,
     on: ts.Expression | undefined,
+    argTypes: readonly (ShaderType | undefined)[],
     sourceFile: ts.SourceFile,
     diagnostics: TsCompilerDiagnostic[],
   ): { readonly decl: FuncDecl; readonly writes: boolean } | undefined {
-    return this.fns.instantiateMember?.(cf, node, on, sourceFile, diagnostics, this);
+    return this.fns.instantiateMember?.(cf, node, on, argTypes, sourceFile, diagnostics, this);
   }
 
   functionParamsOf(name: string): ReadonlySet<number> | undefined {
@@ -694,14 +694,14 @@ export class LoweringScope {
     return this.ownerDecl;
   }
 
-  private moduleConstants = false;
+  private moduleKind: 'constant' | 'variable' | undefined;
 
-  markModuleConstants(): void {
-    this.moduleConstants = true;
+  markModuleScope(kind: 'constant' | 'variable'): void {
+    this.moduleKind = kind;
   }
 
-  atModuleConstant(): boolean {
-    return this.moduleConstants;
+  moduleScopeKind(): 'constant' | 'variable' | undefined {
+    return this.moduleKind;
   }
 
   setOwnerNode(node: ts.SignatureDeclaration | undefined): void {
@@ -906,7 +906,7 @@ export class LoweringScope {
     return false;
   }
 
-  setChainAlias(node: ts.Node, make: () => Expr): void {
+  setChainAlias(node: ts.Node, make: (() => Expr) | undefined): void {
     this.chainAliases.set(node, make);
   }
 
