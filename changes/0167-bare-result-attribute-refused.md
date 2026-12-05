@@ -1037,7 +1037,7 @@ Issue #2015. The sentence "The proposal is tracked in Amendment A2 of `changes/0
 
 ### Amendment A3. The values of `interpolate` and `blend_src` are read through aliases (2026-12-04)
 
-**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC). That session is a Claude Code agent session. This line is attribution, not approval. On 2026-12-04 the owner said "승인" to Q2 to Q5 of Amendment A2, and the orchestrating session read that word as option 1 of Q4 (A3.1). On 2026-12-05 the owner said "승인" to a list that showed Q-A to Q-D with their recommendations. The orchestrating session read it as the recommended option of each (A3.1). Two independent reviews are done, and the owner's "merge" is owed (A3.11). Decisions D1 to D4, Amendments A1 and A2 and the delivered configuration are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A3.7 is not started.
+**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC). That session is a Claude Code agent session. This line is attribution, not approval. On 2026-12-04 the owner said "승인" to Q2 to Q5 of Amendment A2, and the orchestrating session read that word as option 1 of Q4 (A3.1). On 2026-12-05 the owner said "승인" to a list that showed Q-A to Q-D with their recommendations. The orchestrating session read it as the recommended option of each (A3.1). Two independent reviews are done. The orchestrating session reads the owner's answers as covering the merge (A3.1, A3.11). The merge is the orchestrating session's. Decisions D1 to D4, Amendments A1 and A2 and the delivered configuration are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A3.7 is not started.
 
 **Measurement configuration.** Date 2026-12-04. Tree: `origin/main` at `572d0807a` (the merge of pull request #2014, which holds Amendment A2). Pull request #2003 (Amendment A1) is not merged, so `{ invariant: false }` is not read yet on this tree. A3 does not depend on that.
 
@@ -1066,9 +1066,17 @@ Decision of 2026-12-05 on Q-A to Q-D:
   - Q-B yes: a refused value is reported first.
   - Q-C yes: texts TI3, TB1, TB2 and TB3.
   - Q-D yes: an alias of the whole pair is read.
-- The record does not say that the owner approved the merge. The merge is asked apart.
+- The word "승인" is not read as a separate approval of the merge. The next record gives the basis for the merge.
 
-Not shown to the owner: item 9 of the open items (a quoted member name), which was added after the answer.
+Decision of 2026-12-05 on the rules of decision (fact, relayed):
+
+- Date: 2026-12-05, after the answers to Q-A to Q-D. The owner asked why the answers needed the owner's opinion, and said that the rules should be thought over again. The orchestrating session proposed five changes to the rules. Two of them bear on A3.
+- Change 4, as shown: "when the owner answers the questions of a proposal, the answer covers the merge once the reviews and the checks pass; no separate merge".
+- Change 1, as shown, with the sentence: "뜻이 하나로 정해지는 형태는 읽는다. 뜻이 없거나 둘 이상인 형태는 이유를 말하는 문장으로 거절한다. 어떤 형태도 말없이 버리지 않는다."
+- The owner's word: "네".
+- These changes are being recorded as entries OD-13 and OD-14 of `docs/owner-decisions.md`, in a pull request of their own. That pull request is not merged. This record does not rely on the entries as merged text.
+- Reading of the orchestrating session (inference, not the owner's words): the owner's answers to Q-A to Q-D cover the merge of A3. Two independent reviews ran (A3.11).
+- Open item 9 (a quoted member name) was not shown to the owner as a question. It rests on change 1: a quoted key has one meaning, so the compiler reads it. The owner sees it in the merge report.
 
 #### A3.2 What the compiler and the editor read today (fact)
 
@@ -1181,7 +1189,7 @@ Rule. The program declares or imports aliases. The values of `interpolate` and `
 5. Another type (`string`, `number`, `undefined`) and a cycle are refused with `TS8028`: the existing sentence S28 for `interpolate`, and text TB2 for `blend_src` (A3.4).
 6. A form that is not supported yet is refused with `TS8028` as not supported yet (A3.4, texts TI3 and TB3).
 
-7. A member name written as a string literal is the same member as the identifier, for `interpolate` and `blend_src`: `{ "interpolate": "flat" }` is `{ interpolate: "flat" }`. This item was added after the owner's answer and is not yet shown to the owner (open item 9). A2 gives `invariant` the same reading in pull request #2018.
+7. A member name written as a string literal is the same member as the identifier, for `interpolate` and `blend_src`: `{ "interpolate": "flat" }` is `{ interpolate: "flat" }`. This item was added after the owner's answer. It was not shown to the owner as a question. It rests on change 1 of the decision of 2026-12-05 in A3.1: a quoted key has one meaning, so it is read (open item 9). A2 gives `invariant` the same reading in pull request #2018.
 
 Scope, the same as A2.3, so that the owner's "add the support" is not narrowed in silence:
 
@@ -1410,7 +1418,7 @@ Open items, each with its reason and next action:
 6. Issue #2015 and the proposal for a named options type. A3 does not read `type O = { interpolate: "flat" }`. Rows B3 and I9 depend on it. Next action: proposal 0171 (a separate record).
 7. The Document control row "Identity and status" of this proposal is stale (A2.11, F9). Next action: a pull request of its own.
 8. Not run: ANGLE and any WebGL2 driver, any device, `bun scripts/bundle-boundary.ts`, hover and completion, Tint on a module that holds an alias, and every "After A3" cell. Next action: the implementing session runs each one that its change reaches.
-9. A quoted member name (added after the owner's answer, not yet shown to the owner). A3.3 item 7 and test 11 of A3.7 are a proposal. Next action: show the owner the sentence and the test with the next list.
+9. A quoted member name (added after the owner's answer, not shown to the owner as a question). A3.3 item 7 and test 11 of A3.7 rest on change 1 of the decision of 2026-12-05 (A3.1). Next action: the orchestrating session shows the owner the sentence and the test in the merge report.
 
 Rests on, checked one by one against `docs/owner-decisions.md` (OD-1 to OD-12):
 
@@ -1426,7 +1434,7 @@ Rests on, checked one by one against `docs/owner-decisions.md` (OD-1 to OD-12):
 #### A3.11 Status
 
 - The status of the proposal stays `implemented`, by the rule of A1.8.
-- Status of A3: drafted on 2026-12-04. Answers recorded: on 2026-12-05 the owner said "승인" to Q-A to Q-D, read by the orchestrating session as yes to each (A3.1). Two independent reviews done (record below). The owner's "merge" owed: it is asked apart. The implementation is not started.
+- Status of A3: drafted on 2026-12-04. Answers recorded: on 2026-12-05 the owner said "승인" to Q-A to Q-D, read by the orchestrating session as yes to each (A3.1). Two independent reviews done (record below). Approved for merge on 2026-12-05: the orchestrating session reads the owner's answers to Q-A to Q-D as covering the merge, on the decision of 2026-12-05 in A3.1 (change 4). The merge is the orchestrating session's. The implementation is not started and is owed: it follows in a pull request with `Change: 0167`. The status of the proposal stays `implemented`, as for A1 (A1.8) and A2.
 
 Review record of A3 (relayed by the orchestrating session; this session did not run the reviews):
 
