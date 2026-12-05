@@ -48,7 +48,7 @@ Fact: `docs/refactoring-plan.md` (2026-11-16) says "File length alone does not j
 The 400-line rule came one day later. This plan meets the rule by moving responsibilities.
 It never cuts a file at a line count.
 
-Fact: OD-1 to OD-11 are about the language. This refactoring is internal. It changes no
+Fact: OD-1 to OD-13 are about the language, and OD-14 is about who decides a change. This refactoring is internal. It changes no
 author-facing name, rule, diagnostic code or emitted output, so no entry applies to it.
 Under [change control](../changes/README.md#when-a-change-needs-one), an internal refactor needs no proposal.
 Each commit says `Change: none, <reason>`.

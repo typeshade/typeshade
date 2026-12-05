@@ -145,9 +145,10 @@ tier runs. Where no fallback exists, write "not supported yet" and cite the rule
   `Move: pure` split causes, the rise inside a pull request that implements an accepted proposal,
   and the fix of a `main` that merged pull requests put over the budget. Any other rise waits for
   the owner. `src/bundle-ceiling-policy.test.ts` fails when a number of the budget file is above
-  its ceiling in `scripts/bundle-ceiling.json`, 1% above the number at `c4a12d3f`. Never raise a
-  number of `scripts/bundle-ceiling.json`. A ceiling that the owner raised is listed in `OWNER_RAISED`
-  of that test, with the date and the change.
+  its ceiling in `scripts/bundle-ceiling.json`, 1% above the number at `c4a12d3f`. Only a pull
+  request that implements an accepted proposal raises a number of `scripts/bundle-ceiling.json`
+  (OD-14, change 5). A ceiling that the owner or such a pull request raised is listed in
+  `OWNER_RAISED` of that test, with the date and the change.
 - `bun run gate:compile`: every registered example emitted and compiled, a function declared
   under every name a writer renames (change 0029), and a divisor or shift amount that is a float
   constant converted to an integer, which Tint refuses unless the writer settles it (#578), and an
@@ -385,7 +386,9 @@ true is a set of steps with tools, each an industry practice, not a memory:
   proposal declared, that needs a proposal and names none, or that adds a proposal under an id
   the base branch gives to another file. `changes/README.md` has the
   criteria and the lifecycle; a caught change that truly needs no proposal says why with
-  `Change: none, <reason>`; an added author-facing name cannot be waived that way.
+  `Change: none, <reason>`; an added author-facing name cannot be waived that way. A fix that
+  makes the compiler follow an existing rule or an entry of `docs/owner-decisions.md` is such a
+  change, also when it adds a refusal sentence or a surface row (OD-14, `CLAUDE.md` Merging).
 - **Read the impact before you commit.** `bun run docs:impact` lists what the prose owes the
   working tree against `main`. _Must fix_: a name or file the change removes that a sentence
   still names on a line the change did not touch. _Review_: every sentence that names a file
