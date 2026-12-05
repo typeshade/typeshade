@@ -1037,7 +1037,7 @@ Issue #2015. The sentence "The proposal is tracked in Amendment A2 of `changes/0
 
 ### Amendment A3. The values of `interpolate` and `blend_src` are read through aliases (2026-12-04)
 
-**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC). That session is a Claude Code agent session. This line is attribution, not approval. On 2026-12-04 the owner said "승인" to Q2 to Q5 of Amendment A2, and the orchestrating session read that word as option 1 of Q4 (A3.1). The owner has not seen the words, the tables or the questions of this amendment. No sentence of it is approved. No independent review has run (A3.11). Decisions D1 to D4, Amendments A1 and A2 and the delivered configuration are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A3.7 is not started.
+**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC). That session is a Claude Code agent session. This line is attribution, not approval. On 2026-12-04 the owner said "승인" to Q2 to Q5 of Amendment A2, and the orchestrating session read that word as option 1 of Q4 (A3.1). On 2026-12-05 the owner said "승인" to a list that showed Q-A to Q-D with their recommendations, and the orchestrating session read it as the recommended option of each (A3.1). An independent re-review is owed, and the owner's "merge" is owed (A3.11). Decisions D1 to D4, Amendments A1 and A2 and the delivered configuration are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A3.7 is not started.
 
 **Measurement configuration.** Date 2026-12-04. Tree: `origin/main` at `572d0807a` (the merge of pull request #2014, which holds Amendment A2). Pull request #2003 (Amendment A1) is not merged, so `{ invariant: false }` is not read yet on this tree. A3 does not depend on that.
 
@@ -1055,12 +1055,20 @@ Decision on Q4 of Amendment A2 (see A2.1 and A2.9, item 3):
 - The owner's word: "승인", once, for the four questions Q2 to Q5.
 - Reading of the orchestrating session (inference, not the owner's words): option 1 of Q4. A3 is written under that reading.
 
-What the owner has not decided:
+Decision of 2026-12-05 on Q-A to Q-D:
 
-- The words of the Rule 6.6 sentence, of the §53 sentence and rows, and of the four new texts of A3.4.
-- Whether a union of literals is refused (A3.10, Q-A).
-- Whether the order of two mistakes of A2.4 applies to these options (A3.10, Q-B).
-- Whether A3 is one pull request with the implementation of A2, or a second one (A3.10, item 3 of the open items).
+- Date: 2026-12-05. The orchestrating session showed the owner a list in the conversation. The list held the questions of A3 (Q-A to Q-D) and of proposal 0171 (Q1 to Q7), each with its recommendation, and 0171 Q2 with no recommendation. The record is relayed: the session that records this did not read the owner's own message.
+- The questions and the options are those of A3.10, as shown. Each recommended option is the first one.
+- The owner's word: "승인".
+- Reading of the orchestrating session (inference, not the owner's words): the recommended option of each question that had one. For A3 that is Q-A yes, Q-B yes, Q-C yes and Q-D yes. The word is not read as an answer to Q2 of proposal 0171, which stays open.
+- Consequences:
+  - Q-A yes: a union of literals is refused. The sentence S28 stays for `interpolate`, and text B1 is added for `blend_src`.
+  - Q-B yes: a refused value is reported first.
+  - Q-C yes: texts I3, B1, B2 and B3.
+  - Q-D yes: an alias of the whole pair is read.
+- The record does not say that the owner approved the merge. The merge is asked apart.
+
+Not shown to the owner: item 9 of the open items (a quoted member name), which was added after the answer.
 
 #### A3.2 What the compiler and the editor read today (fact)
 
@@ -1154,6 +1162,14 @@ Reading of Table 3 (inference):
 - A valid neighbour is T1, T2, T3, T5, T6 and T11. An alias that resolves to the same literal emits the same module (A3.6, test 1).
 - Not measured on Tint: the `blend_src` pair rule, because the adapter lacks the feature. Surface §53 says the same. That stays as it is.
 
+Facts added on 2026-12-05, measured on `origin/main` at `25529b761` with `bothHalves` (A3.2 rows keep their commit):
+
+- Q1. A quoted key `{ "interpolate": "flat" }` on a bare fragment result gives no diagnostic in either half and no `@interpolate`. The identifier form gives `@interpolate(flat)`.
+- Q2. `{ "blend_src": 1 }` on a bare fragment result gives no diagnostic in either half and no module attribute. The identifier form gives the bare-result `TS8028`: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. …`
+- Q3. A pair `{ "blend_src": 0 }` and `{ "blend_src": 1 }` on two fields gives `TS8010` in both halves: `Struct "P" puts "a" and "b" both at location<0, …>; each slot carries one value.` The quoted keys are dropped.
+- Q4. `{ "invariant": true }` on a vertex result gives no diagnostic and no `@invariant` on that commit.
+- Q5. Pull request #2018 (the implementation of Amendment A2, head `165b862b`) reads a quoted `"invariant"` as the same member. This fact was reported by the orchestrating session. This session did not read that head.
+
 #### A3.3 The rule, and the result of each spelling after it (proposal)
 
 Rule. The program declares or imports aliases. The values of `interpolate` and `blend_src` are read through them, to the resolved type, as the value of `invariant` is read (A2.3).
@@ -1164,6 +1180,8 @@ Rule. The program declares or imports aliases. The values of `interpolate` and `
 4. A literal that WGSL does not take (`"bogus"`, `2`), written or through an alias, is refused with the sentence that the literal gets today: `interpolate type "bogus" is not one WGSL has: …`, or `blend_src takes 0 or 1 — … — not 2.` An alias that resolves to a literal is read as that literal, so it gets the literal's sentence.
 5. Another type (`string`, `number`, `undefined`) and a cycle are refused with `TS8028`: the existing sentence S28 for `interpolate`, and text B2 for `blend_src` (A3.4).
 6. A form that is not supported yet is refused with `TS8028` as not supported yet (A3.4, texts I3 and B3).
+
+7. A member name written as a string literal is the same member as the identifier, for `interpolate` and `blend_src`: `{ "interpolate": "flat" }` is `{ interpolate: "flat" }`. This item was added after the owner's answer and is not yet shown to the owner (open item 9). A2 gives `invariant` the same reading in pull request #2018.
 
 Scope, the same as A2.3, so that the owner's "add the support" is not narrowed in silence:
 
@@ -1293,6 +1311,7 @@ Tests, both halves, in `option-value-alias.test.ts`:
 8. `bothTake` for the literals as they are today (rows I1, I2, B1).
 9. A cycle and `string` are not `bothRefuse` cases: TypeScript gives its own line beside the front end's line, and `bothRefuse` needs the exact list. A separate test pins the lines (open item 2).
 10. Tint, once, with its valid neighbours (Rule 13.3). The alias forms of tests 1 and 2 are compared to the literal forms, so one Tint run of the literal modules covers both. The measured text of Table 3 goes into the pull request.
+11. `bothTake` for a quoted member name, `{ "interpolate": "flat" }` and a pair `{ "blend_src": 0 }`, `{ "blend_src": 1 }`, with the emit equal to the identifier form. `bothRefuse` for `{ "blend_src": 1 }` on a bare result with the bare-result `TS8028` (open item 9).
 
 Bundles. Fact: `scripts/bundle-boundary.ts` refuses the front end in the bundles that it measures (A2.7). The reader lives in `src/compiler/ts/`, so no budget of `scripts/bundle-budget.json` can grow from it (inference). Not run: `bun scripts/bundle-boundary.ts`. If the implementation places the reader outside `src/compiler/ts/`, the check must run before the pull request is ready.
 
@@ -1338,27 +1357,27 @@ class P {
 
 #### A3.10 Open questions, open items, and the entries it rests on
 
-The questions are for the owner. Each has its action, reason, risk and whether it can be undone. The recommendation is first. Each question has a recommendation.
+Q-A to Q-D are decided (A3.1). Each keeps the text that the owner was shown. Each has its action, reason, risk and whether it can be undone. The recommendation is first.
 
-1. Q-A. Is a union of literals refused for `interpolate` and `blend_src`? Recommended: yes.
+1. Q-A. Is a union of literals refused for `interpolate` and `blend_src`? Recommended: yes. Decided: yes (A3.1).
    - Action: keep the refusal of S28 for an `interpolate` union (no text change), and add text B1 for a `blend_src` union.
    - Reason (inference): `interpolate` and `blend_src` are attributes that the compiler writes into the module, so each needs one value when it compiles. A union gives no single value, and no compilation gives it one meaning (OD-9, second reason). This is the reason of Q2 in A2.1, for `boolean`. The cited text is the sentence of A3.5. OD-12 asks for a rule or an owner decision to be cited: the owner's answer here would be that decision.
    - Risk: OD-12 also holds the owner's words "타입스크립트는 되는데 이게 안될 이유가 뭔데". A union is a form TypeScript accepts. Today a `blend_src` union is dropped with no word (row B5), so the refusal is new for `blend_src`.
    - Can be undone: yes, by a later amendment.
    - Alternative: read a union as "the compiler picks". It is not recommended: WGSL takes one value, and the pair of `blend_src` is fixed by the program (surface §53).
-2. Q-B. Does the order of two mistakes of A2.4 apply here? Recommended: yes.
+2. Q-B. Does the order of two mistakes of A2.4 apply here? Recommended: yes. Decided: yes (A3.1).
    - Action: report a refused value first, and the bare-result sentence of `blend_src` after the author fixes it (A3.4).
    - Reason: Rule 12.4, one diagnostic for one mistake, as A2.4 decides for `invariant`.
    - Risk: a bare result written `{ blend_src: 0 | 1 }` loses the bare-result sentence until the value is valid. The author then reads a second sentence.
    - Can be undone: yes.
-3. Q-C. Does each form that is not supported yet get a sentence that says so? Recommended: yes, texts I3, B1, B2 and B3.
+3. Q-C. Does each form that is not supported yet get a sentence that says so? Recommended: yes, texts I3, B1, B2 and B3. Decided: yes (A3.1).
    - Action: accept the words of A3.4 and the sentences of A3.5.
    - Reason: OD-9 says that a form the compiler does not implement yet is refused "and the diagnostic says so". Rule 12.5 makes each text part of the contract. The last bullet of OD-12 bars keeping a refusal for the smallness of the language. OD-3 is about constructs that an author must learn. It does not set the number of diagnostic texts.
    - Example, `{ interpolate: typeof k }`: text I3, `interpolate is written "typeof k", which is not supported yet. Write the type as a string, "flat", "linear" or "perspective", or an alias of one: { interpolate: "flat" }.`
    - Risk: more sentences to keep, and Rule 12.5 fixes each one. Can be undone: before the implementation, yes.
    - Option 2: keep S28 for every `interpolate` refusal and reuse one text for `blend_src`. Cost: S28 says that the author wrote a value that is not a string, and an author who wrote a string through `typeof k` reads a wrong reason. This option is listed for completeness, and it is not recommended.
    - A3.4 follows A2, which gave `invariant` a text for each reason (T1, T2, T3). The record claims this only. On 2026-12-04 the owner said "승인" to Q2 to Q5 of A2. The orchestrating session read it as option 1 of each.
-4. Q-D. Is an alias of the whole pair (`type P = ["linear", "centroid"]`) read? Recommended: yes.
+4. Q-D. Is an alias of the whole pair (`type P = ["linear", "centroid"]`) read? Recommended: yes. Decided: yes (A3.1).
    - Action: read it as the pair (A3.3, item 1).
    - Reason: TypeScript accepts it, and OD-12 names the refusal a gap (row I16). No rule refuses it for the program's meaning.
    - Risk: none found beyond the cost of one more case in the reader.
@@ -1368,12 +1387,13 @@ Open items, each with its reason and next action:
 
 1. Imported aliases (A3.6; A2.9, open item 1). Measured today: a refusal, the same as for a local alias (rows I17). Open: that the reader sees them, in C and in E. Next action: the implementing session runs test 3 of A3.7.
 2. A form that TypeScript itself refuses (a cycle, `string`, `number`) gives S28 or B2 beside the editor's `typescript` line. That is two diagnostics for one mistake (Rule 12.4). The same item is A2.9, open item 2. Next action: the implementing session records the disposition once for the three options.
-3. Which pull request implements A3. A3 reads through the reader of A2, which is not written. A3 can ride in the same pull request as A2, or follow it with `Change: 0167`. Next action: the orchestrating session chooses.
+3. Which pull request implements A3. A3 reads through the reader of A2. A2 is accepted on `main` (`572d0807`), and its implementation is draft pull request #2018 (head `165b862b`). A3 can ride in the same pull request as A2, or follow it with `Change: 0167`. Next action: the orchestrating session chooses.
 4. Row I20: `{ interpolate: "flat" }` on `builtin<"position", …>` is not refused by `compile()`, and surface §53 says that it is. This is outside A3. It looks like a silent drop of the kind that OD-9 forbids. Next action: the orchestrating session decides whether to open an issue.
 5. Hover and completion of the editor were not run. Next action: the implementing session runs them.
 6. Issue #2015 and the proposal for a named options type. A3 does not read `type O = { interpolate: "flat" }`. Rows B3 and I9 depend on it. Next action: proposal 0171 (a separate record).
 7. The Document control row "Identity and status" of this proposal is stale (A2.11, F9). Next action: a pull request of its own.
 8. Not run: ANGLE and any WebGL2 driver, any device, `bun scripts/bundle-boundary.ts`, hover and completion, Tint on a module that holds an alias, and every "After A3" cell. Next action: the implementing session runs each one that its change reaches.
+9. A quoted member name (added after the owner's answer, not yet shown to the owner). A3.3 item 7 and test 11 of A3.7 are a proposal. Next action: show the owner the sentence and the test with the next list.
 
 Rests on, checked one by one against `docs/owner-decisions.md` (OD-1 to OD-12):
 
@@ -1389,7 +1409,7 @@ Rests on, checked one by one against `docs/owner-decisions.md` (OD-1 to OD-12):
 #### A3.11 Status
 
 - The status of the proposal stays `implemented`, by the rule of A1.8.
-- Status of A3: drafted on 2026-12-04, as proposed and not approved. The direction is the owner's, read by the orchestrating session from the word "승인" (A3.1). The words, the tables and the questions have not been shown to the owner. No independent review has run: `changes/README.md` asks for one before the owner decides. Next action: an independent review of A3, then the owner's answers to Q-A to Q-D. The implementation is not started.
+- Status of A3: drafted on 2026-12-04. Answers recorded: on 2026-12-05 the owner said "승인" to Q-A to Q-D, read by the orchestrating session as yes to each (A3.1). Independent re-review owed: the first review ran on the draft of 2026-12-04, and the answers, the quoted-name item and the facts of A3.2 added on 2026-12-05 are not reviewed. The owner's "merge" owed: it is asked apart. The implementation is not started.
 
 ## What it owes downstream
 
