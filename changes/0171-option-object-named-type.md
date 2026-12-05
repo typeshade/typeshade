@@ -6,7 +6,6 @@ rules:
   - '6.6'
   - '6.9'
 surface:
-  - 32
   - 53
 exports: []
 exports-removed: []
@@ -22,7 +21,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Identity and status           | Proposal 0171, `status: draft`. The front matter is the identity and lifecycle authority. `rules: ['6.6', '6.9']` is declared because the proposal adds one sentence to Rule 6.6 and one to Rule 6.9. `surface: [32, 53]` is declared for the sentence and the rows of §53 and for the generic-alias row of §32 (question Q3). No approval applies yet.                                                                                                            |
+| Identity and status           | Proposal 0171, `status: draft`. The front matter is the identity and lifecycle authority. `rules: ['6.6', '6.9']` is declared because the proposal adds one sentence to Rule 6.6 and one to Rule 6.9. `surface: [53]` is declared for the sentence and the rows of §53. Question Q3 was answered with option 1, so §32 is not touched. No approval applies yet.                                                                                                    |
 | Date and attribution          | 2026-12-04 (UTC). An AI agent (Claude, a Claude Code session of the orchestrating session of issue #2015) drafted it on that date. On 2026-12-04 the owner said "승인" in the conversation. The orchestrating session read that word as a direction (see "Owner's decisions"). It is not an approval of this text. No independent review has run.                                                                                                                  |
 | Applicability / Effectivity   | `src/compiler/ts/attribute-types.ts`, `src/compiler/ts/structs/inheritance.ts`, `src/compiler/ts/lower/return-location.ts`, `src/compiler/ts/lower/function-signature/`, `src/compiler/ts/builtin-type-form.ts`, `src/language-service/diagnostics/same-mistake-spans.ts` (readers of the options argument), `docs/language-design.md` Rules 6.6 and 6.9, `docs/use-typeshade-surface.md` §32 and §53, `CHANGELOG.md`. No release version is assigned.             |
 | Review baseline               | `origin/main` at `572d0807a` (the merge of pull request #2014, which holds Amendment A2 of proposal 0167). Every measured cell below was measured at that commit on 2026-12-04, with `bothHalves` of `src/testing/both-halves.ts` and Bun. Tint was measured on 2026-12-04 with Chrome for Testing 158.0.8127.36 (WebGPU on SwiftShader). The draft pull request of this branch is `claude/proposal-0171-option-object-alias`. Its pull request is #2017, a draft. |
@@ -34,7 +33,7 @@ Issue #2015 reports that a type alias of an options object, written as the third
 
 Proposed behaviour (nothing here is implemented):
 
-1. Where an attribute type takes options, the options may be written as a named type. The type is a `type` alias of an object type, an `interface`, an intersection of such types, or an alias of one of these. The program declares it or imports it.
+1. Where an attribute type takes options, the options may be written as a named type. The type is a `type` alias of an object type, an `interface`, an intersection of such types, a generic alias with its type arguments, or an alias of one of these. The program declares it or imports it.
 2. The compiler reads that type as the options it names, as it reads the same options written in place. Each member is an option name. The value of each option is read by the rules of Amendments A2 and A3 of proposal 0167.
 3. A named type that stands where options stand is not a struct (Rule 6.9). The compiler emits no struct for it.
 4. In the second argument of `builtin<N, …>`, a name that resolves to an object type is the options. Any other name is the written type of the migration form (Rule 6.6).
@@ -187,7 +186,7 @@ Findings:
 This proposal rests on these entries of `docs/owner-decisions.md`. It reverses none.
 
 - OD-3: the language stays small. The proposal adds no name and no code. It removes a refusal and a silent drop.
-- OD-9: a form is refused for two reasons only. The first reason is "the compiler does not implement it yet", and the diagnostic says so. This is the reason of the forms that are not supported yet (generic alias, class, union of objects, utility types).
+- OD-9: a form is refused for two reasons only. The first reason is "the compiler does not implement it yet", and the diagnostic says so. This is the reason of the forms that are not supported yet (class with a method, union of objects, utility types).
 - OD-12: a form TypeScript accepts is not refused for the compiler's convenience. A named options type is such a form. The refusal of a form that is not supported yet goes on `docs/gap-register.md` as open work.
 - OD-1: a TypeScript tool's acceptance is not a criterion. The named type is read because its meaning is clear, not because the editor takes it.
 - OD-4: the example above and the questions show the owner what changes.
@@ -201,7 +200,15 @@ The owner's word of 2026-12-04 (fact, relayed). The orchestrating session read t
 - Reading of the orchestrating session (inference, not the owner's words): option 1.
 - The task of the orchestrating session names the form `Position<vec4f, Opt>` as an example. That spelling is not in the surface. The surface has `builtin<"position", O>` and `location<n, T, O>`. This proposal uses those, which the orchestrating session called "the equivalent forms the surface has".
 
-What the owner has not decided: the words of any sentence, text or question below.
+The owner's word of 2026-12-05 (fact, relayed). The orchestrating session showed the owner one list. It held the questions of Amendment A3 of proposal 0167 (Q-A to Q-D) and of this proposal (Q1 to Q7), each with its recommendation. Question Q2 of this proposal had no recommendation. The owner answered "승인", once.
+
+- Options as shown: the text of questions Q1 to Q7 below, with the recommendation that each one carries. The list of the orchestrating session may differ in layout. This record keeps the question texts.
+- Reading of the orchestrating session (inference, not the owner's words): the word is the recommended option of each question that had one. This gives Q1 yes, Q3 option 1, Q4 as recommended, Q5 class option 1 and the union refused with text U, Q6 yes and Q7 yes.
+- Question Q2 stays open. The orchestrating session does not read the word as an answer to it.
+- Consequence of Q3 option 1: text G is not needed and is removed. §32 is not touched.
+- This record does not say that the owner approved the merge. The orchestrating session asks the merge apart.
+
+What the owner has not decided: question Q2, the words of any sentence, text or question below, and the merge.
 
 ## Why the compiler cannot do it
 
@@ -209,7 +216,7 @@ Not applicable as a need: the proposal adds no author-facing name, no code and n
 
 - What the author must write: the options of a value, and nothing else. The author already writes them in place today.
 - What the compiler cannot decide: nothing here. A named type that stands where options stand is options, and the position of the type tells the compiler so. The compiler can read it, and the reading is compiler work.
-- Why a proposal anyway: Rules 6.6 and 6.9 say today that options are "an object type of options" and that a type over an object literal is a struct. The two sentences settle which rule holds at an options place, and the rows of surface §53 and §32 change (criteria `rules` and `visible` of `changes/README.md`).
+- Why a proposal anyway: Rules 6.6 and 6.9 say today that options are "an object type of options" and that a type over an object literal is a struct. The two sentences settle which rule holds at an options place, and the rows of surface §53 change (criteria `rules` and `visible` of `changes/README.md`).
 - The stray struct is compiler work and needs no proposal (see "The part that is a plain bug").
 
 ## What it touches
@@ -217,7 +224,6 @@ Not applicable as a need: the proposal adds no author-facing name, no code and n
 - Rule 6.6 (`rules`): two sentences (below) and one "Enforced by" bullet.
 - Rule 6.9 (`rules`): one sentence (below).
 - Surface §53 (`surface`): one sentence and the rows of the refusals of the new texts.
-- Surface §32 (`surface`): the row of the generic alias, if question Q3 answers option 2 (text G). If the owner answers option 1, §32 is removed from the front matter.
 - `docs/gap-register.md`, `src/testing/gap-register-probes.ts` and `scripts/gap-register-baseline.json`: one probe and one row for each form that is not supported yet (A2.7 gives the ratchet).
 - `docs/language-service-api.md`: one clause in the row of `TS8028`, if the new texts use it.
 - `CHANGELOG.md`: one entry. `reqs/`: `bun run reqs:sync`, `python scripts/doorstop-check.py -C` and a person's review.
@@ -245,11 +251,7 @@ Surface §53, the paragraph that begins "**`interpolate`, `invariant` and `blend
 
 ### The proposed texts (proposal)
 
-What changes in the existing refusals: at an options place only, text G replaces the `TS8010` sentence of rows N5 and L6. This holds if question Q3 answers option 2. The `TS8002` and `TS8003` cascades of rows N2 to N6 and L7 end. No other existing text changes. Text K (if question Q2 answers "refuse") adds a refusal of an unknown key in place as well. The new texts are the sentences of rows G, X, U, K and C1. `<written>` is the text that the author wrote. It comes from the author's source through `written(start, end)` inside `withLinkedOrigin` (`src/compiler/ts/written-context.ts`). The reason is that the linker renames an imported name on a clash. The code is `TS8028` (`ATTRIBUTE_NAME`), the code that `interpolate` uses for a value that the language does not read. Text G moves one sentence from `TS8010` to `TS8028` at an options place. No code is added, removed or renumbered: `scripts/changes.ts` computes `codes` from the diff of the two code registries, so `codes: []` stays. The owner sees the move here. Rule 12.5 makes each text part of the contract.
-
-- G, a generic alias where options stand (replaces the `TS8010` sentence of rows N5 and L6 at an options place, and only there):
-
-  `"<written>" is a generic type alias, which is not supported yet where options stand. Write the options in place, { interpolate: "flat" }, or declare an alias with no type parameter.`
+What changes in the existing refusals: at an options place only, a generic alias such as `Opt<true>` is read (question Q3, option 1), so the `TS8010` sentence of rows N5 and L6 ends there. The `TS8002` and `TS8003` cascades of rows N2 to N6 and L7 end. No other existing text changes. Text K (if question Q2 answers "refuse") adds a refusal of an unknown key in place as well. The new texts are the sentences of rows X, U, K and C1. Text G was drafted for option 2 of question Q3. The owner's answer made it unused, and it is removed. `<written>` is the text that the author wrote. It comes from the author's source through `written(start, end)` inside `withLinkedOrigin` (`src/compiler/ts/written-context.ts`). The reason is that the linker renames an imported name on a clash. The code is `TS8028` (`ATTRIBUTE_NAME`), the code that `interpolate` uses for a value that the language does not read. The texts use `TS8028`, which `interpolate` uses for a value that the language does not read. No code is added, removed or renumbered: `scripts/changes.ts` computes `codes` from the diff of the two code registries, so `codes: []` stays. The owner sees the move here. Rule 12.5 makes each text part of the contract.
 
 - X, a type where options stand that is not supported yet. The forms are a `typeof` query, a conditional type, an indexed access, a mapped type, and a class with a method or a constructor:
 
@@ -275,7 +277,7 @@ Read from the code at `572d0807a`. `attributeArgumentsOf` of `src/compiler/ts/at
 
 Proposal:
 
-1. A function, here called `optionMembersOf` (a name for the proposal; the implementing pull request may choose another), in a file of its own in `src/compiler/ts/`. It takes the options node and the source file, and returns the members, each a property signature of an option name. It resolves a type literal, an `interface`, an alias, an alias of an alias, an intersection (the members of each side, in order), and an imported name. The linker joins an imported name into the source text, so the table of the file holds it. This was measured for rows L5 and N4 as a stray struct. A reader was not run.
+1. A function, here called `optionMembersOf` (a name for the proposal; the implementing pull request may choose another), in a file of its own in `src/compiler/ts/`. It takes the options node and the source file, and returns the members, each a property signature of an option name. It resolves a type literal, an `interface`, an alias, an alias of an alias, a generic alias (it substitutes the type arguments into the alias; `aliasTargetsOf` in `src/compiler/ts/type-map.ts` skips a generic alias today), an intersection (the members of each side, in order), and an imported name. The linker joins an imported name into the source text, so the table of the file holds it. This was measured for rows L5 and N4 as a stray struct. A reader was not run.
 2. `attributeArgumentsOf` takes a source file and resolves the second argument of `builtin<…>`: a name that resolves to an object type is the options. A name that resolves to anything else stays the value (rows N10, V2).
 3. Every reader of item 1's list reads the members through `optionMembersOf`. The A2 and A3 value readers then read each member.
 4. `reachableCandidates` of `src/compiler/ts/structs/inheritance.ts` does not visit the options argument of an attribute type. A type that is reached only there is not collected as a struct. A type that is also used as a value type stays a struct through that use (rows V1, N9, L9).
@@ -287,7 +289,7 @@ Not decided here: where `optionMembersOf` lives for the editor's `same-mistake-s
 
 1. `bothTake` for each named form (alias, chain, interface, imported alias, intersection) in the six places. The emit equals, byte for byte, the emit of the same options in place. The WGSL holds no `struct` of that name.
 2. `bothTake` for `blend_src` in a pair (row P2), with the emit equal to row P1.
-3. `bothRefuse` with the full text for G, X, C1 and, if Q2 answers "refuse", K, each in a location place and in a position place.
+3. `bothTake` for a generic alias where options stand (`Opt<true>`, `Opt<"flat">`) in a location place and in a position place. The emit equals the emit of the options in place. `bothRefuse` with the full text for X, U, C1 and, if Q2 answers "refuse", K, each in a location place and in a position place.
 4. `bothTake` that a struct named like options and used as a value type stays a struct (rows V1 and N9). The same test holds `builtin<"vertex_index", U>` with `type U = u32` as the migration form (row N10).
 5. A test that the options argument of an attribute type is not read as a struct in `reachableCandidates`.
 6. The rows of the gap register for each form that is not supported yet (`src/gap-register-ratchet.test.ts`).
@@ -315,46 +317,47 @@ This record does not yet apply. Delivery will require the accepted revision, the
 
 ## Open questions for the owner
 
-Each question has its action, reason, risk and whether it can be undone. The recommendation is first. Questions Q2 and Q6 set two rules against each other, so they have none.
+Each question has its action, reason, risk and whether it can be undone. The recommendation is first. Question Q2 sets two rules against each other, so it has no recommendation. Questions Q1, Q3 to Q7 have one. The owner's answers of 2026-12-05 are in "Owner's decisions".
 
-1. Q1. Is a name in the second argument of `builtin<…>` read as the options when it resolves to an object type? Recommended: yes.
+1. Q1. Is a name in the second argument of `builtin<…>` read as the options when it resolves to an object type? Recommended: yes. Decided: yes (2026-12-05, see "Owner's decisions").
    - Action: apply item 4 of "What changes". A name that resolves to anything else stays the written type (rows N10, V2).
    - Reason (inference): no built-in value has a struct type, so an object type in that place can only be options. The migration form writes a scalar or vector name, never an object.
-   - Risk: an author who writes an object type there by mistake gets a sentence of the options reader, not the `TS8003` of a wrong written type. The sentence is G, X, U, K or C1.
+   - Risk: an author who writes an object type there by mistake gets a sentence of the options reader, not the `TS8003` of a wrong written type. The sentence is X, U, K or C1.
    - Can be undone: yes.
-2. Q2. What happens to a key that is not an option name, in a named type and in place? No recommendation: two rules point different ways.
+2. Q2. What happens to a key that is not an option name, in a named type and in place? No recommendation: two rules point different ways. Open: the owner has not answered it.
    - Rule A: OD-12 (`docs/owner-decisions.md`): a form TypeScript accepts is not refused for the compiler's convenience, and a refusal stands only on a rule or an owner decision. TypeScript accepts `{ invariant: true, color: 1 }` as the options (rows N7, L8). Example: `location<0, vec4, { interpolate: "flat", color: 1 }>` compiles, as it does today, and `color` is ignored.
    - Rule B: OD-9, second reason, with the owner's answer to Q2 of Amendment A2 (a value that the compiler drops with no word is refused, A2.1). The key `color` has no meaning on the GPU, and the compiler drops it. Example: the same source gets text K, `"{ interpolate: "flat", color: 1 }" stands where options stand, and "color" is not an option. …`, and the author who typed `invarient: true` learns of it.
    - Facts: today the inline form ignores the key (N7, L8), and the named form is refused with the wrong sentence (N6, L7). Either answer changes one of the two.
    - Action for the owner: say which rule holds for an unknown key. Risk: A keeps a typo silent. B adds a refusal of a form TypeScript accepts, in place too. Can be undone: before the implementation, yes.
-3. Q3. A generic alias where options stand (`type Opt<T> = { invariant: T }`, `Opt<true>`). Recommended: option 1.
+3. Q3. A generic alias where options stand (`type Opt<T> = { invariant: T }`, `Opt<true>`). Recommended: option 1. Decided: option 1 (2026-12-05, see "Owner's decisions").
    - Option 1: read it in this proposal. The reader substitutes the type arguments into the alias, and the result is the options `{ invariant: true }`. Reason: the form has one clear meaning, and OD-12 names its refusal a gap. Cost: the reader must follow type parameters, which `aliasTargetsOf` skips today, so the work touches `src/compiler/ts/type-map.ts` and the reader file. Risk: a type parameter with a constraint or a default needs a stated rule. Can be undone: yes.
-   - Option 2: refuse it with text G as not supported yet, and add a row to the gap register as open work. Reason: OD-9, first reason. This defers the form. It does not decide that the form is wrong. Cost: OD-12's gap stays open.
+   - Option 2: refuse it with a sentence that says it is not supported yet (text G of an earlier draft), and add a row to the gap register as open work. Reason: OD-9, first reason. This defers the form. It does not decide that the form is wrong. Cost: OD-12's gap stays open.
    - The recommendation rests on what the meaning allows, not on the size of the reader. The meaning is clear, so no entry of the owner's decisions asks for a refusal.
-4. Q4. An intersection of option types (`A & B`). Recommended: read it as the members of both sides, in order. One option that gets two different values is refused with text C1.
+4. Q4. An intersection of option types (`A & B`). Recommended: read it as the members of both sides, in order. One option that gets two different values is refused with text C1. Decided: as recommended (2026-12-05, see "Owner's decisions").
    - Reason: TypeScript accepts it and gives the author the keys of both types. No rule refuses it for the program's meaning (OD-12).
    - Risk: none found beyond the cost of the reader. Today the same intersection written in place is dropped with no word (L13), so the change closes a second silent drop.
    - Can be undone: yes.
-5. Q5. A `class` and a union of object types where options stand.
+5. Q5. A `class` and a union of object types where options stand. Decided: class option 1, and the union refused with text U (2026-12-05, see "Owner's decisions").
    - Class. Recommended: option 1. Option 1: read a class whose members are all option fields, and refuse a class with a method or a constructor with text X. Reason: the instance type of such a class is a plain object type with one clear meaning (OD-12). Cost: the reader checks the members (Rule 6.9). Risk: none found beyond that cost. Can be undone: yes. Option 2: refuse every class with text X as not supported yet, with a gap-register row. Reason: OD-9, first reason. It defers the form and does not decide it.
    - Union of object types, `{ interpolate: "flat" } | { interpolate: "linear" }`. Recommended: refuse it with text U. Reason: a union is more than one set of options, and no compilation gives it one meaning (OD-9, second reason). Row L14 shows that it is dropped today. Risk: OD-12 holds that a form TypeScript accepts is refused only on a rule or an owner decision. The owner's answer here would be that decision. Can be undone: yes.
-6. Q6. Does each form that is not supported yet get a sentence that says so? Recommended: yes, texts G (if Q3 is option 2), X, U, C1 and, by Q2, K.
+6. Q6. Does each form that is not supported yet get a sentence that says so? Recommended: yes, texts X, U, C1 and, by Q2, K. Decided: yes (2026-12-05, see "Owner's decisions").
    - Reason: OD-9 says that a form the compiler does not implement yet is refused "and the diagnostic says so". Rule 12.5 makes the text part of the contract. The last bullet of OD-12 bars keeping a refusal for the smallness of the language. OD-3 is about constructs that an author must learn. It does not set the number of diagnostic texts.
-   - Example, `location<0, vec4, Opt<true>>` after option 2 of Q3: text G, `"Opt<true>" is a generic type alias, which is not supported yet where options stand. …`
+   - Example, `location<0, vec4, typeof Opt>`: text X, `"typeof Opt" stands where options stand, which is not supported yet. …`
    - Risk: more sentences to keep, and Rule 12.5 fixes each one. Can be undone: before the implementation, yes.
    - Option 2: reuse the existing `TS8010` sentence of rows N5 and L6. Cost: the sentence says that the author wrote a struct, which the author did not write. This option is a cost of keeping fewer texts. It is listed for completeness, and it is not recommended.
-7. Q7. Does Rule 6.6 hold over Rule 6.9 at an options place? Recommended: yes, as the first sentence of Rule 6.9 above says.
+7. Q7. Does Rule 6.6 hold over Rule 6.9 at an options place? Recommended: yes, as the first sentence of Rule 6.9 above says. Decided: yes (2026-12-05, see "Owner's decisions").
    - Reason (inference): the compiler already reads an object literal in place as options (L1), and Rule 6.6 names the options directly. Rule 6.9 says that "an object type literal written where a type stands" is a struct. An options argument is also a place where a type stands. Without the sentence, a reader can set the two rules against each other.
    - Risk: none found. Can be undone: yes.
 
 Open items, each with its reason and next action:
 
 1. The reader for an imported name was not run. Measured: the stray struct of an imported alias, interface and chain (L5), so the table of the joined file holds the name. Next action: the implementing session runs test 1 with `readDocument`.
-2. Which pull request implements this proposal, and its order against Amendments A2 and A3 of proposal 0167. Amendment A3 is in draft pull request #2016. Both amendments are drafted and not approved. Next action: the orchestrating session chooses.
+2. Which pull request implements this proposal, and its order against Amendments A2 and A3 of proposal 0167. Amendment A3 is in draft pull request #2016. Amendment A2 is accepted on `main` (`572d0807`), and its implementation is draft pull request #2018. Amendment A3 has its answers recorded and waits for an independent re-review and the owner's "merge". Next action: the orchestrating session chooses.
 3. `Readonly` and `Partial` at an options place: inside this proposal (item 5 of "What changes"). Nothing is left open.
 4. Hover and completion of the editor were not run. Next action: the implementing session runs them.
-5. No independent review ran. Next action: an independent review, then the owner's answers to Q1 to Q7.
+5. No independent review ran. Next action: an independent review, then the owner's answer to Q2. The other questions are answered (2026-12-05).
 6. Not run: ANGLE and any WebGL2 driver, any device, `bun scripts/bundle-boundary.ts`, and every "After" cell.
+7. A generic alias used as an option value, `{ invariant: G<true> }`, is deviation 10 of draft pull request #2018. It is open (fact, as reported by the orchestrating session, not read here). Question Q3 option 1, as written, covers a generic alias as the whole options type (`Opt<true>`). It does not cover a generic alias as a value. The value readers of Amendments A2 and A3 refuse it today with `TS8010` and `TS8035` (A2.3, "already refused, unchanged"). To cover it, a change would owe the same type-argument substitution in those readers. That change would amend A2 and A3 and touch the reader of #2018. This record does not decide it. Next action: the owner or the orchestrating session decides whether an amendment is wanted.
 
 ## What it owes downstream
 
