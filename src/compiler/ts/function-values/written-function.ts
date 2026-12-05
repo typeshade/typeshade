@@ -27,7 +27,7 @@ export function lowerWrittenFunctionValue(
   return lowerFunctionValue(lifted, node, sourceFile, scope, diagnostics);
 }
 
-export function lowerMethodValue(
+export function lowerMethod(
   node: ts.PropertyAccessExpression,
   contextual: ShaderType | undefined,
   sourceFile: ts.SourceFile,

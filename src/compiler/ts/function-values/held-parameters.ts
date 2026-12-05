@@ -22,7 +22,7 @@ function ownParametersOf(
   site: Site,
   owner: string,
   forbidSelf: boolean,
-): FuncDecl['params'][number][] {
+): FuncDecl['params'] {
   const written = parameters.filter((_, i) => !copiedAt.has(i));
   const own =
     functionAt === undefined || copiedAt.size === functionAt.size
@@ -39,7 +39,7 @@ export function ownMemberParameters(
   copiedAt: ReadonlySet<number>,
   widths: WidthCopy | undefined,
   site: Site,
-): FuncDecl['params'][number][] {
+): FuncDecl['params'] {
   const receivers = cf.kind === 'method' ? 1 : 0;
   return ownParametersOf(
     cf.stub.params.slice(receivers),
@@ -58,7 +58,7 @@ export function ownLocalParameters(
   copiedAt: ReadonlySet<number>,
   widths: WidthCopy | undefined,
   site: Site,
-): FuncDecl['params'][number][] {
+): FuncDecl['params'] {
   return ownParametersOf(
     fn.stub.params,
     fn.takesFunctions,

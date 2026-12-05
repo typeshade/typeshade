@@ -12,7 +12,7 @@ import {
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
-import { lowerMethodValue, lowerWrittenFunctionValue } from '../function-values/written-function.js';
+import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -220,7 +220,7 @@ function lowerExpressionNode(
     return call?.op === 'call' ? withSpan(call, sourceFile, node) : call;
   }
   if (ts.isPropertyAccessExpression(node))
-    return lowerMethodValue(node, contextual, sourceFile, scope, diagnostics);
+    return lowerMethod(node, contextual, sourceFile, scope, diagnostics);
   if (ts.isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
   if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
     const written = lowerWrittenFunctionValue(node, contextual, sourceFile, scope, diagnostics);
