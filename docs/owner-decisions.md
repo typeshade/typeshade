@@ -311,12 +311,11 @@ and every person reads this file before any other document of this repository.
 
 ### OD-14. The agent decides what the owner's entries already decide, and reports after
 
-- Date: 2026-12-05. The owner answered "네" to the sentence of OD-13. The agent then showed four
-  more changes and what stays with the owner, and asked whether any of the five changes should be
-  left out. The owner answered "네". The five changes are change 1 (OD-13) and changes 2 to 5
-  below.
-- The owner's words: the same as OD-13. The owner's answer to the sentence and to the list was
-  "네".
+- Date: 2026-12-05. In one message the agent showed the sentence of OD-13, four more changes and
+  what stays with the owner. It asked whether the sentence was right and whether any of the five
+  changes should be left out. The owner answered once: "네". The five changes are change 1
+  (OD-13) and changes 2 to 5 below.
+- The owner's words: the same as OD-13, and the one answer "네".
 - What the agent found, besides the first cause (OD-13):
   - A fix that makes the compiler follow an existing rule became a proposal, because it adds a
     rule sentence, a surface row or a diagnostic text. Proposal 0167 (Amendments A1, A2 and A3)
