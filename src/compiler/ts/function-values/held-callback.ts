@@ -9,9 +9,14 @@ function at<T extends ts.Node>(made: T, from: ts.Node, parent: ts.Node): T {
   return made;
 }
 
-function repeated(x: ts.Expression, parent: ts.Node, scope: LoweringScope): ts.Expression | undefined {
+function repeated(
+  x: ts.Expression,
+  parent: ts.Node,
+  scope: LoweringScope,
+): ts.Expression | undefined {
   if (ts.isParenthesizedExpression(x)) return repeated(x.expression, parent, scope);
   if (ts.isIdentifier(x)) return at(ts.factory.createIdentifier(x.text), x, parent);
+  if (x.kind === ts.SyntaxKind.ThisKeyword) return at(ts.factory.createThis(), x, parent);
   if (ts.isNumericLiteral(x)) return at(ts.factory.createNumericLiteral(x.text), x, parent);
   if (ts.isPropertyAccessExpression(x) && ts.isIdentifier(x.name)) {
     const made = at(
@@ -56,17 +61,12 @@ function repeated(x: ts.Expression, parent: ts.Node, scope: LoweringScope): ts.E
   return undefined;
 }
 
-export function heldCallback(
+export function arrowCalling(
   callback: ts.Expression,
-  most: number,
-  sourceFile: ts.SourceFile,
+  count: number,
   scope: LoweringScope,
 ): ts.ArrowFunction | undefined {
-  const scratch: TsCompilerDiagnostic[] = [];
-  const value = scope.lower.expression(callback, sourceFile, scope, scratch);
-  const signature = functionValueSignature(value?.type);
-  if (signature === undefined || signature.params.length > most) return undefined;
-  const names = signature.params.map((_, i) => `callback_arg_${String(i)}`);
+  const names = Array.from({ length: count }, (_, i) => `callback_arg_${String(i)}`);
   const arrow = at(
     ts.factory.createArrowFunction(
       undefined,
@@ -92,8 +92,20 @@ export function heldCallback(
   if (callee === undefined) return undefined;
   const args = names.map((n) => at(ts.factory.createIdentifier(n), callback, call));
   (call as { expression: ts.Expression }).expression = callee;
-  (call as { arguments: ts.NodeArray<ts.Expression> }).arguments =
-    ts.factory.createNodeArray(args);
+  (call as { arguments: ts.NodeArray<ts.Expression> }).arguments = ts.factory.createNodeArray(args);
   (arrow as { body: ts.ConciseBody }).body = call;
   return arrow;
+}
+
+export function heldCallback(
+  callback: ts.Expression,
+  most: number,
+  sourceFile: ts.SourceFile,
+  scope: LoweringScope,
+): ts.ArrowFunction | undefined {
+  const scratch: TsCompilerDiagnostic[] = [];
+  const value = scope.lower.expression(callback, sourceFile, scope, scratch);
+  const signature = functionValueSignature(value?.type);
+  if (signature === undefined || signature.params.length > most) return undefined;
+  return arrowCalling(callback, signature.params.length, scope);
 }
