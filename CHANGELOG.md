@@ -3170,7 +3170,9 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   atomic operation out of range reads 0 and writes nothing; `atomicCompareExchangeWeak` answers
   `exchanged: false`. An entry that reaches more than 16 storage buffers, storage textures and
   workgroup variables together is not supported yet on this tier (Rule 11.8): the write log numbers
-  16, and a 17th was built and shared the number of the first.
+  16, and a 17th was built and shared the number of the first. The fix grows `typeshade/runtime`
+  from 181937 to 182013 gzip bytes (split total 183500 to 183586) and `typeshade/emit` from 126357 to
+  126505, measured by CI; the owner raised those budgets and ceilings on 2026-12-05.
 
 - **The zero value of a large fixed-size array is settled in the front end** (bug fix, part of
   #1860). A zero array with more than 65536 literals (`array<array<f32, 1000>, 1000>()`,
