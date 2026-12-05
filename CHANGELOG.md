@@ -376,6 +376,8 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **The value of `invariant` is read through type aliases, and a value that resolves to `boolean` is refused in both halves** (change 0167, Amendment A2; Rule 6.6; surface §53). Before, `type Yes = true`, `{ invariant: Yes }` emitted no `@invariant` and no half said so, and `{ invariant: boolean }` was taken with no word and no option emitted. Now an alias that the program declares or imports, a chain of aliases and a parenthesised type read as the literal they resolve to: `true` is the promise and `false` is no option. A value that resolves to `boolean` (`boolean`, `true | false`, an alias of either) gets one `TS8028` in both halves. A wrong type or a cycle gets one `TS8028`, and a conditional type or a `typeof` query gets one `TS8028` that says it is not supported yet. The value is reported first on a `location<…>` result of a vertex or fragment entry, before `TS8020` or `TS8010`. The gap register gains G-48 and A-11. No budget of `scripts/bundle-budget.json` changes.
+
 - **The determinism report no longer claims that `pack2x16float` is correctly rounded for every
   input** (issue #1941; Rule 11.2, Rule 1.3; surface §38). For an input outside the range of a
   16-bit float WGSL leaves the result indeterminate, so the oracle's value and a device's value may
@@ -3163,6 +3165,15 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **`{ invariant: false }` reads as no option, on every place and in both halves** (bug fix,
+  #1952 rows 3 and 4; change 0167, Amendment A1). Before, a struct field `builtin<"position", { invariant: false }>` emitted
+  `@invariant` in WGSL and `invariant gl_Position;` in GLSL, and a struct field
+  `location<0, vec4, { invariant: false }>` was refused with `TS8010`. The editor refused the form
+  on a position result, on a position parameter and on a location with a `typescript` error. Now
+  the form emits what the same place emits with no option, and neither half reports a diagnostic.
+  `{ invariant: true }` keeps its behaviour, including `TS8010` off the position. The owner decided
+  on 2026-12-03: "남은 결정은 추천안대로".
+
 - **The zero value of a large fixed-size array is settled in the front end** (bug fix, part of
   #1860). A zero array with more than 65536 literals (`array<array<f32, 1000>, 1000>()`,
   `array<vec4<f32>, 65535>()`) was written out one element at a
@@ -3182,6 +3193,7 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   scopes fold it to 1, in `compile()` and in the editor. `7 / 2` stays refused at both scopes, and
   `8 / 2` still folds to 4. The cause was that the declared-position check and `foldNumericLit` did not
   list `%`.
+
 - **The program runtime's buffer pool keeps at most 64 MiB of free buffers** (bug fix, part of
   #1794). Past that, it destroys the buffers returned longest ago, and it destroys a buffer larger
   than that when it comes back. Before, sizes that changed at every call kept one buffer for each size

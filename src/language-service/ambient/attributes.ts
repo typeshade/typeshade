@@ -46,9 +46,9 @@ declare function invariant(target: unknown, context?: unknown): void
 ${renderJSDoc(ATTRIBUTE_DOCS.blend_src)}
 declare function blend_src(n: number): (target: unknown, context?: unknown) => void
 ${renderJSDoc(ATTRIBUTE_TYPE_DOCS.builtin!)}
-type builtin<N extends ${WGSL_BUILTIN_NAMES.map((n) => `'${n}'`).join(' | ')}, T = ${BUILTIN_VALUE_TYPE}, O extends { readonly invariant?: true } = {}> = T extends boolean ? T : T extends { readonly invariant?: true } ? ${BUILTIN_VALUE_TYPE} : T
+type builtin<N extends ${WGSL_BUILTIN_NAMES.map((n) => `'${n}'`).join(' | ')}, T = ${BUILTIN_VALUE_TYPE}, O extends { readonly invariant?: boolean } = {}> = T extends boolean ? T : T extends { readonly invariant?: boolean } ? ${BUILTIN_VALUE_TYPE} : T
 ${renderJSDoc(ATTRIBUTE_TYPE_DOCS.location!)}
-type location<I extends number, T, O extends { readonly interpolate?: 'perspective' | 'linear' | 'flat' | readonly [type: 'perspective' | 'linear' | 'flat', sampling: 'center' | 'centroid' | 'sample' | 'first' | 'either']; readonly blend_src?: 0 | 1 } = {}> = T
+type location<I extends number, T, O extends { readonly invariant?: boolean; readonly interpolate?: 'perspective' | 'linear' | 'flat' | readonly [type: 'perspective' | 'linear' | 'flat', sampling: 'center' | 'centroid' | 'sample' | 'first' | 'either']; readonly blend_src?: 0 | 1 } = {}> = T
 ${renderJSDoc(ATTRIBUTE_DOCS.vertex)}
 declare function vertex(target: Function, context?: unknown): void
 ${renderJSDoc(ATTRIBUTE_DOCS.fragment)}

@@ -1,5 +1,6 @@
 // Implements: Rule 6.6, Rule 6.7, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
+import { optionValueOf } from './option-value.js';
 
 export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
   builtin: 1,
@@ -142,13 +143,22 @@ export function typeDecoratorsOfType(
       const options = attributeArgumentsOf(ref).options;
       if (options !== undefined && ts.isTypeLiteralNode(options)) {
         for (const member of options.members) {
-          if (!ts.isPropertySignature(member) || !ts.isIdentifier(member.name)) continue;
+          if (!ts.isPropertySignature(member)) continue;
+          const quotedInvariant =
+            ts.isStringLiteral(member.name) && member.name.text === 'invariant';
+          if (!ts.isIdentifier(member.name) && !quotedInvariant) continue;
           if (!(OPTIONS as readonly string[]).includes(member.name.text)) continue;
           const value = member.type;
           if (member.name.text === 'invariant') {
-            decorator(member.name, undefined, member);
+            if (value !== undefined && optionValueOf(value) === 'true') {
+              const callee = ts.isIdentifier(member.name)
+                ? member.name
+                : ts.factory.createIdentifier('invariant');
+              decorator(callee, undefined, member);
+            }
             continue;
           }
+          if (!ts.isIdentifier(member.name)) continue;
           const values =
             value !== undefined && ts.isTupleTypeNode(value)
               ? value.elements.map((e) => literalOf(e as ts.TypeNode))

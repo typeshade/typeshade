@@ -33,7 +33,8 @@ export interface BothHalvesOptions {
 export function bothHalves(source: string, options: BothHalvesOptions = {}): BothHalves {
   const fileName = options.fileName ?? 'a.shade.ts';
   const result = compile(source, { ...options.compile, fileName });
-  const service = createTypeshadeLanguageService();
+  const readDocument = options.compile?.readDocument;
+  const service = createTypeshadeLanguageService(readDocument ? { readDocument } : {});
   service.openDocument(fileName, source);
   return {
     result,

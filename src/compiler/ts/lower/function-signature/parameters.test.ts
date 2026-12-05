@@ -41,9 +41,7 @@ describe('a fragment parameter keeps the invariant option of its position', () =
       fragment('p: builtin<"position", { invariant: false }>', 'return vec4(p.x)'),
     );
     expect(halves.result.diagnostics).toEqual([]);
-    expect(halves.editor).toEqual([
-      "typescript 2339: Property 'x' does not exist on type '{ invariant: false; }'.",
-    ]);
+    expect(halves.editor).toEqual([]);
     expect(halves.result.wgsl).toContain('fn fs(@builtin(position) p: vec4<f32>)');
     expect(halves.result.wgsl).not.toContain('@invariant');
   });
