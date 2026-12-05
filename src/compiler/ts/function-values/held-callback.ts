@@ -103,6 +103,8 @@ export function heldCallback(
   sourceFile: ts.SourceFile,
   scope: LoweringScope,
 ): ts.ArrowFunction | undefined {
+  if (ts.isIdentifier(callback) && scope.resolveCallee(callback.text) !== undefined)
+    return undefined;
   const scratch: TsCompilerDiagnostic[] = [];
   const value = scope.lower.expression(callback, sourceFile, scope, scratch);
   const signature = functionValueSignature(value?.type);

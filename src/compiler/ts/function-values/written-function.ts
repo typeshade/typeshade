@@ -38,12 +38,13 @@ export function lowerMethodValue(
     node.questionDotToken === undefined
       ? scope.lower.expression(node.expression, sourceFile, scope, [])
       : undefined;
+  const owner = receiver?.type.kind === 'struct' ? receiver.type.name : undefined;
   const found =
-    receiver?.type.kind === 'struct'
-      ? memberFunctionOf(receiver.type.name, node.name.text, 'method', scope)
-      : undefined;
+    owner === undefined ? undefined : memberFunctionOf(owner, node.name.text, 'method', scope);
   const plain =
+    owner !== undefined &&
     found?.cf.kind === 'method' &&
+    memberFunctionOf(owner, node.name.text, 'get', scope) === undefined &&
     found.cf.takesFunctions === undefined &&
     found.cf.infers !== true &&
     found.cf.node?.parameters.every(

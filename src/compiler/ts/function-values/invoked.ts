@@ -25,7 +25,7 @@ export function lowerInvokedFunction(
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly expr: Expr | undefined } | undefined {
   const written = writtenFunction(node.expression);
-  if (written === undefined) return undefined;
+  if (written === undefined || scope.owner() === undefined) return undefined;
   const params: ShaderType[] = [];
   for (const [i, p] of written.parameters.entries()) {
     const arg = node.arguments[i];
