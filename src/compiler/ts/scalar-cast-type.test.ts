@@ -66,21 +66,16 @@ describe('a scalar cast of a written number is a value of its type', () => {
     typed('f32(u32(7)) / 2', '3.5', 3.5);
   });
 
-  it('a division by zero and the negation of a u32 stay refused, in both halves', () => {
-    for (const [body, message] of [
-      [
-        'f32(u32(7) / 0)',
-        'TS8003: Division by zero: "0" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.',
-      ],
-      [
-        'f32(-u32(7))',
-        'TS8003: Unary "-" is not defined on u32; WGSL has no negation for an unsigned integer. Write 0u - x to wrap, or i32(x) to change kind first.',
-      ],
-    ] as const) {
-      const source = fn(body);
-      expect(compile(source).diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([message]);
-      expect(editor(source)).toEqual([message]);
-    }
+  it('a division by a constant zero takes the numerator, in both halves (change 0168, P2a)', () => {
+    typed('f32(u32(7) / 0)', 'f32(7u)', 7);
+  });
+
+  it('the negation of a u32 stays refused, in both halves', () => {
+    const message =
+      'TS8003: Unary "-" is not defined on u32; WGSL has no negation for an unsigned integer. Write 0u - x to wrap, or i32(x) to change kind first.';
+    const source = fn('f32(-u32(7))');
+    expect(compile(source).diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([message]);
+    expect(editor(source)).toEqual([message]);
   });
 
   it('emits the integer division in GLSL ES 3.00 too', () => {

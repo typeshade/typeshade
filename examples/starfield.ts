@@ -114,6 +114,7 @@ const starfieldModule = module({
 
 export const starfield: ShaderExample = {
   id: 'starfield',
+  group: 'works',
   title: 'Starfield',
   blurb:
     'A textureless night sky — three hash-grid layers decide per cell whether a star exists, where it sits, and how it twinkles; nearer layers drift faster for parallax. Density is live.',

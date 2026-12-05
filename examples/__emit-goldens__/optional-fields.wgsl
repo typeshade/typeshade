@@ -1,12 +1,3 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 struct _opt_vec2_f32_ {
   value: vec2<f32>,
   present: bool,
@@ -22,6 +13,8 @@ struct Hit {
   normal: _opt_vec2_f32_,
   radius: _opt_f32_,
 }
+
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn shadeOf(h: ptr<function, Hit>, light: vec2<f32>) -> f32 {
   let _cse0 = select(0.0, (*h).radius.value, (*h).radius.present);
@@ -53,26 +46,20 @@ fn sampleAll(samples: ptr<function, array<_opt_f32_, 4>>) -> f32 {
   return s_4;
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  var xs: array<f32, 3> = array<f32, 3>(-1.0, 3.0, -1.0);
-  var ys: array<f32, 3> = array<f32, 3>(-1.0, -1.0, 3.0);
-  let i = i32(vi);
-  let p = vec2<f32>(xs[i], ys[i]);
-  return VsOut(vec4<f32>(p, 0.0, 1.0), ((p * 0.5) + vec2<f32>(0.5, 0.5)));
-}
-
 @fragment
-fn fs(v: VsOut) -> Color {
-  let o = ((v.uv * 2.0) - vec2<f32>(1.0, 1.0));
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let _cse0 = (p.x / size.x);
+  let _cse1 = (1.0 - (p.y / size.y));
+  let uv = vec2<f32>(_cse0, _cse1);
+  let o = ((uv * 2.0) - vec2<f32>(1.0, 1.0));
   let _i1a0 = (o - vec2<f32>(0.0, 2.0));
-  let _cse0 = vec2<f32>(0.0, 1.0);
+  let _cse2 = vec2<f32>(0.0, 1.0);
   var _i1ret: Hit;
-  let _i1_b = dot(_i1a0, _cse0);
+  let _i1_b = dot(_i1a0, _cse2);
   let _i1_c = (dot(_i1a0, _i1a0) - 0.25);
   let _i1_disc = ((_i1_b * _i1_b) - _i1_c);
-  var _cse1: _opt_vec2_f32_ = _opt_vec2_f32_(vec2<f32>(0.0, 0.0), false);
-  var _i1_h: Hit = Hit(1000.0, _cse1, _opt_f32_(0.5, true));
+  var _cse3: _opt_vec2_f32_ = _opt_vec2_f32_(vec2<f32>(0.0, 0.0), false);
+  var _i1_h: Hit = Hit(1000.0, _cse3, _opt_f32_(0.5, true));
   if ((_i1_disc < 0.0)) {
     _i1ret = _i1_h;
   } else {
@@ -82,16 +69,16 @@ fn fs(v: VsOut) -> Color {
       _i1ret = _i1_h;
     } else {
       _i1_h.t = _i1_t;
-      _i1_h.normal = _opt_vec2_f32_(normalize((_i1a0 + (_cse0 * _i1_t))), true);
+      _i1_h.normal = _opt_vec2_f32_(normalize((_i1a0 + (_cse2 * _i1_t))), true);
       _i1ret = _i1_h;
     }
   }
   var hit: Hit = _i1ret;
-  var _cse2: _opt_f32_ = _opt_f32_(0.0, false);
-  var flat: Hit = Hit(v.uv.x, _cse1, _cse2);
+  var _cse4: _opt_f32_ = _opt_f32_(0.0, false);
+  var flat: Hit = Hit(_cse0, _cse3, _cse4);
   let r = shadeOf(&hit, normalize(vec2<f32>(0.3, 1.0)));
-  let g = shadeOf(&flat, _cse0);
-  var samples: array<_opt_f32_, 4> = array<_opt_f32_, 4>(_opt_f32_(v.uv.x, true), _cse2, _opt_f32_(v.uv.y, true), _cse2);
-  let b = (clampTo_value(sampleAll(&samples), _opt_f32_(0.75, true)) + clampTo_function((v.uv.x * 0.1), &_cse2));
-  return Color(vec4<f32>(r, g, b, 1.0));
+  let g = shadeOf(&flat, _cse2);
+  var samples: array<_opt_f32_, 4> = array<_opt_f32_, 4>(_opt_f32_(_cse0, true), _cse4, _opt_f32_(_cse1, true), _cse4);
+  let b = (clampTo_value(sampleAll(&samples), _opt_f32_(0.75, true)) + clampTo_function((_cse0 * 0.1), &_cse4));
+  return vec4<f32>(r, g, b, 1.0);
 }

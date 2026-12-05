@@ -7,14 +7,16 @@ import { kernelWorkgroups } from '../../../core/kernel-workgroup.js';
 import { hasNoWrittenResult } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
 import { parseStage } from './function-signature/stage.js';
+import { refuseBareResultAttribute } from './function-signature/bare-result-refusals.js';
 import { authorTypeText } from '../context.js';
-import { refuseOptionalAt, logicalTypeKey as typeKey } from '../optional.js';
+import { refuseOptionalAt } from '../optional.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import {
   refuseF64EntryIo,
   refuseVertexWithoutPosition,
+  isVertexPosition,
   decoratorsOf,
   checkStructBuiltinFields,
 } from './function-signature/entry-refusals.js';
@@ -22,7 +24,7 @@ export { refuseF64EntryIo, decoratorsOf } from './function-signature/entry-refus
 export type { F64IoPlace } from './function-signature/entry-refusals.js';
 import { refuseAtomicDeclaration } from './atomics.js';
 import { recordParamDefaults } from './param-defaults.js';
-import { returnLocationAttr } from './return-location.js';
+import { returnBuiltinOf, returnLocationAttr } from './return-location.js';
 import { madeCandidate, refuseResultArray, type MadeResult } from './made-array/candidate.js';
 import { markMadeResult } from './made-array/lower.js';
 import { pushDiag } from './push-diag.js';
@@ -91,13 +93,14 @@ export function parseReturnType(
 export function parseSignature(
   node: ts.FunctionDeclaration,
   sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
+  reported: TsCompilerDiagnostic[],
   structs: readonly CollectedStruct[] = [],
   irName?: string,
   skip?: ReadonlySet<number>,
   consts: readonly ScopedConst[] = [],
   overrides: readonly OverrideDecl[] = [],
 ): FuncDecl | undefined {
+  let diagnostics = reported;
   if (!node.name || !ts.isIdentifier(node.name)) {
     if (
       decoratorsOf(node).length > 0 &&
@@ -125,6 +128,7 @@ export function parseSignature(
   }
   const name = irName ?? node.name.text;
   const stageInfo = parseStage(node, sourceFile, diagnostics, consts, overrides);
+  if (stageInfo.stageRefused) diagnostics = [];
   const made = madeCandidate(node, stageInfo.stage === undefined && isExported(node));
   const params = parseParams(
     skip === undefined ? node.parameters : node.parameters.filter((_, i) => !skip.has(i)),
@@ -161,6 +165,14 @@ export function parseSignature(
   ) {
     return undefined;
   }
+  const refusedResult = refuseBareResultAttribute(
+    node.type,
+    stageInfo.stage,
+    name,
+    ret,
+    sourceFile,
+    diagnostics,
+  );
   const decl: FuncDecl = { name, params, ret, body: [] };
   if (
     params.some(
@@ -236,20 +248,31 @@ export function parseSignature(
       `@compute ${workgroupSizeAttr(shape ?? [64, 1, 1], stageInfo.workgroupSizeExpressions)}`,
     );
   if (attrs.length) (decl as { attrs?: string[] }).attrs = attrs;
-  if (stageInfo.stage === 'vertex' && typeKey(ret).startsWith('vec4')) {
-    (decl as { retAttr?: string }).retAttr = '@builtin(position)';
-    (decl as { retBuiltin?: string }).retBuiltin = 'position';
+  const written = returnBuiltinOf(node.type);
+  if (refusedResult) {
+    return decl;
   }
-  if (stageInfo.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
+  if (stageInfo.stage === 'vertex' && isVertexPosition(ret)) {
+    const invariant = written?.name === 'position' && written.invariant ? '@invariant ' : '';
+    (decl as { retAttr?: string }).retAttr = `${invariant}@builtin(position)`;
+    (decl as { retBuiltin?: string }).retBuiltin = 'position';
+  } else if (
+    stageInfo.stage === 'fragment' &&
+    (written?.name === 'frag_depth' || written?.name === 'sample_mask')
+  ) {
+    (decl as { retAttr?: string }).retAttr = `@builtin(${written.name})`;
+    (decl as { retBuiltin?: string }).retBuiltin = written.name;
+  } else if (stageInfo.stage === 'fragment' && (ret.kind === 'scalar' || ret.kind === 'vec')) {
     (decl as { retAttr?: string }).retAttr = returnLocationAttr(
       node.type,
       name,
+      ret,
       sourceFile,
       diagnostics,
     );
   }
   if (stageInfo.stage === 'vertex' && node.type !== undefined) {
-    refuseVertexWithoutPosition(ret, node, name, sourceFile, diagnostics, structs);
+    refuseVertexWithoutPosition(ret, node, name, sourceFile, diagnostics, structs, written);
   }
   return decl;
 }

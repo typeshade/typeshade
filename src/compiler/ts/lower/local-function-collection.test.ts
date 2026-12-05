@@ -96,7 +96,7 @@ const xs = array<f32, 2>(1., 2.);
     expect(typed.editor).toContain(typed.compiler[0]);
   });
 
-  it('a parameter it cannot take is the one sentence, and the call adds nothing', () => {
+  it('a parameter it cannot take is the one sentence, and an unannotated one says nothing', () => {
     const halves = bothHalves(
       inFs('  const f = (x: string): f32 => 1.;\n  return vec4(f(1.), 0., 0., 1.);'),
     );
@@ -105,9 +105,7 @@ const xs = array<f32, 2>(1., 2.);
     const unannotated = bothHalves(
       inFs('  const f = (x) => x;\n  return vec4(f(1.), 0., 0., 1.);'),
     );
-    expect(unannotated.compiler).toEqual([
-      'typeshade TS8002: Parameter "x" requires a TypeShade type annotation.',
-    ]);
+    expect(unannotated.compiler).toEqual([]);
   });
 });
 
@@ -116,8 +114,8 @@ describe('a local function with no written result type infers it (Rule 8.19, cha
     const body = (decl: string): string =>
       `"use typeshade";\nexport function t(vi: u32): u32 {\n  ${decl}\n  return f(vi);\n}\n`;
     const sentence =
-      'Recursive call: "t_f" -> "t_f". WGSL has no call stack, so a function must not take ' +
-      'part in a call cycle.';
+      '"t_f" calls itself and does not write its result type. A function in a call cycle writes ' +
+      'its result type, which is not supported yet: write the result type of "t_f" (change 0163).';
     bothRefuse(
       body('const f = (n: u32) => { if (n > 0) { return f(n - 1) + 1; } return 0; };'),
       'TS8031',

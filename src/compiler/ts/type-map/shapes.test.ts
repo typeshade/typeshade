@@ -119,15 +119,107 @@ ${FS('1')}`,
     );
   });
 
-  it('refuses a method signature with the sentence of the alias form', () => {
-    bothRefuse(
-      `"use typeshade";
+  it('takes a method signature as a contract and not as a struct (proposal 0166)', () => {
+    const { result } = bothTake(`"use typeshade";
 function f(s: { m(): f32 }): f32 { return 1; }
-${FS('1')}`,
-      'TS8010',
-      [
-        '"{ m(): f32 }" declares a method, so it is a contract a class implements and not a value a shader holds: take the class that implements it, or a type parameter it constrains, "<T extends { m(): f32 }>(v: T)".',
-      ],
+${FS('1')}`);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it('is one struct when a field type is written through an alias (change 0165, point 2)', () => {
+    const { result } = bothTake(`"use typeshade";
+type V = vec2;
+type W = V;
+function a(s: { p: V, t: f32 }): f32 { return s.t; }
+function b(s: { p: vec2, t: f32 }): f32 { return a(s); }
+function c(s: { p: W; t: f32 }): f32 { return b(s); }
+${FS('c({ p: vec2(1, 2), t: 3 })')}`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(1);
+  });
+
+  it('is the named struct when a field type is written through an alias', () => {
+    const { result } = bothTake(`"use typeshade";
+type V = vec2;
+type S = { p: vec2, t: f32 };
+function a(s: { p: V, t: f32 }): f32 { return s.t; }
+${FS('a({ p: vec2(1, 2), t: 3 })')}`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(0);
+  });
+
+  it('is one struct for a nested literal and the named struct of its fields', () => {
+    const { result } = bothTake(`"use typeshade";
+type P = { x: f32 };
+type S = { p: P, y: f32 };
+function a(s: { p: { x: f32 }, y: f32 }): f32 { return s.y; }
+${FS('a({ p: { x: 1 }, y: 2 })')}`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(0);
+  });
+});
+
+describe('an object type literal of the field set of two named structs (change 0165, point 8)', () => {
+  const TWO = `type A = { x: f32, y: f32 };\ntype B = { y: f32, x: f32 };\n`;
+  const SENTENCE =
+    'The object type { x: f32; y: f32 } has the fields of "A" and "B", and nothing here says which one it is. Choosing between structs of one field set is not supported yet (change 0165). Write the name of the struct you mean.';
+
+  it('is refused with a sentence that names both structs, when no context names one', () => {
+    bothRefuse(
+      `"use typeshade";\n${TWO}function f(s: { x: f32; y: f32 }): f32 { return s.x; }\n${FS('1')}`,
+      'TS8099',
+      SENTENCE,
     );
+  });
+
+  it('takes the struct the context names', () => {
+    const { result } = bothTake(`"use typeshade";
+${TWO}export function run(): f32 {
+  const a: A = { x: 1, y: 2 };
+  const t: { x: f32; y: f32 } = a;
+  return t.x + t.y;
+}
+${FS('1')}`);
+    expect(result.eval('run', [])).toBe(3);
+  });
+});
+
+describe('a field type written as a library spelling (change 0165, point 2)', () => {
+  const SPELLINGS: readonly (readonly string[])[] = [
+    ['vec2', 'vec2f', 'vec2<f32>'],
+    ['vec3', 'vec3f', 'vec3<f32>'],
+    ['vec4', 'vec4f', 'vec4<f32>'],
+    ['vec2i', 'vec2<i32>'],
+    ['vec3i', 'vec3<i32>'],
+    ['vec4i', 'vec4<i32>'],
+    ['vec2u', 'vec2<u32>'],
+    ['vec3u', 'vec3<u32>'],
+    ['vec4u', 'vec4<u32>'],
+    ['mat3', 'mat3x3', 'mat3x3f', 'mat3x3<f32>'],
+    ['mat4', 'mat4x4', 'mat4x4f', 'mat4x4<f32>'],
+    ['mat2x3', 'mat2x3f'],
+    ['mat2x4', 'mat2x4f'],
+    ['mat3x4', 'mat3x4f'],
+    ['mat4x3', 'mat4x3f'],
+  ];
+  for (const [first, ...rest] of SPELLINGS) {
+    it(`takes ${[first, ...rest].join(', ')} as one field type`, () => {
+      const params = rest
+        .map((t, i) => `function f${i}(s: { p: ${t}, t: f32 }): f32 { return s.t; }`)
+        .join('\n');
+      const calls = rest.map((_, i) => `f${i}(u)`).join(' + ');
+      const { result } = bothTake(`"use typeshade";
+declare const u: uniform<{ p: ${first}, t: f32 }>;
+${params}
+${FS(calls)}`);
+      expect(anonymousOf(result.wgsl ?? '')).toHaveLength(1);
+    });
+  }
+
+  it('keeps two different field types apart', () => {
+    const { result } = bothTake(`"use typeshade";
+declare const u: uniform<{ p: vec2, t: f32 }>;
+declare const w: uniform<{ p: vec2i, t: f32 }>;
+function f(s: { p: vec2<f32>, t: f32 }): f32 { return s.t; }
+function g(s: { p: vec2<i32>, t: f32 }): f32 { return s.t; }
+${FS('f(u) + g(w)')}`);
+    expect(anonymousOf(result.wgsl ?? '')).toHaveLength(2);
   });
 });

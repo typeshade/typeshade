@@ -1,4 +1,5 @@
 import { noteStoredType } from '../../use-inference.js';
+import { noteAssignedTag } from '../../union/assigned.js';
 import { assignedReadings, declaredWithoutType } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import ts from 'typescript';
@@ -23,6 +24,7 @@ import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { truncate } from './truncate.js';
 import { lowerLValue } from './lvalue.js';
+import { repeatedAssign } from './repeated-assign.js';
 import { undecidedTarget } from './undecided-target.js';
 
 function readsNoPlace(e: Expr): boolean {
@@ -223,5 +225,7 @@ export function lowerAssign(
     );
     return undefined;
   }
-  return target ? { s: 'assign', target, expr: value } : (accessor as AccessorTarget).write(value);
+  noteAssignedTag(right.parent, value);
+  if (target) return repeatedAssign(target, value, scope) ?? { s: 'assign', target, expr: value };
+  return (accessor as AccessorTarget).write(value);
 }

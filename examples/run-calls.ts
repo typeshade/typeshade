@@ -6,13 +6,14 @@
 // which import every `host.ts` and so cannot be imported by a page. A site that copied them went
 // stale when four learning-path steps arrived, and the canvas it passed as the count broke them.
 //
-// This file is the one source. It is data only and imports only the inputs of the two references,
+// This file is the one source. It is data only and imports only the inputs of the three references,
 // so a browser bundle can import it. Both harnesses call each `run` with these lists, so their
 // tests prove the table; `run-calls.test.ts` fails when a `host.ts` has no entry, or an entry has
 // no `host.ts`.
 
 import { INPUTS as HOSTS } from './hosts/_reference.js';
 import { INPUTS as PATH } from './path/_reference.js';
+import { INPUTS as GALLERY } from './gallery/_reference.js';
 
 /** The canvas a drawing example's `run` receives. */
 export type RunCanvas = HTMLCanvasElement | OffscreenCanvas;
@@ -51,6 +52,23 @@ export const RUN_CALLS: Readonly<Record<string, RunCall>> = {
   'parallel-sum': () => [PATH.sum.count],
   histogram: () => [PATH.histogram.count],
   'ray-tracer': drawn,
+  'kernel-push': () => [GALLERY.push.count, GALLERY.push.threshold],
+  'kernel-set-unique': () => [GALLERY.collect.count],
+  'kernel-array-methods': () => [GALLERY.normalize.count],
+  'loop-kernel': () => [GALLERY.terrain.size],
+  'loop-reduction': () => [GALLERY.reduction.count],
+  'array-length': () => [GALLERY.arrayLength.count],
+  'atomic-histogram': () => [GALLERY.histogram.count],
+  'compute-reduction-twin': () => [GALLERY.windows.count],
+  'gpu-console': () => [GALLERY.logged.count],
+  'loop-on-cpu': () => [GALLERY.rules.count],
+  'loop-struct-array': () => [GALLERY.fall.count, GALLERY.fall.dt],
+  'particle-step': () => [GALLERY.bounce.count, GALLERY.bounce.delta],
+  'workgroup-scratch': () => [GALLERY.scratch.count],
+  'compute-sync': alone,
+  'workgroup-override': () => [GALLERY.override.count],
+  'workgroup-reduce': () => [GALLERY.sums.groups],
+  'workgroup-tile-2d': () => [GALLERY.tile.width, GALLERY.tile.height],
 };
 
 /** The arguments of `run`, typed as `run`'s own parameters: `argsOf<typeof run>(id, canvas)`. */

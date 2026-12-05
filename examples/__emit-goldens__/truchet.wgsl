@@ -11,6 +11,10 @@ struct VsOut {
 
 @group(0) @binding(0) var<uniform> U: Uniforms;
 
+fn _smoothstep_f32(lo: f32, hi: f32, x: f32) -> f32 {
+  return select(smoothstep(lo, hi, x), f32((x > lo)), (lo == hi));
+}
+
 fn hash(p: vec2<f32>) -> f32 {
   return fract((sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453));
 }
@@ -34,5 +38,5 @@ fn fs(vo: VsOut) -> @location(0) vec4<f32> {
   let _gv1 = abs((length((_v3 - _cse1)) - 0.5));
   let _v4 = min(_gv0, _gv1);
   let _v5 = (fwidth(_v4) * 1.4);
-  return vec4<f32>(mix(vec3<f32>(0.04, 0.05, 0.09), ((vec3<f32>(0.5) + (cos(((((hash((_v0 + vec2<f32>(7.7, 3.1))) * 0.4) + (U.time * 0.05)) + vec3<f32>(0.0, 0.33, 0.67)) * 6.283)) * 0.5)) * ((sin(((mix(atan2((_v1.y - 1.0), (_v3.x - 1.0)), atan2(_v1.y, _v3.x), step(_gv0, _gv1)) * 6.0) + (U.time * 2.5))) * 0.35) + 0.65)), (1.0 - smoothstep((0.13 - _v5), (0.13 + _v5), _v4))), 1.0);
+  return vec4<f32>(mix(vec3<f32>(0.04, 0.05, 0.09), ((vec3<f32>(0.5) + (cos(((((hash((_v0 + vec2<f32>(7.7, 3.1))) * 0.4) + (U.time * 0.05)) + vec3<f32>(0.0, 0.33, 0.67)) * 6.283)) * 0.5)) * ((sin(((mix(atan2((_v1.y - 1.0), (_v3.x - 1.0)), atan2(_v1.y, _v3.x), step(_gv0, _gv1)) * 6.0) + (U.time * 2.5))) * 0.35) + 0.65)), (1.0 - _smoothstep_f32((0.13 - _v5), (0.13 + _v5), _v4))), 1.0);
 }

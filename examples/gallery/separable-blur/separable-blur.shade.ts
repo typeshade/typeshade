@@ -24,10 +24,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
   const x = f32(vi & 1) * 4 - 1;
@@ -36,7 +32,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   const size = max(u.resolution, vec2(1, 1));
   let sum = vec3(0, 0, 0);
   let total = 0;
@@ -46,5 +42,5 @@ export function fs(v: VsOut): Color {
     sum = sum + textureSampleLevel(blurX, smp, at, 0).rgb * w;
     total = total + w;
   }
-  return { color: vec4(sum / total, 1) };
+  return vec4(sum / total, 1);
 }

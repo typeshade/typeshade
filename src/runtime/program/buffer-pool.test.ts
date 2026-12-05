@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { RhiBuffer, RhiDevice } from '../../rhi/rhi.js';
 import { packModule } from '../../compiler/ts/pack.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { createRuntime } from '../runtime.js';
@@ -142,5 +143,85 @@ describe('a submit the device rejects', () => {
     pool.release(rejected);
     await expect(rejected).rejects.toThrow('the code threw');
     expect(pool.take(16, ['storage'])).toBe(taken);
+  });
+});
+
+function countingDevice() {
+  const made: RhiBuffer[] = [];
+  const destroyed: RhiBuffer[] = [];
+  const device = {
+    createBuffer: () => {
+      const b = {} as RhiBuffer;
+      made.push(b);
+      return b;
+    },
+    destroyBuffer: (b: RhiBuffer) => {
+      destroyed.push(b);
+    },
+  } as unknown as RhiDevice;
+  return { device, made, destroyed };
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+};
+
+describe('destroy of the pool', () => {
+  it('destroys a buffer whose release is pending once, when the release settles', async () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    pool.take(16, ['storage']);
+    pool.take(32, ['map-read']);
+    let settleRelease!: () => void;
+    pool.release(new Promise<void>((resolve) => (settleRelease = resolve)));
+    pool.destroy();
+    settleRelease();
+    await settle();
+    expect(made).toHaveLength(2);
+    expect([...destroyed].sort()).toEqual([...made].sort());
+    expect(destroyed).toHaveLength(2);
+  });
+
+  it('destroys a buffer whose release rejects after the destroy', async () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    pool.take(16, ['storage']);
+    let rejectRelease!: (e: Error) => void;
+    const pending = new Promise<void>((_, reject) => (rejectRelease = reject));
+    pool.release(pending);
+    pool.destroy();
+    rejectRelease(new Error('lost'));
+    await pending.catch(() => undefined);
+    await settle();
+    expect(destroyed).toEqual(made);
+  });
+
+  it('reuses buffers released before the destroy, then destroys each once', async () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    const first = pool.take(16, ['storage']);
+    const done = Promise.resolve();
+    pool.release(done);
+    await done;
+    await settle();
+    expect(pool.take(16, ['storage'])).toBe(first);
+    expect(made).toHaveLength(1);
+    pool.destroy();
+    pool.destroy();
+    await settle();
+    expect(destroyed).toEqual([first]);
+  });
+});
+
+describe('destroy of the runtime after a console submit', () => {
+  it('leaves no buffer alive', async () => {
+    const { fake, rt, pipeline, bindings } = await computing(true);
+    const frame = rt.frame();
+    frame.dispatch(pipeline, bindings(), 1);
+    await frame.submit();
+    rt.destroy();
+    await settle();
+    expect(fake.made.length).toBeGreaterThan(0);
+    expect(fake.made.filter((b) => !b.destroyed)).toEqual([]);
   });
 });

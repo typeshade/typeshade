@@ -1,20 +1,6 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 var<private> seed: u32 = 7u;
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  let x = ((f32((vi & 1u)) * 4.0) - 1.0);
-  let y = ((f32((vi >> 1u)) * 4.0) - 1.0);
-  return VsOut(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>(x, y));
-}
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn next() -> f32 {
   seed = ((seed * 1664525u) + 1013904223u);
@@ -22,11 +8,11 @@ fn next() -> f32 {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
-  let cell = vec2<u32>(u32(((v.uv.x + 1.0) * 32.0)), u32(((v.uv.y + 1.0) * 32.0)));
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let cell = vec2<u32>(u32((((((2.0 * p.x) / size.x) - 1.0) + 1.0) * 32.0)), u32((((1.0 - ((2.0 * p.y) / size.y)) + 1.0) * 32.0)));
   seed = (((cell.x * 1973u) + (cell.y * 9277u)) + 26699u);
   let r = next();
   let g = next();
   let b = next();
-  return FsOut(vec4<f32>(r, g, b, 1.0));
+  return vec4<f32>(r, g, b, 1.0);
 }

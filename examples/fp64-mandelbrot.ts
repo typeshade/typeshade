@@ -243,6 +243,7 @@ const fp64MandelbrotModule = module({
 
 export const fp64Mandelbrot: ShaderExample = {
   id: 'fp64-mandelbrot',
+  group: 'precision',
   title: 'fp64 Mandelbrot',
   blurb:
     'The classic double-float demo: a Mandelbrot needle-spike filament zoomed to a ~1e-7 span — narrower than one f32 ulp, so the plain-f32 left half collapses flat while the emulated-double f64 right half keeps the structure. Drag to pan and wheel to zoom, map-style — the camera accumulates in full double precision and lands in the vec2<f64> center uniform, so the f64 half stays sharp all the way to the df64 floor (~1e-13) while the f32 half died six orders of magnitude earlier. Raise the iterations slider past the old 96 to keep deep-zoom filaments resolved, or flip the fp64 toggle to collapse the right half in place.',

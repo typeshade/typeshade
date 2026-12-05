@@ -1,4 +1,5 @@
 import { peekingReads } from '../../abstract-const.js';
+import { dispatchOr } from '../../tagged/dispatch.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import ts from 'typescript';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
@@ -13,6 +14,7 @@ import {
   memberFunctionOf,
 } from '../class-access/checks.js';
 import { pushDiag } from './push-diag.js';
+import { copiesByWidth, lowerWidthArguments } from './width-arguments.js';
 import type { ClassFunction } from './model.js';
 import { unparen, declaringClassOf } from './model.js';
 
@@ -27,7 +29,18 @@ export function lowerCopyCall(
   diagnostics: TsCompilerDiagnostic[],
   throughSuper = false,
 ): Expr | undefined {
-  const made = scope.instantiateMember(cf, node, on, sourceFile, diagnostics);
+  const byWidth = copiesByWidth(cf)
+    ? lowerWidthArguments(cf, node, sourceFile, scope, diagnostics)
+    : undefined;
+  if (copiesByWidth(cf) && byWidth === undefined) return undefined;
+  const made = scope.instantiateMember(
+    cf,
+    node,
+    on,
+    byWidth?.argTypes ?? [],
+    sourceFile,
+    diagnostics,
+  );
   if (made === undefined) return undefined;
   const { decl, writes } = made;
   const leading = captureArguments(decl, cf.shown, node, sourceFile, scope, diagnostics);
@@ -63,6 +76,7 @@ export function lowerCopyCall(
     shown: cf.shown,
     leading,
     written,
+    ...(byWidth !== undefined ? { lowered: byWidth.values } : {}),
   });
 }
 
@@ -171,7 +185,8 @@ export function lowerMutatingCall(
   ) {
     return 'not-a-mutating-call';
   }
-  const { decl, cf } = found;
+  const { cf } = found;
+  const decl = dispatchOr(name, member, found.decl, node, sourceFile, scope, diagnostics);
   if (!checkPrivateAccess(member, declaringClassOf(cf), name, callee.name, sourceFile, diagnostics))
     return undefined;
   if (!checkFunctionAccess(cf, name, callee.name, sourceFile, scope, diagnostics)) return undefined;
@@ -182,7 +197,7 @@ export function lowerMutatingCall(
   const shown = cf.shown;
   const target = mutatingReceiver(node, obj, shown, sourceFile, scope, diagnostics);
   if (!target) return undefined;
-  const call = lowerUserCall(node, decl!, sourceFile, scope, diagnostics, {
+  const call = lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
     shown,
     leading: [target],
   });

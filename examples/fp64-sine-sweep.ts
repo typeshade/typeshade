@@ -116,6 +116,7 @@ const fp64SineSweepModule = module({
 
 export const fp64SineSweep: ShaderExample = {
   id: 'fp64-sine-sweep',
+  group: 'precision',
   title: 'fp64 sine sweep',
   blurb:
     'sin(x) for x = a large base + a small on-screen sweep. Past ~2²⁴ one f32 ulp of the argument grows wider than the sweep window, so the plain-f32 wave (left) collapses into an aliased staircase; the emulated-f64 side (right) carries the base in extended precision and the injected df64_sin — argument reduction + tabled angle-addition + a short Taylor — resolves the smooth curve. Drag BASE from 10⁴ (both smooth) to 10⁸ (only f64 survives); flip the fp64 toggle to shatter both. Correct on backends where the df64 multiply survives fast-math (Apple/Metal collapses it — see AUTHORING §7).',

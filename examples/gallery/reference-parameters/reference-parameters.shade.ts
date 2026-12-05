@@ -17,15 +17,6 @@
 // (`liftAll`), a matrix's column written from a result (`shrink`), and a vector returned
 // (`project`).
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-interface Color {
-  color: vec4;
-}
-
 class Ray {
   origin: vec2;
   dir: vec2;
@@ -72,28 +63,22 @@ function shrink(column: vec2, k: f32): vec2 {
   return column * k;
 }
 
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const xs: array<f32, 3> = [-1, 3, -1];
-  const ys: array<f32, 3> = [-1, -1, 3];
-  const i = i32(vi);
-  const p: vec2 = vec2(xs[i], ys[i]);
-  return { pos: vec4(p, 0, 1), uv: p * 0.5 + vec2(0.5, 0.5) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): Color {
-  let a = v.uv.x;
-  let b = v.uv.y;
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(p.x / size.x, 1 - p.y / size.y);
+  let a = uv.x;
+  let b = uv.y;
   [a, b] = order(a, b);
   let r = new Ray();
-  r.origin = v.uv;
+  r.origin = uv;
   r.dir = vec2(0.5, -0.25);
   advance(r, b - a);
   let w = array<f32, 3>(a, b, 0.5);
   liftAll(w, 0.25);
   let basis = mat2(1, 0, 0, 1);
   basis[1] = shrink(basis[1], 0.5);
-  const q = project(basis, v.uv - vec2(0.5, 0.5));
-  return { color: vec4(fract(r.origin.x * 3), w[0] * w[1], w[2] * (1 - length(q)), 1) };
+  const q = project(basis, uv - vec2(0.5, 0.5));
+  return vec4(fract(r.origin.x * 3), w[0] * w[1], w[2] * (1 - length(q)), 1);
 }

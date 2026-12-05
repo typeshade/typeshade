@@ -175,6 +175,7 @@ import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
 import { examples } from '../examples/index.js';
 import { shadeExamples } from '../examples/_shade.js';
+import { renderPairOf, type PipelineSpec } from './gate-render-pipeline.js';
 import { proveKernels } from '../src/core/passes/parallel-loop.js';
 import { lowerKernel, lowerKernelGl } from '../src/core/passes/kernel-lower.js';
 import { consoleBuffer, hasConsoleCall } from '../src/core/passes/console-buffer.js';
@@ -195,7 +196,7 @@ import {
   wgslBackend,
   type Capability,
 } from '../src/index.js';
-import type { FuncDecl, ModuleDecl, ShaderType } from '../src/index.js';
+import type { ModuleDecl } from '../src/index.js';
 import type { Expr } from '../src/core/ir/index.js';
 import { mapChildren, mapStmtExpr } from '../src/core/ir/visit.js';
 import { compileModule } from '../src/core/oracle.js';
@@ -211,25 +212,18 @@ import { allKindsModule, type AllKindsNames } from '../src/core/testing/all-kind
 import { spellingsOf, type TargetSpellings } from '../src/core/spelling-plan.js';
 
 import { gateBrowserSettings, verifyGateGpu } from './gate-browser.js';
+import { RECURSION_SOURCE } from './compile-gate-recursion.js';
 import { mutantCorpus, mutantJobs, mutantVerdicts, type MutantInfo } from './mutant-arm.js';
-import { DIRECT_FORMS, HELPER_FORMS, type BoundForm } from '../src/testing/const-bind-sources.js';
+import {
+  CLASS_D_FORMS,
+  CLASS_D_NEIGHBOURS,
+  DIRECT_FORMS,
+  HELPER_FORMS,
+  NESTED_FORMS,
+  type BoundForm,
+} from '../src/testing/const-bind-sources.js';
 import { rhiConformanceBundle, rhiConformanceVerdicts } from './rhi-conformance-arm.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
-
-/** Everything `createRenderPipeline` needs beyond the module, derived from the IR entries.
- *  `null` when this example is not a render pair, or when one of its IO types has no WebGPU
- *  format here — `skipped` then says which, so a silent `—` is never a silent hole. */
-interface PipelineSpec {
-  readonly vertexEntry: string;
-  readonly fragmentEntry: string;
-  /** One buffer per `@location` vertex input, each its own array: the gate only validates the
-   *  layout, and one attribute per buffer is the layout that needs no packing rules. */
-  readonly buffers: {
-    arrayStride: number;
-    attributes: { shaderLocation: number; offset: number; format: string }[];
-  }[];
-  readonly targets: { format: string }[];
-}
 
 interface Job {
   readonly id: string;
@@ -239,6 +233,9 @@ interface Job {
   /** The render pipeline to create from `wgsl`, or `null` with the reason in `pipelineSkip`. */
   readonly pipeline: PipelineSpec | null;
   readonly pipelineSkip: string;
+  /** The WGSL the pipeline is made from, when it is not `wgsl`: a module with no vertex entry,
+   *  drawn with the runtime's fullscreen vertex appended. */
+  readonly pipelineWgsl?: string;
   /** Set for a job of the declared-names sweep, which is judged apart from the examples. */
   readonly sweep?: Sweep;
   /** Set for a spelling no writer emits, the instrument of the constant-expression leg: Tint must
@@ -332,117 +329,6 @@ const ALL_EXAMPLES = [...examples, ...shadeExamples];
 // derived from the IR below rather than authored, so an example gains its pipeline arm by
 // existing. An IO type with no format here yields `null` and a printed reason — never a
 // silent skip, which would make the leg look bigger than it is.
-
-/** The `GPUVertexFormat` for a vertex attribute of this type, or `''` when there is none. */
-function vertexFormat(t: ShaderType): string {
-  if (t.kind === 'scalar') {
-    return t.scalar === 'f32'
-      ? 'float32'
-      : t.scalar === 'i32'
-        ? 'sint32'
-        : t.scalar === 'u32'
-          ? 'uint32'
-          : '';
-  }
-  if (t.kind === 'vec' && t.n >= 2 && t.n <= 4) {
-    const base =
-      t.elem === 'f32' ? 'float32' : t.elem === 'i32' ? 'sint32' : t.elem === 'u32' ? 'uint32' : '';
-    return base === '' ? '' : `${base}x${String(t.n)}`;
-  }
-  return '';
-}
-
-/** Bytes an attribute of this type occupies — every format above is four bytes per component. */
-const vertexStride = (t: ShaderType): number => (t.kind === 'vec' ? t.n * 4 : 4);
-
-/** A colour target whose format accepts this fragment output, or `''` when none does. */
-function targetFormat(t: ShaderType): string {
-  if (t.kind === 'scalar' && t.scalar === 'f32') return 'r32float';
-  if (t.kind !== 'vec' || t.n !== 4) return '';
-  return t.elem === 'f32'
-    ? 'rgba8unorm'
-    : t.elem === 'u32'
-      ? 'rgba8uint'
-      : t.elem === 'i32'
-        ? 'rgba8sint'
-        : '';
-}
-
-const stageOfFn = (f: FuncDecl): string =>
-  f.stage ??
-  (f.attrs?.some((a) => a.startsWith('@vertex')) === true
-    ? 'vertex'
-    : f.attrs?.some((a) => a.startsWith('@fragment')) === true
-      ? 'fragment'
-      : '');
-
-/** The `@location` fields of an entry's IO, flattened: a bare parameter that carries one, or
- *  the located fields of the struct it takes (or returns). A `@builtin` carries no location
- *  and is supplied by the pipeline, so it is not listed. */
-function locatedIo(
-  m: ModuleDecl,
-  type: ShaderType,
-  location: number | undefined,
-): { location: number; type: ShaderType }[] | null {
-  if (location !== undefined) return [{ location, type }];
-  if (type.kind !== 'struct') return [];
-  const decl = m.structs.find((s) => s.name === type.name);
-  if (decl === undefined) return null;
-  return decl.fields.flatMap((f) =>
-    f.location === undefined ? [] : [{ location: f.location, type: f.type }],
-  );
-}
-
-/** The pipeline for a render pair, or `[null, reason]`. */
-function pipelineOf(m: ModuleDecl): [PipelineSpec | null, string] {
-  const vs = m.funcs.find((f) => stageOfFn(f) === 'vertex');
-  const fs = m.funcs.find((f) => stageOfFn(f) === 'fragment');
-  if (vs === undefined || fs === undefined) return [null, 'no vertex + fragment pair'];
-
-  const inputs: { location: number; type: ShaderType }[] = [];
-  for (const p of vs.params) {
-    if (p.builtin !== undefined) continue;
-    const located = locatedIo(m, p.type, p.location);
-    if (located === null)
-      return [null, `vertex input struct ${JSON.stringify(p.type)} is not declared`];
-    inputs.push(...located);
-  }
-  const buffers = [];
-  for (const input of inputs) {
-    const format = vertexFormat(input.type);
-    if (format === '')
-      return [null, `no GPUVertexFormat for a @location(${String(input.location)}) input`];
-    buffers.push({
-      arrayStride: vertexStride(input.type),
-      attributes: [{ shaderLocation: input.location, offset: 0, format }],
-    });
-  }
-
-  const ret = fs.ret;
-  const outputs = locatedIo(m, ret, ret.kind === 'struct' ? undefined : 0);
-  if (outputs === null) return [null, 'fragment output struct is not declared'];
-  if (outputs.length === 0) return [null, 'the fragment entry writes no @location output'];
-  // A `@builtin(frag_depth)` output needs a depth attachment the gate does not describe.
-  const retStruct =
-    ret.kind === 'struct' ? m.structs.find((st) => st.name === ret.name) : undefined;
-  if (retStruct?.fields.some((f) => f.builtin === 'frag_depth') === true) {
-    return [null, 'the fragment entry writes @builtin(frag_depth), which needs a depth attachment'];
-  }
-  // Targets are POSITIONAL in WebGPU, so a gap in the `@location` numbering (0 and 2) would put
-  // location 2's format at index 1 and validate the wrong thing. Refuse the module instead.
-  const sorted = [...outputs].sort((a, b) => a.location - b.location);
-  if (sorted.some((out, i) => out.location !== i)) {
-    return [null, 'the fragment @location numbers have a gap, which a target list cannot express'];
-  }
-  const targets: { format: string }[] = [];
-  for (const out of sorted) {
-    const format = targetFormat(out.type);
-    if (format === '')
-      return [null, `no colour-target format for a @location(${String(out.location)}) output`];
-    targets.push({ format });
-  }
-  return [{ vertexEntry: vs.name, fragmentEntry: fs.name, buffers, targets }, ''];
-}
 
 /** Each example whose module makes a console call, as the WGSL `compile(src, { console: 'gpu' })`
  *  writes it (surface §66): a second program, with the `_console` buffer and its stores, that Tint
@@ -1273,6 +1159,17 @@ const SCALAR_CAST_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: 
   return [{ id: 'scalar-cast/typed', module: c.module, renderable: true }];
 })();
 
+/** `recursion/cycles`, judged as an example is: direct and mutual call cycles in a fragment entry
+ *  (change 0163). Tint and ANGLE must accept the state machine and its stack. */
+const RECURSION_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: boolean }[] => {
+  const c = compile(RECURSION_SOURCE);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0) {
+    throw new Error(`the recursion program does not compile: ${errors[0]!.message}`);
+  }
+  return [{ id: 'recursion/cycles', module: c.module, renderable: true }];
+})();
+
 // ── The const-call leg (#613, Rule 13.3) ──
 
 /** A render pair whose fragment entry makes the calls Tint accepts beside the ones it refuses:
@@ -1316,8 +1213,9 @@ const CONST_CALL_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: b
 })();
 
 /** The WGSL the writer emitted for #613's programs, and what Tint said of each (measured on
- *  Chromium 141.0.7390.37, SwiftShader). The front end now refuses each source. `K` is the
- *  issue's module const, `pow((-2.0), 2.0)`, and `x` a run-time value. */
+ *  Chromium 141.0.7390.37, SwiftShader). Each is an instrument that Tint must refuse. The front
+ *  end refuses the range sources and the module const, and the pass binds the others (change 0156).
+ *  `K` is the issue's module const, `pow((-2.0), 2.0)`, and `x` a run-time value. */
 const CONST_CALL_REFUSED: readonly { readonly rhs: string; readonly message: string }[] = [
   { rhs: 'pow(-2.0, 0.5)', message: "'-2.0 ^ 0.5' cannot be represented as 'abstract-float'" },
   { rhs: 'pow(-2.0, 2.0)', message: "'-2.0 ^ 2.0' cannot be represented as 'abstract-float'" },
@@ -1388,7 +1286,7 @@ interface VsOut {
 /** A render pair whose fragment entry adds each form's call to `y`, after the helpers they need. */
 const constBindSource = (forms: readonly BoundForm[]): string => {
   const helpers = forms.map((f) => f.helpers).filter((h) => h !== '');
-  const calls = forms.map((f) => `  y = y + ${f.call};`);
+  const calls = forms.map((f) => `${f.before ?? ''}  y = y + ${f.call};`);
   return `${CONST_BIND_HEAD}${helpers.join('\n')}
 @fragment export function fs(uv: location<0, vec2>): vec4 {
   let y: f32 = uv.x;
@@ -1398,12 +1296,92 @@ ${calls.join('\n')}
 `;
 };
 
-/** `const-bind/helpers` and `const-bind/direct`, judged as an example is. */
+const neighbour = (call: string): BoundForm => ({
+  name: call,
+  helpers: '',
+  call,
+  bound: '',
+  read: '',
+  refused: /^$/,
+});
+
+/** The forms written directly in a function that change 0168 lets compile. Each is a statement or
+ *  an expression with a constant operand, which Tint evaluates when it creates the shader if it
+ *  stays as written. */
+const INPLACE_FORMS: readonly BoundForm[] = [
+  'clamp(uv.x, 2., 1.)',
+  'clamp(0.5, 2., 1.)',
+  'f32(clamp(i32(uv.x), 2, 1))',
+  'f32(clamp(5, 2, 1))',
+  '(1. / 0.)',
+  '(1. % 0.)',
+  '(uv.x / 0.)',
+  'f32(i32(uv.x) / 0)',
+  'f32(i32(uv.x) % 0)',
+  'f32(u32(uv.x) << 32)',
+  'f32(u32(uv.x) >> 32)',
+  'f32(1 << 40)',
+  'f32(u32(uv.x) << -1)',
+  'f32(1 << -1)',
+  'exp(100.)',
+  '(10. ** 40.)',
+  '(3e38 * 10.)',
+  '(3e38 + 3e38)',
+]
+  .map(neighbour)
+  .concat([
+    { ...neighbour('f32(ls)'), before: '  let ls: u32 = u32(uv.x);\n  ls <<= 32;\n' },
+    { ...neighbour('f32(rs)'), before: '  let rs: i32 = i32(uv.x);\n  rs >>= -1;\n' },
+  ]);
+
+/** The module constants and module variables that change 0168 lets compile at module scope, and
+ *  the compound assignments by a zero. The module forms hand Tint a folded value or the
+ *  `min(max(e, low), high)` spelling of a crossed float clamp. */
+const MODULE_AND_COMPOUND_FORMS: readonly BoundForm[] = [
+  ['f32', 'clamp(0.5, 2., 1.)', ''],
+  ['i32', '1 << 40', 'f32'],
+  ['u32', 'u32(3) >> 32', 'f32'],
+  ['i32', '1 << -1', 'f32'],
+  ['i32', 'i32(7) / 0', 'f32'],
+  ['i32', 'i32(7) % 0', 'f32'],
+]
+  .flatMap(([type, init, wrap], i) =>
+    (['const', 'let'] as const).map((declare): BoundForm => {
+      const name = `${declare === 'const' ? 'MK' : 'MV'}${String(i)}`;
+      return {
+        ...neighbour(wrap === '' ? name : `${wrap}(${name})`),
+        helpers: `${declare} ${name}: ${type} = ${init};`,
+      };
+    }),
+  )
+  .concat(
+    (
+      [
+        ['i32', 'i32(uv.x)', '/= 0'],
+        ['i32', 'i32(uv.x)', '%= 0'],
+        ['u32', 'u32(uv.x)', '/= 0'],
+        ['u32', 'u32(uv.x)', '%= 0'],
+        ['f32', 'uv.x', '/= 0.'],
+        ['f32', 'uv.x', '%= 0.'],
+      ] as const
+    ).map(([type, init, op], i) => ({
+      ...neighbour(type === 'f32' ? `cf${String(i)}` : `f32(cf${String(i)})`),
+      before: `  let cf${String(i)}: ${type} = ${init};\n  cf${String(i)} ${op};\n`,
+    })),
+  );
+
+/** `const-bind/helpers`, `const-bind/direct`, `const-bind/nested` and `const-bind/domain` (the
+ *  class D forms of decision D8, each with a neighbour inside the domain), judged as an example
+ *  is. */
 const CONST_BIND_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: boolean }[] =>
   (
     [
       ['const-bind/helpers', HELPER_FORMS],
       ['const-bind/direct', DIRECT_FORMS],
+      ['const-bind/nested', NESTED_FORMS],
+      ['const-bind/domain', CLASS_D_FORMS.concat(CLASS_D_NEIGHBOURS.map(neighbour))],
+      ['const-bind/in-place', INPLACE_FORMS],
+      ['const-bind/module-scope', MODULE_AND_COMPOUND_FORMS],
     ] as const
   ).map(([id, forms]) => {
     const c = compile(constBindSource(forms));
@@ -1433,11 +1411,94 @@ const CONST_BIND_REFUSED: readonly { readonly rhs: string; readonly message: str
     message: "'offset' + 'count' must be less than or equal to the bit width of 'e'",
   },
   { rhs: 'vec2<f32>(1.0, x)[2]', message: 'index 2 out of bounds [0..1]' },
+  { rhs: 'clamp(x, 2.0, 1.0)', message: "clamp called with 'low' (2.0) greater than 'high' (1.0)" },
+  {
+    rhs: 'clamp(0.5, 2.0, 1.0)',
+    message: "clamp called with 'low' (2.0) greater than 'high' (1.0)",
+  },
+  {
+    rhs: 'f32(clamp(i32(x), 2, 1))',
+    message: "clamp called with 'low' (2) greater than 'high' (1)",
+  },
+  { rhs: '(1.0 % 0.0)', message: "'1.0 % 0.0' cannot be represented as 'abstract-float'" },
+  { rhs: 'f32(i32(x) / 0)', message: 'integer division by zero is invalid' },
+  { rhs: 'f32(i32(x) % 0)', message: 'integer division by zero is invalid' },
+  {
+    rhs: 'f32(u << 32u)',
+    message: 'shift left value must be less than the bit width of the lhs, which is 32',
+  },
+  {
+    rhs: 'f32(u >> 32u)',
+    message: 'shift right value must be less than the bit width of the lhs, which is 32',
+  },
+  {
+    rhs: 'f32(1i << 40u)',
+    message: 'shift left value must be less than the bit width of the lhs, which is 32',
+  },
+  { rhs: 'f32(u << -1)', message: "value -1 cannot be represented as 'u32'" },
+  { rhs: 'f32(1 << -1)', message: "value -1 cannot be represented as 'u32'" },
+  { rhs: 'pow(10.0, 40.0)', message: "cannot be represented as 'f32'" },
+  { rhs: '(3e+38 * 10.0)', message: "cannot be represented as 'f32'" },
+  { rhs: '(3e+38 + 3e+38)', message: "cannot be represented as 'f32'" },
   { rhs: 'quantizeToF16(10000000000.0)', message: "cannot be represented as 'f16'" },
   { rhs: 'unpack2x16float(31744u).x', message: "value inf cannot be represented as 'f32'" },
   { rhs: 'bitcast<f32>(2139095040u)', message: "value inf cannot be represented as 'f32'" },
   { rhs: 'bitcast<f32>(2143289344u)', message: "value nan cannot be represented as 'f32'" },
+  { rhs: 'sqrt((sin(0.0) - 2.0))', message: 'sqrt must be called with a value >= 0' },
+  {
+    rhs: 'acos(sqrt(4.0))',
+    message: 'acos must be called with a value in the range [-1 .. 1]',
+  },
+  {
+    rhs: '(1.0 / (inverseSqrt(1.0) - 1.0))',
+    message: "'1.0 / 0.0' cannot be represented as 'abstract-float'",
+  },
+  {
+    rhs: '(1.0 / (radians(1.0) * 0.0))',
+    message: "'1.0 / 0.0' cannot be represented as 'abstract-float'",
+  },
+  { rhs: '(1.0 / sin(0.0))', message: "'1.0 / 0.0' cannot be represented as 'abstract-float'" },
+  {
+    rhs: '(((cos(1.0) + 3.0) * 3e+38) * 10.0)',
+    message: "cannot be represented as 'f32'",
+  },
+  {
+    rhs: 'bitcast<vec2<f32>>(vec2<u32>(2139095040u, 0u)).x',
+    message: "value inf cannot be represented as 'f32'",
+  },
+  {
+    rhs: 'bitcast<vec2<f32>>(vec2<u32>(0u, 2143289344u)).y',
+    message: "value nan cannot be represented as 'f32'",
+  },
 ];
+
+/** The float forms that a module constant keeps refused until change 0168's F6. Each is the
+ *  hand-written `const K: f32 = …;` at module scope, which Tint must refuse. */
+const CONST_BIND_MODULE_REFUSED: readonly { readonly rhs: string; readonly message: string }[] = [
+  { rhs: '(1.0 / 0.0)', message: "'1.0 / 0.0' cannot be represented as 'abstract-float'" },
+  { rhs: '(1.0 % 0.0)', message: "'1.0 % 0.0' cannot be represented as 'abstract-float'" },
+  { rhs: 'exp(100.0)', message: "cannot be represented as 'f32'" },
+  { rhs: 'pow(10.0, 40.0)', message: "cannot be represented as 'f32'" },
+  { rhs: '(3e+38 * 10.0)', message: "cannot be represented as 'f32'" },
+  { rhs: '(3e+38 + 3e+38)', message: "cannot be represented as 'f32'" },
+];
+
+function constBindModuleJobs(): Job[] {
+  return CONST_BIND_MODULE_REFUSED.map(({ rhs, message }) => ({
+    id: `const-bind/module-refused: ${rhs}`,
+    wgsl: `const K: f32 = ${rhs};
+@group(0) @binding(0) var<storage, read_write> out: array<f32>;
+@compute @workgroup_size(1)
+fn main() {
+  out[0] = K;
+}
+`,
+    glsl: null,
+    pipeline: null,
+    pipelineSkip: 'a spelling the const-bind leg hands Tint to refuse',
+    refusedBind: message,
+  }));
+}
 
 /** The refused spellings as jobs: a compute entry over `out`. */
 function constBindJobs(): Job[] {
@@ -1985,24 +2046,19 @@ function jobs(): Job[] {
     ...ENTRY_IO_EXAMPLES,
     ...OPEN_LOOP_EXAMPLES,
     ...SCALAR_CAST_EXAMPLES,
+    ...RECURSION_EXAMPLES,
   ]
     .map((ex) => {
       const cut = ex.id === CUT;
       const wgsl = emitModule(ex.module);
-      const glsl = ex.renderable
-        ? {
-            vertex: emitGlslModule(ex.module, 'vertex'),
-            fragment: emitGlslModule(ex.module, 'fragment'),
-          }
-        : null;
-      const [pipeline, pipelineSkip] = pipelineOf(ex.module);
+      const emittedWgsl = cut ? corrupt(wgsl) : wgsl;
+      const { glsl, ...pair } = renderPairOf(ex.module, ex.renderable, emittedWgsl);
       return {
         id: ex.id,
-        wgsl: cut ? corrupt(wgsl) : wgsl,
+        wgsl: emittedWgsl,
         glsl:
           glsl && cut ? { vertex: corrupt(glsl.vertex), fragment: corrupt(glsl.fragment) } : glsl,
-        pipeline,
-        pipelineSkip,
+        ...pair,
       };
     })
     .concat(
@@ -2013,6 +2069,7 @@ function jobs(): Job[] {
       wrapperSpellingJobs(),
       constCallJobs(),
       constBindJobs(),
+      constBindModuleJobs(),
       entryIoJobs(),
       reservedNamesJobs(),
       q1bJobs(),
@@ -2184,7 +2241,10 @@ async function compileInPage(input: {
       id: job.id,
       wgslErrors: await wgslErrors(job.wgsl),
       glslErrors: job.glsl === null ? null : glslErrors(job.glsl.vertex, job.glsl.fragment),
-      pipelineErrors: job.pipeline === null ? null : await pipelineErrors(job.wgsl, job.pipeline),
+      pipelineErrors:
+        job.pipeline === null
+          ? null
+          : await pipelineErrors(job.pipelineWgsl ?? job.wgsl, job.pipeline),
     });
   }
   return {

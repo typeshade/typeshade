@@ -13,24 +13,13 @@ class Frame {
 
 declare const frame: uniform<Frame>;
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const xs: array<f32, 3> = [-1, 3, -1];
-  const ys: array<f32, 3> = [-1, -1, 3];
-  const i = i32(vi);
-  const p: vec2 = vec2(xs[i], ys[i]);
-  return { pos: vec4(p, 0, 1), uv: p * 0.5 + vec2(0.5, 0.5) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): vec4 {
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(p.x / size.x, 1 - p.y / size.y);
   // A bump whose normal tilts away from the centre, lit from the upper left, seen head on.
-  const c: vec2 = v.uv - vec2(0.5, 0.5);
+  const c: vec2 = uv - vec2(0.5, 0.5);
   const n: vec3 = normalize(vec3(c.x, c.y, 0.6));
   const toLight: vec3 = normalize(vec3(-0.4, 0.5, 0.75));
   const fromLight: vec3 = normalize(vec3(0.4, -0.5, -0.75));
@@ -48,7 +37,7 @@ export function fs(v: VsOut): vec4 {
   const gain: f32 = determinant(transpose(frame.m));
   // Three bands from the column's index: its leading bit, its low nibble read back through
   // the reversed word, and its count of set bits written into bits 8 to 11 and pulled out.
-  const col: u32 = u32(v.uv.x * 255) + 1;
+  const col: u32 = u32(uv.x * 255) + 1;
   const lead: u32 = firstLeadingBit(col);
   const nibble: u32 = extractBits(reverseBits(col), 28, 4);
   const word: u32 = insertBits(col, countOneBits(col), 8, 4);

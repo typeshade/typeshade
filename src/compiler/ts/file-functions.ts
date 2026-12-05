@@ -19,6 +19,7 @@ export type MemberInstantiator = (
   cf: ClassFunction,
   node: ts.CallExpression | ts.NewExpression,
   on: ts.Expression | undefined,
+  argTypes: readonly (ShaderType | undefined)[],
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
   scope: LoweringScope,

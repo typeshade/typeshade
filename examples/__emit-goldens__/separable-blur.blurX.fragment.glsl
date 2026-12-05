@@ -13,7 +13,7 @@ vec3 pattern(vec2 uv) {
   return (mix(vec3(0.1, 0.2, 0.5), vec3(1.0, 0.8, 0.3), vec3(rings, rings, rings)) * (0.6 + (0.4 * stripes)));
 }
 in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
   vec2 _licm0 = uv;
@@ -25,5 +25,5 @@ void main() {
     sum = (sum + (pattern((_licm0 + vec2((float(i) * step), 0.0))) * w));
     total = (total + w);
   }
-  color = vec4((sum / total), 1.0);
+  _ret = vec4((sum / total), 1.0);
 }

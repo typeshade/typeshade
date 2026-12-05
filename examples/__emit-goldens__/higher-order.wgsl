@@ -1,23 +1,9 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Ring {
   n: i32,
   radius: f32,
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  let x = ((f32((vi & 1u)) * 4.0) - 1.0);
-  let y = ((f32((vi >> 1u)) * 4.0) - 1.0);
-  return VsOut(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>(x, y));
-}
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn around4_fs_petal(r: f32, p: vec2<f32>) -> f32 {
   let _licm0 = p.x;
@@ -70,8 +56,8 @@ fn array_some_fs_p(p: vec2<f32>, bands: ptr<function, array<f32, 3>>) -> bool {
 }
 
 @fragment
-fn fs(v: VsOut) -> FsOut {
-  let p = v.uv;
+fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
+  let p = vec2<f32>((((2.0 * frag.x) / size.x) - 1.0), (1.0 - ((2.0 * frag.y) / size.y)));
   var col: vec3<f32> = vec3<f32>(0.05, 0.06, 0.1);
   col = mix(col, vec3<f32>(0.95, 0.7, 0.3), (1.0 - smoothstep(0.0, 0.01, (length(p) - 0.2))));
   col = mix(col, vec3<f32>(0.3, 0.7, 0.95), (1.0 - smoothstep(0.0, 0.01, around4_fs_petal(0.1, p))));
@@ -85,5 +71,5 @@ fn fs(v: VsOut) -> FsOut {
   var bands: array<f32, 3> = array<f32, 3>(0.8, 0.88, 0.96);
   let _ifc0 = array_some_fs_p(p, &bands);
   col = select(col, vec3<f32>(1.0), _ifc0);
-  return FsOut(vec4<f32>(col, 1.0));
+  return vec4<f32>(col, 1.0);
 }

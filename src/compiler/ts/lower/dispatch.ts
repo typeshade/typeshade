@@ -23,6 +23,9 @@ export const lowerDispatch: LoweringDispatch = {
 export function createLoweringScope(
   callees?: Map<string, FuncDecl>,
   symbols?: DeclaredSymbolSink,
+  moduleKind?: 'constant' | 'variable',
 ): LoweringScope {
-  return new LoweringScope(callees, symbols, lowerDispatch);
+  const scope = new LoweringScope(callees, symbols, lowerDispatch);
+  if (moduleKind !== undefined) scope.markModuleScope(moduleKind);
+  return scope;
 }

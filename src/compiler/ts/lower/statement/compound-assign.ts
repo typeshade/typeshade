@@ -4,7 +4,6 @@ import {
   markCarriedRead,
   noteAbstractDivision,
   noteWrittenDivision,
-  noteZeroDivision,
   declarationWithType,
   kindlessSource,
   declaredWithoutType,
@@ -37,7 +36,6 @@ import {
 import {
   isIntScalar,
   isKindlessBitwise,
-  retractKindlessRefusal,
   kindlessDeclaration,
   kindlessOrigin,
   statesType,
@@ -47,12 +45,12 @@ import {
   reportIntLitRange,
 } from '../../lit-coerce.js';
 import { lowerExpression } from '../expression.js';
-import { foldConstComponents } from '../../loop-bound.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
 import { lowerLValue } from './lvalue.js';
 import { carriedOf } from '../../inferred-origin.js';
 import { undecidedTarget } from './undecided-target.js';
+import { lowerUnionCompound, takesUnionCompound } from '../../union/compound.js';
 
 export function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
   switch (kind) {
@@ -107,22 +105,24 @@ function lowerAssignOpTo(
   ) {
     return undefined;
   }
+  if (accessor === 'not-an-accessor' && takesUnionCompound(target, bop)) {
+    const operator = ts.isBinaryExpression(left.parent) ? left.parent.operatorToken : left.parent;
+    return lowerUnionCompound(
+      left.parent as ts.Expression,
+      operator,
+      left,
+      bop,
+      right,
+      target,
+      sourceFile,
+      scope,
+      diagnostics,
+    );
+  }
   let value = lowerExpression(right, sourceFile, scope, diagnostics);
   if (!value) return undefined;
   if (!isOptional(target.type) && refuseOptionalUse(value, right, sourceFile, diagnostics))
     return undefined;
-  if ((bop === '/' || bop === '%') && foldConstComponents(value, scope)?.some((v) => v === 0)) {
-    retractKindlessRefusal(value);
-    if (ts.isBinaryExpression(left.parent)) noteZeroDivision(left.parent);
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      right,
-      `Division by zero: "${right.getText(sourceFile)}" is 0 on every invocation. WGSL refuses it and GLSL ES 3.00 leaves it undefined.`,
-      TS_CODES.TYPE_MISMATCH,
-    );
-    return undefined;
-  }
   if (target.op === 'varref' && ['+', '-', '*'].includes(bop)) {
     markReadingsWith(
       scope.resolveIr(target.name),

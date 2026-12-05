@@ -6,6 +6,9 @@ struct Ray {
   vec2 origin;
   vec2 dir;
 };
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 void advance(inout Ray r, float t) {
   r.origin = (r.origin + (r.dir * t));
 }
@@ -19,12 +22,13 @@ void liftAll(inout float[3] ws, float k) {
   liftAll_liftAt(ws, k, 1);
   liftAll_liftAt(ws, k, 2);
 }
-in vec2 uv;
-layout(location = 0) out vec4 color;
+layout(location = 0) out vec4 _ret;
 
 void main() {
-  float a = uv.x;
-  float b = uv.y;
+  vec4 p = gl_FragCoord;
+  vec2 uv = vec2((p.x / size._value_.x), (1.0 - (p.y / size._value_.y)));
+  float a = (p.x / size._value_.x);
+  float b = (1.0 - (p.y / size._value_.y));
   bool _ifc0 = (a > b);
   float _ifc1 = mix(a, b, _ifc0);
   b = mix(b, a, _ifc0);
@@ -36,5 +40,5 @@ void main() {
   mat2 basis = mat2(vec2(1.0, 0.0), vec2(0.0, 1.0));
   basis[1] = (basis[1] * 0.5);
   vec2 q = (basis * (uv - vec2(0.5, 0.5)));
-  color = vec4(fract((r.origin.x * 3.0)), (w[0] * w[1]), (w[2] * (1.0 - length(q))), 1.0);
+  _ret = vec4(fract((r.origin.x * 3.0)), (w[0] * w[1]), (w[2] * (1.0 - length(q))), 1.0);
 }

@@ -1,9 +1,12 @@
 {
   "title": "Compare-exchange, uniform load, texture barrier",
-  "blurb": "The three synchronisation builtins WGSL has and this surface lacked (§48): `atomicCompareExchangeWeak`, whose result struct WGSL gives no writable name so it is bound by inference and read field by field; `workgroupUniformLoad`, a read of workgroup memory between two barriers that every invocation must reach; and `textureBarrier`. `compile()` emits WGSL and no GLSL text for it: that is not supported yet by the GLSL backend (Rule 10.5). So this one is `renderable: false` and the gate runs its Tint half alone.",
+  "blurb": "Three ways for many invocations to wait for each other or to agree on one value (§48): `atomicCompareExchangeWeak`, whose result struct WGSL gives no writable name so it is bound by inference and read field by field; `workgroupUniformLoad`, a read of workgroup memory between two barriers that every invocation must reach; and `textureBarrier`. `compile()` emits WGSL for it, and GLSL text for it is not supported yet by the GLSL backend (Rule 10.5), so this example is `renderable: false` and the gate runs its Tint half alone.",
   "group": "feature",
-  "host": "pending",
-  "waitsFor": "0145 M4.7",
+  "tiers": ["webgpu", "webgl2"],
+  "tierNotes": {
+    "cpu": "The CPU tier refuses this module: its entry reaches workgroupBarrier(), which the CPU tier does not run yet (Rule 8.24). A call there throws with that message, and examples/gallery-hosts.test.ts holds the refusal."
+  },
+  "host": "run",
   "renderable": false,
   "reason": "storageBuffer, compute"
 }

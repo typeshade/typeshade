@@ -6,13 +6,10 @@
 // the reqs/ items of these rules read these keywords in it.
 
 import ts from 'typescript';
-import { emitGlslModule } from '../../core/backends/glsl.js';
 import { emitModule } from '../../core/backends/wgsl.js';
-import type { ConsoleLog } from '../../core/console.js';
 import { generateModuleJs } from '../../core/cpu-codegen.js';
 import { zeroOf } from '../../core/cpu-runtime.js';
 import { type EntryBinding, type HandleBinding, type Layout } from '../../core/host-entry.js';
-import type { KernelGlLoop } from '../../core/host-kernel-gl.js';
 import type { KernelFace, KernelLoop, KernelParam } from '../../core/host-kernel.js';
 import type { HostType } from '../../core/host-values.js';
 import type { ConstDecl, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
@@ -20,6 +17,7 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { addsTo } from './host-face/entry-shapes.js';
 import { keyedStructsOf } from './host-face/private-keys.js';
 import { grownChecked, lowerKernelFor, madeFace } from './host-face/made.js';
+import { recordedEntries } from './host-face/recorded-entries.js';
 import { exportsOf, type ExportRef } from './host-face/exports.js';
 import { wgslLoweredOf } from './source-file/wgsl-lowered.js';
 import { buildManifest, layoutOf } from '../../core/manifest.js';
@@ -30,12 +28,11 @@ import {
   reachOf,
   type BindingReach,
 } from '../../core/manifest/reach.js';
-import { CONSOLE_NAMES, consoleBuffer } from '../../core/passes/console-buffer.js';
 import { fnReads, fnWrites } from '../../core/passes/effects.js';
-import { lowerKernelGl } from '../../core/passes/kernel-lower.js';
+import { ERROR_NAMES } from '../../core/passes/error-record.js';
 import { projectKernelInputs } from '../../core/passes/kernel-project.js';
-import { proveKernels, type KernelProof } from '../../core/passes/parallel-loop.js';
-import { emittedName, inheritSpellings, spellingsOf } from '../../core/spelling-plan.js';
+import { proveKernels } from '../../core/passes/parallel-loop.js';
+import { kernelGl } from './host-face/kernel-gl.js';
 import { authorTypeText } from './context.js';
 import { hostContentReads } from './host-content-access.js';
 import { exportDocs, type ExportDocs } from './host-docs.js';
@@ -222,36 +219,13 @@ export function hostFace(source: string, options: HostFaceOptions): HostFace {
     return e;
   });
 
-  let wgsl = r.wgsl ?? '';
-  let emitted: ModuleDecl = m;
-  let log: ConsoleLog | undefined;
-  let logged = final;
-  if (options.console === 'gpu') {
-    const recorded = consoleBuffer(m);
-    if (recorded.log !== undefined) {
-      log = recorded.log;
-      // Why: the recorded module takes the plan of `m`, so its entries keep the host's names.
-      emitted = inheritSpellings(recorded.module, m);
-      wgsl = emitModule(emitted);
-      const rm = recorded.module;
-      const rDeclared = new Set(rm.funcs.map((f) => f.name));
-      const rCallees = new Map(rm.funcs.map((f) => [f.name, calleesOf(f, rDeclared)]));
-      const rTouched = new Map(
-        rm.funcs.map((f) => [
-          f.name,
-          new Set([...(fnReads(rm).get(f.name) ?? []), ...(fnWrites(rm).get(f.name) ?? [])]),
-        ]),
-      );
-      const reaches = (fn: string): boolean =>
-        [...closureOf(fn, rCallees)].some((g) => rTouched.get(g)?.has(CONSOLE_NAMES.binding));
-      logged = final.map((e): FaceExport => {
-        if ((e.kind === 'compute' || e.kind === 'fragment') && reaches(e.entry.fn))
-          return { ...e, entry: { ...e.entry, console: true } } as FaceExport;
-        return e;
-      });
-    }
-  }
-
+  const {
+    wgsl,
+    emitted,
+    log,
+    logged: recordedExports,
+  } = recordedEntries(m, final, options, r.wgsl ?? '');
+  let logged = recordedExports;
   const wgslInteger =
     guardOf(wgsl).guard !== undefined ? emitModule(emitted, { fp64Flavor: 'integer' }) : undefined;
 
@@ -410,6 +384,7 @@ function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   if ('none' in argsLayout)
     return { kind: 'kernel', name, face: { ...face, noGpu: argsLayout.none }, ranges: [] };
   const partNames = new Set([
+    ERROR_NAMES.binding,
     ...plan.loops.flatMap((l) => (l.reduce?.vars ?? []).map((v) => v.binding)),
     ...plan.loops.flatMap((l) => (l.push !== undefined ? [l.push.binding] : [])),
     ...(plan.words ?? []).map((w) => w.binding),
@@ -542,19 +517,25 @@ function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
   const collected = params.find((p) => p.k === 'collection');
   const textured = params.some((p) => p.k === 'texture');
   const pushing = plan.loops.findIndex((l) => l.push !== undefined);
-  const gl: ReturnType<typeof kernelGl> = textured
-    ? { noWebgl2: 'it takes a texture, which the WebGL2 tier does not bind yet (change 0077)' }
-    : collected !== undefined
+  const gl: ReturnType<typeof kernelGl> =
+    plan.errors !== undefined
       ? {
-          noWebgl2: `it takes the Map or Set "${collected.name}", which is not supported yet on the WebGL2 tier (Rule 11.8, change 0080)`,
+          noWebgl2:
+            'it reaches an unproved "as" cast, which is not supported yet on the WebGL2 tier for a kernel function (change 0161)',
         }
-      : pushing >= 0
-        ? {
-            noWebgl2: `loop ${pushing + 1} pushes onto an array, which is not supported yet on the WebGL2 tier (Rule 11.8, change 0078)`,
-          }
-        : kernelGl(f, m, proof!, params);
+      : textured
+        ? { noWebgl2: 'it takes a texture, which the WebGL2 tier does not bind yet (change 0077)' }
+        : collected !== undefined
+          ? {
+              noWebgl2: `it takes the Map or Set "${collected.name}", which is not supported yet on the WebGL2 tier (Rule 11.8, change 0080)`,
+            }
+          : pushing >= 0
+            ? {
+                noWebgl2: `loop ${pushing + 1} pushes onto an array, which is not supported yet on the WebGL2 tier (Rule 11.8, change 0078)`,
+              }
+            : kernelGl(f, m, proof!, params);
   const projectedModule =
-    collected === undefined && pushing < 0 && plan.trips === undefined
+    collected === undefined && pushing < 0 && plan.trips === undefined && plan.errors === undefined
       ? projectKernelInputs(plan, f)
       : undefined;
   const projectedSubgroup =
@@ -629,11 +610,13 @@ function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
       pushing < 0 &&
       collected === undefined &&
       plan.finish === undefined &&
-      plan.trips === undefined
+      plan.trips === undefined &&
+      plan.errors === undefined
         ? { fuse: fuseRecord(f, plan, proof!, c.fuse.origin) }
         : {}),
       gpu: {
         wgsl,
+        ...(plan.errors !== undefined ? { errors: plan.errors } : {}),
         ...(projected !== undefined ? { projected } : {}),
         ...(wgslInteger !== undefined ? { wgslInteger } : {}),
         ...(wgslSubgroup !== undefined ? { wgslSubgroup } : {}),
@@ -696,51 +679,6 @@ function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
     },
     ranges: plan.ranges,
   };
-}
-
-function kernelGl(
-  f: FuncDecl,
-  m: ModuleDecl,
-  proof: KernelProof,
-  params: readonly KernelParam[],
-): { loops: KernelGlLoop[] } | { noWebgl2: string } {
-  const plan = lowerKernelGl(f, m, proof);
-  if ('noWebgl2' in plan) return plan;
-  const loops: KernelGlLoop[] = [];
-  for (const l of plan.loops) {
-    let glsl: string;
-    try {
-      glsl = emitGlslModule(l.module, 'fragment');
-    } catch (e) {
-      return { noWebgl2: `its GLSL did not emit: ${e instanceof Error ? e.message : String(e)}` };
-    }
-    loops.push({
-      glsl,
-      out: l.out,
-      outScalar: l.outScalar,
-      reads: l.reads.map((r) => {
-        const p = params.find((x) => x.name === r.param) as KernelParam & { k: 'array' };
-        return {
-          param: r.param,
-          name: r.name,
-          glsl: emittedName(spellingsOf(l.module).glsl.bindings, r.name),
-          layout: p.layout,
-        };
-      }),
-      uniforms: l.uniforms.map((u) => {
-        return {
-          name: u.name,
-          glsl: emittedName(spellingsOf(l.module).glsl.bindings, u.name),
-          scalar: (u.type.kind === 'vec'
-            ? u.type.elem
-            : (u.type as { scalar: string }).scalar) as 'f32',
-          n: u.type.kind === 'vec' ? u.type.n : 1,
-          ...(u.lengthOf !== undefined ? { lengthOf: u.lengthOf } : {}),
-        };
-      }),
-    });
-  }
-  return { loops };
 }
 
 function faceOf(ref: ExportRef, c: FaceCtx): FaceExport | BindingRef {

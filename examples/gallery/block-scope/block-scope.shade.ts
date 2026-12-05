@@ -17,32 +17,18 @@
 
 const RINGS: f32 = 6;
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-interface FsOut {
-  color: vec4;
-}
-
-// Fullscreen triangle, as `cutout.shade.ts` draws it: no vertex buffer, a centred [-1, 1] uv.
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const x = f32(vi & 1) * 4 - 1;
-  const y = f32(vi >> 1) * 4 - 1;
-  return { pos: vec4(x, y, 0, 1), uv: vec2(x, y) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): FsOut {
-  const r = length(v.uv);
+export function fs(frag: builtin<"position">): vec4 {
+  const uv = vec2(2 * frag.x / size.x - 1, 1 - 2 * frag.y / size.y);
+  const r = length(uv);
   // Where in its ring this pixel is, 0 at the inner edge and 1 at the outer: a float `%=`.
   let band: f32 = r * RINGS;
   band %= 1;
   // The same operator on a vector: where in its cell this pixel is, both components at once.
   // WGSL keeps `cell %= 1.`; GLSL ES 3.00 takes `floatMod` on the whole `vec2`.
-  let cell: vec2 = v.uv * RINGS;
+  let cell: vec2 = uv * RINGS;
   cell %= 1;
   // Four steps up across the band, then three dips: the same counter name in two loops, and
   // the same `p` in two bodies.
@@ -60,7 +46,7 @@ export function fs(v: VsOut): FsOut {
   let tint: vec3 = vec3(0.1, 0.2, 0.5);
   if (r < 0.5) {
     const p = 1 - r * 2;
-    tint = mix(tint, vec3(1, 0.9, 0.6), vec3(p, p, p));
+    tint = mix(tint, vec3(1, 0.9, 0.6), vec3(p));
   }
   // Sixteen levels of the band, a shift down and back up inside the range a 32-bit integer has.
   const levels: u32 = u32(band * 255) >> 4;
@@ -71,5 +57,5 @@ export function fs(v: VsOut): FsOut {
   // interiors lift.
   const grid = min(abs(cell.x), abs(cell.y));
   const shaded: vec3 = tint * acc + stepped * 0.1 + grid * 0.05;
-  return { color: vec4(shaded / RINGS * 4, 1) };
+  return vec4(shaded / RINGS * 4, 1);
 }

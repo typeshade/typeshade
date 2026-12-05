@@ -103,6 +103,17 @@ and every person reads this file before any other document of this repository.
   returned as a value instead, as JavaScript writes it: `[a, b] = order(a, b)`. The agent
   proposed this on 2026-11-16 as what follows from removing the qualifiers, and reported it to
   the owner; proposal 0142 records it as its decision 8.
+- Addition, 2026-12-03: how the sentence "A program never runs with a meaning JavaScript would
+  not give it." reads for a number. Proposal 0168 (in draft) asked this as its question 1, with
+  two readings. The narrow reading: the entry's subject is how an object is passed. The broad
+  reading: the sentence holds for every value, a number included. The agent gave no
+  recommendation. The owner asked why: "정답이 없는 이유는". The agent listed these facts: the
+  entry's subject is how an object is passed; every f32 operation already differs from
+  JavaScript's f64 value; the owner's decision of 2026-11-17 (Amendment A8 of change 0134);
+  decision D8 of change 0156. The agent's inference was that the existing decisions fit the
+  narrow reading. The agent asked "좁은 읽기로 기록할까요?", and the owner answered "예".
+  - The sentence is about how an object is passed.
+  - A number's value on the device may differ from JavaScript's f64 value.
 
 ### OD-6. Nothing is released yet: the bundled builds were tests
 

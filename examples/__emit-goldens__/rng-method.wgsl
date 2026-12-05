@@ -1,15 +1,8 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
-struct FsOut {
-  @location(0) color: vec4<f32>,
-}
-
 struct Rng {
   state: u32,
 }
+
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn Rng_next(self_: ptr<function, Rng>) -> f32 {
   (*self_).state = (((*self_).state * 747796405u) + 2891336453u);
@@ -22,16 +15,9 @@ fn Rng_new_into(_dst: ptr<function, Rng>, seed: u32) {
   Rng_next(_dst);
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  let x = ((f32((vi & 1u)) * 4.0) - 1.0);
-  let y = ((f32((vi >> 1u)) * 4.0) - 1.0);
-  return VsOut(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>(x, y));
-}
-
 @fragment
-fn fs(v: VsOut) -> FsOut {
-  let cell = vec2<u32>(u32(((v.uv.x + 1.0) * 96.0)), u32(((v.uv.y + 1.0) * 96.0)));
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let cell = vec2<u32>(u32((((((2.0 * p.x) / size.x) - 1.0) + 1.0) * 96.0)), u32((((1.0 - ((2.0 * p.y) / size.y)) + 1.0) * 96.0)));
   var rng: Rng;
   Rng_new_into(&rng, (((cell.x * 1973u) + (cell.y * 9277u)) + 26699u));
   let _seq0 = Rng_next(&rng);
@@ -46,6 +32,6 @@ fn fs(v: VsOut) -> FsOut {
     _seq4 = 0.0;
   }
   let sparkle = _seq4;
-  let base = mix(vec3<f32>(0.08, 0.1, 0.16), vec3<f32>(0.3, 0.22, 0.35), ((v.uv.y * 0.5) + 0.5));
-  return FsOut(vec4<f32>(((base + ((grain - vec3<f32>(0.5)) * 0.12)) + vec3<f32>(sparkle)), 1.0));
+  let base = mix(vec3<f32>(0.08, 0.1, 0.16), vec3<f32>(0.3, 0.22, 0.35), (((1.0 - ((2.0 * p.y) / size.y)) * 0.5) + 0.5));
+  return vec4<f32>(((base + ((grain - vec3<f32>(0.5)) * 0.12)) + vec3<f32>(sparkle)), 1.0);
 }

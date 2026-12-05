@@ -9,6 +9,7 @@ import { autoVars } from '../../core/passes/opt/index.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
 import { exampleSource } from '../../../examples/_example-file.js';
+import { fragmentOnEveryCpuPath, pixelOfCentredUv } from '../../testing/pixel-paths.js';
 
 const RUN = (body: string): string =>
   `"use typeshade";\n${body}\n@fragment\nexport function fs(): vec4 { return vec4(run(2.), 0., 0., 1.); }\n`;
@@ -653,7 +654,7 @@ export function run(k: f32): f32 {
 
   it('a choice made at run time, a value, a builtin, or nothing', () => {
     expect(
-      only(
+      errorsOf(
         RUN(`${APPLY}function cube(x: f32): f32 {
   return x * x * x;
 }
@@ -661,9 +662,7 @@ export function run(k: f32): f32 {
   return apply(k > 1. ? sq : cube, k);
 }`),
       ),
-    ).toBe(
-      `${F.UNSUPPORTED} "f" of "apply" takes a function, which a call hands over by its name or as an arrow function written there; "k > 1. ? sq : cube" would choose one at run time, and a shader has no function value to choose with.`,
-    );
+    ).toEqual([]);
     expect(
       only(
         RUN(`${APPLY}export function run(k: f32): f32 {
@@ -698,7 +697,7 @@ export function run(k: f32): f32 {
       errorsOf(
         RUN(`function keep(f: (x: f32) => f32, x: f32): f32 {
   const g = f;
-  return x;
+  return g(x);
 }
 function sq(x: f32): f32 {
   return x * x;
@@ -706,31 +705,21 @@ function sq(x: f32): f32 {
 export function run(k: f32): f32 {
   return keep(sq, k);
 }`),
-      )[0],
-    ).toBe(
-      `${F.UNSUPPORTED} "f" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "f(...)", or hand it to a parameter that takes a function (Rule 8.18).`,
-    );
-    const fnType = `${F.UNKNOWN_TYPE} "(x: f32) => f32" is a function type, and nothing a shader holds is a function: a function takes one as a parameter, "f: (x: f32) => f32", and a call hands it a function by its name or as an arrow function written there (Rule 8.18).`;
+      ),
+    ).toEqual([]);
     expect(
-      only(
+      errorsOf(
         RUN(`function make(): (x: f32) => f32 {
   return (x) => x;
 }
-export function run(k: f32): f32 {
-  return k;
-}`),
-      ),
-    ).toBe(fnType);
-    expect(
-      only(
-        RUN(`class C {
+class C {
   f: (x: f32) => f32;
 }
 export function run(k: f32): f32 {
-  return k;
+  return make()(k);
 }`),
       ),
-    ).toBe(fnType);
+    ).toEqual([]);
   });
 
   it('a parameter of function type on a setter or an entry, and two references into one variable', () => {
@@ -800,7 +789,7 @@ export function run(k: f32): f32 {
 }`),
       )[0],
     ).toBe(
-      `${F.RECURSION} "rep" calls itself, through the functions it is handed, with a function made anew for each call, so there is no last copy of it to compile. WGSL has no call stack, so a function must not take part in a call cycle (Rule 8.4).`,
+      `${F.RECURSION} "rep" calls itself, through the functions it is handed, with a function made anew for each call, so there is no last copy of it to compile. This is not supported yet (change 0163).`,
     );
   });
 
@@ -995,14 +984,10 @@ describe('examples/gallery/higher-order/higher-order.shade.ts', () => {
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
     const at = (uv: number[]): number[] => {
-      const arg = [{ pos: [0, 0, 0, 1], uv }];
-      const oracle = r.eval('fs', arg) as { color: number[] };
-      expect(compileModuleJs(r.module).fns['fs']!(...(arg as never[]))).toEqual(oracle);
-      const s = startDebugSession(r.module, 'fs', arg as never[]);
-      s.continue();
-      const stepped = (s.result as { color: number[] }).color;
-      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle.color[i]!, 5));
-      return oracle.color.map((c) => Math.round(c * 1000) / 1000);
+      const run = fragmentOnEveryCpuPath(r.module, 'fs', pixelOfCentredUv(uv));
+      const oracle = run.oracle as number[];
+      (run.stepped as number[]).forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
+      return oracle.map((c) => Math.round(c * 1000) / 1000);
     };
     expect(at([0, 0])).toEqual([0.959, 0.706, 0.318, 1]);
     expect(at([0.5, 0])).toEqual([0.32, 0.714, 0.991, 1]);

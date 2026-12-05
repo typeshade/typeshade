@@ -1,3 +1,4 @@
+// Implements: Rule 11.27 (docs/language-design.md; traced in reqs/).
 import { type Builtin, type CpuValue, isArr } from './values.js';
 import { type Libm, makeLibm } from '../libm/index.js';
 import { nonMathBuiltins } from './non-math-builtins.js';
@@ -56,7 +57,7 @@ export const COMPONENTWISE = {
   mix: { lane: (a: number, b: number, t: number): number => a + (b - a) * t, vector: 'any' },
   smoothstep: {
     lane: (a: number, b: number, v: number): number => {
-      const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+      const t = a === b ? +(v > a) : Math.max(0, Math.min(1, (v - a) / (b - a)));
       return t * t * (3 - 2 * t);
     },
     vector: 2,

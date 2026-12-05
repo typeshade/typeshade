@@ -10,6 +10,12 @@ import {
   readIoAttributes,
 } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
+import {
+  decidedByBody,
+  implicitWidthOf,
+  markBodyDecided,
+  writesLocationNumber,
+} from './body-decided.js';
 import { authorTypeText } from '../../context.js';
 import { optionalDeclaredType, refuseOptionalAt } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -20,6 +26,7 @@ import { functionTypeOf } from '../function-types.js';
 import { referenceOf } from '../../object-reference/written.js';
 import { refuseRuntimeArraySignature } from '../runtime-array.js';
 import { pushDiag } from '../push-diag.js';
+import { invariantPositionAttr } from './invariant-position.js';
 import type { CollectedStruct } from '../../struct-model.js';
 
 export function parseParams(
@@ -34,6 +41,7 @@ export function parseParams(
     readonly fnName?: string;
     readonly mayBeKernel?: boolean;
     readonly references?: boolean;
+    readonly setter?: boolean;
   } = {},
 ): FuncDecl['params'][number][] | undefined {
   const params: FuncDecl['params'][number][] = [];
@@ -41,6 +49,7 @@ export function parseParams(
   const fnName = opts.fnName ?? opts.owner ?? 'this entry';
   const site = stage ? 'a parameter' : 'a parameter of a function that is not an entry';
   for (const p of parameters) {
+    const before = diagnostics.length;
     let unknownAttribute = false;
     for (const d of decoratorsOf(p))
       if (checkAttributeName(diagnostics, sourceFile, d, site)) unknownAttribute = true;
@@ -131,7 +140,7 @@ export function parseParams(
       );
       return undefined;
     }
-    if (functionTypeOf(p.type) !== undefined) {
+    if (opts.setter === true && functionTypeOf(p.type) !== undefined) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -143,7 +152,8 @@ export function parseParams(
       );
       return undefined;
     }
-    if (p.type === undefined) {
+    const { implicit, deferred } = implicitWidthOf(p, sourceFile);
+    if (p.type === undefined && implicit === undefined) {
       pushDiag(
         diagnostics,
         sourceFile,
@@ -154,11 +164,14 @@ export function parseParams(
       return undefined;
     }
     const referenced = opts.references === true ? referenceOf(p, sourceFile) : undefined;
-    const written = p.type;
-    const pMapped =
-      opts.mayBeKernel === true && referenced === undefined
-        ? withCollections(() => mapTsTypeToShaderType(written, sourceFile, diagnostics))
-        : mapTsTypeToShaderType(written, sourceFile, diagnostics);
+    const written = p.type ?? p;
+    const locationNumber = writesLocationNumber(p);
+    const mapped =
+      implicit ??
+      (opts.mayBeKernel === true && referenced === undefined
+        ? withCollections(() => mapTsTypeToShaderType(p.type!, sourceFile, diagnostics))
+        : mapTsTypeToShaderType(p.type!, sourceFile, diagnostics));
+    const pMapped = locationNumber ? (decidedByBody(p, sourceFile) ?? mapped) : mapped;
     if (refuseAtomicDeclaration(pMapped, written, sourceFile, diagnostics, 'a parameter'))
       return undefined;
     const pType = optionalDeclaredType(
@@ -206,7 +219,7 @@ export function parseParams(
       refuseRuntimeArraySignature(
         pType,
         { kind: 'parameter', name: p.name.text },
-        p.type,
+        written,
         sourceFile,
         diagnostics,
         (n) => structs.find((c) => c.decl.name === n)?.decl,
@@ -310,6 +323,7 @@ export function parseParams(
         );
       } else paramLocations.set(location, p.name.text);
     }
+    const invariantAttr = invariantPositionAttr(p, builtin, sourceFile, diagnostics, before);
     const param: FuncDecl['params'][number] = {
       name: p.name.text,
       type: pType,
@@ -318,10 +332,12 @@ export function parseParams(
       ...(interpolate !== undefined
         ? { interpolate, attr: `@location(${String(location)}) ${interpolateAttr!}` }
         : {}),
+      ...(invariantAttr !== undefined ? { attr: invariantAttr } : {}),
       ...(kernelArray || referenced !== undefined ? { mode: 'inout' as const } : {}),
     };
     if (builtin === undefined && location === undefined && (builtinArg || unknownAttribute))
       refusedIoParams.add(param);
+    if (deferred || locationNumber) markBodyDecided(param);
     params.push(param);
   }
   return params;

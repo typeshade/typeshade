@@ -17,14 +17,8 @@ import {
   type GroupCall,
   type PlannedCall,
 } from './fuse-group.js';
-import {
-  DispatchBatch,
-  reportOf,
-  packed,
-  type GpuBuffer,
-  type GpuCounts,
-  type Layout,
-} from './host-entry.js';
+import { RecordedBatch } from './host-entry/recorded-batch.js';
+import { reportOf, packed, type GpuBuffer, type GpuCounts, type Layout } from './host-entry.js';
 import type { CheckedEntry } from './host-compute.js';
 import { checkIncoming } from './host-failure.js';
 import {
@@ -420,7 +414,7 @@ export async function runPlan(
   let plan: SettledPlan;
   const counts: GpuCounts = { dispatches: 0, submissions: 0, groupDispatches: [] };
   const tiers = new Set<Tier>();
-  let batch: DispatchBatch | undefined;
+  let batch: RecordedBatch | undefined;
   const gpuTimes = new Map<number, number | null>();
   const run: PlanRun = {
     owner,
@@ -429,7 +423,7 @@ export async function runPlan(
     group: undefined,
     gpuTimes,
     batchOn(d) {
-      batch ??= new DispatchBatch(d, counts, gpuTimes);
+      batch ??= new RecordedBatch(d, counts, gpuTimes);
       if (batch.device !== d) throw new Error('fuse(): the device changed while the scope ran.');
       batch.group = run.group;
       return batch;

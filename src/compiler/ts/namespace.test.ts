@@ -109,8 +109,8 @@ namespace A {
   );
 });
 
-describe('a namespace does not hide a cycle', () => {
-  it('a call through a dotted name is in the recursion graph', () => {
+describe('a namespace cycle is taken', () => {
+  it('a call through a dotted name closes a cycle', () => {
     expect(
       errorsOf(
         file(
@@ -118,9 +118,7 @@ describe('a namespace does not hide a cycle', () => {
           `  return vec4(A.f(), 0., 0., 1.)`,
         ),
       ),
-    ).toEqual([
-      `${TS_CODES.RECURSION} Recursive call: "A_f" -> "A_f". WGSL has no call stack, so a function must not take part in a call cycle.`,
-    ]);
+    ).toEqual([]);
     expect(
       errorsOf(
         file(
@@ -128,9 +126,7 @@ describe('a namespace does not hide a cycle', () => {
           `  return vec4(A.f(), 0., 0., 1.)`,
         ),
       ),
-    ).toEqual([
-      `${TS_CODES.RECURSION} Recursive call: "A_f" -> "B_g" -> "A_f". WGSL has no call stack, so a function must not take part in a call cycle.`,
-    ]);
+    ).toEqual([]);
   });
 });
 

@@ -3,6 +3,7 @@ import ts from 'typescript';
 import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { boolT, f32T, i32T, u32T } from '../../../../core/ir/types.js';
+import { zeroArrayOf } from '../../large-zero/marker.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { FieldInit } from '../../struct-model.js';
 import { irNameOf, type LoweringScope } from '../../context.js';
@@ -39,7 +40,7 @@ export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undef
       if (type.size === undefined) return undefined;
       const elem = zeroExprOf(type.elem, scope);
       if (!elem) return undefined;
-      return { op: 'construct', type, args: Array.from({ length: type.size }, () => elem) };
+      return zeroArrayOf(type, elem);
     }
     case 'struct': {
       const decl = scope.structByName(type.name);

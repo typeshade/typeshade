@@ -1,11 +1,7 @@
 "use typeshade";
 
 // Step 6. A loop with an early exit: break leaves the loop as soon as the point has escaped.
-interface Frame {
-  size: vec2;
-}
-
-declare const frame: uniform<Frame>;
+declare const size: uniform<vec2>;
 
 function rounds(c: vec2): f32 {
   let z = vec2(0.0, 0.0);
@@ -22,7 +18,7 @@ function rounds(c: vec2): f32 {
 
 @fragment
 export function fs(p: builtin<"position">): vec4 {
-  const uv = (2.0 * p.xy - frame.size) / frame.size.y;
+  const uv = (2.0 * p.xy - size) / size.y;
   const t = rounds(1.3 * uv - vec2(0.6, 0.0));
   return vec4(t, sqrt(t) * 0.8, 1.0 - t, 1.0);
 }

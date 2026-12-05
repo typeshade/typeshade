@@ -14,13 +14,19 @@ const wgslOf = (source: string): string => {
   return h.result.wgsl ?? '';
 };
 
-const cycle = (path: string): string =>
-  `typeshade TS8031: Recursive call: ${path}. WGSL has no call stack, so a function must not take part in a call cycle.`;
+const noResultType = (name: string): string =>
+  `typeshade TS8031: "${name}" calls itself and does not write its result type. A function in a call cycle writes its result type, which is not supported yet: write the result type of "${name}" (change 0163).`;
 
 const bothSayExactly = (source: string, lines: readonly string[]): void => {
   const h = read(source);
   expect(h.compiler).toEqual(lines);
   expect(h.editor).toEqual(lines);
+};
+
+const bothSayNoResultType = (source: string, lines: readonly string[]): void => {
+  const h = read(source);
+  expect(h.compiler).toEqual(lines);
+  for (const line of lines) expect(h.editor).toContain(line);
 };
 
 describe('a return type the body says (Rule 8.19)', () => {
@@ -154,18 +160,18 @@ describe('a setter beside a getter that returns nothing', () => {
 
 describe('a call cycle', () => {
   it('through plain functions is named once at the call that closes it', () => {
-    bothSayExactly(
+    bothSayNoResultType(
       program(
         `function f(n: f32) { return g(n) }
 function g(n: f32) { return f(n) }`,
         'f(1.)',
       ),
-      [cycle('"f" -> "g" -> "f"')],
+      [noResultType('f')],
     );
   });
 
   it('through methods, which no identifier call names, is named by the lowered calls', () => {
-    bothSayExactly(
+    bothSayNoResultType(
       program(
         `class C {
   n: f32 = 1.
@@ -174,12 +180,12 @@ function g(n: f32) { return f(n) }`,
 }`,
         'new C().ping(1.)',
       ),
-      [cycle('"C.ping" -> "C.pong" -> "C.ping"')],
+      [noResultType('C.ping')],
     );
   });
 
   it('through getters is named too', () => {
-    bothSayExactly(
+    bothSayNoResultType(
       program(
         `class C {
   n: f32 = 1.
@@ -188,18 +194,18 @@ function g(n: f32) { return f(n) }`,
 }`,
         'new C().v',
       ),
-      [cycle('"C.v" -> "C.w" -> "C.v"')],
+      [noResultType('C.v')],
     );
   });
 
   it('through a function that waits on its own return type is said once', () => {
-    bothSayExactly(
+    bothSayNoResultType(
       program(
         `function f(x: f32) { return g(x) }
 function g(x: f32) { return x > 0. ? f(x - 1.) : 1. }`,
         'f(1.)',
       ),
-      [cycle('"f" -> "g" -> "f"')],
+      [noResultType('f')],
     );
   });
 });

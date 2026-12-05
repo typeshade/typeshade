@@ -80,12 +80,14 @@ export const SEED_COUNTS: Readonly<Record<MutationKind, number>> = {
 
 /** The least accepted mutants of each kind that must reach Tint, about 70% of the measured count.
  *  A kind that is absent is not required. Measured accepted counts at these seeds: `type-swap` 11,
- *  `arg-duplicate` 1 and `stage-swap` 1, too few to hold a floor. */
+ *  `arg-duplicate` 1 and `stage-swap` 1, too few to hold a floor. `stage-drop` measured 40 once the
+ *  gallery pictures drew with a fragment alone (fewer sources with two stages to drop), and more
+ *  seeds do not raise it. */
 export const KIND_FLOORS: Readonly<Partial<Record<MutationKind, number>>> = {
   'arg-drop': 50,
   'operator-swap': 135,
   'literal-boundary': 270,
-  'stage-drop': 45,
+  'stage-drop': 28,
 };
 
 /** The least accepted mutants of the whole corpus. */

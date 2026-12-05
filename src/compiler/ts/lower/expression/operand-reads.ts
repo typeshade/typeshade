@@ -17,7 +17,7 @@ import {
 import { foldF64ModuleConst } from '../../module-const-f64.js';
 import { pushDiag } from '../push-diag.js';
 import { TS_CODES } from '../../codes.js';
-import { f32RangeSentence } from '../const-call.js';
+import { moduleRunTimeSentence } from '../module-run-time-sentence.js';
 import { skipParens } from './parentheses.js';
 import { intElem } from './operand-shapes.js';
 
@@ -98,13 +98,13 @@ export function refuseF32OutOfRange(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
-  const v = constF32OutOfRange(e, scope);
-  if (v === undefined) return e;
+  const kind = scope.moduleScopeKind();
+  if (kind === undefined || constF32OutOfRange(e, scope) === undefined) return e;
   pushDiag(
     diagnostics,
     sourceFile,
     node,
-    f32RangeSentence(node.getText(sourceFile), v),
+    moduleRunTimeSentence(node.getText(sourceFile), kind),
     TS_CODES.TYPE_MISMATCH,
   );
   return undefined;

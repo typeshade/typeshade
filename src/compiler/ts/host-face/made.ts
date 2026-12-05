@@ -1,4 +1,9 @@
 // Implements: Rule 8.23 (docs/language-design.md; traced in reqs/).
+import { UnsupportedFeatureError } from '../../../core/backend.js';
+import type { KernelErrors } from '../../../core/check-sites.js';
+import { errorRecord } from '../../../core/passes/error-record.js';
+import { hasCheck } from '../../../core/passes/error-record/rewrite.js';
+import type { KernelPlan } from '../../../core/passes/kernel-lower-ir/types.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../../../core/ir/nodes.js';
 import { lowerKernelPruned } from '../../../core/passes/kernel-prune.js';
 import type { LowerOptions } from '../../../core/passes/kernel-lower-ir.js';
@@ -73,16 +78,39 @@ export function cpuOnly(
   if (why !== undefined) face.noGpu = why;
 }
 
+export type CheckedKernelPlan = KernelPlan & { readonly errors?: KernelErrors };
+
+function recorded(plan: KernelPlan): CheckedKernelPlan {
+  const main = errorRecord(plan.module);
+  if (main.record === undefined) return plan;
+  const { subgroupModule, ...rest } = plan;
+  const errors: KernelErrors = { ...main.record, entries: main.entries ?? [] };
+  const sub = subgroupModule === undefined ? undefined : errorRecord(subgroupModule);
+  return {
+    ...rest,
+    module: main.module,
+    ...(sub?.record?.binding === errors.binding ? { subgroupModule: sub.module } : {}),
+    errors,
+  };
+}
+
 export function lowerKernelFor(
   f: FuncDecl,
   m: ModuleDecl,
   proof: KernelProof,
   options: LowerOptions = {},
-): ReturnType<typeof lowerKernelPruned> {
-  return lowerKernelPruned(f, m, proof, {
+): CheckedKernelPlan | { readonly noGpu: string } {
+  const plan = lowerKernelPruned(f, m, proof, {
     ...options,
     ...(madeArrayOf(f)?.counted === true ? { exactTotal: true } : {}),
   });
+  if ('noGpu' in plan || !plan.module.funcs.some((g) => hasCheck(g.body))) return plan;
+  try {
+    return recorded(plan);
+  } catch (e) {
+    if (e instanceof UnsupportedFeatureError) return { noGpu: e.message };
+    throw e;
+  }
 }
 
 export function madeFace(

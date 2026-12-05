@@ -7,13 +7,14 @@ links:
 - RULE-0702: 6Uyi-hi9WG1tu7ax9gh2n6Q-f8q302HzylDMEN84kKI=
 - RULE-1102: -cdJQo2WA4TpjnWeckyYHL_BEKEh2zMfMXHfbTCbfTU=
 - RULE-1105: K5GJo9hNFgdx3uz9sYCSGUVhUfFmjaxdcr223qtGFgE=
-- RULE-1113: KB1yaBwEZGCJGKf4fvMO-7g3xpEPnWiXTo5DeUDe0Iw=
+- RULE-1113: wNsCQfjMHENc0uP_cYQbFZ5IOpbiYqVjHdLNDnls43w=
+- RULE-1127: HO5pDxhBwF9y0_WL-YZEc2CtsxZ3G_m6vpPp5kI-C28=
 normative: true
 ref: ''
-reviewed: aPSFkU-PW3FOa8BtE0swJgH4svHAzvRXdRnWaG1FdC8=
+reviewed: vwPUKPq-VdRsEAMqEUsO_E1zJ2JmVWKpdYpSshr3Wx0=
 source: docs/use-typeshade-surface.md §38
 ---
 
 # What may differ by driver: the determinism report
 
-docs/use-typeshade-surface.md §38, "What may differ by driver: the determinism report": the surface section that explains Rule 4.4, Rule 7.2, Rule 11.2, Rule 11.5, Rule 11.13.
+docs/use-typeshade-surface.md §38, "What may differ by driver: the determinism report": the surface section that explains Rule 4.4, Rule 7.2, Rule 11.2, Rule 11.5, Rule 11.13, Rule 11.27.

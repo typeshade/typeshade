@@ -17,10 +17,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
   const xs: array<f32, 3> = [-1, 3, -1];
@@ -31,7 +27,7 @@ export function vs(vi: builtin<"vertex_index">): VsOut {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   // A list of vectors, and a list of integers written without a decimal point.
   const stops: array<vec3, 3> = [vec3(0.1, 0.1, 0.35), vec3(0.9, 0.4, 0.2), vec3(1, 0.95, 0.7)];
   const weights: array<i32, 3> = [1, 2, 1];
@@ -42,5 +38,5 @@ export function fs(v: VsOut): Color {
   }
   const w = f32(weights[band]) * 0.25;
   const c: vec3 = stops[band] * (0.75 + w);
-  return { color: vec4(c, 1) };
+  return vec4(c, 1);
 }

@@ -3,10 +3,6 @@ struct VsOut {
   @location(0) uv: vec2<f32>,
 }
 
-struct Color {
-  @location(0) color: vec4<f32>,
-}
-
 @vertex
 fn vs(@builtin(vertex_index) i: u32) -> VsOut {
   var x: f32 = -1.0;
@@ -19,7 +15,7 @@ fn vs(@builtin(vertex_index) i: u32) -> VsOut {
 }
 
 @fragment
-fn fs(v: VsOut) -> Color {
+fn fs(v: VsOut) -> @location(0) vec4<f32> {
   var band: i32 = i32((v.uv.x * 4.0));
   band &= 3;
   band |= 0;
@@ -31,7 +27,7 @@ fn fs(v: VsOut) -> Color {
   shade <<= 1u;
   shade >>= 1u;
   shade ^= 0;
-  var rgb: vec3<f32> = vec3<f32>(0.0, 0.0, 0.0);
+  var rgb: vec3<f32> = vec3<f32>(0.0);
   switch shade {
     case 0: {
       rgb = vec3<f32>(0.1, 0.1, 0.12);
@@ -50,5 +46,5 @@ fn fs(v: VsOut) -> Color {
       rgb = vec3<f32>(0.85, 0.85, 0.9);
     }
   }
-  return Color(vec4<f32>(rgb, 1.0));
+  return vec4<f32>(rgb, 1.0);
 }

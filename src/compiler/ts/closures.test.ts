@@ -8,6 +8,7 @@ import { optimize } from '../../core/passes/opt/optimize.js';
 import { autoVars } from '../../core/passes/opt/index.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
 import { exampleSource } from '../../../examples/_example-file.js';
+import { fragmentOnEveryCpuPath, pixelOfCentredUv } from '../../testing/pixel-paths.js';
 
 const RUN = (body: string): string =>
   `"use typeshade";\n${body}\n@fragment\nexport function fs(): vec4 { return vec4(run(2.), 0., 0., 1.); }\n`;
@@ -577,37 +578,24 @@ export function run(k: f32): f32 {
   const d = new D();
   return d.m(k);
 }`);
-    expect(only(inherited('const h = (y: number): f32 => y;'))).toBe(
-      `${TS_CODES.UNKNOWN_TYPE} A number on the GPU has a width. Write f32 for a float, i32 or u32 for an integer.`,
+    expect(only(inherited('const h = (y: string): f32 => 1.;'))).toBe(
+      `${TS_CODES.UNKNOWN_TYPE} A string has no GPU representation: there is nothing for it to be at run time. Text that picks between cases is a key type, a union of string literals such as "a" | "b", whose values the GPU holds as ids.`,
     );
     expect(only(inherited('const h = (y: f32): f32 => nope;'))).toBe(
       `${TS_CODES.UNKNOWN_NAME} Unknown identifier "nope".`,
     );
   });
 
-  it('be a value: held, returned or chosen at run time', () => {
-    const asValue = (name: string): string =>
-      `${TS_CODES.UNSUPPORTED} "${name}" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "${name}(...)", or hand it to a parameter that takes a function (Rule 8.18).`;
-    expect(
-      only(
-        RUN(`export function run(k: f32): f32 {
-  const f = (x: f32): f32 => x;
-  const g = f;
-  return k;
-}`),
-      ),
-    ).toBe(asValue('f'));
+  it('be a value while it writes a variable it captures (proposal 0162, D5)', () => {
     expect(
       errorsOf(
-        RUN(`function sq(x: f32): f32 {
-  return x * x;
-}
-export function run(k: f32): f32 {
-  const f = k > 1. ? sq : sq;
-  return k;
+        RUN(`export function run(k: f32): f32 {
+  const f = (x: f32): f32 => { k += x; return k; };
+  const g = f;
+  return k + g(1.);
 }`),
-      )[0],
-    ).toBe(asValue('sq'));
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -617,14 +605,10 @@ describe('examples/gallery/closures/closures.shade.ts', () => {
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
     const at = (uv: number[]): number[] => {
-      const arg = [{ pos: [0, 0, 0, 1], uv }];
-      const oracle = r.eval('fs', arg) as { color: number[] };
-      expect(compileModuleJs(r.module).fns['fs']!(...(arg as never[]))).toEqual(oracle);
-      const s = startDebugSession(r.module, 'fs', arg as never[]);
-      s.continue();
-      const stepped = (s.result as { color: number[] }).color;
-      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle.color[i]!, 5));
-      return oracle.color.map((c) => Math.round(c * 1000) / 1000);
+      const run = fragmentOnEveryCpuPath(r.module, 'fs', pixelOfCentredUv(uv));
+      const oracle = run.oracle as number[];
+      (run.stepped as number[]).forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
+      return oracle.map((c) => Math.round(c * 1000) / 1000);
     };
     expect(at([0.3, 0])).toEqual([0.95, 0.75, 0.35, 1]);
     expect(at([0.55, 0])).toEqual([0.95, 0.75, 0.35, 1]);

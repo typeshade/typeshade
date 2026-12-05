@@ -50,11 +50,10 @@ class D extends A { x: f32 = 1.; }`,
     ]);
   });
 
-  it('an abstract field that holds a function is a field of function type', () => {
+  it('an abstract field of function type is a field that holds a function value', () => {
     const halves = bothHalves(program(`abstract class A { abstract m: () => f32; x: f32 = 1.; }`));
-    expect(halves.compiler).toHaveLength(1);
-    expect(halves.compiler[0]).toContain('"() => f32" is a function type');
-    expect(halves.editor).toContain(halves.compiler[0]);
+    expect(halves.compiler).toEqual([]);
+    expect(halves.editor).toEqual([]);
   });
 
   it('an accessor over an abstract field is refused, since a read never reaches it', () => {

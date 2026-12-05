@@ -100,6 +100,7 @@ export function heldVariant(
   if ('none' in args || 'none' in words) return undefined;
   return {
     wgsl,
+    ...(plan.errors !== undefined ? { errors: plan.errors } : {}),
     ...(wgslInteger !== undefined ? { wgslInteger } : {}),
     ...(wgslSubgroup !== undefined ? { wgslSubgroup } : {}),
     ...(wgslSubgroupInteger !== undefined ? { wgslSubgroupInteger } : {}),

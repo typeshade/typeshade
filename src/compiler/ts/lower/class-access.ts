@@ -7,7 +7,7 @@ import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
 import { accessorFnName, emittedMemberName } from '../class-names.js';
-import { classFunctionOf, isCollidedFunction } from './class-methods/model.js';
+import { classFunctionOf, isCollidedFunction, type ClassFunction } from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import {
   inheritedPrivateStaticField,
@@ -18,7 +18,6 @@ import {
   staticOwnerOf,
   unparen,
 } from './static-field-access.js';
-import type { ClassFunction } from './class-methods/model.js';
 import {
   checkFunctionAccess,
   checkPrivateAccess,
@@ -29,10 +28,19 @@ import {
   pushDiag,
   visibleField,
 } from './class-access/checks.js';
+import { getterOf } from '../tagged/dispatch.js';
+import { contractGetterRead } from '../tagged/contract-member.js';
+import { optionalMemberTest } from '../tagged/optional-member.js';
+import { contractSetterTarget } from '../tagged/contract-setter.js';
 import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
 import { callOf } from './class-access/accessor-call.js';
 import type { AccessorTarget } from './class-access/accessor-target.js';
 import { superAccessorTarget } from './class-access/super-access.js';
+export {
+  destructuredGetter,
+  getterInChain,
+  refuseWriteThroughGetter,
+} from './class-access/getter-use.js';
 export { lowerSuperAccessorRead } from './class-access/super-access.js';
 export type { AccessorTarget } from './class-access/accessor-target.js';
 export { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
@@ -56,7 +64,13 @@ export function lowerAccessorRead(
 ): Expr | undefined | 'none' {
   const written = node.name.text;
   const isStatic = base === undefined;
-  const getter = memberFunctionOf(struct, written, 'get', scope);
+  if (base !== undefined) {
+    const viaContract = contractGetterRead(node, struct, base, sourceFile, scope, diagnostics);
+    if (viaContract !== 'none') return viaContract;
+    const test = optionalMemberTest(node, struct, base, scope);
+    if (test !== 'none') return test;
+  }
+  const getter = getterOf(struct, written, node, sourceFile, scope, diagnostics);
   const setter = memberFunctionOf(struct, written, 'set', scope);
   const pick = (f: { cf: ClassFunction } | undefined): boolean =>
     f !== undefined && (f.cf.kind === 'static') === isStatic;
@@ -110,32 +124,6 @@ export function lowerAccessorRead(
   return callOf(getter.decl, [base], sourceFile, node);
 }
 
-export function destructuredGetter(
-  struct: string,
-  field: string,
-  base: Expr,
-  at: ts.Node,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Expr | undefined | 'none' {
-  const getter = memberFunctionOf(struct, field, 'get', scope);
-  if (getter === undefined || getter.cf.kind === 'static') return 'none';
-  if (!checkFunctionAccess(getter.cf, struct, at, sourceFile, scope, diagnostics)) return undefined;
-  if (getter.cf.mutates) {
-    pushDiag(
-      diagnostics,
-      sourceFile,
-      at,
-      `"${struct}.${field}" changes its object, and a pattern reads a copy of it that is ` +
-        `dropped. Read it as a member instead, "const ${field} = v.${field}".`,
-    );
-    return undefined;
-  }
-  if (!scope.calleeReady(getter.decl, at, sourceFile, diagnostics)) return undefined;
-  return callOf(getter.decl, [base], sourceFile, at);
-}
-
 function readsOnly(e: Expr): boolean {
   switch (e.op) {
     case 'varref':
@@ -181,6 +169,10 @@ export function lowerAccessorTarget(
     struct = peek.type.name;
   }
   const isStatic = owner !== undefined;
+  if (!isStatic) {
+    const viaContract = contractSetterTarget(node, struct, reads, sourceFile, scope, diagnostics);
+    if (viaContract !== 'not-an-accessor') return viaContract;
+  }
   const getter = memberFunctionOf(struct, written, 'get', scope);
   const setter = memberFunctionOf(struct, written, 'set', scope);
   const usable = (
@@ -317,38 +309,6 @@ export function refuseReadonlyWrite(
     TS_CODES.CONST_ASSIGN,
   );
   return true;
-}
-
-export function getterInChain(e: Expr): ClassFunction | undefined {
-  let at: Expr = e;
-  for (;;) {
-    if (at.op === 'member' || at.op === 'index') {
-      at = at.base;
-      continue;
-    }
-    if (at.op === 'call' && at.declRef !== undefined) {
-      const cf = classFunctionOf(at.declRef);
-      return cf?.accessor === 'get' ? cf : undefined;
-    }
-    return undefined;
-  }
-}
-
-export function refuseWriteThroughGetter(
-  node: ts.Node,
-  cf: ClassFunction,
-  sourceFile: ts.SourceFile,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  pushDiag(
-    diagnostics,
-    sourceFile,
-    node,
-    `"${node.getText(sourceFile)}" writes into what the getter "${cf.shown}" returns, which is ` +
-      `a copy, so the write would be lost. Assign the whole property, or add a method that ` +
-      `changes the field.`,
-    TS_CODES.ASSIGN_TARGET,
-  );
 }
 
 export function lowerStaticFieldTarget(

@@ -17,10 +17,6 @@ interface VsOut {
   uv: vec2;
 }
 
-interface Color {
-  color: vec4;
-}
-
 @vertex
 export function vs(vi: builtin<"vertex_index">): VsOut {
   const x = f32(vi & u32(1)) * 4. - 1.;
@@ -38,7 +34,7 @@ function pattern(uv: vec2): vec3 {
 }
 
 @fragment
-export function fs(v: VsOut): Color {
+export function fs(v: VsOut): vec4 {
   const step = 1.5 / max(u.resolution.x, 1.);
   let sum = vec3(0., 0., 0.);
   let total = 0.;
@@ -47,5 +43,5 @@ export function fs(v: VsOut): Color {
     sum = sum + pattern(v.uv + vec2(f32(i) * step, 0.)) * w;
     total = total + w;
   }
-  return { color: vec4(sum / total, 1.) };
+  return vec4(sum / total, 1.);
 }

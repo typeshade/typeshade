@@ -143,6 +143,7 @@ const [HY, LY] = splitF64(SEOUL_Y);
 
 export const fp64MercatorTiles: ShaderExample = {
   id: 'fp64-mercator-tiles',
+  group: 'precision',
   title: 'fp64 Mercator tiles',
   blurb:
     'The tile-engine formula itself: normalized Web-Mercator (Seoul) × 2^z, floor → tile index, fract → in-tile uv. One f32 ulp of x ≈ 0.85 is 27 px at tile-z 21, so the plain-f32 left half smears tiles into blocks while the f64 right half keeps crisp borders through z 23. The 2^z scale is built by exact repeated doubling — the multiply is free; only the fraction ever needed extended precision. Wheel through zoom levels and flip the fp64 toggle to compare.',
