@@ -1037,7 +1037,7 @@ Issue #2015. The sentence "The proposal is tracked in Amendment A2 of `changes/0
 
 ### Amendment A3. The values of `interpolate` and `blend_src` are read through aliases (2026-12-04)
 
-**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC). That session is a Claude Code agent session. This line is attribution, not approval. On 2026-12-04 the owner said "승인" to Q2 to Q5 of Amendment A2, and the orchestrating session read that word as option 1 of Q4 (A3.1). On 2026-12-05 the owner said "승인" to a list that showed Q-A to Q-D with their recommendations, and the orchestrating session read it as the recommended option of each (A3.1). An independent re-review is owed, and the owner's "merge" is owed (A3.11). Decisions D1 to D4, Amendments A1 and A2 and the delivered configuration are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A3.7 is not started.
+**Status of this amendment.** The drafting session wrote it on 2026-12-04 (UTC). That session is a Claude Code agent session. This line is attribution, not approval. On 2026-12-04 the owner said "승인" to Q2 to Q5 of Amendment A2, and the orchestrating session read that word as option 1 of Q4 (A3.1). On 2026-12-05 the owner said "승인" to a list that showed Q-A to Q-D with their recommendations. The orchestrating session read it as the recommended option of each (A3.1). Two independent reviews are done, and the owner's "merge" is owed (A3.11). Decisions D1 to D4, Amendments A1 and A2 and the delivered configuration are not changed. The status of the proposal stays `implemented`, by the rule that A1.8 gives. The work of A3.7 is not started.
 
 **Measurement configuration.** Date 2026-12-04. Tree: `origin/main` at `572d0807a` (the merge of pull request #2014, which holds Amendment A2). Pull request #2003 (Amendment A1) is not merged, so `{ invariant: false }` is not read yet on this tree. A3 does not depend on that.
 
@@ -1057,14 +1057,14 @@ Decision on Q4 of Amendment A2 (see A2.1 and A2.9, item 3):
 
 Decision of 2026-12-05 on Q-A to Q-D:
 
-- Date: 2026-12-05. The orchestrating session showed the owner a list in the conversation. The list held the questions of A3 (Q-A to Q-D) and of proposal 0171 (Q1 to Q7), each with its recommendation, and 0171 Q2 with no recommendation. The record is relayed: the session that records this did not read the owner's own message.
+- Date: 2026-12-05. The orchestrating session showed the owner a list in the conversation. The list held the questions of A3 (Q-A to Q-D) and of proposal 0171 (Q1 to Q7), each with its recommendation. Question Q2 of 0171 had none. The record is relayed: the session that records this did not read the owner's own message.
 - The questions and the options are those of A3.10, as shown. Each recommended option is the first one.
 - The owner's word: "승인".
 - Reading of the orchestrating session (inference, not the owner's words): the recommended option of each question that had one. For A3 that is Q-A yes, Q-B yes, Q-C yes and Q-D yes. The word is not read as an answer to Q2 of proposal 0171, which stays open.
 - Consequences:
-  - Q-A yes: a union of literals is refused. The sentence S28 stays for `interpolate`, and text B1 is added for `blend_src`.
+  - Q-A yes: a union of literals is refused. The sentence S28 stays for `interpolate`, and text TB1 is added for `blend_src`.
   - Q-B yes: a refused value is reported first.
-  - Q-C yes: texts I3, B1, B2 and B3.
+  - Q-C yes: texts TI3, TB1, TB2 and TB3.
   - Q-D yes: an alias of the whole pair is read.
 - The record does not say that the owner approved the merge. The merge is asked apart.
 
@@ -1095,7 +1095,7 @@ Table 1. `interpolate` (`I` rows). The sentence "S28" is `interpolate takes a ty
 | I5  | `"flat" \| "linear"` as `S`                                                                                                                                                                                                                           | S28 in both halves                                                                                                                                                                                                                                                                         |
 | I6  | `type S = string`                                                                                                                                                                                                                                     | C S28. E `typescript 2344` and S28                                                                                                                                                                                                                                                         |
 | I7  | `type S = number`                                                                                                                                                                                                                                     | as I6                                                                                                                                                                                                                                                                                      |
-| I8  | `type S = "bogus"`                                                                                                                                                                                                                                    | C S28 (the sentence of I3, not the sentence that names `"bogus"`). E `typescript 2344` and S28. The literal `"bogus"` gives C `interpolate type "bogus" is not one WGSL has: perspective, linear, flat.`                                                                                   |
+| I8  | `type S = "bogus"`                                                                                                                                                                                                                                    | C S28 (the sentence of row I3, not the sentence that names `"bogus"`). E `typescript 2344` and S28. The literal `"bogus"` gives C `interpolate type "bogus" is not one WGSL has: perspective, linear, flat.`                                                                               |
 | I9  | an indexed access: `type K = { v: "flat" }`, `type S = K["v"]`, and `K["v"]` written in place                                                                                                                                                         | S28 in both halves                                                                                                                                                                                                                                                                         |
 | I10 | a conditional type: `type S = true extends true ? "flat" : "linear"`                                                                                                                                                                                  | S28 in both halves                                                                                                                                                                                                                                                                         |
 | I11 | `typeof k`, with `declare const k: "flat"` and `type S = typeof k`                                                                                                                                                                                    | S28 in both halves, beside a `TS8099` that the probe's `declare const` draws (an artefact: `declare "k" must be uniform<T>, storage<T>, a texture, a sampler or override<T>.`)                                                                                                             |
@@ -1113,21 +1113,21 @@ Findings:
 
 - F1. An alias that resolves to a valid value is refused with a sentence that says the author wrote the wrong thing (rows I3, I4, I17). OD-12 names this refusal a gap.
 - F2. An alias in the sampling place is dropped with no word (row I14). An alias in the type place makes the next string a type (row I13). The program runs with a meaning that the author did not write.
-- F3. An alias of a non-literal gets the same sentence as a valid one, so the sentence cannot say which part is wrong (rows I5 to I12).
+- F3. An alias of a non-literal gets the same sentence as a valid one. The sentence cannot say which part is wrong (rows I5 to I12).
 - F4. An alias of a valid pair is refused (row I16).
 - F5. The integer check (row I19) never sees an alias. After the reader, an integer with an alias of `"perspective"` must reach it.
 
 Table 2. `blend_src` (`B` rows). "P" is the struct `P` of two fields. "SLOT" is `TS8010`: `Struct "P" puts "a" and "b" both at location<0, …>; each slot carries one value.` "ONLY1" is `TS8010`: `Struct "P" declares { blend_src: 1 } and not { blend_src: 0 }; a dual-source blend mixes two colours, so both sit at the same location<…>.` The last sentence continues in the source with the text that the program prints today; the table shortens it after "…>.".
 
-| Row | Spelling                                                                                                                                                                              | Main: C, E, emit                                                                                                                                                                                                                                                                                 |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| B1  | the pair `{ blend_src: 0 }`, `{ blend_src: 1 }`                                                                                                                                       | C -. E -. `enable dual_source_blending;`, `@blend_src(0)`, `@blend_src(1)`                                                                                                                                                                                                                       |
-| B2  | the pair as aliases `type Z = 0`, `type O = 1`, and as a chain `Z0`, `Z`; as `type Z = 0 \| 1` and `type O = 1`; as `type Z = true extends true ? 0 : 1`; as a cycle `Z = Y`, `Y = Z` | SLOT in both halves, and for the cycle `typescript 2456` twice before it in E. The text says nothing of `blend_src`                                                                                                                                                                              |
-| B3  | an indexed access: `type K = { v: 0 }`, `type Z = K["v"]`                                                                                                                             | `TS8002` (`Unsupported type syntax "0".`) and SLOT, in both halves. The cause is issue #2015: the alias of a type literal is read as a struct                                                                                                                                                    |
-| B4  | one alias and one literal: `{ blend_src: Z }` with `type Z = 0`, and `{ blend_src: 1 }`; and the mirror                                                                               | ONLY1 in both halves, naming the one that the author wrote as a literal. The author wrote both                                                                                                                                                                                                   |
-| B5  | one field only, `{ blend_src: 0 \| 1 }`; one field only, `{ blend_src: Z }`, `type Z = 0`                                                                                             | C -. E -. No `@blend_src`. Nothing is said. The value is dropped                                                                                                                                                                                                                                 |
-| B6  | `number`, written or as an alias; the literal `2` beside the literal `1`; an alias `type Z = 2` beside the literal `1`; a numeric enum member `E.Z` with `enum E { Z = 0 }`           | The literal `2`: `TS8010` in both halves: `blend_src takes 0 or 1 — the two sources a dual-source blend mixes — not 2.` and in E `typescript 2344` too. `number` and the alias `Z = 2`: ONLY1 or SLOT, because the value is dropped, and in E `typescript 2344` too. `E.Z`: ONLY1 in both halves |
-| B7  | a bare result: `{ blend_src: 1 }`, `{ blend_src: O }`, `{ blend_src: O }` with `type O = 0 \| 1`                                                                                      | `TS8028` in both halves: `The result of "fs" writes { blend_src: <written> }; a dual-source blend mixes two colours, so both sit at the same location<…>. Return a struct that declares { blend_src: 0 } and { blend_src: 1 }.` The text quotes what the author wrote                            |
+| Row | Spelling                                                                                                                                                                                                                                                                                                        | Main: C, E, emit                                                                                                                                                                                                                                                                                 |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B1  | the pair `{ blend_src: 0 }`, `{ blend_src: 1 }`                                                                                                                                                                                                                                                                 | C -. E -. `enable dual_source_blending;`, `@blend_src(0)`, `@blend_src(1)`                                                                                                                                                                                                                       |
+| B2  | the pair as aliases `type Z = 0`, `type O = 1`, and as a chain `Z0`, `Z`; as `type Z = 0 \| 1` and `type O = 1`; as `type Z = true extends true ? 0 : 1`; as a cycle `Z = Y`, `Y = Z`                                                                                                                           | SLOT in both halves, and for the cycle `typescript 2456` twice before it in E. The text says nothing of `blend_src`                                                                                                                                                                              |
+| B3  | an indexed access: `type K = { v: 0 }`, `type Z = K["v"]`                                                                                                                                                                                                                                                       | `TS8002` (`Unsupported type syntax "0".`) and SLOT, in both halves. The cause is issue #2015: the alias of a type literal is read as a struct                                                                                                                                                    |
+| B4  | one alias and one literal: `{ blend_src: Z }` with `type Z = 0`, and `{ blend_src: 1 }`; and the mirror                                                                                                                                                                                                         | ONLY1 in both halves, naming the one that the author wrote as a literal. The author wrote both                                                                                                                                                                                                   |
+| B5  | one field only, `{ blend_src: 0 \| 1 }`; one field only, `{ blend_src: Z }`, `type Z = 0`                                                                                                                                                                                                                       | C -. E -. No `@blend_src`. Nothing is said. The value is dropped                                                                                                                                                                                                                                 |
+| B6  | `number`, written or as an alias; the literal `2` beside the literal `1`; an alias `type Z = 2` beside the literal `1`; a numeric enum member `E.Z` with `enum E { Z = 0 }`                                                                                                                                     | The literal `2`: `TS8010` in both halves: `blend_src takes 0 or 1 — the two sources a dual-source blend mixes — not 2.` and in E `typescript 2344` too. `number` and the alias `Z = 2`: ONLY1 or SLOT, because the value is dropped, and in E `typescript 2344` too. `E.Z`: ONLY1 in both halves |
+| B7  | `{ blend_src: 1 }` and `{ blend_src: O }` with `type O = 1`: unchanged, the bare-result sentence quotes what the author wrote. `{ blend_src: O }` with `type O = 0 \| 1`, the third spelling: one `TS8028`, text TB1 (A3.4, test 7), and no bare-result sentence (Q-B). Today it gives the bare-result `TS8028` |
 
 Findings:
 
@@ -1135,7 +1135,7 @@ Findings:
 - F7. A union of literals, and an alias, on one field are dropped with no word (row B5). It is the same silent drop that A2 closes for a non-literal `boolean`.
 - F8. The sentences of rows B2 and B4 do not name the option. A value that is not read has no sentence of its own.
 
-Table 3. Tint, measured on 2026-12-04 (Rule 12.6, Rule 13.3). The module text is what `compile()` emits for the literal form (rows I1, I2, B1), or hand-written WGSL where the compiler refuses the form before it emits. The WebGPU adapter of this run lists no `dual-source-blending` feature, so the `blend_src` rule itself was not reached.
+Table 3. Tint, measured on 2026-12-04 (Rule 12.6, Rule 13.3). The module text is what `compile()` emits for the literal form (rows I1, I2, B1). Where the compiler refuses the form before it emits, the module is hand-written WGSL. The WebGPU adapter of this run lists no `dual-source-blending` feature, so the `blend_src` rule itself was not reached.
 
 | Row | WGSL                                                                                                            | Tint                                                                                                         |
 | --- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -1164,11 +1164,11 @@ Reading of Table 3 (inference):
 
 Facts added on 2026-12-05, measured on `origin/main` at `25529b761` with `bothHalves` (A3.2 rows keep their commit):
 
-- Q1. A quoted key `{ "interpolate": "flat" }` on a bare fragment result gives no diagnostic in either half and no `@interpolate`. The identifier form gives `@interpolate(flat)`.
-- Q2. `{ "blend_src": 1 }` on a bare fragment result gives no diagnostic in either half and no module attribute. The identifier form gives the bare-result `TS8028`: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. …`
-- Q3. A pair `{ "blend_src": 0 }` and `{ "blend_src": 1 }` on two fields gives `TS8010` in both halves: `Struct "P" puts "a" and "b" both at location<0, …>; each slot carries one value.` The quoted keys are dropped.
-- Q4. `{ "invariant": true }` on a vertex result gives no diagnostic and no `@invariant` on that commit.
-- Q5. Pull request #2018 (the implementation of Amendment A2, head `165b862b`) reads a quoted `"invariant"` as the same member. This fact was reported by the orchestrating session. This session did not read that head.
+- K-1. A quoted key `{ "interpolate": "flat" }` on a bare fragment result gives no diagnostic in either half and no `@interpolate`. The identifier form gives `@interpolate(flat)`.
+- K-2. `{ "blend_src": 1 }` on a bare fragment result gives no diagnostic in either half and no module attribute. The identifier form gives the bare-result `TS8028`: `The result of "fs" writes { blend_src: 1 }; a dual-source blend mixes two colours, so both sit at the same location<…>. …`
+- K-3. A pair `{ "blend_src": 0 }` and `{ "blend_src": 1 }` on two fields gives `TS8010` in both halves: `Struct "P" puts "a" and "b" both at location<0, …>; each slot carries one value.` The quoted keys are dropped.
+- K-4. `{ "invariant": true }` on a vertex result gives no diagnostic and no `@invariant` on that commit.
+- K-5. Pull request #2018 (the implementation of Amendment A2, head `165b862b`) reads a quoted `"invariant"` as the same member. This fact was reported by the orchestrating session. This session did not read that head.
 
 #### A3.3 The rule, and the result of each spelling after it (proposal)
 
@@ -1178,45 +1178,44 @@ Rule. The program declares or imports aliases. The values of `interpolate` and `
 2. `blend_src`: a type that resolves to the literal `0` or `1` is read as that number.
 3. A type that resolves to more than one literal (`"flat" | "linear"`, `0 | 1`) is refused with `TS8028` (A3.4). Today this is the sentence S28 for `interpolate` and no word for `blend_src`.
 4. A literal that WGSL does not take (`"bogus"`, `2`), written or through an alias, is refused with the sentence that the literal gets today: `interpolate type "bogus" is not one WGSL has: …`, or `blend_src takes 0 or 1 — … — not 2.` An alias that resolves to a literal is read as that literal, so it gets the literal's sentence.
-5. Another type (`string`, `number`, `undefined`) and a cycle are refused with `TS8028`: the existing sentence S28 for `interpolate`, and text B2 for `blend_src` (A3.4).
-6. A form that is not supported yet is refused with `TS8028` as not supported yet (A3.4, texts I3 and B3).
+5. Another type (`string`, `number`, `undefined`) and a cycle are refused with `TS8028`: the existing sentence S28 for `interpolate`, and text TB2 for `blend_src` (A3.4).
+6. A form that is not supported yet is refused with `TS8028` as not supported yet (A3.4, texts TI3 and TB3).
 
 7. A member name written as a string literal is the same member as the identifier, for `interpolate` and `blend_src`: `{ "interpolate": "flat" }` is `{ interpolate: "flat" }`. This item was added after the owner's answer and is not yet shown to the owner (open item 9). A2 gives `invariant` the same reading in pull request #2018.
 
 Scope, the same as A2.3, so that the owner's "add the support" is not narrowed in silence:
 
 - In scope: a non-generic alias that the program declares, or imports from another shader file. Also in scope: a chain of such aliases, parentheses, a tuple of two aliases, an alias of the whole tuple, and `readonly` on a tuple.
-- Not supported yet, refused with text I3 or B3: an indexed access, a conditional type, a `typeof` query and an enum member (next item). An indexed access of a type literal gives `TS8002` today for `blend_src` (row B3), and may give two diagnostics until the proposal of issue #2015.
-- A gap, refused with text I3 or B3: an enum member (`E.F` for `interpolate`, `E.Z` for `blend_src`). TypeScript accepts it (measured: no `typescript` line in rows I18 and B6). Today it gives `TS8003` and S28, or `TS8010`. The `TS8003` of row I18 comes from another reader, so a second diagnostic can stay (A3.10, open item 2).
+- Not supported yet, refused with text TI3 or TB3: an indexed access, a conditional type, a `typeof` query and an enum member (next item). An indexed access of a type literal gives `TS8002` today for `blend_src` (row B3), and may give two diagnostics until the proposal of issue #2015.
+- A gap, refused with text TI3 or TB3: an enum member (`E.F` for `interpolate`, `E.Z` for `blend_src`). TypeScript accepts it (measured: no `typescript` line in rows I18 and B6). Today it gives `TS8003` and S28, or `TS8010`. The `TS8003` of row I18 comes from another reader, so a second diagnostic can stay (A3.10, open item 2).
 - Not a gap, no new text: a namespace member. It gives `TS8014` today, and S28 beside it is a second diagnostic for one mistake (A3.10, open item 2). Amendment A2 gave it the same reading (A2.3).
 - Already refused, unchanged: a generic alias (`TS8010`) and a generic class (`TS8035`).
 - Not changed: the decorated form `@interpolate("flat")`, which stays as it is until the release that refuses it (surface §53).
 
 After A3, both halves (proposal, not run):
 
-| Spelling                                  | After A3                                                                                                                                                                                                                                                                     |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| I1, I2                                    | unchanged                                                                                                                                                                                                                                                                    |
-| I3, I4, I17 (the first three of the four) | the same emit as the literal: `@interpolate(flat)`. No diagnostic. The same module bytes as I1                                                                                                                                                                               |
-| I17, `"flat" \| "linear"` imported        | S28 (A3.4), naming nothing new                                                                                                                                                                                                                                               |
-| I5                                        | S28, unchanged (Q-A)                                                                                                                                                                                                                                                         |
-| I6, I7                                    | S28 in C and in E, unchanged. E keeps `typescript 2344` (open item 2)                                                                                                                                                                                                        |
-| I8                                        | the sentence of the literal `"bogus"`: `interpolate type "bogus" is not one WGSL has: perspective, linear, flat.` E keeps `typescript 2344` (open item 2)                                                                                                                    |
-| I9, I10, I11                              | one `TS8028`, text I3, naming the written text. I11 keeps the `TS8099` of the probe's `declare`                                                                                                                                                                              |
-| I12                                       | S28, unchanged. E keeps `typescript 2456` twice                                                                                                                                                                                                                              |
-| I13                                       | no diagnostic: `S` is `"linear"` and `"centroid"` is the sampling. The emit is `@interpolate(linear, centroid)`                                                                                                                                                              |
-| I14                                       | the emit is `@interpolate(linear, centroid)`                                                                                                                                                                                                                                 |
-| I15, I16                                  | the emit of the pair                                                                                                                                                                                                                                                         |
-| I18                                       | `E.F`: one `TS8028`, text I3, beside the `TS8003`. `N.F`: unchanged, `TS8014` and S28. `Id<"flat">`: unchanged                                                                                                                                                               |
-| I19                                       | `"perspective"` through an alias: the `TS8003` of the literal, with the same text. `"flat"` through an alias: no diagnostic, `@interpolate(flat)`                                                                                                                            |
-| B1                                        | unchanged                                                                                                                                                                                                                                                                    |
-| B2, first three                           | the pair is read: the emit of B1. No diagnostic. The last (cycle): one `TS8028`, text B2, in each half, and in E `typescript 2456` twice                                                                                                                                     |
-| B2, the union `Z = 0 \| 1`                | one `TS8028`, text B1                                                                                                                                                                                                                                                        |
-| B3                                        | unchanged until the proposal of issue #2015, then text B3                                                                                                                                                                                                                    |
-| B4                                        | the pair is read: the emit of B1                                                                                                                                                                                                                                             |
-| B5                                        | one `TS8028`, text B1 (union) for `0 \| 1`; for the alias `Z = 0` on one field, the same as the literal `0` on one field                                                                                                                                                     |
-| B6                                        | `number`: one `TS8028`, text B2, and E keeps `typescript 2344`. The literal `2` stays as it is: the `TS8010` sentence above, and E keeps `typescript 2344`. The alias `Z = 2` resolves to the literal `2` and gets that same `TS8010` sentence. `E.Z`: one `TS8028`, text B3 |
-| B7                                        | unchanged: the text quotes what the author wrote                                                                                                                                                                                                                             |
+| Spelling                                               | After A3                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| I1, I2                                                 | unchanged                                                                                                                                                                                                                                                                                                    |
+| I3, I4, I17 (first, second and fourth spelling)        | the same emit as the literal: `@interpolate(flat)`. No diagnostic. The same module bytes as I1                                                                                                                                                                                                               |
+| I17, the third spelling, `"flat" \| "linear"` imported | S28 (A3.4), naming nothing new                                                                                                                                                                                                                                                                               |
+| I5                                                     | S28, unchanged (Q-A)                                                                                                                                                                                                                                                                                         |
+| I6, I7                                                 | S28 in C and in E, unchanged. E keeps `typescript 2344` (open item 2)                                                                                                                                                                                                                                        |
+| I8                                                     | the sentence of the literal `"bogus"`: `interpolate type "bogus" is not one WGSL has: perspective, linear, flat.` E keeps `typescript 2344` (open item 2)                                                                                                                                                    |
+| I9, I10, I11                                           | one `TS8028`, text TI3, naming the written text. I11 keeps the `TS8099` of the probe's `declare`                                                                                                                                                                                                             |
+| I12                                                    | S28, unchanged. E keeps `typescript 2456` twice                                                                                                                                                                                                                                                              |
+| I13                                                    | no diagnostic: `S` is `"linear"` and `"centroid"` is the sampling. The emit is `@interpolate(linear, centroid)`                                                                                                                                                                                              |
+| I14                                                    | the emit is `@interpolate(linear, centroid)`                                                                                                                                                                                                                                                                 |
+| I15, I16                                               | the emit of the pair                                                                                                                                                                                                                                                                                         |
+| I18                                                    | `E.F`: one `TS8028`, text TI3, beside the `TS8003`. `N.F`: unchanged, `TS8014` and S28. `Id<"flat">`: unchanged                                                                                                                                                                                              |
+| I19                                                    | `"perspective"` through an alias: the `TS8003` of the literal, with the same text. `"flat"` through an alias: no diagnostic, `@interpolate(flat)`                                                                                                                                                            |
+| B1                                                     | unchanged                                                                                                                                                                                                                                                                                                    |
+| B2, first three                                        | the first spelling (aliases, chain): the pair is read, the emit of row B1, no diagnostic. The second (`Z = 0 \| 1`): one `TS8028`, text TB1. The third (the conditional type): one `TS8028`, text TB3 (A3.3). The fourth (the cycle): one `TS8028`, text TB2, in each half, and in E `typescript 2456` twice |
+| B3                                                     | unchanged until the proposal of issue #2015, then text TB3                                                                                                                                                                                                                                                   |
+| B4                                                     | the pair is read: the emit of row B1                                                                                                                                                                                                                                                                         |
+| B5                                                     | one `TS8028`, text TB1 (union) for `0 \| 1`; for the alias `Z = 0` on one field, the same as the literal `0` on one field                                                                                                                                                                                    |
+| B6                                                     | `number`: one `TS8028`, text TB2, and E keeps `typescript 2344`. The literal `2` stays as it is: the `TS8010` sentence above, and E keeps `typescript 2344`. The alias `Z = 2` resolves to the literal `2` and gets that same `TS8010` sentence. `E.Z`: one `TS8028`, text TB3                               |
+| B7                                                     | unchanged: the text quotes what the author wrote                                                                                                                                                                                                                                                             |
 
 For the literal `0` on one field, the table says "the same as the literal". The literal `0` on one field gives ONLY1 today only when the other literal is missing, as row B4 shows for `1`. A3 does not change that.
 
@@ -1225,27 +1224,27 @@ For the literal `0` on one field, the table says "the same as the literal". The 
 - Code: `TS8028` (`ATTRIBUTE_NAME`) for the four new texts. No new code. Reason: A2.4 gives it, and the existing sentence of `interpolate` already uses it for a value that is not written as WGSL's text. `codes: []` stays.
 - Rule 12.5: the text is part of the contract. A later change to it is a change to the surface.
 - What the sentences quote: the text that the author wrote, the same way as A2.4. The quoted text comes from the author's source through `written(start, end)` inside `withLinkedOrigin` (`src/compiler/ts/written-context.ts`), because the linker renames an imported alias on a clash (A2.2).
-- Four new texts. No sentence of `interpolate` that exists today changes. The sentences S28, `interpolate type "<x>" is not one WGSL has: …`, `interpolate type "<x>" takes the sampling …`, the `TS8003` of an integer, and the bare-result `TS8028` of `blend_src` stay word for word.
+- Four new texts. No sentence of `interpolate` that exists today changes. These sentences stay word for word: S28, `interpolate type "<x>" is not one WGSL has: …`, `interpolate type "<x>" takes the sampling …`, the `TS8003` of an integer, and the bare-result `TS8028` of `blend_src`.
 
-- I3, for an `interpolate` value in a form that is not supported yet (an indexed access, a conditional type, a `typeof` query, an enum member). `<written>` is the text of the value:
+- TI3, for an `interpolate` value in a form that is not supported yet (an indexed access, a conditional type, a `typeof` query, an enum member). `<written>` is the text of the value:
 
   `interpolate is written "<written>", which is not supported yet. Write the type as a string, "flat", "linear" or "perspective", or an alias of one: { interpolate: "flat" }.`
 
-- B1, for a `blend_src` value that resolves to more than one literal (`0 | 1`, an alias of it):
+- TB1, for a `blend_src` value that resolves to more than one literal (`0 | 1`, an alias of it):
 
   `blend_src is written "<written>", which is more than one value: it takes the literal 0 or 1. A type that allows either does not say which one the program means. Write { blend_src: 0 } or { blend_src: 1 }.`
 
-- B2, for a `blend_src` value that is another type, such as `number`, or a cycle:
+- TB2, for a `blend_src` value that is another type, such as `number`, or a cycle:
 
   `blend_src is written "<written>", which the compiler does not read as 0 or 1. It reads the literal 0 or 1, or an alias of one: write { blend_src: 0 } or { blend_src: 1 }.`
 
-- B3, for a `blend_src` value in a form that is not supported yet:
+- TB3, for a `blend_src` value in a form that is not supported yet:
 
   `blend_src is written "<written>", which is not supported yet. Write the literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.`
 
-- The sampling place of a pair. I3 and S28 apply to an element of a pair as they apply to the whole value, and `<written>` is the element's text.
-- Rule 12.4, one diagnostic for one mistake. A value that is refused is reported first, as A2.4 says for `invariant`. A bare result written `{ blend_src: <value> }` where the value is refused gets the text of the value, and the bare-result sentence after the author writes a valid value. This is new (A3.10, Q-B).
-- A union of `interpolate` literals keeps S28. Q-A asks whether a text of its own is wanted.
+- The sampling place of a pair. TI3 and S28 apply to an element of a pair as they apply to the whole value, and `<written>` is the element's text.
+- Rule 12.4, one diagnostic for one mistake. A value that is refused is reported first, as A2.4 says for `invariant`. A bare result written `{ blend_src: <value> }` where the value is refused gets the text of the value. The bare-result sentence comes after the author writes a valid value. This is new (A3.10, Q-B).
+- A union of `interpolate` literals keeps S28. Q-A is decided: no text of its own for an `interpolate` union (A3.1, the orchestrating session's reading of the owner's answer of 2026-12-05).
 
 #### A3.5 The text of Rule 6.6 and of surface §53 (proposed text)
 
@@ -1265,14 +1264,14 @@ Surface §53, the paragraph that begins "**`interpolate`, `invariant` and `blend
 
 Surface §53, "What is refused". Before: the table has no row for a value of `interpolate` that is not read, and no row for the value of `blend_src`. After A3, two rows, after the `TS8010` row for `{ invariant: true }`:
 
-> | a value of `interpolate` in a form that is not supported yet: an indexed access, a conditional type, a `typeof` query | `TS8028`: `interpolate is written "typeof k", which is not supported yet. Write the type as a string, "flat", "linear" or "perspective", or an alias of one: { interpolate: "flat" }.` |
-> | a value of `blend_src` that is not the literal 0 or 1, or an alias of one: `{ blend_src: 0 \| 1 }`, `{ blend_src: number }`, an indexed access | `TS8028`: `blend_src is written "Z", which is more than one value: it takes the literal 0 or 1. A type that allows either does not say which one the program means. Write { blend_src: 0 } or { blend_src: 1 }.` The other types get B2, and a form that is not supported yet gets B3 (A3.4) |
+> | a value of `interpolate` in a form that is not supported yet: an indexed access, a conditional type, a `typeof` query, an enum member | `TS8028`: `interpolate is written "typeof k", which is not supported yet. Write the type as a string, "flat", "linear" or "perspective", or an alias of one: { interpolate: "flat" }.` |
+> | a value of `blend_src` that is not the literal 0 or 1, or an alias of one: `{ blend_src: 0 \| 1 }`, `{ blend_src: number }`, an indexed access, an enum member | `TS8028`: `blend_src is written "Z", which is more than one value: it takes the literal 0 or 1. A type that allows either does not say which one the program means. Write { blend_src: 0 } or { blend_src: 1 }.` The other types get TB2, and a form that is not supported yet gets TB3 (A3.4) |
 
 The `interpolate` row that says `{ interpolate: "perspective" }` on a `u32` varying is refused stays. No other sentence of §53 changes. The front matter of this proposal needs no edit: `rules` lists `6.6`, `surface` lists 3 and 53, and `codes` stays empty.
 
 #### A3.6 How both halves read it (proposal)
 
-- One reader. It is the reader of A2.6 (`optionValueOf` in A2, a name for the proposal). A2.6 gives it the result `true`, `false`, `boolean`, `unreadable` or `unsupported`. A3 widens the result to the resolved literal node, so that one reader serves the three options. For a type node the widened reader returns one of five results. They are the literal node that it resolves to, a tuple of resolved nodes, "more than one literal", "another type" (with the resolved text), and "not supported yet". It uses `aliasTargetsOf` of `src/compiler/ts/type-map.ts` and the cycle guard of A2.6. It makes no TypeScript checker.
+- One reader. It is the reader of A2.6 (`optionValueOf` in A2, a name for the proposal). A2.6 gives it the result `true`, `false`, `boolean`, `unreadable` or `unsupported`. A3 widens the result to the resolved literal node, so that one reader serves the three options. For a type node the widened reader returns one of five results: the literal node that it resolves to, a tuple of resolved nodes, "more than one literal", "another type" (with the resolved text), or "not supported yet". It uses `aliasTargetsOf` of `src/compiler/ts/type-map.ts` and the cycle guard of A2.6. It makes no TypeScript checker.
 - Callers (read at `572d0807a`):
   - `literalOf` of `attribute-types.ts` calls the reader. The synthetic decorator then holds the resolved literal. `numberDecorator` of `structs/entry-io.ts`, `interpolateDecoratorArg` of `builtin-check.ts` and the integer check read that decorator and need no second change.
   - The refusals of A3.4 are made where the reader reports "more than one literal", "another type" or "not supported yet". They cannot come from the decorators, because a decorator holds a literal or nothing. They come from one scan of the member type nodes of `interpolate` and `blend_src` in each place, as A2.6 does for `invariant`.
@@ -1289,37 +1288,55 @@ The `interpolate` row that says `{ interpolate: "perspective" }` on a `u32` vary
 - `codes`, `exports`, `exports-removed`, `examples`, `names`: none. `downstream`: stays empty (A3.8).
 - `CHANGELOG.md`: one entry.
 - `reqs/`: the items of Rule 6.6 need `bun run reqs:sync`, `python scripts/doorstop-check.py -C` and a person's review.
-- Code (proposal): the reader (A2.6, widened); `attribute-types.ts` (`literalOf`); the scan of the three places for the refusals of A3.4; `lower/return-location.ts` (`refuseBlendSource`, the order of two mistakes); the three new sentences in a file of their own.
+- Code (proposal), five parts:
+  - the reader (A2.6, widened);
+  - `attribute-types.ts` (`literalOf`);
+  - the scan of the three places for the refusals of A3.4;
+  - `lower/return-location.ts` (`refuseBlendSource`, the order of two mistakes);
+  - the four new texts, in a file of their own.
 - Implementation notes. `src/compiler/ts/builtin-check.ts` has 538 lines and stands in `scripts/file-size-baseline.json`. It must not grow. `src/compiler/ts/attribute-types.ts` has 175 lines. No comment line in `src/` except a `Why:` comment. `scripts/comment-baseline.json` must not rise. The new test carries `Verifies: Rule 6.6`.
 
 Gap register. A3 adds no row. The rows land with the implementation, in the same pull request, because `src/gap-register-ratchet.test.ts` fails a refusal that has no row (A2.7).
 
-- The forms that are not supported yet are an indexed access, a conditional type, a `typeof` query and an enum member, each for `interpolate` and for `blend_src`. That is eight probes in `src/testing/gap-register-probes.ts`. The files also need entries in `scripts/gap-register-baseline.json` and an OD-12 citation in `docs/gap-register.md`.
+- The forms that are not supported yet are an indexed access, a conditional type, a `typeof` query and an enum member, each for `interpolate` and for `blend_src`. That is eight probes in `src/testing/gap-register-probes.ts`. Two more files need entries: in `scripts/gap-register-baseline.json` and an OD-12 citation in `docs/gap-register.md`.
 - Rows G-04 and G-07 cover a conditional type and `typeof` in general, with the answer `TS8002`. For these options the answer today is S28 (rows I10, I11). The implementing session decides whether the two rows need a sentence for the option values or rows of their own.
 - The indexed access of a type literal waits for the proposal of issue #2015 (rows B3, I9).
-- A union of literals is not a gap. It stands on OD-9, second reason, and on the rule sentence of A3.5. Its citation is the owner's answer to Q-A.
+- A union of literals is not a gap. It stands on OD-9, second reason, and on the rule sentence of A3.5. Its citation is the orchestrating session's reading of the owner's answer of 2026-12-05 to Q-A (A3.1).
 
 Tests, both halves, in `option-value-alias.test.ts`:
 
 1. `bothTake` for an alias, a chain, parentheses, a tuple of two aliases and an alias of the whole pair, for `interpolate` in the three places. The emit equals, byte for byte, the emit of the literal form (WGSL and GLSL ES 3.00).
 2. `bothTake` for `Z`, `O` and a chain of `blend_src` in a struct pair, with the emit equal to row B1. The same test covers the mixed pairs of row B4.
 3. `bothTake` for an alias imported from another shader file, with `readDocument`, for `interpolate` and for `blend_src`. The quoted text, when a refusal names it, must be the author's alias name.
-4. `bothRefuse` with the existing `TS8003` sentence for an alias of `"perspective"` on a `u32` field (row I19), and with the existing sentences for an alias of `"bogus"` and for the pair `["flat", C]` with `type C = "centroid"`. The second is the sentence of the sampling.
-5. `bothRefuse` with `TS8028` and the full text I3 for a conditional type and a `typeof` query, for `interpolate`, in the three places. The source avoids the struct path.
-6. `bothRefuse` with `TS8028` and the full texts B1, B2 and B3 for `0 | 1`, `number` and a conditional type, for `blend_src`. The places are a struct pair and one field.
-7. A test that a bare result written `{ blend_src: 0 | 1 }` gives one diagnostic, text B1 (A3.4).
+4. `bothRefuse` with the existing sentences, in three cases:
+   - an alias of `"perspective"` on a `u32` field (row I19): the `TS8003` sentence;
+   - an alias of `"bogus"`: the sentence of the literal `"bogus"`;
+   - the pair `["flat", C]` with `type C = "centroid"`: the sentence of the sampling.
+5. `bothRefuse` with `TS8028` and the full text TI3 for a conditional type and a `typeof` query, for `interpolate`, in the three places. The source avoids the struct path.
+6. `bothRefuse` with `TS8028` and the full texts TB1, TB2 and TB3 for `0 | 1`, `number` and a conditional type, for `blend_src`. The places are a struct pair and one field.
+7. A test that a bare result written `{ blend_src: 0 | 1 }` gives one diagnostic, text TB1 (A3.4).
 8. `bothTake` for the literals as they are today (rows I1, I2, B1).
 9. A cycle and `string` are not `bothRefuse` cases: TypeScript gives its own line beside the front end's line, and `bothRefuse` needs the exact list. A separate test pins the lines (open item 2).
 10. Tint, once, with its valid neighbours (Rule 13.3). The alias forms of tests 1 and 2 are compared to the literal forms, so one Tint run of the literal modules covers both. The measured text of Table 3 goes into the pull request.
 11. `bothTake` for a quoted member name, `{ "interpolate": "flat" }` and a pair `{ "blend_src": 0 }`, `{ "blend_src": 1 }`, with the emit equal to the identifier form. `bothRefuse` for `{ "blend_src": 1 }` on a bare result with the bare-result `TS8028` (open item 9).
+12. `bothRefuse` with `TS8028` and the full text TI3 for an indexed access of `interpolate` (row I9), in the three places.
+13. `bothRefuse` for an enum member. `E.F` for `interpolate` gives `TS8028` with the full text TI3 beside the `TS8003` of row I18. `E.Z` for `blend_src` (row B6) gives `TS8028` with the full text TB3.
 
 Bundles. Fact: `scripts/bundle-boundary.ts` refuses the front end in the bundles that it measures (A2.7). The reader lives in `src/compiler/ts/`, so no budget of `scripts/bundle-budget.json` can grow from it (inference). Not run: `bun scripts/bundle-boundary.ts`. If the implementation places the reader outside `src/compiler/ts/`, the check must run before the pull request is ready.
 
 #### A3.8 What the site and the editor owe, and the downstream search
 
-- Site (`typeshade/web`, `apps/typeshade`). The page of the attribute types repeats surface §53. The entry is in `src/i18n/en.ts` and `ko.ts`, and it begins "A field of an entry input or output says how it binds to the pipeline in its type." No sentence of the page states the old refusal as a rule, so no change is owed. The page may add one sentence in English and in Korean after the implementation. The page of the pipeline sample writes `{ interpolate: "flat" }` as a literal and does not change. Expected work: none owed, two optional sentences. Not agreed with anyone.
+- Site (`typeshade/web`, `apps/typeshade`). The page of the attribute types repeats surface §53. The entry is in `src/i18n/en.ts` and `ko.ts`. It begins "A field of an entry input or output says how it binds to the pipeline in its type." No sentence of the page states the old refusal as a rule. No change is owed.
+  - The page may add one sentence in English and in Korean after the implementation.
+  - The page of the pipeline sample writes `{ interpolate: "flat" }` as a literal. It does not change.
+  - Expected work: none owed, two optional sentences. Not agreed with anyone.
 - Editor (`vscode-typeshade`, the editor's skill). It repeats the table of attribute types. It may add the same sentence; none is owed. The language service needs no change in its ambient types (A3.6). The checks that read hover and completion were not run.
-- Downstream search. Date 2026-12-04. Directories `/home/user/typenn`, `/home/user/typecv`, `/home/user/typeaudio`, `/home/user/typeplot` and `/home/user/web`, files `.ts`, `.tsx`, `.js`, `.md` and `.mdx`, without `node_modules`, `dist` and `.git`. Command: `grep -rnE "interpolate\s*[:?]|blend_src\s*[:?]"`. Result: no line in the first four. In `/home/user/web`, three lines of `apps/typeshade` (a pipeline sample and two i18n entries) write `interpolate` with a literal. No line writes an alias. The `compiler` repository's `examples/` writes `interpolate` with a literal only (`examples/gallery/id-pick/id-pick.shade.ts`). `downstream` stays empty. `vscode-typeshade` was not searched.
+- Downstream search for `interpolate` and `blend_src`.
+  - Date: 2026-12-04. Directories: `/home/user/typenn`, `/home/user/typecv`, `/home/user/typeaudio`, `/home/user/typeplot` and `/home/user/web`.
+  - Files: `.ts`, `.tsx`, `.js`, `.md` and `.mdx`, without `node_modules`, `dist` and `.git`. Command: `grep -rnE "interpolate\s*[:?]|blend_src\s*[:?]"`.
+  - Result: no line in the first four. In `/home/user/web`, three lines of `apps/typeshade` (a pipeline sample and two i18n entries) write `interpolate` with a literal. No line writes an alias.
+  - The `compiler` repository's `examples/` writes `interpolate` with a literal only (`examples/gallery/id-pick/id-pick.shade.ts`). `downstream` stays empty.
+  - `vscode-typeshade` was not searched. These directories are not the list `DOWNSTREAM_REPOS` of `scripts/changes.ts` (`typeshade.github.io`, `vscode-typeshade`, `radiance`, `typenn`, `typecv`, `typeaudio`). `radiance` was not searched, and whether `/home/user/web` is `typeshade.github.io` was not checked.
 
 #### A3.9 One example before and after (OD-4)
 
@@ -1360,8 +1377,8 @@ class P {
 Q-A to Q-D are decided (A3.1). Each keeps the text that the owner was shown. Each has its action, reason, risk and whether it can be undone. The recommendation is first.
 
 1. Q-A. Is a union of literals refused for `interpolate` and `blend_src`? Recommended: yes. Decided: yes (A3.1).
-   - Action: keep the refusal of S28 for an `interpolate` union (no text change), and add text B1 for a `blend_src` union.
-   - Reason (inference): `interpolate` and `blend_src` are attributes that the compiler writes into the module, so each needs one value when it compiles. A union gives no single value, and no compilation gives it one meaning (OD-9, second reason). This is the reason of Q2 in A2.1, for `boolean`. The cited text is the sentence of A3.5. OD-12 asks for a rule or an owner decision to be cited: the owner's answer here would be that decision.
+   - Action: keep the refusal of S28 for an `interpolate` union (no text change), and add text TB1 for a `blend_src` union.
+   - Reason (inference): `interpolate` and `blend_src` are attributes that the compiler writes into the module, so each needs one value when it compiles. A union gives no single value, and no compilation gives it one meaning (OD-9, second reason). This is the reason of Q2 in A2.1, for `boolean`. The cited text is the sentence of A3.5. OD-12 asks for a rule or an owner decision to be cited. The citation is the orchestrating session's reading of the owner's answer of 2026-12-05 (A3.1).
    - Risk: OD-12 also holds the owner's words "타입스크립트는 되는데 이게 안될 이유가 뭔데". A union is a form TypeScript accepts. Today a `blend_src` union is dropped with no word (row B5), so the refusal is new for `blend_src`.
    - Can be undone: yes, by a later amendment.
    - Alternative: read a union as "the compiler picks". It is not recommended: WGSL takes one value, and the pair of `blend_src` is fixed by the program (surface §53).
@@ -1370,12 +1387,12 @@ Q-A to Q-D are decided (A3.1). Each keeps the text that the owner was shown. Eac
    - Reason: Rule 12.4, one diagnostic for one mistake, as A2.4 decides for `invariant`.
    - Risk: a bare result written `{ blend_src: 0 | 1 }` loses the bare-result sentence until the value is valid. The author then reads a second sentence.
    - Can be undone: yes.
-3. Q-C. Does each form that is not supported yet get a sentence that says so? Recommended: yes, texts I3, B1, B2 and B3. Decided: yes (A3.1).
+3. Q-C. Does each form that is not supported yet get a sentence that says so? Recommended: yes, texts TI3, TB1, TB2 and TB3. Decided: yes (A3.1).
    - Action: accept the words of A3.4 and the sentences of A3.5.
    - Reason: OD-9 says that a form the compiler does not implement yet is refused "and the diagnostic says so". Rule 12.5 makes each text part of the contract. The last bullet of OD-12 bars keeping a refusal for the smallness of the language. OD-3 is about constructs that an author must learn. It does not set the number of diagnostic texts.
-   - Example, `{ interpolate: typeof k }`: text I3, `interpolate is written "typeof k", which is not supported yet. Write the type as a string, "flat", "linear" or "perspective", or an alias of one: { interpolate: "flat" }.`
+   - Example, `{ interpolate: typeof k }`: text TI3, `interpolate is written "typeof k", which is not supported yet. Write the type as a string, "flat", "linear" or "perspective", or an alias of one: { interpolate: "flat" }.`
    - Risk: more sentences to keep, and Rule 12.5 fixes each one. Can be undone: before the implementation, yes.
-   - Option 2: keep S28 for every `interpolate` refusal and reuse one text for `blend_src`. Cost: S28 says that the author wrote a value that is not a string, and an author who wrote a string through `typeof k` reads a wrong reason. This option is listed for completeness, and it is not recommended.
+   - Option 2: keep S28 for every `interpolate` refusal and reuse one text for `blend_src`. Cost: S28 says that the author wrote a value that is not a string. An author who wrote a string through `typeof k` reads a wrong reason. This option is listed for completeness, and it is not recommended.
    - A3.4 follows A2, which gave `invariant` a text for each reason (T1, T2, T3). The record claims this only. On 2026-12-04 the owner said "승인" to Q2 to Q5 of A2. The orchestrating session read it as option 1 of each.
 4. Q-D. Is an alias of the whole pair (`type P = ["linear", "centroid"]`) read? Recommended: yes. Decided: yes (A3.1).
    - Action: read it as the pair (A3.3, item 1).
@@ -1386,7 +1403,7 @@ Q-A to Q-D are decided (A3.1). Each keeps the text that the owner was shown. Eac
 Open items, each with its reason and next action:
 
 1. Imported aliases (A3.6; A2.9, open item 1). Measured today: a refusal, the same as for a local alias (rows I17). Open: that the reader sees them, in C and in E. Next action: the implementing session runs test 3 of A3.7.
-2. A form that TypeScript itself refuses (a cycle, `string`, `number`) gives S28 or B2 beside the editor's `typescript` line. That is two diagnostics for one mistake (Rule 12.4). The same item is A2.9, open item 2. Next action: the implementing session records the disposition once for the three options.
+2. A form that TypeScript itself refuses (a cycle, `string`, `number`) gives S28 or TB2 beside the editor's `typescript` line. That is two diagnostics for one mistake (Rule 12.4). The same item is A2.9, open item 2. Next action: the implementing session records the disposition once for the three options.
 3. Which pull request implements A3. A3 reads through the reader of A2. A2 is accepted on `main` (`572d0807`), and its implementation is draft pull request #2018 (head `165b862b`). A3 can ride in the same pull request as A2, or follow it with `Change: 0167`. Next action: the orchestrating session chooses.
 4. Row I20: `{ interpolate: "flat" }` on `builtin<"position", …>` is not refused by `compile()`, and surface §53 says that it is. This is outside A3. It looks like a silent drop of the kind that OD-9 forbids. Next action: the orchestrating session decides whether to open an issue.
 5. Hover and completion of the editor were not run. Next action: the implementing session runs them.
@@ -1402,15 +1419,27 @@ Rests on, checked one by one against `docs/owner-decisions.md` (OD-1 to OD-12):
 - OD-4: A3.9 shows one example before and after for each reading, and A3.10 gives the owner the options with their costs.
 - OD-6: nothing is released. No warning release is owed for a refusal of a form that was dropped (inference, from OD-6).
 - OD-9: the first reason covers the forms that are not supported yet (A3.3, item 5). The second reason covers the union (Q-A).
-- OD-12: the alias is no longer refused. The forms that are not supported yet are gaps and go on the register. The union refusal rests on Q-A.
+- OD-12: the alias is no longer refused. The forms that are not supported yet are gaps and go on the register. The union refusal rests on Q-A, as the orchestrating session read the owner's answer of 2026-12-05.
 - OD-2, OD-5, OD-7, OD-8, OD-10, OD-11: not touched. OD-11 is not used: no sentence says that a tier cannot run a form.
 - The amendment reverses no entry. It reverses nothing of A1 or A2.
 
 #### A3.11 Status
 
 - The status of the proposal stays `implemented`, by the rule of A1.8.
-- Status of A3: drafted on 2026-12-04. Answers recorded: on 2026-12-05 the owner said "승인" to Q-A to Q-D, read by the orchestrating session as yes to each (A3.1). Independent re-review owed: the first review ran on the draft of 2026-12-04, and the answers, the quoted-name item and the facts of A3.2 added on 2026-12-05 are not reviewed. The owner's "merge" owed: it is asked apart. The implementation is not started.
+- Status of A3: drafted on 2026-12-04. Answers recorded: on 2026-12-05 the owner said "승인" to Q-A to Q-D, read by the orchestrating session as yes to each (A3.1). Two independent reviews done (record below). The owner's "merge" owed: it is asked apart. The implementation is not started.
+
+Review record of A3 (relayed by the orchestrating session; this session did not run the reviews):
+
+- First review, of the draft of 2026-12-04, by a reviewer that did not write A3. Its findings were fixed in this text. They were the literal `2` row of B6, the Q-C claim and the I6 to I8 contradiction. They also covered the recommendation of Q-C, the terms and the sentence length.
+- Second review, of head `72757c9dc`, by a reviewer that did not write A3. It re-measured 8 rows and both quoted-key facts (K-1, K-2) on `origin/main` at `c99b151cf`. The measured results are unchanged.
+- The second review gave eleven findings. Each is answered in this text. The answers cover:
+  - the After cells of rows B7, B2 and I17;
+  - the count of texts;
+  - the reading of the Q-A answer;
+  - tests 12 and 13 and the enum member in §53;
+  - the names of the texts (TI3, TB1, TB2, TB3) and of the facts (K-1 to K-5);
+  - the downstream search, sentence length and this record.
 
 ## What it owes downstream
 
-Nothing is declared: `downstream` is empty. The search of the downstream repositories (`DOWNSTREAM_REPOS` in `scripts/changes.ts`) for a page, doc or example that writes a `location<…>` vertex result, an `invariant` option on a bare result, or a built-in input as a fragment result was not run. The search covered this repository only. The expected work is an estimate: none, or one example in a page that repeats surface §3. If the search finds such a page, an amendment adds the repository to `downstream` before the implementation merges. The search is an open item. Next action: the implementing session runs the search before its pull request is ready for review.
+Nothing is declared: `downstream` is empty. The downstream search for `interpolate` and `blend_src` (A3.8) ran on 2026-12-04 over five directories and the compiler's `examples/`. It found no alias. Those directories are not all of `DOWNSTREAM_REPOS` in `scripts/changes.ts` (A3.8 names the difference). The search for a `location<…>` vertex result, an `invariant` option on a bare result, or a built-in input as a fragment result was not run. The expected work is an estimate: none, or one example in a page that repeats surface §3. If a search finds such a page, an amendment adds the repository to `downstream` before the implementation merges. The searches are an open item. Next action: the implementing session runs them before its pull request is ready for review.
