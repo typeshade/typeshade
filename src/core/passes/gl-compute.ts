@@ -44,6 +44,7 @@ import { Lanes } from './gl-compute/lanes.js';
 import { isHandle, glslSamplerOf, sampledTextures } from './gl-compute/textures.js';
 import { renameSamplers, legalize } from './gl-compute/legalize.js';
 import { storageTexturesAsRoots } from './gl-compute/storage-textures.js';
+import { KEY_ROOTS, logAccessFunctions } from './gl-compute/log-access.js';
 export { Lanes } from './gl-compute/lanes.js';
 export {
   GL_COMPUTE_WIDTH,
@@ -72,6 +73,10 @@ export function buildGlCompute(
   const sampled = sampledTextures(m, entry);
   const { module: rooted, storage } = storageTexturesAsRoots(m, entry);
   const plan: WordPlan = lowerMemoryWords(splitPhases(autoVars(rooted), entry));
+  if (plan.roots.length > KEY_ROOTS)
+    throw new GlComputeError(
+      `it reaches ${String(plan.roots.length)} memory roots, and more than ${String(KEY_ROOTS)} are not supported yet on the WebGL2 tier (Rule 11.8)`,
+    );
   const pm = plan.module;
   const structs = new Map<string, StructDecl>([
     ...CAS_RESULT_STRUCTS.map((c) => [c.name, c] as const),
@@ -143,87 +148,6 @@ export function buildGlCompute(
     { name: LN, space: 'private' as const, type: u32T },
     { name: WG, space: 'private' as const, type: u32T },
   ];
-
-  const physical = (word: Expr, r: number): Expr =>
-    plan.roots[r]!.space === 'workgroup'
-      ? bin('+', word, bin('*', ref(WG, u32T), lit(plan.roots[r]!.fixed)))
-      : word;
-  const key = (r: number, w: Expr): Expr => bin('|', bin('<<', lit(r), lit(28)), w);
-  const rootP = ref('root', u32T);
-  const wordP = ref('word', u32T);
-  const loadBody: Stmt[] = [
-    {
-      s: 'switch',
-      scrut: rootP,
-      cases: plan.roots.map((_, r) => {
-        const P = ref(`p${String(r)}`, u32T);
-        const K = ref(`k${String(r)}`, u32T);
-        const I = ref(`i${String(r)}`, u32T);
-        return {
-          values: [r],
-          body: [
-            { s: 'let', name: `p${String(r)}`, expr: physical(wordP, r) },
-            { s: 'let', name: `k${String(r)}`, expr: key(r, P) },
-            {
-              s: 'for',
-              init: { s: 'var', name: `i${String(r)}`, type: u32T, init: ref(LN, u32T) },
-              cond: cmp('>=', I, lit(1)),
-              update: assign(I, bin('-', I, lit(1))),
-              body: [
-                {
-                  s: 'if',
-                  arms: [
-                    {
-                      cond: cmp('==', index(ref(LA, logT), bin('-', I, lit(1)), u32T), K),
-                      body: [
-                        { s: 'return', expr: index(ref(LV, logT), bin('-', I, lit(1)), u32T) },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-            { s: 'return', expr: fetch(memTex[r]!, P) },
-          ],
-        } as { values: number[]; body: Stmt[] };
-      }),
-      defaultBody: [],
-    },
-    { s: 'return', expr: lit(0) },
-  ];
-  const loadFn: FuncDecl = {
-    name: '_phLoad',
-    params: [
-      { name: 'root', type: u32T },
-      { name: 'word', type: u32T },
-    ],
-    ret: u32T,
-    body: loadBody,
-  };
-  const storeFn: FuncDecl = {
-    name: '_phStore',
-    params: [
-      { name: 'root', type: u32T },
-      { name: 'word', type: u32T },
-      { name: 'bits', type: u32T },
-    ],
-    ret: { kind: 'void' },
-    body: [
-      {
-        s: 'switch',
-        scrut: rootP,
-        cases: plan.roots.map((_, r) => ({
-          values: [r],
-          body: [
-            assign(index(ref(LA, logT), ref(LN, u32T), u32T), key(r, physical(wordP, r))),
-            assign(index(ref(LV, logT), ref(LN, u32T), u32T), ref('bits', u32T)),
-          ],
-        })),
-        defaultBody: [],
-      },
-      assign(ref(LN, u32T), bin('+', ref(LN, u32T), lit(1))),
-    ],
-  };
 
   const run: FuncDecl = {
     name: '_phx_run',
@@ -506,7 +430,18 @@ export function buildGlCompute(
       })),
     ],
     vars: [...(pm.vars ?? []).filter((v) => v.space === 'private'), ...extraPrivates],
-    funcs: [...pm.funcs.filter((f) => f.name !== entry), run, loadFn, storeFn, main],
+    funcs: [
+      ...pm.funcs.filter((f) => f.name !== entry),
+      run,
+      ...logAccessFunctions(
+        plan.roots,
+        { keys: ref(LA, logT), values: ref(LV, logT), count: ref(LN, u32T) },
+        ref(WG, u32T),
+        (r, word) => fetch(memTex[r]!, word),
+        lens,
+      ),
+      main,
+    ],
   };
   const samplerNames = new Map(sampled.map((t, k) => [t.name, `_phx_tex${String(k)}`] as const));
   const names = spellingsOf(module).glsl;
