@@ -108,10 +108,10 @@ fn Scene_raymarch_into(_dst: ptr<function, Hit>, self_: ptr<function, Scene>, ra
   let _licm0 = (*ray).origin;
   let _licm1 = (*ray).direction;
   let _licm5 = (*self_).ground.height;
-  var distance: f32 = 0.0;
+  var distance_: f32 = 0.0;
   var objectIndex: i32 = -1;
-  for (var step: i32 = 0; (step < MAX_STEPS); step = (step + 1)) {
-    let point = (_licm0 + (_licm1 * distance));
+  for (var step_: i32 = 0; (step_ < MAX_STEPS); step_ = (step_ + 1)) {
+    let point = (_licm0 + (_licm1 * distance_));
     var _i13_closestDistance: f32 = MAX_DISTANCE;
     var _i13_closestObjectIndex: i32 = -1;
     let _i13_sphereDistance = SDF_SdfSphere_distanceTo(&(*self_).redSphere, point);
@@ -133,11 +133,11 @@ fn Scene_raymarch_into(_dst: ptr<function, Hit>, self_: ptr<function, Scene>, ra
     var _i13ret: Hit = Hit(_i13_closestDistance, _i13_closestObjectIndex);
     if ((_i13ret.distance < SURFACE_EPSILON)) {
       objectIndex = _i13ret.objectIndex;
-      (*_dst) = Hit(distance, objectIndex);
+      (*_dst) = Hit(distance_, objectIndex);
       return;
     }
-    distance = (distance + _i13ret.distance);
-    if ((distance > maxDistance)) {
+    distance_ = (distance_ + _i13ret.distance);
+    if ((distance_ > maxDistance)) {
       break;
     }
   }

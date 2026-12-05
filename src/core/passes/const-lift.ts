@@ -10,25 +10,18 @@ import { mapExpr } from './opt/ir-transform.js';
 import { checkedOperand } from './const-bind.js';
 import { collectLocals } from './opt/expr-utils/statements.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
-import { predeclaredFunctionNames } from './predeclared-names.js';
 import type { Env } from './const-value.js';
 
 export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): ModuleDecl {
   const taken = declaredNames(m);
   m.externs?.forEach((x) => taken.add(x.name));
   const spelled = new Map<string, string>();
-  const fresh = (stem: string): string => {
-    while (taken.has(stem)) stem += '_';
-    taken.add(stem);
-    return stem;
-  };
   const spell = (name: string): void => {
-    spelled.set(name, fresh(`_k_${name.replace(/\W/g, '_')}`));
+    let spelling = `_k_${name.replace(/\W/g, '_')}`;
+    while (taken.has(spelling)) spelling += '_';
+    taken.add(spelling);
+    spelled.set(name, spelling);
   };
-  const callable = (name: string): boolean =>
-    predeclaredFunctionNames('wgsl').has(name) ||
-    predeclaredFunctionNames('glsl').has(name) ||
-    m.structs.some((st) => st.name === name);
   const taints = (e: Expr | undefined): boolean => {
     let hit = false;
     if (e) {
@@ -54,16 +47,9 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
       const used = new Set<string>();
       const own = new Set(fn.params.map((p) => p.name));
       collectLocals(fn.body, own);
-      const aside = new Map(
-        (stageOf(fn) ?? 'compute') === 'compute'
-          ? fn.params.filter((p) => callable(p.name)).map((p) => [p.name, fresh(`${p.name}_`)])
-          : [],
-      );
-      const as = (name: string): string => aside.get(name) ?? name;
       const read = (e: Expr): Expr =>
         mapExpr(e, (x) => {
-          if (x.op === 'param') return { ...x, name: as(x.name) };
-          if (x.op === 'varref') return { ...x, name: own.has(x.name) ? as(x.name) : to(x.name) };
+          if (x.op === 'varref') return own.has(x.name) ? x : { ...x, name: to(x.name) };
           if (x.op !== 'constref' || !spelled.has(x.name)) return x;
           used.add(x.name);
           return { op: 'varref', type: x.type, name: to(x.name) };
@@ -85,11 +71,7 @@ export function liftRunTimeConstants(m: ModuleDecl, floating: readonly Env[]): M
             : acc,
         [],
       );
-      return {
-        ...fn,
-        params: fn.params.map((p) => ({ ...p, name: as(p.name) })),
-        body: [...lets, ...body],
-      };
+      return { ...fn, body: [...lets, ...body] };
     }),
   };
 }

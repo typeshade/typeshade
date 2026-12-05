@@ -585,14 +585,14 @@ function twice(sign: f32): f32 { return sign * 2.; }
 }
 `;
 
-  it('respells the local where its function calls the builtin, and leaves it where it does not', () => {
+  it('respells the local and the parameter named like a builtin, whether its function calls it or not', () => {
     const c = compile(SOURCE);
     expect(errorsOf(c)).toEqual([]);
     expect(c.wgsl).toContain('fn clampTo(max_: f32, x: f32) -> f32 {');
     expect(c.wgsl).toContain('return max(max_, x);');
     expect(c.wgsl).toContain('let fract_ = fract(');
-    expect(c.wgsl).toContain('fn twice(sign: f32) -> f32 {');
-    expect(c.wgsl).toContain('let sign = twice(');
+    expect(c.wgsl).toContain('fn twice(sign_: f32) -> f32 {');
+    expect(c.wgsl).toContain('let sign_ = twice(');
   });
 
   it('runs the same on the CPU, which keeps the authored names', () => {

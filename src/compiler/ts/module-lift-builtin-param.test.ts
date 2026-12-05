@@ -59,8 +59,7 @@ function h(${name}: f32): vec2 {
       expect(wgsl).toContain('_k_');
       expect(glsl).toContain('_k_');
       expect(declares(wgsl, name), wgsl).toBe(false);
-      if (name !== 'P' && name !== 'array') expect(declares(glsl, name), glsl).toBe(false);
-      if (name === 'P') expect(declares(glsl, name), glsl).toBe(false);
+      if (name !== 'f32' && name !== 'array') expect(declares(glsl, name), glsl).toBe(false);
       const out = (run as (n: string, a: unknown[]) => number[])('fs', [[2, 0]]);
       expect(out[0]).toBe(6);
       expect(String(out[1])).toBe(value);

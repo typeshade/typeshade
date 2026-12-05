@@ -22,7 +22,11 @@
 // Implements: Rule 3.4 (docs/language-design.md; traced in reqs/).
 
 import type { ModuleDecl } from '../ir/index.js';
-import { GLSL_ES300_RESERVED, GLSL_WRITER_RESERVED } from '../reserved-words.js';
+import {
+  GLSL_ES300_BUILTIN_FUNCTIONS,
+  GLSL_ES300_RESERVED,
+  GLSL_WRITER_RESERVED,
+} from '../reserved-words.js';
 import { sanitizeVariableNames } from '../passes/variable-names.js';
 import { plannedNames, unspellable, type TargetSpellings } from '../spelling-plan.js';
 
@@ -45,5 +49,10 @@ export const isGlslReserved = (name: string): boolean => GLSL_RESERVED.has(name)
  *  such local. Module-scope names, struct fields and entry parameters are the plan's, and are
  *  spelled before this runs (`spellModule`). */
 export function sanitizeReservedIdents(m: ModuleDecl, plan: TargetSpellings): ModuleDecl {
-  return sanitizeVariableNames(m, (name) => unspellable('glsl', name), plannedNames(plan));
+  return sanitizeVariableNames(
+    m,
+    (name) => unspellable('glsl', name),
+    plannedNames(plan),
+    GLSL_ES300_BUILTIN_FUNCTIONS,
+  );
 }
