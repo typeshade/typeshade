@@ -5,21 +5,12 @@ const PALETTE: array<vec4<f32>, 3> = array<vec4<f32>, 3>(vec4<f32>(0.95, 0.55, 0
 const HALF: f32 = 0.5;
 const GREY: vec3<f32> = vec3<f32>(HALF, HALF, HALF);
 
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  let x = ((f32((vi & 1u)) * 4.0) - 1.0);
-  let y = ((f32((vi >> 1u)) * 4.0) - 1.0);
-  return VsOut(vec4<f32>(x, (y * UP.y), 0.0, 1.0), vec2<f32>(x, y));
-}
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 @fragment
-fn fs(v: VsOut) -> @location(0) vec4<f32> {
-  let t = ((v.uv.x * HALF) + HALF);
+fn fs(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
+  let _cse0 = (((2.0 * p.x) / size.x) - 1.0);
+  let t = ((_cse0 * HALF) + HALF);
   var band: vec4<f32> = SKY;
   if ((t > STOPS[0])) {
     band = PALETTE[0];

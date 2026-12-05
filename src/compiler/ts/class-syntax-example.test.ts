@@ -3,9 +3,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
-import { compileModuleJs } from '../../core/cpu-codegen.js';
-import { startDebugSession } from '../../debug/session.js';
 import { exampleSource } from '../../../examples/_example-file.js';
+import { fragmentOnEveryCpuPath, pixelOfCentredUv } from '../../testing/pixel-paths.js';
 
 function expectClose(actual: unknown, expected: unknown): void {
   if (typeof expected === 'number') {
@@ -29,30 +28,24 @@ function expectClose(actual: unknown, expected: unknown): void {
   expect(actual).toEqual(expected);
 }
 
-function runAll(src: string, args: unknown[] = [], fn = 'run'): unknown {
+function runAll(src: string, uv: number[]): unknown {
   const r = compile(src);
   expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-  const oracle = r.eval(fn, args);
-  expect(compileModuleJs(r.module).fns[fn]!(...(args as never[]))).toEqual(oracle);
-  const s = startDebugSession(r.module, fn, args as never[]);
-  s.continue();
-  expect(s.done).toBe(true);
-  expectClose(s.result, oracle);
+  const { oracle, stepped } = fragmentOnEveryCpuPath(r.module, 'fs', pixelOfCentredUv(uv));
+  expectClose(stepped, oracle);
   return oracle;
 }
 
 describe('the example', () => {
   it('examples/gallery/class-syntax/class-syntax.shade.ts renders the two rings on every CPU path', async () => {
     const src = exampleSource('class-syntax');
-    const input = { pos: [0, 0, 0, 1], uv: [0.5, 0] };
-    expect(runAll(src, [input], 'fs')).toEqual([0.95, 0.74, 0.32, 1]);
-    expect(runAll(src, [{ pos: [0, 0, 0, 1], uv: [0, 0] }], 'fs')).toEqual([0.07, 0.08, 0.14, 1]);
+    expect(runAll(src, [0.5, 0])).toEqual([0.95, 0.74, 0.32, 1]);
+    expect(runAll(src, [0, 0])).toEqual([0.07, 0.08, 0.14, 1]);
   });
 
   it('examples/gallery/class-builder/class-builder.shade.ts renders the three discs on every CPU path', async () => {
     const src = exampleSource('class-builder');
-    const at = (uv: number[], color: number[]): void =>
-      expectClose(runAll(src, [{ pos: [0, 0, 0, 1], uv }], 'fs'), color);
+    const at = (uv: number[], color: number[]): void => expectClose(runAll(src, uv), color);
     at([-0.45, 0], [0.95, 0.74, 0.32, 1]);
     at([0.4, 0], [0.3, 0.6, 0.95, 1]);
     at([0, 0.55], [0.9, 0.3, 0.4, 1]);
@@ -61,8 +54,7 @@ describe('the example', () => {
 
   it('examples/gallery/class-parts/class-parts.shade.ts renders the ring and the dot on every CPU path', async () => {
     const src = exampleSource('class-parts');
-    const at = (uv: number[], color: number[]): void =>
-      expectClose(runAll(src, [{ pos: [0, 0, 0, 1], uv }], 'fs'), color);
+    const at = (uv: number[], color: number[]): void => expectClose(runAll(src, uv), color);
     at([0.55, 0.1], [0.95, 0.7, 0.3, 1]);
     at([-0.45, -0.3], [0.3, 0.7, 0.95, 1]);
     at([0.25, 0.1], [0.06, 0.07, 0.12, 1]);

@@ -9,6 +9,7 @@ import { autoVars } from '../../core/passes/opt/index.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
 import { exampleSource } from '../../../examples/_example-file.js';
+import { fragmentOnEveryCpuPath, pixelOfCentredUv } from '../../testing/pixel-paths.js';
 
 const RUN = (body: string): string =>
   `"use typeshade";\n${body}\n@fragment\nexport function fs(): vec4 { return vec4(run(2.), 0., 0., 1.); }\n`;
@@ -983,13 +984,9 @@ describe('examples/gallery/higher-order/higher-order.shade.ts', () => {
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
     const at = (uv: number[]): number[] => {
-      const arg = [{ pos: [0, 0, 0, 1], uv }];
-      const oracle = r.eval('fs', arg) as number[];
-      expect(compileModuleJs(r.module).fns['fs']!(...(arg as never[]))).toEqual(oracle);
-      const s = startDebugSession(r.module, 'fs', arg as never[]);
-      s.continue();
-      const stepped = s.result as number[];
-      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
+      const run = fragmentOnEveryCpuPath(r.module, 'fs', pixelOfCentredUv(uv));
+      const oracle = run.oracle as number[];
+      (run.stepped as number[]).forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
       return oracle.map((c) => Math.round(c * 1000) / 1000);
     };
     expect(at([0, 0])).toEqual([0.959, 0.706, 0.318, 1]);

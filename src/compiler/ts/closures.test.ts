@@ -8,6 +8,7 @@ import { optimize } from '../../core/passes/opt/optimize.js';
 import { autoVars } from '../../core/passes/opt/index.js';
 import { uninlined } from '../../core/testing/keep-helpers.js';
 import { exampleSource } from '../../../examples/_example-file.js';
+import { fragmentOnEveryCpuPath, pixelOfCentredUv } from '../../testing/pixel-paths.js';
 
 const RUN = (body: string): string =>
   `"use typeshade";\n${body}\n@fragment\nexport function fs(): vec4 { return vec4(run(2.), 0., 0., 1.); }\n`;
@@ -585,18 +586,16 @@ export function run(k: f32): f32 {
     );
   });
 
-  it('be a value while it captures a variable (proposal 0162, part 2)', () => {
-    const asValue = (name: string): string =>
-      `${TS_CODES.UNSUPPORTED} "${name}" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "${name}(...)", or hand it to a parameter that takes a function (Rule 8.18).`;
+  it('be a value while it writes a variable it captures (proposal 0162, D5)', () => {
     expect(
-      only(
+      errorsOf(
         RUN(`export function run(k: f32): f32 {
-  const f = (x: f32): f32 => x + k;
+  const f = (x: f32): f32 => { k += x; return k; };
   const g = f;
-  return k;
+  return k + g(1.);
 }`),
       ),
-    ).toBe(asValue('f'));
+    ).toEqual([]);
   });
 });
 
@@ -606,13 +605,9 @@ describe('examples/gallery/closures/closures.shade.ts', () => {
     const r = compile(src);
     expect(r.diagnostics).toEqual([]);
     const at = (uv: number[]): number[] => {
-      const arg = [{ pos: [0, 0, 0, 1], uv }];
-      const oracle = r.eval('fs', arg) as number[];
-      expect(compileModuleJs(r.module).fns['fs']!(...(arg as never[]))).toEqual(oracle);
-      const s = startDebugSession(r.module, 'fs', arg as never[]);
-      s.continue();
-      const stepped = s.result as number[];
-      stepped.forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
+      const run = fragmentOnEveryCpuPath(r.module, 'fs', pixelOfCentredUv(uv));
+      const oracle = run.oracle as number[];
+      (run.stepped as number[]).forEach((c, i) => expect(c).toBeCloseTo(oracle[i]!, 5));
       return oracle.map((c) => Math.round(c * 1000) / 1000);
     };
     expect(at([0.3, 0])).toEqual([0.95, 0.75, 0.35, 1]);

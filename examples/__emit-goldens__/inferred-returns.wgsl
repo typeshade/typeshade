@@ -1,8 +1,3 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
 struct Rng {
   seed: u32,
 }
@@ -11,6 +6,8 @@ struct Orbit {
   radius: f32,
   speed: f32,
 }
+
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn Rng_next(self_: ptr<function, Rng>) -> f32 {
   (*self_).seed = (((*self_).seed * 1664525u) + 1013904223u);
@@ -30,16 +27,9 @@ fn Orbit_at(self_: ptr<function, Orbit>, t: f32) -> vec2<f32> {
   return (vec2<f32>(cos(a), sin(a)) * (*self_).radius);
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  let x = ((f32((vi & 1u)) * 4.0) - 1.0);
-  let y = ((f32((vi >> 1u)) * 4.0) - 1.0);
-  return VsOut(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>(x, y));
-}
-
 @fragment
-fn fs(v: VsOut) -> @location(0) vec4<f32> {
-  let p = v.uv;
+fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
+  let p = vec2<f32>((((2.0 * frag.x) / size.x) - 1.0), (1.0 - ((2.0 * frag.y) / size.y)));
   var orbit: Orbit = Orbit(0.45, 1.5);
   Orbit_set_span(&orbit, 0.9);
   var rng: Rng = Rng(7u);

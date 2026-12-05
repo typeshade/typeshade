@@ -6,33 +6,18 @@
 // vector of the constructor's own size — and both stages go to a real compiler: WGSL to Tint,
 // GLSL ES 3.00 to a WebGL2 context that also links the pair.
 //
-// It converts in both directions and at both sizes: u32→f32 in the vertex stage (the
-// fullscreen triangle's corner, built out of the vertex index), f32→u32 and back again in the
-// fragment stage (the grid cell). It takes no uniform, so nothing else has to be right for
-// the gate to reach the constructors.
+// It converts in both directions and at both sizes: f32→u32 and back again in the fragment
+// stage (the grid cell). The pixel position and the canvas size `size` are the only inputs, so
+// nothing else has to be right for the gate to reach the constructors.
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  // vec2<u32> → vec2<f32>: WGSL `vec2<f32>(v)`, GLSL `vec2(v)`.
-  const bits = vec2u(vi & 1, vi >> 1);
-  const corner = vec2(bits);
-  // Annotated, not inferred: the editor's ambient lib gives vector arithmetic the type
-  // `number`, and handing that straight to `vec4(...)` is a TS2345 it does not filter (#21).
-  // A declared type is the shape its TS2322 arm already covers.
-  const p: vec2 = corner * 4 - vec2(1, 1);
-  return { pos: vec4(p, 0, 1), uv: corner };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): vec4 {
+export function fs(p: builtin<"position">): vec4 {
+  const uv = vec2(p.x / size.x, 1 - p.y / size.y) * 0.5;
   // f32 → u32 (saturating, which is the rule this item documents) and straight back, so the
   // fragment reads the cell index of a 4×4 grid as a float again.
-  const scaled = v.uv * 4;
+  const scaled = uv * 4;
   const cell = vec2u(scaled);
   const back = vec2(cell);
   const shade = (back.x + back.y) / 6;

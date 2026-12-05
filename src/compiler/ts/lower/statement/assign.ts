@@ -1,4 +1,5 @@
 import { noteStoredType } from '../../use-inference.js';
+import { noteAssignedTag } from '../../union/assigned.js';
 import { assignedReadings, declaredWithoutType } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import ts from 'typescript';
@@ -224,6 +225,7 @@ export function lowerAssign(
     );
     return undefined;
   }
+  noteAssignedTag(right.parent, value);
   if (target) return repeatedAssign(target, value, scope) ?? { s: 'assign', target, expr: value };
   return (accessor as AccessorTarget).write(value);
 }

@@ -11,28 +11,17 @@
 // - what the function captures, the loop takes and passes on, by reference where it writes:
 //   `forEach` adds into `col` here.
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
-
-// Fullscreen triangle, as `rng-method.shade.ts` draws it.
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const x = f32(vi & 1) * 4 - 1;
-  const y = f32(vi >> 1) * 4 - 1;
-  return { pos: vec4(x, y, 0, 1), uv: vec2(x, y) };
-}
-
 class Light {
   pos: vec2;
   radius: f32;
   color: vec3;
 }
 
+declare const size: uniform<vec2>;
+
 @fragment
-export function fs(v: VsOut): vec4 {
-  const p = v.uv;
+export function fs(frag: builtin<"position">): vec4 {
+  const p = vec2(2 * frag.x / size.x - 1, 1 - 2 * frag.y / size.y);
   const lights = array<Light, 3>(
     { pos: vec2(-0.5, -0.3), radius: 0.35, color: vec3(1, 0.45, 0.2) },
     { pos: vec2(0.45, -0.1), radius: 0.3, color: vec3(0.2, 0.6, 1) },

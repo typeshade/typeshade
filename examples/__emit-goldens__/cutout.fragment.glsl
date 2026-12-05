@@ -2,6 +2,9 @@
 precision highp float;
 precision highp int;
 
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 vec4 discardOutsideCircle(vec2 p) {
   float r = length(p);
   if ((r > 1.0)) {
@@ -14,9 +17,10 @@ vec4 discardOutsideCircle(vec2 p) {
   vec3 shaded = (tint * rim);
   return vec4(shaded, 1.0);
 }
-in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
+  vec4 p = gl_FragCoord;
+  vec2 uv = vec2((((2.0 * p.x) / size._value_.x) - 1.0), (1.0 - ((2.0 * p.y) / size._value_.y)));
   _ret = discardOutsideCircle(uv);
 }

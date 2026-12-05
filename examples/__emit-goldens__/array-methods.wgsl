@@ -1,20 +1,10 @@
-struct VsOut {
-  @builtin(position) pos: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
 struct Light {
   pos: vec2<f32>,
   radius: f32,
   color: vec3<f32>,
 }
 
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> VsOut {
-  let x = ((f32((vi & 1u)) * 4.0) - 1.0);
-  let y = ((f32((vi >> 1u)) * 4.0) - 1.0);
-  return VsOut(vec4<f32>(x, y, 0.0, 1.0), vec2<f32>(x, y));
-}
+@group(0) @binding(0) var<uniform> size: vec2<f32>;
 
 fn array_map_fs_f(p: vec2<f32>, lights: ptr<function, array<Light, 3>>) -> array<f32, 3> {
   var out: array<f32, 3>;
@@ -68,8 +58,8 @@ fn array_every_fs_p_1(d: ptr<function, array<f32, 3>>) -> bool {
 }
 
 @fragment
-fn fs(v: VsOut) -> @location(0) vec4<f32> {
-  let p = v.uv;
+fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
+  let p = vec2<f32>((((2.0 * frag.x) / size.x) - 1.0), (1.0 - ((2.0 * frag.y) / size.y)));
   var lights: array<Light, 3> = array<Light, 3>(Light(vec2<f32>(-0.5, -0.3), 0.35, vec3<f32>(1.0, 0.45, 0.2)), Light(vec2<f32>(0.45, -0.1), 0.3, vec3<f32>(0.2, 0.6, 1.0)), Light(vec2<f32>(0.0, 0.5), 0.25, vec3<f32>(0.4, 1.0, 0.5)));
   var d: array<f32, 3> = array_map_fs_f(p, &lights);
   let nearest = array_reduce_fs_f_1(&d);

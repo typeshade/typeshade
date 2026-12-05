@@ -5,6 +5,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
+import { voidT } from '../../../core/ir/types.js';
 import { functionValueT } from './registry.js';
 
 export function mapFunctionTypeNode(
@@ -35,9 +36,6 @@ export function mapFunctionTypeNode(
     if (mapped === undefined) return undefined;
     params.push(mapped);
   }
-  if (node.type.kind === ts.SyntaxKind.VoidKeyword) {
-    return refuse(node.type, 'a function value returns a value');
-  }
-  const ret = mapOne(node.type);
+  const ret = node.type.kind === ts.SyntaxKind.VoidKeyword ? voidT : mapOne(node.type);
   return ret === undefined ? undefined : functionValueT({ params, ret });
 }

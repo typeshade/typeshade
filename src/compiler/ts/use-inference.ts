@@ -7,6 +7,8 @@ import { f32T, f64T, i32T, u32T } from '../../core/ir/types.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import { resetResultCopies } from './symbols.js';
 import { abstractLiteralOf } from './abstract-const.js';
+import { demandOfType } from './use-inference-demand.js';
+import { keyOf } from './use-inference-copies.js';
 
 export type Demand = 'i32' | 'u32' | 'f32' | 'f64' | 'int';
 
@@ -183,41 +185,7 @@ export function inferenceConflict(sourceFile: ts.SourceFile, decl: ts.Node): str
   return states.get(sourceFile)?.conflicts.get(keyOf(decl));
 }
 
-let copyTag: string | undefined;
-const copyKeys = new WeakMap<ts.Node, Map<string, object>>();
-
-export function keyOf(decl: ts.Node): object {
-  if (copyTag === undefined) return decl;
-  let byTag = copyKeys.get(decl);
-  if (byTag === undefined) copyKeys.set(decl, (byTag = new Map()));
-  let key = byTag.get(copyTag);
-  if (key === undefined) byTag.set(copyTag, (key = { decl, copy: copyTag }));
-  return key;
-}
-
-export function inCopy<T>(tag: string | undefined, run: () => T): T {
-  const outer = copyTag;
-  copyTag = tag;
-  try {
-    return run();
-  } finally {
-    copyTag = outer;
-  }
-}
-
-const homeTags = new WeakMap<FuncDecl, string>();
-
-export function setHomeTag(stub: FuncDecl, tag: string): void {
-  homeTags.set(stub, tag);
-}
-
-export function homeTagOf(stub: FuncDecl): string | undefined {
-  return homeTags.get(stub);
-}
-
-export function currentCopy(): string | undefined {
-  return copyTag;
-}
+export { currentCopy, homeTagOf, inCopy, keyOf, setHomeTag } from './use-inference-copies.js';
 
 export function noteCallerDecided(sourceFile: ts.SourceFile, decl: ts.Node): void {
   const state = states.get(sourceFile);
@@ -324,6 +292,35 @@ export function callerDecidedCall(
   };
 }
 
+export function askResultOf(
+  decl: FuncDecl,
+  at: ts.Node,
+  sourceFile: ts.SourceFile,
+  type: ShaderType,
+): boolean {
+  const site = callerDecidedCall(decl, at, sourceFile);
+  const asked = demandOfType(type);
+  if (site === undefined || asked === undefined) return false;
+  record(site.value, asked);
+  return true;
+}
+
+export function isCallerDecidedResult(decl: FuncDecl, sourceFile: ts.SourceFile): boolean {
+  const info = callerDecidedStubs.get(decl);
+  return info !== undefined && isCallerDecided(sourceFile, info.decl);
+}
+
+export function resultCopyOf(
+  decl: FuncDecl,
+  type: ShaderType,
+  sourceFile: ts.SourceFile,
+): FuncDecl | undefined {
+  const info = callerDecidedStubs.get(decl);
+  if (info === undefined || !isCallerDecided(sourceFile, info.decl)) return undefined;
+  const asked = askedOf(sourceFile, info.key).has(typeKey(type));
+  return asked && typeKey(decl.ret) !== typeKey(type) ? info.copyFor(type) : undefined;
+}
+
 export function useInferenceActive(sourceFile: ts.SourceFile): boolean {
   return states.has(sourceFile);
 }
@@ -364,6 +361,8 @@ function undecidedIn(expr: Expr): InferredValue[] {
     }
     if (e.op === 'lit') return typeof e.value === 'number';
     if (e.op === 'unop') return walk(e.a);
+    if (e.op === 'matchExpr')
+      return [...e.cases.map(([, c]) => c), e.default].map(walk).every(Boolean);
     if (e.op === 'binop' && ['+', '-', '*', '/', '%'].includes(e.bop)) {
       const a = walk(e.a);
       const b = walk(e.b);
@@ -445,17 +444,8 @@ export function noteIntegerUse(value: InferredValue | undefined, peer?: ShaderTy
   record(value, asked === 'i32' || asked === 'u32' ? asked : 'int');
 }
 
-export const counterDefaultI32: ShaderType = { kind: 'scalar', scalar: 'i32' };
+export { counterDefaultI32 } from './use-inference-demand.js';
 
 export function readsUndecided(expr: Expr): boolean {
   return undecidedIn(expr).length > 0;
-}
-
-function demandOfType(type: ShaderType): Demand | undefined {
-  if (type === counterDefaultI32) return 'int';
-  if (type.kind === 'array') return demandOfType(type.elem);
-  if (type.kind === 'f64' || type.kind === 'vec64') return 'f64';
-  if (type.kind === 'vec') return type.elem === 'f32' ? 'f32' : type.elem === 'i32' ? 'i32' : 'u32';
-  const key = typeKey(type);
-  return key === 'i32' || key === 'u32' || key === 'f32' ? key : undefined;
 }

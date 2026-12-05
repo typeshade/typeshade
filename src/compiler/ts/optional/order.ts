@@ -2,6 +2,7 @@ import type { Expr, FuncDecl, Stmt, StructDecl } from '../../../core/ir/nodes.js
 import { eachExpr, eachStmtExpr } from '../../../core/ir/visit.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { optionalInner, optionalDeclOf, collectOptionalNames } from './registry.js';
+import { functionValueDeclOf } from '../function-values/registry.js';
 import { unionMembers } from '../union/registry.js';
 
 export function usedOptionalDecls(types: Iterable<ShaderType>): StructDecl[] {
@@ -30,7 +31,12 @@ export function orderedStructDecls<S extends { readonly decl: StructDecl }>(
     const decl = optional.get(name);
     if (decl === undefined || placed.has(name)) return;
     const self: ShaderType = { kind: 'struct', name };
-    const held = unionMembers(self) ?? [optionalInner(self)].filter((t) => t !== undefined);
+    const held =
+      unionMembers(self) ??
+      functionValueDeclOf(name)
+        ?.fields.slice(1)
+        .map((f) => f.type) ??
+      [optionalInner(self)].filter((t) => t !== undefined);
     const deps = new Set<string>();
     for (const m of held) structNamesOf(m, deps);
     for (const dep of deps) {

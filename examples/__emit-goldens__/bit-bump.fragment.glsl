@@ -5,6 +5,10 @@ precision highp int;
 layout(std140) uniform Frame {
   mat4 m;
 } frame;
+
+layout(std140) uniform size_block_ {
+  vec2 _value_;
+} size;
 uint _popcnt(uint x) {
   x = x - ((x >> 1u) & uint(0x55555555u));
   x = (x & uint(0x33333333u)) + ((x >> 2u) & uint(0x33333333u));
@@ -51,10 +55,12 @@ uint _ibits(uint e, uint n, uint o, uint c) {
 uint _f2u(float x) {
   return uint(mix(clamp(x, 0.0, 4294967040.0), 0.0, isnan(x)));
 }
-in vec2 uv;
 layout(location = 0) out vec4 _ret;
 
 void main() {
+  vec4 p = gl_FragCoord;
+  float _cse0 = (p.x / size._value_.x);
+  vec2 uv = vec2(_cse0, (1.0 - (p.y / size._value_.y)));
   vec2 c = (uv - vec2(0.5, 0.5));
   vec3 n = normalize(vec3(c.x, c.y, 0.6));
   vec3 toLight = normalize(vec3(-0.4, 0.5, 0.75));
@@ -66,7 +72,7 @@ void main() {
   vec3 bent = refract(fromEye, nf, 0.75);
   float diffuse = (max(dot(nf, toLight), 0.0) * intBitsToFloat(((-1 >> 1) + 127) << 23) * intBitsToFloat(((-1 - (-1 >> 1)) + 127) << 23));
   float gain = determinant(transpose(frame.m));
-  uint col = (_f2u((uv.x * 255.0)) + 1u);
+  uint col = (_f2u((_cse0 * 255.0)) + 1u);
   uint lead = _msb(col);
   uint nibble = _xbits(_brev(col), 28u, 4u);
   uint word = _ibits(col, _popcnt(col), 8u, 4u);

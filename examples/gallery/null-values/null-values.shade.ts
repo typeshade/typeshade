@@ -1,9 +1,5 @@
 "use typeshade";
 
-interface VsOut {
-  pos: builtin<"position">;
-  uv: vec2;
-}
 interface Color { color: vec4; }
 
 class Sample {
@@ -23,17 +19,11 @@ function tint(value?: f32 | null): vec3 {
   return vec3(0.1, 0.1, value);
 }
 
-@vertex
-export function vs(vi: builtin<"vertex_index">): VsOut {
-  const xs: array<f32, 3> = [-1, 3, -1];
-  const ys: array<f32, 3> = [-1, -1, 3];
-  const i = i32(vi);
-  const p = vec2(xs[i], ys[i]);
-  return { pos: vec4(p, 0, 1), uv: p * 0.5 + vec2(0.5, 0.5) };
-}
+declare const size: uniform<vec2>;
 
 @fragment
-export function fs(v: VsOut): Color {
-  const value = sample(v.uv.x)?.amount;
+export function fs(p: builtin<"position">): Color {
+  const uv = vec2(p.x / size.x, 1 - p.y / size.y);
+  const value = sample(uv.x)?.amount;
   return { color: vec4(tint(value), 1) };
 }

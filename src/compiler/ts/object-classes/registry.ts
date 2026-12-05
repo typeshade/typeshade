@@ -1,16 +1,19 @@
 import type ts from 'typescript';
 import type { StructField } from '../../../core/ir/nodes.js';
-import { typeKey } from '../../../core/ir/types.js';
+import { typeKey, type ShaderType } from '../../../core/ir/types.js';
 
 export interface LiteralCapture {
   readonly field: string;
   readonly name: string;
+  readonly decl: ts.Node;
+  readonly cell?: ShaderType;
 }
 
 export interface LiteralClass {
   readonly name: string;
   readonly fields: readonly StructField[];
   readonly captures: readonly LiteralCapture[];
+  readonly localFunctions: ReadonlyMap<string, string> | undefined;
 }
 
 type Table = WeakMap<ts.SourceFile, Map<ts.ObjectLiteralExpression, LiteralClass>>;
