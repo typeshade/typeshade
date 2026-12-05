@@ -214,7 +214,7 @@ describe('settleConstExprs binds one constant operand of an operation the target
     expect(names).toEqual(['_c3', '_c1']);
   });
 
-  it('a module constant and a module variable keep their initializers', () => {
+  it('a module constant that no function reads leaves the module, and a module variable loses its initializer', () => {
     const k: ConstDecl = {
       name: 'K',
       type: f32T,
@@ -227,8 +227,8 @@ describe('settleConstExprs binds one constant operand of an operation the target
       vars: [{ name: 'g', type: f32T, init: bin('*', f(3e38), f(10)), space: 'private' } as never],
     });
     const out = settleConstExprs(m);
-    expect(out.consts).toEqual(m.consts);
-    expect(out.vars).toEqual(m.vars);
+    expect(out.consts).toEqual([]);
+    expect(out.vars).toEqual([{ ...m.vars![0]!, init: undefined }]);
     expect(out.funcs[0]!.body).toEqual([ret(X)]);
   });
 

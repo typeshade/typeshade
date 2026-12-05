@@ -31,17 +31,17 @@ const OWNER_RAISED: Record<
   Record<string, { ceiling: number; decided: string; change: string }>
 > = {
   'typeshade/runtime': {
-    bytes: { ceiling: 181937, decided: '2026-12-03', change: '0161' },
-    'split.total': { ceiling: 183500, decided: '2026-12-03', change: '0161' },
+    bytes: { ceiling: 182408, decided: '2026-12-03', change: '0169' },
+    'split.total': { ceiling: 184021, decided: '2026-12-03', change: '0169' },
   },
   'typeshade/emit': {
-    bytes: { ceiling: 126357, decided: '2026-12-02', change: '0156' },
-    'split.initial': { ceiling: 126357, decided: '2026-12-02', change: '0156' },
-    'split.total': { ceiling: 126357, decided: '2026-12-02', change: '0156' },
+    bytes: { ceiling: 126836, decided: '2026-12-03', change: '0169' },
+    'split.initial': { ceiling: 126836, decided: '2026-12-03', change: '0169' },
+    'split.total': { ceiling: 126836, decided: '2026-12-03', change: '0169' },
   },
   'typeshade/fuse': {
-    bytes: { ceiling: 125499, decided: '2026-12-03', change: '0161' },
-    'split.total': { ceiling: 125958, decided: '2026-12-03', change: '0161' },
+    bytes: { ceiling: 126005, decided: '2026-12-03', change: '0169' },
+    'split.total': { ceiling: 126457, decided: '2026-12-03', change: '0169' },
   },
 };
 

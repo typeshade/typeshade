@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { expectValue, takeForm, wgslAt } from '../../testing/direct-form.js';
 
 const program = (...lines: string[]): string => `"use typeshade"\n${lines.join('\n')}`;
 
@@ -64,25 +65,35 @@ describe('a module constant that calls what the file declares', () => {
   });
 });
 
-describe('a module constant of a vector is refused for a divisor it can prove is zero', () => {
-  const zero = (shown: string): string =>
-    `"${shown}" is evaluated when the shader runs, and a module constant has no such time. ` +
-    'A module constant with this form is not supported yet. The form compiles inside a function.';
-
-  it('refuses a remainder by a vector with a zero component', () => {
-    bothRefuse(
-      program('const Y = vec3(1., 2., 3.) % vec3(1., 0., 1.);', ONE),
-      'TS8003',
-      zero('vec3(1., 2., 3.) % vec3(1., 0., 1.)'),
-    );
+describe('a module constant of a vector with a divisor it can prove is zero (change 0169, D7, D8)', () => {
+  it('takes a remainder by a vector with a zero component, as a constant and a variable', () => {
+    for (const [declare, read] of [
+      ['const Y', 'Y.y'],
+      ['let Y', 'Y.y'],
+    ]) {
+      const halves = takeForm(read, '', `${declare} = vec3(1., 2., 3.) % vec3(1., 0., 1.);`);
+      expect(wgslAt(halves, 'O0')).toMatch(/_k_Y = |\n {2}Y = /);
+      expect(expectValue(halves, 1)).toBeNaN();
+    }
   });
 
-  it('refuses a remainder by an earlier constant with a zero component', () => {
-    bothRefuse(
-      program('const Z = vec3(1., 0., 1.);', 'const Y = vec3(1., 2., 3.) % Z;', ONE),
-      'TS8003',
-      zero('vec3(1., 2., 3.) % Z'),
+  it('takes a remainder by an earlier constant with a zero component', () => {
+    const halves = takeForm(
+      'Y.y',
+      '',
+      'const Z = vec3(1., 0., 1.);\nconst Y = vec3(1., 2., 3.) % Z;',
     );
+    expect(wgslAt(halves, 'O0')).toContain('let _k_Y = ');
+    expect(expectValue(halves, 1)).toBeNaN();
+  });
+
+  it('takes a division by a vector with a zero component, and a zero inside a constructor', () => {
+    const d8 = takeForm('Y.y', '', 'const A = vec3(1., 2., 3.);\nconst Y = A / vec3(1., 0., 1.);');
+    expect(wgslAt(d8, 'O0')).toContain('let _k_Y = ');
+    expect(expectValue(d8, 1)).toBe(Infinity);
+    const d7 = takeForm('Y.x', '', 'const Y = vec3(1. / 0., 1., 1.);');
+    expect(wgslAt(d7, 'O0')).toContain('let _k_Y = ');
+    expect(expectValue(d7, 1)).toBe(Infinity);
   });
 
   it('takes a divisor with no zero component', () => {

@@ -54,7 +54,7 @@ import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js'
 import { widthCopyFor, withWidths, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
-import { moduleIndexConst } from '../index-bound.js';
+import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
 import { kernelSourceNames, type KernelNames } from '../kernel-loops.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
@@ -1927,7 +1927,7 @@ export function functionScope(
       name: c.name,
       type: c.type,
       mutable: false,
-      constValue: c.type.kind === 'scalar' ? c.cpuValue : undefined,
+      constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
       ...(moduleAbstractConst(sourceFile, c.name) !== undefined
         ? { abstract: moduleAbstractConst(sourceFile, c.name) }

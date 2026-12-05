@@ -2,6 +2,7 @@ import ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
 import { LoweringScope, writtenName } from './context.js';
 import { foldConstComponents } from './loop-bound.js';
+import { intElemOf } from '../../core/passes/opt/expr-utils.js';
 import { isConstEvaluableMathFn } from './math-alias.js';
 import { eachNamespaceStatement, namespaceMemberName, qualifiedParts } from './namespaces.js';
 import { localFunctionOf } from './lower/local-functions.js';
@@ -114,7 +115,13 @@ export function isFoldableValueExpr(
     case 'unop':
       return isFoldableValueExpr(e.a, scope, valueExprs);
     case 'binop':
-      if ((e.bop === '/' || e.bop === '%') && foldsToZero(e.b, scope, valueExprs)) return false;
+      if (
+        (e.bop === '/' || e.bop === '%') &&
+        intElemOf(e.type) !== undefined &&
+        foldsToZero(e.b, scope, valueExprs)
+      ) {
+        return false;
+      }
       return (
         isFoldableValueExpr(e.a, scope, valueExprs) && isFoldableValueExpr(e.b, scope, valueExprs)
       );

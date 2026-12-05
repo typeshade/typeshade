@@ -19,6 +19,24 @@ repository is an official release yet: the `typeshade` package on npm holds only
 
 ### Added
 
+- **A module constant or a module variable whose initializer holds a call outside the domain of its
+  builtin, a float division or remainder by a constant zero, or an operation past the range of
+  f32 compiles** (change 0169). The constant is computed in each function that reads it, and the
+  variable is set at the start of each entry. The value on a device may differ from the oracle's.
+  An integer constant with such an initializer stays refused, and so does the scalar `f64`
+  constant divided by a proven zero.
+  The lift adds code to three bundles. The owner approved the rise of seven cells of
+  `scripts/bundle-ceiling.json` on 2026-12-03 (proposal 0169, question 1), each to the measured
+  number and at most 650 bytes above the ceiling of that day. `scripts/bundle-budget.json` takes
+  the same numbers, in bytes minified and gzipped: `typeshade/runtime` `bytes` 181937 to 182408
+  and `split.total` 183500 to 184021; `typeshade/emit` `bytes`, `split.initial` and `split.total`
+  126357 to 126836; `typeshade/fuse` `bytes` 125499 to 126005 and `split.total` 125958 to 126457.
+  No other cell changes.
+  A local or a parameter named like a predeclared callable of its target, or like a struct of the
+  module, is now respelled whether its function calls the name or not (`distance` to `distance_`),
+  so that a call the compiler adds keeps the builtin. The emitted text of five examples moves by
+  such names only.
+
 - **A kernel function that reaches a run-time check runs on WebGPU, and a `fuse` scope keeps a
   checked call in its batch** (change 0161, deviations D-10 and D-9). The bundle budgets rise to
   the measured sizes. The owner approved raising the ceilings of `typeshade/runtime` and

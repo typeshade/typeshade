@@ -95,10 +95,10 @@ Hit Scene_raymarch(Scene self_, Ray ray, float maxDistance) {
   SDF_SdfBox _licm3 = self_.blueBox;
   SDF_SdfTorus _licm4 = self_.goldTorus;
   float _licm5 = self_.ground.height;
-  float distance = 0.0;
+  float distance_ = 0.0;
   int objectIndex = -1;
-  for (int step = 0; (step < MAX_STEPS); step = (step + 1)) {
-    vec3 point = (_licm0 + (_licm1 * distance));
+  for (int step_ = 0; (step_ < MAX_STEPS); step_ = (step_ + 1)) {
+    vec3 point = (_licm0 + (_licm1 * distance_));
     float _i13_closestDistance = MAX_DISTANCE;
     int _i13_closestObjectIndex = -1;
     float _i13_sphereDistance = SDF_SdfSphere_distanceTo(_licm2, point);
@@ -120,10 +120,10 @@ Hit Scene_raymarch(Scene self_, Ray ray, float maxDistance) {
     Hit _i13ret = Hit(_i13_closestDistance, _i13_closestObjectIndex);
     if ((_i13ret.distance < SURFACE_EPSILON)) {
       objectIndex = _i13ret.objectIndex;
-      return Hit(distance, objectIndex);
+      return Hit(distance_, objectIndex);
     }
-    distance = (distance + _i13ret.distance);
-    if ((distance > maxDistance)) {
+    distance_ = (distance_ + _i13ret.distance);
+    if ((distance_ > maxDistance)) {
       break;
     }
   }

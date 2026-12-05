@@ -1,10 +1,9 @@
 import type ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { authorTypeText, type LoweringScope } from '../../context.js';
+import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { TS_CODES } from '../../codes.js';
-import { refuseConstCall } from '../const-call.js';
 import { pushDiag } from '../push-diag.js';
 import { isFloatPowOperand } from './operand-shapes.js';
 
@@ -13,7 +12,6 @@ export function lowerPower(
   right: Expr,
   node: ts.BinaryExpression,
   sourceFile: ts.SourceFile,
-  scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): Expr | undefined {
   if (typeKey(left.type) !== typeKey(right.type)) {
@@ -45,6 +43,5 @@ export function lowerPower(
     fn: 'pow',
     args: [left, right],
   };
-  if (refuseConstCall(call, '**', node, sourceFile, scope, diagnostics)) return undefined;
   return call;
 }

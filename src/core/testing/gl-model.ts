@@ -8,6 +8,7 @@ import { validate } from '../passes/validate.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
 import { splitPhases } from '../passes/phase-split.js';
+import { liftConstants } from '../passes/const-expr.js';
 import { lowerMemoryWords, type WordPlan } from '../passes/memory-words.js';
 import { drain, evalExpr, makeCtx, runFunction, type StepCtx } from '../debug/interp.js';
 import { dispatchEach, type WorkgroupCount } from '../debug/dispatch.js';
@@ -223,7 +224,7 @@ export function runGlModel(
   opts?: { readonly precision?: 'f32' | 'f64'; readonly logEntries?: number },
 ): GlModelReport {
   validate(m);
-  let prepared = autoVars(m);
+  let prepared = autoVars(liftConstants(m));
   if (opts?.precision !== 'f64') prepared = froundF32(prepared);
   const decl0 = prepared.funcs.find((f) => f.name === entry);
   if (decl0 === undefined || stageOf(decl0) !== 'compute') {

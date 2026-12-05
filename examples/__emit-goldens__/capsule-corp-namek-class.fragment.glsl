@@ -418,7 +418,7 @@ float ShipDetails_tickRow(ShipDetails self_, vec2 q, vec2 seed, int n, float gap
   float mid = (0.5 * float((n - 1)));
   float radius = (((2.0 * mid) * gap) / PI);
   float bendSign = mix(1.0, -1.0, (bend < 0.0));
-  float distance = 1000000000.0;
+  float distance_ = 1000000000.0;
   for (int k = 0; (k < 9); k = (k + 1)) {
     if ((k >= n)) {
       break;
@@ -432,9 +432,9 @@ float ShipDetails_tickRow(ShipDetails self_, vec2 q, vec2 seed, int n, float gap
     base += vec2((_licm1 * (h.x - 0.5)), (_licm2 * h.y));
     float bladeLength = (len * (1.0 - (spread * Noise_hash12(((seed + (_gv1 * 6.1)) + 97.0)))));
     float angle = (0.5 * (h.z - 0.5));
-    distance = min(distance, (SDF_segment(q, base, (base + (bladeLength * vec2(sin(angle), cos(angle))))) - ((0.5 + h.w) * lw)));
+    distance_ = min(distance_, (SDF_segment(q, base, (base + (bladeLength * vec2(sin(angle), cos(angle))))) - ((0.5 + h.w) * lw)));
   }
-  return distance;
+  return distance_;
 }
 
 float ShipDetails_scuffInk(ShipDetails self_, vec3 p, float t, float lineA, float aa) {
@@ -444,7 +444,7 @@ float ShipDetails_scuffInk(ShipDetails self_, vec3 p, float t, float lineA, floa
   float lat = asin(clamp(normal.y, -1.0, 1.0));
   float lon = atan(normal.x, normal.z);
   float lw = ((0.2 * lineA) * t);
-  float distance = 1000000000.0;
+  float distance_ = 1000000000.0;
   for (int j = -1; (j <= 1); j = (j + 1)) {
     float ring = (floor((lat / cellA)) + float(j));
     float ringCells = max(1.0, floor(((TAU * cos(((ring + 0.5) * cellA))) / cellA)));
@@ -479,10 +479,10 @@ float ShipDetails_scuffInk(ShipDetails self_, vec3 p, float t, float lineA, floa
       float len = (0.001 + ((0.044 * h.y) * h.y));
       float bend = ((((0.6 * gap) * 0.5) * float((count - 1))) * ((2.0 * h.z) - 1.0));
       float curl = step(0.85, h.w);
-      distance = min(distance, ShipDetails_tickRow(self_, local, (cell + 101.0), count, gap, len, bend, curl, 0.7, lw));
+      distance_ = min(distance_, ShipDetails_tickRow(self_, local, (cell + 101.0), count, gap, len, bend, curl, 0.7, lw));
     }
   }
-  return (1.0 - _smoothstep_f32((-aa), aa, distance));
+  return (1.0 - _smoothstep_f32((-aa), aa, distance_));
 }
 
 float Lettering_rect(Lettering self_, vec2 p, float x0, float y0, float x1, float y1) {
@@ -594,7 +594,7 @@ vec3 Terrain_normal(vec2 x, float t) {
 
 float Terrain_march(vec3 ro, vec3 rd, float tmax) {
   bool _licm0 = (rd.y > 0.0);
-  float ceil = (GROUND + 1.9);
+  float ceil_ = (GROUND + 1.9);
   float planeT = mix(10000000000.0, ((GROUND - ro.y) / rd.y), (rd.y < 0.0));
   float a = max(dot(rd.xz, rd.xz), 0.000001);
   float b = dot(ro.xz, rd.xz);
@@ -607,7 +607,7 @@ float Terrain_march(vec3 ro, vec3 rd, float tmax) {
       break;
     }
     vec3 p = (ro + (rd * t));
-    if (((p.y > ceil) && _licm0)) {
+    if (((p.y > ceil_) && _licm0)) {
       break;
     }
     float clearance = (p.y - Terrain_heightAt(p.xz));
@@ -646,7 +646,7 @@ float Terrain_tickRow(vec2 q, vec2 seed, int n, float gap, float len, float bend
   float mid = (0.5 * float((n - 1)));
   float radius = (((2.0 * mid) * gap) / PI);
   float signBend = mix(1.0, -1.0, (bend < 0.0));
-  float distance = 1000000000.0;
+  float distance_ = 1000000000.0;
   for (int k = 0; (k < 9); k = (k + 1)) {
     if ((k >= n)) {
       break;
@@ -660,9 +660,9 @@ float Terrain_tickRow(vec2 q, vec2 seed, int n, float gap, float len, float bend
     base += vec2((_licm1 * (h.x - 0.5)), (_licm2 * h.y));
     float bladeLength = (len * (1.0 - (spread * Noise_hash12(((seed + (_gv1 * 6.1)) + 97.0)))));
     float angle = (0.5 * (h.z - 0.5));
-    distance = min(distance, (SDF_segment(q, base, (base + (bladeLength * vec2(sin(angle), cos(angle))))) - ((0.5 + h.w) * lw)));
+    distance_ = min(distance_, (SDF_segment(q, base, (base + (bladeLength * vec2(sin(angle), cos(angle))))) - ((0.5 + h.w) * lw)));
   }
-  return distance;
+  return distance_;
 }
 
 float Terrain_grassInk(vec2 x, vec3 ro, float t, float pixA, float lineA) {
@@ -703,8 +703,8 @@ float Terrain_grassInk(vec2 x, vec3 ro, float t, float pixA, float lineA) {
       float rowT = ((t * alongRay) / distanceToPoint);
       float lw = (_licm1 * rowT);
       float aa = (_licm2 * rowT);
-      float distance = Terrain_tickRow(local, cell, count, 0.02, 0.015, bend, 0.0, 0.0, lw);
-      ink = max(ink, (1.0 - _smoothstep_f32((-aa), aa, distance)));
+      float distance_ = Terrain_tickRow(local, cell, count, 0.02, 0.015, bend, 0.0, 0.0, lw);
+      ink = max(ink, (1.0 - _smoothstep_f32((-aa), aa, distance_)));
     }
   }
   return (ink * (1.0 - smoothstep(8.0, 12.0, t)));
@@ -726,7 +726,7 @@ float Terrain_dirtStrokes(vec2 x, vec2 eye, mat2 jacobian, float lw) {
   float _licm1 = (2.0 * lw);
   float _licm2 = (0.95 * lw);
   vec2 centerCell = floor((x * 2.0));
-  float distance = 1000000000.0;
+  float distance_ = 1000000000.0;
   for (int j = -1; (j <= 1); j = (j + 1)) {
     for (int i = -1; (i <= 1); i = (i + 1)) {
       vec2 cell = (centerCell + vec2(float(i), float(j)));
@@ -762,18 +762,18 @@ float Terrain_dirtStrokes(vec2 x, vec2 eye, mat2 jacobian, float lw) {
         float halfLength = (0.18 * (0.3 + (0.7 * Noise_hash12(((cell + (_gv0 * 7.3)) + 91.0)))));
         vec2 position = ((centerPixels + ((perpendicular * offset) * screenSpacing)) + (directionPixels * ((offset * shift) + (0.06 * (Noise_hash12(((cell + (_gv0 * 5.1)) + 97.0)) - 0.5)))));
         vec2 _lc0 = (directionPixels * halfLength);
-        distance = min(distance, Terrain_brush((position - _lc0), (position + (((perpendicular * bow) * halfLength) * directionLength)), (position + _lc0), _licm2, 1.0));
+        distance_ = min(distance_, Terrain_brush((position - _lc0), (position + (((perpendicular * bow) * halfLength) * directionLength)), (position + _lc0), _licm2, 1.0));
       }
     }
   }
-  return distance;
+  return distance_;
 }
 
 float Terrain_dirtDots(vec2 x, vec2 eye, mat2 jacobian, float lw) {
   float _licm0 = ((16.0 * lw) * lw);
   vec2 centerCell = floor((x / 0.16));
   float crowd = min(1.0, ((0.0256 * abs(determinant(jacobian))) / ((60.0 * lw) * lw)));
-  float distance = 1000000000.0;
+  float distance_ = 1000000000.0;
   for (int j = -1; (j <= 1); j = (j + 1)) {
     for (int i = -1; (i <= 1); i = (i + 1)) {
       vec2 cell = (centerCell + vec2(float(i), float(j)));
@@ -794,18 +794,18 @@ float Terrain_dirtDots(vec2 x, vec2 eye, mat2 jacobian, float lw) {
       vec2 direction = normalize((jacobian * SDF_rotate(vec2((-view.y), view.x), (DIRT_TILT + (0.6 * (g.z - 0.5))))));
       float halfLength = ((0.3 + ((1.5 * g.w) * g.w)) * lw);
       vec2 edge = (halfLength * direction);
-      distance = min(distance, Terrain_brush((centerPixels - edge), centerPixels, (centerPixels + edge), ((1.0 + (0.35 * Noise_hash12((cell + 57.7)))) * lw), 0.0));
+      distance_ = min(distance_, Terrain_brush((centerPixels - edge), centerPixels, (centerPixels + edge), ((1.0 + (0.35 * Noise_hash12((cell + 57.7)))) * lw), 0.0));
     }
   }
-  return distance;
+  return distance_;
 }
 
 float Terrain_dirtInk(vec2 x, vec2 eye, float t, mat2 jacobian, float lw) {
   if ((t > 14.0)) {
     return 0.0;
   }
-  float distance = min(Terrain_dirtStrokes(x, eye, jacobian, lw), Terrain_dirtDots(x, eye, jacobian, lw));
-  return ((1.0 - smoothstep(-0.5, 0.5, distance)) * (1.0 - smoothstep(10.0, 14.0, t)));
+  float distance_ = min(Terrain_dirtStrokes(x, eye, jacobian, lw), Terrain_dirtDots(x, eye, jacobian, lw));
+  return ((1.0 - smoothstep(-0.5, 0.5, distance_)) * (1.0 - smoothstep(10.0, 14.0, t)));
 }
 
 vec2 NamekScene_mapCel(NamekScene self_, vec3 p) {
@@ -856,8 +856,8 @@ float _flow12_shared(float _flow10_input, float _flow11_input) {
 }
 
 mat2 inverseMat2(float a, float b, float c, float d) {
-  float determinant = ((a * d) - (b * c));
-  return mat2(vec2((d / determinant), ((-b) / determinant)), vec2(((-c) / determinant), (a / determinant)));
+  float determinant_ = ((a * d) - (b * c));
+  return mat2(vec2((d / determinant_), ((-b) / determinant_)), vec2(((-c) / determinant_), (a / determinant_)));
 }
 
 float _flow17_shared(float _flow13_input, float _flow14_input, float _flow15_input, float _flow16_input) {

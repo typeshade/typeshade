@@ -10,13 +10,9 @@ const T = TS_CODES.TYPE_MISMATCH;
 const M = TS_CODES.MODULE_VAR;
 
 const KINDS = [
-  ['const K', 'K', 'constant'],
-  ['let V', 'V', 'variable'],
+  ['const K', 'K'],
+  ['let V', 'V'],
 ] as const;
-
-const runTime = (text: string, kind: string): string =>
-  `"${text}" is evaluated when the shader runs, and a module ${kind} has no such time. ` +
-  `A module ${kind} with this form is not supported yet. The form compiles inside a function.`;
 
 const entry = (declare: string, read: string, type: string, init: string, pre = ''): string =>
   formEntry(`f32(${read})`, '', `${pre}${declare}: ${type} = ${init};`);
@@ -85,52 +81,57 @@ describe('a module constant and a module variable with a shift amount past u32 (
   });
 });
 
-describe('a module constant and a module variable that stay refused (change 0168, P5, A1.7)', () => {
-  it('refuses a float form with the not-supported-yet sentence, in both halves', () => {
-    const cases: [string, string][] = [
-      ['1. / 0.', '1. / 0.'],
-      ['1. % 0.', '1. % 0.'],
-      ['exp(100.)', 'exp(100.)'],
-      ['10. ** 40.', '10. ** 40.'],
-      ['3e38 * 10.', '3e38 * 10.'],
-      ['3e38 + 3e38', '3e38 + 3e38'],
-      ['1e30 * 1e30', '1e30 * 1e30'],
-      ['1. / 0', '1. / 0'],
+describe('a module constant and a module variable that the lift takes (change 0169, P1, P2)', () => {
+  const shape = (halves: ReturnType<typeof takeForm>, declare: string): void => {
+    const wgsl = wgslAt(halves, 'O0');
+    if (declare === 'const K') expect(wgsl).toContain('let _k_K = ');
+    else expect(wgsl).toContain('var<private> V: f32;');
+  };
+
+  it('takes a float form, with the value of its function-scope twin, in both halves', () => {
+    const cases: [string, number][] = [
+      ['1. / 0.', Infinity],
+      ['1. % 0.', NaN],
+      ['exp(100.)', Math.exp(100)],
+      ['10. ** 40.', 1e40],
+      ['3e38 * 10.', 3e39],
+      ['3e38 + 3e38', 6e38],
+      ['1e30 * 1e30', 1e30 * 1e30],
+      ['1. / 0', Infinity],
+      ['sqrt(-1.)', NaN],
+      ['acos(1.5)', NaN],
+      ['mix(0., 3e38, 3.)', 9.000000000000001e38],
     ];
-    for (const [init, text] of cases) {
-      for (const [declare, read, kind] of KINDS) {
-        bothRefuse(entry(declare, read, 'f32', init), T, runTime(text, kind));
+    for (const [init, want] of cases) {
+      for (const [declare, read] of KINDS) {
+        const halves = takeForm(`f32(${read})`, '', `${declare}: f32 = ${init};`);
+        shape(halves, declare);
+        expect(expectValue(halves, 1), `${declare} ${init}`).toBe(want);
       }
     }
   });
 
-  it('refuses a division by a constant that reads a zero constant', () => {
-    for (const [declare, read, kind] of KINDS) {
-      bothRefuse(
-        entry(declare, read, 'f32', '1. / Z', 'const Z: f32 = 0.;\n'),
-        T,
-        runTime('1. / Z', kind),
-      );
+  it('takes a division by a constant that reads a zero constant', () => {
+    for (const [declare, read] of KINDS) {
+      const halves = takeForm(read, '', `const Z: f32 = 0.;\n${declare}: f32 = 1. / Z;`);
+      shape(halves, declare);
+      expect(expectValue(halves, 1)).toBe(Infinity);
     }
   });
 
-  it('leaves 1e40 and sqrt(-1.) with the sentences they had', () => {
-    for (const [declare, read, kind] of KINDS) {
+  it('leaves 1e40 refused, with the sentence it had', () => {
+    for (const [declare, read] of KINDS) {
       bothRefuse(
         entry(declare, read, 'f32', '1e40'),
         T,
         '1e+40 is outside the range of f32 (about ±3.4e38), and there is no wider type here for it to take.',
       );
-      bothRefuse(
-        entry(declare, read, 'f32', 'sqrt(-1.)'),
-        T,
-        '"sqrt(-1.)" is outside the domain of sqrt: -1 is below 0. ' +
-          `A module ${kind} with such a call is not supported yet. The call compiles inside a function, where it is evaluated when the shader runs.`,
-      );
     }
   });
+});
 
-  it('refuses a kindless quotient and a kindless crossed clamp as their neighbours are', () => {
+describe('a kindless quotient and a kindless crossed clamp at module scope', () => {
+  it('are refused as their neighbours are', () => {
     const constant = (init: string) => bothHalves(entry('const K', 'K', 'i32', init)).compiler;
     const variable = (init: string) => bothHalves(entry('let V', 'V', 'i32', init)).compiler;
     expect(constant('7 / 0')).toEqual([

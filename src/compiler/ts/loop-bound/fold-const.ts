@@ -1,6 +1,7 @@
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { LoweringScope } from '../context.js';
 import { BUILTINS } from '../../../core/cpu-runtime.js';
+import { OUTSIDE_DOMAIN } from '../../../core/builtin-domain.js';
 import { isConstEvaluableMathFn } from '../math-alias.js';
 import { foldIntLit, intElemOf, wrapInt } from '../../../core/passes/opt/expr-utils.js';
 
@@ -88,6 +89,8 @@ export function foldConstNumber(expr: Expr, scope: LoweringScope): number | unde
       if (x === undefined) return undefined;
       args.push(x);
     }
+    const outside = (xs: number[]): boolean => OUTSIDE_DOMAIN[expr.fn]?.(xs[0]!, xs[1]!) === true;
+    if (outside(args) && outside(args.map(Math.fround))) return undefined;
     const v = f(...args);
     return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
   }
@@ -103,8 +106,12 @@ export function foldConstBool(expr: Expr, scope: LoweringScope): boolean | undef
   return undefined;
 }
 
-export function foldConstValue(expr: Expr, scope: LoweringScope): number | boolean | undefined {
+export function foldConstValue(
+  expr: Expr,
+  scope: LoweringScope,
+  holdsInF32 = false,
+): number | boolean | undefined {
   const n = foldConstNumber(expr, scope);
-  if (n !== undefined) return n;
+  if (n !== undefined) return holdsInF32 && !Number.isFinite(Math.fround(n)) ? undefined : n;
   return foldConstBool(expr, scope);
 }

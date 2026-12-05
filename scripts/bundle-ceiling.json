@@ -3,16 +3,16 @@
   "factor": 1.01,
   "ceilings": {
     "typeshade/runtime": {
-      "bytes": 181937,
-      "split": { "initial": 52563, "total": 183500 }
+      "bytes": 182408,
+      "split": { "initial": 52563, "total": 184021 }
     },
     "typeshade/emit": {
-      "bytes": 126357,
-      "split": { "initial": 126357, "total": 126357 }
+      "bytes": 126836,
+      "split": { "initial": 126836, "total": 126836 }
     },
     "typeshade/fuse": {
-      "bytes": 125499,
-      "split": { "initial": 17780, "total": 125958 }
+      "bytes": 126005,
+      "split": { "initial": 17780, "total": 126457 }
     },
     "typeshade/algorithms": {
       "bytes": 71875,

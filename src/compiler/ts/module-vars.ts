@@ -1,7 +1,7 @@
 // Why: WGSL's own name for the space, `private`, is a reserved word in strict mode, so no spelling.
 
 import { logicalTypeKey as typeKey } from './optional.js';
-import { moduleIndexConst } from './index-bound.js';
+import { moduleIndexConst, moduleScalarValue } from './index-bound.js';
 import ts from 'typescript';
 import type { Expr, ModuleVarDecl, OverrideDecl, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -179,7 +179,7 @@ export function collectModuleVars(
       name: c.name,
       type: c.type,
       mutable: false,
-      constValue: c.type.kind === 'scalar' ? c.cpuValue : undefined,
+      constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
       ...(moduleAbstractConst(sourceFile, c.name) !== undefined
         ? { abstract: moduleAbstractConst(sourceFile, c.name) }

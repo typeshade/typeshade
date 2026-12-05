@@ -1,9 +1,8 @@
 // Verifies: Rule 12.6 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { LEVELS, valueAt, wgslAt } from '../../testing/direct-form.js';
-import { TS_CODES } from './codes.js';
 
 const fs = (body: string, consts = ''): string => `"use typeshade"
 ${consts}
@@ -14,89 +13,60 @@ ${consts}
 }
 `;
 
-const T = TS_CODES.TYPE_MISMATCH;
+const lifted = (name: string, wgsl: string): void => {
+  expect(wgsl).toContain(`let _k_${name} = `);
+  expect(wgsl).not.toMatch(new RegExp(`^const ${name}\\b`, 'm'));
+};
 
-const NOT_SUPPORTED =
-  'A module constant with such a call is not supported yet. The call compiles inside a ' +
-  'function, where it is evaluated when the shader runs.';
-
-const outside = (text: string, fn: string, why: string): string =>
-  `"${text}" is outside the domain of ${fn}: ${why}. ${NOT_SUPPORTED}`;
-
-const runTime = (text: string): string =>
-  `"${text}" is evaluated when the shader runs, and a module constant has no such time. ` +
-  'A module constant with this form is not supported yet. The form compiles inside a function.';
-
-describe('a module constant with a call outside its domain is refused (decision D12)', () => {
-  const refuse = (initializer: string, sentence: string, consts = ''): void => {
-    bothRefuse(fs('y = y + K', `${consts}const K: f32 = ${initializer}`), T, sentence);
+describe('a module constant with a call outside its domain compiles (change 0169, P1)', () => {
+  const take = (initializer: string, consts = ''): ReturnType<typeof valueAt> => {
+    const halves = bothTake(fs('y = y + K', `${consts}const K: f32 = ${initializer}`));
+    for (const level of LEVELS) lifted('K', wgslAt(halves, level));
+    return valueAt(halves, 3);
   };
 
-  it('refuses sqrt(-1.), an operator and a vector component', () => {
-    refuse('sqrt(-1.)', outside('sqrt(-1.)', 'sqrt', '-1 is below 0'));
-    refuse('(-2.) ** 0.5', outside('(-2.) ** 0.5', '**', 'the base -2 is below 0'));
-    refuse(
-      '(vec2(-2., 2.) ** vec2(2.)).x',
-      outside('vec2(-2., 2.) ** vec2(2.)', '**', 'in .x, the base -2 is below 0'),
+  it('takes sqrt(-1.), an operator and a vector component', () => {
+    expect(take('sqrt(-1.)').tree).toBeNaN();
+    expect(take('(-2.) ** 0.5').tree).toBeNaN();
+    expect(take('dot(vec2(-2., 2.) ** vec2(2.), vec2(1., 0.))').js).toBe(
+      take('dot(vec2(-2., 2.) ** vec2(2.), vec2(1., 0.))').tree,
     );
+    expect(take('Math.pow(-2., 0.5)').tree).toBeNaN();
+    expect(take('Math.pow(-2., 2.)').js).toBe(take('Math.pow(-2., 2.)').tree);
   });
 
-  it('refuses Math.pow, with a value that has a finite answer and without one', () => {
-    refuse('Math.pow(-2., 2.)', outside('Math.pow(-2., 2.)', 'Math.pow', 'the base -2 is below 0'));
-    refuse(
-      'Math.pow(-2., 0.5)',
-      outside('Math.pow(-2., 0.5)', 'Math.pow', 'the base -2 is below 0'),
-    );
+  it('takes a nested call, and a call through another module constant', () => {
+    expect(take('1. + sqrt(-1.)').tree).toBeNaN();
+    expect(take('Math.sqrt(L)', 'const L: f32 = -4.\n').tree).toBeNaN();
   });
 
-  it('refuses a nested call, with the sentence of the inner call', () => {
-    refuse('1. + sqrt(-1.)', outside('sqrt(-1.)', 'sqrt', '-1 is below 0'));
-  });
-
-  it('refuses a call through another module constant', () => {
-    refuse(
-      'Math.sqrt(L)',
-      outside('Math.sqrt(L)', 'Math.sqrt', '-4 is below 0'),
-      'const L: f32 = -4.\n',
-    );
-  });
-
-  it('refuses smoothstep with two equal edges', () => {
-    refuse(
-      'smoothstep(1., 1., 0.5)',
-      outside('smoothstep(1., 1., 0.5)', 'smoothstep', 'the low and the high edge are both 1'),
-    );
+  it('takes smoothstep with two equal edges', () => {
+    const halves = bothTake(fs('y = y + K', 'const K: f32 = smoothstep(1., 1., 0.5)'));
+    lifted('K', wgslAt(halves, 'O0'));
   });
 });
 
-describe('a module variable with a call outside its domain is refused (decision D26)', () => {
+describe('a module variable with a call outside its domain compiles (change 0169, P2)', () => {
   const program = (initializer: string): string => `"use typeshade"
 let v: f32 = ${initializer}
 @fragment export function fs(uv: location<0, vec2>): vec4 {
   return vec4(v, uv.x, 0., 1.)
 }
 `;
-  const sentence = (text: string, fn: string, why: string): string =>
-    `"${text}" is outside the domain of ${fn}: ${why}. A module variable with such a call is ` +
-    'not supported yet. The call compiles inside a function, where it is evaluated when the ' +
-    'shader runs.';
 
-  it('refuses sqrt, smoothstep and an operator', () => {
-    bothRefuse(program('sqrt(-1.)'), T, sentence('sqrt(-1.)', 'sqrt', '-1 is below 0'));
-    bothRefuse(
-      program('smoothstep(1., 1., 0.5)'),
-      T,
-      sentence('smoothstep(1., 1., 0.5)', 'smoothstep', 'the low and the high edge are both 1'),
-    );
-    bothRefuse(
-      program('(-2.) ** 0.5'),
-      T,
-      sentence('(-2.) ** 0.5', '**', 'the base -2 is below 0'),
-    );
+  it('takes sqrt, smoothstep and an operator, and starts the entry with the assignment', () => {
+    for (const init of ['sqrt(-1.)', 'smoothstep(1., 1., 0.5)', '(-2.) ** 0.5']) {
+      const halves = bothTake(program(init));
+      const wgsl = wgslAt(halves, 'O0');
+      expect(wgsl).toContain('var<private> v: f32;');
+      expect(wgsl).toMatch(/\n {2}v = /);
+    }
+    expect(valueAt(bothTake(program('sqrt(-1.)')), 3).tree).toBeNaN();
   });
 
-  it('takes sqrt(4.)', () => {
-    bothTake(program('sqrt(4.)'));
+  it('takes sqrt(4.) and keeps its initializer', () => {
+    const wgsl = wgslAt(bothTake(program('sqrt(4.)')), 'O0');
+    expect(wgsl).not.toContain('var<private> v: f32;');
   });
 });
 
@@ -119,7 +89,9 @@ describe('the run-time sentence at module scope, and the run-time evaluation in 
     }
   });
 
-  it('refuses a module constant', () => {
-    bothRefuse(fs('y = y + K', 'const K: f32 = exp(100.)'), T, runTime('exp(100.)'));
+  it('takes a module constant', () => {
+    const halves = bothTake(fs('y = y + K', 'const K: f32 = exp(100.)'));
+    lifted('K', wgslAt(halves, 'O0'));
+    expect(valueAt(halves, 3).tree).toBe(3 + Math.exp(100));
   });
 });
