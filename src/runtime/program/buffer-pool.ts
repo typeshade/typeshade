@@ -1,7 +1,7 @@
 import type { RhiBuffer, RhiBufferUsage, RhiDevice } from '../../rhi/rhi.js';
 import { DEFAULT_POOL_BYTES, FreePool } from '../free-pool.js';
 
-type Taken = readonly [key: string, buffer: RhiBuffer, bytes: number];
+export type Taken = readonly [key: string, buffer: RhiBuffer, bytes: number];
 
 export class BufferPool {
   readonly #free = new FreePool<RhiBuffer>(DEFAULT_POOL_BYTES, (b) => this.device.destroyBuffer(b));
@@ -17,15 +17,24 @@ export class BufferPool {
     return b;
   }
 
-  release(done: Promise<unknown>): void {
-    const taken = this.#taken;
-    this.#taken = [];
-    this.#pending.add(taken);
-    const back = (): void => {
-      if (this.#pending.delete(taken))
-        for (const [key, b, bytes] of taken.reverse()) this.#free.put(key, b, bytes);
+  within<T>(taken: Taken[], record: () => T): T {
+    const outer = this.#taken;
+    this.#taken = taken;
+    try {
+      return record();
+    } finally {
+      this.#taken = outer;
+    }
+  }
+
+  release(done: Promise<unknown>, taken: Taken[] = this.#taken): void {
+    const back = taken.splice(0).reverse();
+    this.#pending.add(back);
+    const put = (): void => {
+      if (this.#pending.delete(back))
+        for (const [key, b, bytes] of back) this.#free.put(key, b, bytes);
     };
-    void done.then(back, back);
+    void done.then(put, put);
   }
 
   destroy(): void {

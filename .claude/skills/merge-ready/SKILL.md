@@ -51,6 +51,8 @@ cd - && git worktree remove --force ../wt-merge
 
 - A range that declares `Move: pure` or `Move: comments`: run the checker of `main`, not that of the branch, over the whole range, and read "pure".
   `git worktree add --detach ../wt-main origin/main`, then in it: `bun scripts/move-purity.ts --repo <your checkout> --base <merge base with origin/main> --head <head> --require`.
+- A fix that makes the compiler follow an existing rule or an entry (`CLAUDE.md`, Merging; OD-14, change 2): record two independent reviews, with their authors, before the merge. The commits say `Change: none, <rule or entry>`.
+- A rise of a ceiling of `scripts/bundle-ceiling.json` inside a pull request that implements an accepted proposal (OD-14, change 5): the rise equals the measured amount, and `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts` lists it.
 - A rise of `scripts/bundle-budget.json` for a range of moves: measure `bun scripts/bundle-boundary.ts` on `origin/main` alone and on `origin/main` merged with the head of the moves. The numbers of the pull request must equal the measured numbers (`CLAUDE.md`, Merging; `docs/structure-slice-playbook.md`, The bundle budget).
 - A change of a rule, a surface section or a `Verifies:` marker: `python3 scripts/doorstop-check.py -C -e -F` prints no warning. Read `git status` after it, because the check stages files by itself.
 
@@ -66,3 +68,4 @@ WARNING: a merge cannot be undone. Never push to `main`, and never force-push it
 1. When a file of `src/` changed, run `bun scripts/bundle-boundary.ts` on the new `origin/main`.
 2. Read the `ci` run of `main` for the merge commit when it has finished. Report it as not read until then.
 3. Report to the owner: the pull request, the merge commit, the checks that ran with their results, and what did not run.
+4. For a case of OD-14, add what the owner has not seen: one example before and after, the texts of each changed diagnostic before and after, and the cumulative rise of each raised ceiling.

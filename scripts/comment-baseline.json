@@ -498,7 +498,7 @@
   "src/runtime/resources.ts": 23,
   "src/runtime/runtime-rhi.test.ts": 14,
   "src/runtime/runtime.test.ts": 277,
-  "src/runtime/runtime.ts": 63,
+  "src/runtime/runtime.ts": 55,
   "src/runtime/unsized-storage.test.ts": 20,
   "src/scope-cli.test.ts": 15,
   "src/scope-history.test.ts": 20,

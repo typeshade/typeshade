@@ -3181,6 +3181,26 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
 
 ### Fixed
 
+- **A frame's submit gives back only the buffers that frame took** (bug fix, part of #1794).
+  Submitting one frame returned every buffer the pool had handed out since the last submit, so the
+  buffers of another frame that was still open went back to the pool, and a later frame could
+  overwrite them before the open frame ran. The same submit read back the open frame's console.
+  Each frame now keeps its own pooled buffers and console buffers. The host's own encoders still
+  share one list. The bundle `typeshade/runtime` grows from 182013 to 182171 gzip bytes (split
+  initial 52335 to 52436, total 183586 to 183741, measured by CI); the owner raised those budgets
+  and the bytes and total ceilings on 2026-12-05.
+
+- **On WebGL2, a `@compute` entry keeps each workgroup's atomics apart and never leaves a buffer**
+  (bug fix, #1794, PR #1800). With two or more workgroups, every atomic operation on a
+  `var<workgroup>` reached the copy of workgroup 0. A store with an out-of-range index could land in
+  another buffer, or make the dispatch fail. Such a store is now dropped, and such a load reads 0. An
+  atomic operation out of range reads 0 and writes nothing; `atomicCompareExchangeWeak` answers
+  `exchanged: false`. An entry that reaches more than 16 storage buffers, storage textures and
+  workgroup variables together is not supported yet on this tier (Rule 11.8): the write log numbers
+  16, and a 17th was built and shared the number of the first. The fix grows `typeshade/runtime`
+  from 181937 to 182013 gzip bytes (split total 183500 to 183586) and `typeshade/emit` from 126357 to
+  126505, measured by CI; the owner raised those budgets and ceilings on 2026-12-05.
+
 - **The zero value of a large fixed-size array is settled in the front end** (bug fix, part of
   #1860). A zero array with more than 65536 literals (`array<array<f32, 1000>, 1000>()`,
   `array<vec4<f32>, 65535>()`) was written out one element at a

@@ -71,6 +71,39 @@ describe('a staging buffer a submit reads back', () => {
   );
 });
 
+const shared = <T>(a: readonly T[], b: readonly T[]): T[] => a.filter((x) => b.includes(x));
+
+describe('a frame hands back what it took, and no more', () => {
+  it('keeps the buffers of an open frame when another frame is submitted', async () => {
+    const { fake, rt, pipeline, bindings } = await computing(false);
+    const a = rt.frame();
+    const ofA = fake.writtenBy(() => a.dispatch(pipeline, bindings(), 1));
+    const b = rt.frame();
+    b.dispatch(pipeline, bindings(), 1);
+    await b.submit();
+    const c = rt.frame();
+    const ofC = fake.writtenBy(() => c.dispatch(pipeline, bindings(), 1));
+    expect(ofA).toHaveLength(1);
+    expect(shared(ofC, ofA)).toEqual([]);
+    await a.submit();
+    await c.submit();
+    const buffers = fake.made.length;
+    const d = rt.frame();
+    d.dispatch(pipeline, bindings(), 1);
+    await d.submit();
+    expect(fake.made).toHaveLength(buffers);
+  });
+
+  it('reads back the console of an open frame at its own submit', async () => {
+    const { fake, rt, pipeline, bindings } = await computing(true);
+    const a = rt.frame();
+    a.dispatch(pipeline, bindings(), 1);
+    expect(await rt.frame().submit()).toEqual({ console: [] });
+    expect(fake.staged).toHaveLength(0);
+    expect((await a.submit()).console).toEqual([{ entry: 'main', lines: 0, dropped: 0 }]);
+  });
+});
+
 describe('the free buffers of the pool', () => {
   it('stay at or under 64 MiB, and the least recently returned are destroyed', async () => {
     const fake = poolDevice();

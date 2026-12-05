@@ -301,6 +301,7 @@ export function runGlModel(
     privates: inv.privates,
     words: {
       load: (root, word) => {
+        if (word >= mem(root, inv.workgroup).length) return 0;
         if (log !== undefined) {
           for (let i = log.length - 1; i >= 0; i--) {
             const e = log[i]!;
@@ -311,7 +312,7 @@ export function runGlModel(
       },
       store: (root, word, bits) => {
         if (log === undefined) throw new Error('gl-model: a store outside a pass');
-        log.push([root, word, bits >>> 0]);
+        if (word < mem(root, inv.workgroup).length) log.push([root, word, bits >>> 0]);
       },
     },
     frames: [],
@@ -344,7 +345,9 @@ export function runGlModel(
       const old = req.elem === 'i32' ? cell[word]! | 0 : cell[word]!;
       const step = atomicStep(req.fn, old, ops[0] ?? 0, req.elem, ops[1]);
       if (req.fn !== 'atomicLoad') cell[word] = step.next >>> 0;
-      if (req.result !== undefined) inv.privates[req.result] = step.result;
+      if (req.result === undefined) return;
+      const none = req.fn === 'atomicCompareExchangeWeak' ? { old_value: 0, exchanged: false } : 0;
+      inv.privates[req.result] = word < cell.length ? step.result : none;
     },
   });
 
