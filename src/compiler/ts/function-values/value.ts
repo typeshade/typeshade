@@ -10,6 +10,8 @@ import { lowerUserCall } from '../lower/expression-misc.js';
 import { functionValueSignature, functionValueT } from './registry.js';
 import { zeroOfInner } from '../optional/values.js';
 import { heldCaptureValues } from './captured.js';
+import { lowerInvokedFunction } from './invoked.js';
+import { lowerPropertyAccess } from '../lower/expression-prop.js';
 import { cellRead } from './cells/registry.js';
 import {
   functionValueCaptures,
@@ -162,7 +164,9 @@ function heldCallee(
   ) {
     return undefined;
   }
-  const value = scope.lower.expression(callee, sourceFile, scope, []);
+  const value = ts.isPropertyAccessExpression(callee)
+    ? lowerPropertyAccess(callee, sourceFile, scope, [])
+    : scope.lower.expression(callee, sourceFile, scope, []);
   return functionValueSignature(value?.type) === undefined ? undefined : value;
 }
 
@@ -172,6 +176,8 @@ export function lowerHeldCallOf(
   scope: LoweringScope,
   diagnostics: TsCompilerDiagnostic[],
 ): { readonly expr: Expr | undefined } | undefined {
+  const invoked = lowerInvokedFunction(node, sourceFile, scope, diagnostics);
+  if (invoked !== undefined) return invoked;
   const value = heldCallee(node.expression, sourceFile, scope, diagnostics);
   if (value === undefined) return undefined;
   return { expr: lowerHeldCall(node, value, sourceFile, scope, diagnostics) };

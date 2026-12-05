@@ -12,7 +12,7 @@ import {
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
-import { lowerWrittenFunctionValue } from '../function-values/written-function.js';
+import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -53,7 +53,7 @@ import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
 import { lowerThis } from './class-methods.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
 import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
-import { lowerObjectLiteral, lowerPropertyAccess } from './expression-prop.js';
+import { lowerObjectLiteral } from './expression-prop.js';
 import { pushDiag } from './push-diag.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
@@ -220,7 +220,7 @@ function lowerExpressionNode(
     return call?.op === 'call' ? withSpan(call, sourceFile, node) : call;
   }
   if (ts.isPropertyAccessExpression(node))
-    return lowerPropertyAccess(node, sourceFile, scope, diagnostics);
+    return lowerMethod(node, contextual, sourceFile, scope, diagnostics);
   if (ts.isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
   if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
     const written = lowerWrittenFunctionValue(node, contextual, sourceFile, scope, diagnostics);
