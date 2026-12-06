@@ -1,8 +1,10 @@
-// `bun run reexports:remove -- --dir <dir> [--dry-run] [--json]`: series S13 of
+// `bun run reexports:remove -- --dir <dir> [--facades] [--dry-run] [--json]`: series S13 of
 // docs/structure-refactoring-plan.md. Removes the named re-exports of the ordinary modules of one
 // directory and points every importer at the module the re-export named (plan in
 // scripts/remove-reexports/plan.ts). Package entries, index.ts files, modules re-exported with
-// `export *` and modules whose path a string names are left, with the reason.
+// `export *` and modules whose path a string names are left, with the reason. A facade (a file of
+// re-exports only) is left too unless `--facades` is given; a file that keeps only comments is
+// reported, so that a tag in it (`Implements:`) is moved before the file is deleted.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +13,7 @@ import ts from 'typescript';
 import { planReexportRemoval } from './remove-reexports/plan.js';
 
 const USAGE =
-  'Usage: bun scripts/remove-reexports.ts --dir <dir> [--dry-run] [--json] [--repo <path>]';
+  'Usage: bun scripts/remove-reexports.ts --dir <dir> [--facades] [--dry-run] [--json] [--repo <path>]';
 
 export async function runCli(args: readonly string[], cwd: string): Promise<number> {
   const at = (flag: string): string | undefined => {
@@ -39,7 +41,14 @@ export async function runCli(args: readonly string[], cwd: string): Promise<numb
     {},
     { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
   );
-  const plan = planReexportRemoval({ root, files, dir, entries, options: config?.options ?? {} });
+  const plan = planReexportRemoval({
+    root,
+    files,
+    dir,
+    entries,
+    options: config?.options ?? {},
+    facades: args.includes('--facades'),
+  });
   if (args.includes('--json'))
     console.log(JSON.stringify({ ...plan, writes: [...plan.writes.keys()] }, null, 2));
   else {
@@ -48,6 +57,8 @@ export async function runCli(args: readonly string[], cwd: string): Promise<numb
       console.log(
         `gone  ${r.file} ${r.name} (${r.importers.length === 0 ? 'no importer' : r.importers.join(', ')})`,
       );
+    for (const f of plan.emptied)
+      console.log(`empty ${f}: only comments remain; move them, then delete the file`);
     console.log(
       `${plan.removed.length} re-exports removed, ${plan.writes.size} files changed, ${plan.skipped.length} modules left`,
     );

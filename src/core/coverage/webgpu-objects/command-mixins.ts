@@ -71,7 +71,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setPipeline()`',
     covers: ['GPURenderCommandsMixin.setPipeline'],
     evidence:
-      'src/runtime/program.ts#ComputePipelineImpl~"pass.setPipeline"|RenderPipelineImpl~"pass.setPipeline"; src/runtime/runtime.ts#RenderPass; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.setPipeline"',
+      'src/runtime/program.ts#ComputePipelineImpl~"pass.setPipeline"|RenderPipelineImpl~"pass.setPipeline"; src/runtime/runtime.ts#RenderPass; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.setPipeline"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'draw(pipeline, bindings, geometry) sets the pipeline; the draw rows name what it lacks',
@@ -117,7 +117,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.draw()`',
     covers: ['GPURenderCommandsMixin.draw'],
     evidence:
-      'src/runtime/program.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.draw(count"',
+      'src/runtime/program.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.draw(count"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,
@@ -137,7 +137,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.drawIndexed()`',
     covers: ['GPURenderCommandsMixin.drawIndexed'],
     evidence:
-      'src/runtime/program.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
+      'src/runtime/program.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,

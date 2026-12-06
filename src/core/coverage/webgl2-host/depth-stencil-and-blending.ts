@@ -103,7 +103,7 @@ export const DEPTH_STENCIL_AND_BLENDING_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       6,
-      'the stencil aspect of a depth-stencil texture has no typed spelling; WebGL2 reads a depth texture through a copy to r32float and refuses other depth formats (`GlTextureImpl.readFloats` of `src/runtime/gl-draw.ts`; `depthToColour` of `src/rhi/webgl2.ts`)',
+      'the stencil aspect of a depth-stencil texture has no typed spelling; WebGL2 reads a depth texture through a copy to r32float and refuses other depth formats (`GlTextureImpl.readFloats` of `src/runtime/gl-draw/texture.ts`; `depthToColour` of `src/rhi/webgl2.ts`)',
       637,
     ),
   },
@@ -161,7 +161,7 @@ export const DEPTH_STENCIL_AND_BLENDING_ROWS: readonly Row[] = [
       'webgl:OES_draw_buffers_indexed.enableiOES',
     ],
     evidence:
-      'docs/use-typeshade-surface.md:7967 (targets that blend or mask apart are refused on WebGL2); src/runtime/gl-draw.ts#checkState~"blend or mask apart" (the refusal, a TypeError)',
+      'docs/use-typeshade-surface.md:7967 (targets that blend or mask apart are refused on WebGL2); src/runtime/gl-draw/render-programs.ts#checkState~"blend or mask apart" (the refusal, a TypeError)',
     note: 'the extension would lift the refusal',
     webgpu: gap(
       15,

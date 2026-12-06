@@ -7,7 +7,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBlendComponent.operation`',
     covers: ['GPUBlendComponent.operation'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/runtime/gl-draw.ts#checkState~"GL_BLEND_OPERATION"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendEquationSeparate"',
+      'src/runtime/program.ts#Bindings; src/runtime/gl-draw/render-programs.ts#checkState~"GL_BLEND_OPERATION"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendEquationSeparate"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend on WebGPU; TargetState.blend is GPUBlendState passed through and checked',
@@ -24,7 +24,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBlendComponent.srcFactor`',
     covers: ['GPUBlendComponent.srcFactor'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/runtime/gl-draw.ts#checkState~"GL_BLEND_FACTOR"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"',
+      'src/runtime/program.ts#Bindings; src/runtime/gl-draw/render-programs.ts#checkState~"GL_BLEND_FACTOR"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend factor; TargetState.blend is GPUBlendState passed through and checked; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:73-79)',
@@ -41,7 +41,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBlendComponent.dstFactor`',
     covers: ['GPUBlendComponent.dstFactor'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/runtime/gl-draw.ts#checkState~"GL_BLEND_FACTOR"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"',
+      'src/runtime/program.ts#Bindings; src/runtime/gl-draw/render-programs.ts#checkState~"GL_BLEND_FACTOR"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend factor; TargetState.blend is GPUBlendState passed through and checked; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:73-79)',
@@ -58,7 +58,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBlendState.color`',
     covers: ['GPUBlendState.color'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/runtime/gl-draw.ts#checkState~"blend.color"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"|setState~"blendEquationSeparate"',
+      'src/runtime/program.ts#Bindings; src/runtime/gl-draw/render-programs.ts#checkState~"blend.color"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"|setState~"blendEquationSeparate"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a colour blend on WebGPU; TargetState.blend is GPUBlendState passed through and checked',
@@ -75,7 +75,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBlendState.alpha`',
     covers: ['GPUBlendState.alpha'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/runtime/gl-draw.ts#checkState~"blend.alpha"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"|setState~"blendEquationSeparate"',
+      'src/runtime/program.ts#Bindings; src/runtime/gl-draw/render-programs.ts#checkState~"blend.alpha"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"|setState~"blendEquationSeparate"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test sets an alpha blend on WebGPU; TargetState.blend is GPUBlendState passed through and checked',
@@ -92,7 +92,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBufferBinding.buffer`',
     covers: ['GPUBufferBinding.buffer'],
     evidence:
-      'src/runtime/program.ts#ProgramImpl~"return { buffer: host }"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"buffer: native(r.buffer)"; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"buffer: host"; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLBuffer"',
+      'src/runtime/program.ts#ProgramImpl~"return { buffer: host }"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"buffer: native(r.buffer)"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"buffer: host"; src/rhi/webgl2.ts#GlDevice.fromNative~"WebGLBuffer"',
     webgpu: andGap(
       typed(
         'src/runtime/runtime.test.ts',
@@ -173,7 +173,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBufferDescriptor.size`',
     covers: ['GPUBufferDescriptor.size'],
     evidence:
-      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"|RenderPipelineImpl~"rt.pool.take(size, [usage"; src/rhi/webgpu.ts#WebGpuDevice.constructor; src/runtime/gl-draw.ts#fresh|GlDrawing.uploaded',
+      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"|RenderPipelineImpl~"rt.pool.take(size, [usage"; src/rhi/webgpu.ts#WebGpuDevice.constructor; src/runtime/gl-draw/buffer-data.ts#fresh; src/runtime/gl-draw/drawing.ts#GlDrawing.uploaded',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'array() and plain host values make the buffers (Rules 8.21, 11.8)',
@@ -189,13 +189,13 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
     name: '`GPUBufferDescriptor.usage`',
     covers: ['GPUBufferDescriptor.usage'],
     evidence:
-      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"|RenderPipelineImpl~"rt.pool.take(size, [usage"; src/rhi/webgpu.ts#WebGpuDevice.constructor; src/runtime/gl-draw.ts#fresh~"usage"|GlRenderPipelineImpl~"usage"',
+      'src/core/resident.ts#makeResident; src/runtime/program.ts#BufferPool.take~"createBuffer({ size: rounded, usage })"|RenderPipelineImpl~"rt.pool.take(size, [usage"; src/rhi/webgpu.ts#WebGpuDevice.constructor; src/runtime/gl-draw/buffer-data.ts#fresh~"usage"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"usage"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'array() and plain host values make the buffers (Rules 8.21, 11.8)',
     ),
     webgl2: na(
-      'WebGL2 has no buffer usage flags; the runtime lists a usage in `fresh` of `src/runtime/gl-draw.ts`, and `GlDrawing.uploaded` sets none',
+      'WebGL2 has no buffer usage flags; the runtime lists a usage in `fresh` of `src/runtime/gl-draw/buffer-data.ts`, and `GlDrawing.uploaded` sets none',
     ),
   },
   {

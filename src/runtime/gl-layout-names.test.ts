@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { packModule } from '../compiler/ts/pack.js';
 import { webgl2Device } from '../rhi/webgl2.js';
-import { GlDrawing, GlRenderPrograms } from './gl-draw.js';
+import { GlDrawing } from './gl-draw/drawing.js';
+import { GlRenderPrograms } from './gl-draw/render-programs.js';
 import { graphicsWithBinding, recordingGl } from './testing/gl-names-fixtures.js';
 
 describe('the bind layout names each texture and data entry by the GLSL spelling of its binding', () => {

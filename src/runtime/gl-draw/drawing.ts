@@ -1,3 +1,5 @@
+// Implements: Rule 11.11
+
 import type { ResidentArrayState } from '../../core/resident.js';
 import type { RhiBuffer, RhiDevice, RhiTextureView } from '../../rhi/rhi.js';
 

@@ -11,7 +11,8 @@ import {
   type RenderPipeline,
   type RenderState,
 } from '../program.js';
-import { GlRenderPrograms, glslOverrideNames, pinOverrides } from '../gl-draw.js';
+import { GlRenderPrograms } from '../gl-draw/render-programs.js';
+import { glslOverrideNames, pinOverrides } from '../../core/gl-overrides.js';
 import type { GlPipelineOwner } from './binding-values.js';
 
 export class GlProgramImpl implements Program {
