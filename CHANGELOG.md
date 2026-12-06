@@ -19,6 +19,13 @@ OD-6).
 
 ### Added
 
+- **WebGL2 tests for 20 capability cells that were typed in code and read by no test** (#645,
+  Rule 11.18). A compute program runs every storage atomic, `storageBarrier` and `num_workgroups`
+  on WebGL2 through the pass program of change 0054 (`src/core/testing/compute-programs/group-15.ts`,
+  in the compute arm of `bun run gate:differential` and in `src/core/testing/gl-model.test.ts`), and
+  `src/compiler/ts/glsl-builtin-spellings.test.ts` reads the GLSL of `instance_index`,
+  `front_facing`, `frag_depth`, `dpdxFine`, `dpdyCoarse`, `bool()`, a type alias and the offset
+  form of `textureLoad` in both halves. The cells are `typed` now.
 - **Twenty WebGL2 cells of coverage tables A and D name the RHI conformance case that reads them**
   (#645, Rule 11.18): blending, culling and winding, the strip topology and the vertex attribute
   layout are drawn on WebGL2 by the compile gate's RHI leg (change 0120), which the cells' notes

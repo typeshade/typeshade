@@ -36,11 +36,7 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
       'also: typed in code; no test reads it on this target (Rule 11.18): four tests name dpdxFine, and none emits a module that calls it. src/core/intrinsics.test.ts:183 asserts the registry spelling, which its header calls the template, not the emitted bytes; src/core/intrinsic-coverage.test.ts:192 is a key snapshot; src/core/oracle-backend-parity.test.ts:367 is the CPU oracle table; src/core/passes/lint/rules/fragment-only-builtin.test.ts:289 is the lint hint table; roadmap 8, docs/roadmap.md:184',
       645,
     ),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): the four tests named in the WebGPU cell do not read the GLSL emit, and no golden .glsl or gate case names dpdxFine; roadmap 8, docs/roadmap.md:184',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'B',
@@ -66,11 +62,7 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
       'also: typed in code; no test reads it on this target (Rule 11.18): no test emits WGSL for dpdyCoarse; roadmap 8, docs/roadmap.md:184',
       645,
     ),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no golden .glsl or gate case names dpdyCoarse; roadmap 8, docs/roadmap.md:184',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'B',

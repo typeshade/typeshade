@@ -30,11 +30,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     evidence: 'docs/language-design.md:1515-1525',
     note: 'constructor or conversion; no INTRINSICS row',
     webgpu: typed('src/compiler/ts/builtins.test.ts'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no test reads the GLSL of a bool() call',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'B',
