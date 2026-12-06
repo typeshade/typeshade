@@ -1,7 +1,7 @@
 ---
 id: '0172'
 title: A kernel function runs on WebGL2 whenever its WebGPU plan exists, through the compute executor
-status: draft
+status: accepted
 rules:
   - '11.8'
 surface:
