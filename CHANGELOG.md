@@ -36,6 +36,12 @@ OD-6).
   (#645, Rule 11.18): blending, culling and winding, the strip topology and the vertex attribute
   layout are drawn on WebGL2 by the compile gate's RHI leg (change 0120), which the cells' notes
   had not caught up with. The cells are `typed` now.
+- **RHI conformance cases for the colour write mask and linear filtering** (#645, Rule 11.18,
+  `src/rhi/rhi-conformance/state-cases.ts`): a draw under each write-mask bit and under all four
+  over a cleared target, and a two-texel texture filtered linearly between texel centres and over
+  one pixel. The compile gate's RHI leg runs them on WebGPU and WebGL2; the CPU tier runs the mask
+  case and refuses the sampled ones. Ten WebGL2 cells of tables A and D (`GPUColorWrite`,
+  `writeMask`, `colorMask`, `magFilter`, `minFilter`, `GPUFilterMode`) are `typed` now.
 
 ## [0.1.0] - 2026-12-06
 

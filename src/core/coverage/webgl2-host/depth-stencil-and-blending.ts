@@ -199,10 +199,9 @@ export const DEPTH_STENCIL_AND_BLENDING_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test sets TargetState.writeMask (src/runtime/program.ts:78)',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets writeMask on the WebGL2 tier (`drawStateOf` of `src/rhi/webgl2.ts`)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case \"the write mask: red, green, blue, alpha and all, each over a cleared target\" on WebGL2',
     ),
   },
 ];

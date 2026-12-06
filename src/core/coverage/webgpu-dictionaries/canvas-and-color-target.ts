@@ -203,10 +203,9 @@ export const CANVAS_AND_COLOR_TARGET_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a write mask on WebGPU; RenderState.targets',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test sets a write mask; the lowering is `drawStateOf` of `src/rhi/webgl2.ts`; RenderState.targets; one write mask for every target; a mask per target has no spelling. Rule 11.11 refuses targets that mask apart (`checkState` of `src/runtime/gl-draw.ts`); also: refused (Rule 11.11): targets that blend or mask apart',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case \"the write mask: red, green, blue, alpha and all, each over a cleared target\" on WebGL2; one write mask for every target, and targets that mask apart are refused (Rule 11.11, `checkState` of `src/runtime/gl-draw.ts`)',
     ),
   },
 ];
