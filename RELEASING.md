@@ -68,7 +68,10 @@ registry. To register it:
    - Repository: `typeshade`
    - Workflow filename: `publish.yml`
    - Environment: leave empty
-4. Save. Keep `NPM_ACCESS_TOKEN`.
+   - Allowed actions: check **Allow npm publish**. npm always allows `npm stage publish`, and
+     direct publishing is off by default; the workflow runs `npm publish`. Leave **Allow npm
+     dist-tag** off.
+4. Save, and confirm with the account's second factor. Keep `NPM_ACCESS_TOKEN`.
 
 When npm fixes npm/cli#9969, dispatch the dry run (§2). If its summary shows the OIDC exchange
 succeeding, delete the secret and move the package's publishing access to the stricter option;
