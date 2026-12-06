@@ -7,7 +7,7 @@ export const RENDER_PASS_SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPURenderPassEncoder.setViewport()`',
     covers: ['GPURenderPassEncoder.setViewport'],
     evidence:
-      'src/runtime/runtime.ts#RenderPass.setViewport; src/runtime/gl-draw.ts#GlPass.setViewport',
+      'src/runtime/runtime.ts#RenderPass.setViewport; src/runtime/gl-draw/pass.ts#GlPass.setViewport',
     webgpu: typed(
       'journeys/render-state',
       'RenderPass.setViewport; also src/runtime/runtime.test.ts',
@@ -25,7 +25,7 @@ export const RENDER_PASS_SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPURenderPassEncoder.setScissorRect()`',
     covers: ['GPURenderPassEncoder.setScissorRect'],
     evidence:
-      'src/runtime/runtime.ts#RenderPass.setScissorRect; src/runtime/gl-draw.ts#GlPass.setScissorRect',
+      'src/runtime/runtime.ts#RenderPass.setScissorRect; src/runtime/gl-draw/pass.ts#GlPass.setScissorRect',
     webgpu: typed(
       'journeys/render-state',
       'RenderPass.setScissorRect; also src/runtime/runtime.test.ts',
@@ -41,7 +41,7 @@ export const RENDER_PASS_SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPURenderPassEncoder.setBlendConstant()`',
     covers: ['GPURenderPassEncoder.setBlendConstant'],
     evidence:
-      'src/runtime/runtime.ts#RenderPass.setBlendConstant; src/runtime/gl-draw.ts#GlPass.setBlendConstant; src/rhi/webgl2.ts#GlRenderPass.setBlendConstant (the blendColor call)',
+      'src/runtime/runtime.ts#RenderPass.setBlendConstant; src/runtime/gl-draw/pass.ts#GlPass.setBlendConstant; src/rhi/webgl2.ts#GlRenderPass.setBlendConstant (the blendColor call)',
     webgpu: typed(
       'journeys/render-state',
       'RenderPass.setBlendConstant; also src/runtime/runtime.test.ts',
@@ -57,7 +57,7 @@ export const RENDER_PASS_SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     name: '`GPURenderPassEncoder.setStencilReference()`',
     covers: ['GPURenderPassEncoder.setStencilReference'],
     evidence:
-      'src/runtime/runtime.ts#FramePass.setStencilReference (FramePass.setStencilReference); src/runtime/gl-draw.ts#GlPass.setStencilReference',
+      'src/runtime/runtime.ts#FramePass.setStencilReference (FramePass.setStencilReference); src/runtime/gl-draw/pass.ts#GlPass.setStencilReference',
     webgpu: typed(
       'journeys/pipeline-state',
       'RenderPass.setStencilReference; also src/runtime/runtime.test.ts',
@@ -129,7 +129,8 @@ export const RENDER_PASS_SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPURenderPassEncoder.end()`',
     covers: ['GPURenderPassEncoder.end'],
-    evidence: 'src/runtime/runtime.ts#Frame.pass; src/runtime/gl-draw.ts#recordPass~"p.end()"',
+    evidence:
+      'src/runtime/runtime.ts#Frame.pass; src/runtime/gl-draw/record-pass.ts#recordPass~"p.end()"',
     webgpu: typed('src/runtime/runtime.test.ts', 'Frame.pass()'),
     webgl2: typed('scripts/compile-gate.ts', 'Frame.pass()'),
   },
@@ -148,7 +149,7 @@ export const RENDER_PASS_SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`GPUSampler`',
     covers: ['GPUSampler'],
-    evidence: 'src/runtime/resources.ts#Sampler; src/runtime/gl-draw.ts#GlSamplerImpl',
+    evidence: 'src/runtime/resources.ts#Sampler; src/runtime/gl-draw/sampler.ts#GlSamplerImpl',
     webgpu: typed(
       'journeys/engine/engine.mjs',
       'Sampler, made by rt.sampler(); also: Sampler.sampler is the GPUSampler (raw)',

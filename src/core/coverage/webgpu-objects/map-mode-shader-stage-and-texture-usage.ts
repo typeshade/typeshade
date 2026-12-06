@@ -17,13 +17,13 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     name: '`GPUMapMode.WRITE`',
     covers: ['GPUMapMode.WRITE'],
     evidence:
-      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/core/gpu-readback.ts#download; src/runtime/gl-draw.ts#GlDrawing.uploaded~"writeBuffer"; src/rhi/webgl2.ts#GlDevice.upload~"bufferData"',
+      'src/core/resident.ts#Resident.read; src/core/resident.ts#ResidentArrayState.sync; src/core/gpu-readback.ts#download; src/runtime/gl-draw/drawing.ts#GlDrawing.uploaded~"writeBuffer"; src/rhi/webgl2.ts#GlDevice.upload~"bufferData"',
     webgpu: raw(
       'GPUBuffer',
       'the host maps its own GPUBuffer for writing; the runtime maps for reading only (src/core/gpu-readback.ts#download)',
     ),
     webgl2: na(
-      'WebGL2 has no write mapping; a buffer is written with bufferSubData (`GlDrawing.uploaded` of `src/runtime/gl-draw.ts` calls `rhi.writeBuffer`, and `bufferData` runs inside `src/rhi/webgl2.ts`)',
+      'WebGL2 has no write mapping; a buffer is written with bufferSubData (`GlDrawing.uploaded` of `src/runtime/gl-draw/drawing.ts` calls `rhi.writeBuffer`, and `bufferData` runs inside `src/rhi/webgl2.ts`)',
     ),
   },
   {

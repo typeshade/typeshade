@@ -52,7 +52,7 @@ export const FRAMEBUFFERS_AND_READBACK_ROWS: readonly Row[] = [
       'webgl:WebGLRenderingContextBase.renderbufferStorage',
     ],
     evidence:
-      'src/runtime/gl-draw.ts#recordPass~"createView" (the runtime attaches textures to its targets, not renderbuffers)',
+      'src/runtime/gl-draw/record-pass.ts#recordPass~"createView" (the runtime attaches textures to its targets, not renderbuffers)',
     note: 'the runtime gives every render target as a texture; a renderbuffer is a storage choice a program cannot name',
     webgpu: na(
       'the runtime gives every render target as a texture; a renderbuffer is a storage choice a program cannot name',
@@ -67,7 +67,7 @@ export const FRAMEBUFFERS_AND_READBACK_ROWS: readonly Row[] = [
     name: 'Multisampled renderbuffers: `renderbufferStorageMultisample`',
     covers: ['webgl:WebGL2RenderingContextBase.renderbufferStorageMultisample'],
     evidence:
-      'src/runtime/gl-draw.ts#GlTextureImpl.constructor~"sampleCount"|GlRenderPrograms~"a multisampled target is not supported" (no multisampled texture or target on the WebGL2 tier)',
+      'src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"a multisampled target is not supported" (no multisampled texture or target on the WebGL2 tier)',
     note: 'a multisampled draw on WebGL2 is refused; the platform has a multisampled renderbuffer path that the runtime does not take',
     webgpu: gap(
       15,
@@ -86,7 +86,7 @@ export const FRAMEBUFFERS_AND_READBACK_ROWS: readonly Row[] = [
     name: 'Blit (resolve): `blitFramebuffer`',
     covers: ['webgl:WebGL2RenderingContextBase.blitFramebuffer'],
     evidence:
-      'src/runtime/gl-draw.ts#GlTextureImpl.constructor~"sampleCount" (no multisampled texture on the WebGL2 tier); src/rhi/webgl2.ts#blitScreen~"blitFramebuffer" (blitFramebuffer makes the screen flip)',
+      'src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount" (no multisampled texture on the WebGL2 tier); src/rhi/webgl2.ts#blitScreen~"blitFramebuffer" (blitFramebuffer makes the screen flip)',
     note: 'a resolve has no typed form on either tier',
     webgpu: andGap(
       raw('RenderPipeline.draw(pass, …)', 'the host makes its own pass with resolveTarget'),

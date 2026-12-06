@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { kernelQueue } from '../core/resident.js';
 import type { ResidentArrayState } from '../core/resident.js';
-import { GlDrawing, GlSamplerImpl, GlTextureImpl } from './gl-draw.js';
+import { GlDrawing } from './gl-draw/drawing.js';
+import { GlSamplerImpl } from './gl-draw/sampler.js';
+import { GlTextureImpl } from './gl-draw/texture.js';
 import { recordingRhi } from '../rhi/recording-rhi.js';
 
 const gated = (log: string[]): { release: () => void; done: Promise<void> } => {

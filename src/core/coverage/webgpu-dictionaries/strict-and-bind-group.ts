@@ -77,7 +77,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     name: '`GPUBindGroupEntry.binding`',
     covers: ['GPUBindGroupEntry.binding'],
     evidence:
-      'src/runtime/program.ts#ProgramImpl~"binding: s.binding.binding"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"entries.map(({ binding"; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
+      'src/runtime/program.ts#ProgramImpl~"binding: s.binding.binding"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"entries.map(({ binding"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'bindings by name; also: raw (a host GPUBuffer, GPUSampler or GPUTextureView bound as is; a host GPUTexture through its default view)',
@@ -90,7 +90,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     name: '`GPUBindGroupEntry.resource`',
     covers: ['GPUBindGroupEntry.resource'],
     evidence:
-      'src/runtime/program.ts#ProgramImpl~"resource: r })"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"r.native"; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
+      'src/runtime/program.ts#ProgramImpl~"resource: r })"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"r.native"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'bindings by name; also: raw (a host GPUBuffer, GPUSampler or GPUTextureView bound as is; a host GPUTexture through its default view)',

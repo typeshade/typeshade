@@ -41,7 +41,7 @@ export const RASTERIZER_STATE_ROWS: readonly Row[] = [
     name: 'Scissor: `scissor` (`enable(SCISSOR_TEST)` is in Capability switches)',
     covers: ['webgl:WebGLRenderingContextBase.scissor'],
     evidence:
-      'src/runtime/gl-draw.ts#GlPass.setScissorRect; src/rhi/webgl2.ts#GlRenderPass.constructor~"SCISSOR_TEST"|GlRenderPass.setScissorRect|GlRenderPass.end~"SCISSOR_TEST" (SCISSOR_TEST is disabled before a pass draws, and at its end)',
+      'src/runtime/gl-draw/pass.ts#GlPass.setScissorRect; src/rhi/webgl2.ts#GlRenderPass.constructor~"SCISSOR_TEST"|GlRenderPass.setScissorRect|GlRenderPass.end~"SCISSOR_TEST" (SCISSOR_TEST is disabled before a pass draws, and at its end)',
     note: 'RenderPass.setScissorRect sets the scissor rectangle; the runtime disables the scissor test at each pass start and end',
     webgpu: typed(
       'journeys/render-state',
@@ -58,7 +58,7 @@ export const RASTERIZER_STATE_ROWS: readonly Row[] = [
     name: 'Viewport: `viewport`',
     covers: ['webgl:WebGLRenderingContextBase.viewport'],
     evidence:
-      'src/rhi/webgl2.ts#GlRenderPass.constructor~"gl.viewport"|GlRenderPass.setViewport (the whole target at each pass start); src/runtime/gl-draw.ts#GlPass.setViewport',
+      'src/rhi/webgl2.ts#GlRenderPass.constructor~"gl.viewport"|GlRenderPass.setViewport (the whole target at each pass start); src/runtime/gl-draw/pass.ts#GlPass.setViewport',
     note: 'RenderPass.setViewport sets a sub-viewport; the runtime sets the whole target at each WebGL2 pass start',
     webgpu: typed(
       'journeys/render-state',
@@ -77,7 +77,7 @@ export const RASTERIZER_STATE_ROWS: readonly Row[] = [
     name: 'Polygon offset: `polygonOffset`, `EXT_polygon_offset_clamp`',
     covers: ['webgl:EXT_polygon_offset_clamp', 'webgl:WebGLRenderingContextBase.polygonOffset'],
     evidence:
-      'src/runtime/program.ts#RenderState.depth (RenderState.depth.bias); src/rhi/webgpu.ts#WebGpuEncoder.copyBufferToBuffer|depthStencilOf (depthStencilOf); src/runtime/gl-draw.ts#refuseBias|BIASED_FORMATS (refuseBias); src/rhi/webgl2.ts#setState~"polygonOffsetClampEXT" (setState, the polygon offset)',
+      'src/runtime/program.ts#RenderState.depth (RenderState.depth.bias); src/rhi/webgpu.ts#WebGpuEncoder.copyBufferToBuffer|depthStencilOf (depthStencilOf); src/runtime/gl-draw/render-programs.ts#refuseBias|BIASED_FORMATS (refuseBias); src/rhi/webgl2.ts#setState~"polygonOffsetClampEXT" (setState, the polygon offset)',
     note: 'depthBias is pipeline state; each draw sets the polygon offset from its pipeline',
     webgpu: typed(
       'journeys/pipeline-state',
