@@ -46,20 +46,29 @@ word; the exchange's outcome is logged only at `--loglevel verbose`
 ([npm/cli#9923](https://github.com/npm/cli/issues/9923)). The workflow's dry run runs at that
 level and copies npm's `oidc` lines into the job summary, so the dry run is where to see it.
 
-### Trusted publishing: registered, but not yet usable here
+### Trusted publishing: registered, exchange succeeds, not yet validated
 
 npm exchanges the workflow's OIDC identity for a short-lived publish credential, so there is no
-token to store, leak, or rotate. It is the better end state, and **it does not authenticate this
-repository today.** npm refuses the exchange for repositories GitHub created after 2026-07-15,
-which receive an [immutable OIDC subject](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/)
-that npm's exchange does not match yet ([npm/cli#9969](https://github.com/npm/cli/issues/9969)).
-This repository was created on 2026-09-07. typeshade/vscode-typeshade saw the refusal for
-`@typeshade/mcp` with the publisher registered (typeshade/vscode-typeshade#18), and a repository
-cannot switch back to the old subject.
+token to store, leak, or rotate. It is the better end state.
 
-So the publisher can be registered now, but **the secret stays**: deleting it leaves the workflow
-with no credential that works, and the release fails after the tag is pushed, with nothing on the
-registry. To register it:
+**The publisher is registered** (2026-12-06: GitHub Actions, `typeshade/typeshade`, `publish.yml`,
+no environment, permissions `npm publish` and `npm stage publish`). The dry run on `main` at
+`55f38476f` (run 47595799667) logged `POST .../oidc/token/exchange/package/typeshade 201` and
+`npm verbose oidc Successfully retrieved and set token`: the exchange authenticates this
+repository. npm shows the publisher as **Pending validation** until one publish through it, and
+asked for that publish before 2026-12-08 02:02 UTC; if that passes without a publish, check the
+package settings page and register it again with the steps below.
+
+The exchange was expected to fail: npm refused it for repositories GitHub created after
+2026-07-15, which receive an [immutable OIDC subject](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/)
+([npm/cli#9969](https://github.com/npm/cli/issues/9969), still open on 2026-12-06), and
+typeshade/vscode-typeshade saw that refusal for `@typeshade/mcp` (typeshade/vscode-typeshade#18).
+This repository (created 2026-09-07) did not see it on 2026-12-06.
+
+**The secret stays until a real release confirms it**: the registry record of that version must
+show `trustedPublisher` (§5). Deleting the secret before then leaves the workflow with no proven
+credential, and a failed exchange would fail the release after the tag is pushed. To register the
+publisher again:
 
 1. Sign in to npmjs.com as the package maintainer (`su.noh`).
 2. Go to <https://www.npmjs.com/package/typeshade> → **Settings** → **Trusted publisher**.
@@ -73,9 +82,9 @@ registry. To register it:
      dist-tag** off.
 4. Save, and confirm with the account's second factor. Keep `NPM_ACCESS_TOKEN`.
 
-When npm fixes npm/cli#9969, dispatch the dry run (§2). If its summary shows the OIDC exchange
-succeeding, delete the secret and move the package's publishing access to the stricter option;
-the first release after that should show `trustedPublisher` in the registry record.
+When a released version's registry record shows `trustedPublisher`, delete the secret and move
+the package's publishing access to the stricter option; dispatch the dry run (§2) afterwards and
+check that its summary still shows the exchange succeeding.
 
 Two things will break trusted publishing silently once it works: **renaming `publish.yml`**
 invalidates the registered publisher until you re-register it, and it needs **npm ≥ 11.5.1**,
