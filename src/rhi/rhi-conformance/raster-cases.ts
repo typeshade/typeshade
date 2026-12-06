@@ -1,11 +1,14 @@
 import {
+  bind,
   pipelineOf,
-  target,
+  renderFrame,
   uniform,
+  vertexBuffer,
   image,
   UNIFORM_COLOUR,
   UNIFORM_ENTRY,
   VERTEX_Q,
+  XY_BUFFERS,
 } from './helpers.js';
 import type { ConformanceCase } from './types.js';
 
@@ -15,12 +18,6 @@ export const RASTER_CASES: readonly ConformanceCase[] = [
     covers: ['beginRenderPass'],
     refusedOnCpu: 'a depth or stencil test',
     async run(device) {
-      const t = target(device, 4, 4);
-      const depth = device.createTexture({
-        size: [4, 4, 1],
-        format: 'depth24plus',
-        usage: ['render'],
-      });
       const { pipeline, layout } = await pipelineOf(
         device,
         {
@@ -67,35 +64,17 @@ declare const u: uniform<U>;
         [0, 1, 0, 1, 0.25],
         [0, 0, 1, 1, 0.5],
       ];
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: device.createView(t),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 1],
-          },
-        ],
-        depthStencilAttachment: {
-          view: device.createView(depth),
-          depthLoadOp: 'clear',
-          depthStoreOp: 'store',
-          depthClearValue: 1,
-        },
+      const frame = { size: [4, 4], clear: [0, 0, 0, 1], depth: 'depth24plus' } as const;
+      const got = await renderFrame(device, frame, (pass) => {
+        pass.setPipeline(pipeline);
+        for (const [r, g, b, a, z] of draws) {
+          pass.setBindGroup(
+            0,
+            bind(device, layout, { buffer: uniform(device, [r!, g!, b!, a!, z!, 0, 0, 0]) }),
+          );
+          pass.draw(3);
+        }
       });
-      pass.setPipeline(pipeline);
-      for (const [r, g, b, a, z] of draws) {
-        const u = uniform(device, [r!, g!, b!, a!, z!, 0, 0, 0]);
-        pass.setBindGroup(
-          0,
-          device.createBindGroup(layout, [{ binding: 0, resource: { buffer: u } }]),
-        );
-        pass.draw(3);
-      }
-      pass.end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
       return { got, want: image(4, 4, () => [0, 255, 0, 255]) };
     },
   },
@@ -103,31 +82,15 @@ declare const u: uniform<U>;
     name: 'a viewport and a scissor, in framebuffer coordinates with y down',
     covers: ['setViewport', 'setScissorRect'],
     async run(device) {
-      const t = target(device, 8, 8);
       const { pipeline, layout } = await pipelineOf(device, UNIFORM_COLOUR, [UNIFORM_ENTRY]);
       const u = uniform(device, [1, 1, 1, 1]);
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: device.createView(t),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 1],
-          },
-        ],
+      const got = await renderFrame(device, { size: [8, 8], clear: [0, 0, 0, 1] }, (pass) => {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bind(device, layout, { buffer: u }));
+        pass.setViewport(0, 0, 4, 4, 0, 1);
+        pass.setScissorRect(0, 1, 2, 7);
+        pass.draw(3);
       });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(
-        0,
-        device.createBindGroup(layout, [{ binding: 0, resource: { buffer: u } }]),
-      );
-      pass.setViewport(0, 0, 4, 4, 0, 1);
-      pass.setScissorRect(0, 1, 2, 7);
-      pass.draw(3);
-      pass.end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
       const want = image(8, 8, (x, y) =>
         x < 2 && y >= 1 && y < 4 ? [255, 255, 255, 255] : [0, 0, 0, 255],
       );
@@ -139,7 +102,6 @@ declare const u: uniform<U>;
     covers: ['setBlendConstant'],
     refusedOnCpu: 'blending',
     async run(device) {
-      const t = target(device, 4, 4);
       const { pipeline, layout } = await pipelineOf(device, UNIFORM_COLOUR, [UNIFORM_ENTRY], {
         blend: {
           color: { srcFactor: 'constant', dstFactor: 'zero', operation: 'add' },
@@ -147,27 +109,12 @@ declare const u: uniform<U>;
         },
       });
       const u = uniform(device, [1, 1, 1, 1]);
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: device.createView(t),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 0],
-          },
-        ],
+      const got = await renderFrame(device, { size: [4, 4], clear: [0, 0, 0, 0] }, (pass) => {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bind(device, layout, { buffer: u }));
+        pass.setBlendConstant([0.2, 0.4, 0.6, 0.8]);
+        pass.draw(3);
       });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(
-        0,
-        device.createBindGroup(layout, [{ binding: 0, resource: { buffer: u } }]),
-      );
-      pass.setBlendConstant([0.2, 0.4, 0.6, 0.8]);
-      pass.draw(3);
-      pass.end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
       return { got, want: image(4, 4, () => [51, 102, 153, 204]) };
     },
   },
@@ -175,7 +122,6 @@ declare const u: uniform<U>;
     name: 'culling: frontFace ccw in WebGPU clip space, the back face culled',
     covers: ['createRenderPipeline'],
     async run(device) {
-      const t = target(device, 4, 4);
       const { pipeline, layout } = await pipelineOf(
         device,
         {
@@ -185,37 +131,16 @@ declare const u: uniform<U>;
           shade: VERTEX_Q.shade,
         },
         [UNIFORM_ENTRY],
-        {
-          buffers: [
-            { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] },
-          ],
-          cullMode: 'back',
-        },
+        { buffers: XY_BUFFERS, cullMode: 'back' },
       );
       const u = uniform(device, [1, 1, 1, 1]);
-      const vertices = device.createBuffer({ size: 48, usage: ['vertex', 'copy-dst'] });
-      device.writeBuffer(vertices, 0, new Float32Array([-1, -1, 0, -1, -1, 1, 0, -1, 0, 1, 1, -1]));
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: device.createView(t),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 1],
-          },
-        ],
+      const vertices = vertexBuffer(device, [-1, -1, 0, -1, -1, 1, 0, -1, 0, 1, 1, -1]);
+      const got = await renderFrame(device, { size: [4, 4], clear: [0, 0, 0, 1] }, (pass) => {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bind(device, layout, { buffer: u }));
+        pass.setVertexBuffer(0, vertices);
+        pass.draw(6);
       });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(
-        0,
-        device.createBindGroup(layout, [{ binding: 0, resource: { buffer: u } }]),
-      );
-      pass.setVertexBuffer(0, vertices);
-      pass.draw(6);
-      pass.end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
       const want = image(4, 4, (x, y) =>
         y + 0.5 > 2 * (x + 0.5) ? [255, 255, 255, 255] : [0, 0, 0, 255],
       );
@@ -227,12 +152,6 @@ declare const u: uniform<U>;
     covers: ['setStencilReference'],
     refusedOnCpu: 'a depth or stencil test',
     async run(device) {
-      const t = target(device, 4, 4);
-      const ds = device.createTexture({
-        size: [4, 4, 1],
-        format: 'depth24plus-stencil8',
-        usage: ['render'],
-      });
       const write = await pipelineOf(device, UNIFORM_COLOUR, [UNIFORM_ENTRY], {
         stencil: { compare: 'always', passOp: 'replace' },
       });
@@ -241,44 +160,18 @@ declare const u: uniform<U>;
       });
       const black = uniform(device, [0, 0, 0, 1]);
       const white = uniform(device, [1, 1, 1, 1]);
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: device.createView(t),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 1],
-          },
-        ],
-        depthStencilAttachment: {
-          view: device.createView(ds),
-          depthLoadOp: 'clear',
-          depthStoreOp: 'store',
-          depthClearValue: 1,
-          stencilLoadOp: 'clear',
-          stencilStoreOp: 'store',
-          stencilClearValue: 0,
-        },
+      const frame = { size: [4, 4], clear: [0, 0, 0, 1], depth: 'depth24plus-stencil8' } as const;
+      const got = await renderFrame(device, frame, (pass) => {
+        pass.setPipeline(write.pipeline);
+        pass.setBindGroup(0, bind(device, write.layout, { buffer: black }));
+        pass.setStencilReference(5);
+        pass.setScissorRect(0, 0, 4, 1);
+        pass.draw(3);
+        pass.setScissorRect(0, 0, 4, 4);
+        pass.setPipeline(test.pipeline);
+        pass.setBindGroup(0, bind(device, test.layout, { buffer: white }));
+        pass.draw(3);
       });
-      pass.setPipeline(write.pipeline);
-      pass.setBindGroup(
-        0,
-        device.createBindGroup(write.layout, [{ binding: 0, resource: { buffer: black } }]),
-      );
-      pass.setStencilReference(5);
-      pass.setScissorRect(0, 0, 4, 1);
-      pass.draw(3);
-      pass.setScissorRect(0, 0, 4, 4);
-      pass.setPipeline(test.pipeline);
-      pass.setBindGroup(
-        0,
-        device.createBindGroup(test.layout, [{ binding: 0, resource: { buffer: white } }]),
-      );
-      pass.draw(3);
-      pass.end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
       return {
         got,
         want: image(4, 4, (_x, y) => (y === 0 ? [255, 255, 255, 255] : [0, 0, 0, 255])),

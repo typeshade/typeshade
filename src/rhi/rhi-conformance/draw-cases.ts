@@ -3,13 +3,17 @@ import {
   FULL_SCREEN_WGSL,
   FULL_SCREEN_SHADE,
   FULL_SCREEN_GLSL,
+  bind,
+  indexBuffer,
   pipelineOf,
-  target,
+  renderFrame,
   uniform,
+  vertexBuffer,
   image,
   unorm8,
   UNIFORM_COLOUR,
   UNIFORM_ENTRY,
+  XY_BUFFERS,
 } from './helpers.js';
 import type { ConformanceCase } from './types.js';
 
@@ -18,22 +22,7 @@ export const DRAW_CASES: readonly ConformanceCase[] = [
     name: 'a pass that clears its target and draws nothing',
     covers: ['createView', 'beginRenderPass', 'end'],
     async run(device) {
-      const t = target(device, 4, 4);
-      const encoder = device.createCommandEncoder();
-      encoder
-        .beginRenderPass({
-          colorAttachments: [
-            {
-              view: device.createView(t),
-              loadOp: 'clear',
-              storeOp: 'store',
-              clearValue: [0.2, 0.4, 0.6, 1],
-            },
-          ],
-        })
-        .end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
+      const got = await renderFrame(device, { size: [4, 4], clear: [0.2, 0.4, 0.6, 1] }, () => {});
       return { got, want: image(4, 4, () => [51, 102, 153, 255]) };
     },
   },
@@ -49,30 +38,14 @@ export const DRAW_CASES: readonly ConformanceCase[] = [
       'draw',
     ],
     async run(device) {
-      const t = target(device, 8, 8);
       const { pipeline, layout } = await pipelineOf(device, UNIFORM_COLOUR, [UNIFORM_ENTRY]);
       const colour = [0.2, 0.6, 1, 0.4];
       const u = uniform(device, colour);
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: device.createView(t),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 1],
-          },
-        ],
+      const got = await renderFrame(device, { size: [8, 8], clear: [0, 0, 0, 1] }, (pass) => {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bind(device, layout, { buffer: u }));
+        pass.draw(3);
       });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(
-        0,
-        device.createBindGroup(layout, [{ binding: 0, resource: { buffer: u } }]),
-      );
-      pass.draw(3);
-      pass.end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
       return { got, want: image(8, 8, () => colour.map(unorm8)) };
     },
   },
@@ -80,7 +53,6 @@ export const DRAW_CASES: readonly ConformanceCase[] = [
     name: 'the framebuffer position: row 0 at the top, as WebGPU draws it',
     covers: ['draw'],
     async run(device) {
-      const t = target(device, 6, 5);
       const { pipeline, layout } = await pipelineOf(
         device,
         {
@@ -103,23 +75,11 @@ ${FULL_SCREEN_SHADE}
         },
         [],
       );
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: device.createView(t),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 0],
-          },
-        ],
+      const got = await renderFrame(device, { size: [6, 5], clear: [0, 0, 0, 0] }, (pass) => {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bind(device, layout));
+        pass.draw(3);
       });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(0, device.createBindGroup(layout, []));
-      pass.draw(3);
-      pass.end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
       return { got, want: image(6, 5, (x, y) => [x, y, 0, 255]) };
     },
   },
@@ -127,7 +87,6 @@ ${FULL_SCREEN_SHADE}
     name: 'an indexed, instanced quad from a vertex buffer, coloured from a storage buffer',
     covers: ['setVertexBuffer', 'setIndexBuffer', 'drawIndexed'],
     async run(device) {
-      const t = target(device, 8, 4);
       const { pipeline, layout } = await pipelineOf(
         device,
         {
@@ -177,11 +136,7 @@ interface Out {
             buffer: { type: 'read-only-storage' },
           },
         ],
-        {
-          buffers: [
-            { arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] },
-          ],
-        },
+        { buffers: XY_BUFFERS },
       );
       const colours = [0.2, 0.4, 0.6, 1, 1, 0.8, 0, 0.2];
       const storage = device.createBuffer({
@@ -190,32 +145,15 @@ interface Out {
         elem: 'f32',
       });
       device.writeBuffer(storage, 0, new Float32Array(colours));
-      const vertices = device.createBuffer({ size: 32, usage: ['vertex', 'copy-dst'] });
-      device.writeBuffer(vertices, 0, new Float32Array([-1, 0, 0, 0, 0, 1, -1, 1]));
-      const indices = device.createBuffer({ size: 12, usage: ['index', 'copy-dst'] });
-      device.writeBuffer(indices, 0, new Uint16Array([0, 1, 2, 0, 2, 3]));
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: device.createView(t),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 0],
-          },
-        ],
+      const vertices = vertexBuffer(device, [-1, 0, 0, 0, 0, 1, -1, 1]);
+      const indices = indexBuffer(device, [0, 1, 2, 0, 2, 3]);
+      const got = await renderFrame(device, { size: [8, 4], clear: [0, 0, 0, 0] }, (pass) => {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bind(device, layout, { buffer: storage }));
+        pass.setVertexBuffer(0, vertices);
+        pass.setIndexBuffer(indices, 'uint16');
+        pass.drawIndexed(6, 2);
       });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(
-        0,
-        device.createBindGroup(layout, [{ binding: 0, resource: { buffer: storage } }]),
-      );
-      pass.setVertexBuffer(0, vertices);
-      pass.setIndexBuffer(indices, 'uint16');
-      pass.drawIndexed(6, 2);
-      pass.end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
       const want = image(8, 4, (x, y) =>
         y >= 2 ? [0, 0, 0, 0] : (x < 4 ? colours.slice(0, 4) : colours.slice(4)).map(unorm8),
       );
@@ -242,7 +180,6 @@ interface Out {
         addressModeV: 'clamp-to-edge',
         addressModeW: 'clamp-to-edge',
       });
-      const t = target(device, 4, 4);
       const { pipeline, layout } = await pipelineOf(
         device,
         {
@@ -280,29 +217,11 @@ ${FULL_SCREEN_SHADE}
           { binding: 1, visibility: STAGE.fragment, label: 'smp', sampler: { type: 'filtering' } },
         ],
       );
-      const encoder = device.createCommandEncoder();
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: device.createView(t),
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 0],
-          },
-        ],
+      const got = await renderFrame(device, { size: [4, 4], clear: [0, 0, 0, 0] }, (pass) => {
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bind(device, layout, { view: device.createView(tex) }, { sampler }));
+        pass.draw(3);
       });
-      pass.setPipeline(pipeline);
-      pass.setBindGroup(
-        0,
-        device.createBindGroup(layout, [
-          { binding: 0, resource: { view: device.createView(tex) } },
-          { binding: 1, resource: { sampler } },
-        ]),
-      );
-      pass.draw(3);
-      pass.end();
-      await device.submit([encoder]);
-      const got = [...(await device.readTexture(t, 4))];
       const want = image(4, 4, (x, y) => {
         const i = ((y >> 1) * 2 + (x >> 1)) * 4;
         return texels.slice(i, i + 4);

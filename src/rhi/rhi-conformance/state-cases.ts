@@ -6,8 +6,9 @@ import {
   UNIFORM_COLOUR,
   UNIFORM_ENTRY,
   image,
+  bind,
   pipelineOf,
-  target,
+  renderFrame,
   uniform,
 } from './helpers.js';
 import type { ConformanceCase } from './types.js';
@@ -16,32 +17,15 @@ const MASKS = [1, 2, 4, 8, 15] as const;
 const CLEARED = [51, 102, 153, 204] as const;
 
 async function maskedFrame(device: RhiDevice, writeMask: number): Promise<number[]> {
-  const t = target(device, 2, 2);
   const { pipeline, layout } = await pipelineOf(device, UNIFORM_COLOUR, [UNIFORM_ENTRY], {
     writeMask,
   });
-  const encoder = device.createCommandEncoder();
-  const pass = encoder.beginRenderPass({
-    colorAttachments: [
-      {
-        view: device.createView(t),
-        loadOp: 'clear',
-        storeOp: 'store',
-        clearValue: [0.2, 0.4, 0.6, 0.8],
-      },
-    ],
+  const white = uniform(device, [1, 1, 1, 1]);
+  return renderFrame(device, { size: [2, 2], clear: [0.2, 0.4, 0.6, 0.8] }, (pass) => {
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bind(device, layout, { buffer: white }));
+    pass.draw(3);
   });
-  pass.setPipeline(pipeline);
-  pass.setBindGroup(
-    0,
-    device.createBindGroup(layout, [
-      { binding: 0, resource: { buffer: uniform(device, [1, 1, 1, 1]) } },
-    ]),
-  );
-  pass.draw(3);
-  pass.end();
-  await device.submit([encoder]);
-  return [...(await device.readTexture(t, 4))];
 }
 
 const FILTERED = [0, 252] as const;
@@ -62,7 +46,6 @@ async function filteredFrame(device: RhiDevice, w: number): Promise<number[]> {
     addressModeV: 'clamp-to-edge',
     addressModeW: 'clamp-to-edge',
   });
-  const t = target(device, w, 1);
   const size = `${String(w)}.0, 1.0`;
   const { pipeline, layout } = await pipelineOf(
     device,
@@ -101,24 +84,11 @@ ${FULL_SCREEN_SHADE}
       { binding: 1, visibility: STAGE.fragment, label: 'smp', sampler: { type: 'filtering' } },
     ],
   );
-  const encoder = device.createCommandEncoder();
-  const pass = encoder.beginRenderPass({
-    colorAttachments: [
-      { view: device.createView(t), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] },
-    ],
+  return renderFrame(device, { size: [w, 1], clear: [0, 0, 0, 0] }, (pass) => {
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bind(device, layout, { view: device.createView(tex) }, { sampler }));
+    pass.draw(3);
   });
-  pass.setPipeline(pipeline);
-  pass.setBindGroup(
-    0,
-    device.createBindGroup(layout, [
-      { binding: 0, resource: { view: device.createView(tex) } },
-      { binding: 1, resource: { sampler } },
-    ]),
-  );
-  pass.draw(3);
-  pass.end();
-  await device.submit([encoder]);
-  return [...(await device.readTexture(t, 4))];
 }
 
 const grey = (v: number): number[] => [v, v, v, 255];
