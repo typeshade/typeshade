@@ -16,10 +16,9 @@ export const RASTERIZER_STATE_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test reads primitive.cullMode or frontFace from a descriptor',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets cullMode or frontFace on the WebGL2 tier (`setState` of `src/rhi/webgl2.ts`)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "culling: frontFace ccw in WebGPU clip space, the back face culled" on WebGL2',
     ),
   },
   {

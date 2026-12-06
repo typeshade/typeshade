@@ -133,10 +133,9 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/program.ts#RenderState.fragment|RenderState.targets; src/runtime/program.ts#ProgramImpl~"targets: plan.targets"',
     webgpu: typed('src/runtime/runtime.test.ts', 'RenderState.fragment and targets'),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test reads the targets list; src/runtime/runtime.test.ts:471 uses the fake WebGPU device; RenderState.fragment and targets',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "the blend constant: a target blended as the constant alone" on WebGL2',
     ),
   },
   {
