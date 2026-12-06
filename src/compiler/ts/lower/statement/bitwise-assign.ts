@@ -13,12 +13,8 @@ import type { BinOp, Stmt } from '../../../../core/ir/nodes.js';
 import { u32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
-import {
-  finishAccessorWrite,
-  lowerAccessorTarget,
-  refuseReadonlyWrite,
-  type AccessorTarget,
-} from '../class-access.js';
+import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
+import type { AccessorTarget } from '../class-access/accessor-target.js';
 import { numericMismatch } from '../../numeric.js';
 import {
   fitsTarget,
@@ -33,7 +29,7 @@ import {
 } from '../../lit-coerce.js';
 import { lowerExpression } from '../expression.js';
 import { foldNumericLit } from '../../lit-coerce.js';
-import { constShiftAmountOutOfRange } from '../../loop-bound.js';
+import { constShiftAmountOutOfRange } from '../../loop-bound/const-proofs.js';
 import { foldShiftAmount } from '../../loop-bound/shift-amount-fold.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';

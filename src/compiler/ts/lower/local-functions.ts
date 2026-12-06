@@ -8,7 +8,8 @@ import { spanOf } from '../span.js';
 import { takesWidthCopies } from '../implicit-parameters.js';
 import { isAsyncOrGenerator } from '../semantic.js';
 import { recordLocalFunction, recordNamespaceFunction } from '../namespaces.js';
-import { parseParams, parseReturnType } from './function-signature.js';
+import { parseReturnType } from './function-signature.js';
+import { parseParams } from './function-signature/parameters.js';
 import { declarationOf, functionAround } from './closures.js';
 import { functionParams } from './function-types.js';
 import { recordParamDefaults } from './param-defaults.js';
@@ -18,20 +19,6 @@ import {
   push,
   type LocalFunctionDecl,
   type LocalFunction,
-} from './local-functions/model.js';
-export {
-  capturedName,
-  liftCaptures,
-  captureBindings,
-  captureArguments,
-  propagateCaptureRefs,
-} from './local-functions/captures.js';
-export type { Lifted, LiftedThis, CaptureBinding } from './local-functions/captures.js';
-export { declaresFunction, localFunctionOf } from './local-functions/model.js';
-export type {
-  LocalFunctionNode,
-  LocalFunctionDecl,
-  LocalFunction,
 } from './local-functions/model.js';
 
 export function namesLocalFunction(id: ts.Identifier): boolean {

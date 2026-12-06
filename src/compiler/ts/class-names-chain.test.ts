@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   baseClassOf,
   classExtends,
-  keywordAccessOf,
   keywordAccessVia,
   memberDeclarationInChain,
-  staticFieldDeclarations,
 } from './class-names.js';
+import { keywordAccessOf } from './class-names/member-modifiers.js';
+import { staticFieldDeclarations } from './class-names/static-fields.js';
 
 function parse(text: string): ts.SourceFile {
   return ts.createSourceFile('a.ts', text, ts.ScriptTarget.ES2022, true);

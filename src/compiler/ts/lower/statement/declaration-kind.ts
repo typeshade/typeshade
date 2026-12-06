@@ -49,7 +49,7 @@ import { numericMismatch } from '../../numeric.js';
 import { lowerArrayLiteral, refuseListSpread } from '../expression-array.js';
 import { lowerUntypedList } from '../expression-array/untyped-list.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
-import { foldConstValue } from '../../loop-bound.js';
+import { foldConstValue } from '../../loop-bound/fold-const.js';
 import { isComposite } from './composite.js';
 import { defineLocal } from './define-local.js';
 import { lowerBindingPattern } from './binding-pattern.js';

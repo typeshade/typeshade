@@ -4,10 +4,10 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { sharedObjects } from '../../object-share.js';
 import { reassignedObjects } from '../../object-share/reassigned.js';
-import { recordedValueType } from '../optional-values.js';
+import { recordedValueType } from '../optional-values/value-types.js';
 import { deferRefusal } from '../pending-shares.js';
 import { pushDiag } from '../push-diag.js';
-import type { FunctionNode } from '../function-signature.js';
+import type { FunctionNode } from '../function-signature/workgroup.js';
 
 const errorsOf = (diagnostics: readonly TsCompilerDiagnostic[]): number =>
   diagnostics.filter((d) => d.category === 'error').length;

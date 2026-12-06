@@ -9,7 +9,7 @@ import { TS_CODES } from '../codes.js';
 import { pushDiag } from '../lower/class-methods/push-diag.js';
 import { lowerFromTagged } from './convert.js';
 import { hierarchyOf } from './hierarchy.js';
-import { memberFunctionOf } from '../lower/class-access.js';
+import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { isTaggedBase } from './state.js';
 
 const strip = (e: ts.Expression): ts.Expression =>

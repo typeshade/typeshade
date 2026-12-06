@@ -4,9 +4,11 @@ import type { ShaderType } from '../../core/ir/types.js';
 import { i32T, u32T } from '../../core/ir/types.js';
 import { isIntegerLiteralNode } from './lit-coerce.js';
 import { declarationOf, functionAround } from './lower/closures.js';
-import { newTargetOf, scopedDeclaration } from './lower/new-target.js';
+import { newTargetOf } from './lower/new-target.js';
+import { scopedDeclaration } from './lower/new-target/scope.js';
 import { namespaceMember } from './namespaces.js';
-import { isStaticMember, writtenMemberName } from './class-names.js';
+import { isStaticMember } from './class-names/member-modifiers.js';
+import { writtenMemberName } from './class-names/member-names.js';
 import { hasNoWrittenResult } from './abstract-const.js';
 
 export interface LocalNumericInference {

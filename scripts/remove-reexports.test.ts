@@ -71,6 +71,35 @@ describe('remove-reexports', () => {
     expect(output.join('\n')).toContain('empty src/a/facade.ts: only comments remain');
   });
 
+  it('follows a chain of re-exports to the module that declares the name', async () => {
+    write('src/a/outer.ts', "export { x } from './shim.js';\nexport const o = 4;\n");
+    write('src/b/far.ts', "import { x } from '../a/outer.js';\nexport const w = x;\n");
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    expect(await runCli(['--dir', 'src/a'], root)).toBe(0);
+    expect(read('src/b/far.ts')).toContain("import { x } from '../a/target.js';");
+    expect(read('src/a/outer.ts')).toBe('export const o = 4;\n');
+  });
+
+  it('leaves a module when an importer would grow past its line ceiling', async () => {
+    const body = Array.from({ length: 401 }, (_, i) => `export const v${i} = y;`).join('\n');
+    write(
+      'src/b/long.ts',
+      `import { someLongLocalName, x as anotherLongName } from '../a/shim.js';\nexport const y = anotherLongName + someLongLocalName;\n${body}\n`,
+    );
+    write(
+      'src/a/shim.ts',
+      "export { x, type T } from './target.js';\nexport const someLongLocalName = 2;\nexport const own = 2;\n",
+    );
+    write('scripts/file-size-baseline.json', JSON.stringify({ 'src/b/long.ts': 403 }));
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    expect(await runCli(['--dir', 'src/a'], root)).toBe(0);
+    expect(read('src/a/shim.ts')).toContain('export { x, type T }');
+    expect(read('src/b/long.ts')).toContain("from '../a/shim.js';");
+    expect(output.join('\n')).toContain(
+      'left  src/a/shim.ts: src/b/long.ts would grow to 404 lines, past 403',
+    );
+  });
+
   it('writes nothing with --dry-run', async () => {
     expect(await runCli(['--dir', 'src/a', '--dry-run'], root)).toBe(0);
     expect(read('src/a/shim.ts')).toContain('export { x, type T }');

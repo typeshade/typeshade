@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { structT } from '../../../core/ir/types.js';
 import { checkAttributeName } from '../builtin-check.js';
-import { isStaticMember } from '../class-names.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
 import { authorTypeText } from '../context.js';
 import type { StructInstance } from '../generic-structs.js';
 import { pushTypeArguments } from '../generics.js';

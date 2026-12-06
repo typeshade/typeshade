@@ -6,7 +6,7 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { readOnlyPhrase, writableRemedy, type LoweringScope, writeRules } from '../../context.js';
 import { lowerUserCall } from '../expression-misc.js';
-import { captureArguments } from '../local-functions.js';
+import { captureArguments } from '../local-functions/captures.js';
 import { heldRefusal } from '../pending-shares.js';
 import {
   checkFunctionAccess,

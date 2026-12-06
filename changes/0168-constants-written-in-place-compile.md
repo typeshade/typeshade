@@ -57,7 +57,7 @@ Two sets of measurements follow. The first set is the first draft's, at `O0`, `O
 - The pass at each level on the direct forms (M11, M12). **The direct forms are refused today, so
   they cannot be compiled as the repository stands.** The second set compiled them in a scratch
   script that replaces four front-end checks with Bun's `mock.module`: `constShiftAmountOutOfRange`,
-  `constF32OutOfRange` and `crossedClampBounds` of `src/compiler/ts/loop-bound.ts`, and
+  `constF32OutOfRange` and `crossedClampBounds` of `src/compiler/ts/loop-bound.ts`, and <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/compiler/ts/loop-bound/ -->
   `divisorIsZero` of `src/compiler/ts/lower/expression/operand-reads.ts`. No repository file
   changed. The measurement shows what the pass and the writers do with the IR of a direct form.
   It does not show what the finished front end will emit. The implementation measures again.

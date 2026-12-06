@@ -15,10 +15,10 @@ import {
   readIoAttributes,
   checkBuiltinName,
   checkBuiltinType,
-  checkLocationType,
   hasInvariantDecorator,
   interpolateDecoratorArg,
 } from '../builtin-check.js';
+import { checkLocationType } from '../builtin-check/location-type.js';
 import { authorTypeText } from '../context.js';
 import { diag } from './diagnostics.js';
 import { eachTypeName } from './type-names.js';

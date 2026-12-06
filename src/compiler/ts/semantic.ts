@@ -214,8 +214,6 @@ function visit(
   ts.forEachChild(node, (child) => visit(child, sourceFile, diagnostics));
 }
 
-export { STRICT_MODE_NAMES } from './semantic/strict-mode.js';
-
 export function isVarStatement(node: ts.VariableStatement): boolean {
   return (node.declarationList.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
 }

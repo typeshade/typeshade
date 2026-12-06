@@ -29,7 +29,8 @@ import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
-import { constShiftAmountOutOfRange, foldConstNumber } from '../loop-bound.js';
+import { constShiftAmountOutOfRange } from '../loop-bound/const-proofs.js';
+import { foldConstNumber } from '../loop-bound/fold-const.js';
 import { foldShiftAmount } from '../loop-bound/shift-amount-fold.js';
 import { broadcastResultType, f64WidenResultType, numericMismatch } from '../numeric.js';
 import {
@@ -50,10 +51,11 @@ import {
 } from '../lit-coerce.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
-import { lowerThis } from './class-methods.js';
+import { lowerThis } from './class-methods/construct.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
 import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
-import { lowerObjectLiteral, lowerPropertyAccess } from './expression-prop.js';
+import { lowerPropertyAccess } from './expression-prop.js';
+import { lowerObjectLiteral } from './expression-prop/object-literal.js';
 import { pushDiag } from './push-diag.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
@@ -73,18 +75,17 @@ import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
 import { withUnionTag } from '../union/coerce.js';
 import {
-  lowerNullish,
-  lowerOptionalEquality,
-  lowerOptionalOperand,
-  lowerUndefinedTest,
   lowerUndefinedValue,
   convertOptional,
-  noteValueType,
   optionalConditionSentence,
   refuseNonNull,
   refuseOptionalUse,
   refuseOptionalWhereInnerWanted,
 } from './optional-values.js';
+import { lowerNullish } from './optional-values/nullish.js';
+import { lowerOptionalEquality, lowerUndefinedTest } from './optional-values/equality.js';
+import { lowerOptionalOperand } from './optional-values/operands.js';
+import { noteValueType } from './optional-values/value-types.js';
 import { skipParens } from './expression/parentheses.js';
 import {
   arithOperator,
@@ -108,13 +109,8 @@ import {
 } from './expression/operand-reads.js';
 import { moduleZeroDivision } from './expression/module-zero-division.js';
 import { operandOrigin } from './expression/operand-origin.js';
-export { pair, divisorIsZero } from './expression/operand-reads.js';
-export { keyMismatchSentence } from './expression/key-operands.js';
 import { refuseKeyMismatch } from './expression/key-operands.js';
 import { lowerLiteralForContext } from './expression/literal-context.js';
-export { exprType } from './expression/operand-shapes.js';
-export { skipParens } from './expression/parentheses.js';
-export { unknownIdentifierSentence } from '../unknown-sentences.js';
 
 export function lowerExpression(
   node: ts.Expression,

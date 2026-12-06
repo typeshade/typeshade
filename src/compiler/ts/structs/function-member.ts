@@ -1,5 +1,6 @@
 import ts from 'typescript';
-import { emittedMemberName, isStaticMember, writtenMemberName } from '../class-names.js';
+import { emittedMemberName, writtenMemberName } from '../class-names/member-names.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
 import type { ClassBuild } from './class-build.js';
 import { twoBodies, twoHalves } from './class-wording.js';
 import { memberNameDiag } from './member-name-diag.js';

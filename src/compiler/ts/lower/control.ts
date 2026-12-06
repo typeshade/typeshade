@@ -6,7 +6,6 @@ import {
   isHeaderCounter,
   lowerHeaderCounter,
 } from './control/for-header.js';
-export { mainReadTypes } from './control/for-header.js';
 // Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { isOpenCounter, noteOpenCounter } from '../use-inference.js';
 import { peekingReads } from '../abstract-const.js';
@@ -16,12 +15,8 @@ import type { Expr, Stmt } from '../../../core/ir/nodes.js';
 import { boolT } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-import {
-  analyzeCountedFor,
-  type CountedLoop,
-  boundWrittenIn,
-  openLoopError,
-} from '../loop-bound.js';
+import { analyzeCountedFor, type CountedLoop, boundWrittenIn } from '../loop-bound/counted-for.js';
+import { openLoopError } from '../loop-bound/open-loop.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
@@ -32,9 +27,6 @@ import { lowerBody } from './control/body.js';
 import { lowerUpdate } from './control/for-update.js';
 import { bodyHasExit } from './control/while.js';
 import { countedFact } from './control/for-of.js';
-export { lowerForOf } from './control/for-of.js';
-export { lowerWhile } from './control/while.js';
-export { lowerUpdate } from './control/for-update.js';
 
 export function lowerFor(
   node: ts.ForStatement,

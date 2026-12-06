@@ -3,7 +3,7 @@ import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { lowerChainPrelude } from '../chains.js';
-import { localFunctionOf } from '../local-functions.js';
+import { localFunctionOf } from '../local-functions/model.js';
 import { lowerDeclarationKind } from './declaration-kind.js';
 
 export function lowerVariableStatement(

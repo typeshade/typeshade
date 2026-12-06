@@ -5,7 +5,9 @@ import type { Expr } from '../../../../core/ir/nodes.js';
 import { i32T } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
-import { constF32OutOfRange, foldConstComponents, foldConstNumber } from '../../loop-bound.js';
+import { constF32OutOfRange } from '../../loop-bound/const-proofs.js';
+import { foldConstComponents } from '../../loop-bound/const-components.js';
+import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetLit } from '../../numeric.js';
 import {
   foldNumericLit,

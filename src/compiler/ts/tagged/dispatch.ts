@@ -3,7 +3,7 @@ import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { structT, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { memberFunctionOf } from '../lower/class-access.js';
+import { memberFunctionOf } from '../lower/class-access/checks.js';
 import { zeroExprOf } from '../lower/class-methods/construct.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import { extraOf, lowerFromTagged } from './convert.js';

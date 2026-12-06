@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { isStaticMember } from './class-names.js';
+import { isStaticMember } from './class-names/member-modifiers.js';
 import type { LinkedProgram } from './link/types.js';
 
 export type DocBlock = readonly string[];

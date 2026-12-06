@@ -14,17 +14,12 @@ import { qualifiedParts } from '../namespaces.js';
 import { pushTypeArguments } from '../generics.js';
 import { isGenericClass, writtenInstanceArgs } from '../generic-structs.js';
 import { spanOf } from '../span.js';
-export {
-  zeroExprOf,
-  ctorPrologue,
-  ctorParts,
-  lowerThis,
-  lowerNew,
-} from './class-methods/construct.js';
-import { parseParams, parseReturnType } from './function-signature.js';
+import { parseReturnType } from './function-signature.js';
+import { parseParams } from './function-signature/parameters.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { functionParams } from './function-types.js';
-import { buildsCallerClass, callerClassForm, returnsThis } from '../class-names.js';
+import { buildsCallerClass, callerClassForm } from '../class-names/static-this.js';
+import { returnsThis } from '../class-names/method-shape.js';
 import type { MemberFunction, ClassFunction } from './class-methods/model.js';
 import { methodFnName, ctorFnName, registry, collided } from './class-methods/model.js';
 import { pushDiag } from './class-methods/push-diag.js';
@@ -45,10 +40,6 @@ import {
   ctorSuperMethods,
   superCtorOf,
 } from './class-methods/constructor-analysis.js';
-export { superKey } from './class-methods/super-refs.js';
-export type { SuperRef } from './class-methods/super-refs.js';
-export { abstractBuilderText, lowerClassCall } from './class-methods/call.js';
-export { accessorHalf, selfRef } from './class-methods/member-lookup.js';
 
 function methodSignature(
   method: MemberFunction,

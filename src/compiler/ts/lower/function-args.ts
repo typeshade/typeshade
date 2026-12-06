@@ -16,7 +16,9 @@ import {
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES, type TsCode } from '../codes.js';
 import { closureUse } from './closures.js';
-import { captureArguments, declaresFunction, namesLocalFunction } from './local-functions.js';
+import { namesLocalFunction } from './local-functions.js';
+import { captureArguments } from './local-functions/captures.js';
+import { declaresFunction } from './local-functions/model.js';
 import { constructorCallbackMessage, isValueConstructor } from './constructors.js';
 import { misfit } from './function-types.js';
 import { genericInstanceFor } from '../function-values/generic-instance.js';

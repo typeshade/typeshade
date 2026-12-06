@@ -7,16 +7,11 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, f64T, type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-export {
-  lowerScalarCastCall,
-  lowerExpandCall,
-  lowerRandomCall,
-} from './expression-misc/scalar-calls.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { withoutValueArguments } from '../function-values/arguments.js';
 import { isFunctionValue } from '../function-values/registry.js';
-import { captureArguments } from './local-functions.js';
+import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';

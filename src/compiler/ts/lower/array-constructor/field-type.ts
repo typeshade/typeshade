@@ -59,5 +59,3 @@ export function constructedArrayType(
   } else if (ts.isCallExpression(x)) elem = fromElement(x, sourceFile, elementOf);
   return elem === undefined ? undefined : { kind: 'array', elem, size: n };
 }
-
-export { isArrayConstructorExpression as isArrayConstructor } from './form.js';

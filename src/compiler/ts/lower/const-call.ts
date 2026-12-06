@@ -5,7 +5,7 @@ import type { LoweringScope } from '../context.js';
 import { makeDiagnostic } from '../diagnostic.js';
 import { TS_CODES } from '../codes.js';
 import { moduleRunTimeSentence } from './module-run-time-sentence.js';
-import { constCallOutsideDomain, constF32OutOfRange } from '../loop-bound.js';
+import { constCallOutsideDomain, constF32OutOfRange } from '../loop-bound/const-proofs.js';
 
 export function refuseConstCall(
   call: Expr & { op: 'call' },
