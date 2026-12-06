@@ -56,6 +56,27 @@ tier runs. Where no fallback exists, write "not supported yet" and cite the rule
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`    | All source. `core/` holds the IR, the neutral emitter and backend contract, the pass pipeline and the layout layer. The entry points beside it (`index.ts`, `dev.ts`, `compute.ts`, `emit-prod.ts`, `vite.ts`) are the public surface, `runtime.ts` the program runtime and `emit.ts` its load-time emitter among them; `runtime-internal.ts` is what a module the Vite plugin generates imports. Concrete shader graphs live in consuming projects. See `src/AGENTS.md`. |
 
+## Directory knowledge base
+
+Each directory below has its own `AGENTS.md`. Read the nearest one before you change files in that directory.
+
+| File                              | Role                                                                        |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| `src/compiler/ts/AGENTS.md`       | Front end for `"use typeshade"`: where to look, diagnostic codes, hotspots. |
+| `src/compiler/ts/lower/AGENTS.md` | Lowering of TypeScript nodes to IR: entry points and part directories.      |
+| `src/core/passes/AGENTS.md`       | Pass catalogue and where to look.                                           |
+| `src/core/ir/AGENTS.md`           | IR barrel, layering and the published entry.                                |
+| `src/core/backends/AGENTS.md`     | WGSL and GLSL writers and their workarounds.                                |
+| `src/rhi/AGENTS.md`               | RHI backends and conformance rules.                                         |
+| `src/runtime/AGENTS.md`           | Program runtime and the WebGL2 tier.                                        |
+| `src/language-service/AGENTS.md`  | Editor language service.                                                    |
+| `src/cli/AGENTS.md`               | `tshc` and the Node boundary.                                               |
+| `examples/AGENTS.md`              | Example helpers, generated registries and tests.                            |
+| `examples/gallery/AGENTS.md`      | Gallery `.shade.ts` examples and the host view `tsconfig`.                  |
+| `journeys/AGENTS.md`              | User-journey gate and its plain `.mjs` journeys.                            |
+| `scripts/AGENTS.md`               | Gates, bakers, policy checks and hooks.                                     |
+| `.github/AGENTS.md`               | Workflows, the `change-scope` action and CODEOWNERS.                        |
+
 ## Working in this repository
 
 - Read `AUTHORING.md` first, and `docs/ir-builder.md` before writing builder code. Several

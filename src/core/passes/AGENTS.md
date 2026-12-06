@@ -1,0 +1,48 @@
+<!-- Parent: ../AGENTS.md -->
+<!-- Generated: 2026-12-06 -->
+
+# core/passes
+
+## Overview
+
+Every IR-to-IR rewrite, analysis and rule check. Score 20: about 143 top-level files, many subdirectories, about 40 files in `lint/rules/`. `src/AGENTS.md` lists the shared pre-emit pipeline. This file lists where each concern lives.
+
+## Structure
+
+| Path                                                                    | Concern                                                                                                           |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `opt/`                                                                  | `optimize` fixpoint (`opt/optimize.ts`), one pass per file, helper directories under `opt/` named like their pass |
+| `lint/`                                                                 | `lint/engine.ts`, `lint/presets.ts`, `lint/rules/` (one rule per file)                                            |
+| `kernel-lower*.ts`, `kernel-lower/`, `kernel-lower-ir/`, `kernel-push/` | kernel function lowering to `@compute` entries                                                                    |
+| `parallel-loop.ts`, `parallel-loop/`                                    | independence proof of kernel loops                                                                                |
+| `phase-split.ts`, `memory-words.ts`, `gl-compute.ts`, `gl-compute/`     | WebGL2 pass program (change 0054)                                                                                 |
+| `fp64-lower.ts`, `fp64-lower/`                                          | `f64` lowering to df64                                                                                            |
+| `derivative-rewrite/`, `uniformity/`                                    | derivative and uniformity analysis                                                                                |
+| `grad*.ts`, `grad/`                                                     | reverse-mode gradient                                                                                             |
+| `error-record/`, `recursion/`, `determinism/`, `console-buffer/`        | feature-specific passes                                                                                           |
+
+## Where to look
+
+| Task                                   | Location                                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------------- |
+| What a builtin does with each argument | `access.ts` (`eachOperand`, `callArgAccess`)                                            |
+| Function effects (reads, writes)       | `effects.ts`                                                                            |
+| Inlining                               | `inline.ts`, `inline-small.ts`, `inline-linear.ts`, `force-inline.ts`, `auto-inline.ts` |
+| Constant settling for WGSL             | `const-expr.ts`, `const-value.ts`, `const-bind.ts`                                      |
+| Capability gate                        | `required-caps.ts`                                                                      |
+| f32 rounding mode of the oracle        | `precision.ts`                                                                          |
+| Validation                             | `validate.ts`                                                                           |
+
+## Conventions
+
+- Each pass is pure: `module -> module`. It never mutates its input.
+- A pass that needs another pass's result calls it. It does not copy the logic.
+- A test sits beside its pass as `<name>.test.ts`.
+- A new lint rule is one file in `lint/rules/`, registered in the one lint registry.
+
+## Anti-patterns
+
+- NEVER test a builtin's name to learn what it does with an argument. Ask `eachOperand`.
+- NEVER skip `raw` function bodies in a new pass without a reason. The existing passes skip them.
+- NEVER put a target-specific rewrite here when it belongs in `../backends/`.
+- NEVER read `getLoc` on a lowered module. Lowering rebuilds nodes.
