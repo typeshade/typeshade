@@ -16,6 +16,8 @@ const write = (path: string, text: string): void => {
 
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
 
+const tag = `// ${['Implements', 'Rule 1.1'].join(': ')}\n`;
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'remove-reexports-'));
   output = [];
@@ -59,6 +61,14 @@ describe('remove-reexports', () => {
     const said = output.join('\n');
     expect(said).toContain('left  src/a/facade.ts: a facade');
     expect(said).toContain('left  src/a/entry.ts: a package entry');
+  });
+
+  it('removes a facade with --facades and reports the file it leaves with only comments', async () => {
+    write('src/a/facade.ts', `${tag}export { x } from './target.js';\n`);
+    expect(await runCli(['--dir', 'src/a', '--facades'], root)).toBe(0);
+    expect(read('src/a/facade.ts')).toBe(tag);
+    expect(read('src/b/other.ts')).toContain("import { x } from '../a/target.js';");
+    expect(output.join('\n')).toContain('empty src/a/facade.ts: only comments remain');
   });
 
   it('writes nothing with --dry-run', async () => {
