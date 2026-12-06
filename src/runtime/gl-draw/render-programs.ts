@@ -17,12 +17,8 @@ import {
   type RenderState,
 } from '../program.js';
 import { STAGE, type RhiBindLayoutEntry, type RhiColorTarget } from '../../rhi/rhi.js';
-import {
-  GL_BLEND_FACTOR,
-  GL_BLEND_OPERATION,
-  GL_TOPOLOGY,
-  glReadBindings,
-} from '../../rhi/webgl2.js';
+import { GL_BLEND_FACTOR, GL_BLEND_OPERATION, GL_TOPOLOGY } from '../../rhi/webgl2/draw-state.js';
+import { glReadBindings } from '../../rhi/webgl2/pipeline.js';
 import type { GlDrawing } from './drawing.js';
 import type { Slot, Built } from './pipeline-types.js';
 import { GlRenderPipelineImpl } from './render-pipeline.js';

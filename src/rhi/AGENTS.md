@@ -1,0 +1,34 @@
+<!-- Parent: ../AGENTS.md -->
+<!-- Generated: 2026-12-06 -->
+
+# src/rhi
+
+Render hardware interface. Score 17: 113 files, own module boundary, distinct domain. `src/AGENTS.md` lists the entry; this file holds the local rules.
+
+## Where to look
+
+| Task                                    | Location                                                           |
+| --------------------------------------- | ------------------------------------------------------------------ |
+| Interface and descriptors (`RhiDevice`) | `rhi.ts`                                                           |
+| CPU device                              | `cpu.ts` (barrel), `cpu/device.ts` (`cpuDevice`), `cpu/execute.ts` |
+| CPU raster and program                  | `cpu-raster.ts`, `cpu-program.ts`                                  |
+| WebGL2 device                           | `webgl2.ts` (`webgl2Device`), `webgl2/`                            |
+| WebGPU adapter                          | `webgpu.ts`                                                        |
+| Recording wrapper                       | `recording-rhi.ts`                                                 |
+| Conformance suite                       | `rhi-conformance.ts` (`runConformance`), `rhi-conformance/cases/`  |
+
+## Conventions
+
+- Interface names mirror the X-GIS `RhiDevice`, so the two can converge.
+- Descriptors use WebGPU words (`'uint32'`, `'clear'`, `'less-equal'`). Each non-WebGPU backend maps them.
+- A handle is opaque. Only the backend that made it reads it.
+- A backend brand is a literal readonly field, for example `readonly __rhi = 'buffer'`. CPU classes use ES private fields (`#scopes`).
+- `CPU_PROGRAM` is `Symbol.for('typeshade.cpuProgram')`, a cross-realm symbol.
+- WebGL2 has no command buffer. `caps.immediate` tells the runtime that each command runs when it is recorded.
+- A conformance case is a pair: a source file and a test file with the same name in `rhi-conformance/cases/`. The test delegates to the case.
+
+## Anti-patterns
+
+- Do not write that a tier cannot run a form. Throw a `TypeError` "... is not supported yet on the <tier> tier" and cite the rule (Rule 11.7 or Rule 11.11). The root `AGENTS.md` explains why.
+- Do not read a handle made by another backend.
+- A test that changes shared state restores it in a `finally`. `vitest.config.ts` sets `isolate: false`.

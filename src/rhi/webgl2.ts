@@ -65,12 +65,6 @@ import {
   GlCanvas,
 } from './webgl2/handles.js';
 import { NO_COMPUTE, GlEncoder } from './webgl2/encoder.js';
-export { glReadBindings } from './webgl2/pipeline.js';
-export { firstVertexLast } from './webgl2/first-vertex-last.js';
-export { DATA_WIDTH } from './webgl2/data-texture.js';
-export { GL_TOPOLOGY, GL_BLEND_FACTOR, GL_BLEND_OPERATION } from './webgl2/draw-state.js';
-export { textureKindOf } from './webgl2/format.js';
-export type { GlTextureKind } from './webgl2/types.js';
 
 const NO_COLOUR = `#version 300 es
 precision highp float;

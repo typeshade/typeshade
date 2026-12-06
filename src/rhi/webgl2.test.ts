@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RhiDevice, RhiRenderPass } from './rhi.js';
-import { firstVertexLast, webgl2Device } from './webgl2.js';
+import { webgl2Device } from './webgl2.js';
+import { firstVertexLast } from './webgl2/first-vertex-last.js';
 
 const FIRST = 0x8e4d;
 const LAST = 0x8e4e;

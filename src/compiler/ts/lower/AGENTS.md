@@ -1,0 +1,52 @@
+<!-- Parent: ../AGENTS.md -->
+<!-- Generated: 2026-12-06 -->
+
+# src/compiler/ts/lower
+
+## Purpose
+
+Lowering: TypeScript syntax nodes become IR nodes. Score 24 (about 235 files, 17 subdirectories,
+no import from outside except three). It is a distinct domain from the checks that surround it.
+
+## Entry points
+
+| File                 | Symbol                                             |
+| -------------------- | -------------------------------------------------- |
+| `dispatch.ts`        | `lowerDispatch`, `createLoweringScope`             |
+| `function.ts`        | `lowerSourceFunctions`, `lowerFunctionDeclaration` |
+| `statement.ts`       | `lowerStatements`, `lowerStatement`                |
+| `expression.ts`      | `lowerExpression`                                  |
+| `expression-call.ts` | `lowerCall`                                        |
+| `control.ts`         | `lowerFor`                                         |
+
+## Where to look
+
+| Task                                    | Location                                                                   |
+| --------------------------------------- | -------------------------------------------------------------------------- |
+| A new statement form                    | `statement/`, `control/`                                                   |
+| A new operator or literal form          | `expression/`                                                              |
+| A call to a builtin                     | `expression-call/`, `expression-misc/`, `atomics.ts`, `barriers.ts`        |
+| Class methods, `this`, `new`            | `class-methods/`, `class-access/`, `new-target/`                           |
+| Arrays                                  | `array-constructor/`, `array-methods/`, `made-array/`, `expression-array/` |
+| Function signatures, defaults, closures | `function-signature/`, `function/`, `local-functions/`, `closures.ts`      |
+| Optional values                         | `optional-values/` and `optional-values.ts`                                |
+| Object property forms                   | `expression-prop/`                                                         |
+
+## Conventions
+
+- Each part directory belongs to the facade file of the same name. Add a form to the directory. Keep the
+  facade a dispatcher.
+- There is no barrel. Import a file by its path.
+- Push a diagnostic with `pushDiag` (`push-diag.ts`) and a code from `../codes.ts`.
+- Most imports come from `src/compiler/ts/diagnostic.ts`, `src/compiler/ts/context.ts`, `src/compiler/ts/codes.ts` and
+  `src/core/ir/types.ts` and `src/core/ir/nodes.ts`. Do not add an import from `src/core` outside `core/ir`
+  without a reason; `core/` is private apart from `core/ir`.
+- Tests sit beside the facade or in the part directory. `class-methods/` and
+  `function-signature/` hold most of them.
+
+## Anti-patterns
+
+- Do not emit `matchExpr` nodes that reach an emitter. The lowering pass of `core` hoists them.
+- Do not mutate a lowered node to attach a location. Use the side table of
+  `src/core/diagnostics/loc.ts`.
+- Do not duplicate a refusal sentence. Reuse `../remedies/` and `../unknown-sentences.ts`.

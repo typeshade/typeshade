@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RhiDevice } from './rhi.js';
-import { textureKindOf, webgl2Device } from './webgl2.js';
+import { webgl2Device } from './webgl2.js';
+import { textureKindOf } from './webgl2/format.js';
 import { fakeGl, type FakeGlOptions } from './webgl2-fake-gl.js';
 
 type Row = readonly [format: string, kind: string, internal: string, upload: string, type: string];
