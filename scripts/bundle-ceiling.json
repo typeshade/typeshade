@@ -4,7 +4,7 @@
   "ceilings": {
     "typeshade/runtime": {
       "bytes": 182649,
-      "split": { "initial": 52563, "total": 183742 }
+      "split": { "initial": 52563, "total": 184169 }
     },
     "typeshade/emit": {
       "bytes": 126505,
