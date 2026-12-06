@@ -19,6 +19,12 @@ OD-6).
 
 ### Added
 
+- **The differential gate runs kernel functions on WebGL2** (`scripts/gl-kernel-arm.ts`, arm
+  `glkernel`). Each kernel function whose loops the WebGL2 tier runs (Rule 11.8), from a set of map
+  kernels, the examples and the generated seeds, is run by the runtime's own loop runner on a real
+  WebGL2 context, and every element it writes is held bit for bit to the `f32` oracle. A control
+  kernel run with one uniform changed on the page must be reported. The kernels the tier refuses
+  are counted by reason: they are the work of proposal 0172.
 - **WebGL2 tests for 20 capability cells that were typed in code and read by no test** (#645,
   Rule 11.18). A compute program runs every storage atomic, `storageBarrier` and `num_workgroups`
   on WebGL2 through the pass program of change 0054 (`src/core/testing/compute-programs/group-15.ts`,
