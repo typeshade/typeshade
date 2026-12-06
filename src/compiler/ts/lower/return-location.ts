@@ -10,7 +10,8 @@ import {
   typeDecoratorsOfType,
 } from '../attribute-types.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { checkLocationType, interpolateDecoratorArg } from '../builtin-check.js';
+import { interpolateDecoratorArg } from '../builtin-check.js';
+import { checkLocationType } from '../builtin-check/location-type.js';
 
 function pushOnce(diagnostics: TsCompilerDiagnostic[], diagnostic: TsCompilerDiagnostic): void {
   const repeated = diagnostics.some(

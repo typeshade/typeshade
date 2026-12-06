@@ -29,6 +29,8 @@ export interface PlanInput {
   readonly entries: ReadonlySet<string>;
   readonly options: ts.CompilerOptions;
   readonly facades?: boolean;
+  /** Modules to leave as they are, each with the reason the caller gives. */
+  readonly keep?: ReadonlyMap<string, string>;
 }
 
 interface Reexport {
@@ -136,7 +138,9 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
         });
     }
     if (reexports.size === 0) continue;
-    if (input.entries.has(f))
+    const kept = input.keep?.get(f);
+    if (kept !== undefined) skipped.push({ file: f, reason: kept });
+    else if (input.entries.has(f))
       skipped.push({ file: f, reason: 'a package entry: its re-exports are the public surface' });
     else if (posix.basename(f) === 'index.ts')
       skipped.push({ file: f, reason: 'an index.ts (proposal P-c is open)' });
@@ -156,6 +160,20 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
       else shims.set(f, reexports);
     }
   }
+  // A re-export may name a module whose own re-export goes too: follow the chain to the module
+  // that keeps the name, or an importer would be pointed at a re-export this plan removes.
+  for (const reexports of shims.values())
+    for (const [name, first] of reexports) {
+      let r = first;
+      const seen = new Set<string>();
+      for (let next = shims.get(r.target)?.get(r.name); next !== undefined;) {
+        if (seen.has(r.target)) throw new Error(`${r.target} re-exports ${r.name} in a cycle`);
+        seen.add(r.target);
+        r = { ...next, typeOnly: r.typeOnly || next.typeOnly };
+        next = shims.get(r.target)?.get(r.name);
+      }
+      reexports.set(name, r);
+    }
 
   const edits = new Map<string, Map<ts.Statement, DeclEdit>>();
   const editOf = (f: string, st: ts.Statement): DeclEdit => {
@@ -170,6 +188,7 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
     for (const st of sf.statements) {
       if (!(ts.isImportDeclaration(st) || ts.isExportDeclaration(st))) continue;
       if (st.moduleSpecifier === undefined || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+      if (ts.isExportDeclaration(st) && shims.has(f)) continue;
       const shim = resolve(st.moduleSpecifier.text, f);
       const reexports = shim === undefined ? undefined : shims.get(shim);
       if (shim === undefined || reexports === undefined) continue;

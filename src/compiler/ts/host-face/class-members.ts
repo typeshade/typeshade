@@ -1,22 +1,20 @@
 import ts from 'typescript';
 import type { HostType } from '../../../core/host-values.js';
 import { exportsOf } from './exports.js';
+import { baseClassOf } from '../class-names.js';
 import {
   accessorFnName,
-  baseClassOf,
-  buildsCallerClass,
   emittedMemberName,
-  holdsFunction,
   isPrivateName,
-  isStaticMember,
-  keywordAccessOf,
-  returnsThis,
   writtenMemberName,
-} from '../class-names.js';
+} from '../class-names/member-names.js';
+import { buildsCallerClass } from '../class-names/static-this.js';
+import { holdsFunction, returnsThis } from '../class-names/method-shape.js';
+import { isStaticMember, keywordAccessOf } from '../class-names/member-modifiers.js';
 import type { ClassMember, MemberCall, Refused } from '../host-face-contracts.js';
 import { REASON } from '../host-face-shared.js';
 import { hostTypeOf } from '../host-types.js';
-import { abstractBuilderText } from '../lower/class-methods.js';
+import { abstractBuilderText } from '../lower/class-methods/call.js';
 import type { CollectedStruct } from '../struct-model.js';
 import type { FaceCtx } from './context.js';
 import { isFunctionType } from './type-nodes.js';

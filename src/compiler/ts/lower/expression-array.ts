@@ -7,7 +7,6 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { TS_CODES } from '../codes.js';
-export { lowerFill, lowerArrayFold } from './expression-array/fold.js';
 import { nameListSpread } from '../semantic.js';
 import { typeArrayElement, zeroOfArrayElement } from './expression-array/element.js';
 import { madeDeclarationAt } from './made-array/lower.js';

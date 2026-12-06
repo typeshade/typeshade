@@ -8,7 +8,8 @@ import { isVec, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
 import { parseSwizzle } from '../../swizzle.js';
-import { lowerAccessorTarget, refuseReadonlyWrite, type AccessorTarget } from '../class-access.js';
+import { lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
+import type { AccessorTarget } from '../class-access/accessor-target.js';
 import { numericMismatch } from '../../numeric.js';
 import {
   isIntScalar,

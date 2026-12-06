@@ -13,7 +13,7 @@ import { isIntegerLiteralTree } from '../lit-coerce.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { isUntypedBuiltin } from '../builtin-type-form.js';
 import { mapTsTypeToShaderType, writesRefusedType } from '../type-map.js';
-import { staticThisClass } from '../class-names.js';
+import { staticThisClass } from '../class-names/static-this.js';
 import { recordDeclaration, type DeclaredSymbolSink } from '../symbols.js';
 import { TS_CODES } from '../codes.js';
 import { newTargetOf } from '../lower/new-target.js';

@@ -5,19 +5,16 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, classOfStruct, irNameOf, type LoweringScope } from '../../context.js';
 import { methodNames, namespaceFunctionNames, unknownNameSentence } from '../../unknown-names.js';
 import { lowerGenericCall, lowerUserCall } from '../expression-misc.js';
-import {
-  buildsCallerClass,
-  emittedMemberName,
-  isStaticMember,
-  writtenMemberName,
-} from '../../class-names.js';
+import { buildsCallerClass } from '../../class-names/static-this.js';
+import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
+import { isStaticMember } from '../../class-names/member-modifiers.js';
 import {
   checkFunctionAccess,
-  checkInheritedPrivateStatic,
   checkPrivateAccess,
   memberFunctionOf,
   visibleField,
-} from '../class-access.js';
+} from '../class-access/checks.js';
+import { checkInheritedPrivateStatic } from '../class-access/private-static.js';
 import { lowerCopyCall, mutatingReceiver } from './mutating.js';
 import {
   methodFnName,

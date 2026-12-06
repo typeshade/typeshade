@@ -1,5 +1,6 @@
 import ts from 'typescript';
-import { holdsFunction, isStaticMember } from '../class-names.js';
+import { holdsFunction } from '../class-names/method-shape.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
 import type { StructInstance } from '../generic-structs.js';
 import { namespaceMemberName } from '../namespaces.js';
 import { collectClassInstance } from './class-instance.js';

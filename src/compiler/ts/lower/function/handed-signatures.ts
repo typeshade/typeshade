@@ -3,7 +3,7 @@ import type { ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import type { CaptureKey } from '../../file-functions.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { captureArguments } from '../local-functions.js';
+import { captureArguments } from '../local-functions/captures.js';
 import { skipParens } from './return-checks.js';
 
 export type HandedSignature = { params: readonly ShaderType[]; ret: ShaderType };

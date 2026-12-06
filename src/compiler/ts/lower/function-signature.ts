@@ -20,8 +20,6 @@ import {
   decoratorsOf,
   checkStructBuiltinFields,
 } from './function-signature/entry-refusals.js';
-export { refuseF64EntryIo, decoratorsOf } from './function-signature/entry-refusals.js';
-export type { F64IoPlace } from './function-signature/entry-refusals.js';
 import { refuseAtomicDeclaration } from './atomics.js';
 import { recordParamDefaults } from './param-defaults.js';
 import { returnBuiltinOf, returnLocationAttr } from './return-location.js';
@@ -35,13 +33,6 @@ import {
   settleKernelWorkgroup,
   type ScopedConst,
 } from './function-signature/workgroup.js';
-export { settleInferredEntryResult } from './function-signature/workgroup.js';
-export type {
-  FunctionNode,
-  ScopedConst,
-  KernelWorkgroupAttr,
-} from './function-signature/workgroup.js';
-export { parseParams, hasRefusedIoParam } from './function-signature/parameters.js';
 
 export function parseReturnType(
   typeNode: ts.TypeNode | undefined,

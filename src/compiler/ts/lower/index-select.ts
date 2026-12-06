@@ -37,7 +37,7 @@ import {
   recordOf,
   sameKeys,
 } from '../key-types.js';
-import { foldConstValue } from '../loop-bound.js';
+import { foldConstValue } from '../loop-bound/fold-const.js';
 import { foldIndexConst } from '../index-bound.js';
 import { carriedOf } from '../inferred-origin.js';
 

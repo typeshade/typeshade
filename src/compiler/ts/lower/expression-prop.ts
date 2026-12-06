@@ -1,6 +1,6 @@
 import { markAbstractRead, markCarriedRead } from '../abstract-const.js';
 import { markInferredRead } from '../use-inference.js';
-import { inferredFieldOf } from '../structs.js';
+import { inferredFieldOf } from '../structs/field-shapes.js';
 import ts from 'typescript';
 import type { Expr } from '../../../core/ir/nodes.js';
 import { f32T, i32T, type ShaderType } from '../../../core/ir/types.js';
@@ -12,16 +12,12 @@ import {
   resolveMathExpand,
   resolveMathFn,
 } from '../math-alias.js';
-import { emittedMemberName, isPrivateName } from '../class-names.js';
+import { emittedMemberName, isPrivateName } from '../class-names/member-names.js';
 import { classFunctionOf, methodFnName } from './class-methods/model.js';
-import {
-  checkFieldAccess,
-  checkPrivateStatic,
-  checkStaticFieldAccess,
-  lowerAccessorRead,
-  lowerSuperAccessorRead,
-  visibleField,
-} from './class-access.js';
+import { lowerAccessorRead } from './class-access.js';
+import { checkFieldAccess, checkStaticFieldAccess, visibleField } from './class-access/checks.js';
+import { checkPrivateStatic } from './class-access/private-static.js';
+import { lowerSuperAccessorRead } from './class-access/super-access.js';
 import {
   inheritedPrivateStaticField,
   staticFieldRead,
@@ -49,7 +45,6 @@ import { lowerCollectionSize } from './collections.js';
 import { storageRooted } from './expression-prop/rooted.js';
 import { JS_ARRAY_METHODS } from './expression-prop/js-array-methods.js';
 import { carriedOf } from '../inferred-origin.js';
-export { lowerObjectLiteral } from './expression-prop/object-literal.js';
 
 export function arrayLengthOf(
   base: Expr,

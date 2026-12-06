@@ -1,5 +1,7 @@
 import ts from 'typescript';
-import { holdsFunction, isStaticMember, writtenMemberName } from '../class-names.js';
+import { holdsFunction } from '../class-names/method-shape.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
+import { writtenMemberName } from '../class-names/member-names.js';
 import type { ClassBuild } from './class-build.js';
 import { classDiag } from './diagnostics.js';
 import { collectConstructor } from './constructor-member.js';

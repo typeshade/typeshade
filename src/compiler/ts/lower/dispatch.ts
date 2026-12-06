@@ -3,12 +3,9 @@ import type { DeclaredSymbolSink } from '../symbols.js';
 import type { FuncDecl } from '../../../core/ir/nodes.js';
 import type { LoweringDispatch } from '../lowering-dispatch.js';
 import { lowerExpression } from './expression.js';
-import {
-  lowerDeclarationList,
-  lowerExpressionAsStatement,
-  lowerStatement,
-  lowerStatements,
-} from './statement.js';
+import { lowerStatement, lowerStatements } from './statement.js';
+import { lowerDeclarationList } from './statement/declaration.js';
+import { lowerExpressionAsStatement } from './statement/expression-statement.js';
 import { lowerLValue } from './statement/lvalue.js';
 
 export const lowerDispatch: LoweringDispatch = {

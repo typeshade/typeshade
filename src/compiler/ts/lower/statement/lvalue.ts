@@ -18,11 +18,8 @@ import {
   refuseVec64LaneWrite,
 } from './writable.js';
 import { constCopyWrite, isComposite } from './composite.js';
-import {
-  getterInChain,
-  lowerStaticFieldTarget,
-  refuseWriteThroughGetter,
-} from '../class-access.js';
+import { lowerStaticFieldTarget } from '../class-access.js';
+import { getterInChain, refuseWriteThroughGetter } from '../class-access/getter-use.js';
 import { heldRefusal } from '../pending-shares.js';
 import { isVec } from '../../../../core/ir/types.js';
 import { unknownIdentifierSentence } from '../../unknown-sentences.js';

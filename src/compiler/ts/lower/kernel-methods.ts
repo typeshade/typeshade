@@ -2,7 +2,7 @@
 
 import type { Expr, FuncDecl, Stmt } from '../../../core/ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../../../core/ir/visit.js';
-import { KERNEL_LOOPS } from './array-methods.js';
+import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
 const WRITTEN_IN = new WeakSet<FuncDecl>();
 

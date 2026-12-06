@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bothHalves } from '../../testing/both-halves.js';
 import { hostFace } from './host-face.js';
-import { packModule, type Pack, type PackOptions } from './pack.js';
+import { packModule } from './pack.js';
+import type { Pack, PackOptions } from '../../core/manifest.js';
 
 const TEXTURE = `"use typeshade";
 declare const labelsTex: texture_2d<u32>;

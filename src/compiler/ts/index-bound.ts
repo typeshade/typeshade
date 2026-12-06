@@ -1,7 +1,7 @@
 import type { ConstDecl, Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { LoweringScope } from './context.js';
-import { foldConstNumber } from './loop-bound.js';
+import { foldConstNumber } from './loop-bound/fold-const.js';
 import { fitsTarget, isIntScalar } from './lit-coerce.js';
 
 export function foldIndexConst(expr: Expr, scope: LoweringScope): number | undefined {

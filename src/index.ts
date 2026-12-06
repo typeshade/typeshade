@@ -26,15 +26,8 @@ export {
   isUseTypeshadeDirective,
   findUseTypeshadeDirective,
 } from './compiler/ts/directive.js';
-export {
-  packModule,
-  packJson,
-  type Pack,
-  type PackBinding,
-  type PackEntry,
-  type PackGlCompute,
-  type PackOptions,
-} from './compiler/ts/pack.js';
+export { packModule, packJson } from './compiler/ts/pack.js';
+export type { Pack, PackBinding, PackEntry, PackGlCompute, PackOptions } from './core/manifest.js';
 
 // Editor intelligence shared by the Playground, VS Code adapter, and future LSP.
 export {
