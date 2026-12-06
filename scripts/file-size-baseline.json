@@ -161,7 +161,7 @@
   "src/runtime/render-state-parity.test.ts": 977,
   "src/runtime/resource-call.test.ts": 656,
   "src/runtime/resource.test.ts": 487,
-  "src/runtime/resource.ts": 1237,
+  "src/runtime/resource.ts": 1234,
   "src/runtime/runtime.test.ts": 5110,
   "src/runtime/runtime.ts": 693,
   "src/scope-pack.test.ts": 972,
