@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { Pack } from '../core/manifest-types.js';
-import { GL_TOPOLOGY } from '../rhi/webgl2.js';
+import { GL_TOPOLOGY } from '../rhi/webgl2/draw-state.js';
 import { GlDrawing } from './gl-draw/drawing.js';
 import { GlRenderPrograms } from './gl-draw/render-programs.js';
 import { GlTextureImpl } from './gl-draw/texture.js';
