@@ -15,7 +15,8 @@ import {
 } from '../../core/resident.js';
 import { hostSite } from '../../core/submission.js';
 import { at, CallWords, workgroupsOf, type Bindings, type ComputePipeline } from '../program.js';
-import { GlTextureImpl, samplerOf, textureOf } from '../gl-draw.js';
+import { GlTextureImpl } from '../gl-draw/texture.js';
+import { samplerOf, textureOf } from '../gl-draw/draw-handles.js';
 import { storageOf, packWords, type Given, type GlPipelineOwner } from './binding-values.js';
 import { GlFrameImpl } from './frame.js';
 

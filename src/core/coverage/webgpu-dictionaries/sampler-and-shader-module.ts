@@ -71,10 +71,9 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:303-308)',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 draws sample texel centres, where nearest and linear return the same texels; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:303-308)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case \"linear magnification between texel centres, clamped at the edges\" on WebGL2',
     ),
   },
   {
@@ -89,10 +88,9 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:303-308)',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): at texel centres nearest and linear return the same texels; no assertion tells them apart; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:303-308)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case \"linear minification: one pixel over two texels\" on WebGL2',
     ),
   },
   {

@@ -62,7 +62,7 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     name: '`GPUExtent3DDict.depthOrArrayLayers`',
     covers: ['GPUExtent3DDict.depthOrArrayLayers'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
+      'src/runtime/resources.ts#TextureOptions; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no WebGPU rt.texture call gives a third size entry (src/runtime/resources.ts:224-230); TextureOptions.size',
@@ -71,7 +71,7 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     webgl2: refused(
       'Rule 11.11',
       'size [width, height]',
-      'an array or a 3D texture is not here (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`); the read-back GPUTexture.depthOrArrayLayers is typed for one layer',
+      'an array or a 3D texture is not here (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); the read-back GPUTexture.depthOrArrayLayers is typed for one layer',
     ),
   },
   {
@@ -133,10 +133,9 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/program.ts#RenderState.fragment|RenderState.targets; src/runtime/program.ts#ProgramImpl~"targets: plan.targets"',
     webgpu: typed('src/runtime/runtime.test.ts', 'RenderState.fragment and targets'),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test reads the targets list; src/runtime/runtime.test.ts:471 uses the fake WebGPU device; RenderState.fragment and targets',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "the blend constant: a target blended as the constant alone" on WebGL2',
     ),
   },
   {
@@ -145,7 +144,7 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     name: '`GPUMultisampleState.count`',
     covers: ['GPUMultisampleState.count'],
     evidence:
-      'src/runtime/program.ts#RenderState.multisample~"count"; src/runtime/gl-draw.ts#GlRenderPrograms~"a multisampled target is not supported"',
+      'src/runtime/program.ts#RenderState.multisample~"count"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"a multisampled target is not supported"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no WebGPU pipeline or texture with a count above 1 is created in the tree (src/rhi/webgpu.ts:222-231); count only; the WebGL2 tier draws with one sample',
@@ -154,7 +153,7 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     webgl2: refused(
       'Rule 11.11',
       'omit multisample (one sample, the default)',
-      'the WebGL2 tier draws with one sample for now; a multisampled target is not supported yet (`GlRenderPrograms` of `src/runtime/gl-draw.ts`)',
+      'the WebGL2 tier draws with one sample for now; a multisampled target is not supported yet (`GlRenderPrograms` of `src/runtime/gl-draw/render-programs.ts`)',
     ),
   },
   {
@@ -163,7 +162,7 @@ export const DEVICE_EXTENT_FRAGMENT_AND_MULTISAMPLE_ROWS: readonly Row[] = [
     name: '`GPUMultisampleState.mask`',
     covers: ['GPUMultisampleState.mask'],
     evidence:
-      'src/runtime/program.ts#RenderState.multisample~"mask" (RenderState.multisample.mask); src/rhi/webgpu.ts#multisampleOf (multisampleOf); src/runtime/gl-draw.ts#GlRenderPipelineImpl~"sampleMask" (the draw a sample mask drops)',
+      'src/runtime/program.ts#RenderState.multisample~"mask" (RenderState.multisample.mask); src/rhi/webgpu.ts#multisampleOf (multisampleOf); src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"sampleMask" (the draw a sample mask drops)',
     webgpu: andGap(
       typed(
         'journeys/pipeline-state',

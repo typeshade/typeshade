@@ -92,7 +92,7 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     name: '`GPUQueue.writeBuffer()`',
     covers: ['GPUQueue.writeBuffer'],
     evidence:
-      'src/core/resident.ts#ElementView.get; changes/0048-partial-buffer-write.md:35; src/runtime/gl-draw.ts#GlDrawing.uploaded',
+      'src/core/resident.ts#ElementView.get; changes/0048-partial-buffer-write.md:35; src/runtime/gl-draw/drawing.ts#GlDrawing.uploaded',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'Buffer.set(value); also: planned (0048, sub-range write)',

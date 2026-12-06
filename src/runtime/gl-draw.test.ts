@@ -16,7 +16,10 @@ import { describe, expect, it } from 'vitest';
 import { compile as compileTs } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import { createRuntime, type RenderPass } from './runtime.js';
-import { GlDrawing, GlPass, GlTextureImpl, recordPass } from './gl-draw.js';
+import { GlDrawing } from './gl-draw/drawing.js';
+import { GlPass } from './gl-draw/pass.js';
+import { GlTextureImpl } from './gl-draw/texture.js';
+import { recordPass } from './gl-draw/record-pass.js';
 import { webgl2Device } from '../rhi/webgl2.js';
 
 const COLOR_ATTACHMENT0 = 0x8ce0;
@@ -713,7 +716,9 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   const setup = async (linked = true) => {
     const { gl, calls } = fakeGl(4, linked);
     const rt = await createRuntime({ device: gl });
-    return { gl, calls, rt, program: rt.load(manifest(DRAW)) };
+    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
+    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    return { gl, calls, rt, colour, depth, program: rt.load(manifest(DRAW)) };
   };
   /** The calls from the last `colorMask` before each draw, up to and including that draw. */
   const drawSlices = (calls: readonly string[]): string[][] => {
@@ -736,7 +741,7 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
       .map((m) => Number(m[1]));
 
   it('makes the calls of one stencil draw in full, in order, after the colour mask, each face with its own compare (L1)', async () => {
-    const { calls, rt, program } = await setup();
+    const { calls, rt, program, colour, depth } = await setup();
     const pipe = await program.render({
       depth: {
         format: 'depth24plus-stencil8',
@@ -756,8 +761,6 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
         },
       },
     });
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     calls.length = 0;
     const f = rt.frame();
     f.pass({ color: [colour], depth }, (p) => p.draw(pipe, tint, geometry));
@@ -778,15 +781,13 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   });
 
   it('swaps the faces when the front and the back are given the other way round (L5)', async () => {
-    const { calls, rt, program } = await setup();
+    const { calls, rt, program, colour, depth } = await setup();
     const a = await program.render({
       depth: { ...STENCIL, stencil: { front: { failOp: 'invert' }, back: { failOp: 'zero' } } },
     });
     const b = await program.render({
       depth: { ...STENCIL, stencil: { front: { failOp: 'zero' }, back: { failOp: 'invert' } } },
     });
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     calls.length = 0;
     const f = rt.frame();
     f.pass({ color: [colour], depth }, (p) => {
@@ -804,11 +805,9 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   });
 
   it('sets both states on every draw, and a plain draw after a stencil draw turns the stencil test off (L2)', async () => {
-    const { calls, rt, program } = await setup();
+    const { calls, rt, program, colour, depth } = await setup();
     const st = await program.render({ depth: STENCIL });
     const plain = await program.render({});
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     calls.length = 0;
     const f = rt.frame();
     f.pass({ color: [colour], depth }, (p) => {
@@ -840,11 +839,9 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   });
 
   it('copies the reference at the record of each draw, and starts each pass at 0 (L3)', async () => {
-    const { calls, rt, program } = await setup();
+    const { calls, rt, program, colour, depth } = await setup();
     const st0 = await program.render({ depth: STENCIL });
     const st1 = await program.render({ depth: { ...STENCIL, stencil: { reference: 1 } } });
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     calls.length = 0;
     const st00 = await program.render({ depth: { ...STENCIL, stencil: { reference: 0 } } });
     const plain = await program.render({});
@@ -875,10 +872,8 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   });
 
   it('accepts the reference edges 0 and 255 and refuses 256 and -1 on this tier (T3)', async () => {
-    const { calls, rt, program } = await setup();
+    const { calls, rt, program, colour, depth } = await setup();
     const st0 = await program.render({ depth: STENCIL });
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     calls.length = 0;
     const f = rt.frame();
     f.pass({ color: [colour], depth }, (p) => {
@@ -896,10 +891,8 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   });
 
   it('refuses a reference past 255 before the pass value changes, and the draw takes the value before it (L3)', async () => {
-    const { calls, rt, program } = await setup();
+    const { calls, rt, program, colour, depth } = await setup();
     const st0 = await program.render({ depth: STENCIL });
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     calls.length = 0;
     const f = rt.frame();
     f.pass({ color: [colour], depth }, (p) => {
@@ -913,12 +906,10 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   });
 
   it('sets the depth function and the depth mask of a stencil draw with write false and compare greater (T5)', async () => {
-    const { calls, rt, program } = await setup();
+    const { calls, rt, program, colour, depth } = await setup();
     const pipe = await program.render({
       depth: { format: 'depth24plus-stencil8', compare: 'greater', write: false, stencil: {} },
     });
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     calls.length = 0;
     const f = rt.frame();
     f.pass({ color: [colour], depth }, (p) => p.draw(pipe, tint, geometry));
@@ -1171,7 +1162,7 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   });
 
   it('ends a pass with the host state and none of the stencil or offset calls (L9, the tail)', async () => {
-    const { calls, rt, program } = await setup();
+    const { calls, rt, program, colour, depth } = await setup();
     // WebGL2 takes a bias on depth32float only, and a stencil on a stencil format: two passes.
     const stencil = await program.render({
       depth: { format: 'depth24plus-stencil8', stencil: { writeMask: 0 } },
@@ -1179,8 +1170,6 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
     const biased = await program.render({
       depth: { format: 'depth32float', bias: { constant: -2 } },
     });
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     const depth32 = rt.texture({ size: [16, 12], format: 'depth32float' });
     calls.length = 0;
     const f = rt.frame();
@@ -1212,12 +1201,10 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   });
 
   it('writes the full write mask before the stencil clear of a pass that follows a pass with no write (L9, step 9)', async () => {
-    const { calls, rt, program } = await setup();
+    const { calls, rt, program, colour, depth } = await setup();
     const pipe = await program.render({
       depth: { format: 'depth24plus-stencil8', stencil: { writeMask: 0 } },
     });
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
     const first = rt.frame();
     first.pass({ color: [colour], depth }, (p) => p.draw(pipe, tint, geometry));
     await first.submit();
@@ -1352,9 +1339,7 @@ describe('stencil, depth bias and the sample mask on WebGL2 (proposal 0064, PR-2
   });
 
   it('leaves no error on the context after a pass with a stencil draw and a biased draw (L13)', async () => {
-    const { gl, rt, program } = await setup();
-    const colour = rt.texture({ size: [16, 12], format: 'rgba8unorm' });
-    const depth = rt.texture({ size: [16, 12], format: 'depth24plus-stencil8' });
+    const { gl, rt, program, colour, depth } = await setup();
     const st = await program.render({
       depth: { ...STENCIL, stencil: { passOp: 'replace', reference: 1 } },
     });

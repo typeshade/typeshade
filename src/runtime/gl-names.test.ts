@@ -7,7 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import { packModule } from '../compiler/ts/pack.js';
 import type { ModuleDecl } from '../core/ir/index.js';
-import { GlDrawing, GlRenderPrograms, pinOverrides } from './gl-draw.js';
+import { GlDrawing } from './gl-draw/drawing.js';
+import { GlRenderPrograms } from './gl-draw/render-programs.js';
+import { pinOverrides } from '../core/gl-overrides.js';
 import { graphicsWithBinding, recordingGl } from './testing/gl-names-fixtures.js';
 import { webgl2Device } from '../rhi/webgl2.js';
 import { createRuntime } from './runtime.js';

@@ -93,11 +93,7 @@ export const TEXTURE_LOOKUPS_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test reads the offset form textureLoad(t, coord + offset, level), the portable spelling (measured with compile(), 2026-10-12: it compiles on both targets); roadmap 0.4 item 13c names the offsets (docs/roadmap.md:229)',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test reads the offset form textureLoad(t, coord + offset, level), the portable spelling (measured with compile(), 2026-10-12: it compiles on both targets); roadmap 0.4 item 13c names the offsets (docs/roadmap.md:229)',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'C',

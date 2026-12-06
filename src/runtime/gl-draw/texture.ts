@@ -2,7 +2,8 @@ import { describe } from '../../core/host-entry.js';
 import { kernelQueue } from '../../core/resident.js';
 import { layoutOf, type Texture, type TextureOptions } from '../resources.js';
 import type { RhiTexture } from '../../rhi/rhi.js';
-import { textureKindOf, type GlTextureKind } from '../../rhi/webgl2.js';
+import { textureKindOf } from '../../rhi/webgl2/format.js';
+import type { GlTextureKind } from '../../rhi/webgl2/types.js';
 import type { GlDrawing } from './drawing.js';
 
 export class GlTextureImpl implements Texture {

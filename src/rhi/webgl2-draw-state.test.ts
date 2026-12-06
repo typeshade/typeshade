@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RhiCompareFunction, RhiDepthStencilState, RhiStencilOperation } from './rhi.js';
-import { GL_BLEND_FACTOR, GL_BLEND_OPERATION, GL_TOPOLOGY, webgl2Device } from './webgl2.js';
+import { webgl2Device } from './webgl2.js';
+import { GL_BLEND_FACTOR, GL_BLEND_OPERATION, GL_TOPOLOGY } from './webgl2/draw-state.js';
 import {
   NO_BIAS,
   colourPass,

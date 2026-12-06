@@ -3,15 +3,15 @@
   "factor": 1.01,
   "ceilings": {
     "typeshade/runtime": {
-      "bytes": 182171,
-      "split": { "initial": 52563, "total": 183741 }
+      "bytes": 182649,
+      "split": { "initial": 52563, "total": 184169 }
     },
     "typeshade/emit": {
       "bytes": 126505,
       "split": { "initial": 126505, "total": 126505 }
     },
     "typeshade/fuse": {
-      "bytes": 125499,
+      "bytes": 125502,
       "split": { "initial": 17780, "total": 125958 }
     },
     "typeshade/algorithms": {

@@ -20,7 +20,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextOverloads.texSubImage2D',
     ],
     evidence:
-      'src/rhi/webgl2.ts#bindTexture~"activeTexture"|dataTexture~"texSubImage2D"|GlDevice.writeTexture~"texSubImage2D"|GlDevice.createTexture; src/runtime/gl-draw.ts#GlTextureImpl~"createTexture"; src/runtime/gl-draw.ts#GlDrawing.guard~"writeTexture" (the _fp64 guard texture, written once); changes/0050-texture-write.md',
+      'src/rhi/webgl2.ts#bindTexture~"activeTexture"|dataTexture~"texSubImage2D"|GlDevice.writeTexture~"texSubImage2D"|GlDevice.createTexture; src/runtime/gl-draw/texture.ts#GlTextureImpl~"createTexture"; src/runtime/gl-draw/drawing.ts#GlDrawing.guard~"writeTexture" (the _fp64 guard texture, written once); changes/0050-texture-write.md',
     note: 'rt.texture() makes a 2D texture in any WebGPU-named format WebGL2 has; an upload from the host and mipmaps are not supported yet on the WebGL2 tier (change 0050 covers WebGPU); copies between textures and texParameter (LOD, compare) have no typed form. The sRGB formats (EXT_sRGB is core in WebGL2; `specOf` of `src/rhi/webgl2.ts`) and the cube faces are covered by this row; the WebGL2 route to a cube texture is in the Textures 3D / array row',
     webgpu: andGap(
       typed(
@@ -92,7 +92,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
       'webgl:WebGL2RenderingContextBase.texSubImage3D',
     ],
     evidence:
-      'docs/use-typeshade-surface.md:7939-7941 (a 2D array, 3D or cube texture is a host WebGLTexture on the WebGL2 tier); src/runtime/gl.ts#GlComputePipelineImpl~"textureOf(rhi, v, where)"|GL_TARGET (a host texture of another dimension is bound for the target its pass program names); src/runtime/gl-draw.ts#recordPass~"a colour target on WebGL2" (a colour target is a runtime Texture or the canvas context)',
+      'docs/use-typeshade-surface.md:7939-7941 (a 2D array, 3D or cube texture is a host WebGLTexture on the WebGL2 tier); src/runtime/gl.ts#GlComputePipelineImpl~"textureOf(rhi, v, where)"|GL_TARGET (a host texture of another dimension is bound for the target its pass program names); src/runtime/gl-draw/record-pass.ts#recordPass~"a colour target on WebGL2" (a colour target is a runtime Texture or the canvas context)',
     note: "the runtime's texture is 2D on WebGL2; a 2D array, 3D or cube texture is a host WebGLTexture on WebGL2 (surface §69); a layered colour target is the row below",
     webgpu: gap(
       15,
@@ -105,7 +105,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
         'a host WebGLTexture of TEXTURE_2D_ARRAY, TEXTURE_3D or TEXTURE_CUBE_MAP; only a compute entry binds it, since a draw binds TEXTURE_2D (`bindTexture` of `src/rhi/webgl2.ts`)',
       ),
       6,
-      'no pass takes a layer: a colour target on WebGL2 is a runtime Texture or the canvas context (`recordPass` of `src/runtime/gl-draw.ts`); roadmap row 12 names texture_cube_array and texture_3d (docs/roadmap.md:225)',
+      'no pass takes a layer: a colour target on WebGL2 is a runtime Texture or the canvas context (`recordPass` of `src/runtime/gl-draw/record-pass.ts`); roadmap row 12 names texture_cube_array and texture_3d (docs/roadmap.md:225)',
       637,
     ),
   },
@@ -115,7 +115,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
     name: '`framebufferTextureLayer` (a layer of a 3D or array texture as a colour target)',
     covers: ['webgl:WebGL2RenderingContextBase.framebufferTextureLayer'],
     evidence:
-      'src/runtime/gl-draw.ts#GlTextureImpl.constructor (the WebGL2 tier makes 2D textures of one layer); src/runtime/gl-draw.ts#recordPass~"a colour target on WebGL2" (a colour target is a runtime Texture or the canvas context)',
+      'src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor (the WebGL2 tier makes 2D textures of one layer); src/runtime/gl-draw/record-pass.ts#recordPass~"a colour target on WebGL2" (a colour target is a runtime Texture or the canvas context)',
     note: 'the runtime binds each colour target as a 2D texture; on WebGPU a layer is the depthSlice member of table A',
     webgpu: andGap(
       raw(
@@ -129,7 +129,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
     webgl2: refused(
       'Rule 11.11',
       'use a 2D texture; omit depthSlice',
-      'a layer of a 3D or array texture as a colour target; the `GlTextureImpl` constructor of `src/runtime/gl-draw.ts` refuses a dimension other than 2d',
+      'a layer of a 3D or array texture as a colour target; the `GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts` refuses a dimension other than 2d',
     ),
   },
   {
@@ -195,7 +195,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
         'a host WebGLTexture of this format is bound as is (`GlDevice.fromNative` of `src/rhi/webgl2.ts`)',
       ),
       14,
-      'not measured as a target; the runtime makes no 16-bit unorm or snorm texture and admits no render target of the format (`specOf` and `formatOf` of `src/rhi/webgl2.ts`; `recordPass` of `src/runtime/gl-draw.ts`); roadmap row 13b names the tier-1 formats (docs/roadmap.md:228)',
+      'not measured as a target; the runtime makes no 16-bit unorm or snorm texture and admits no render target of the format (`specOf` and `formatOf` of `src/rhi/webgl2.ts`; `recordPass` of `src/runtime/gl-draw/record-pass.ts`); roadmap row 13b names the tier-1 formats (docs/roadmap.md:228)',
       644,
     ),
   },
