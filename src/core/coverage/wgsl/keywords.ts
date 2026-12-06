@@ -9,11 +9,7 @@ export const KEYWORDS_ROWS: readonly Row[] = [
     covers: ['wgsl:keywords:alias'],
     evidence: 'docs/language-design.md:274-282',
     webgpu: typed('src/compiler/ts/type-alias.test.ts', 'Rule 4.2: a type alias'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no test asserts the GLSL emitted for a plain type alias; roadmap T2, docs/roadmap.md:200',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'B',

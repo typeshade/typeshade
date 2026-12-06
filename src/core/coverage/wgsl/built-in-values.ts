@@ -26,11 +26,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(frag_depth) in WGSL',
       645,
     ),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no test asserts the GLSL emitted for frag_depth',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'B',
@@ -43,11 +39,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(front_facing) in WGSL',
       645,
     ),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no test asserts the GLSL emitted for front_facing',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'B',
@@ -86,11 +78,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
       'also: typed in code; no test reads it on this target (Rule 11.18): no test prints @builtin(instance_index) in WGSL',
       645,
     ),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no test asserts the GLSL emitted for instance_index',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'B',
@@ -130,11 +118,7 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinValues:num_workgroups'],
     evidence: 'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.num_workgroups',
     webgpu: typed('scripts/gpu-differential.ts'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no test runs the WebGL2 lowering of num_workgroups; change 0054',
-      645,
-    ),
+    webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
   },
   {
     table: 'B',

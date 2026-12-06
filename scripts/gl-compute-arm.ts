@@ -38,6 +38,7 @@ import {
 import { determinismReport } from '../src/core/passes/determinism.js';
 import { PROGRAMS } from '../src/core/testing/compute-programs.js';
 import { OUT_OF_RANGE_PROGRAMS } from '../src/core/testing/compute-programs/out-of-range.js';
+import { GROUP_15_PROGRAMS } from '../src/core/testing/compute-programs/group-15.js';
 import { runGlModel, storageFloats, storageWords } from '../src/core/testing/gl-model.js';
 import type { ComputeJob, ComputeResult } from './gl-compute-page.js';
 
@@ -93,7 +94,11 @@ function valueOf(t: ShaderType, m: ModuleDecl, seed: { n: number }, length: numb
 /** The arm's corpus: the proposal's programs and every texture-free example compute entry. */
 export function corpus(): Case[] {
   const cases: Case[] = [];
-  for (const [id, p] of Object.entries({ ...PROGRAMS, ...OUT_OF_RANGE_PROGRAMS })) {
+  for (const [id, p] of Object.entries({
+    ...PROGRAMS,
+    ...OUT_OF_RANGE_PROGRAMS,
+    ...GROUP_15_PROGRAMS,
+  })) {
     cases.push({
       id,
       m: compile(p.src).module,
