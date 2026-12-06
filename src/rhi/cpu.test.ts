@@ -41,6 +41,8 @@ describe('the conformance suite on the CPU backend', () => {
       'the blend constant: a target blended as the constant alone',
       'a stencil reference: written where a draw passes, then tested equal',
       'interpolation: flat on a triangle strip, from the first vertex of each triangle',
+      'linear magnification between texel centres, clamped at the edges',
+      'linear minification: one pixel over two texels',
     ]);
   });
 

@@ -148,7 +148,7 @@
   "src/debug/watch.test.ts": 433,
   "src/fuse.test.ts": 7088,
   "src/random-chain.test.ts": 813,
-  "src/rhi/rhi-conformance.ts": 1008,
+  "src/rhi/rhi-conformance.ts": 999,
   "src/rhi/webgl2.ts": 538,
   "src/rhi/webgpu.test.ts": 414,
   "src/rhi/webgpu.ts": 495,

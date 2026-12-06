@@ -19,19 +19,9 @@ import {
   flatQuadImage,
 } from './rhi-conformance/helpers.js';
 
-export interface CaseResult {
-  readonly name: string;
-  readonly got?: readonly number[];
-  readonly want?: readonly number[];
-  readonly skipped?: string;
-}
-
-export interface ConformanceCase {
-  readonly name: string;
-  readonly covers: readonly string[];
-  readonly refusedOnCpu?: string;
-  run(device: RhiDevice): Promise<{ got: number[]; want: number[] } | { skipped: string }>;
-}
+import { STATE_CASES } from './rhi-conformance/state-cases.js';
+import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
+export type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
   {
@@ -963,6 +953,7 @@ void main() { o = gl_FrontFacing ? vec4(1.0) : vec4(0.4, 0.4, 0.4, 1.0); }
       return { got, want };
     },
   },
+  ...STATE_CASES,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {

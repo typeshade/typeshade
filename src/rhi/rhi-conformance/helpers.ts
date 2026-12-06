@@ -39,6 +39,7 @@ export async function pipelineOf(
     readonly buffers?: Parameters<RhiDevice['createRenderPipeline']>[0]['vertex']['buffers'];
     readonly depth?: boolean;
     readonly blend?: object;
+    readonly writeMask?: number;
     readonly cullMode?: 'none' | 'front' | 'back';
     readonly topology?: string;
     readonly stencil?: {
@@ -61,7 +62,11 @@ export async function pipelineOf(
     fragment: {
       entryPoint: 'fs',
       targets: [
-        { format: 'rgba8unorm', ...(extra.blend !== undefined ? { blend: extra.blend } : {}) },
+        {
+          format: 'rgba8unorm',
+          ...(extra.blend !== undefined ? { blend: extra.blend } : {}),
+          ...(extra.writeMask !== undefined ? { writeMask: extra.writeMask } : {}),
+        },
       ],
       ...(glsl ? { module: device.createShaderModule(programs.fragment) } : {}),
     },
