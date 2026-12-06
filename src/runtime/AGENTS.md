@@ -10,7 +10,7 @@ Program runtime and the WebGL2 tier. Score 18: about 130 files, `program.ts` is 
 - `runtime.ts`: `createRuntime`, `Runtime`, `RuntimeImpl`.
 - `device.ts`: `createDevice`. `cpu.ts`: `cpuRuntime`. `cpu-program.ts`: `cpuProgramOf`.
 - `program.ts`: pipelines and layouts. `resource.ts`, `resource-state.ts`, `resources.ts`: buffers, textures, samplers.
-- `gl.ts`, `gl-draw.ts`: the WebGL2 tier. Parts are in `gl/` and `gl-draw/`.
+- `gl.ts`: the WebGL2 tier, with its parts in `gl/`. The drawing parts are in `gl-draw/`.
 - `host/`: host calls. `host/runtime.ts` is the one aggregating module. `host/draw.ts` holds `callDraw`. `host/entry-program.ts` holds the `@compute` call.
 - `program/buffer-pool.ts`: `BufferPool`. `testing/` and `program/testing/`: fixtures, not tests.
 
