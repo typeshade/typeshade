@@ -115,6 +115,7 @@
     "move:check": "bun scripts/move-purity.ts",
     "shape": "bun scripts/code-shape.ts",
     "move:declarations": "bun scripts/move-declarations.ts",
+    "reexports:remove": "bun scripts/remove-reexports.ts",
     "szz": "bun scripts/szz.ts",
     "scope": "bun scripts/scope.ts",
     "scope:backtest": "bun scripts/scope-backtest.ts",
