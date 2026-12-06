@@ -1,4 +1,4 @@
-import { gap, type Row, typed } from '../model.js';
+import { type Row, typed } from '../model.js';
 
 export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
   {
@@ -10,11 +10,7 @@ export const STORAGE_BARRIER_AND_SUBGROUP_ARITHMETIC_ROWS: readonly Row[] = [
       'src/core/intrinsics.ts#INTRINSICS.storageBarrier; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
     note: 'INTRINSICS row with a GLSL spelling; on WebGL2 inside a compute entry through the pass program (Rule 10.5 lifted for #137-#139); also: in a draw it fails closed (Rule 10.3)',
     webgpu: typed('src/compiler/ts/barriers.test.ts'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no test runs a WebGL2 program that calls storageBarrier; roadmap 5, docs/roadmap.md:181; compute entry only, change 0054',
-      645,
-    ),
+    webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
   },
   {
     table: 'B',
