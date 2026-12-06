@@ -138,7 +138,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read passes a literal 0 offset (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write: 0050 is WebGPU only (changes/0050-texture-write.md:331)',
+      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read passes a literal 0 offset (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:331)',
       645,
     ),
   },
@@ -155,7 +155,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read has no row stride; readPixels packs the rows (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write: 0050 is WebGPU only (changes/0050-texture-write.md:331)',
+      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read has no row stride; readPixels packs the rows (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:331)',
       645,
     ),
   },
@@ -173,7 +173,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read has no image height (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write: 0050 is WebGPU only (changes/0050-texture-write.md:331)',
+      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 read has no image height (`readTexels` of `src/rhi/webgl2.ts`); rows tightly packed on read(); write: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:331)',
       645,
     ),
   },

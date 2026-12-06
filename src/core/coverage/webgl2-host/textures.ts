@@ -21,7 +21,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
     ],
     evidence:
       'src/rhi/webgl2.ts#bindTexture~"activeTexture"|dataTexture~"texSubImage2D"|GlDevice.writeTexture~"texSubImage2D"|GlDevice.createTexture; src/runtime/gl-draw.ts#GlTextureImpl~"createTexture"; src/runtime/gl-draw.ts#GlDrawing.guard~"writeTexture" (the _fp64 guard texture, written once); changes/0050-texture-write.md',
-    note: 'rt.texture() makes a 2D texture in any WebGPU-named format WebGL2 has; an upload from the host and mipmaps are 0050 on WebGPU only; copies between textures and texParameter (LOD, compare) have no typed form. The sRGB formats (EXT_sRGB is core in WebGL2; `specOf` of `src/rhi/webgl2.ts`) and the cube faces are covered by this row; the WebGL2 route to a cube texture is in the Textures 3D / array row',
+    note: 'rt.texture() makes a 2D texture in any WebGPU-named format WebGL2 has; an upload from the host and mipmaps are not supported yet on the WebGL2 tier (change 0050 covers WebGPU); copies between textures and texParameter (LOD, compare) have no typed form. The sRGB formats (EXT_sRGB is core in WebGL2; `specOf` of `src/rhi/webgl2.ts`) and the cube faces are covered by this row; the WebGL2 route to a cube texture is in the Textures 3D / array row',
     webgpu: andGap(
       typed(
         'scripts/compile-gate.ts',
@@ -34,7 +34,7 @@ export const TEXTURES_ROWS: readonly Row[] = [
     webgl2: andGap(
       typed('scripts/compile-gate.ts'),
       6,
-      'copyTexSubImage2D and texParameter have no typed form; write and mipmaps: 0050 is WebGPU only (changes/0050-texture-write.md:323-325, 331)',
+      'copyTexSubImage2D and texParameter have no typed form; write and mipmaps: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:323-325, 331)',
       637,
     ),
   },

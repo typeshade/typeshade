@@ -13,7 +13,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'no typed spelling makes a layered or mip view',
       637,
     ),
-    webgl2: na('a GPUTextureView; WebGL2 has no texture view object'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -164,7 +168,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'journeys/engine/engine.mjs',
       'fixed by the runtime; storage adds STORAGE_BINDING',
     ),
-    webgl2: na('WebGPU-only concept: WebGL2 has no texture usage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no texture usage flags'),
   },
   {
     table: 'A',
@@ -182,7 +186,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'not in TextureOptions; a typed texture takes no binding view dimension',
       637,
     ),
-    webgl2: na('WebGL2 has no texture view object'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -197,7 +205,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture view object'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -211,7 +223,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'no typed surface reports an uncaptured error',
       639,
     ),
-    webgl2: na('a WebGPU device event; the WebGL2 tier has no uncapturederror event'),
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime raises no event for a GL error',
+      639,
+    ),
   },
   {
     table: 'A',
@@ -225,7 +241,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test provokes a validation error through Frame.submit(); the name GPUValidationError appears in no test; the runtime rejects with a plain Error (src/runtime/runtime.ts:511)',
       645,
     ),
-    webgl2: na('the WebGPU validation error; WebGL2 has no error scope'),
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime reads no GL error into an error value',
+      639,
+    ),
   },
   {
     table: 'A',

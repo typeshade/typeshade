@@ -1,4 +1,4 @@
-import { andGap, gap, na, type Row, typed } from '../model.js';
+import { andGap, gap, type Row, typed } from '../model.js';
 
 export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
   {
@@ -43,7 +43,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:bufferArrayView'],
     evidence: 'src/core/builtins/overlay.ts#NOT_WGSL.bufferArrayView',
     webgpu: gap(9, 'the buffer_view extension; the overlay marks it not WGSL', 162),
-    webgl2: na('a buffer view is not supported yet on any tier; the WebGPU row is the open work'),
+    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 162),
   },
   {
     table: 'B',
@@ -52,7 +52,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:bufferLength'],
     evidence: 'src/core/builtins/overlay.ts#NOT_WGSL.bufferLength',
     webgpu: gap(9, 'the buffer_view extension; the overlay marks it not WGSL', 162),
-    webgl2: na('a buffer view is not supported yet on any tier; the WebGPU row is the open work'),
+    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 162),
   },
   {
     table: 'B',
@@ -61,7 +61,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:bufferView'],
     evidence: 'src/core/builtins/overlay.ts#NOT_WGSL.bufferView',
     webgpu: gap(9, 'the buffer_view extension; the overlay marks it not WGSL', 162),
-    webgl2: na('a buffer view is not supported yet on any tier; the WebGPU row is the open work'),
+    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 162),
   },
   {
     table: 'B',

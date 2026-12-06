@@ -1,4 +1,4 @@
-import { andGap, gap, na, raw, type Row, typed } from '../model.js';
+import { andGap, gap, raw, type Row, typed } from '../model.js';
 
 export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
   {
@@ -26,7 +26,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test reads a mip filter on WebGL2 (`createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); the sampler sets one filter for min and mag; a WebGL2 texture has one level (`createTexture` and `createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); a mip chain to filter over: 0050 is WebGPU only (changes/0050-texture-write.md:323-325, 331)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test reads a mip filter on WebGL2 (`createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); the sampler sets one filter for min and mag; a WebGL2 texture has one level (`createTexture` and `createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); a mip chain to filter over: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:323-325, 331)',
       645,
     ),
   },
@@ -43,8 +43,10 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
       'the runtime rethrows only the message of the platform error, as a new Error, so no runtime program reports the reason (src/runtime/program.ts:1582-1583, 1678-1679)',
       639,
     ),
-    webgl2: na(
-      'the WebGPU pipeline error reason; WebGL2 reports a failed program through its info log',
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime does not turn a failed link into a reason',
+      639,
     ),
   },
   {

@@ -1,4 +1,4 @@
-import { gap, na, refused, type Row, typed } from '../model.js';
+import { gap, refused, type Row, typed } from '../model.js';
 
 export const PREDECLARED_TYPES_ROWS: readonly Row[] = [
   {
@@ -114,7 +114,11 @@ export const PREDECLARED_TYPES_ROWS: readonly Row[] = [
       'refused today with no rule number: TS8002, not spelled (Appendix A, docs/language-design.md:1539); roadmap 13c, docs/roadmap.md:229',
       162,
     ),
-    webgl2: na('WebGL2 has no external texture type; samplerExternalOES comes from an extension'),
+    webgl2: gap(
+      6,
+      'not supported yet on the WebGL2 tier: a video frame can be uploaded to a texture for each frame',
+      162,
+    ),
   },
   {
     table: 'B',

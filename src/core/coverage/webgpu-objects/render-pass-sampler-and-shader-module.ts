@@ -118,7 +118,11 @@ export const RENDER_PASS_SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     covers: ['GPURenderPassEncoder.executeBundles'],
     evidence: 'src/runtime/runtime.ts#StencilAspect|RenderPass',
     webgpu: raw('RenderPass.raw'),
-    webgl2: na('WebGPU render bundles; WebGL2 has no bundle object'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',

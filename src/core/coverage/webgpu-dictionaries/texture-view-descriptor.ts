@@ -1,4 +1,4 @@
-import { andGap, na, raw, type Row } from '../model.js';
+import { andGap, gap, raw, type Row } from '../model.js';
 
 export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
   {
@@ -17,7 +17,11 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture views'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -35,7 +39,11 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
       'no typed view with this member; roadmap 0.4 item 12 names the cube views (texture_cube, texture_cube_array; docs/roadmap.md:225)',
       637,
     ),
-    webgl2: na('WebGL2 has no texture views'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -53,7 +61,11 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture views'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -71,7 +83,11 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture views'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -89,7 +105,11 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture views'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -107,7 +127,11 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture views'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -125,7 +149,11 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture views'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -143,7 +171,11 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture views'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -161,6 +193,10 @@ export const TEXTURE_VIEW_DESCRIPTOR_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture views'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
 ];

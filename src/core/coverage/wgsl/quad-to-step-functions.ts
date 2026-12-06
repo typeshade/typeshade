@@ -1,4 +1,4 @@
-import { gap, na, type Row, typed } from '../model.js';
+import { gap, type Row, typed } from '../model.js';
 
 export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
   {
@@ -13,7 +13,11 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
       'proposal 0117 section 6 leaves the quad operations out: a quad is four invocations of a fragment block, and a one-lane meaning for a swap says nothing true; the overlay defers them to an extension',
       536,
     ),
-    webgl2: na('not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21)'),
+    webgl2: gap(
+      13,
+      'not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21), so the value to give is the one-lane value',
+      536,
+    ),
   },
   {
     table: 'B',
@@ -27,7 +31,11 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
       'proposal 0117 section 6 leaves the quad operations out: a quad is four invocations of a fragment block, and a one-lane meaning for a swap says nothing true; the overlay defers them to an extension',
       536,
     ),
-    webgl2: na('not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21)'),
+    webgl2: gap(
+      13,
+      'not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21), so the value to give is the one-lane value',
+      536,
+    ),
   },
   {
     table: 'B',
@@ -41,7 +49,11 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
       'proposal 0117 section 6 leaves the quad operations out: a quad is four invocations of a fragment block, and a one-lane meaning for a swap says nothing true; the overlay defers them to an extension',
       536,
     ),
-    webgl2: na('not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21)'),
+    webgl2: gap(
+      13,
+      'not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21), so the value to give is the one-lane value',
+      536,
+    ),
   },
   {
     table: 'B',
@@ -55,7 +67,11 @@ export const QUAD_TO_STEP_FUNCTIONS_ROWS: readonly Row[] = [
       'proposal 0117 section 6 leaves the quad operations out: a quad is four invocations of a fragment block, and a one-lane meaning for a swap says nothing true; the overlay defers them to an extension',
       536,
     ),
-    webgl2: na('not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21)'),
+    webgl2: gap(
+      13,
+      'not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21), so the value to give is the one-lane value',
+      536,
+    ),
   },
   {
     table: 'B',

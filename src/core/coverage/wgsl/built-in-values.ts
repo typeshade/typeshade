@@ -155,7 +155,11 @@ export const BUILT_IN_VALUES_ROWS: readonly Row[] = [
     evidence:
       'src/compiler/ts/builtin-check.ts#BUILTIN_STAGE_RULES.primitive_index; docs/use-typeshade-surface.md:5838',
     webgpu: typed('src/compiler/ts/builtin-values.test.ts'),
-    webgl2: na('GLSL ES 3.00 has no gl_PrimitiveID'),
+    webgl2: gap(
+      10,
+      'not supported yet on the WebGL2 tier: GLSL ES 3.00 has no gl_PrimitiveID, so the writer must give each primitive its index',
+      641,
+    ),
   },
   {
     table: 'B',

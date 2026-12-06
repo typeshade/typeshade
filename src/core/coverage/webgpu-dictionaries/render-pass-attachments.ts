@@ -1,4 +1,4 @@
-import { andGap, na, raw, refused, type Row, typed } from '../model.js';
+import { andGap, gap, raw, refused, type Row, typed } from '../model.js';
 
 export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
   {
@@ -13,7 +13,11 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
       'read-only depth on a bundle has no typed spelling',
       632,
     ),
-    webgl2: na('a render bundle has no WebGL2 form'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',
@@ -27,7 +31,11 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
       'read-only stencil on a bundle has no typed spelling',
       632,
     ),
-    webgl2: na('a render bundle has no WebGL2 form'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',

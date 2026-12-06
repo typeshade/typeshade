@@ -33,7 +33,7 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     covers: ['GPUShaderStage.VERTEX'],
     evidence: 'src/runtime/program.ts#layoutEntry|ProgramImpl~"selectBindings"',
     webgpu: typed('journeys/engine/engine.mjs', 'visibility from the manifest'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUShaderStage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUShaderStage flags'),
   },
   {
     table: 'A',
@@ -42,7 +42,7 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     covers: ['GPUShaderStage.FRAGMENT'],
     evidence: 'src/runtime/program.ts#layoutEntry|ProgramImpl~"selectBindings"',
     webgpu: typed('src/runtime/runtime.test.ts', 'visibility from the manifest'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUShaderStage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUShaderStage flags'),
   },
   {
     table: 'A',
@@ -51,7 +51,7 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     covers: ['GPUShaderStage.COMPUTE'],
     evidence: 'src/runtime/program.ts#layoutEntry|ProgramImpl~"selectBindings"',
     webgpu: typed('src/runtime/runtime.test.ts', 'visibility from the manifest'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUShaderStage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUShaderStage flags'),
   },
   {
     table: 'A',
@@ -60,7 +60,7 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     covers: ['GPUTextureUsage.COPY_SRC'],
     evidence: 'src/runtime/resources.ts#TextureImpl~"copy-src"',
     webgpu: typed('journeys/engine/engine.mjs', 'fixed set; TRANSIENT_ATTACHMENT has its own row'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUTextureUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUTextureUsage flags'),
   },
   {
     table: 'A',
@@ -69,7 +69,7 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     covers: ['GPUTextureUsage.COPY_DST'],
     evidence: 'src/runtime/resources.ts#TextureImpl~"copy-dst"',
     webgpu: typed('scripts/compile-gate.ts', 'fixed set; TRANSIENT_ATTACHMENT has its own row'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUTextureUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUTextureUsage flags'),
   },
   {
     table: 'A',
@@ -78,7 +78,7 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     covers: ['GPUTextureUsage.TEXTURE_BINDING'],
     evidence: 'src/runtime/resources.ts#TextureImpl~"sampled"',
     webgpu: typed('journeys/engine/engine.mjs', 'fixed set; TRANSIENT_ATTACHMENT has its own row'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUTextureUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUTextureUsage flags'),
   },
   {
     table: 'A',
@@ -87,7 +87,7 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     covers: ['GPUTextureUsage.STORAGE_BINDING'],
     evidence: 'src/runtime/resources.ts#TextureImpl~"o.storage"',
     webgpu: typed('scripts/compile-gate.ts', 'fixed set; TRANSIENT_ATTACHMENT has its own row'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUTextureUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUTextureUsage flags'),
   },
   {
     table: 'A',
@@ -96,7 +96,7 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     covers: ['GPUTextureUsage.RENDER_ATTACHMENT'],
     evidence: 'src/runtime/resources.ts#TextureImpl~"RhiTextureUsage[]"',
     webgpu: typed('journeys/engine/engine.mjs', 'fixed set; TRANSIENT_ATTACHMENT has its own row'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUTextureUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUTextureUsage flags'),
   },
   {
     table: 'A',
@@ -105,6 +105,6 @@ export const MAP_MODE_SHADER_STAGE_AND_TEXTURE_USAGE_ROWS: readonly Row[] = [
     covers: ['GPUTextureUsage.TRANSIENT_ATTACHMENT'],
     evidence: 'src/runtime/resources.ts#TextureImpl~"RhiTextureUsage[]"',
     webgpu: gap(6, 'a transient attachment usage has no spelling', 637),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUTextureUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUTextureUsage flags'),
   },
 ];

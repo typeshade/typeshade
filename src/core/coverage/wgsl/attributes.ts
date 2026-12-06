@@ -185,7 +185,11 @@ export const ATTRIBUTES_ROWS: readonly Row[] = [
       'refused today with no rule number: src/compiler/ts/builtin-check.ts:226-228 (the attribute is not applied); §14 row, docs/language-design.md:1506; roadmap After 1.0, docs/roadmap.md:306',
       536,
     ),
-    webgl2: na('not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21)'),
+    webgl2: gap(
+      13,
+      'not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21), so the value to give is the one-lane value',
+      536,
+    ),
   },
   {
     table: 'B',
