@@ -10,12 +10,17 @@ A released version is headed `## [X.Y.Z] - YYYY-MM-DD`.
 
 This file starts where TypeShade was separated from the X-GIS monorepo. Everything before that
 — the IR, the three backends, the pass pipeline, and the breaking changes that shaped them — is
-in [`docs/HISTORY.md`](docs/HISTORY.md), kept as its generator produced it. Nothing in this
-repository is an official release yet: the `typeshade` package on npm holds only the placeholder
-`0.0.0`, and the `## [0.1.0]` heading below marks a test build, not a release
-(`docs/owner-decisions.md` OD-6; Rule 13.9 defines an official release).
+in [`docs/HISTORY.md`](docs/HISTORY.md), kept as its generator produced it. `0.1.0` is the first
+official release (Rule 13.9 defines one). Before it, the `typeshade` package on npm held only the
+placeholder `0.0.0`, and the builds that bundled the compiler were tests (`docs/owner-decisions.md`
+OD-6).
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-06
+
+The first official release. It also carries the entries recorded on 2026-09-29 under a test build
+of the same number, which was never published to npm.
 
 ### Added
 
@@ -4528,12 +4533,6 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   pointer by `resolution` again and took the pointer path on an untouched canvas, so every still
   showed the ship from behind. The camera now steers its slow turn by the pointer's offset from
   the centre. `examples/README.md` documents the `vec2` pointer contract.
-
-## [0.1.0] - 2026-09-29
-
-A test build, not an official release: no `typeshade@0.1.0` was published to npm
-(`docs/owner-decisions.md` OD-6, Rule 13.9). The heading keeps the date the entries below were
-recorded.
 
 ### Changed
 
