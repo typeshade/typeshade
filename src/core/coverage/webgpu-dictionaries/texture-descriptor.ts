@@ -163,7 +163,11 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
       'not in TextureOptions; a typed texture takes no view formats',
       637,
     ),
-    webgl2: na('WebGL2 views a texture only in its own format'),
+    webgl2: gap(
+      6,
+      'not supported yet on the WebGL2 tier: a view in another format needs a copy of the texture',
+      637,
+    ),
   },
   {
     table: 'A',
@@ -181,6 +185,10 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
       'not in TextureOptions; a typed texture takes no binding view dimension',
       637,
     ),
-    webgl2: na('WebGL2 binds a texture by its target, not by a view dimension'),
+    webgl2: gap(
+      6,
+      'not supported yet on the WebGL2 tier: the view dimension can choose the sampler target the texture binds to',
+      637,
+    ),
   },
 ];

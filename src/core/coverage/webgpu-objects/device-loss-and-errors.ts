@@ -66,6 +66,10 @@ export const DEVICE_LOSS_AND_ERRORS_ROWS: readonly Row[] = [
       'no typed surface reports an uncaptured error',
       639,
     ),
-    webgl2: na('a WebGPU device event; the WebGL2 tier has no uncapturederror event'),
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime raises no event for a GL error',
+      639,
+    ),
   },
 ];

@@ -203,7 +203,11 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test provokes a validation error through the runtime (src/runtime/runtime.ts:453); the out-of-memory and internal filters have no typed spelling; the runtime pushes only a validation scope (src/runtime/runtime.ts:453)',
       645,
     ),
-    webgl2: na('a WebGPU error scope; WebGL2 has no error scope to filter'),
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime reads no GL error into an error value',
+      639,
+    ),
   },
   {
     table: 'A',

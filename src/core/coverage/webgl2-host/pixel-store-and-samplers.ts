@@ -13,7 +13,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     webgl2: andGap(
       typed('scripts/user-journey.ts', 'call-layer image upload'),
       6,
-      'write and mipmaps: 0050 is WebGPU only (changes/0050-texture-write.md:323-325, 331)',
+      'write and mipmaps: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:323-325, 331)',
       637,
     ),
   },

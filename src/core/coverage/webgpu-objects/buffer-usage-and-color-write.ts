@@ -8,7 +8,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     covers: ['GPUBufferUsage.MAP_READ'],
     evidence: 'src/rhi/webgpu.ts#BUFFER.MAP_READ; src/rhi/webgpu.ts#WebGpuDevice.readTexture',
     webgpu: typed('src/runtime/runtime.test.ts', 'chosen by the runtime for each buffer'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',
@@ -17,7 +17,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     covers: ['GPUBufferUsage.MAP_WRITE'],
     evidence: 'src/core/resident.ts#ResidentArrayState.version; src/core/host-entry.ts#USAGE',
     webgpu: raw('GPUBuffer', 'a host GPUBuffer made with this usage can be mapped for writing'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',
@@ -27,7 +27,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     evidence:
       'src/rhi/webgpu.ts#BUFFER.COPY_SRC; src/core/host-entry.ts#USAGE; src/runtime/program.ts#BufferPool.take',
     webgpu: typed('journeys/mesh-raycast/journey.mjs', 'chosen by the runtime for each buffer'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',
@@ -37,7 +37,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     evidence:
       'src/rhi/webgpu.ts#BUFFER.COPY_DST; src/core/host-entry.ts#USAGE; src/runtime/program.ts#BufferPool.take',
     webgpu: typed('journeys/mesh-raycast/journey.mjs', 'chosen by the runtime for each buffer'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',
@@ -47,7 +47,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     evidence:
       'src/rhi/webgpu.ts#BUFFER.INDEX; src/core/host-entry.ts#USAGE; src/runtime/program.ts#RenderPipelineImpl~"#upload(idx"',
     webgpu: typed('scripts/compile-gate.ts', 'chosen by the runtime for each buffer'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',
@@ -57,7 +57,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     evidence:
       'src/rhi/webgpu.ts#BUFFER.VERTEX; src/core/host-entry.ts#USAGE; src/runtime/program.ts#RenderPipelineImpl~"#upload(v, "',
     webgpu: typed('journeys/engine/engine.mjs', 'chosen by the runtime for each buffer'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',
@@ -67,7 +67,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     evidence:
       'src/rhi/webgpu.ts#BUFFER.UNIFORM; src/core/host-entry.ts#USAGE; src/runtime/program.ts#ProgramImpl~"pool.take(bytes.byteLength"',
     webgpu: typed('journeys/engine/engine.mjs', 'chosen by the runtime for each buffer'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',
@@ -77,7 +77,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
     evidence:
       'src/rhi/webgpu.ts#BUFFER.STORAGE; src/core/host-entry.ts#USAGE; src/runtime/program.ts#ProgramImpl~"pool.take(bytes.byteLength"',
     webgpu: typed('journeys/mesh-raycast/journey.mjs', 'chosen by the runtime for each buffer'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',
@@ -89,7 +89,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
       'scripts/user-journey.ts',
       'every Buffer has the usage, so an entry call reads its counts from one (change 0075); a host cannot issue an indirect draw or dispatch of a runtime program yet (#540)',
     ),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',
@@ -107,7 +107,7 @@ export const BUFFER_USAGE_AND_COLOR_WRITE_ROWS: readonly Row[] = [
       'no typed spelling makes a query-resolve buffer; issue 542 tracks timestamps only',
       542,
     ),
-    webgl2: na('WebGPU-only concept: WebGL2 has no GPUBufferUsage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no GPUBufferUsage flags'),
   },
   {
     table: 'A',

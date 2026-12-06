@@ -109,7 +109,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 texture a test samples has mip levels (`createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); filter, address (one word for U, V and W), compare; a mip chain to filter over: 0050 is WebGPU only (changes/0050-texture-write.md:323-325, 331)',
+      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 texture a test samples has mip levels (`createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); filter, address (one word for U, V and W), compare; a mip chain to filter over: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:323-325, 331)',
       645,
     ),
   },

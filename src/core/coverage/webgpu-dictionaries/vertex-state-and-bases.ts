@@ -13,7 +13,11 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
       'no typed uncaptured-error event',
       639,
     ),
-    webgl2: na('WebGL2 has no uncaptured-error event'),
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime raises no event for a GL error',
+      639,
+    ),
   },
   {
     table: 'A',

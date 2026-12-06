@@ -190,6 +190,10 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
       'no manifest binding is an external texture; refused today with no rule number: texture_external is not spelled (docs/language-design.md:1539; roadmap 0.4 item 13c, docs/roadmap.md:229)',
       162,
     ),
-    webgl2: na('WebGL2 has no external texture object'),
+    webgl2: gap(
+      6,
+      'not supported yet on the WebGL2 tier: a video frame can be uploaded to a texture for each frame',
+      162,
+    ),
   },
 ];

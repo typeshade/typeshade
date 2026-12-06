@@ -147,8 +147,8 @@ export const texture3dfT = {
   elem: 'f32',
 } as const satisfies ShaderType;
 /** A sampled float 1D texture (WGSL `texture_1d<f32>`): a row of texels addressed by one `f32`,
- *  the shape a transfer function or a colour ramp takes (roadmap 0.4 item 12). WebGPU only:
- *  the GLSL lowering of a 1d texture is not supported yet (Rule 10.5), so a module carrying one
+ *  the shape a transfer function or a colour ramp takes (roadmap 0.4 item 12). Not supported
+ *  yet on the WebGL2 tier: the GLSL lowering of a 1d texture is deferred (Rule 10.5), so a module carrying one
  *  needs the `texture1d` {@link Capability}, which the GLSL backend has no row for.
  *
  *  Exported from `typeshade/core/ir`.
@@ -159,8 +159,8 @@ export const texture1dfT = {
   elem: 'f32',
 } as const satisfies ShaderType;
 /** An array of float cube textures (WGSL `texture_cube_array<f32>`): N environment maps in one
- *  binding, looked up by a `vec3` direction and a layer (roadmap 0.4 item 12). WebGPU only: the
- *  GLSL lowering of a cube array is not supported yet (Rule 10.5), so a module carrying one
+ *  binding, looked up by a `vec3` direction and a layer (roadmap 0.4 item 12). Not supported yet on
+ *  the WebGL2 tier: the GLSL lowering of a cube array is deferred (Rule 10.5), so a module carrying one
  *  needs the `textureCubeArray` {@link Capability}.
  *
  *  Exported from `typeshade/core/ir`.
@@ -171,7 +171,8 @@ export const textureCubeArrayfT = {
   elem: 'f32',
 } as const satisfies ShaderType;
 /** An array of cube depth textures (WGSL `texture_depth_cube_array`): the shadow maps of N point
- *  lights in one binding (roadmap 0.4 item 12). WebGPU only, like {@link textureCubeArrayfT}.
+ *  lights in one binding (roadmap 0.4 item 12). Not supported yet on the WebGL2 tier, like
+ *  {@link textureCubeArrayfT}.
  *
  *  Exported from `typeshade/core/ir`.
  */
@@ -181,8 +182,8 @@ export const textureDepthCubeArrayT = {
 } as const satisfies ShaderType;
 /** A multisampled depth texture (WGSL `texture_depth_multisampled_2d`): the depth attachment of
  *  an MSAA render target, read one sample at a time with `textureLoad(t, coords, sampleIndex)`
- *  and never sampled or compared (roadmap 0.4 item 13). WebGPU only, under `msaaTextureLoad`:
- *  the GLSL lowering of a multisampled texture is not supported yet (Rule 10.5).
+ *  and never sampled or compared (roadmap 0.4 item 13). Needs `msaaTextureLoad`, and is not
+ *  supported yet on the WebGL2 tier: the GLSL lowering of a multisampled texture is deferred (Rule 10.5).
  *
  *  Exported from `typeshade/core/ir`.
  */

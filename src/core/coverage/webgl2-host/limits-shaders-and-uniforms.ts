@@ -16,7 +16,7 @@ export const LIMITS_SHADERS_AND_UNIFORMS_ROWS: readonly Row[] = [
     webgpu: planned('0051', 'rt.limits is drafted for WebGPU'),
     webgl2: gap(
       8,
-      'rt.limits is drafted for WebGPU only; no proposal plans the WebGL2 tier (changes/0051-device-limits.md:415-416)',
+      'rt.limits: not supported yet on the WebGL2 tier (#541); change 0051 drafts the WebGPU tier (changes/0051-device-limits.md:415-416)',
       541,
     ),
   },

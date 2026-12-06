@@ -102,8 +102,8 @@ export type ShaderType =
   // existing `t.kind === 'texture'` switch keeps meaning "sampled", and a site that must decide
   // about storage textures fails to compile until it does.
   //
-  // WebGPU only. The GLSL lowering of an image load or store is not supported yet (Rule 10.5),
-  // so the GLSL backend fails closed, as it does for storage buffers and atomics.
+  // Not supported yet on the WebGL2 tier: the GLSL lowering of an image load or store is deferred
+  // (Rule 10.5), so the GLSL backend fails closed, as it does for storage buffers and atomics.
   | {
       readonly kind: 'storage-texture';
       readonly dim: '2d' | '2d-array';

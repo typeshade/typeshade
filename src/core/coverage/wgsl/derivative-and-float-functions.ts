@@ -1,4 +1,4 @@
-import { gap, na, refused, type Row, typed } from '../model.js';
+import { gap, refused, type Row, typed } from '../model.js';
 
 export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
   {
@@ -212,7 +212,7 @@ export const DERIVATIVE_AND_FLOAT_FUNCTIONS_ROWS: readonly Row[] = [
       'the front end raises TS8004 (UNKNOWN_FN); §14 row, docs/language-design.md:1505; roadmap 8, docs/roadmap.md:184',
       162,
     ),
-    webgl2: na('not supported yet on the WebGL2 tier: TypeShade emits no frexp helper'),
+    webgl2: gap(9, 'not supported yet on the WebGL2 tier: TypeShade emits no frexp helper', 162),
   },
   {
     table: 'B',
