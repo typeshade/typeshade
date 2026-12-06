@@ -345,3 +345,27 @@ and every person reads this file before any other document of this repository.
   - Change 5 weakens the guard against a slow growth of the bundles.
 - Addition, 2026-12-05, to OD-4: for the cases of this entry, the owner sees the change after the
   merge, in the report. For what stays with the owner, the owner sees it before.
+
+### OD-15. The WebGL2 tier reaches parity with WebGPU before the first release, by the roadmap the owner chose
+
+- Date: 2026-12-06. The agent listed the places that called a capability "WebGPU only", fixed
+  their words (pull request #2033) and wrote a roadmap with six workstreams
+  (`.omo/plans/webgl2-parity-roadmap.md`). It asked four questions, each with a recommended
+  answer. After the release was prepared, it asked whether to publish 0.1.0.
+- The owner's words: "규칙 변경: 풀기, 묶음별 제안서 (추천)"; "결과 차이: 기록하고 허용 (추천)";
+  "확장 정책: 확장 우선, 없으면 에뮬레이션 (추천)"; "순서: W5→W4→W2→W1→W3→W6 (추천)". To the
+  publish question: "게시 승인: 나중에 게시", then "0.1.0 전 구현부터".
+- What it means:
+  - Rule 10.5's deferral of the GLSL lowerings #130 to #139 is lifted. Each workstream that
+    changes a rule (Rules 10.3, 10.5, 11.8, 11.11) does so through its own change proposal,
+    accepted before its implementation.
+  - Where WebGL2 can give only a defined divergence (a multisampled texture read through its
+    resolve, a gather at texel edges, a cube array at face seams), the form is supported. The
+    divergence is a `target` row of the determinism report, and a test holds it.
+  - A capability that a WebGL2 extension gives uses the extension when the context has it, and an
+    emulation that gives the same result when it does not. Only when neither gives the same
+    result does the form stay "not supported yet", with its issue.
+  - The order of the work is W5 (tests the coverage table owes), W4 (kernel functions), W2 (GLSL
+    lowerings of #641), W1 (the texture family), W3 (the runtime's host surface), W6 (gaps on both
+    tiers).
+  - The work comes before the first official release (Rule 13.9): 0.1.0 is published later.
