@@ -1,36 +1,16 @@
 import { STAGE, type RhiDevice } from '../rhi.js';
 import {
-  FULL_SCREEN_GLSL,
-  FULL_SCREEN_SHADE,
   FULL_SCREEN_WGSL,
-  UNIFORM_COLOUR,
-  UNIFORM_ENTRY,
-  image,
-  bind,
+  FULL_SCREEN_SHADE,
+  FULL_SCREEN_GLSL,
   pipelineOf,
   renderFrame,
-  uniform,
+  bind,
 } from './helpers.js';
-import type { ConformanceCase } from './types.js';
-
-const MASKS = [1, 2, 4, 8, 15] as const;
-const CLEARED = [51, 102, 153, 204] as const;
-
-async function maskedFrame(device: RhiDevice, writeMask: number): Promise<number[]> {
-  const { pipeline, layout } = await pipelineOf(device, UNIFORM_COLOUR, [UNIFORM_ENTRY], {
-    writeMask,
-  });
-  const white = uniform(device, [1, 1, 1, 1]);
-  return renderFrame(device, { size: [2, 2], clear: [0.2, 0.4, 0.6, 0.8] }, (pass) => {
-    pass.setPipeline(pipeline);
-    pass.setBindGroup(0, bind(device, layout, { buffer: white }));
-    pass.draw(3);
-  });
-}
 
 const FILTERED = [0, 252] as const;
 
-async function filteredFrame(device: RhiDevice, w: number): Promise<number[]> {
+export async function filteredFrame(device: RhiDevice, w: number): Promise<number[]> {
   const texels = FILTERED.flatMap((v) => [v, v, v, 255]);
   const tex = device.createTexture({
     size: [2, 1, 1],
@@ -91,38 +71,4 @@ ${FULL_SCREEN_SHADE}
   });
 }
 
-const grey = (v: number): number[] => [v, v, v, 255];
-
-export const STATE_CASES: readonly ConformanceCase[] = [
-  {
-    name: 'the write mask: red, green, blue, alpha and all, each over a cleared target',
-    covers: ['createRenderPipeline'],
-    async run(device) {
-      const got: number[] = [];
-      for (const m of MASKS) got.push(...(await maskedFrame(device, m)));
-      const want = MASKS.flatMap((m) =>
-        image(2, 2, () => CLEARED.map((c, k) => (((m >> k) & 1) === 1 ? 255 : c))),
-      );
-      return { got, want };
-    },
-  },
-  {
-    name: 'linear magnification between texel centres, clamped at the edges',
-    covers: ['createSampler'],
-    refusedOnCpu: 'which the CPU tier does not support yet (Rule 8.24, Rule 11.7)',
-    async run(device) {
-      return {
-        got: await filteredFrame(device, 4),
-        want: [0, 63, 189, 252].flatMap(grey),
-      };
-    },
-  },
-  {
-    name: 'linear minification: one pixel over two texels',
-    covers: ['createSampler'],
-    refusedOnCpu: 'which the CPU tier does not support yet (Rule 8.24, Rule 11.7)',
-    async run(device) {
-      return { got: await filteredFrame(device, 1), want: grey(126) };
-    },
-  },
-];
+export const grey = (v: number): number[] => [v, v, v, 255];
