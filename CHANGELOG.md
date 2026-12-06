@@ -407,6 +407,14 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **Series S13 of `docs/structure-refactoring-plan.md` starts** (#2045, `Change: none`). The
+  tool `bun run reexports:remove` removes the named re-exports of the ordinary modules of one
+  directory and points each importer at the declaring module; its first run removes the two of
+  `src/runtime/resource.ts`. The changed import graph moves the gzip output of `typeshade/runtime`
+  by one byte, and the owner approved the rise on 2026-12-06 (gzip bytes, old to new): budget
+  split initial 52436 to 52437; budget and ceiling split total 183741 to 183742. The cumulative
+  rise of the split total ceiling since `c4a12d3fa2d4847809eeba52a1278dbedee2346c` is 2939.
+
 - **The determinism report no longer claims that `pack2x16float` is correctly rounded for every
   input** (issue #1941; Rule 11.2, Rule 1.3; surface §38). For an input outside the range of a
   16-bit float WGSL leaves the result indeterminate, so the oracle's value and a device's value may

@@ -32,7 +32,7 @@ const OWNER_RAISED: Record<
 > = {
   'typeshade/runtime': {
     bytes: { ceiling: 182171, decided: '2026-12-05', change: 'none, #1916' },
-    'split.total': { ceiling: 183741, decided: '2026-12-05', change: 'none, #1916' },
+    'split.total': { ceiling: 183742, decided: '2026-12-06', change: 'none, #2045' },
   },
   'typeshade/emit': {
     bytes: { ceiling: 126505, decided: '2026-12-05', change: 'none, #1800' },
