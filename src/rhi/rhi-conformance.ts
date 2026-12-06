@@ -1,19 +1,59 @@
 import type { RhiDevice } from './rhi.js';
-import { RESOURCE_CASES } from './rhi-conformance/resource-cases.js';
-import { DRAW_CASES } from './rhi-conformance/draw-cases.js';
-import { RASTER_CASES } from './rhi-conformance/raster-cases.js';
-import { DEVICE_AND_COMPUTE_CASES } from './rhi-conformance/device-and-compute-cases.js';
-import { INTERPOLATION_CASES } from './rhi-conformance/interpolation-cases.js';
-import { STATE_CASES } from './rhi-conformance/state-cases.js';
+import { bufferCopy } from './rhi-conformance/cases/buffer-copy.js';
+import { textureWriteRead } from './rhi-conformance/cases/texture-write-read.js';
+import { clearPass } from './rhi-conformance/cases/clear-pass.js';
+import { uniformTriangle } from './rhi-conformance/cases/uniform-triangle.js';
+import { framebufferPosition } from './rhi-conformance/cases/framebuffer-position.js';
+import { indexedInstancedQuad } from './rhi-conformance/cases/indexed-instanced-quad.js';
+import { nearestSampling } from './rhi-conformance/cases/nearest-sampling.js';
+import { depthTest } from './rhi-conformance/cases/depth-test.js';
+import { viewportScissor } from './rhi-conformance/cases/viewport-scissor.js';
+import { blendConstant } from './rhi-conformance/cases/blend-constant.js';
+import { culling } from './rhi-conformance/cases/culling.js';
+import { stencilReference } from './rhi-conformance/cases/stencil-reference.js';
+import { nativeTexture } from './rhi-conformance/cases/native-texture.js';
+import { validationScope } from './rhi-conformance/cases/validation-scope.js';
+import { computeDispatch } from './rhi-conformance/cases/compute-dispatch.js';
+import { indirectDispatch } from './rhi-conformance/cases/indirect-dispatch.js';
+import { perspectiveInterpolation } from './rhi-conformance/cases/perspective-interpolation.js';
+import { flatInterpolation } from './rhi-conformance/cases/flat-interpolation.js';
+import { flatIndexed } from './rhi-conformance/cases/flat-indexed.js';
+import { flatStrip } from './rhi-conformance/cases/flat-strip.js';
+import { clipping } from './rhi-conformance/cases/clipping.js';
+import { fillRule } from './rhi-conformance/cases/fill-rule.js';
+import { frontFacing } from './rhi-conformance/cases/front-facing.js';
+import { writeMask } from './rhi-conformance/cases/write-mask.js';
+import { linearMagnification } from './rhi-conformance/cases/linear-magnification.js';
+import { linearMinification } from './rhi-conformance/cases/linear-minification.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
-  ...RESOURCE_CASES,
-  ...DRAW_CASES,
-  ...RASTER_CASES,
-  ...DEVICE_AND_COMPUTE_CASES,
-  ...INTERPOLATION_CASES,
-  ...STATE_CASES,
+  bufferCopy,
+  textureWriteRead,
+  clearPass,
+  uniformTriangle,
+  framebufferPosition,
+  indexedInstancedQuad,
+  nearestSampling,
+  depthTest,
+  viewportScissor,
+  blendConstant,
+  culling,
+  stencilReference,
+  nativeTexture,
+  validationScope,
+  computeDispatch,
+  indirectDispatch,
+  perspectiveInterpolation,
+  flatInterpolation,
+  flatIndexed,
+  flatStrip,
+  clipping,
+  fillRule,
+  frontFacing,
+  writeMask,
+  linearMagnification,
+  linearMinification,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {
@@ -22,27 +62,24 @@ export const NOT_REACHED: Readonly<Record<string, string>> = {
   destroy: 'it ends the device the suite runs on; createRuntime() and rt.destroy() hold it',
 };
 
+export async function runCase(device: RhiDevice, c: ConformanceCase): Promise<CaseResult> {
+  const refused = device.caps.shaderLanguage === 'cpu' ? c.refusedOnCpu : undefined;
+  try {
+    const r = await c.run(device);
+    return refused === undefined
+      ? { name: c.name, ...r }
+      : { name: `${c.name}: ran, and the CPU backend refuses it ("${refused}")` };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return refused !== undefined && message.includes(refused)
+      ? { name: c.name, skipped: `refused: ${message}` }
+      : { name: `${c.name}: threw ${message}` };
+  }
+}
+
 export async function runConformance(device: RhiDevice): Promise<CaseResult[]> {
   const out: CaseResult[] = [];
-  const cpu = device.caps.shaderLanguage === 'cpu';
-  for (const c of CONFORMANCE) {
-    const refused = cpu ? c.refusedOnCpu : undefined;
-    try {
-      const r = await c.run(device);
-      out.push(
-        refused === undefined
-          ? { name: c.name, ...r }
-          : { name: `${c.name}: ran, and the CPU backend refuses it ("${refused}")` },
-      );
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      out.push(
-        refused !== undefined && message.includes(refused)
-          ? { name: c.name, skipped: `refused: ${message}` }
-          : { name: `${c.name}: threw ${message}` },
-      );
-    }
-  }
+  for (const c of CONFORMANCE) out.push(await runCase(device, c));
   return out;
 }
 
