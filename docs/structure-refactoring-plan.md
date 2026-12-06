@@ -158,7 +158,7 @@ The largest test files are `src/fuse.test.ts` (7,088), `src/runtime/runtime.test
   `compiler/ts/host-face.ts`, `compiler/ts/host-face-contracts.ts`, `core/cpu-entries.ts` and `core/debug/watch.ts`. <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->
 - `scripts/comment-baseline.json` lists 967 files with 52,644 comment lines in total.
 - Nine files of `src/` are pure re-export facades: `src/compiler/ts/growing-programs/index.ts`,
-  `src/compiler/ts/index.ts`, `src/compiler/ts/vertex-layout.ts`, `src/compute.ts`,
+  `src/compiler/ts/index.ts`, `src/compiler/ts/vertex-layout.ts`, `src/compute.ts`, <!-- doc-refs: skip — the facade as it was; series S13 removed it -->
   `src/core/ir/index.ts`, `src/core/passes/lint/index.ts`, `src/core/passes/opt/expr-utils.ts`,
   `src/core/passes/opt/index.ts` and `src/runtime-internal.ts`.
   The count is a heuristic: a file of at most 40 lines that holds only `export ... from` statements.
@@ -779,7 +779,7 @@ Fact: the banned comment lines of the 41 clean oversized files of D12 (`HEAD`, 2
 | `src/compiler/ts/entry-locations.ts` | 69 | 445 |
 | `src/compiler/ts/host-face.ts` | 224 | 2006 |
 | `src/compiler/ts/link.ts` | 216 | 1574 |
-| `src/compiler/ts/loop-bound.ts` | 269 | 1013 |
+| `src/compiler/ts/loop-bound.ts` | 269 | 1013 | <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/compiler/ts/loop-bound/ -->
 | `src/compiler/ts/optional.ts` | 99 | 579 |
 | `src/compiler/ts/program-refusals.ts` | 126 | 541 |
 | `src/compiler/ts/sequence.ts` | 100 | 679 |
