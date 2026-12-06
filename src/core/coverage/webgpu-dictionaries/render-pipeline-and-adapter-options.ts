@@ -23,10 +23,9 @@ export const RENDER_PIPELINE_AND_ADAPTER_OPTIONS_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test reads descriptor.primitive (src/runtime/program.ts:1674); program.render(state)',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): every WebGL2 draw runs the default primitive state; program.render(state)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "interpolation: flat on a triangle strip, from the first vertex of each triangle" on WebGL2',
     ),
   },
   {

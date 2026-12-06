@@ -17,6 +17,13 @@ OD-6).
 
 ## [Unreleased]
 
+### Added
+
+- **Twenty WebGL2 cells of coverage tables A and D name the RHI conformance case that reads them**
+  (#645, Rule 11.18): blending, culling and winding, the strip topology and the vertex attribute
+  layout are drawn on WebGL2 by the compile gate's RHI leg (change 0120), which the cells' notes
+  had not caught up with. The cells are `typed` now.
+
 ## [0.1.0] - 2026-12-06
 
 The first official release. It also carries the entries recorded on 2026-09-29 under a test build

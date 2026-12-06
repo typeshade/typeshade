@@ -13,10 +13,9 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend on WebGPU; TargetState.blend is GPUBlendState passed through and checked',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test sets a blend; BLEND_OP runs only with the default state (`setState` of `src/rhi/webgl2.ts`; `checkState` of `src/runtime/gl-draw.ts`); TargetState.blend is GPUBlendState passed through and checked; one blend state for every target; a blend per target has no spelling; also: refused (Rule 11.11): targets that blend or mask apart',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "the blend constant: a target blended as the constant alone" on WebGL2',
     ),
   },
   {
@@ -31,10 +30,9 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend factor; TargetState.blend is GPUBlendState passed through and checked; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:73-79)',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test sets a blend factor; BLEND_FACTOR runs only with the default state (`checkState` of `src/runtime/gl-draw.ts`); TargetState.blend is GPUBlendState passed through and checked; src1 factors need @blend_src, which the GLSL writer refuses (Rule 10.3); constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:73-79)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "the blend constant: a target blended as the constant alone" on WebGL2',
     ),
   },
   {
@@ -49,10 +47,9 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend factor; TargetState.blend is GPUBlendState passed through and checked; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:73-79)',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test sets a blend factor; BLEND_FACTOR runs only with the default state (`checkState` of `src/runtime/gl-draw.ts`); TargetState.blend is GPUBlendState passed through and checked; src1 factors need @blend_src, which the GLSL writer refuses (Rule 10.3); constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:73-79)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "the blend constant: a target blended as the constant alone" on WebGL2',
     ),
   },
   {
@@ -67,10 +64,9 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a colour blend on WebGPU; TargetState.blend is GPUBlendState passed through and checked',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test sets a colour blend; blendFuncSeparate runs only with the default state (`setState` of `src/rhi/webgl2.ts`); TargetState.blend is GPUBlendState passed through and checked; one blend state for every target; a blend per target has no spelling; also: refused (Rule 11.11): targets that blend or mask apart',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "the blend constant: a target blended as the constant alone" on WebGL2',
     ),
   },
   {
@@ -85,10 +81,9 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test sets an alpha blend on WebGPU; TargetState.blend is GPUBlendState passed through and checked',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test sets an alpha blend; blendFuncSeparate runs only with the default state (`setState` of `src/rhi/webgl2.ts`); TargetState.blend is GPUBlendState passed through and checked; one blend state for every target; a blend per target has no spelling; also: refused (Rule 11.11): targets that blend or mask apart',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "the blend constant: a target blended as the constant alone" on WebGL2',
     ),
   },
   {

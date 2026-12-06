@@ -53,10 +53,9 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
       'src/compiler/ts/vertex-layout.test.ts',
       'from @location inputs, tightly packed (Rule 6.8)',
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): the WebGL2 mesh draws at offset 0 only (scripts/render-case.ts:58-60); from @location inputs, tightly packed (Rule 6.8)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance interpolation cases on WebGL2: two attributes at offsets 0 and 16, locations 0 and 1, stride 28',
     ),
   },
   {
@@ -70,10 +69,9 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
       'src/compiler/ts/vertex-layout.test.ts',
       'from @location inputs, tightly packed (Rule 6.8)',
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): the only WebGL2 attribute drawn is at location 0 (scripts/render-case.ts:59); from @location inputs, tightly packed (Rule 6.8)',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance interpolation cases on WebGL2: two attributes at offsets 0 and 16, locations 0 and 1, stride 28',
     ),
   },
   {
@@ -84,10 +82,9 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     evidence:
       'src/core/vertex-layout.ts#vertexLayoutOfEntry~"arrayStride: offset"; src/rhi/webgl2.ts#GlRenderPass~"vertexAttribPointer"',
     webgpu: typed('src/compiler/ts/vertex-layout.test.ts', 'one buffer, stepMode vertex'),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): the only WebGL2 vertex buffer is one tightly packed vec3 (scripts/render-case.ts:58-60); one buffer, stepMode vertex',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance interpolation cases on WebGL2: two attributes at offsets 0 and 16, locations 0 and 1, stride 28',
     ),
   },
   {
