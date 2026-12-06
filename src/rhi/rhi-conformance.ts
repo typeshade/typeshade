@@ -6,7 +6,6 @@ import { DEVICE_AND_COMPUTE_CASES } from './rhi-conformance/device-and-compute-c
 import { INTERPOLATION_CASES } from './rhi-conformance/interpolation-cases.js';
 import { STATE_CASES } from './rhi-conformance/state-cases.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
-export type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
   ...RESOURCE_CASES,
