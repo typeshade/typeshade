@@ -19,6 +19,7 @@ export interface ReexportPlan {
   readonly writes: ReadonlyMap<string, string>;
   readonly removed: readonly Removal[];
   readonly skipped: readonly Skip[];
+  readonly emptied: readonly string[];
 }
 
 export interface PlanInput {
@@ -27,6 +28,7 @@ export interface PlanInput {
   readonly dir: string;
   readonly entries: ReadonlySet<string>;
   readonly options: ts.CompilerOptions;
+  readonly facades?: boolean;
 }
 
 interface Reexport {
@@ -140,7 +142,10 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
       skipped.push({ file: f, reason: 'an index.ts (proposal P-c is open)' });
     else if (starTargets.has(f))
       skipped.push({ file: f, reason: 'another module re-exports it with export *' });
-    else if (sf.statements.every((st) => ts.isExportDeclaration(st) || ts.isImportDeclaration(st)))
+    else if (
+      input.facades !== true &&
+      sf.statements.every((st) => ts.isExportDeclaration(st) || ts.isImportDeclaration(st))
+    )
       skipped.push({
         file: f,
         reason: 'a facade: removing it is its own change, with its anchors and prose',
@@ -295,5 +300,10 @@ export function planReexportRemoval(input: PlanInput): ReexportPlan {
     }
     if (text !== sf.text) writes.set(f, text);
   }
-  return { writes, removed, skipped };
+  const emptied = [...writes]
+    .filter(
+      ([f, text]) => ts.createSourceFile(f, text, ts.ScriptTarget.Latest).statements.length === 0,
+    )
+    .map(([f]) => f);
+  return { writes, removed, skipped, emptied };
 }

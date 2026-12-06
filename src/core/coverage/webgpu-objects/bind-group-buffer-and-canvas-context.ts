@@ -102,7 +102,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUBuffer.destroy()`',
     covers: ['GPUBuffer.destroy'],
     evidence:
-      'src/core/resident.ts#Resident.dispose; src/core/resident.ts#disposeState; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"was disposed"',
+      'src/core/resident.ts#Resident.dispose; src/core/resident.ts#disposeState; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"was disposed"',
     webgpu: typed('journeys/mnist/test-webgpu.mjs', 'Buffer.dispose()'),
     webgl2: gap(
       15,

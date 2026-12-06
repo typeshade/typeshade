@@ -407,6 +407,20 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 
 ### Changed
 
+- **`src/rhi/webgl2.ts` no longer re-exports its parts** (series S13, #2048, `Change: none`). The
+  minified `typeshade/runtime` is 10 bytes smaller, but the new module order compresses worse; the
+  owner approved the rise on 2026-12-06 (single-file gzip bytes, budget and ceiling): 182177 to 182649, and split total 183742 to 184169 (measured in CI run 47637647376). The cumulative rise of
+  `typeshade/runtime` bytes since
+  `c4a12d3fa2d4847809eeba52a1278dbedee2346c` is 3951.
+
+- **The facade `src/runtime/gl-draw.ts` is gone** (series S13, #2046, `Change: none`). Its importers
+  and the coverage anchors name the modules of `src/runtime/gl-draw/` that declare each name. The
+  changed module order moves the single-file gzip output, and the owner approved the rise on
+  2026-12-06 (gzip bytes, budget and ceiling, old to new): `typeshade/runtime` 182171 to 182177,
+  `typeshade/fuse` 125499 to 125502. The split bundles of `typeshade/runtime` shrink: initial
+  52437 to 51346, total 183742 to 182946. The cumulative rise since
+  `c4a12d3fa2d4847809eeba52a1278dbedee2346c`: `typeshade/runtime` bytes 3479, `typeshade/fuse` bytes 2435.
+
 - **Series S13 of `docs/structure-refactoring-plan.md` starts** (#2045, `Change: none`). The
   tool `bun run reexports:remove` removes the named re-exports of the ordinary modules of one
   directory and points each importer at the declaring module; its first run removes the two of

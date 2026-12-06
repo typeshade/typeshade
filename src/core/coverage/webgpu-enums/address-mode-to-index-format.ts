@@ -47,7 +47,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUBlendOperation`',
     covers: ['GPUBlendOperation'],
     evidence:
-      'src/runtime/program.ts#Bindings; src/runtime/gl-draw.ts#checkState~"GL_BLEND_OPERATION"; src/rhi/webgl2.ts#GL_BLEND_OPERATION|setState~"blendEquationSeparate"',
+      'src/runtime/program.ts#Bindings; src/runtime/gl-draw/render-programs.ts#checkState~"GL_BLEND_OPERATION"; src/rhi/webgl2.ts#GL_BLEND_OPERATION|setState~"blendEquationSeparate"',
     note: '5 members.',
     webgpu: gap(
       15,
@@ -93,7 +93,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUCanvasAlphaMode`',
     covers: ['GPUCanvasAlphaMode'],
     evidence:
-      'src/runtime/host/draw-painters.ts#webgpuPainter~"alphaMode: \'opaque\'"; src/runtime/runtime.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw.ts#recordPass~"currentTexture"; docs/language-design.md:906',
+      'src/runtime/host/draw-painters.ts#webgpuPainter~"alphaMode: \'opaque\'"; src/runtime/runtime.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw/record-pass.ts#recordPass~"currentTexture"; docs/language-design.md:906',
     note: '2 members. the host configures; the call layer draws opaque (Rule 8.24)',
     webgpu: raw(
       'createRuntime({ device })',
@@ -102,7 +102,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     webgl2: andGap(
       raw(
         'createRuntime({ device })',
-        'the host creates the WebGL2 context with its attributes and passes it in (src/runtime/runtime.ts:609-616); the pass takes the context as its canvas target (`recordPass` of `src/runtime/gl-draw.ts`)',
+        'the host creates the WebGL2 context with its attributes and passes it in (src/runtime/runtime.ts:609-616); the pass takes the context as its canvas target (`recordPass` of `src/runtime/gl-draw/record-pass.ts`)',
       ),
       8,
       'the context attributes alpha and premultipliedAlpha are set by the host (table D)',

@@ -366,7 +366,7 @@ field today.
 ### Assumptions
 
 - The runtime and every host of the examples bind vertex attributes and render targets through the
-  layout the compiler reports (fact for `src/runtime/program.ts:1673`, `src/runtime/gl-draw.ts:476`
+  layout the compiler reports (fact for `src/runtime/program.ts:1673`, `src/runtime/gl-draw.ts:476` <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
   and `scripts/compile-gate.ts:382`, which read `a.location` or `input.location`). A downstream host
   that hard-codes a `shaderLocation` was not found (0 files in typeaudio, typenn, typecv, typeplot,
   radiance and vscode-typeshade, at the local commits named under "What it owes downstream").

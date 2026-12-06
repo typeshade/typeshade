@@ -7,7 +7,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createBuffer()`',
     covers: ['GPUDevice.createBuffer'],
     evidence:
-      'src/runtime/program.ts#BufferPool.take; src/core/host-entry.ts#storageBuffer|zeroedBuffer; src/runtime/gl-draw.ts#GlDrawing.uploaded; src/runtime/gl-draw.ts#fresh',
+      'src/runtime/program.ts#BufferPool.take; src/core/host-entry.ts#storageBuffer|zeroedBuffer; src/runtime/gl-draw/drawing.ts#GlDrawing.uploaded; src/runtime/gl-draw/buffer-data.ts#fresh',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
   },
@@ -27,7 +27,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createSampler()`',
     covers: ['GPUDevice.createSampler'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/runtime/gl.ts#GlRuntimeImpl.sampler; src/runtime/gl-draw.ts#GlSamplerImpl',
+      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/runtime/gl.ts#GlRuntimeImpl.sampler; src/runtime/gl-draw/sampler.ts#GlSamplerImpl',
     webgpu: typed('journeys/engine/engine.mjs', 'rt.sampler()'),
     webgl2: typed('scripts/compile-gate.ts', 'rt.sampler()'),
   },
@@ -102,7 +102,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createRenderPipeline()`',
     covers: ['GPUDevice.createRenderPipeline'],
     evidence:
-      'src/runtime/program.ts#ProgramImpl.render; src/runtime/gl.ts#GlProgramImpl.render; src/runtime/gl-draw.ts#GlRenderPrograms~"createRenderPipeline"',
+      'src/runtime/program.ts#ProgramImpl.render; src/runtime/gl.ts#GlProgramImpl.render; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"createRenderPipeline"',
     webgpu: typed('src/runtime/runtime.test.ts', 'the async form is used'),
     webgl2: typed(
       'scripts/compile-gate.ts',

@@ -54,7 +54,7 @@ downstream:
 | `glslOverrideNames`          | `src/core/gl-overrides.ts:29`                                                                | `PackOverride` `emittedGlsl ?? emitted`            |
 | a script                     | `scripts/bare-uniform-cases.ts:188`                                                          | `guardBinding.emittedGlsl ?? guardBinding.emitted` |
 
-`glslNameOf` is re-exported at `src/runtime/gl-draw.ts:12`. It is not in `src/__api__/surface.md`.
+`glslNameOf` is re-exported at `src/runtime/gl-draw.ts:12`. It is not in `src/__api__/surface.md`. <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
 
 - F4. A sibling of the same shape reads `glsl ?? name`, on records of the generated host module:
   `src/core/host-kernel-gl.ts:157` (`r.glsl ?? r.name`) and `:161` (`u.glsl ?? u.name`), declared at `:32` and `:40`; `DrawBinding.glsl` (`src/core/host-entry.ts:94`) and `HandleBinding.glsl` (`:111`), converted at `src/core/host-draw.ts:443` (`packBindingOf` copies `b.glsl` into `emittedGlsl`; it picks nothing). Their writers are `toDrawBinding` (`manifest.ts:860-873`) and `src/compiler/ts/host-face.ts:429-436`, `:1040`, `:1049`. Their presence rule differs from F1: `toDrawBinding` writes `glsl` when the GLSL name differs from the authored `name`, not from `emitted`.

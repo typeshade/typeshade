@@ -693,7 +693,7 @@ The 41 files hold 36,054 lines.
 Blocked: 9 of the 41 files are cited by line in `src/core/coverage/`, so the move-purity guard refuses a move of them (section 8, item 9, line citations).
 They stay blocked until their citations become symbol anchors: `src/core/gl-compute.ts` (17 citing segments), `src/core/reflect.ts` (2),
 `src/core/backends/wgsl.ts` (12), `src/core/compute/runner.ts` (1), `src/core/ir/nodes.ts` (1), `src/core/ir/types.ts` (2),
-`src/rhi/webgl2.ts` (131), `src/runtime/gl-draw.ts` (93) and `src/runtime/gl.ts` (34).
+`src/rhi/webgl2.ts` (131), `src/runtime/gl-draw.ts` (93) and `src/runtime/gl.ts` (34). <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
 Measured with `bun scripts/move-purity.ts --clean-report` on `fda5e901`, 2026-11-24.
 
 Status on 2026-11-30 (pull request #1694, merge commit `1605f2a0`):
@@ -813,7 +813,7 @@ Fact: the banned comment lines of the 41 clean oversized files of D12 (`HEAD`, 2
 | `src/rhi/cpu.ts` | 88 | 1251 |
 | `src/rhi/rhi.ts` | 117 | 442 |
 | `src/rhi/webgl2.ts` | 176 | 1768 |
-| `src/runtime/gl-draw.ts` | 128 | 1207 |
+| `src/runtime/gl-draw.ts` | 128 | 1207 | <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
 | `src/runtime/gl.ts` | 58 | 524 |
 | Total | 5,908 | 36,054 |
 
@@ -821,12 +821,12 @@ Fact: a first run of `bun scripts/remove-comments.ts` on three of these files (a
 
 | File                            | Banned lines before | After with `--keep-invariants` | After without it | Review candidates |
 | ------------------------------- | ------------------- | ------------------------------ | ---------------- | ----------------- |
-| `src/runtime/gl-draw.ts`        | 128                 | 5                              | 0                | 3                 |
+| `src/runtime/gl-draw.ts`        | 128                 | 5                              | 0                | 3                 | <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ --> |
 | `src/core/reflect.ts`           | 136                 | 70                             | 0                | 10                |
 | `src/language-service/hover.ts` | 472                 | 189                            | 0                | 15                |
 
 Fact: the comments mode and the helper left the checks green on each of the three files (section 8, item 9a).
-After the removal on `src/runtime/gl-draw.ts`, `bun scripts/move-declarations.ts` moved `GlSamplerImpl` and `COMPARISONS` into a new file, and the pure check passed on that commit.
+After the removal on `src/runtime/gl-draw.ts`, `bun scripts/move-declarations.ts` moved `GlSamplerImpl` and `COMPARISONS` into a new file, and the pure check passed on that commit. <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
 
 ### 6.6 Series S16, evidence citations become symbol anchors
 
@@ -945,7 +945,7 @@ the affected set took 11 minutes for one comment-removal slice, and CI runs the 
 4. `bun run format:check`
 5. The tests that read the text of other files, not the affected set:
    `bunx vitest run src/core/spec-conformance 'src/*-policy.test.ts' src/self-contained.test.ts src/doc-references.test.ts`.
-   Reason: removing comments from `src/runtime/gl-draw.ts` broke `src/core/spec-conformance/capability-coverage.test.ts`,
+   Reason: removing comments from `src/runtime/gl-draw.ts` broke `src/core/spec-conformance/capability-coverage.test.ts`, <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
    because data rows cite that file by line number. A later slice that moves code can break a row the same way.
 6. CI runs `bun run gate:boundary` (the `runtime bundle boundary` step of `quality`).
    Exception: a slice that splits a file of a bundle runs `bun scripts/bundle-boundary.ts` locally before step C is pushed (decision D14).
@@ -1252,7 +1252,7 @@ Fact, measured on 2026-11-24 with `bun scripts/bundle-boundary.ts`: `src/runtime
 Bun then gives a module below that import a lazy-init wrapper when the module holds top-level state or imports a wrapped module.
 A wrapper costs 10 to 25 gzip bytes of `typeshade/runtime`. The split build did not grow.
 The split of `src/rhi/webgl2.ts` (#1578) raised the single-file size from 178,681 to 178,749 bytes, over the budget of 178,698 by 51.
-A local branch with seventeen new files from `src/runtime/gl.ts` and `src/runtime/gl-draw.ts` measured 178,897 on `48df2cc9`, a rise of 216.
+A local branch with seventeen new files from `src/runtime/gl.ts` and `src/runtime/gl-draw.ts` measured 178,897 on `48df2cc9`, a rise of 216. <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
 
 Cost of D14: a budget set to the measured size has no headroom. The next rise needs a budget pull request under D14 or D15, or the owner.
 
