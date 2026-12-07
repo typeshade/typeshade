@@ -17,7 +17,8 @@ export { mapTsTypeToShaderType, lookupTypeName, SUPPORTED_TYPE_NAMES } from './t
 
 export { LoweringScope, type Binding, type BindingKind } from './context.js';
 
-export { lowerExpression, exprType } from './lower/expression.js';
+export { lowerExpression } from './lower/expression.js';
+export { exprType } from './lower/expression/operand-shapes.js';
 
 export { lowerStatements, lowerStatement } from './lower/statement.js';
 

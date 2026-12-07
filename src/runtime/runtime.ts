@@ -20,7 +20,8 @@ import type {
 import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
 import { FramePass, passHost } from './runtime/frame-pass.js';
-import { BufferPool } from './program/buffer-pool.js';
+import { checkDeviceLimits, namedAndDerived, requestLimits } from './runtime/device-limits.js';
+import { BufferPool, type Taken } from './program/buffer-pool.js';
 import {
   checkManifest,
   depthStencilAttachmentOf,
@@ -39,7 +40,7 @@ import {
   type Texture,
   type TextureOptions,
 } from './resources.js';
-import { checkLimitValues, copyLimits, deriveLimits, isMinimumLimit } from './limits.js';
+import { checkLimitValues, copyLimits } from './limits.js';
 
 /** How `createRuntime()` makes a runtime. */
 export interface RuntimeOptions<D extends object = object> {
@@ -260,6 +261,11 @@ const CONSOLE_BYTES = 1 << 20;
 export const NO_CPU_PROGRAM =
   "load(): the CPU tier runs a module's CPU program, which this manifest does not carry; a manifest read from JSON or made by packModule() has none. Load the default export of the module's host import (change 0120, O2 (a)).";
 
+interface Recording {
+  readonly taken: Taken[];
+  pending: PendingConsole[];
+}
+
 interface PendingConsole {
   readonly buffer: RhiBuffer;
   readonly log: ConsoleLog;
@@ -403,6 +409,17 @@ export class RuntimeImpl implements Runtime {
   /** Record the copies of the console buffers pending into `encoder`, and return what reads
    *  them back once it is submitted: it delivers each buffer's lines, and resolves to the count of
    *  each. */
+  recording<T>(owner: Recording, record: () => T): T {
+    const outer = this.#pending;
+    this.#pending = owner.pending;
+    try {
+      return this.pool.within(owner.taken, record);
+    } finally {
+      owner.pending = this.#pending;
+      this.#pending = outer;
+    }
+  }
+
   takeConsole(encoder: RhiCommandEncoder): (() => Promise<SubmitResult['console']>) | undefined {
     const pending = this.#pending;
     this.#pending = [];
@@ -459,6 +476,7 @@ export class RuntimeImpl implements Runtime {
 
 class FrameImpl implements Frame {
   readonly #enc: RhiCommandEncoder;
+  readonly #own: Recording = { taken: [], pending: [] };
   #submitted = false;
 
   constructor(private readonly rt: RuntimeImpl) {
@@ -475,7 +493,7 @@ class FrameImpl implements Frame {
     bindings: NoInfer<B>,
     workgroups: number | readonly number[],
   ): void {
-    pipeline.dispatch(this.#enc, bindings, workgroups);
+    this.rt.recording(this.#own, () => pipeline.dispatch(this.#enc, bindings, workgroups));
   }
 
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
@@ -505,7 +523,7 @@ class FrameImpl implements Frame {
       stencilReadOnly: d?.stencil?.readOnly ?? false,
     });
     try {
-      record(pass);
+      this.rt.recording(this.#own, () => record(pass));
     } finally {
       raw.end();
     }
@@ -515,14 +533,17 @@ class FrameImpl implements Frame {
     if (this.#submitted)
       throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
     this.#submitted = true;
-    const read = this.rt.takeConsole(this.#enc);
+    const read = this.rt.recording(this.#own, () => this.rt.takeConsole(this.#enc));
     // The queue is given the commands before anything is awaited: a texture read started after
     // this call reads the frame (surface section 69).
     const done = this.rt.rhi.submit([this.#enc]);
     const error = this.rt.rhi.popValidationScope();
     let readSettled!: () => void;
     const read$ = new Promise<void>((resolve) => (readSettled = resolve));
-    this.rt.pool.release(read === undefined ? done : Promise.allSettled([done, read$]));
+    this.rt.pool.release(
+      read === undefined ? done : Promise.allSettled([done, read$]),
+      this.#own.taken,
+    );
     try {
       const e = await error;
       if (e !== null) {
@@ -637,83 +658,6 @@ export async function createRuntime<D extends object = object>(
     return new RuntimeImpl(webgpuDevice(device), options, true, supported) as unknown as Runtime<D>;
   }
   throw new Error(`createRuntime(): no tier it may use is here (${why.join('; ')}).`);
-}
-
-/** Check each named limit against the adapter (R1, R2; change 0051, requesting steps 2 and 3).
- *  Pushes R2's reason and returns `'refused'` when the adapter cannot give one; throws R1 for a
- *  name the adapter does not report. An adapter with no limits checks nothing. */
-function requestLimits(
-  limits: Readonly<Record<string, number>>,
-  supported: Readonly<Record<string, number>>,
-  why: string[],
-): Readonly<Record<string, number>> | 'refused' {
-  if (Object.keys(supported).length === 0) return limits;
-  for (const name of Object.keys(limits)) {
-    if (!Object.hasOwn(supported, name))
-      throw new TypeError(
-        `createRuntime({ limits }): "${name}" is not a limit this adapter reports.`,
-      );
-    const asked = limits[name]!;
-    const have = supported[name]!;
-    if (isMinimumLimit(name) ? asked < have : asked > have) {
-      why.push(
-        `webgpu: the adapter supports ${name} ${isMinimumLimit(name) ? 'down to' : 'up to'} ${have}, and createRuntime({ limits }) asks for ${asked}`,
-      );
-      return 'refused';
-    }
-  }
-  return limits;
-}
-
-/** The limits to request: the derived need of `programs`, capped at the adapter's value, merged
- *  with the named limits (requesting steps 4 to 7; change 0051). Empty when the adapter reports
- *  none. */
-function namedAndDerived(
-  options: RuntimeOptions<object>,
-  supported: Readonly<Record<string, number>>,
-  named: Readonly<Record<string, number>> | undefined,
-): Record<string, number> {
-  const merged: Record<string, number> = {};
-  if (Object.keys(supported).length === 0) return merged;
-  for (const [name, need] of Object.entries(
-    deriveLimits(options.programs ?? [], options.emit !== undefined),
-  )) {
-    if (!Object.hasOwn(supported, name)) continue;
-    merged[name] = Math.min(need, supported[name]!);
-  }
-  for (const [name, value] of Object.entries(named ?? {}))
-    merged[name] = isMinimumLimit(name) ? value : Math.max(merged[name] ?? 0, value);
-  for (const name of ['maxStorageBufferBindingSize', 'maxUniformBufferBindingSize']) {
-    const size = named?.[name];
-    if (size === undefined || !Object.hasOwn(supported, 'maxBufferSize')) continue;
-    merged.maxBufferSize = Math.max(
-      merged.maxBufferSize ?? 0,
-      Math.min(size, supported.maxBufferSize!),
-    );
-  }
-  return merged;
-}
-
-/** Check each named limit against the host's device (R1, R3; change 0051). A device with no
- *  limits checks nothing. */
-function checkDeviceLimits(
-  limits: Readonly<Record<string, number>>,
-  deviceLimits: object | undefined,
-): void {
-  const have = copyLimits(deviceLimits);
-  if (Object.keys(have).length === 0) return;
-  for (const name of Object.keys(limits)) {
-    if (!Object.hasOwn(have, name))
-      throw new TypeError(
-        `createRuntime({ limits }): "${name}" is not a limit this device reports.`,
-      );
-    const asked = limits[name]!;
-    const value = have[name]!;
-    if (isMinimumLimit(name) ? asked < value : asked > value)
-      throw new TypeError(
-        `The device has ${name} ${value}; createRuntime({ limits }) asks for ${asked}. Request the limit in requestDevice({ requiredLimits }) for this device, or omit device so the runtime requests it.`,
-      );
-  }
 }
 
 let fallback: Promise<Runtime> | undefined;

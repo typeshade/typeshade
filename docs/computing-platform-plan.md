@@ -102,7 +102,7 @@ function-level reverse mode and `gradCheck`. Do not treat this as proof that
 the implemented slices and the manifest/runtime work separately.
 
 **Important distinction for WebGL2:** change 0054 has code on `main`, so the
-runtime is not accurately described as WebGPU-only or all compute as
+runtime is not accurately described as limited to WebGPU, or all compute as
 CPU-only on WebGL2. Its phased implementation and per-feature limitations
 still require measurement and fallback diagnostics.
 

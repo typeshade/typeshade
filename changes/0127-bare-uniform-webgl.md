@@ -130,7 +130,7 @@ At that baseline, [src/core/backends/glsl.ts](../src/core/backends/glsl.ts) reje
 shader-owned non-struct uniforms after the existing host-owned loose-uniform branch.
 [src/core/manifest.ts](../src/core/manifest.ts) expected a named uniform block.
 [src/core/host-draw.ts](../src/core/host-draw.ts) uploaded packed bytes directly.
-The program runtime's [src/runtime/gl-draw.ts](../src/runtime/gl-draw.ts) already added
+The program runtime's [src/runtime/gl-draw.ts](../src/runtime/gl-draw.ts) already added <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/runtime/gl-draw/ -->
 16-byte tail padding in uploadBlock.
 
 The proposed block fits those existing interfaces. Loose uniforms also worked in the

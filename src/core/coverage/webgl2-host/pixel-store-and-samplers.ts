@@ -13,7 +13,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     webgl2: andGap(
       typed('scripts/user-journey.ts', 'call-layer image upload'),
       6,
-      'write and mipmaps: 0050 is WebGPU only (changes/0050-texture-write.md:323-325, 331)',
+      'write and mipmaps: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:323-325, 331)',
       637,
     ),
   },
@@ -71,7 +71,7 @@ export const PIXEL_STORE_AND_SAMPLERS_ROWS: readonly Row[] = [
     name: '`EXT_texture_filter_anisotropic`',
     covers: ['webgl:EXT_texture_filter_anisotropic'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl.constructor (a host GPUSampler is bound as is); src/runtime/gl-draw.ts#samplerOf (samplerOf takes a WebGLSampler)',
+      'src/runtime/resources.ts#SamplerImpl.constructor (a host GPUSampler is bound as is); src/runtime/gl-draw/draw-handles.ts#samplerOf (samplerOf takes a WebGLSampler)',
     note: 'a host sampler carries the anisotropy: a host GPUSampler on WebGPU, a host WebGLSampler on WebGL2',
     webgpu: andGap(
       raw('GPUSampler', 'a host GPUSampler with maxAnisotropy is bound as is'),

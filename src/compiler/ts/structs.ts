@@ -17,15 +17,6 @@ import type { CollectionState } from './structs/collection-state.js';
 import { finaliseStructs } from './structs/finalise-structs.js';
 import { reachableCandidates } from './structs/inheritance.js';
 import { collectLiteralStructs } from './object-classes/literal-struct.js';
-export { inferredFieldOf } from './structs/field-shapes.js';
-export { hasRefusedIoAttribute } from './structs/entry-io.js';
-export { noteRefusedGenerics } from './structs/candidates.js';
-export {
-  checkOverrideKinds,
-  abstractRefusal,
-  memberShapeSentences,
-  withUnimplementedAbstracts,
-} from './structs/abstract-checks.js';
 
 export const emittedStructDecls = (structs: readonly CollectedStruct[]): StructDecl[] =>
   structs.filter((s) => !s.namespace).map((s) => s.decl);

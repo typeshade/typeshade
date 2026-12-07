@@ -1,0 +1,57 @@
+<!-- Parent: ../AGENTS.md -->
+<!-- Generated: 2026-12-06 -->
+
+# scripts
+
+## Purpose
+
+Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, hooks and the issue-scope reader. Score 27: 144 entries, 11 subdirectories, own test files, many CLI entries. `../AGENTS.md` (Tests, Gate discipline, Docs follow the code) says what each gate proves. This file says how the files are laid out.
+
+## Structure
+
+| Directory                               | Holds                                                                |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `bundle-boundary/`                      | Fixture `bundle-boundary/eager-runtime.ts` for `bundle-boundary.ts`. |
+| `code-shape/`                           | Signals of `code-shape.ts`.                                          |
+| `convert-evidence/`                     | Modules of `convert-evidence.ts`.                                    |
+| `move-declarations/`                    | Modules of `move-declarations.ts`.                                   |
+| `move-purity/`                          | Modules of `move-purity.ts`. The largest subdirectory.               |
+| `remove-comments/`, `remove-reexports/` | Modules of the two removal tools.                                    |
+| `scope/`                                | Context-pack modules of `scope.ts` and `scope-backtest.ts`.          |
+| `symbol-anchors/`                       | Grammar of the symbol anchors (`symbol-anchors/grammar.ts`).         |
+| `benchmarks/`                           | Recorded benchmark JSON. Data, not code.                             |
+| `__render-goldens__/`                   | Image golden of `render-rt-golden.ts`.                               |
+
+## Where to look
+
+| Task                       | Location                                                                                                                                                                    |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run a gate                 | `package.json` scripts `gate:*`; entries `compile-gate.ts`, `gpu-differential.ts`, `user-journey.ts`, `perf-gate.ts`, `render-rt-golden.ts`, `bundle-boundary.ts`           |
+| Add a GPU differential arm | `gpu-differential.ts` imports each arm: `class-arm.ts`, `common-modules-arm.ts`, `libm-arm.ts`, `resident-failure-arm.ts`, `resource-call-arm.ts`, `rhi-conformance-arm.ts` |
+| Browser launch for a gate  | `gate-browser.ts`, `gate-children.ts`                                                                                                                                       |
+| Re-bake a generated file   | `bake-*.ts`; run the matching `bake:*` script                                                                                                                               |
+| Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                        |
+| Commit policy              | `precommit.ts`, `hook-target.ts`, `install-hooks.ts`                                                                                                                        |
+| Move and comment policy    | `move-purity.ts`, `comment-policy.ts`, `file-size-policy.ts`, `test-location-policy.ts`                                                                                     |
+| Test selection             | `affected-tests.ts`, `typescript-tests.ts`, `doc-tests.ts`, `doc-test-selection.ts`, `run-sharded-tests.ts`                                                                 |
+| Packaging                  | `publish-manifest.ts`, `package-smoke.mjs`, `build-info.ts`                                                                                                                 |
+| Bug-origin analysis        | `szz.ts`                                                                                                                                                                    |
+| Issue context pack         | `scope.ts`, `scope-backtest.ts`                                                                                                                                             |
+
+## Conventions
+
+- Each CLI is a Bun-run file. `package.json` names it as `bun scripts/<file>`. Nothing imports these files as library modules, except the tests and the sibling modules listed above.
+- A test sits beside its subject (`ifchange.ts`, `ifchange.test.ts`). The root `vitest.config.ts` includes `scripts/**/*.test.ts`.
+- A policy script splits the rule from the entry. The rule is in a `*-policy.ts` file or a subdirectory. The entry exports `runCli` so that tests call it in process.
+- A baseline is a JSON file beside the script: `comment-baseline.json`, `file-size-baseline.json`, `test-location-baseline.json`, `gap-register-baseline.json`, `bundle-budget.json`, `bundle-ceiling.json`. Re-bake with the matching `bake:*` script. Never edit a baseline by hand.
+- `bench-*.mjs` and `package-smoke.mjs` are plain ESM JavaScript. All other code is TypeScript.
+- Git and other tools run with an argument array and throw on a non-zero exit (`../AGENTS.md#gate-discipline`).
+- The files `entry-calls-page.ts`, `gl-compute-page.ts`, `gl-kernel-page.ts` and `rhi-conformance-page.ts` are bundled for the browser. Keep Node-only imports out of them.
+
+## Anti-patterns
+
+- Do not raise a number in `bundle-ceiling.json` outside a pull request that implements an accepted proposal (`../AGENTS.md`, Tests).
+- Do not add a gate that passes on an empty set. Add a test that feeds it a known failure first.
+- Do not edit `gen-example-registry.ts` output by hand. It carries a DO NOT EDIT marker.
+- `bake-capability-coverage.ts` output carries `doc-refs: skip-file`. Do not remove the marker.
+- `compile-gate.ts` is 3,686 lines with embedded WGSL fixtures. Add a new case in its own module where one fits, as `compile-gate-recursion.ts` does.

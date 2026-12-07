@@ -13,10 +13,9 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test sets a topology; the runtime writes the default (src/runtime/program.ts:1671; src/rhi/webgpu.ts:418-422); topology, cullMode, frontFace; a strip drawn with indices needs stripIndexFormat, which the runtime does not set (to measure)',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test sets a topology; every draw runs triangle-list (`GL_TOPOLOGY` of `src/rhi/webgl2.ts`); topology, cullMode, frontFace',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "interpolation: flat on a triangle strip, from the first vertex of each triangle" on WebGL2',
     ),
   },
   {
@@ -44,10 +43,9 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test sets frontFace; every draw uses ccw; topology, cullMode, frontFace',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): culling is none in every WebGL2 draw, so no frame shows the front face (`drawStateOf` of `src/rhi/webgl2.ts`); topology, cullMode, frontFace',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "culling: frontFace ccw in WebGPU clip space, the back face culled" on WebGL2',
     ),
   },
   {
@@ -62,10 +60,9 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no frame shows a cull mode; the only test that sets one checks a pipeline-cache key (src/runtime/runtime.test.ts:391); topology, cullMode, frontFace',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): every WebGL2 draw uses cullMode none (`drawStateOf` of `src/rhi/webgl2.ts`); topology, cullMode, frontFace',
-      645,
+    webgl2: typed(
+      'scripts/compile-gate.ts',
+      'the RHI leg (scripts/rhi-conformance-arm.ts): read by the RHI conformance case "culling: frontFace ccw in WebGPU clip space, the back face culled" on WebGL2',
     ),
   },
   {
@@ -104,7 +101,7 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     name: '`GPUProgrammableStage.entryPoint`',
     covers: ['GPUProgrammableStage.entryPoint'],
     evidence:
-      'src/runtime/program.ts#entryOf|ProgramImpl~"entryPoint: vs.emitted"; src/runtime/gl-draw.ts#GlRenderPrograms.render',
+      'src/runtime/program.ts#entryOf|ProgramImpl~"entryPoint: vs.emitted"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms.render',
     webgpu: typed(
       'journeys/mnist/journey.mjs',
       'module, entryPoint and constants from the manifest and RenderState.constants (change 0028)',
@@ -120,7 +117,7 @@ export const PRIMITIVE_STAGE_AND_QUERY_SET_ROWS: readonly Row[] = [
     name: '`GPUProgrammableStage.constants`',
     covers: ['GPUProgrammableStage.constants'],
     evidence:
-      'src/runtime/program.ts#RenderState.constants|ProgramImpl~"wgslConstants(this.manifest, plan.constants)"; src/runtime/gl-draw.ts#GlRenderPrograms~"plan.constants"',
+      'src/runtime/program.ts#RenderState.constants|ProgramImpl~"wgslConstants(this.manifest, plan.constants)"; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"plan.constants"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'module, entryPoint and constants from the manifest and RenderState.constants (change 0028)',

@@ -4,8 +4,7 @@
 {
   "title": "Host: one helper on the CPU and the GPU",
   "blurb": "A terrain `height` function that the fragment entry draws on the GPU and the host calls on the CPU. The host draws the terrain with `fs(canvas, { view })`, then calls `height([u, v])` for the height under the cursor: a plain number, from the same code at `f32` precision, with no read of the canvas (surface §64).",
-  "renderable": false,
-  "reason": "no entry point"
+  "renderable": true
 }
 */
 

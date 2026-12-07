@@ -1,4 +1,4 @@
-import { andGap, gap, na, raw, type Row, typed } from '../model.js';
+import { andGap, gap, raw, type Row, typed } from '../model.js';
 
 export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
   {
@@ -26,7 +26,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     ),
     webgl2: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test reads a mip filter on WebGL2 (`createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); the sampler sets one filter for min and mag; a WebGL2 texture has one level (`createTexture` and `createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); a mip chain to filter over: 0050 is WebGPU only (changes/0050-texture-write.md:323-325, 331)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test reads a mip filter on WebGL2 (`createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); the sampler sets one filter for min and mag; a WebGL2 texture has one level (`createTexture` and `createSampler` of `GlDevice` in `src/rhi/webgl2.ts`); a mip chain to filter over: not supported yet on the WebGL2 tier, change 0050 covers WebGPU (changes/0050-texture-write.md:323-325, 331)',
       645,
     ),
   },
@@ -43,8 +43,10 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
       'the runtime rethrows only the message of the platform error, as a new Error, so no runtime program reports the reason (src/runtime/program.ts:1582-1583, 1678-1679)',
       639,
     ),
-    webgl2: na(
-      'the WebGPU pipeline error reason; WebGL2 reports a failed program through its info log',
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime does not turn a failed link into a reason',
+      639,
     ),
   },
   {
@@ -197,7 +199,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUTextureAspect`',
     covers: ['GPUTextureAspect'],
     evidence:
-      'src/runtime/resources.ts#TextureImpl.destroy; src/runtime/gl-draw.ts#GlTextureImpl.readFloats; src/rhi/webgl2.ts#depthToColour',
+      'src/runtime/resources.ts#TextureImpl.destroy; src/runtime/gl-draw/texture.ts#GlTextureImpl.readFloats; src/rhi/webgl2.ts#depthToColour',
     note: '3 members. depth-only on a depth32float read; stencil-only is a sub-gap; the stencil-only aspect is the capability of table D row WEBGL_stencil_texturing (group 6)',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts'),
@@ -208,7 +210,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     webgl2: andGap(
       typed('scripts/compile-gate.ts'),
       6,
-      'the stencil-only aspect has no typed spelling; WebGL2 reads depth through a copy to r32float and refuses other depth formats (`GlTextureImpl.readFloats` of `src/runtime/gl-draw.ts`; `depthToColour` of `src/rhi/webgl2.ts`)',
+      'the stencil-only aspect has no typed spelling; WebGL2 reads depth through a copy to r32float and refuses other depth formats (`GlTextureImpl.readFloats` of `src/runtime/gl-draw/texture.ts`; `depthToColour` of `src/rhi/webgl2.ts`)',
       637,
     ),
   },
@@ -218,7 +220,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUTextureDimension`',
     covers: ['GPUTextureDimension'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
+      'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     note: '3 members. 2d, 3d on WebGPU; 2d on WebGL2; 1d is a sub-gap on WebGPU and refused on WebGL2',
     webgpu: andGap(
       typed('scripts/compile-gate.ts'),
@@ -228,7 +230,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     ),
     webgl2: typed(
       'scripts/compile-gate.ts',
-      'also: refused (Rule 10.5) for 1d; refused (Rule 11.11) for 3d (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`)',
+      'also: refused (Rule 10.5) for 1d; refused (Rule 11.11) for 3d (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`)',
     ),
   },
   {
@@ -237,8 +239,8 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUTextureFormat`',
     covers: ['GPUTextureFormat'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions.format|layoutOf; src/rhi/webgl2.ts#specOf|formatOf; src/runtime/gl-draw.ts#GlTextureImpl.constructor; changes/0050-texture-write.md:96-97, 387',
-    note: '101 members. grouped: 8/16/32-bit colour, srgb, packed (rgb10a2, rg11b10, rgb9e5), depth24plus, depth32float typed on WebGPU; stencil8, depth24plus-stencil8, depth32float-stencil8 pass to createTexture on WebGPU but have no stencil state (sub-gap); depth16unorm is a depth attachment that read() cannot copy (sub-gap); BC, ETC2, EAC and ASTC compressed (52 names): no upload path; 0050 does not cover compressed blocks (changes/0050-texture-write.md:387); sampling is a sub-gap; 3-component and LUMINANCE formats exist only on WebGL2 (D); on WebGL2, r16, rg16 and rgba16 in unorm and snorm and rgb9e5ufloat are refused by texture() (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`); the 16-bit norm formats and rgb9e5ufloat as targets are not measured',
+      'src/runtime/resources.ts#TextureOptions.format|layoutOf; src/rhi/webgl2.ts#specOf|formatOf; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; changes/0050-texture-write.md:96-97, 387',
+    note: '101 members. grouped: 8/16/32-bit colour, srgb, packed (rgb10a2, rg11b10, rgb9e5), depth24plus, depth32float typed on WebGPU; stencil8, depth24plus-stencil8, depth32float-stencil8 pass to createTexture on WebGPU but have no stencil state (sub-gap); depth16unorm is a depth attachment that read() cannot copy (sub-gap); BC, ETC2, EAC and ASTC compressed (52 names): no upload path; 0050 does not cover compressed blocks (changes/0050-texture-write.md:387); sampling is a sub-gap; 3-component and LUMINANCE formats exist only on WebGL2 (D); on WebGL2, r16, rg16 and rgba16 in unorm and snorm and rgb9e5ufloat are refused by texture() (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); the 16-bit norm formats and rgb9e5ufloat as targets are not measured',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts'),
       6,
@@ -248,7 +250,7 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     webgl2: andGap(
       typed('scripts/compile-gate.ts'),
       6,
-      'stencil8, depth24plus-stencil8 and depth32float-stencil8 have no stencil state, and texture() refuses stencil8 (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`); depth16unorm cannot be copied by read() (src/runtime/resources.ts:153-155); BC, ETC2, EAC and ASTC (52 names) have no upload path (changes/0050-texture-write.md:387); r16, rg16 and rgba16 in unorm and snorm (6 names) and rgb9e5ufloat are refused by texture() (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`) and are not measured; roadmap row 13b names the tier-1 formats (docs/roadmap.md:228), and the surface text lists the 16-bit snorm names among them (docs/use-typeshade-surface.md:5377-5381)',
+      'stencil8, depth24plus-stencil8 and depth32float-stencil8 have no stencil state, and texture() refuses stencil8 (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); depth16unorm cannot be copied by read() (src/runtime/resources.ts:153-155); BC, ETC2, EAC and ASTC (52 names) have no upload path (changes/0050-texture-write.md:387); r16, rg16 and rgba16 in unorm and snorm (6 names) and rgb9e5ufloat are refused by texture() (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`) and are not measured; roadmap row 13b names the tier-1 formats (docs/roadmap.md:228), and the surface text lists the 16-bit snorm names among them (docs/use-typeshade-surface.md:5377-5381)',
       637,
     ),
   },
@@ -271,12 +273,12 @@ export const LOAD_OP_TO_VERTEX_STEP_MODE_ROWS: readonly Row[] = [
     name: '`GPUTextureViewDimension`',
     covers: ['GPUTextureViewDimension'],
     evidence:
-      'src/runtime/program.ts#layoutEntry~"viewDimension"; src/runtime/gl-draw.ts#GlTextureImpl.constructor; src/runtime/gl.ts#GlComputePipelineImpl~"textureDim"|GL_TARGET',
+      'src/runtime/program.ts#layoutEntry~"viewDimension"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; src/runtime/gl.ts#GlComputePipelineImpl~"textureDim"|GL_TARGET',
     note: '6 members. from the binding type; cube-array and 1d refused on WebGL2 (Rule 10.5)',
     webgpu: typed('src/compiler/ts/texture-dims.test.ts'),
     webgl2: typed(
       'src/compiler/ts/texture-dims.test.ts',
-      'also: refused (Rule 10.5) for cube-array and 1d; refused (Rule 11.11) for 2d-array and 3d (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`). WebGL2 has no bind group layout; the view dimension is the declared texture dimension (`GlComputePipelineImpl` of `src/runtime/gl.ts`)',
+      'also: refused (Rule 10.5) for cube-array and 1d; refused (Rule 11.11) for 2d-array and 3d (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`). WebGL2 has no bind group layout; the view dimension is the declared texture dimension (`GlComputePipelineImpl` of `src/runtime/gl.ts`)',
     ),
   },
   {

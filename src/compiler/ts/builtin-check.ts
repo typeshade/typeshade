@@ -13,7 +13,6 @@ import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { MAX_CLIP_DISTANCES, MAX_LOCATION, locationRefusal } from './attribute-types.js';
 import { unknownNameSentence } from './unknown-names.js';
-import { isIntegerVarying } from '../../core/passes/varying-interpolate.js';
 import { unreadDecoratorSite, unreadDecoratorRefusal } from './builtin-check/unread-site.js';
 
 export type BuiltinStage = 'vertex' | 'fragment' | 'compute';
@@ -321,46 +320,6 @@ export const BUILTIN_STAGE_RULES: Readonly<
   subgroup_id: [{ stage: 'compute', direction: 'input' }],
   num_subgroups: [{ stage: 'compute', direction: 'input' }],
 };
-
-export function checkLocationType(
-  diagnostics: TsCompilerDiagnostic[],
-  sourceFile: ts.SourceFile,
-  node: ts.Node,
-  name: string,
-  type: ShaderType,
-  interpolate?: string,
-): void {
-  if (interpolate !== undefined && isIntegerVarying(type) && !/^flat\b/.test(interpolate)) {
-    diagnostics.push(
-      makeDiagnostic(
-        sourceFile,
-        node,
-        `"${name}" is "${authorTypeText(type)}" at a location, so its interpolation is "flat"; ` +
-          `"${interpolate}" is not one an integer has. Drop the interpolate option — it is ` +
-          `derived from the type — or send an f32.`,
-        TS_CODES.TYPE_MISMATCH,
-      ),
-    );
-    return;
-  }
-  if (type.kind === 'f64' || type.kind === 'vec64') return;
-  const ok =
-    (type.kind === 'scalar' && type.scalar !== 'bool') ||
-    (type.kind === 'vec' && type.elem !== 'bool');
-  if (ok) return;
-  diagnostics.push(
-    makeDiagnostic(
-      sourceFile,
-      node,
-      `"${name}" is at a location and is "${authorTypeText(type)}"; a value passed between stages ` +
-        `is a numeric scalar or a numeric vector. ` +
-        (typeKey(type) === 'bool' || (type.kind === 'vec' && type.elem === 'bool')
-          ? 'Send a u32 and compare it.'
-          : 'Send its components as separate locations.'),
-      TS_CODES.TYPE_MISMATCH,
-    ),
-  );
-}
 
 export function checkBuiltinType(
   diagnostics: TsCompilerDiagnostic[],

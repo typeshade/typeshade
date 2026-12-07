@@ -1,7 +1,7 @@
 import type { ConstDecl, Expr } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import type { LoweringScope } from './context.js';
-import { foldConstNumber } from './loop-bound.js';
+import { foldConstNumber } from './loop-bound/fold-const.js';
 import { fitsTarget, isIntScalar } from './lit-coerce.js';
 
 export function foldIndexConst(expr: Expr, scope: LoweringScope): number | undefined {
@@ -48,6 +48,13 @@ export function foldIndexConst(expr: Expr, scope: LoweringScope): number | undef
   const value = foldConstNumber(candidate, scope);
   return value !== undefined && fitsTarget(value, expr.type) ? value : undefined;
 }
+
+export const moduleScalarValue = (c: {
+  readonly type: ShaderType;
+  readonly valueExpr?: Expr;
+  readonly cpuValue?: number | boolean;
+}): number | boolean | undefined =>
+  c.type.kind !== 'scalar' || Object.is(c.cpuValue, NaN) ? undefined : c.cpuValue;
 
 export function moduleIndexConst(
   c: Pick<ConstDecl, 'type' | 'valueExpr'> & Partial<Pick<ConstDecl, 'wgslValue'>>,

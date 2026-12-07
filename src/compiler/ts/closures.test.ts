@@ -586,18 +586,16 @@ export function run(k: f32): f32 {
     );
   });
 
-  it('be a value while it captures a variable (proposal 0162, part 2)', () => {
-    const asValue = (name: string): string =>
-      `${TS_CODES.UNSUPPORTED} "${name}" is a function, and a shader has no function values: nothing at run time can hold one, return one or choose between two. Call it where its value is needed, "${name}(...)", or hand it to a parameter that takes a function (Rule 8.18).`;
+  it('be a value while it writes a variable it captures (proposal 0162, D5)', () => {
     expect(
-      only(
+      errorsOf(
         RUN(`export function run(k: f32): f32 {
-  const f = (x: f32): f32 => x + k;
+  const f = (x: f32): f32 => { k += x; return k; };
   const g = f;
-  return k;
+  return k + g(1.);
 }`),
       ),
-    ).toBe(asValue('f'));
+    ).toEqual([]);
   });
 });
 

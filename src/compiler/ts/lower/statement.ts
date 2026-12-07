@@ -17,10 +17,6 @@ import { type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../context.js';
 import { lowerExpressionStatement } from './statement/expression-statement.js';
-export {
-  lowerVoidArrowBody,
-  lowerExpressionAsStatement,
-} from './statement/expression-statement.js';
 import { lowerChainPrelude } from './chains.js';
 import { absentUnion } from '../union/coerce.js';
 import {
@@ -41,7 +37,10 @@ import {
   reportIntLitRange,
 } from '../lit-coerce.js';
 import { lowerExpression } from './expression.js';
-import { lowerFor, lowerForOf, lowerWhile, mainReadTypes } from './control.js';
+import { lowerFor } from './control.js';
+import { lowerForOf } from './control/for-of.js';
+import { lowerWhile } from './control/while.js';
+import { mainReadTypes } from './control/for-header.js';
 import { lowerSwitch } from './control/switch.js';
 import { refusedBySemantics } from '../semantic.js';
 import { withSpan } from '../span.js';
@@ -52,7 +51,6 @@ import { truncate } from './statement/truncate.js';
 import { lowerSuperCall } from './statement/declaration-forms.js';
 import { lowerVariableStatement } from './statement/declaration.js';
 import { lowerBlock, lowerIf } from './statement/branch.js';
-export { lowerDeclarationList } from './statement/declaration.js';
 
 export function lowerStatements(
   statements: readonly ts.Statement[],

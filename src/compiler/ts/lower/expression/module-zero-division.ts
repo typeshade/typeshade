@@ -33,6 +33,7 @@ export function moduleZeroDivision(
   if (kind === undefined || (bop !== '/' && bop !== '%') || !divisorIsZero(right, scope)) {
     return undefined;
   }
+  if (intElem(left.type) === undefined && !scope.preservesConstantF32()) return undefined;
   const typed =
     operandOrigin(left, node.left, scope, sourceFile) === 'typed' ||
     operandOrigin(right, node.right, scope, sourceFile) === 'typed';

@@ -66,6 +66,11 @@ and every person reads this file before any other document of this repository.
 - What it means: before the owner decides on a proposal or a merge, the agent shows what the
   change does, with one example before and after, and the options with their costs.
   `CLAUDE.md` (Merging) carries the procedure.
+- Addition, 2026-12-05: OD-14 changes when the owner is shown a change. For the cases of OD-14
+  (a fix that follows an existing rule or entry, the words of a diagnostic, a proposal whose
+  questions the owner answered, a ceiling rise inside an implementing pull request), the agent
+  shows the change after the merge, in the report. For what stays with the owner (OD-14), the
+  agent shows it before the owner decides, as this entry says.
 
 ### OD-5. An object is passed as JavaScript passes it, with no qualifier; an entry's I/O stays in the type
 
@@ -264,3 +269,103 @@ and every person reads this file before any other document of this repository.
   - Agents look for such gaps actively, rather than waiting for a developer to hit one, and keep
     the list of refusals that are gaps as open work until each is closed.
   - An agent does not recommend keeping such a refusal as a way to keep the language small.
+
+### OD-13. A form with one meaning is read; a form with none or several is refused with its reason; nothing is dropped with no word
+
+- Date: 2026-12-05. The orchestrating session had a list of open questions for the owner. The
+  owner asked why the answers needed the owner's opinion. The session then found the cause
+  described below.
+- The owner's words: "답변에 제 의견이 필요한 이유는? 없어도 되는거 아닌가 싶어서"; "규칙조차 사실
+  이런 질문이 오는 정도면 다시 고민해야하는거 아니예요? 어디선가 이상한게 있다는건데". English:
+  "Why does the answer need my opinion? I wonder whether it could go without."; "If even the
+  rules let such questions come, should they not be thought over again? Something is wrong
+  somewhere."
+- What the agent found: the rules sent three kinds of question to the owner as one kind. Kind (a)
+  is a question of what TypeShade is. Kind (b) is a question whose answer follows from decisions
+  the owner already made. Kind (c) is a mechanical signature. The first cause the agent named:
+  OD-9 and OD-12 meet on every form that TypeScript accepts and that has no meaning on the GPU.
+  The owner had answered that shape three times in the same way, with no general entry. Each of
+  the three forms was refused: a `boolean` value of `invariant`, a union of `interpolate`
+  literals, and a union of option object types.
+- The sentence the agent wrote, in the owner's language: "뜻이 하나로 정해지는 형태는 읽는다.
+  뜻이 없거나 둘 이상인 형태는 이유를 말하는 문장으로 거절한다. 어떤 형태도 말없이 버리지
+  않는다." English: "A form whose meaning is one is read. A form with no meaning, or with more than
+  one, is refused with a sentence that says why. No form is dropped with no word." The agent asked
+  whether the sentence was right. The owner answered "네".
+- What it means:
+  - A form whose meaning on the GPU is one is read, and the program means that.
+  - A form with no meaning, or with more than one, is refused. The diagnostic says why, in a
+    sentence of its own.
+  - No form is dropped with no word: the compiler never ignores a form and never reads it in a
+    way that is not its meaning.
+  - Where TypeScript accepts a form that has no single meaning on the GPU, the refusal rests on
+    this entry. It is not "the compiler's convenience" (OD-12).
+  - Where the form has one meaning, OD-12 holds. The refusal is a gap to close (OD-3, OD-9).
+  - "Not supported yet" stays a temporary refusal, and its diagnostic says so (OD-9, OD-10).
+  - The three earlier answers are instances of this entry: the `boolean` value of `invariant`,
+    the union of `interpolate` literals and the union of option object types.
+  - The agent applies this entry to a question it answers. The agent records the application in
+    the pull request and reports it to the owner after the merge. The agent does not ask first.
+  - A question that this entry does not answer still goes to the owner (OD-14, "What stays with
+    the owner").
+
+### OD-14. The agent decides what the owner's entries already decide, and reports after
+
+- Date: 2026-12-05. In one message the agent showed the sentence of OD-13, four more changes and
+  what stays with the owner. It asked whether the sentence was right and whether any of the five
+  changes should be left out. The owner answered once: "네". The five changes are change 1
+  (OD-13) and changes 2 to 5 below.
+- The owner's words: the same as OD-13, and the one answer "네".
+- What the agent found, besides the first cause (OD-13):
+  - A fix that makes the compiler follow an existing rule became a proposal, because it adds a
+    rule sentence, a surface row or a diagnostic text. Proposal 0167 (Amendments A1, A2 and A3)
+    and proposal 0171 are the cases.
+  - The words of a diagnostic waited for the owner, because Rule 12.5 makes a text part of the
+    contract.
+  - The bundle ceilings have 0 to 14 bytes of room. An accepted feature asks the owner each time.
+- What it means:
+  - Change 2. A fix that makes the compiler follow an existing rule or an entry of this file is a
+    bug fix. It stays a bug fix when it adds a refusal sentence or a surface row. It needs no
+    proposal. Four conditions hold: two independent reviews, the required checks green, a report
+    after the merge, and one example before and after in that report.
+  - Change 3. The agent chooses the words of a diagnostic. A test still pins each text (Rule
+    12.5). The merge report shows the texts before and after to the owner.
+  - Change 4. When the owner answers the questions of a proposal, the answer covers the merge.
+    The merge follows when the reviews and the checks pass. It needs no separate "merge".
+  - Change 5. The implementing pull request of an accepted proposal may raise a bundle ceiling by
+    the measured amount. The report gives the cumulative rise.
+  - What stays with the owner:
+    - A new name or a new construct.
+    - A choice of meaning that the entries do not answer.
+    - A change of an entry.
+    - A deletion that cannot be undone.
+- Cost recorded:
+  - With changes 2 and 3, the owner does not see a sentence that an author reads before it
+    merges. A wrong sentence is corrected after the merge.
+  - Change 5 weakens the guard against a slow growth of the bundles.
+- Addition, 2026-12-05, to OD-4: for the cases of this entry, the owner sees the change after the
+  merge, in the report. For what stays with the owner, the owner sees it before.
+
+### OD-15. The WebGL2 tier reaches parity with WebGPU before the first release, by the roadmap the owner chose
+
+- Date: 2026-12-06. The agent listed the places that called a capability "WebGPU only", fixed
+  their words (pull request #2033) and wrote a roadmap with six workstreams
+  (`.omo/plans/webgl2-parity-roadmap.md`). It asked four questions, each with a recommended
+  answer. After the release was prepared, it asked whether to publish 0.1.0.
+- The owner's words: "규칙 변경: 풀기, 묶음별 제안서 (추천)"; "결과 차이: 기록하고 허용 (추천)";
+  "확장 정책: 확장 우선, 없으면 에뮬레이션 (추천)"; "순서: W5→W4→W2→W1→W3→W6 (추천)". To the
+  publish question: "게시 승인: 나중에 게시", then "0.1.0 전 구현부터".
+- What it means:
+  - Rule 10.5's deferral of the GLSL lowerings #130 to #139 is lifted. Each workstream that
+    changes a rule (Rules 10.3, 10.5, 11.8, 11.11) does so through its own change proposal,
+    accepted before its implementation.
+  - Where WebGL2 can give only a defined divergence (a multisampled texture read through its
+    resolve, a gather at texel edges, a cube array at face seams), the form is supported. The
+    divergence is a `target` row of the determinism report, and a test holds it.
+  - A capability that a WebGL2 extension gives uses the extension when the context has it, and an
+    emulation that gives the same result when it does not. Only when neither gives the same
+    result does the form stay "not supported yet", with its issue.
+  - The order of the work is W5 (tests the coverage table owes), W4 (kernel functions), W2 (GLSL
+    lowerings of #641), W1 (the texture family), W3 (the runtime's host surface), W6 (gaps on both
+    tiers).
+  - The work comes before the first official release (Rule 13.9): 0.1.0 is published later.

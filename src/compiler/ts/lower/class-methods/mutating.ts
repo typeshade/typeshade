@@ -6,7 +6,8 @@ import type { Expr, Stmt } from '../../../../core/ir/nodes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { readOnlyPhrase, writableRemedy, type LoweringScope, writeRules } from '../../context.js';
 import { lowerUserCall } from '../expression-misc.js';
-import { captureArguments } from '../local-functions.js';
+import { withoutValueArguments } from '../../function-values/arguments.js';
+import { captureArguments } from '../local-functions/captures.js';
 import { heldRefusal } from '../pending-shares.js';
 import {
   checkFunctionAccess,
@@ -70,7 +71,7 @@ export function lowerCopyCall(
       leading.push(value);
     }
   }
-  const fnAt = cf.takesFunctions ?? new Set<number>();
+  const fnAt = withoutValueArguments(cf.takesFunctions, node, sourceFile, scope);
   const written = (node.arguments ?? []).filter((_, i) => !fnAt.has(i));
   return lowerUserCall(node, decl, sourceFile, scope, diagnostics, {
     shown: cf.shown,

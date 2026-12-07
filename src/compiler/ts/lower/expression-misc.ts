@@ -7,15 +7,11 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import { f32T, f64T, type ShaderType } from '../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
-export {
-  lowerScalarCastCall,
-  lowerExpandCall,
-  lowerRandomCall,
-} from './expression-misc/scalar-calls.js';
 import { reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { readonlyClassUpcast } from '../class-upcasts.js';
 import { withoutValueArguments } from '../function-values/arguments.js';
-import { captureArguments } from './local-functions.js';
+import { isFunctionValue } from '../function-values/registry.js';
+import { captureArguments } from './local-functions/captures.js';
 import { lowerReferenceArgument } from './references.js';
 import { pushDiag } from './push-diag.js';
 import { TS_CODES } from '../codes.js';
@@ -30,6 +26,15 @@ import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '.
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
 import { functionTypeOf, shapeOf } from './function-types.js';
 import type { FunctionShape } from './function-types.js';
+
+function wantsContext(value: Expr, want: ShaderType | undefined): boolean {
+  return (
+    want !== undefined &&
+    isFunctionValue(value.type) &&
+    isFunctionValue(want) &&
+    typeKey(value.type) !== typeKey(want)
+  );
+}
 
 export function lowerUserCall(
   node: ts.CallExpression | ts.NewExpression,
@@ -259,15 +264,11 @@ export function lowerGenericCall(
   if (leading === undefined) return undefined;
   const values: Expr[] = [];
   for (const [i, value] of lowered.entries()) {
+    const want = decl.params[leading.length + i]?.type;
     const one =
-      value ??
-      scope.lower.expression(
-        written[i]!,
-        sourceFile,
-        scope,
-        diagnostics,
-        decl.params[leading.length + i]?.type,
-      );
+      value !== undefined && !wantsContext(value, want)
+        ? value
+        : scope.lower.expression(written[i]!, sourceFile, scope, diagnostics, want);
     if (one === undefined) return undefined;
     values.push(one);
   }

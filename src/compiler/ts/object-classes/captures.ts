@@ -80,10 +80,21 @@ function rootIdentifier(e: ts.Expression): ts.Identifier | undefined {
   return ts.isIdentifier(at) ? at : undefined;
 }
 
-export function writtenAfter(
-  decl: ts.Node,
-  literal: ts.ObjectLiteralExpression,
-): ts.Node | undefined {
+export function writesOf(decl: ts.Node): ts.Identifier[] {
+  const around = functionAround(decl) as ts.FunctionLikeDeclaration | undefined;
+  if (around?.body === undefined) return [];
+  const out: ts.Identifier[] = [];
+  const walk = (n: ts.Node): void => {
+    const target = writtenTarget(n);
+    const root = target === undefined ? undefined : rootIdentifier(target);
+    if (root !== undefined && declarationOf(root) === decl) out.push(root);
+    ts.forEachChild(n, walk);
+  };
+  walk(around.body);
+  return out;
+}
+
+export function writtenAfter(decl: ts.Node, literal: ts.Node): ts.Node | undefined {
   const around = functionAround(decl) as ts.FunctionLikeDeclaration | undefined;
   if (around?.body === undefined) return undefined;
   let hit: ts.Node | undefined;

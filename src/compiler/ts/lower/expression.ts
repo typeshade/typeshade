@@ -12,7 +12,7 @@ import {
 } from '../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../optional.js';
 import ts from 'typescript';
-import { lowerWrittenFunctionValue } from '../function-values/written-function.js';
+import { lowerMethod, lowerWrittenFunctionValue } from '../function-values/written-function.js';
 import { lowerNumericLiteral } from './expression/numeric-literal.js';
 import type { Expr } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -29,7 +29,8 @@ import type { QuotientSite } from './integer-quotient.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import { refusedBySemantics } from '../semantic.js';
-import { constShiftAmountOutOfRange, foldConstNumber } from '../loop-bound.js';
+import { constShiftAmountOutOfRange } from '../loop-bound/const-proofs.js';
+import { foldConstNumber } from '../loop-bound/fold-const.js';
 import { foldShiftAmount } from '../loop-bound/shift-amount-fold.js';
 import { broadcastResultType, f64WidenResultType, numericMismatch } from '../numeric.js';
 import {
@@ -50,10 +51,10 @@ import {
 } from '../lit-coerce.js';
 import { lowerIndex, lowerSelect, matVecMul } from './index-select.js';
 import { lowerArrayLiteral, refuseListSpread } from './expression-array.js';
-import { lowerThis } from './class-methods.js';
+import { lowerThis } from './class-methods/construct.js';
 import { lowerCallOrArray, lowerNewOrArray } from './array-constructor/lower.js';
 import { bitwiseFloatMessage, isFloatBitOperand } from './expression/bitwise-float.js';
-import { lowerObjectLiteral, lowerPropertyAccess } from './expression-prop.js';
+import { lowerObjectLiteral } from './expression-prop/object-literal.js';
 import { pushDiag } from './push-diag.js';
 import { withSpan } from '../span.js';
 import { TS_CODES } from '../codes.js';
@@ -73,18 +74,17 @@ import { keysOf } from '../key-types.js';
 import { isOptional, optionalInner, presentOf } from '../optional.js';
 import { withUnionTag } from '../union/coerce.js';
 import {
-  lowerNullish,
-  lowerOptionalEquality,
-  lowerOptionalOperand,
-  lowerUndefinedTest,
   lowerUndefinedValue,
   convertOptional,
-  noteValueType,
   optionalConditionSentence,
   refuseNonNull,
   refuseOptionalUse,
   refuseOptionalWhereInnerWanted,
 } from './optional-values.js';
+import { lowerNullish } from './optional-values/nullish.js';
+import { lowerOptionalEquality, lowerUndefinedTest } from './optional-values/equality.js';
+import { lowerOptionalOperand } from './optional-values/operands.js';
+import { noteValueType } from './optional-values/value-types.js';
 import { skipParens } from './expression/parentheses.js';
 import {
   arithOperator,
@@ -104,17 +104,11 @@ import {
   bitOperandLeaf,
   integerOperand,
   noKindOperand,
-  refuseF32OutOfRange,
 } from './expression/operand-reads.js';
 import { moduleZeroDivision } from './expression/module-zero-division.js';
 import { operandOrigin } from './expression/operand-origin.js';
-export { pair, divisorIsZero } from './expression/operand-reads.js';
-export { keyMismatchSentence } from './expression/key-operands.js';
 import { refuseKeyMismatch } from './expression/key-operands.js';
 import { lowerLiteralForContext } from './expression/literal-context.js';
-export { exprType } from './expression/operand-shapes.js';
-export { skipParens } from './expression/parentheses.js';
-export { unknownIdentifierSentence } from '../unknown-sentences.js';
 
 export function lowerExpression(
   node: ts.Expression,
@@ -220,7 +214,7 @@ function lowerExpressionNode(
     return call?.op === 'call' ? withSpan(call, sourceFile, node) : call;
   }
   if (ts.isPropertyAccessExpression(node))
-    return lowerPropertyAccess(node, sourceFile, scope, diagnostics);
+    return lowerMethod(node, contextual, sourceFile, scope, diagnostics);
   if (ts.isElementAccessExpression(node)) return lowerIndex(node, sourceFile, scope, diagnostics);
   if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
     const written = lowerWrittenFunctionValue(node, contextual, sourceFile, scope, diagnostics);
@@ -564,13 +558,7 @@ function lowerBinary(
       const broadcast = broadcastResultType(left.type, right.type, arith);
       if (broadcast) {
         if (refuseOperatorKind(arith, broadcast, node, sourceFile, diagnostics)) return undefined;
-        return refuseF32OutOfRange(
-          { op: 'binop', type: broadcast, bop: arith, a: left, b: right },
-          node,
-          sourceFile,
-          scope,
-          diagnostics,
-        );
+        return { op: 'binop', type: broadcast, bop: arith, a: left, b: right };
       }
       const widened = f64WidenResultType(left.type, right.type, arith);
       if (widened) return { op: 'binop', type: widened, bop: arith, a: left, b: right };
@@ -630,10 +618,10 @@ function lowerBinary(
       return undefined;
     }
     const sum: Expr = { op: 'binop', type: left.type, bop: arith, a: left, b: right };
-    return refuseF32OutOfRange(sum, node, sourceFile, scope, diagnostics);
+    return sum;
   }
   if (node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken)
-    return lowerPower(left, right, node, sourceFile, scope, diagnostics);
+    return lowerPower(left, right, node, sourceFile, diagnostics);
   const bit = bitwiseOperator(node.operatorToken.kind);
   if (bit !== undefined) {
     {

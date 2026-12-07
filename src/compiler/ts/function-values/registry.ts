@@ -44,6 +44,19 @@ export function functionValueSignature(t: ShaderType | undefined): FunctionSigna
 export const isFunctionValue = (t: ShaderType | undefined): boolean =>
   functionValueSignature(t) !== undefined;
 
+export function functionValueNames(): readonly string[] {
+  return [...FUNCTION_VALUES.keys()];
+}
+
+export function setFunctionValueSlots(name: string, slots: readonly ShaderType[]): void {
+  const entry = FUNCTION_VALUES.get(name);
+  if (entry === undefined) return;
+  (entry.decl as { fields: StructDecl['fields'] }).fields = [
+    { name: 'tag', type: u32T },
+    ...slots.map((type, i) => ({ name: `c${String(i)}`, type })),
+  ];
+}
+
 export function functionValueDeclOf(name: string): StructDecl | undefined {
   return FUNCTION_VALUES.get(name)?.decl;
 }

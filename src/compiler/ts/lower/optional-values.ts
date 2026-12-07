@@ -6,13 +6,6 @@ import {
   narrowedStateOf,
   rawRead,
 } from './optional-values/bindings.js';
-export {
-  optionalBindingOf,
-  isMemberPath,
-  optionalPathOf,
-  narrowedStateOf,
-  rawRead,
-} from './optional-values/bindings.js';
 // Implements: Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import { logicalTypeKey as typeKey } from '../optional.js';
@@ -43,15 +36,6 @@ import { pushDiag } from './optional-values/diagnostic.js';
 import { noteValueType } from './optional-values/value-types.js';
 import { unnarrowedReadSentence } from './optional-values/sentences.js';
 import { lowerOptionalOperand, once, readsOnce } from './optional-values/operands.js';
-export { lowerNullish, lowerNullishAssign } from './optional-values/nullish.js';
-export { lowerUndefinedTest, lowerOptionalEquality } from './optional-values/equality.js';
-export { lowerOptionalOperand } from './optional-values/operands.js';
-export { unnarrowedReadSentence } from './optional-values/sentences.js';
-export {
-  captureValueTypes,
-  noteValueType,
-  recordedValueType,
-} from './optional-values/value-types.js';
 
 export function refuseOptionalWhereInnerWanted(
   value: Expr | undefined,

@@ -24,10 +24,10 @@ import {
 } from './context.js';
 import type { DeclaredSymbolSink } from './symbols.js';
 import { captureExpressionRecords } from './symbols.js';
-import { captureValueTypes } from './lower/optional-values.js';
+import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
-import { foldConstValue } from './loop-bound.js';
+import { foldConstValue } from './loop-bound/fold-const.js';
 import { foldF64ModuleConst } from './module-const-f64.js';
 import {
   kindlessOrigin,
@@ -47,18 +47,15 @@ import { isOverrideType } from './overrides.js';
 import { moduleVarSpace } from './module-vars.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import { localFunctionOf } from './lower/local-functions.js';
+import { localFunctionOf } from './lower/local-functions/model.js';
 import { declarationOf, importsName } from './lower/closures.js';
 import { isMixinApplication } from './mixins.js';
 import { mathDeclarationOf } from './math-binding.js';
-import {
-  emittedMemberName,
-  holdsFunction,
-  isStaticMember,
-  shadowedStaticFields,
-  writtenMemberName,
-  writtenStaticFields,
-} from './class-names.js';
+import { writtenStaticFields } from './class-names.js';
+import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
+import { holdsFunction } from './class-names/method-shape.js';
+import { isStaticMember } from './class-names/member-modifiers.js';
+import { shadowedStaticFields } from './class-names/static-fields.js';
 import {
   declaredCallIn,
   writtenModuleName,
@@ -328,7 +325,7 @@ export function collectModuleConsts(
 function isValueExprType(t: ShaderType): boolean {
   // Why: ANGLE does not accept the nested array type that the GLSL ES 3.00 writer spells inline.
   if (t.kind === 'array') return t.elem.kind !== 'array';
-  return t.kind === 'vec' || t.kind === 'struct' || t.kind === 'mat';
+  return t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'struct' || t.kind === 'mat';
 }
 
 function valueExprConst(
@@ -390,7 +387,7 @@ function valueExprConst(
     ...listBinding(init),
   });
   scope.recordDeclaration(sourceFile, decl.name, { name, kind: 'const', type });
-  return { name, type, wgslValue: 0, cpuValue: 0, valueExpr: init };
+  return { name, type, wgslValue: 0, cpuValue: type.kind === 'scalar' ? NaN : 0, valueExpr: init };
 }
 
 type ConstSite = ts.VariableDeclaration | ts.PropertyDeclaration;
@@ -596,7 +593,7 @@ function lowerOne(
   if (annotated !== undefined && (typeKey(annotated) === 'i32' || typeKey(annotated) === 'u32')) {
     noteIntegerRead(decl.initializer, typeKey(annotated) === 'u32' ? 'u32' : 'i32');
   }
-  const folded = foldConstValue(init, scope);
+  const folded = foldConstValue(init, scope, typeKey(annotated ?? init.type) === 'f32');
   if (typeof folded !== 'number' && typeof folded !== 'boolean') {
     return valueExprConst(name, decl, init, annotated, sourceFile, scope, diagnostics, valueExprs);
   }

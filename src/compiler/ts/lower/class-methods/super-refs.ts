@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import type { CollectedStruct } from '../../struct-model.js';
-import { emittedMemberName, isStaticMember, writtenMemberName } from '../../class-names.js';
+import { emittedMemberName, writtenMemberName } from '../../class-names/member-names.js';
+import { isStaticMember } from '../../class-names/member-modifiers.js';
 import type { MemberFunction } from './model.js';
 import { superFnName, MISSING_HALF } from './model.js';
 import { accessorHalf } from './member-lookup.js';

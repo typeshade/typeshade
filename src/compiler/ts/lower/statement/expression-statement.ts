@@ -7,14 +7,15 @@ import { lowerMutatingCall } from '../class-methods/mutating.js';
 import { lowerChainPrelude } from '../chains.js';
 import { isBarrierIntrinsic } from '../../../../core/intrinsics.js';
 import { recordLoweredExpression } from '../../symbols.js';
-import { lowerNullishAssign } from '../optional-values.js';
+import { lowerNullishAssign } from '../optional-values/nullish.js';
 import { lowerExpression } from '../expression.js';
 import { lowerCall } from '../expression-call.js';
-import { lowerUpdate } from '../control.js';
+import { lowerUpdate } from '../control/for-update.js';
 import { refusedBySemantics } from '../../semantic.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';
+import { lowerHeldVoidCall } from '../../function-values/value.js';
 import { unwrapParens } from './roots.js';
 import { truncate } from './truncate.js';
 import { assignOp, lowerAssignOp } from './compound-assign.js';
@@ -90,6 +91,8 @@ export function lowerExpressionAsStatement(
     }
     const mutating = lowerMutatingCall(expr, sourceFile, scope, diagnostics);
     if (mutating !== 'not-a-mutating-call') return mutating;
+    const heldVoid = lowerHeldVoidCall(expr, sourceFile, scope, diagnostics);
+    if (heldVoid !== undefined) return heldVoid.stmt;
     const call = lowerCall(expr, sourceFile, scope, diagnostics);
     if (!call) return undefined;
     recordLoweredExpression(sourceFile, expr, call.type);

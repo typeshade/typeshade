@@ -14,7 +14,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
       'dynamic offsets have no typed spelling',
       638,
     ),
-    webgl2: na('WebGPU-only concept: WebGL2 has no bind group object'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no bind group object'),
   },
   {
     table: 'A',
@@ -23,7 +23,11 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     covers: ['GPUBindingCommandsMixin.setImmediates'],
     evidence: 'docs/use-typeshade-surface.md:5910',
     webgpu: gap(7, 'surface §50 (var<immediate> has no spelling)', 536),
-    webgl2: na('WebGPU immediate data; WebGL2 has no immediate data'),
+    webgl2: gap(
+      7,
+      'not supported yet on the WebGL2 tier: a uniform of the program can carry the immediate data',
+      536,
+    ),
   },
   {
     table: 'A',
@@ -67,7 +71,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.setPipeline()`',
     covers: ['GPURenderCommandsMixin.setPipeline'],
     evidence:
-      'src/runtime/program.ts#ComputePipelineImpl~"pass.setPipeline"|RenderPipelineImpl~"pass.setPipeline"; src/runtime/runtime.ts#RenderPass; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.setPipeline"',
+      'src/runtime/program.ts#ComputePipelineImpl~"pass.setPipeline"|RenderPipelineImpl~"pass.setPipeline"; src/runtime/runtime.ts#RenderPass; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.setPipeline"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'draw(pipeline, bindings, geometry) sets the pipeline; the draw rows name what it lacks',
@@ -113,7 +117,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.draw()`',
     covers: ['GPURenderCommandsMixin.draw'],
     evidence:
-      'src/runtime/program.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.draw(count"',
+      'src/runtime/program.ts#Geometry.count|Geometry.instances; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.draw(count"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,
@@ -133,7 +137,7 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
     name: '`GPURenderCommandsMixin.drawIndexed()`',
     covers: ['GPURenderCommandsMixin.drawIndexed'],
     evidence:
-      'src/runtime/program.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
+      'src/runtime/program.ts#Geometry.count|Geometry.instances|Geometry.indices; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"p.drawIndexed(count"',
     webgpu: andGap(
       typed('src/runtime/runtime.test.ts', 'count and instances'),
       2,
@@ -158,7 +162,11 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
       'the runtime pipeline is internal, so a host cannot issue an indirect draw of a runtime program; a non-zero firstInstance in the indirect buffer also needs the feature indirect-first-instance',
       636,
     ),
-    webgl2: na('WebGPU indirect draw; not supported yet on the WebGL2 tier'),
+    webgl2: gap(
+      5,
+      'not supported yet on the WebGL2 tier: the runtime can read the draw arguments and issue the draw',
+      636,
+    ),
   },
   {
     table: 'A',
@@ -171,6 +179,10 @@ export const COMMAND_MIXINS_ROWS: readonly Row[] = [
       'the runtime pipeline is internal, so a host cannot issue an indirect draw of a runtime program; a non-zero firstInstance in the indirect buffer also needs the feature indirect-first-instance',
       636,
     ),
-    webgl2: na('WebGPU indirect draw; not supported yet on the WebGL2 tier'),
+    webgl2: gap(
+      5,
+      'not supported yet on the WebGL2 tier: the runtime can read the draw arguments and issue the draw',
+      636,
+    ),
   },
 ];

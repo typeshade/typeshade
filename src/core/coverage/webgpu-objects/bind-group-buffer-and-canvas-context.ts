@@ -8,7 +8,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     covers: ['GPUBindGroup'],
     evidence: 'src/runtime/runtime.ts#RuntimeImpl.bindGroup',
     webgpu: typed('src/runtime/runtime.test.ts', 'cached by identity'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no bind group object'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no bind group object'),
   },
   {
     table: 'A',
@@ -17,7 +17,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     covers: ['GPUBindGroupLayout'],
     evidence: 'src/runtime/program.ts#ProgramImpl~"createBindGroupLayout"',
     webgpu: typed('src/runtime/runtime.test.ts', 'from the manifest'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no bind group layout object'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no bind group layout object'),
   },
   {
     table: 'A',
@@ -59,7 +59,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
       'the host reads the map state of its own GPUBuffer; the typed Buffer reports freshness (src/core/resident.ts#ResidentArrayState.fresh), not map state',
     ),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no GPUBuffer mapping state; a Buffer is read from its host copy (src/core/resident.ts#ResidentArrayState.sync)',
+      'a WebGPU API object, not a capability: WebGL2 has no GPUBuffer mapping state; a Buffer is read from its host copy (src/core/resident.ts#ResidentArrayState.sync)',
     ),
   },
   {
@@ -102,7 +102,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
     name: '`GPUBuffer.destroy()`',
     covers: ['GPUBuffer.destroy'],
     evidence:
-      'src/core/resident.ts#Resident.dispose; src/core/resident.ts#disposeState; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"was disposed"',
+      'src/core/resident.ts#Resident.dispose; src/core/resident.ts#disposeState; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"was disposed"',
     webgpu: typed('journeys/mnist/test-webgpu.mjs', 'Buffer.dispose()'),
     webgl2: gap(
       15,
@@ -122,7 +122,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
       'the host holds the canvas of its own context; PassTargets.color reads only getCurrentTexture (src/runtime/runtime.ts:530)',
     ),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
+      'a WebGPU API object, not a capability: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
     ),
   },
   {
@@ -137,7 +137,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
       'the call layer configures a context it makes, with the preferred format and an opaque alpha mode (src/runtime/host/draw-painters.ts#webgpuPainter~"getPreferredCanvasFormat"|webgpuPainter~"ctx.configure("); the host configures its own context with the device it passes in',
     ),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
+      'a WebGPU API object, not a capability: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
     ),
   },
   {
@@ -152,7 +152,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
       'the host unconfigures its own context; the call layer never does (src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure(")',
     ),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
+      'a WebGPU API object, not a capability: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
     ),
   },
   {
@@ -167,7 +167,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
       'the host reads the configuration of its own context; the call layer never does (src/runtime/host/draw-painters.ts#webgpuPainter~"ctx.configure(")',
     ),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
+      'a WebGPU API object, not a capability: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
     ),
   },
   {
@@ -182,7 +182,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
       'a context the host configured, as a PassTargets.color entry (src/runtime/runtime.ts:530)',
     ),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
+      'a WebGPU API object, not a capability: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
     ),
   },
 ];

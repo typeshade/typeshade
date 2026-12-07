@@ -10,8 +10,8 @@
 // THE CORPUS. The proposal's program list (`src/core/testing/compute-programs.ts`: a write at
 // `gid.x`, a computed index, writes past the log, a read after its own write, a barrier with
 // workgroup memory, a reduction, `atomicAdd` with and without its value, an append buffer, a loop
-// with a barrier, a helper that waits) and every compute entry of `examples/*.shade.ts` that binds
-// no texture. Each job runs twice: in the executor's own layout, and in layers of 32 words, so
+// with a barrier, a helper that waits), its out-of-range programs and every compute entry of
+// `examples/*.shade.ts` that binds no texture. Each job runs twice: in the executor's own layout, and in layers of 32 words, so
 // memory, state and output each span many layers of their 2D array textures.
 //
 // BIT FOR BIT, BUT WHERE WGSL SAYS OTHERWISE. A word must be the model's exactly, unless it holds
@@ -37,6 +37,8 @@ import {
 } from '../src/core/passes/gl-compute.js';
 import { determinismReport } from '../src/core/passes/determinism.js';
 import { PROGRAMS } from '../src/core/testing/compute-programs.js';
+import { OUT_OF_RANGE_PROGRAMS } from '../src/core/testing/compute-programs/out-of-range.js';
+import { GROUP_15_PROGRAMS } from '../src/core/testing/compute-programs/group-15.js';
 import { runGlModel, storageFloats, storageWords } from '../src/core/testing/gl-model.js';
 import type { ComputeJob, ComputeResult } from './gl-compute-page.js';
 
@@ -92,7 +94,11 @@ function valueOf(t: ShaderType, m: ModuleDecl, seed: { n: number }, length: numb
 /** The arm's corpus: the proposal's programs and every texture-free example compute entry. */
 export function corpus(): Case[] {
   const cases: Case[] = [];
-  for (const [id, p] of Object.entries(PROGRAMS)) {
+  for (const [id, p] of Object.entries({
+    ...PROGRAMS,
+    ...OUT_OF_RANGE_PROGRAMS,
+    ...GROUP_15_PROGRAMS,
+  })) {
     cases.push({
       id,
       m: compile(p.src).module,

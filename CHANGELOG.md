@@ -10,12 +10,54 @@ A released version is headed `## [X.Y.Z] - YYYY-MM-DD`.
 
 This file starts where TypeShade was separated from the X-GIS monorepo. Everything before that
 — the IR, the three backends, the pass pipeline, and the breaking changes that shaped them — is
-in [`docs/HISTORY.md`](docs/HISTORY.md), kept as its generator produced it. Nothing in this
-repository is an official release yet: the `typeshade` package on npm holds only the placeholder
-`0.0.0`, and the `## [0.1.0]` heading below marks a test build, not a release
-(`docs/owner-decisions.md` OD-6; Rule 13.9 defines an official release).
+in [`docs/HISTORY.md`](docs/HISTORY.md), kept as its generator produced it. `0.1.0` is the first
+official release (Rule 13.9 defines one). Before it, the `typeshade` package on npm held only the
+placeholder `0.0.0`, and the builds that bundled the compiler were tests (`docs/owner-decisions.md`
+OD-6).
 
 ## [Unreleased]
+
+### Added
+
+- **A module constant or a module variable whose initializer holds a call outside the domain of its
+  builtin, a float division or remainder by a constant zero, or an operation past the range of
+  f32 compiles** (change 0169). The constant is computed in each function that reads it, and the
+  variable is set at the start of each entry. The value on a device may differ from the oracle's.
+  An integer constant with such an initializer stays refused, and so does the scalar `f64`
+  constant divided by a proven zero.
+  The lift adds code to three bundles. The budgets and ceilings rise to the measured numbers (before on `main` at `a7c5949e`, after): `typeshade/runtime` bytes 182649, 183170 and split total 184169, 184690; `typeshade/emit` bytes, split initial and split total 126505, 127025; `typeshade/fuse` bytes 125499, 126005 and split total 125958, 126457 (change 0169, deviation D-cap).
+  A local or a parameter named like a predeclared callable of its target, or like a struct of the
+  module, is now respelled whether its function calls the name or not (`distance` to `distance_`),
+  so that a call the compiler adds keeps the builtin. The emitted text of five examples moves by
+  such names only.
+- **The differential gate runs kernel functions on WebGL2** (`scripts/gl-kernel-arm.ts`, arm
+  `glkernel`). Each kernel function whose loops the WebGL2 tier runs (Rule 11.8), from a set of map
+  kernels, the examples and the generated seeds, is run by the runtime's own loop runner on a real
+  WebGL2 context, and every element it writes is held bit for bit to the `f32` oracle. A control
+  kernel run with one uniform changed on the page must be reported. The kernels the tier refuses
+  are counted by reason: they are the work of proposal 0172.
+- **WebGL2 tests for 20 capability cells that were typed in code and read by no test** (#645,
+  Rule 11.18). A compute program runs every storage atomic, `storageBarrier` and `num_workgroups`
+  on WebGL2 through the pass program of change 0054 (`src/core/testing/compute-programs/group-15.ts`,
+  in the compute arm of `bun run gate:differential` and in `src/core/testing/gl-model.test.ts`), and
+  `src/compiler/ts/glsl-builtin-spellings.test.ts` reads the GLSL of `instance_index`,
+  `front_facing`, `frag_depth`, `dpdxFine`, `dpdyCoarse`, `bool()`, a type alias and the offset
+  form of `textureLoad` in both halves. The cells are `typed` now.
+- **Twenty WebGL2 cells of coverage tables A and D name the RHI conformance case that reads them**
+  (#645, Rule 11.18): blending, culling and winding, the strip topology and the vertex attribute
+  layout are drawn on WebGL2 by the compile gate's RHI leg (change 0120), which the cells' notes
+  had not caught up with. The cells are `typed` now.
+- **RHI conformance cases for the colour write mask and linear filtering** (#645, Rule 11.18,
+  `src/rhi/rhi-conformance/state-cases.ts`): a draw under each write-mask bit and under all four
+  over a cleared target, and a two-texel texture filtered linearly between texel centres and over
+  one pixel. The compile gate's RHI leg runs them on WebGPU and WebGL2; the CPU tier runs the mask
+  case and refuses the sampled ones. Ten WebGL2 cells of tables A and D (`GPUColorWrite`,
+  `writeMask`, `colorMask`, `magFilter`, `minFilter`, `GPUFilterMode`) are `typed` now.
+
+## [0.1.0] - 2026-12-06
+
+The first official release. It also carries the entries recorded on 2026-09-29 under a test build
+of the same number, which was never published to npm.
 
 ### Added
 
@@ -377,6 +419,28 @@ the CPU, loop 1 reduces, which WebGL2 has no workgroup memory for`. The plan set
 ### Changed
 
 - **The value of `invariant` is read through type aliases, and a value that resolves to `boolean` is refused in both halves** (change 0167, Amendment A2; Rule 6.6; surface §53). Before, `type Yes = true`, `{ invariant: Yes }` emitted no `@invariant` and no half said so, and `{ invariant: boolean }` was taken with no word and no option emitted. Now an alias that the program declares or imports, a chain of aliases and a parenthesised type read as the literal they resolve to: `true` is the promise and `false` is no option. A value that resolves to `boolean` (`boolean`, `true | false`, an alias of either) gets one `TS8028` in both halves. A wrong type or a cycle gets one `TS8028`, and a conditional type or a `typeof` query gets one `TS8028` that says it is not supported yet. The value is reported first on a `location<…>` result of a vertex or fragment entry, before `TS8020` or `TS8010`. The gap register gains G-48 and A-11. No budget of `scripts/bundle-budget.json` changes.
+
+- **`src/rhi/webgl2.ts` no longer re-exports its parts** (series S13, #2048, `Change: none`). The
+  minified `typeshade/runtime` is 10 bytes smaller, but the new module order compresses worse; the
+  owner approved the rise on 2026-12-06 (single-file gzip bytes, budget and ceiling): 182177 to 182649, and split total 183742 to 184169 (measured in CI run 47637647376). The cumulative rise of
+  `typeshade/runtime` bytes since
+  `c4a12d3fa2d4847809eeba52a1278dbedee2346c` is 3951.
+
+- **The facade `src/runtime/gl-draw.ts` is gone** (series S13, #2046, `Change: none`). Its importers
+  and the coverage anchors name the modules of `src/runtime/gl-draw/` that declare each name. The
+  changed module order moves the single-file gzip output, and the owner approved the rise on
+  2026-12-06 (gzip bytes, budget and ceiling, old to new): `typeshade/runtime` 182171 to 182177,
+  `typeshade/fuse` 125499 to 125502. The split bundles of `typeshade/runtime` shrink: initial
+  52437 to 51346, total 183742 to 182946. The cumulative rise since
+  `c4a12d3fa2d4847809eeba52a1278dbedee2346c`: `typeshade/runtime` bytes 3479, `typeshade/fuse` bytes 2435.
+
+- **Series S13 of `docs/structure-refactoring-plan.md` starts** (#2045, `Change: none`). The
+  tool `bun run reexports:remove` removes the named re-exports of the ordinary modules of one
+  directory and points each importer at the declaring module; its first run removes the two of
+  `src/runtime/resource.ts`. The changed import graph moves the gzip output of `typeshade/runtime`
+  by one byte, and the owner approved the rise on 2026-12-06 (gzip bytes, old to new): budget
+  split initial 52436 to 52437; budget and ceiling split total 183741 to 183742. The cumulative
+  rise of the split total ceiling since `c4a12d3fa2d4847809eeba52a1278dbedee2346c` is 2939.
 
 - **The determinism report no longer claims that `pack2x16float` is correctly rounded for every
   input** (issue #1941; Rule 11.2, Rule 1.3; surface §38). For an input outside the range of a
@@ -3174,6 +3238,26 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   `{ invariant: true }` keeps its behaviour, including `TS8010` off the position. The owner decided
   on 2026-12-03: "남은 결정은 추천안대로".
 
+- **A frame's submit gives back only the buffers that frame took** (bug fix, part of #1794).
+  Submitting one frame returned every buffer the pool had handed out since the last submit, so the
+  buffers of another frame that was still open went back to the pool, and a later frame could
+  overwrite them before the open frame ran. The same submit read back the open frame's console.
+  Each frame now keeps its own pooled buffers and console buffers. The host's own encoders still
+  share one list. The bundle `typeshade/runtime` grows from 182013 to 182171 gzip bytes (split
+  initial 52335 to 52436, total 183586 to 183741, measured by CI); the owner raised those budgets
+  and the bytes and total ceilings on 2026-12-05.
+
+- **On WebGL2, a `@compute` entry keeps each workgroup's atomics apart and never leaves a buffer**
+  (bug fix, #1794, PR #1800). With two or more workgroups, every atomic operation on a
+  `var<workgroup>` reached the copy of workgroup 0. A store with an out-of-range index could land in
+  another buffer, or make the dispatch fail. Such a store is now dropped, and such a load reads 0. An
+  atomic operation out of range reads 0 and writes nothing; `atomicCompareExchangeWeak` answers
+  `exchanged: false`. An entry that reaches more than 16 storage buffers, storage textures and
+  workgroup variables together is not supported yet on this tier (Rule 11.8): the write log numbers
+  16, and a 17th was built and shared the number of the first. The fix grows `typeshade/runtime`
+  from 181937 to 182013 gzip bytes (split total 183500 to 183586) and `typeshade/emit` from 126357 to
+  126505, measured by CI; the owner raised those budgets and ceilings on 2026-12-05.
+
 - **The zero value of a large fixed-size array is settled in the front end** (bug fix, part of
   #1860). A zero array with more than 65536 literals (`array<array<f32, 1000>, 1000>()`,
   `array<vec4<f32>, 65535>()`) was written out one element at a
@@ -4520,12 +4604,6 @@ capabilities: storageBuffer, compute`). A compute entry with no pass program (on
   pointer by `resolution` again and took the pointer path on an untouched canvas, so every still
   showed the ship from behind. The camera now steers its slow turn by the pointer's offset from
   the centre. `examples/README.md` documents the `vec2` pointer contract.
-
-## [0.1.0] - 2026-09-29
-
-A test build, not an official release: no `typeshade@0.1.0` was published to npm
-(`docs/owner-decisions.md` OD-6, Rule 13.9). The heading keeps the date the entries below were
-recorded.
 
 ### Changed
 

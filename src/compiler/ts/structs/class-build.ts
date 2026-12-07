@@ -1,6 +1,7 @@
 import type ts from 'typescript';
 import type { StructField } from '../../../core/ir/nodes.js';
-import { emittedMemberName, isStaticMember } from '../class-names.js';
+import { emittedMemberName } from '../class-names/member-names.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
 import type { FieldInit, PrivateField, RestrictedField } from '../struct-model.js';
 import { abstractRefusal } from './abstract-checks.js';
 import { a, writtenOwner } from './class-wording.js';

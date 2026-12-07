@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { isStaticMember } from '../../class-names.js';
+import { isStaticMember } from '../../class-names/member-modifiers.js';
 
 export function namedStatics(decl: ts.ClassDeclaration): ts.ClassElement[] {
   return decl.members.filter(

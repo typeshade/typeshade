@@ -1,0 +1,59 @@
+<!-- Parent: ../../AGENTS.md -->
+<!-- Generated: 2026-12-06 -->
+
+# src/compiler/ts
+
+## Purpose
+
+The `"use typeshade"` front end. It is the largest directory of `src`: 539 files in the directory itself (1014 with subdirectories),
+with a test beside each module. Score 27 (files >20, subdirectories >5, high fan-in). The file
+table of `src/AGENTS.md` names the main modules. This file adds the rules for working here.
+
+## Where to look
+
+| Task                                       | Location                                                                                     |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Public barrel of the front end             | `index.ts`                                                                                   |
+| One file to IR                             | `source-file.ts` (`compileTsSource`) and `source-file/`                                      |
+| Several files, import linking              | `module.ts`, `link.ts`, `link/`                                                              |
+| Lower an expression, statement or function | `lower/` (see `lower/AGENTS.md`)                                                             |
+| Scope, bindings, diagnostics context       | `context.ts`, `bindings.ts`, `diagnostic.ts`                                                 |
+| Diagnostic codes                           | `codes.ts` (`TS_CODES`), `code-gaps.ts` (`CODE_GAPS`)                                        |
+| Type names to IR types                     | `type-map.ts` and `type-map/`                                                                |
+| Structs, unions, tagged values             | `structs.ts` and `structs/`, `union/`, `tagged/`                                             |
+| Number typing                              | `abstract-const.ts` and `abstract-const/`, `lit-coerce.ts`, `use-inference.ts`, `numeric.ts` |
+| Optional values                            | `optional.ts` and `optional/`                                                                |
+| Host face and view of a shader file        | `host-face.ts` and `host-face/`, `host-view.ts`, `host-module.ts`                            |
+| Loop bounds                                | `loop-bound/`                                                                                |
+| Refusal sentences and remedies             | `refused-names.ts`, `unknown-names.ts`, `remedies/`, `remedy-lines/`                         |
+
+## Structure
+
+Most directories pair with a sibling file of the same name (`link.ts` and `link/`). The file
+is the facade. The directory holds its parts. Other code imports the facade, not the parts.
+`index.ts` is the only barrel. Most modules have no barrel: import them by path.
+
+## Conventions
+
+- Import with the `.js` suffix, as every file here does.
+- Keep one diagnostic code per refusal kind. Add a code to `TS_CODES` in `codes.ts`. Never
+  reuse a retired number: `CODE_GAPS` lists the gaps, and a test reads it.
+- Build a diagnostic with `makeDiagnostic` (`diagnostic.ts`). Lowering code calls
+  `pushDiag` (`lower/push-diag.ts`).
+- Write each refusal as a sentence with a remedy. Use `remedies/` and `remedy-lines/`
+  before a new sentence helper.
+- A module that imports `typescript` at module scope stays in this directory. Code that must
+  load without the front end (`runtime`, `emit`, `fuse`) must not import from here.
+- A test sits beside its subject, named with the suffix `.test.ts`. Tests here use `vitest` and often
+  `src/testing/both-halves.ts` (`bothHalves`) to hold the emitters and the oracle together.
+
+## Anti-patterns
+
+- Do not add an author-facing name here without the rule of `docs/language-design.md` and,
+  for the ambient library, `bun run bake:author-names`.
+- Do not read a source location from lowered nodes. Lowering rebuilds nodes. Read it from the
+  authored module (`src/core/diagnostics/loc.ts`).
+- Do not add a parallel file next to an existing facade. Extend the directory of that facade.
+- Do not put a hotspot higher: `link.ts`, `abstract-const.ts`, `lit-coerce.ts`,
+  `module-const.ts`, `context.ts` and `source-file.ts` are 700 to 3700 lines. Split by
+  concern into the matching directory when you add to one.

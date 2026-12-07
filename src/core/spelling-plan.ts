@@ -21,6 +21,7 @@ import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
 import { UnsupportedFeatureError } from './backend.js';
 import {
+  GLSL_ES300_BUILTIN_FUNCTIONS,
   GLSL_ES300_RESERVED,
   GLSL_WRITER_RESERVED,
   WGSL_PREDECLARED,
@@ -274,7 +275,8 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
     memberNames,
     (name) =>
       unspell(name) ||
-      (t === 'wgsl' && entryParams.has(name) && WGSL_PREDECLARED.has(name)) ||
+      (entryParams.has(name) &&
+        (t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS).has(name)) ||
       (entryParams.has(name) && helperNames.has(name)),
     unspell,
   );

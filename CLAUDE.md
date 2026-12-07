@@ -143,7 +143,10 @@ The graph covers code, not prose, so it cannot tell you which sentence your chan
   none, stop and draft one (`changes/TEMPLATE.md`): list what it touches and what the site and
   the editor will owe, and open it as its own pull request for discussion. Do not implement
   until it is merged as accepted. Each implementing commit says `Change: NNNN`; a caught change
-  that truly needs none says `Change: none, <reason>` (`changes/README.md`).
+  that truly needs none says `Change: none, <reason>` (`changes/README.md`). A fix that makes
+  the compiler follow an existing rule or an entry of `docs/owner-decisions.md` needs no
+  proposal, also when it adds a refusal sentence or a surface row. Its commit says
+  `Change: none, <rule or entry>`, and the conditions of OD-14 hold.
 - Before committing, run `bun run docs:impact` and work through its list: fix every _must fix_
   item, read every _review_ item and fix whatever is no longer true in the same commit. A path,
   anchor, rule or script you name must exist (`bun run docs:refs`).
@@ -189,6 +192,10 @@ change 0111 chose the first without asking, and it replaced `@vertex` with `vert
 5. Record the owner's decision and its date in the proposal.
 
 A conflict found after acceptance is asked the same way, before the implementation goes on.
+
+A question that OD-13 answers is not such a conflict. The agent applies OD-13
+(`docs/owner-decisions.md`), records the application in the pull request, and reports it to the
+owner after the merge. A question that no entry answers keeps the procedure above.
 
 ## A test reads both halves
 
@@ -283,6 +290,10 @@ A test file of a `.ts` file lives in the same directory as that `.ts` file: a so
 - A test that drives several files, such as a feature test, may stay in the directory of its
   feature.
 - When a source file moves, its test moves with it, in the same commit.
+- `scripts/test-location-policy.test.ts` fails a test file that carries the name of a source file of
+  another directory, unless `scripts/test-location-baseline.json` lists it. Never add a line there.
+  Move the test beside its source, or name a feature test for its feature.
+  Run `bun run bake:test-location-baseline` after you move a listed test.
 
 ## Before pushing
 
@@ -318,6 +329,15 @@ through the owner's account can too, so the rule is written here:
     proposal declares (`scripts/changes.ts` passes), and that adds or renames no author-facing
     name and does not change how an author writes an example (below);
   - a bug fix that needs no proposal.
+  - a fix that makes the compiler follow an existing rule or an entry of `docs/owner-decisions.md`,
+    also when it adds a refusal sentence or a surface row (OD-14, change 2). Its commits say
+    `Change: none, <rule or entry>`. All of these conditions hold:
+    - Two independent reviews have run.
+    - The required checks are green on the current head.
+    - After the merge, the merging agent reports one example before and after to the owner.
+  - a pull request that holds a proposal whose questions the owner has answered (OD-14, change 4).
+    The answer covers the merge. The pull request merges when the reviews and the required checks
+    pass, with no separate "merge".
   - a pull request whose commits declare `Move: pure` or `Move: comments` and that
     `scripts/move-purity.ts` accepts (`docs/structure-refactoring-plan.md`, section 8). Before
     the merge, the merging agent runs the checker of `main` on the range of the pull request and
@@ -358,7 +378,8 @@ through the owner's account can too, so the rule is written here:
     - Each new number is at most 1% above the number in the file at
       `c4a12d3fa2d4847809eeba52a1278dbedee2346c`. A number that is absent there is not covered.
       `src/bundle-ceiling-policy.test.ts` holds this limit: it reads `scripts/bundle-ceiling.json`,
-      which records each ceiling. Never raise a number of `scripts/bundle-ceiling.json`.
+      which records each ceiling. A pull request of moves never raises a number of
+      `scripts/bundle-ceiling.json`. Only the pull request below does (OD-14, change 5).
     - The split adds no module that the rules of File size do not ask for. The body lists the
       new modules, and says which shape of the split would avoid the rise or why none exists.
     - Before the merge, the merging agent runs the checker of `main` on the range of the moves
@@ -383,19 +404,30 @@ through the owner's account can too, so the rule is written here:
     requests that met, and each number before and after. The owner approved this on 2026-11-25:
     "추천안대로".
 
-  No rise of these three kinds takes a number above its ceiling in `scripts/bundle-ceiling.json`:
-  `src/bundle-ceiling-policy.test.ts` fails first. A rise above a ceiling, and a rise from any other
-  cause, waits for the owner.
+  - a rise of a ceiling of `scripts/bundle-ceiling.json` inside a pull request that implements a
+    proposal already `accepted` on `main` (OD-14, change 5). The pull request raises each ceiling
+    that it needs by the measured amount, and no more. It lists each new ceiling in `OWNER_RAISED`
+    of `src/bundle-ceiling-policy.test.ts`, which that test requires. Its `CHANGELOG.md` entry and
+    the merge report give the cumulative rise of each ceiling since
+    `c4a12d3fa2d4847809eeba52a1278dbedee2346c`.
 
-  Everything else waits for the owner to say "merge" in the conversation: a new proposal, and a
-  change to a design rule, a public export, a surface section, a diagnostic code or the set of
-  examples that no accepted proposal covers. After a merge, report it to the owner.
+  No rise of the first three kinds takes a number above its ceiling in
+  `scripts/bundle-ceiling.json`: `src/bundle-ceiling-policy.test.ts` fails first. A rise of a
+  ceiling from any other cause waits for the owner.
+
+  Everything else waits for the owner to say "merge" in the conversation: a new proposal whose
+  questions the owner has not answered, and a change to a design rule, a public export, a surface
+  section, a diagnostic code or the set of examples that no accepted proposal covers. After a
+  merge, report it to the owner.
 
 - An implementing pull request that adds or renames an author-facing name (`docs/language-design.md`
-  §2.1), or changes how an author writes an example, is not approved in advance, even when its
-  proposal is accepted. Its body shows one example before and after the change. Show the owner
-  that comparison in the conversation, and wait for the owner to say "merge". An accepted
-  proposal approves a direction; the owner approves what authors will read.
+  §2.1) or adds a new construct, or changes how an author writes an example, is not approved in
+  advance, even when its proposal is accepted (OD-14, "What stays with the owner"). Its body shows
+  one example before and after the change. Show the owner that comparison in the conversation,
+  and wait for the owner to say "merge". An accepted proposal approves a direction; the owner
+  approves each new name and each new construct that authors will read.
+- The words of a diagnostic do not wait for the owner (OD-14, change 3). The agent chooses them.
+  A test pins each text (Rule 12.5). The merge report shows the texts before and after.
 - A proposal that changes how an author writes an example shows one example before and after
   the change in its own text. Show the owner that comparison before the owner decides on it.
 

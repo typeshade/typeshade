@@ -5,10 +5,10 @@ import {
   checkBuiltinName,
   checkBuiltinStage,
   checkBuiltinType,
-  checkLocationType,
   interpolateDecoratorArg,
   readIoAttributes,
 } from '../../builtin-check.js';
+import { checkLocationType } from '../../builtin-check/location-type.js';
 import { TS_CODES } from '../../codes.js';
 import {
   decidedByBody,

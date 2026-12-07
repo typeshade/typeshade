@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { Pack } from '../core/manifest-types.js';
-import { GL_TOPOLOGY } from '../rhi/webgl2.js';
-import { GlDrawing, GlRenderPrograms, GlTextureImpl, recordPass } from './gl-draw.js';
+import { GL_TOPOLOGY } from '../rhi/webgl2/draw-state.js';
+import { GlDrawing } from './gl-draw/drawing.js';
+import { GlRenderPrograms } from './gl-draw/render-programs.js';
+import { GlTextureImpl } from './gl-draw/texture.js';
+import { recordPass } from './gl-draw/record-pass.js';
 import { recordingRhi, type RecordingOptions } from '../rhi/recording-rhi.js';
 
 const manifestOf = (source: string): Pack => {

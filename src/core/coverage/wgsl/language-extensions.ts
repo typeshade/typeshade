@@ -8,7 +8,7 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:languageExtensions:atomic_vec2u_min_max'],
     evidence: 'docs/roadmap.md:304',
     webgpu: gap(9, 'roadmap After 1.0, docs/roadmap.md:304; no proposal names it', 640),
-    webgl2: na('a vector atomic is not supported yet on any tier; the WebGPU row is the open work'),
+    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 640),
   },
   {
     table: 'B',
@@ -18,7 +18,7 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
     evidence:
       'src/core/builtins/overlay.ts#NOT_WGSL.bufferArrayView|NOT_WGSL.bufferLength|NOT_WGSL.bufferView',
     webgpu: gap(9, 'the overlay marks the bufferView builtins not WGSL', 162),
-    webgl2: na('a buffer view is not supported yet on any tier; the WebGPU row is the open work'),
+    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 162),
   },
   {
     table: 'B',
@@ -186,7 +186,9 @@ export const LANGUAGE_EXTENSIONS_ROWS: readonly Row[] = [
       'refused today with no rule number: surface §50 and §51; the array is padded instead (Rule 6.8 agrees); no rule names the extension',
       643,
     ),
-    webgl2: na('no WebGL2 form of the extension; the writer lays out uniform blocks as std140'),
+    webgl2: na(
+      'a WGSL layout extension; the WebGL2 writer gives each uniform block the std140 layout the host computes (Rule 6.8)',
+    ),
   },
   {
     table: 'B',

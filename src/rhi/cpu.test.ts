@@ -7,66 +7,11 @@ import { hostFace } from '../compiler/ts/host-face.js';
 import { cpuProgramOf } from '../testing/cpu-program.js';
 import { cpuDevice } from './cpu.js';
 import type { CpuProgram } from './cpu-program.js';
-import { CONFORMANCE, differences, runConformance } from './rhi-conformance.js';
+import { differences, runConformance } from './rhi-conformance.js';
+import { compilingDevice } from '../testing/rhi-case.js';
 import { STAGE, type RhiDevice } from './rhi.js';
 
-function compilingDevice(): RhiDevice {
-  const device = cpuDevice();
-  const built = new Map<string, CpuProgram>();
-  return new Proxy(device, {
-    get(target, key) {
-      if (key === 'createShaderModule')
-        return (code: string | CpuProgram) => {
-          if (typeof code !== 'string') return target.createShaderModule(code);
-          let p = built.get(code);
-          if (p === undefined) built.set(code, (p = cpuProgramOf(code)));
-          return target.createShaderModule(p);
-        };
-      const v = Reflect.get(target, key, target) as unknown;
-      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
-    },
-  });
-}
-
 describe('the conformance suite on the CPU backend', () => {
-  it('gives every answer, and refuses exactly the cases that name a refusal', async () => {
-    const results = await runConformance(compilingDevice());
-    expect(results.flatMap(differences)).toEqual([]);
-    expect(results.filter((r) => r.skipped !== undefined).map((r) => r.name)).toEqual(
-      CONFORMANCE.filter((c) => c.refusedOnCpu !== undefined).map((c) => c.name),
-    );
-    expect(CONFORMANCE.filter((c) => c.refusedOnCpu !== undefined).map((c) => c.name)).toEqual([
-      'a texture sampled nearest, its row 0 at the top',
-      'a depth test: depth 0 to 1, less, written; the nearest of three triangles stays',
-      'the blend constant: a target blended as the constant alone',
-      'a stencil reference: written where a draw passes, then tested equal',
-      'interpolation: flat on a triangle strip, from the first vertex of each triangle',
-    ]);
-  });
-
-  it('fails a case whose answer is wrong (the instrument sees a difference)', async () => {
-    const device = compilingDevice();
-    const bumped = new Proxy(device, {
-      get(target, key) {
-        if (key === 'readTexture')
-          return async (t: never, n: number) => {
-            const out = (await target.readTexture(t, n)).slice();
-            out[out.length - 1] = (out[out.length - 1]! + 1) & 0xff;
-            return out;
-          };
-        const v = Reflect.get(target, key, target) as unknown;
-        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
-      },
-    });
-    const results = await runConformance(bumped);
-    const drawn = results.filter((r) => r.skipped === undefined && r.name.length > 0);
-    const differing = drawn.filter((r) => differences(r).length > 0).map((r) => r.name);
-    expect(differing.length).toBeGreaterThanOrEqual(12);
-    expect(differing).toContain(
-      'the fill rule: two triangles that share an edge through pixel centres cover each once',
-    );
-  });
-
   it('refuses a case it says it refuses only for that reason', async () => {
     const results = await runConformance(
       new Proxy(compilingDevice(), {

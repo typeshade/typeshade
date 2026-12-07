@@ -1,7 +1,7 @@
 // Verifies: Rule 6.9 (docs/language-design.md; traced in reqs/).
 
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../testing/both-halves.js';
+import { bothTake } from '../../testing/both-halves.js';
 import { compileModule } from '../../core/oracle.js';
 import { compileModuleJs } from '../../core/cpu-codegen.js';
 
@@ -91,14 +91,25 @@ describe('an object literal with a method is one anonymous class (proposal 0166,
     expect(result.wgsl).toContain('struct ObjectLiteral_');
     expect(result.glsl?.fragment).toContain('ObjectLiteral_');
   });
-  it('refuses a variable that changes after the literal captured it', () => {
-    bothRefuse(
-      program(
-        '',
-        'let x = 1.; const s = { area() { return x; } }; x = 2.; return vec4(s.area(), 0., 0., 1.);',
-      ),
-      'TS8099',
-      '"x" is read by a method of an object literal, and it is written after the literal exists. A method keeps the value "x" had when the literal was built, and a variable that changes later is not supported yet (change 0166, deviation D-1).',
+  it('reads a variable that the enclosing body writes after the literal exists (proposal 0166, D-11)', () => {
+    agrees(
+      '',
+      'let x = 1.; const s = { area() { return x; } }; x = 2.; return vec4(s.area(), 0., 0., 1.);',
+      [2, 0, 0, 1],
+    );
+  });
+  it('writes a variable of the enclosing body from a method (proposal 0166, D-11)', () => {
+    agrees(
+      '',
+      'let n = 0.; const s = { bump(): f32 { n += 1.; return n; } }; const a = s.bump(); const b = s.bump(); return vec4(a, b, n, 1.);',
+      [1, 2, 2, 1],
+    );
+  });
+  it('shares a variable between a literal and a function value (proposal 0166, D-11)', () => {
+    agrees(
+      '',
+      'let n = 0.; const s = { bump(): f32 { n += 1.; return n; } }; const read = (): f32 => n; const r = read; const a = s.bump(); return vec4(a, r(), 0., 1.);',
+      [1, 1, 0, 1],
     );
   });
 });

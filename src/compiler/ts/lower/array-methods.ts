@@ -9,17 +9,16 @@ import { TS_CODES } from '../codes.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { spanOf } from '../span.js';
-import { captureArguments } from './local-functions.js';
+import { captureArguments } from './local-functions/captures.js';
 import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
+import { heldCallback } from '../function-values/held-callback.js';
 import { push } from './array-methods/push.js';
 import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/capture-path.js';
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
-export type { Method } from './array-methods/loop-function.js';
-export { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
 const METHODS: ReadonlyMap<string, string> = new Map([
   ['map', 'f'],
@@ -141,7 +140,10 @@ export function lowerArrayMethod(
   let acc: ShaderType | undefined;
   let initExpr: Expr | undefined;
   const fnNode = bare(args[0]!);
-  const arrow = ts.isArrowFunction(fnNode) || ts.isFunctionExpression(fnNode) ? fnNode : undefined;
+  const arrow =
+    ts.isArrowFunction(fnNode) || ts.isFunctionExpression(fnNode)
+      ? fnNode
+      : heldCallback(fnNode, 3, sourceFile, scope);
   if (method === 'reduce') {
     const firstParam = arrow?.parameters[0];
     if (firstParam?.type !== undefined) {

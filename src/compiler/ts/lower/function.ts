@@ -20,12 +20,10 @@ import {
   noteCarriedReturn,
   unpeekedReads,
 } from '../abstract-const.js';
-import {
-  buildsCallerClass,
-  emittedMemberName,
-  holdsFunction,
-  staticFieldDeclarations,
-} from '../class-names.js';
+import { buildsCallerClass } from '../class-names/static-this.js';
+import { emittedMemberName } from '../class-names/member-names.js';
+import { holdsFunction } from '../class-names/method-shape.js';
+import { staticFieldDeclarations } from '../class-names/static-fields.js';
 import { TS_CODES } from '../codes.js';
 import {
   LoweringScope,
@@ -51,10 +49,10 @@ import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
 import { keyId, keyName, placeKey, rootKey } from './function/capture-places.js';
-import { widthCopyFor, withWidths, type WidthCopy } from './function/implicit-copies.js';
+import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
-import { moduleIndexConst } from '../index-bound.js';
+import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
 import { kernelSourceNames, type KernelNames } from '../kernel-loops.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
@@ -102,45 +100,50 @@ import { bindHiddenCaptures } from './function/local-hidden-captures.js';
 import { handedSignatures } from './function/handed-signatures.js';
 import { classSelf } from './function/class-self.js';
 import { withoutValueArguments } from '../function-values/arguments.js';
+import { ownLocalParameters, ownMemberParameters } from '../function-values/held-parameters.js';
 import { hiddenCaptures } from './function/hidden-captures.js';
 import { hasCallerCopies, isHostCopy } from './function/exported-copies.js';
 import { bindParameters } from './function/bind-parameters.js';
-import { collectClassFunctions, ctorParts, ctorPrologue, selfRef } from './class-methods.js';
+import { collectClassFunctions } from './class-methods.js';
+import { ctorParts, ctorPrologue } from './class-methods/construct.js';
+import { selfRef } from './class-methods/member-lookup.js';
 import { closureUse } from './closures.js';
 import { valueExprBinding } from './expression-array/list-values.js';
 import { createLoweringScope } from './dispatch.js';
 import { argumentSignature, capturesOfArgument, functionArgument } from './function-args.js';
+import { parseSignature } from './function-signature.js';
 import {
   type FunctionNode,
   type ScopedConst,
-  decoratorsOf,
-  parseSignature,
   settleInferredEntryResult,
-} from './function-signature.js';
+} from './function-signature/workgroup.js';
+import { decoratorsOf } from './function-signature/entry-refusals.js';
 import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './function-types.js';
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
+import { collectLocalFunctions, declarationsIn } from './local-functions.js';
 import {
   captureBindings,
   capturedName,
-  collectLocalFunctions,
-  declarationsIn,
-  declaresFunction,
   liftCaptures,
   propagateCaptureRefs,
   type CaptureBinding,
   type Lifted,
   type LiftedThis,
+} from './local-functions/captures.js';
+import {
+  declaresFunction,
   type LocalFunction,
   type LocalFunctionDecl,
-} from './local-functions.js';
+} from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
 import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
 import { literalCapturePrologue } from '../object-classes/prologue.js';
-import { lowerStatements, lowerVoidArrowBody } from './statement.js';
+import { lowerStatements } from './statement.js';
+import { lowerVoidArrowBody } from './statement/expression-statement.js';
 import {
   decidedResultMismatch,
   newlineReturnRemedy,
@@ -154,18 +157,6 @@ import { callsVoidFunction } from './calls-void-function.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { classFunctionOf, registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
-export { FRAGMENT_ONLY_CALLS, FRAGMENT_OR_COMPUTE_CALLS } from '../stage-restrictions.js';
-export {
-  type F64IoPlace,
-  type FunctionNode,
-  type KernelWorkgroupAttr,
-  type ScopedConst,
-  hasRefusedIoParam,
-  parseParams,
-  parseReturnType,
-  parseSignature,
-  refuseF64EntryIo,
-} from './function-signature.js';
 
 function writtenModuleNames(
   scope: LoweringScope,
@@ -1204,14 +1195,7 @@ export function lowerSourceFunctions(
     );
     const stub: FuncDecl = {
       name: emitted,
-      params:
-        widths === undefined
-          ? fn.stub.params.map((p) => ({ ...p }))
-          : withWidths(
-              fn.stub.params,
-              fn.node.parameters.filter((_, i) => !fnAt.has(i)),
-              widths.bound,
-            ),
+      params: ownLocalParameters(fn, fnAt, widths, { sf, diags, structs }),
       ret: fn.stub.ret,
       body: [],
     };
@@ -1367,7 +1351,7 @@ export function lowerSourceFunctions(
     const own = keys.filter((k) => !(shared && k === share));
     const key = [
       cf.stub.name,
-      widths?.suffix ?? '',
+      `${widths?.suffix ?? ''}/${[...fnAt].join()}`,
       ...targets.map((t) => t.fn.name),
       writes ? 'w' : 'r',
       shared ? keyId(share) : '-',
@@ -1392,14 +1376,7 @@ export function lowerSourceFunctions(
         .join('_'),
     );
     const receiverParams = cf.kind === 'method' ? cf.stub.params.slice(0, 1) : [];
-    const ownParams =
-      widths === undefined
-        ? cf.stub.params.slice(receiverParams.length).map((p) => ({ ...p }))
-        : withWidths(
-            cf.stub.params.slice(receiverParams.length),
-            cf.node!.parameters.filter((_, i) => !fnAt.has(i)),
-            widths.bound,
-          );
+    const ownParams = ownMemberParameters(cf, fnAt, widths, { sf, diags, structs });
     const taken = new Set(ownParams.map((p) => p.name));
     if (cf.kind !== 'static') taken.add('self_');
     const captures: CaptureBinding[] = [];
@@ -1927,7 +1904,7 @@ export function functionScope(
       name: c.name,
       type: c.type,
       mutable: false,
-      constValue: c.type.kind === 'scalar' ? c.cpuValue : undefined,
+      constValue: moduleScalarValue(c),
       indexConstValue: moduleIndexConst(c, scope),
       ...(moduleAbstractConst(sourceFile, c.name) !== undefined
         ? { abstract: moduleAbstractConst(sourceFile, c.name) }

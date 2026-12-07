@@ -4,8 +4,7 @@
 {
   "title": "Host: draw into a canvas",
   "blurb": "A full-screen `@fragment` entry and the host that draws it. The host imports `fs` and calls `fs(canvas, { frame })` once a frame, with the time in the uniform: one full-screen triangle, on WebGPU, then WebGL2, then the CPU tier, with no pipeline, buffer or bind group in the host's code (Rule 8.24).",
-  "renderable": false,
-  "reason": "no entry point"
+  "renderable": true
 }
 */
 

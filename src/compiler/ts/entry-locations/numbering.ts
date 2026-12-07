@@ -1,5 +1,5 @@
 import type { FuncDecl } from '../../../core/ir/nodes.js';
-import { hasRefusedIoParam } from '../lower/function-signature.js';
+import { hasRefusedIoParam } from '../lower/function-signature/parameters.js';
 
 export type Param = FuncDecl['params'][number];
 
