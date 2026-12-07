@@ -479,10 +479,7 @@ export class RuntimeImpl implements Runtime {
     const done = this.rhi.submit(given);
     const reading = read?.();
     const settled = reading === undefined ? done : Promise.allSettled([done, reading]);
-    this.pool.release(
-      settled,
-      owners.flatMap((o) => o.taken.splice(0)),
-    );
+    for (const o of owners) this.pool.release(settled, o.taken);
     this.pool.release(settled);
     const rows = reading === undefined ? [] : await reading;
     await done;
