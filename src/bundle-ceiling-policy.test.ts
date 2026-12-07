@@ -58,10 +58,11 @@ describe('the milestone ceiling of the bundle budgets (CLAUDE.md, Merging)', () 
       const measured = flat(ceilingFile.measured[name]);
       const held = flat(ceilingFile.ceilings[name]);
       for (const key of Object.keys(held)) {
-        const expected = measured[key] === undefined ? undefined : ceilingOf(measured[key]);
+        const value = measured[key];
+        const expected = Number.isInteger(value) ? ceilingOf(value as number) : undefined;
         if (held[key] !== expected) {
           wrong.push(
-            `${name} ${key}: the ceiling is ${held[key]}, floor(${measured[key]} * ${FACTOR}) is ${expected}`,
+            `${name} ${key}: the ceiling is ${held[key]}, floor(${String(value)} * ${FACTOR}) is ${expected}`,
           );
         }
       }

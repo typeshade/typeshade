@@ -1243,9 +1243,9 @@ Decision D13 (section 6.5) adds a condition for a pull request with the line `Mo
 
 Decision D14: a rise of a budget of `scripts/bundle-budget.json` that a `Move: pure` range causes merges without a separate "merge" from the owner.
 The rise goes in a pull request of its own, since a `Move: pure` range cannot change that file.
-The conditions and the two limits are in `CLAUDE.md`, Merging: 0.2% for one pull request, and 1% above the number at `c4a12d3f`.
+The conditions and the two limits were in `CLAUDE.md`, Merging: 0.2% for one pull request, and 1% above the number at `c4a12d3f`.
 The orchestrating session measures the rise and merges the budget pull request (`docs/structure-slice-playbook.md`, The bundle budget).
-The 1% limit is held by `src/bundle-ceiling-policy.test.ts`, which reads `scripts/bundle-ceiling.json`.
+The 1% limit was held by `src/bundle-ceiling-policy.test.ts`, which read `scripts/bundle-ceiling.json`.
 The owner's decision of 2026-12-07 (`CLAUDE.md`, Merging) superseded both limits: the ceiling is now set per milestone at the measured size plus 3%.
 Authority: the owner's answer of 2026-11-24 ("추천") to the rule that the conversation recommended.
 
@@ -1260,7 +1260,7 @@ Cost of D14: a budget set to the measured size has no headroom. The next rise ne
 Decision D15: two more kinds of budget rise merge without a separate "merge" from the owner, and a test holds the limit of every rise.
 Kind (a): a pull request that implements a proposal already `accepted` on `main` raises its own budget to the measured numbers, inside the same pull request, as before D14.
 Kind (b): a pull request that sets the budget to the measured size of a `main` that a race put over the budget is approved in advance.
-The limit: the 1% ceiling test of #1597 (`src/bundle-ceiling-policy.test.ts`) holds the total for D14 and D15. Past a ceiling of `scripts/bundle-ceiling.json`, the owner decides.
+The limit: the 1% ceiling test of #1597 (`src/bundle-ceiling-policy.test.ts`) held the total for D14 and D15. Past a ceiling of `scripts/bundle-ceiling.json`, the owner decides.
 The owner's decision of 2026-12-07 (`CLAUDE.md`, Merging) superseded this limit: the ceiling is now set per milestone at the measured size plus 3%.
 Any other rise waits for the owner. The conditions are in `CLAUDE.md`, Merging.
 Authority: the owner's answer of 2026-11-25 ("추천안대로") to the recommendation of the orchestrating session.

@@ -364,8 +364,8 @@ through the owner's account can too, so the rule is written here:
     the six rules for a rise that this section held before that day; the commit that added it
     lists them. A number here is `bytes`, `split.initial` or `split.total` of one bundle.
     - The ceiling of a number is its measured size at the start of a milestone plus 3%:
-      `floor(measured * 1.03)`. `scripts/bundle-ceiling.json` records the reference commit, its
-      date, each measured number and each ceiling. `src/bundle-ceiling-policy.test.ts` holds each
+      `floor(measured * 1.03)`. `scripts/bundle-ceiling.json` records the reference commit, the
+      date of the measurement, each measured number and each ceiling. `src/bundle-ceiling-policy.test.ts` holds each
       ceiling to that product, and each budget to its ceiling.
     - `bun scripts/bundle-boundary.ts` passes on the head of the pull request.
     - The pull request sets each number that it exceeds to the measured number, and no more.
