@@ -1359,7 +1359,10 @@ Three edges of the rule, each of which the diagnostics still cover:
   is not retyped, and is reported at the literal as TS8003 *The value has to fit: -1 is outside
   u32, which holds 0 to 4294967295 (§13).* The same sentence covers every declared position
   above: a declaration, an assignment, a `for` init, a return, an argument, a struct field, a
-  vector constructor's element and a conditional's arm. An array element keeps §18's element
+  vector constructor's element and a conditional's arm. A compound assignment refuses such a
+  literal too: `a |= 4294967295` with an `i32` `a` gives this sentence, as `&=` and `^=` do, and
+  `a += 4294967295` gives the TS8003 type mismatch of `a = a + 4294967295`, as `-=`, `*=`, `/=`
+  and `%=` do. An array element keeps §18's element
   message, and a module `const` its own range message.
 - **A written number in a builtin call's FIRST argument takes an integer peer's kind (#57).**
   An intrinsic's result type is its first argument's, and until roadmap 0.2 item 9 that position
