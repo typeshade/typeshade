@@ -50,7 +50,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 
 ## Anti-patterns
 
-- Do not raise a number in `bundle-ceiling.json` outside a pull request that implements an accepted proposal (`../AGENTS.md`, Tests).
+- Do not raise a number in `bundle-ceiling.json` outside a pull request that implements an accepted proposal or fixes a defect of an audit report of `docs/audits/` (`../AGENTS.md`, Tests; `../CLAUDE.md`, Merging).
 - Do not add a gate that passes on an empty set. Add a test that feeds it a known failure first.
 - Do not edit `gen-example-registry.ts` output by hand. It carries a DO NOT EDIT marker.
 - `bake-capability-coverage.ts` output carries `doc-refs: skip-file`. Do not remove the marker.

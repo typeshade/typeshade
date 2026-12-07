@@ -71,6 +71,17 @@ OD-6).
 
 ### Fixed
 
+- **The budget and the ceiling of `typeshade/runtime` rise for the fixes of the RHI audit defects**
+  (OUT-D17, OUT-D18, OUT-S5, OUT-RHI-1 of `docs/audits/2026-12-outer-duplication.md`; `CLAUDE.md`,
+  Merging). The fixes below add code to the WebGL2 RHI, which is in `typeshade/runtime` only. The
+  budget and the ceiling rise to the measured numbers (before, after, gzip bytes): bytes 183170,
+  184319 and split total 184690, 185854. Split initial measures 52436 and its budget stays 52437.
+  The other four bundles measure what they measured on `b65e6a27`. By finding (bytes, split total):
+  OUT-D17 14, 16; OUT-D18 511, 535; OUT-S5 216, 191; OUT-RHI-1 387, 383; the move of the buffer
+  methods out of `src/rhi/webgl2.ts` that the file size rule asks for 21, 39. The cumulative rise
+  of the two ceilings since `b65e6a27d911267c0d6793707554523097d9dcb8` is 1149 bytes (0.63%) and
+  1164 bytes (0.63%) in this pull request, of the 1% that the rule allows for all such pull
+  requests together.
 - **A storage buffer bound twice with two sizes in one draw keeps both data textures on WebGL2** (bug
   fix, OUT-D18). Before, the data texture of a buffer was keyed by one size, so the second binding
   deleted the texture that the first binding had just bound. Now `GlBuffer.textures` holds one data
