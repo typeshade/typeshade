@@ -115,6 +115,13 @@ OD-6).
   a static method follow. The sentence of a plain function is unchanged. A local function and a
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
+- **A type alias of an attribute type with options is refused where no entry input or output stands**
+  (bug fix, Rule 4.2 and Rule 6.6, refs #2090). With `type P = builtin<"position", { invariant: true }>`,
+  `function h(): P`, `const x: P`, a local `let v: P`, `P | vec4` at an entry result and `W<P>` took
+  the alias with no word, and `P | vec4` emitted `@builtin(position)`. Each now gets the `TS8028`
+  that the written form gets, in `compile()` and in the editor, with one diagnostic on the alias.
+  An alias with no options in those places is taken as the written form is. An alias at an entry
+  parameter, an entry result and a struct field is read as before.
 - **A built-in or a location that one entry uses twice is refused, in both halves** (bug fix, Rules
   12.6 and 6.6; audit finding CMP-006). Before, `fs(a: builtin<"position">, b: builtin<"position">)`
   compiled with two `@builtin(position)` parameters, and `class FIn { a: location<0, f32>; }` with
