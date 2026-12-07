@@ -347,6 +347,56 @@
     "compiler": ["typeshade TS8028"],
     "editor": ["typeshade TS8028"]
   },
+  "G-49": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-50": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-51": {
+    "status": "open",
+    "compiler": ["typeshade TS8028", "typeshade TS8099"],
+    "editor": ["typeshade TS8028", "typeshade TS8099"]
+  },
+  "G-52": {
+    "status": "open",
+    "compiler": ["typeshade TS8003", "typeshade TS8028"],
+    "editor": ["typeshade TS8003", "typeshade TS8028"]
+  },
+  "G-53": {
+    "status": "open",
+    "compiler": ["typeshade TS8002", "typeshade TS8028"],
+    "editor": ["typeshade TS8002", "typeshade TS8028"]
+  },
+  "G-54": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-55": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-56": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "A-12": {
+    "status": "stands",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "A-13": {
+    "status": "stands",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
   "G-46": {
     "status": "open",
     "unprobed": "The refusal is an UnsupportedFeatureError thrown by the GLSL backend, not a diagnostic that compile() or the language service gives. A whole-struct read does not survive to the backend from source, and a read_write struct in a fragment entry is TS8015 for every storage binding."

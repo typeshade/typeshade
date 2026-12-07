@@ -13,6 +13,7 @@ import type { ShaderType } from '../../../core/ir/types.js';
 import { interpolateDecoratorArg } from '../builtin-check.js';
 import { checkLocationType } from '../builtin-check/location-type.js';
 import { isInvariantTrue } from '../invariant-value.js';
+import { optionNameOf } from '../option-member.js';
 
 function pushOnce(diagnostics: TsCompilerDiagnostic[], diagnostic: TsCompilerDiagnostic): void {
   const repeated = diagnostics.some(
@@ -33,9 +34,8 @@ function refuseBlendSource(
   const options = attributeArgumentsOf(at).options;
   if (options === undefined || !ts.isTypeLiteralNode(options)) return;
   for (const member of options.members) {
-    if (!ts.isPropertySignature(member) || !ts.isIdentifier(member.name)) continue;
-    if (member.name.text !== 'blend_src') continue;
-    const written = member.type?.getText(sourceFile) ?? '';
+    if (optionNameOf(member) !== 'blend_src') continue;
+    const written = (member as ts.PropertySignature).type?.getText(sourceFile) ?? '';
     pushOnce(
       diagnostics,
       makeDiagnostic(
