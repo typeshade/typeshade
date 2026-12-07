@@ -25,6 +25,9 @@ const blendProbe = (aliases: string): string =>
   `${aliases}\nclass BP { a: location<0, vec4, { blend_src: Slot }>; b: location<0, vec4, { blend_src: 1 }>; }\n` +
   '@fragment export function bp(): BP { return new BP(); }';
 
+const optionsObjectProbe = (decls: string, options: string): string =>
+  `${decls}\n@fragment export function op(): location<0, vec4, ${options}> { return vec4(1.); }`;
+
 export const GAP_PROBES: readonly GapProbeSpec[] = [
   { id: 'ACCEPT-struct', body: 'const x = s.w + a[0].x;' },
   {
@@ -207,6 +210,17 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
     ['G-55', 'const K = 0;\ntype Slot = typeof K;'],
     ['G-56', 'enum E { Z = 0 }\ntype Slot = E.Z;'],
   ].map(([id, aliases]) => ({ id: id!, decls: blendProbe(aliases!), body: '' })),
+  ...[
+    ['G-57', 'type O = { interpolate: "flat" };', 'Readonly<O>'],
+    ['G-58', 'type O = { interpolate: "flat" };', 'Partial<O>'],
+    ['G-59', 'type K = { v: { interpolate: "flat" } };\ntype O = K["v"];', 'O'],
+    ['G-60', 'class O { interpolate: "flat"; f(): void { } }', 'O'],
+    ['G-61', 'type G<T> = T;', '{ invariant: G<true> }'],
+  ].map(([id, decls, options]) => ({
+    id: id!,
+    decls: optionsObjectProbe(decls!, options!),
+    body: '',
+  })),
   { id: 'A-12', decls: blendProbe('type Slot = 0 | 1;'), body: '' },
   { id: 'A-13', decls: interpolateProbe('type Mode = "flat" | "linear";'), body: '' },
 ];
