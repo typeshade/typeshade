@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **The WebGL2 RHI refuses a render pipeline with `multisample.count` other than 1** (bug fix,
+  OUT-D18, Rule 10.5, Rule 11.11). Before, `createRenderPipeline` took `multisample: { count: 4 }`
+  and drew it as a single-sample pipeline, where `createTexture` of the same RHI refuses a
+  multisampled texture. Now the promise rejects with a `TypeError`: `a multisampled target is not
+  supported yet on the WebGL2 tier`.
+
 - **The WebGL2 RHI refuses a render pipeline with an unknown topology, blend factor or blend operation**
   (bug fix, OUT-D18). Before, `createRenderPipeline` took `topology: "triangle-fan"` and gave
   `undefined` to the GL call. Now the promise rejects with a `TypeError` that names the value
