@@ -55,7 +55,10 @@ function declaredAt(n: ts.Node, name: string, before: number): Declared | 'patte
     n.initializer !== undefined &&
     ts.isVariableDeclarationList(n.initializer)
   ) {
-    return inList(n.initializer, name);
+    const found = inList(n.initializer, name);
+    return found !== undefined && found !== 'pattern' && found.type === undefined
+      ? 'pattern'
+      : found;
   }
   if (ts.isCatchClause(n) && n.variableDeclaration !== undefined) {
     const d = n.variableDeclaration;
