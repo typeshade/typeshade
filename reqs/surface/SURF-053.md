@@ -3,13 +3,13 @@ active: true
 derived: false
 level: 53
 links:
-- RULE-0402: null
-- RULE-0606: q3nvnvvJcUvZLXoRVnudyLfn7fEQ54Mtc9sQ43Gmk_g=
+- RULE-0402: uRd122njhJheOTZhsJC0D7KqFbWyGnnOSjvGuYSbRn4=
+- RULE-0606: KZtaD6ILiwfk9K8QjTZhdCBXhJQOENvo81TYO_AJL5g=
 - RULE-0607: GcVxiwrmukE_d2KbsHaT8xTd4dude8WEFUglVxi8OQ0=
 - RULE-1003: tjtYU_SQsvA6fEmgDCa_VlRFG6W67HH1jTeukG_vhrk=
 normative: true
 ref: ''
-reviewed: D4Mc54C8doFHNKuuqtBFIJSKhdaCgdyZX_Pzz6a4YOA=
+reviewed: iR-ZVkCQB5uQD_f-EO5wO4ye-WYWVMfYDfnWAJOx_pI=
 source: docs/use-typeshade-surface.md §53
 ---
 
