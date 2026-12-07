@@ -121,6 +121,19 @@ interface FO { ${field}: location<0, vec4>; }
     expect(result.eval('fs', [5])).toEqual({ [field]: [5, 0, 0, 1] });
   });
 
+  it('a fragment output gl beside a module variable gl terminates and takes a fresh spelling', () => {
+    const { result } = bothTake(`${HEADER}let gl: f32 = 2.;
+interface VO { pos: builtin<"position">; gl: location<0, f32>; }
+@vertex export function vs(i: location<0, f32>): VO { return { pos: vec4(i, 0., 0., 1.), gl: i }; }
+interface FO { gl: location<0, vec4>; }
+@fragment export function fs(gl: location<0, f32>): FO { return { gl: vec4(gl, 0., 0., 1.) }; }
+`);
+    expect(result.glsl!.fragment).toContain('layout(location = 0) out vec4 ts_gl_out;');
+    expect(result.glsl!.fragment).toContain('in float ts_gl_;');
+    bothStages(result);
+    expect(result.eval('fs', [5])).toEqual({ gl: [5, 0, 0, 1] });
+  });
+
   it('an entry named gl keeps an implementation function that GLSL can spell', () => {
     const { result } = bothTake(`${HEADER}${VERTEX}function side(): f32 { return 1.; }
 @fragment export function gl(v: location<0, f32>): vec4 { if (v > 1.) { return vec4(side()); } return vec4(v, 0., 0., 1.); }
