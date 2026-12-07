@@ -1,3 +1,4 @@
+// Verifies: Rule 12.5 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
 import { bothHalves } from '../../../testing/both-halves.js';
 import { uninlined } from '../../../core/testing/keep-helpers.js';
