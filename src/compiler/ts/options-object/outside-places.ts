@@ -53,12 +53,55 @@ function outerOf(node: ts.TypeNode): ts.TypeNode {
   return outer as ts.TypeNode;
 }
 
-function aliasOptionsOf(
+function isAliasReference(
   node: ts.TypeReferenceNode,
   aliases: ReadonlyMap<string, ts.TypeNode>,
-): ts.TypeNode | undefined {
-  if (!ts.isIdentifier(node.typeName) || node.typeArguments !== undefined) return undefined;
-  if (!aliases.has(node.typeName.text)) return undefined;
+): node is ts.TypeReferenceNode & { typeName: ts.Identifier } {
+  return (
+    ts.isIdentifier(node.typeName) &&
+    node.typeArguments === undefined &&
+    aliases.has(node.typeName.text)
+  );
+}
+
+function aliasHoldersOf(
+  node: ts.TypeReferenceNode,
+  sourceFile: ts.SourceFile,
+  aliases: ReadonlyMap<string, ts.TypeNode>,
+): readonly ts.Node[] {
+  const holders: ts.Node[] = attributeChainOf(node).map(holderOf);
+  const seen = new Set<string>();
+  let at: ts.TypeNode | undefined = node;
+  while (at !== undefined && ts.isTypeReferenceNode(at) && isAliasReference(at, aliases)) {
+    const name = at.typeName.text;
+    if (seen.has(name)) break;
+    seen.add(name);
+    const declaration = declarationOf(sourceFile, name);
+    if (declaration !== undefined) holders.push(declaration);
+    at = aliases.get(name);
+  }
+  return holders;
+}
+
+function mayCarryOptions(node: ts.TypeNode, aliases: ReadonlyMap<string, ts.TypeNode>): boolean {
+  const seen = new Set<string>();
+  let at: ts.TypeNode | undefined = node;
+  while (at !== undefined && ts.isTypeReferenceNode(at)) {
+    const reference: ts.TypeReferenceNode = at;
+    const attribute = isAttributeType(reference) ? reference : undefined;
+    if (attribute !== undefined) {
+      const arguments_ = attributeArgumentsOf(attribute);
+      if (arguments_.options !== undefined) return true;
+      at = arguments_.value;
+    } else if (isAliasReference(reference, aliases) && !seen.has(reference.typeName.text)) {
+      seen.add(reference.typeName.text);
+      at = aliases.get(reference.typeName.text);
+    } else return false;
+  }
+  return false;
+}
+
+function aliasOptionsOf(node: ts.TypeReferenceNode): ts.TypeNode | undefined {
   return attributeChainOf(node)
     .map((ref) => attributeArgumentsOf(ref).options)
     .find((options) => options !== undefined);
@@ -76,10 +119,16 @@ export function refuseOptionsOutsidePlaces(
   const refused = (holder: ts.Node): boolean => errors.some(inside(holder));
   const aliases = aliasTargetsOf(sourceFile);
   const visit = (node: ts.Node): void => {
-    if (ts.isTypeReferenceNode(node) && !isAttributeType(node)) {
-      const options = aliasOptionsOf(node, aliases);
+    if (ts.isTypeReferenceNode(node) && isAliasReference(node, aliases)) {
       const outer = outerOf(node);
-      if (options !== undefined && !standsAtPlace(outer) && !refused(holderOf(outer))) {
+      const options =
+        standsAtPlace(outer) || !mayCarryOptions(node, aliases) ? undefined : aliasOptionsOf(node);
+      if (
+        options !== undefined &&
+        !refused(holderOf(outer)) &&
+        !refused(genericOf(outer, sourceFile)) &&
+        !aliasHoldersOf(node, sourceFile, aliases).some(refused)
+      ) {
         pushDiag(
           diagnostics,
           sourceFile,

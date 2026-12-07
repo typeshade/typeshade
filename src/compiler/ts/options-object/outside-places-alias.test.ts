@@ -13,6 +13,10 @@ const text = (options: string, alias: string): string =>
   `and options mark an entry's input or output. Write ${alias} on an entry's parameter, ` +
   'result or struct field, or use a type with no options.';
 
+const inPlaceText = (options: string): string =>
+  `"${options}" is written where no entry input or output stands, and options mark an entry's ` +
+  "input or output. Write them on an entry's parameter, result or struct field, or remove them.";
+
 const PLACES: readonly (readonly [string, string])[] = [
   ['a helper result', `function h(): A ${BODY}\n${FS}`],
   ['a module constant', `const x: A = vec4(0.)\n${FS}`],
@@ -23,19 +27,24 @@ const PLACES: readonly (readonly [string, string])[] = [
     `class W<T> { v: T }\n@vertex export function vs(w: W<A>): vec4 ${BODY}`,
   ],
   ['an arrow function result', `const f = (): A => vec4(0.)\n${FS}`],
+  ['a type assertion', `function h(): vec4 { return (vec4(0.) as A) }\n${FS}`],
+  ['an accessor', `class C { get x(): A ${BODY} }\n${FS}`],
+  ['a type parameter constraint', `function h<T extends A>(x: T): T { return x }\n${FS}`],
 ];
 
 describe('an alias with options where no entry input or output stands is refused (Rule 4.2, Rule 6.6, issue 2090)', () => {
-  it.each(PLACES)('refuses %s once, in both halves', (_name, body) => {
+  it.each(PLACES)('refuses %s once, as the written form is, in both halves', (_name, body) => {
     const named = bothRefuse(
       `${USE}type A = ${POSITION}\n${body}`,
       'TS8028',
       text('{ invariant: true }', 'A'),
     );
     expect(named.result.wgsl).toBeUndefined();
-    const inPlace = bothHalves(`${USE}${body.replaceAll('A', POSITION)}`);
-    expect(inPlace.compiler).toHaveLength(1);
-    expect(inPlace.compiler[0]).toContain('TS8028');
+    bothRefuse(
+      `${USE}${body.replaceAll('A', POSITION)}`,
+      'TS8028',
+      inPlaceText('{ invariant: true }'),
+    );
   });
 
   it('refuses a location alias with options, and names the option it carries', () => {
@@ -46,7 +55,7 @@ describe('an alias with options where no entry input or output stands is refused
     );
   });
 
-  it('names the options of the first alias in a chain that has options', () => {
+  it('names the alias that is written, through a chain of aliases', () => {
     bothRefuse(
       `${USE}type A = ${POSITION}\ntype B = A\nfunction h(): B ${BODY}\n${FS}`,
       'TS8028',
@@ -54,28 +63,83 @@ describe('an alias with options where no entry input or output stands is refused
     );
   });
 
-  it('refuses where an entry result holds the alias in a union, as in place', () => {
-    const source = `@vertex export function vs(): $T | vec4 ${BODY}`;
-    const named = bothHalves(`${USE}type A = ${POSITION}\n${source.replace('$T', 'A')}`);
-    const inPlace = bothHalves(`${USE}${source.replace('$T', POSITION)}`);
-    expect(named.compiler).toHaveLength(1);
-    expect(inPlace.compiler).toHaveLength(1);
+  it('refuses an alias with the options of the migration form once, with no warning beside it', () => {
+    const options = '{ invariant: true }';
+    bothRefuse(
+      `${USE}type A = builtin<"position", vec4, ${options}>\nfunction h(): A ${BODY}\n${FS}`,
+      'TS8028',
+      text(options, 'A'),
+    );
+    bothRefuse(
+      `${USE}function h(): builtin<"position", vec4, ${options}> ${BODY}\n${FS}`,
+      'TS8028',
+      inPlaceText(options),
+    );
+  });
+
+  it('refuses a field that may be absent with the two sentences of the written form', () => {
+    const source = (type: string): string =>
+      `interface Io { p: ${type} | undefined }\n@vertex export function vs(): Io { return { p: vec4(0.) } }`;
+    const named = bothHalves(`${USE}type A = ${POSITION}\n${source('A')}`);
+    const inPlace = bothHalves(`${USE}${source(POSITION)}`);
+    expect(named.compiler).toHaveLength(2);
+    expect(named.compiler[0]).toBe(`typeshade TS8028: ${text('{ invariant: true }', 'A')}`);
+    expect(inPlace.compiler[0]).toBe(`typeshade TS8028: ${inPlaceText('{ invariant: true }')}`);
+    expect(named.compiler[1]).toBe(inPlace.compiler[1]);
     expect(named.editor).toEqual(named.compiler);
+    expect(inPlace.editor).toEqual(inPlace.compiler);
   });
 
   it('keeps the one refusal of an alias in an intersection and in an array', () => {
-    const intersection = bothHalves(
-      `${USE}type A = ${POSITION}\n@vertex export function vs(): A & vec4 ${BODY}`,
+    const layout = (name: string): string =>
+      `An intersection is one value in every one of its types at once, and ${name} and vec4 have ` +
+      'different layouts, so no GPU value is both. Only a brand is erased: a property under a ' +
+      '"unique symbol" key, or one typed as a string literal.';
+    const intersection = (type: string): string =>
+      `@vertex export function vs(): ${type} & vec4 ${BODY}`;
+    bothRefuse(`${USE}type A = ${POSITION}\n${intersection('A')}`, 'TS8002', layout('A'));
+    bothRefuse(`${USE}${intersection(POSITION)}`, 'TS8002', layout(POSITION));
+    const unsized =
+      'This function returns array<vec4>, an array with no size. A result that holds an array ' +
+      'with no size is not supported yet. Read the binding by its name where the value is needed.';
+    const array = (type: string): string =>
+      `@vertex export function vs(): ${type}[] { return [vec4(0.)] }`;
+    bothRefuse(`${USE}type A = ${POSITION}\n${array('A')}`, 'TS8020', unsized);
+    bothRefuse(`${USE}${array(POSITION)}`, 'TS8020', unsized);
+  });
+});
+
+describe('an alias whose use is refused for another reason gets that one diagnostic (Rule 12.4)', () => {
+  const only = (source: string, code: string, start: string): void => {
+    const halves = bothHalves(source);
+    expect(halves.compiler).toHaveLength(1);
+    expect(halves.compiler[0]!.startsWith(`typeshade ${code}: ${start}`)).toBe(true);
+    expect(halves.editor).toContain(halves.compiler[0]);
+    expect(halves.editor.some((line) => line.includes('TS8028'))).toBe(false);
+  };
+
+  it('keeps TS8024 for an alias of an unknown builtin', () => {
+    only(
+      `${USE}type A = builtin<"color", { invariant: true }>\nfunction h(): A ${BODY}\n${FS}`,
+      'TS8024',
+      'Unknown builtin "color".',
     );
-    expect(intersection.compiler).toHaveLength(1);
-    expect(intersection.compiler[0]).toContain('TS8002');
-    expect(intersection.editor).toEqual(intersection.compiler);
-    const array = bothHalves(
-      `${USE}type A = ${POSITION}\n@vertex export function vs(): A[] { return [vec4(0.)] }`,
+  });
+
+  it('keeps TS8010 for a generic interface that holds the alias', () => {
+    only(
+      `${USE}type P = ${POSITION}\ntype A = P\ninterface W<T> { p: T }\n@vertex export function vs(): W<A> { return { p: vec4(0.) } }`,
+      'TS8010',
+      '"W" is a generic interface;',
     );
-    expect(array.compiler).toHaveLength(1);
-    expect(array.compiler[0]).toContain('TS8020');
-    expect(array.editor).toEqual(array.compiler);
+  });
+
+  it('keeps TS8002 for a generic class that has another error', () => {
+    only(
+      `${USE}type P = ${POSITION}\ntype A = P\nclass W<T> { v: T; w: bogus }\nfunction h(w: W<A>): vec4 { return vec4(0.) }\n${FS}`,
+      'TS8002',
+      'Unknown type "bogus".',
+    );
   });
 });
 
