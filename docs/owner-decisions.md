@@ -419,8 +419,8 @@ and every person reads this file before any other document of this repository.
   you are the long-term maintainer of this codebase").
 - What it means:
   - The agent that orchestrates the work merges a pull request on its own decision. It does not
-    wait for the owner's word "merge". This holds for each kind of pull request, also for one that
-    `CLAUDE.md` (Merging) lists as waiting for the owner.
+    wait for the owner's word "merge". This holds for each pull request that changes nothing of
+    what OD-14 leaves with the owner.
   - The reason that the owner gave is the state of the project: nothing is released yet (OD-6).
     When the first official release is near, the agent brings this entry to the owner for review
     (OD-16).
@@ -432,9 +432,9 @@ and every person reads this file before any other document of this repository.
   - A red required check is fixed and never bypassed. The agent does not push to `main` and does
     not force-push it.
   - Only the owner's words change an entry of this file. OD-16 is the way.
-  - A choice of meaning that no entry answers, and a new name that an author reads, are decided by
-    the agent and reported after, with one example. A step that cannot be undone is shown to the
-    owner first.
+  - What OD-14 leaves with the owner stays with the owner: a new name or a new construct, a
+    choice of meaning that the entries do not answer, a change of an entry, and a deletion that
+    cannot be undone. The agent shows each to the owner before it merges.
   - The appointment does not make the reports fewer.
 - Cost recorded:
   - The owner sees a merge after it, not before. A wrong merge is corrected by a later pull
