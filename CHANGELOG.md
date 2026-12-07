@@ -71,6 +71,13 @@ OD-6).
 
 ### Fixed
 
+- **A module variable with a declared integer array type takes an untyped module list constant**
+  (bug fix, Rule 5.1; audit finding CMP-003). Before, `const xs = [1, 2, 3];` with
+  `let ys: array<u32, 3> = xs;` at module scope was refused with `TS8033` (_"ys" is declared
+  array<u32, 3> but its initializer is array<f32, 3>._), while the same copy inside a function
+  compiled: the read of `xs` in a module initializer did not carry the list that the declared type
+  decides. Now the module copy compiles as the local one does, and `xs` is `array<u32, 3>`. The same
+  copy into a module `const` is still refused with `TS8003`; that gap stays open.
 - **A bare `return` in a method names the method as the author wrote it** (bug fix, Rule 12.5; audit
   finding CMP-007). Before, `class P { m(x: f32): f32 { if (x > 0) { return; } return x; } }` gave
   `TS8021` _Function "P_m" returns f32 but has a bare "return"._, which names the emitted symbol. Now
