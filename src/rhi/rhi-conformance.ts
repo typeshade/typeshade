@@ -33,6 +33,7 @@ import { boundRange } from './rhi-conformance/cases/bound-range.js';
 import { vertexFormats } from './rhi-conformance/cases/vertex-formats.js';
 import { writePastEnd } from './rhi-conformance/cases/write-past-end.js';
 import { copyPastEnd } from './rhi-conformance/cases/copy-past-end.js';
+import { clearValueLength } from './rhi-conformance/cases/clear-value-length.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
@@ -70,6 +71,7 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   vertexFormats,
   writePastEnd,
   copyPastEnd,
+  clearValueLength,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {

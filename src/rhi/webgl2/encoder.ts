@@ -5,6 +5,7 @@ import type {
   RhiRenderPass,
   RhiRenderPassDesc,
 } from '../rhi.js';
+import { checkClearValues } from '../clear-value.js';
 import type { GlEncoderHost } from './types.js';
 import type { GlBuffer } from './handles.js';
 import { GlRenderPass } from './render-pass.js';
@@ -16,6 +17,7 @@ export class GlEncoder implements RhiCommandEncoder {
   constructor(private readonly device: GlEncoderHost) {}
 
   beginRenderPass(desc: RhiRenderPassDesc): RhiRenderPass {
+    checkClearValues(desc);
     return new GlRenderPass(this.device, this.device.state(), desc);
   }
 

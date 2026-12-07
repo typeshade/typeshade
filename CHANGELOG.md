@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **The WebGL2 and CPU RHIs refuse a colour clear value that has not four numbers** (bug fix,
+  OUT-RHI-1, row A). Before, `beginRenderPass` with `clearValue: [0.2, 0.4, 0.6]` cleared alpha to 0
+  on WebGL2 and to 1 on the CPU, where WebGPU throws a `TypeError` at `beginRenderPass`. Now both
+  throw `beginRenderPass: clearValue has 3 numbers; a colour has 4.` at `beginRenderPass`, and the
+  target does not change. A `clear` of `pass()` that holds fewer numbers than its type declares is
+  an error on every tier now.
 - **A buffer copy past the source or past the destination on WebGL2 is refused and reported in the
   scope** (bug fix, OUT-RHI-1, row B). Before, `copyBufferToBuffer` copied the part that fitted with no
   error (or threw a `RangeError` past the destination), where WebGPU records a validation error and

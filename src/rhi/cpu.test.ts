@@ -179,6 +179,25 @@ ${FULL}
     );
   });
 
+  it('refuses a clear value of any other length than four at the begin of a pass', () => {
+    const device = cpuDevice();
+    const view = device.createView(
+      device.createTexture({ size: [1, 1, 1], format: 'rgba8unorm', usage: ['render'] }),
+    );
+    for (const clearValue of [[0.5, 1, 0], [], [0, 0, 0, 0, 1]])
+      expect(() =>
+        device
+          .createCommandEncoder()
+          .beginRenderPass({
+            colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue }],
+          }),
+      ).toThrow(
+        new TypeError(
+          `beginRenderPass: clearValue has ${clearValue.length} numbers; a colour has 4.`,
+        ),
+      );
+  });
+
   it('refuses a topology, a depth test, multisampling and blending, each by name', async () => {
     const device = cpuDevice();
     const inPipeline = ' yet in the render pipeline of "vs" and "fs" (Rule 11.7).';
