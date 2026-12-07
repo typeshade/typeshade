@@ -193,7 +193,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUErrorFilter`',
     covers: ['GPUErrorFilter'],
     evidence:
-      'src/runtime/runtime/frame.ts#FrameImpl.constructor~"pushValidationScope"; src/rhi/webgpu.ts#WebGpuDevice.pushValidationScope',
+      'src/runtime/runtime/frame.ts#FrameImpl.#scoped~"pushValidationScope"; src/rhi/webgpu.ts#WebGpuDevice.pushValidationScope',
     note: '3 members. validation only',
     webgpu: gap(
       15,

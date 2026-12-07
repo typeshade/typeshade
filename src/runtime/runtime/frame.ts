@@ -9,10 +9,10 @@ type SubmitResult = Awaited<ReturnType<Frame['submit']>>;
 export class FrameImpl implements Frame {
   readonly #enc: RhiCommandEncoder;
   readonly #own: Recording;
+  readonly #errors: Promise<string | null>[] = [];
   #submitted = false;
 
   constructor(private readonly rt: RuntimeImpl) {
-    rt.rhi.pushValidationScope();
     this.#enc = rt.rhi.createCommandEncoder();
     this.#own = rt.recordingOf(this.encoder);
   }
@@ -26,10 +26,26 @@ export class FrameImpl implements Frame {
     bindings: NoInfer<B>,
     workgroups: number | readonly number[],
   ): void {
-    pipeline.dispatch(this.#enc, bindings, workgroups);
+    this.#scoped(() => pipeline.dispatch(this.#enc, bindings, workgroups));
+  }
+
+  #scoped<T>(record: () => T): T {
+    const rhi = this.rt.rhi;
+    rhi.pushValidationScope();
+    try {
+      return record();
+    } finally {
+      const error = rhi.popValidationScope();
+      void error.catch(() => undefined);
+      this.#errors.push(error);
+    }
   }
 
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
+    this.#scoped(() => this.#pass(targets, record));
+  }
+
+  #pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
     const rhi = this.rt.rhi;
     const plan = passOf(targets, passHost(rhi));
     let size: { width: number; height: number } | undefined;
@@ -65,8 +81,7 @@ export class FrameImpl implements Frame {
       throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
     this.#submitted = true;
     const read = this.rt.recording(this.#own, () => this.rt.takeConsole(this.#enc));
-    const done = this.rt.rhi.submit([this.#enc]);
-    const error = this.rt.rhi.popValidationScope();
+    const done = this.#scoped(() => this.rt.rhi.submit([this.#enc]));
     let readSettled!: () => void;
     const read$ = new Promise<void>((resolve) => (readSettled = resolve));
     this.rt.pool.release(
@@ -74,8 +89,8 @@ export class FrameImpl implements Frame {
       this.#own.taken,
     );
     try {
-      const e = await error;
-      if (e !== null) {
+      const e = (await Promise.all(this.#errors)).find((m) => m !== null);
+      if (e !== undefined) {
         if (this.rt.rhi.backend === 'cpu') await done;
         throw new Error(`The frame did not validate: ${e}`);
       }

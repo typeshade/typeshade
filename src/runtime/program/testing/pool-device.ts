@@ -18,6 +18,8 @@ export function poolDevice() {
   const staged: FakeBuffer[] = [];
   const written: FakeBuffer[] = [];
   let hold: ((buffer: FakeBuffer) => Promise<void>) | undefined;
+  const scopes: (string | null)[] = [];
+  let failure: string | undefined;
   const createBuffer = (d: { size: number; usage: number }): FakeBuffer => {
     const buffer: FakeBuffer = {
       size: d.size,
@@ -60,6 +62,9 @@ export function poolDevice() {
       submit() {},
       writeBuffer: (to: FakeBuffer) => {
         written.push(to);
+        if (failure !== undefined && scopes.length > 0 && scopes[scopes.length - 1] === null)
+          scopes[scopes.length - 1] = failure;
+        failure = undefined;
       },
       writeTexture() {},
       onSubmittedWorkDone: async () => {},
@@ -80,13 +85,22 @@ export function poolDevice() {
     createComputePipelineAsync: async () => ({}),
     createRenderPipelineAsync: async () => ({}),
     createCommandEncoder,
-    pushErrorScope() {},
-    popErrorScope: async () => null,
+    pushErrorScope: () => {
+      scopes.push(null);
+    },
+    popErrorScope: async () => {
+      const message = scopes.pop() ?? null;
+      return message === null ? null : { message };
+    },
   };
   return {
     device,
     made,
     staged,
+    openScopes: (): number => scopes.length,
+    failNextWrite(message: string): void {
+      failure = message;
+    },
     writtenBy(record: () => void): FakeBuffer[] {
       const before = written.length;
       record();

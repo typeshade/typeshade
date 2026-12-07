@@ -153,8 +153,8 @@ async function onGpuProgram(
   let pendingRecord: RhiBuffer | undefined;
   let done: Promise<void>;
   let error: Promise<string | null>;
-  rhi.pushValidationScope();
   const encoder = rhi.createCommandEncoder();
+  rhi.pushValidationScope();
   try {
     for (const b of e.bindings) {
       if (isGuard(b)) continue;
