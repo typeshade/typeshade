@@ -50,6 +50,7 @@ import { formatOf } from './webgl2/format.js';
 import { GlState } from './webgl2/state.js';
 import { compareOf, drawStateOf } from './webgl2/draw-state.js';
 import { boundDataTexture } from './webgl2/data-texture.js';
+import { destroyGlBuffer, readGlBuffer, writeGlBuffer } from './webgl2/buffer-ops.js';
 import { readTexels } from './webgl2/texel-readback.js';
 import { texelView } from './webgl2/texel-view.js';
 import { firstVertexLast } from './webgl2/first-vertex-last.js';
@@ -204,35 +205,15 @@ class GlDevice implements RhiDevice {
   }
 
   writeBuffer(buffer: RhiBuffer, byteOffset: number, data: ArrayBuffer | ArrayBufferView): void {
-    const b = buffer as GlBuffer;
-    const bytes = ArrayBuffer.isView(data)
-      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-      : new Uint8Array(data);
-    if (b.bytes === undefined) {
-      const gl = this.native;
-      gl.bindBuffer(gl.COPY_WRITE_BUFFER, b.native!);
-      gl.bufferSubData(gl.COPY_WRITE_BUFFER, byteOffset, bytes);
-      gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
-      return;
-    }
-    b.bytes.set(bytes, byteOffset);
-    b.markChanged();
+    writeGlBuffer(this.native, buffer, byteOffset, data);
   }
 
   readBuffer(buffer: RhiBuffer): Promise<ArrayBuffer> {
-    const b = buffer as GlBuffer;
-    if (b.bytes === undefined)
-      return Promise.reject(new TypeError('readBuffer on WebGL2 reads a buffer the device made.'));
-    return Promise.resolve(b.bytes.slice().buffer);
+    return readGlBuffer(buffer);
   }
 
   destroyBuffer(buffer: RhiBuffer): void {
-    const b = buffer as GlBuffer;
-    if (b.owned && b.native !== undefined) this.native.deleteBuffer(b.native);
-    if (b.texture !== undefined) this.native.deleteTexture(b.texture);
-    b.texture = undefined;
-    if (b.first !== undefined) this.native.deleteBuffer(b.first.native);
-    b.first = undefined;
+    destroyGlBuffer(this.native, buffer);
   }
 
   createTexture(desc: RhiTextureDesc): RhiTexture {
