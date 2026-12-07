@@ -45,6 +45,8 @@ import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { eachExpr, eachStmtExpr, mapStmtExpr } from '../ir/visit.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS } from '../intrinsics.js';
+import { moduleDeclaredNames } from '../ir/declared-names.js';
+import { collectLocals } from './opt/expr-utils.js';
 import { mapExpr } from './opt/ir-transform.js';
 
 interface Counter {
@@ -135,6 +137,7 @@ const hasOperator = (t: ShaderType): boolean =>
 interface Cx {
   readonly counter: Counter;
   readonly declared: ReadonlySet<string>;
+  readonly taken: ReadonlySet<string>;
   readonly collective: ReadonlySet<string>;
 }
 
@@ -157,13 +160,27 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
   const cx: Cx = {
     counter: { n: 0 },
     declared: new Set(m.funcs.map((f) => f.name)),
+    taken: moduleDeclaredNames(m),
     collective: collectiveFunctions(m),
   };
   if (!m.funcs.some((f) => f.body.some((s) => holdsHoisted(s, cx)))) return m;
   return {
     ...m,
-    funcs: m.funcs.map((f) => ({ ...f, body: lowerStmtList(f.body, cx) })),
+    funcs: m.funcs.map((f) => ({ ...f, body: lowerStmtList(f.body, withLocals(cx, f)) })),
   };
+}
+
+function withLocals(cx: Cx, f: FuncDecl): Cx {
+  const taken = new Set(cx.taken);
+  for (const p of f.params) taken.add(p.name);
+  collectLocals(f.body, taken);
+  return { ...cx, taken };
+}
+
+function freshSlotName(cx: Cx): string {
+  let name = `_sel${String(cx.counter.n++)}`;
+  while (cx.taken.has(name)) name = `_sel${String(cx.counter.n++)}`;
+  return name;
 }
 
 /** Whether a statement, its own expressions or its nested blocks, holds one. */
@@ -231,12 +248,11 @@ function directSelect(s: Stmt): { slot: Expr; value: Expr } | undefined {
 
 function hoistComposites(s: Stmt, cx: Cx): { hoisted: Stmt[]; rewritten: Stmt } {
   const hoisted: Stmt[] = [];
-  const counter = cx.counter;
   // Bottom-up, so a composite inside a composite's arm hoists deepest first and the outer one
   // sees a slot read where its arm was. `mapExpr` is the shared bottom-up rewrite.
   const visit = (walked: Expr): Expr => {
     if (!isHoisted(walked, cx) || walked.op !== 'select') return walked;
-    const name = `_sel${String(counter.n++)}`;
+    const name = freshSlotName(cx);
     const slot: Expr = { op: 'varref', type: walked.type, name };
     hoisted.push(
       { s: 'var', name, type: walked.type },

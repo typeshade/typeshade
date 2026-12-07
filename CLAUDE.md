@@ -68,8 +68,8 @@ same principles to proposals and answers.
   accepted proposal is the approved design. A downstream repository's pin of this compiler is
   that repository's baseline of it.
 - Change control. Change a baseline only through a pull request. A change to the language also
-  needs an accepted proposal (`changes/README.md`). The approval is a review or the owner's
-  go-ahead in the conversation (Merging). A change does only what its record declares. To do
+  needs an accepted proposal (`changes/README.md`). The approval is a review, the owner's
+  go-ahead in the conversation, or the decision of the orchestrating agent under OD-17 (Merging). A change does only what its record declares. To do
   more, amend the record first. One record carries one change, so two unrelated changes are
   two pull requests.
 - Status accounting. Record the status of each request and each change: not started, in
@@ -325,9 +325,10 @@ through the owner's account can too, so the rule is written here:
   the run, the merging agent merges `origin/main` and the head in a scratch worktree. There it
   runs the policy tests, the type check and the tests of the changed files before the merge
   (`.claude/skills/merge-ready/SKILL.md`).
-- Bypass only the review requirement, and only when the owner has said in the conversation to
-  merge that pull request, or the pull request is one the owner has approved in advance (below).
-  The owner cannot approve their own pull request, so their go-ahead is the review.
+- The agent that orchestrates the work decides a merge by itself (OD-17). It bypasses only the
+  review requirement of the ruleset, and never a required check. It does not wait for the owner
+  to say "merge", except for what OD-14 leaves with the owner (below). A session that does not
+  orchestrate merges only a pull request of the list below.
 - Approved in advance, so merged as soon as every required check is green, with no conflict and
   no review thread left open:
   - a pull request whose commits say `Change: none` and that edits only documentation or a
@@ -364,83 +365,44 @@ through the owner's account can too, so the rule is written here:
       removes, and each one that it found and left.
     - The session that orchestrates the structure refactoring reads the diff and merges it. It
       reports the merge to the owner.
-  - a pull request that raises a budget of `scripts/bundle-budget.json` because a `Move: pure`
-    range adds modules to a bundle. The owner approved this on 2026-11-24 with the word "추천".
-    A number here is `bytes`, `split.initial` or `split.total` of one bundle in that file. All
-    of these conditions hold:
-    - The session that orchestrates the structure refactoring measures the rise and merges it
-      (`docs/structure-slice-playbook.md`, The bundle budget).
-    - It changes only `scripts/bundle-budget.json` and the record of the rise in `CHANGELOG.md`.
-    - It covers one pull request of moves, which is open as a draft and has no conflict with
-      `origin/main`. Its body names that pull request, the commit of its head and the commit of
-      `origin/main` that was measured.
-    - Its body gives three numbers for each number that it changes: the number in the file on
-      `origin/main`, the number at the commit of the 1% limit below, and the measured number.
-    - `bun scripts/bundle-boundary.ts` passes on that commit of `origin/main`. If it fails
-      there, the rise has another cause.
-    - It changes a number only where that commit of `origin/main`, merged with the head of the
-      moves, is over the budget. A floor never changes.
-    - Each new number is the number that the check measures on that merge.
-    - Each new number is at most 0.2% above the number in the file on `origin/main`.
-    - Each new number is at most 1% above the number in the file at
-      `c4a12d3fa2d4847809eeba52a1278dbedee2346c`. A number that is absent there is not covered.
-      `src/bundle-ceiling-policy.test.ts` holds this limit: it reads `scripts/bundle-ceiling.json`,
-      which records each ceiling. A pull request of moves never raises a number of
-      `scripts/bundle-ceiling.json`. Only the pull request below does (OD-14, change 5).
-    - The split adds no module that the rules of File size do not ask for. The body lists the
-      new modules, and says which shape of the split would avoid the rise or why none exists.
-    - Before the merge, the merging agent runs the checker of `main` on the range of the moves
-      and reads "pure".
-    - Before the merge, the merging agent measures again on the current `origin/main`. If a
-      number differs, the pull request takes the new number first.
-    - The pull request of the moves merges after it, when its own checks are green. If the
-      moves do not merge, the session that merged the rise opens a pull request that sets the
-      numbers back. That pull request is approved in advance too.
+  - The bundle budget and its ceiling: a rise of a budget of `scripts/bundle-budget.json` inside
+    any pull request, at or under the ceiling of `scripts/bundle-ceiling.json`. The rise needs no
+    approval of its own: the pull request merges as this section says for it. The orchestrating
+    session recommended this rule on 2026-12-07, and the owner answered: "추천대로". It replaces
+    the six rules for a rise that this section held before that day; the commit that added it
+    lists them. A number here is `bytes`, `split.initial` or `split.total` of one bundle.
+    - The ceiling of a number is its measured size at the start of a milestone plus 3%:
+      `floor(measured * 1.03)`. `scripts/bundle-ceiling.json` records the reference commit, the
+      date of the measurement, each measured number and each ceiling. `src/bundle-ceiling-policy.test.ts` holds each
+      ceiling to that product, and each budget to its ceiling.
+    - `bun scripts/bundle-boundary.ts` passes on the head of the pull request.
+    - The pull request sets each number that it exceeds to the measured number, and no more.
+      Its `CHANGELOG.md` entry gives the bytes.
+    - A `Move:` range may not change `scripts/bundle-budget.json`. Its rise goes first, in a pull
+      request of its own (`docs/structure-slice-playbook.md`, The bundle budget).
+    - A budget with no room must not shape a change. The change is written in its plain form,
+      and it removes no unrelated code to make room.
+    - A floor never changes.
+    - A pull request never edits `scripts/bundle-ceiling.json` to fit a budget. When a number
+      would pass its ceiling, the agent stops and reports to the owner. The owner decides, or
+      the change waits for the reset of the ceilings.
+    - The orchestrating agent sets the ceilings again when a milestone ends. It runs
+      `bun run bake:bundle-ceiling` on the commit of `main` that ends the milestone. The pull
+      request changes only `scripts/bundle-ceiling.json` and its record in `CHANGELOG.md`, with
+      each ceiling before and after. It is approved in advance.
+    - The review report of each milestone (OD-16) gives, for each bundle, the cumulative rise
+      since the reference commit and its causes.
+    - Risk that the owner accepted: inside a milestone a bundle can grow by up to 3%, and nobody
+      asks. Nothing is released yet (OD-6). The factor must tighten when the first release is
+      near.
 
-    Past a limit, the owner decides.
-
-  - a rise of a budget of `scripts/bundle-budget.json` inside a pull request that implements a
-    proposal already `accepted` on `main`. The pull request sets each number that it exceeds to the
-    measured number, and its `CHANGELOG.md` entry gives the numbers. The rise needs no approval of
-    its own: the pull request merges as this section says for it. The owner approved this on
-    2026-11-25: "추천안대로".
-  - a pull request that sets numbers of `scripts/bundle-budget.json` to the measured size of
-    `main`, when `bun scripts/bundle-boundary.ts` fails on `origin/main` because merged pull
-    requests that each passed alone measure more together. It changes only that file and the record
-    of the rise in `CHANGELOG.md`. Its body names the measured commit of `origin/main`, the pull
-    requests that met, and each number before and after. The owner approved this on 2026-11-25:
-    "추천안대로".
-
-  - a rise of a ceiling of `scripts/bundle-ceiling.json` inside a pull request that implements a
-    proposal already `accepted` on `main` (OD-14, change 5). The pull request raises each ceiling
-    that it needs by the measured amount, and no more. It lists each new ceiling in `OWNER_RAISED`
-    of `src/bundle-ceiling-policy.test.ts`, which that test requires. Its `CHANGELOG.md` entry and
-    the merge report give the cumulative rise of each ceiling since
-    `c4a12d3fa2d4847809eeba52a1278dbedee2346c`.
-
-  - a rise of a budget and of its ceiling inside a pull request that fixes a defect of an audit
-    report of `docs/audits/`. The owner approved this on 2026-12-07: "허용합니다". A budget with no
-    room must not shape a fix: the fix is written in its plain form, and it removes no unrelated
-    code to make room. All of these conditions hold:
-    - The pull request is a bug fix that needs no proposal, and its body names each finding by
-      its identifier.
-    - It raises each budget and each ceiling that it exceeds to the measured number, and no more.
-      It lists each new ceiling in `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts`, with the
-      identifier of the finding as `change`.
-    - Each new ceiling is at most 1% above the ceiling of
-      `b65e6a27d911267c0d6793707554523097d9dcb8`, summed over all such pull requests. Past that
-      limit, the owner decides.
-    - Its body gives the bytes that each finding adds to each bundle. Its `CHANGELOG.md` entry
-      and the merge report give the cumulative rise of each ceiling since that commit.
-
-  No rise of the first three kinds takes a number above its ceiling in
-  `scripts/bundle-ceiling.json`: `src/bundle-ceiling-policy.test.ts` fails first. A rise of a
-  ceiling from any other cause waits for the owner.
-
-  Everything else waits for the owner to say "merge" in the conversation: a new proposal whose
-  questions the owner has not answered, and a change to a design rule, a public export, a surface
-  section, a diagnostic code or the set of examples that no accepted proposal covers. After a
-  merge, report it to the owner.
+  The orchestrating agent decides each other pull request too (OD-17), and the conditions of the
+  list above stay as the guard for the kind that each one names. Four things wait for the owner
+  (OD-14, "What stays with the owner"): a new name or a new construct that an author writes, a
+  choice of meaning that no entry of `docs/owner-decisions.md` answers, a change of an entry, and
+  a deletion that cannot be undone. The agent shows each to the owner before the merge. After
+  each merge, report it to the owner: the pull request, the commit, the checks that ran and,
+  where an author or a host sees a change, one example before and after.
 
 - An implementing pull request that adds or renames an author-facing name (`docs/language-design.md`
   §2.1) or adds a new construct, or changes how an author writes an example, is not approved in
