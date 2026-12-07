@@ -97,7 +97,31 @@ function stencilOpOf(gl: GL, op: RhiStencilOperation): number {
   return table[op];
 }
 
+function refuseUnknownNames(desc: RhiRenderPipelineDesc): void {
+  const where = desc.label ?? 'A render pipeline';
+  const topology = desc.primitive.topology;
+  if (GL_TOPOLOGY[topology] === undefined)
+    throw new TypeError(
+      `${where}: "${String(topology)}" is not a topology; WebGPU's are ${Object.keys(GL_TOPOLOGY).join(', ')}.`,
+    );
+  const blend = desc.fragment?.targets[0]?.blend as
+    { color?: BlendComponent; alpha?: BlendComponent } | undefined;
+  if (blend === undefined) return;
+  for (const [f, d] of [
+    [blend.color?.srcFactor, 'one'],
+    [blend.alpha?.srcFactor, 'one'],
+    [blend.color?.dstFactor, 'zero'],
+    [blend.alpha?.dstFactor, 'zero'],
+  ] as const)
+    if (GL_BLEND_FACTOR[f ?? d] === undefined)
+      throw new TypeError(`${where}: "${String(f)}" is not a blend factor.`);
+  for (const o of [blend.color?.operation, blend.alpha?.operation])
+    if (GL_BLEND_OPERATION[o ?? 'add'] === undefined)
+      throw new TypeError(`${where}: "${String(o)}" is not a blend operation.`);
+}
+
 export function drawStateOf(gl: GL, desc: RhiRenderPipelineDesc): DrawState {
+  refuseUnknownNames(desc);
   const g = gl as unknown as Record<string, number>;
   // Why: WebGL2 has one blend state and one write mask for every target, so the first target's are used.
   const first = desc.fragment?.targets[0];

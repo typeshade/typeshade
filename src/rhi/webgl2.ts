@@ -386,6 +386,7 @@ class GlDevice implements RhiDevice {
   #pipeline(desc: RhiRenderPipelineDesc): GlPipeline {
     const gl = this.native;
     this.state();
+    const state = drawStateOf(gl, desc);
     const vertex = toGlClip((desc.module as GlModule).code);
     const fragment =
       desc.fragment === undefined
@@ -399,7 +400,6 @@ class GlDevice implements RhiDevice {
       );
     const program = compile(gl, vertex, fragment, desc.label ?? 'a render pipeline');
     const slots = this.#slots(program, desc.layouts as readonly GlLayout[]);
-    const state = drawStateOf(gl, desc);
     return new GlPipeline(
       program,
       slots,

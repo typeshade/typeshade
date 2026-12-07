@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **The WebGL2 RHI refuses a render pipeline with an unknown topology, blend factor or blend operation**
+  (bug fix, OUT-D18). Before, `createRenderPipeline` took `topology: "triangle-fan"` and gave
+  `undefined` to the GL call. Now the promise rejects with a `TypeError` that names the value
+  (`the pipeline of the test: "triangle-fan" is not a topology; WebGPU's are …`), as the runtime does
+  before it reaches the RHI.
+
 - **A WebGL2 buffer copy into an index buffer marks the first-vertex-last list stale** (bug fix,
   OUT-D17). Before, on a context without `WEBGL_provoking_vertex`, a `flat` pipeline that drew indexed,
   then had new indices copied into the index buffer with `copyBufferToBuffer`, drew again with the
