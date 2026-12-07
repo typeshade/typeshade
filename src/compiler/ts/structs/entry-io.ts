@@ -22,10 +22,12 @@ import { checkLocationType } from '../builtin-check/location-type.js';
 import { authorTypeText } from '../context.js';
 import { diag } from './diagnostics.js';
 import { eachTypeName } from './type-names.js';
-import { refuseInvariantValue } from '../invariant-value.js';
+import { refuseOptionValues } from '../option-values.js';
 import { INTERPOLATE_PLACE, INVARIANT_SENTENCE } from './io-place-messages.js';
 
 const refusedIoFields = new WeakSet<StructField>();
+
+const refusedBlendFields = new WeakSet<StructField>();
 
 export function hasRefusedIoAttribute(field: StructField): boolean {
   return refusedIoFields.has(field);
@@ -92,7 +94,7 @@ export function setEntryAttributes(
 ): void {
   const decos = attributeDecoratorsOf(member);
   const io = readIoAttributes(diagnostics, sourceFile, decos);
-  refuseInvariantValue(member.type, sourceFile, diagnostics);
+  if (refuseOptionValues(member.type, sourceFile, diagnostics).blend) refusedBlendFields.add(field);
   const { interpolate, blendSrc } = readFieldOptions(member, decos, sourceFile, diagnostics);
   if (io.invalid) {
     refusedIoFields.add(field);
@@ -167,7 +169,8 @@ export function checkLocationSlots(
     if (field.location === undefined) continue;
     if (field.blendSrc !== undefined) blendSources.add(field.blendSrc);
     const slot = `${String(field.location)}:${String(field.blendSrc ?? -1)}`;
-    const prev = atLocation.get(slot);
+    const refused = refusedBlendFields.has(field);
+    const prev = refused ? undefined : atLocation.get(slot);
     if (prev !== undefined) {
       diagnostics.push(
         makeDiagnostic(
@@ -180,7 +183,7 @@ export function checkLocationSlots(
           TS_CODES.STRUCT_FIELD,
         ),
       );
-    } else atLocation.set(slot, field.name);
+    } else if (!refused) atLocation.set(slot, field.name);
     checkLocationType(
       diagnostics,
       sourceFile,
@@ -193,7 +196,7 @@ export function checkLocationSlots(
   // Why: WGSL requires a struct that declares one `@blend_src` to declare both. This is stated
   // from the specification: the gate's adapter has no `dual-source-blending` feature, so Tint
   // refuses the extension before it reaches the rule.
-  if (blendSources.size === 1) {
+  if (blendSources.size === 1 && !fields.some((field) => refusedBlendFields.has(field))) {
     const only = [...blendSources][0]!;
     diagnostics.push(
       makeDiagnostic(

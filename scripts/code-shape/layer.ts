@@ -1,6 +1,12 @@
 import type ts from 'typescript';
 import { importEdges } from './imports.js';
-import { LAYER_POLICY_PATH, parseLayerPolicy, type LayerPolicy } from './layer-policy.js';
+import {
+  LAYER_ORDER_PATH,
+  LAYER_POLICY_PATH,
+  parseLayerOrder,
+  parseLayerPolicy,
+  type LayerPolicy,
+} from './layer-policy.js';
 import type { Finding, ShapeContext, Signal } from './types.js';
 
 export function layerOf(rel: string): string | undefined {
@@ -18,8 +24,11 @@ export function layerSources(ctx: ShapeContext): ts.SourceFile[] {
 }
 
 export function policyOf(ctx: ShapeContext): LayerPolicy | undefined {
-  const source = ctx.program.getSourceFiles().find((sf) => ctx.rel(sf) === LAYER_POLICY_PATH);
-  return source === undefined ? undefined : parseLayerPolicy(source);
+  const files = ctx.program.getSourceFiles();
+  const source = files.find((sf) => ctx.rel(sf) === LAYER_POLICY_PATH);
+  const orderFile = files.find((sf) => ctx.rel(sf) === LAYER_ORDER_PATH);
+  const order = orderFile === undefined ? undefined : parseLayerOrder(orderFile.text);
+  return source === undefined || order === undefined ? undefined : parseLayerPolicy(source, order);
 }
 
 export function layerSignal(policy: LayerPolicy | undefined): Signal {
@@ -75,11 +84,13 @@ const sum = (findings: readonly Finding[], key: string): number =>
 
 export function summariseLayer(ctx: ShapeContext, findings: readonly Finding[]): string[] {
   if (policyOf(ctx) === undefined)
-    return [`The layer policy ${LAYER_POLICY_PATH} was not read: no layer finding.`];
+    return [
+      `The layer policy ${LAYER_POLICY_PATH} or ${LAYER_ORDER_PATH} was not read: no layer finding.`,
+    ];
   const edges = sum(findings, 'edges');
   const known = sum(findings, 'knownEdges');
   return [
-    `${edges} edges against MAY_IMPORT, from ${findings.length} files.`,
+    `${edges} edges against the layer order, from ${findings.length} files.`,
     `${known} of them are in KNOWN, ${edges - known} are not.`,
     `${sum(findings, 'typeOnlyEdges')} of the edges are type-only imports.`,
     `Files read: every file of src/ except *.test.ts, the same set as ${LAYER_POLICY_PATH} (a testing/ file and a generated file count). Only static import and export-from statements count.`,
