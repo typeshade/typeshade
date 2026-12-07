@@ -1,7 +1,12 @@
 import type { RhiCompareFunction, RhiRenderPipelineDesc, RhiStencilOperation } from '../rhi.js';
 import type { GL } from './types.js';
 import type { PolygonOffsetClamp } from './state.js';
-import { refuseClamp, refuseMultisample, refuseTargetsApart } from './pipeline-refusal.js';
+import {
+  refuseClamp,
+  refuseMultisample,
+  refuseTargetsApart,
+  refuseVertexFormats,
+} from './pipeline-refusal.js';
 
 interface DrawFace {
   readonly func: number;
@@ -129,6 +134,7 @@ export function drawStateOf(
   refuseMultisample(desc);
   refuseTargetsApart(desc);
   refuseClamp(desc, clampExtension);
+  refuseVertexFormats(desc);
   refuseUnknownNames(desc);
   const g = gl as unknown as Record<string, number>;
   // Why: WebGL2 has one blend state and one write mask for every target, so the first target's are used.

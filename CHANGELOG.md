@@ -71,6 +71,13 @@ OD-6).
 
 ### Fixed
 
+- **The WebGL2 RHI reads the 8-bit, 16-bit and half-float vertex formats as what they are** (bug fix,
+  OUT-S5). Before, every format that was not `float32…` went to `vertexAttribIPointer` as a 32-bit
+  integer, so `unorm8x4`, `snorm16x2`, `uint8x4` and `float16x2` read wrong values. Now
+  `webgl2/vertex-format.ts` maps each name to its GL type, with `normalized` for `unorm` and `snorm`,
+  `HALF_FLOAT` for `float16`, and the integer call for `uint` and `sint`. A name outside the table is
+  refused when the pipeline is made: `Vertex format "x" is not supported yet on the WebGL2 tier.`
+
 - **The WebGL2 RHI binds the first `size` bytes of a storage buffer** (bug fix, OUT-D18, OD-11). Before,
   a bind group entry `{ buffer, size }` made a data texture of the whole buffer, so `arrayLength` of the
   array that WebGPU and the CPU RHI read as `size / 4` words read as the length of the buffer. Now the

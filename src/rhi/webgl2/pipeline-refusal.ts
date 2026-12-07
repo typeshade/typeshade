@@ -1,4 +1,5 @@
 import type { RhiRenderPipelineDesc } from '../rhi.js';
+import { glVertexFormat } from './vertex-format.js';
 
 export function refuseMultisample(desc: RhiRenderPipelineDesc): void {
   if (desc.multisample.count !== 1)
@@ -27,4 +28,9 @@ export function refuseClamp(desc: RhiRenderPipelineDesc, clampExtension: boolean
     throw new TypeError(
       `${desc.label ?? 'A render pipeline'} sets depth.bias.clamp to ${clamp}; a non-zero clamp is not supported yet on the WebGL2 tier without EXT_polygon_offset_clamp (Rule 11.11), and this context lacks it.`,
     );
+}
+
+export function refuseVertexFormats(desc: RhiRenderPipelineDesc): void {
+  for (const buffer of desc.vertex.buffers)
+    for (const a of buffer.attributes) glVertexFormat(a.format);
 }

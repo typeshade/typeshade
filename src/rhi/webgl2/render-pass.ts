@@ -14,6 +14,7 @@ import { setState } from './draw-state.js';
 import { blitScreen } from './screen-blit.js';
 import type { GlPipeline, Slot } from './pipeline.js';
 import type { GlBuffer, GlView, GlSampler, GlGroup } from './handles.js';
+import { glVertexFormat } from './vertex-format.js';
 
 function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSampler): void {
   gl.activeTexture(gl.TEXTURE0 + unit);
@@ -159,23 +160,17 @@ export class GlRenderPass implements RhiRenderPass {
       if (b === undefined) return;
       gl.bindBuffer(gl.ARRAY_BUFFER, b.native!);
       for (const a of layout.attributes) {
-        const [kind, n] = a.format.split('x') as [string, string?];
-        const size = Number(n ?? 1);
+        const f = glVertexFormat(a.format);
+        const type = gl[f.type];
         gl.enableVertexAttribArray(a.shaderLocation);
-        if (kind === 'float32')
+        if (f.integer)
+          gl.vertexAttribIPointer(a.shaderLocation, f.size, type, layout.arrayStride, a.offset);
+        else
           gl.vertexAttribPointer(
             a.shaderLocation,
-            size,
-            gl.FLOAT,
-            false,
-            layout.arrayStride,
-            a.offset,
-          );
-        else
-          gl.vertexAttribIPointer(
-            a.shaderLocation,
-            size,
-            kind === 'uint32' ? gl.UNSIGNED_INT : gl.INT,
+            f.size,
+            type,
+            f.normalized,
             layout.arrayStride,
             a.offset,
           );
