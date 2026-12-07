@@ -121,7 +121,8 @@ OD-6).
   `{ interpolate: N.Z }` gave it beside the sentence of `interpolate`: two diagnostics for one mistake. `blend_src: A & 0`, `blend_src: Id<0>`, `interpolate: "flat" & string`
   and `interpolate: Id<"flat">` were refused as "not read as 0 or 1" or with the sentence of an
   `interpolate` that is no string. `interpolate: ["linear", "centroid"?]` and
-  `["linear", ...string[]]` gave that same sentence. Now the namespace member gives the `TS8014`
+  `["linear", ...string[]]` gave that same sentence, and `[type: "linear", sampling?: "centroid"]`
+  compiled in `compile()` while the editor refused it (`typescript 2344`); `compile()` now refuses it too. Now the namespace member gives the `TS8014`
   alone for both options, and the other forms give the not-supported-yet sentence of their option. Example:
   `{ blend_src: Id<0> }` gave `blend_src is written "Id<0>", which the compiler does not read as 0
 or 1. …` and now gives `blend_src is written "Id<0>", which is not supported yet. Write the

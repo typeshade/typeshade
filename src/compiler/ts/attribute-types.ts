@@ -160,13 +160,13 @@ function optionArgumentsOf(
 ): readonly ts.Expression[] | undefined {
   if (value === undefined) return [];
   const read = optionLiteralOf(value, bindings);
-  if (read.kind === 'unsupported' || (name === 'interpolate' && read.kind === 'foreign'))
+  if (read.kind === 'unsupported' || (name === 'interpolate' && read.kind === 'namespaced'))
     return undefined;
   if (name !== 'interpolate' || read.kind !== 'tuple') {
     const literal = resolvedLiteralOf(value, bindings);
     return literal === undefined ? [] : [literal];
   }
-  const unread = new Set(['unsupported', 'foreign']);
+  const unread = new Set(['unsupported', 'namespaced']);
   if (read.elements.some((element) => unread.has(optionLiteralOf(element, bindings).kind)))
     return undefined;
   const literals = read.elements.map((element) => resolvedLiteralOf(element, bindings));
