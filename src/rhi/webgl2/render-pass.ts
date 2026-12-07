@@ -230,7 +230,12 @@ export class GlRenderPass implements RhiRenderPass {
         gl.bindBufferBase(gl.UNIFORM_BUFFER, slot.unit, b.native!);
         continue;
       }
-      bindTexture(gl, slot.unit, this.device.dataTextureOf(b), this.s.nearest);
+      bindTexture(
+        gl,
+        slot.unit,
+        this.device.dataTextureOf(b, (r as { size?: number }).size),
+        this.s.nearest,
+      );
     }
   }
 

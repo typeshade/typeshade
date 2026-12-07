@@ -12,7 +12,7 @@ export interface GlPassHost {
     count: number,
     index: { buffer: GlBuffer; type: number } | undefined,
   ): { native: WebGLBuffer; count: number };
-  dataTextureOf(b: GlBuffer): WebGLTexture;
+  dataTextureOf(b: GlBuffer, size?: number): WebGLTexture;
 }
 
 export interface GlEncoderHost extends GlPassHost {

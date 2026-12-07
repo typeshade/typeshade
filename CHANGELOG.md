@@ -71,6 +71,11 @@ OD-6).
 
 ### Fixed
 
+- **The WebGL2 RHI binds the first `size` bytes of a storage buffer** (bug fix, OUT-D18, OD-11). Before,
+  a bind group entry `{ buffer, size }` made a data texture of the whole buffer, so `arrayLength` of the
+  array that WebGPU and the CPU RHI read as `size / 4` words read as the length of the buffer. Now the
+  data texture holds the first `size` bytes and is made again when the bound size changes.
+
 - **The WebGL2 RHI refuses a depth bias clamp on a context without `EXT_polygon_offset_clamp`** (bug
   fix, OUT-D18, Rule 11.11). Before, `createRenderPipeline` took a bias with a non-zero `clamp` and the
   first draw threw `TypeError: null is not an object`, and `end()` did not run. Now the promise rejects

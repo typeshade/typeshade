@@ -49,7 +49,7 @@ import type { GL } from './webgl2/types.js';
 import { formatOf } from './webgl2/format.js';
 import { GlState } from './webgl2/state.js';
 import { compareOf, drawStateOf } from './webgl2/draw-state.js';
-import { dataTexture } from './webgl2/data-texture.js';
+import { boundDataTexture } from './webgl2/data-texture.js';
 import { readTexels } from './webgl2/texel-readback.js';
 import { texelView } from './webgl2/texel-view.js';
 import { firstVertexLast } from './webgl2/first-vertex-last.js';
@@ -182,16 +182,12 @@ class GlDevice implements RhiDevice {
     return first;
   }
 
-  dataTextureOf(b: GlBuffer): WebGLTexture {
+  dataTextureOf(b: GlBuffer, size?: number): WebGLTexture {
     if (b.bytes === undefined)
       throw new TypeError(
         'A storage binding on WebGL2 takes a buffer the device made: it reads the buffer as a data texture of its bytes.',
       );
-    if (b.texture !== undefined && !b.staleTexture) return b.texture;
-    if (b.texture !== undefined) this.native.deleteTexture(b.texture);
-    b.texture = dataTexture(this.native, b.elem, b.bytes);
-    b.staleTexture = false;
-    return b.texture;
+    return boundDataTexture(this.native, b, size);
   }
 
   createBuffer(desc: RhiBufferDesc): RhiBuffer {
