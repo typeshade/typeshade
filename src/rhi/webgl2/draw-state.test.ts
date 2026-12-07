@@ -40,4 +40,34 @@ describe('a pipeline with a name that WebGL2 has no constant for', () => {
         'the pipeline of the test: "xor" is not a blend operation.',
       );
   });
+
+  it.each(['constructor', 'toString', 'valueOf'])(
+    'refuses the inherited property name "%s" as a topology',
+    async (name) => {
+      expect(await refused({ topology: name })).toBe(
+        `the pipeline of the test: "${name}" is not a topology; WebGPU's are triangle-list, triangle-strip, line-list, line-strip, point-list.`,
+      );
+    },
+  );
+
+  it('refuses the inherited property name "toString" as a blend factor', async () => {
+    expect(await refused(blended({ color: { srcFactor: 'toString' } }))).toBe(
+      'the pipeline of the test: "toString" is not a blend factor.',
+    );
+  });
+
+  it('refuses the inherited property name "valueOf" as a blend operation', async () => {
+    expect(await refused(blended({ alpha: { operation: 'valueOf' } }))).toBe(
+      'the pipeline of the test: "valueOf" is not a blend operation.',
+    );
+  });
+
+  it.each(['src1', 'one-minus-src1', 'src1-alpha', 'one-minus-src1-alpha'])(
+    'says that the dual-source factor "%s" is not supported yet, and not that it is no factor',
+    async (name) => {
+      expect(await refused(blended({ color: { dstFactor: name } }))).toBe(
+        `the pipeline of the test: the blend factor "${name}" (dual-source blending) is not supported yet on the WebGL2 tier (Rule 11.11).`,
+      );
+    },
+  );
 });

@@ -103,10 +103,17 @@ function stencilOpOf(gl: GL, op: RhiStencilOperation): number {
   return table[op];
 }
 
+const DUAL_SOURCE_FACTORS: ReadonlySet<string> = new Set([
+  'src1',
+  'one-minus-src1',
+  'src1-alpha',
+  'one-minus-src1-alpha',
+]);
+
 function refuseUnknownNames(desc: RhiRenderPipelineDesc): void {
   const where = desc.label ?? 'A render pipeline';
   const topology = desc.primitive.topology;
-  if (GL_TOPOLOGY[topology] === undefined)
+  if (!Object.hasOwn(GL_TOPOLOGY, topology))
     throw new TypeError(
       `${where}: "${String(topology)}" is not a topology; WebGPU's are ${Object.keys(GL_TOPOLOGY).join(', ')}.`,
     );
@@ -118,11 +125,17 @@ function refuseUnknownNames(desc: RhiRenderPipelineDesc): void {
     [blend.alpha?.srcFactor, 'one'],
     [blend.color?.dstFactor, 'zero'],
     [blend.alpha?.dstFactor, 'zero'],
-  ] as const)
-    if (GL_BLEND_FACTOR[f ?? d] === undefined)
+  ] as const) {
+    const name = f ?? d;
+    if (DUAL_SOURCE_FACTORS.has(name))
+      throw new TypeError(
+        `${where}: the blend factor "${name}" (dual-source blending) is not supported yet on the WebGL2 tier (Rule 11.11).`,
+      );
+    if (!Object.hasOwn(GL_BLEND_FACTOR, name))
       throw new TypeError(`${where}: "${String(f)}" is not a blend factor.`);
+  }
   for (const o of [blend.color?.operation, blend.alpha?.operation])
-    if (GL_BLEND_OPERATION[o ?? 'add'] === undefined)
+    if (!Object.hasOwn(GL_BLEND_OPERATION, o ?? 'add'))
       throw new TypeError(`${where}: "${String(o)}" is not a blend operation.`);
 }
 

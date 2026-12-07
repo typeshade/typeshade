@@ -139,7 +139,10 @@ OD-6).
   (bug fix, OUT-D18). Before, `createRenderPipeline` took `topology: "triangle-fan"` and gave
   `undefined` to the GL call. Now the promise rejects with a `TypeError` that names the value
   (`the pipeline of the test: "triangle-fan" is not a topology; WebGPU's are …`), as the runtime does
-  before it reaches the RHI.
+  before it reaches the RHI. The name is looked up as an own property of the table, so `constructor`,
+  `toString` and `valueOf` are refused too. The WebGPU dual-source factors (`src1`, `one-minus-src1`,
+  `src1-alpha`, `one-minus-src1-alpha`) are WebGPU names: they are refused with `the blend factor "src1"
+  (dual-source blending) is not supported yet on the WebGL2 tier (Rule 11.11).`
 
 - **A WebGL2 buffer copy into an index buffer marks the first-vertex-last list stale** (bug fix,
   OUT-D17). Before, on a context without `WEBGL_provoking_vertex`, a `flat` pipeline that drew indexed,
