@@ -107,6 +107,40 @@ describe('a dispatch into the encoder of a frame', () => {
   });
 });
 
+describe('the submit of a frame', () => {
+  it('rejects when it is called inside a pass callback and the submit fails', async () => {
+    const { fake, rt } = await onFake();
+    const frame = rt.frame();
+    const target = rt.texture({ size: [2, 2], format: 'rgba8unorm' });
+    let submitted!: Promise<unknown>;
+    fake.failNextSubmit('bad submit');
+    frame.pass({ color: [{ target, clear: [0, 0, 0, 1] }] }, () => {
+      submitted = frame.submit();
+    });
+    await expect(submitted).rejects.toThrow('The frame did not validate: bad submit');
+    expect(fake.openScopes()).toBe(0);
+  });
+
+  it('stops the frame from scoping a later record into its encoder', async () => {
+    const { fake, rt, pipeline, bindings } = await onFake();
+    const frame = rt.frame();
+    await frame.submit();
+    const push = fake.device.pushErrorScope;
+    let pushes = 0;
+    fake.device.pushErrorScope = () => {
+      pushes++;
+      push();
+    };
+    try {
+      pipeline.dispatch(frame.encoder, bindings(), 1);
+    } finally {
+      fake.device.pushErrorScope = push;
+    }
+    expect(pushes).toBe(0);
+    expect(fake.openScopes()).toBe(0);
+  });
+});
+
 describe('a dispatch of a pipeline of another runtime on the same device', () => {
   it('is validated by the frame it is recorded into', async () => {
     const { fake, rt, bindings } = await onFake();

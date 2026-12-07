@@ -31,6 +31,7 @@ export function poolDevice(limits: Record<string, number> = {}) {
   let destroyedDevice = 0;
   const scopes: (string | null)[] = [];
   let failure: string | undefined;
+  let submitFailure: string | undefined;
   const createBuffer = (d: { size: number; usage: number }): FakeBuffer => {
     const buffer: FakeBuffer = {
       size: d.size,
@@ -74,7 +75,11 @@ export function poolDevice(limits: Record<string, number> = {}) {
     features: new Set<string>(),
     limits,
     queue: {
-      submit() {},
+      submit() {
+        if (submitFailure !== undefined && scopes.length > 0)
+          scopes[scopes.length - 1] = submitFailure;
+        submitFailure = undefined;
+      },
       writeBuffer: (to: FakeBuffer) => {
         written.push(to);
         if (failure !== undefined && scopes.length > 0 && scopes[scopes.length - 1] === null)
@@ -128,6 +133,9 @@ export function poolDevice(limits: Record<string, number> = {}) {
     openScopes: (): number => scopes.length,
     failNextWrite(message: string): void {
       failure = message;
+    },
+    failNextSubmit(message: string): void {
+      submitFailure = message;
     },
     writtenBy(record: () => void): FakeBuffer[] {
       const before = written.length;

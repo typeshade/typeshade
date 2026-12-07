@@ -33,15 +33,16 @@ export class FrameImpl implements Frame {
     this.scoped(() => pipeline.dispatch(this.#enc, bindings, workgroups));
   }
 
-  private scoped<T>(record: () => T): T {
-    if (this.#inside) return record();
+  private scoped<T>(record: () => T, reenter = true): T {
+    if (this.#inside && reenter) return record();
     const rhi = this.rt.rhi;
+    const outer = this.#inside;
     rhi.pushValidationScope();
     this.#inside = true;
     try {
       return record();
     } finally {
-      this.#inside = false;
+      this.#inside = outer;
       const error = rhi.popValidationScope();
       void error.catch(() => undefined);
       this.#errors.push(error);
@@ -86,7 +87,9 @@ export class FrameImpl implements Frame {
       throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
     this.#submitted = true;
     const read = this.rt.recording(this.#own, () => this.rt.takeConsole(this.#enc));
-    const done = this.scoped(() => this.rt.rhi.submit([this.#enc]));
+    const done = this.scoped(() => this.rt.rhi.submit([this.#enc]), false);
+    frameScopes.delete(this.encoder);
+    this.#own.scope = undefined;
     let readSettled!: () => void;
     const read$ = new Promise<void>((resolve) => (readSettled = resolve));
     this.rt.pool.release(
