@@ -37,6 +37,6 @@ export class GlEncoder implements RhiCommandEncoder {
         'copyBufferToBuffer on WebGL2 copies between buffers the device made; a host WebGLBuffer holds no bytes the device keeps.',
       );
     to.bytes.set(from.subarray(srcOffset, srcOffset + size), dstOffset);
-    to.staleBuffer = to.staleTexture = true;
+    to.markChanged();
   }
 }

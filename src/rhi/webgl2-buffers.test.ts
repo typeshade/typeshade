@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { RhiBuffer, RhiDevice } from './rhi.js';
 import { webgl2Device } from './webgl2.js';
 import { VERTEX, colourPass, fakeGl, pipelineOf, type FakeGlOptions } from './webgl2-fake-gl.js';
 
@@ -229,6 +230,47 @@ describe('the first-vertex-last indices of a draw with no index buffer', () => {
     expect(draws).toEqual([
       'drawElementsInstanced(TRIANGLES,6,UNSIGNED_INT,0,1)',
       'drawElementsInstanced(TRIANGLES,0,UNSIGNED_INT,0,1)',
+    ]);
+  });
+});
+
+describe('the first-vertex-last indices of an indexed draw whose index buffer changes', () => {
+  const drawTwice = async (change: (device: RhiDevice, indices: RhiBuffer) => void) => {
+    const { device, uploads } = setup();
+    const pipeline = await pipelineOf(device, { vertex: VERTEX('flat out float v;') });
+    const indices = device.createBuffer({ size: 6, usage: ['index', 'copy-dst'] });
+    device.writeBuffer(indices, 0, new Uint16Array([0, 1, 2]));
+    const draw = (): void =>
+      colourPass(device, {}, (p) => {
+        p.setPipeline(pipeline);
+        p.setIndexBuffer(indices, 'uint16');
+        p.drawIndexed(3);
+      });
+    draw();
+    change(device, indices);
+    draw();
+    return uploads.filter((u) => u instanceof Uint32Array).map((u) => Array.from(u));
+  };
+
+  it('orders the list again after a write', async () => {
+    const uploads = await drawTwice((device, indices) =>
+      device.writeBuffer(indices, 0, new Uint16Array([2, 1, 0])),
+    );
+    expect(uploads).toEqual([
+      [1, 2, 0],
+      [1, 0, 2],
+    ]);
+  });
+
+  it('orders the list again after a copy from another buffer', async () => {
+    const uploads = await drawTwice((device, indices) => {
+      const source = device.createBuffer({ size: 6, usage: ['copy-src', 'copy-dst'] });
+      device.writeBuffer(source, 0, new Uint16Array([2, 1, 0]));
+      device.createCommandEncoder().copyBufferToBuffer(source, 0, indices, 0, 6);
+    });
+    expect(uploads).toEqual([
+      [1, 2, 0],
+      [1, 0, 2],
     ]);
   });
 });

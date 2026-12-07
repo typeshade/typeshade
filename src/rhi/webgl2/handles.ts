@@ -29,6 +29,11 @@ export class GlBuffer implements RhiBuffer {
     readonly native: WebGLBuffer | undefined,
     readonly owned: boolean,
   ) {}
+
+  markChanged(): void {
+    this.staleBuffer = this.staleTexture = true;
+    if (this.first !== undefined) this.first.key = '';
+  }
 }
 
 export class GlTexture implements RhiTexture {

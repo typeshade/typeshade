@@ -18,6 +18,7 @@ import { indirectDispatch } from './rhi-conformance/cases/indirect-dispatch.js';
 import { perspectiveInterpolation } from './rhi-conformance/cases/perspective-interpolation.js';
 import { flatInterpolation } from './rhi-conformance/cases/flat-interpolation.js';
 import { flatIndexed } from './rhi-conformance/cases/flat-indexed.js';
+import { flatIndexedCopy } from './rhi-conformance/cases/flat-indexed-copy.js';
 import { flatStrip } from './rhi-conformance/cases/flat-strip.js';
 import { clipping } from './rhi-conformance/cases/clipping.js';
 import { fillRule } from './rhi-conformance/cases/fill-rule.js';
@@ -47,6 +48,7 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   perspectiveInterpolation,
   flatInterpolation,
   flatIndexed,
+  flatIndexedCopy,
   flatStrip,
   clipping,
   fillRule,

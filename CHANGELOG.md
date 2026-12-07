@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **A WebGL2 buffer copy into an index buffer marks the first-vertex-last list stale** (bug fix,
+  OUT-D17). Before, on a context without `WEBGL_provoking_vertex`, a `flat` pipeline that drew indexed,
+  then had new indices copied into the index buffer with `copyBufferToBuffer`, drew again with the
+  reordered list of the old indices. Now `writeBuffer` and `copyBufferToBuffer` both call
+  `GlBuffer.markChanged`, and the second draw reorders the new indices.
+
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
   read with no diagnostic and the option was dropped, and a struct field
