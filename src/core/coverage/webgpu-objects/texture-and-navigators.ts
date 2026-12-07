@@ -107,7 +107,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureOptions; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test passes sampleCount to rt.texture on WebGPU; the typed surface is TextureOptions.sampleCount (src/runtime/resources.ts:25, 220); roadmap 13 names the multisampled texture type texture_2d_ms (docs/roadmap.md:226)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test passes sampleCount to rt.texture on WebGPU; the typed surface is TextureOptions.sampleCount (src/runtime/resources.ts:25, 222); roadmap 13 names the multisampled texture type texture_2d_ms (docs/roadmap.md:226)',
       645,
     ),
     webgl2: refused(
@@ -125,7 +125,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/resources.ts#TextureImpl~"o.dimension"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test passes dimension to rt.texture; TextureOptions.dimension (src/runtime/resources.ts:23, 227): the typed Texture creates a texture of this dimension; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test passes dimension to rt.texture; TextureOptions.dimension (src/runtime/resources.ts:23, 229): the typed Texture creates a texture of this dimension; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
       645,
     ),
     webgl2: typed(
@@ -199,7 +199,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTextureView`',
     covers: ['GPUTextureView'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"{ native: v }"; src/runtime/runtime.ts#viewOf',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"{ native: v }"; src/runtime/runtime/frame.ts#viewOf',
     webgpu: andGap(
       raw('GPUTextureView', 'a view the host made binds and attaches'),
       6,
@@ -236,7 +236,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUValidationError`',
     covers: ['GPUValidationError'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.popValidationScope',
+      'src/runtime/runtime/frame.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.popValidationScope',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test provokes a validation error through Frame.submit(); the name GPUValidationError appears in no test; the runtime rejects with a plain Error (src/runtime/runtime.ts:511)',

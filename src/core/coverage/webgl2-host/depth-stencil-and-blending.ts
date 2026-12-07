@@ -122,7 +122,7 @@ export const DEPTH_STENCIL_AND_BLENDING_ROWS: readonly Row[] = [
     note: 'TargetState.blend; min and max are core in WebGL2 (ES 3.00), the form EXT_blend_minmax adds in WebGL 1.0; the switch that turns blending on is in Capability switches',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets TargetState.blend (src/runtime/program.ts:77)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test sets TargetState.blend (src/runtime/program.ts:79)',
       645,
     ),
     webgl2: typed(
@@ -137,7 +137,7 @@ export const DEPTH_STENCIL_AND_BLENDING_ROWS: readonly Row[] = [
     covers: ['webgl:WebGLRenderingContextBase.blendColor'],
     evidence:
       'src/rhi/webgl2.ts#GL_BLEND_FACTOR (the constant factor maps to CONSTANT_COLOR); src/rhi/webgl2.ts#GlRenderPass.setBlendConstant (the blendColor call); src/rhi/webgl2.ts#setState~"blendFuncSeparate" (setState sets the functions, not the colour)',
-    note: 'the constant blend factor is typed (TargetState.blend, src/runtime/program.ts:73-79); the constant colour is typed by RenderPass.setBlendConstant and RenderState.blendConstant',
+    note: 'the constant blend factor is typed (TargetState.blend, src/runtime/program.ts:75-81); the constant colour is typed by RenderPass.setBlendConstant and RenderState.blendConstant',
     webgpu: typed(
       'journeys/render-state',
       'RenderPass.setBlendConstant; also src/runtime/runtime.test.ts',
@@ -196,7 +196,7 @@ export const DEPTH_STENCIL_AND_BLENDING_ROWS: readonly Row[] = [
     note: 'TargetState.writeMask; one mask for every target on WebGL2',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets TargetState.writeMask (src/runtime/program.ts:78)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test sets TargetState.writeMask (src/runtime/program.ts:80)',
       645,
     ),
     webgl2: typed(

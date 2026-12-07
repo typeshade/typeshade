@@ -47,7 +47,7 @@ export const ERRORS_AND_PIPELINE_LAYOUT_ROWS: readonly Row[] = [
     name: '`GPUError.message`',
     covers: ['GPUError.message'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.popValidationScope',
+      'src/runtime/runtime/frame.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.popValidationScope',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): the message is read only in the error branch of Frame.submit(), which no test reaches; Frame.submit() rejects with the validation error of the frame',

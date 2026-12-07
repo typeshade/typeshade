@@ -4,7 +4,7 @@ import { packModule } from '../../compiler/ts/pack.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { createRuntime } from '../runtime.js';
 import { cpuDevice } from '../../rhi/cpu.js';
-import { BufferPool } from './buffer-pool.js';
+import { BufferPool, type Taken } from './buffer-pool.js';
 import { poolDevice } from './testing/pool-device.js';
 
 const LOGS = `"use typeshade";
@@ -223,5 +223,105 @@ describe('destroy of the runtime after a console submit', () => {
     await settle();
     expect(fake.made.length).toBeGreaterThan(0);
     expect(fake.made.filter((b) => !b.destroyed)).toEqual([]);
+  });
+});
+
+describe('destroy of the pool with lists that are open', () => {
+  it('destroys the buffers of a list that within() took, and none is left in it', () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    const own: Taken[] = [];
+    pool.within(own, () => {
+      pool.take(16, ['storage']);
+      pool.take(32, ['map-read']);
+    });
+    pool.destroy();
+    expect(made).toHaveLength(2);
+    expect([...destroyed].sort()).toEqual([...made].sort());
+    expect(own).toEqual([]);
+  });
+
+  it('destroys what a release gives it after the destroy, and reuses nothing', async () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    const own: Taken[] = [];
+    pool.within(own, () => pool.take(16, ['storage']));
+    pool.destroy();
+    destroyed.length = 0;
+    const own2: Taken[] = [];
+    pool.within(own2, () => pool.take(16, ['storage']));
+    pool.release(Promise.resolve(), own2);
+    await settle();
+    expect(destroyed).toEqual([made[1]]);
+    expect(pool.take(16, ['storage'])).not.toBe(made[1]);
+  });
+
+  it('destroys a list that release returned once only', async () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    const own: Taken[] = [];
+    pool.within(own, () => pool.take(16, ['storage']));
+    pool.release(Promise.resolve(), own);
+    pool.destroy();
+    await settle();
+    expect(destroyed).toEqual(made);
+  });
+});
+
+describe('destroy of the runtime with an open frame or encoder', () => {
+  it('leaves no buffer alive when a frame was recorded and not submitted', async () => {
+    const { fake, rt, pipeline, bindings } = await computing(true);
+    rt.frame().dispatch(pipeline, bindings(), 1);
+    rt.destroy();
+    await settle();
+    expect(fake.made.length).toBeGreaterThan(0);
+    expect(fake.made.filter((b) => !b.destroyed)).toEqual([]);
+  });
+
+  it('leaves no buffer alive when a host encoder was recorded and not submitted', async () => {
+    const { fake, rt, pipeline, bindings } = await computing(true);
+    pipeline.dispatch(fake.device.createCommandEncoder(), bindings(), 1);
+    rt.destroy();
+    await settle();
+    expect(fake.made.length).toBeGreaterThan(0);
+    expect(fake.made.filter((b) => !b.destroyed)).toEqual([]);
+  });
+});
+
+describe('the open lists of the pool over many recorders', () => {
+  it('reuses released buffers and destroys each buffer once', async () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    for (let round = 0; round < 50; round++) {
+      const own: Taken[] = [];
+      pool.within(own, () => pool.take(16, ['storage']));
+      const done = Promise.resolve();
+      pool.release(done, own);
+      await done;
+      await settle();
+    }
+    expect(made).toHaveLength(1);
+    const left: Taken[] = [];
+    pool.within(left, () => pool.take(32, ['map-read']));
+    const dropped: Taken[] = [];
+    pool.within(dropped, () => pool.take(48, ['uniform']));
+    pool.destroy();
+    pool.destroy();
+    await settle();
+    expect(made).toHaveLength(3);
+    expect([...destroyed].sort()).toEqual([...made].sort());
+  });
+});
+
+describe('the default list of the pool after destroy', () => {
+  it('is open again when take() runs after destroy(), and a second destroy() reaches it', () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    pool.take(16, ['storage']);
+    pool.destroy();
+    pool.take(32, ['map-read']);
+    pool.destroy();
+    expect(made).toHaveLength(2);
+    expect([...destroyed].sort()).toEqual([...made].sort());
   });
 });
