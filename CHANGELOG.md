@@ -56,12 +56,7 @@ OD-6).
 
 ### Fixed
 
-- **A module constant of matrix type with a run-time value is computed in each function that reads
-  it** (#2026, Rule 11.27). The check that finds a constant expression Tint refuses did not read a
-  matrix: a product of a matrix with a scalar, a vector or a matrix, a sum of two matrices and
-  `transpose` of one had no value at compile time. A division by a lane of
-  such a product stayed a module `const`, and Tint refused the WGSL. The lift of change 0169 now
-  covers these forms.
+- **A module constant of matrix type with a run-time value is computed in each function that reads it** (#2026, Rule 11.27). The check that finds a constant expression Tint refuses did not read a matrix: a product of a matrix with a scalar, a vector or a matrix, a sum or a difference of two matrices and `transpose` of one had no value at compile time. A division by a lane of such a product stayed a module `const`, and Tint refused the WGSL. The lift of change 0169 now covers these forms. A lane of a matrix product that is not a number, such as an infinity minus an infinity, marks the product as one that the target may refuse, as it does for a vector.
 
 ## [0.1.0] - 2026-12-06
 

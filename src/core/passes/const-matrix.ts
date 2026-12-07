@@ -35,7 +35,7 @@ function product(a: Components, b: Components, left: ShaderType, right: ShaderTy
         const x = rowVector ? a[k]! : a[k * outRows + i]!;
         sum = R(sum + R(R(x) * R(b[j * r.rows + k]!)));
       }
-      out.push(sum);
+      out.push(sum !== sum ? Infinity : sum);
     }
   return out;
 }
