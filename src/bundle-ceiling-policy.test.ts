@@ -31,17 +31,17 @@ const OWNER_RAISED: Record<
   Record<string, { ceiling: number; decided: string; change: string }>
 > = {
   'typeshade/runtime': {
-    bytes: { ceiling: 183170, decided: '2026-12-07', change: '0169' },
-    'split.total': { ceiling: 184690, decided: '2026-12-07', change: '0169' },
+    bytes: { ceiling: 183395, decided: '2026-12-07', change: 'D-1, D-2, D-7' },
+    'split.total': { ceiling: 184904, decided: '2026-12-07', change: 'D-1, D-2, D-7' },
   },
   'typeshade/emit': {
-    bytes: { ceiling: 127025, decided: '2026-12-07', change: '0169' },
-    'split.initial': { ceiling: 127025, decided: '2026-12-07', change: '0169' },
-    'split.total': { ceiling: 127025, decided: '2026-12-07', change: '0169' },
+    bytes: { ceiling: 127317, decided: '2026-12-07', change: 'D-1, D-2, D-6, D-7' },
+    'split.initial': { ceiling: 127317, decided: '2026-12-07', change: 'D-1, D-2, D-6, D-7' },
+    'split.total': { ceiling: 127317, decided: '2026-12-07', change: 'D-1, D-2, D-6, D-7' },
   },
   'typeshade/fuse': {
-    bytes: { ceiling: 126005, decided: '2026-12-07', change: '0169' },
-    'split.total': { ceiling: 126457, decided: '2026-12-07', change: '0169' },
+    bytes: { ceiling: 126273, decided: '2026-12-07', change: 'D-1, D-2, D-7' },
+    'split.total': { ceiling: 126649, decided: '2026-12-07', change: 'D-1, D-2, D-7' },
   },
 };
 

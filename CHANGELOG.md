@@ -71,6 +71,15 @@ OD-6).
 
 ### Fixed
 
+- **The bundle budgets and ceilings rise by what the fixes of findings D-1, D-2, D-6 and D-7 add** (the
+  audit of `src/core/` of 2026-12; `CLAUDE.md`, Merging, the rule of 2026-12-07 for a pull request that
+  fixes a defect of an audit report). Each number is the measured one. `typeshade/runtime`: `bytes` 183170
+  to 183395 (+225), `split.total` 184690 to 184904 (+214). `typeshade/emit`: `bytes`, `split.initial` and
+  `split.total` 127025 to 127317 (+292). `typeshade/fuse`: `bytes` 126005 to 126273 (+268), `split.total`
+  126457 to 126649 (+192). The ceilings of the same seven numbers take the same values. The cumulative rise
+  of each ceiling since `b65e6a27d911267c0d6793707554523097d9dcb8` is this rise: 0.12% for `typeshade/runtime`,
+  0.23% for `typeshade/emit` and 0.21% for `typeshade/fuse`, of the 1% that the rule allows. The other
+  numbers do not change.
 - **`compileModule(m).dispatch` reads and writes a bound CPU texture** (bug fix, finding D-4 of the audit of
   `src/core/` of 2026-12). With a `CpuTexture` bound to a storage texture, `textureLoad`, `textureStore` and
   `textureDimensions` ran in `fns` and in `compileModuleJs`, and `dispatch` of the oracle threw
