@@ -1,7 +1,7 @@
 ---
 id: '0171'
 title: The options of an attribute type may be written as a named object type
-status: accepted
+status: implemented
 rules:
   - '6.6'
   - '6.9'
@@ -21,7 +21,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0171, `status: accepted` (2026-12-05, see "Approval and plan record"). The front matter is the identity and lifecycle authority. `rules: ['6.6', '6.9']` is declared because the proposal adds one sentence to Rule 6.6 and one to Rule 6.9. `surface: [53]` is declared for the sentence and the rows of §53. Question Q3 was answered with option 1, so §32 is not touched. The merge follows the green checks (OD-14, change 4).                                                                                                                                                                              |
+| Identity and status           | Proposal 0171, `status: implemented`. The front matter is the identity and lifecycle authority. Pull request #2030 merged this file with `status: accepted` (merge `f0780973`, 2026-12-05, see "Approval and plan record"). Pull request #2062 (merge `427ac60f`, 2026-12-07) delivered the compiler repository's work. Pull request #2064 (merge `c0f2e472`, 2026-12-07) is a follow-up fix under Rule 6.6. The Configuration and validation record holds the delivered configuration.                                                                                                                                   |
 | Date and attribution          | 2026-12-04 (UTC). An AI agent (Claude, a Claude Code session of the orchestrating session of issue #2015) drafted it on that date. On 2026-12-04 the owner said "승인" in the conversation. The orchestrating session read that word as a direction (see "Owner's decisions"). On 2026-12-05 the owner said "승인" to a list that showed questions Q1 to Q7 as written below. The orchestrating session read the word as the recommended option of each question that had one. Q2 is not among what the owner answered. Reviews 1 and 2 ran (see "Independent review record").                                            |
 | Applicability / Effectivity   | `src/compiler/ts/attribute-types.ts`, `src/compiler/ts/structs/inheritance.ts`, `src/compiler/ts/lower/return-location.ts`, `src/compiler/ts/lower/function-signature/`, `src/compiler/ts/builtin-type-form.ts`, `src/language-service/diagnostics/same-mistake-spans.ts` (readers of the options argument), `docs/language-design.md` Rules 6.6 and 6.9, `docs/use-typeshade-surface.md` §53, `CHANGELOG.md`. No release version is assigned.                                                                                                                                                                            |
 | Review baseline               | `origin/main` at `572d0807a` (the merge of pull request #2014, which holds Amendment A2 of proposal 0167). Every measured cell below was measured at that commit on 2026-12-04, with `bothHalves` of `src/testing/both-halves.ts` and Bun. Tint was measured on 2026-12-04 with Chrome for Testing 158.0.8127.36 (WebGPU on SwiftShader). The record of this proposal is the pull request of branch `claude/proposal-0171-named-options`. Draft pull request #2017 (branch `claude/proposal-0171-option-object-alias`) is the earlier draft. It held the first review and the answers, and it is replaced by this record. |
@@ -395,7 +395,68 @@ This record follows the shape of proposal 0169. A part that does not exist yet s
 
 ### Configuration and validation record
 
-This record does not yet apply. Delivery will require the accepted revision, the implementing commits and pull requests, and the delivered configuration. It will also require the observed results of the tests above, the Tint run and the recorded deviations. The document audit is `bun run docs:impact`, `bun run docs:refs`, `bun run reqs:sync` and `python scripts/doorstop-check.py -C`. Required future evidence is not a completed result.
+**Delivered configuration (2026-12-07).** The compiler repository's work of this proposal is complete on `main` at `427ac60f`, the merge of pull request #2062 (head `74e8be91`), dated 2026-12-07T09:44:06Z. Pull request #2062 closes issue #2015. Pull request #2064 (head `dc75bd5b`, merge `c0f2e472`, 2026-12-07T10:20:49Z) is a bug fix under the same rule and closes issue #2060. No author-facing name and no diagnostic code is added.
+
+- New module `src/compiler/ts/options-object/`: one reader of an options object written as a named type. It reads an alias, an interface, an intersection, a class of option fields and a generic alias with a constraint or a default. It reuses the existing value readers. A list of utility types (`utility-types.ts`) and one walker serve every place.
+- The reader serves every Rule 6.6 place: `builtin<N, O>` and `location<n, T, O>` on a result, a struct field and a parameter.
+- A type used only as options emits no `struct` (issue #2015). A class chain that holds only options emits no struct. A base class stays a struct when something uses it as a value.
+- The editor drops the duplicate TypeScript lines (`typescript 2304` and `2559`) through the same-mistake tables.
+- Rule 6.6 and Rule 6.9 have their sentences. Surface §53, the gap register (G-57 to G-61), `src/AGENTS.md`, `CHANGELOG.md` and `reqs/` follow. Rule 6.6 now says that five forms are refused (`TS8028`), each with a sentence that says why.
+- The example of the body of #2062 (issue #2015): `type ObjI = { interpolate: "flat" }; function fs(): location<0, vec4, ObjI>`. Before, the WGSL held `struct ObjI { interpolate: u32, }` and the output had no `@interpolate`. After, the WGSL is `@fragment fn fs() -> @location(0) @interpolate(flat) vec4<f32>`, no struct is emitted, and both halves take the program.
+
+**The refusals as delivered.** X (not supported yet), U (a union), K (a key that is not an option name) and C1 (two different values) are as the proposal gives them. The body of #2062 gives K for `location<0, vec4, { interpolate: "flat", color: 1 }>`: `"..." stands where options stand, and "color" is not an option. The options are interpolate, invariant and blend_src. Remove "color".` One text is new, text N (`TS8028`), for a type that is no object type where options stand (`location<0, vec4, true>`, `string`, `3`, `any`, `never`, an array, a tuple, an enum, a vector):
+
+`"<written>" stands where options stand, and it is not an object type. Write the options as an object type: { interpolate: "flat" }.`
+
+The orchestrating session chose the words of text N under OD-14, change 3. The text stands in `src/compiler/ts/options-object/refuse.ts` and in `docs/use-typeshade-surface.md` §53. Before, `location<0, vec4, true>` was dropped without a word on `main`.
+
+**An `extends` chain is read.** An `interface` or a `class` that `extends` another type gives the options of the whole chain (`gather.ts` reads the `extends` clause). The proposal does not list the form. The form has one meaning (OD-13). Disposition: made part of the approved text by this note (deviation 3 below). The sentence of Rule 6.6 in `docs/language-design.md` does not name `extends`. The text of the rule was not changed by this record.
+
+**Deviations of #2062, each with its disposition.**
+
+1. Row L16 (`typeof o`). The proposal says that `TS8022` ends at an options place. Measured: `TS8022` comes from the `as const` declaration and appears without `typeof`. The result is `TS8022` and one `TS8028` of text X. Disposition: open.
+2. A non-object at an options place (`location<0, vec4, true>`) gets text X in the first head. The proposal does not list it. Disposition: closed, made part of the approved text by this note. The delivered refusal is text N, and Rule 6.6 counts it as the fourth of five refused forms.
+3. `extends` of an interface or a class is read. The proposal does not list it. Disposition: made part of the approved text by this note (OD-13: one meaning, so read).
+4. `Required`, `Pick`, `Omit`, `Record` and a class with a method, a constructor, a static member or an accessor get text X. Disposition: closed. Text X is the declared answer for a form that is not supported yet.
+5. A generic alias whose constraint is violated: the compiler reads the form and the editor reports `typescript 2344`. This is TypeScript's refusal, as the proposal says. Disposition: closed.
+6. In a position place the editor keeps TypeScript lines for C1 (`typescript 2322`, `never`) and for V2 (`typescript 2322` and `2741`), because the ambient `builtin<N, T>` reads the object as `T`. The proposal leaves the ambient library unchanged. Disposition: open.
+7. Open item 7 of this proposal says a generic alias as an option value, `{ invariant: G<true> }`, is refused with `TS8010`. The delivered refusal is the `TS8028` sentence of Amendment A2 of proposal 0167, the same as deviation 10 of #2018 (see the closing note of A2 in `changes/0167-bare-result-attribute-refused.md`). Disposition: closed, made part of the approved text by this note. The quote of `"T"` at the member inside the alias declaration (G-61) stays open (item 4 of "Found and left").
+
+**Changes found by the independent review of `d6c98f09f`, fixed in `75021dc85` and `b6aad061c`** (about 85 probe programs, both halves, head against `main`; nothing blocked the merge, no ordinary struct, interface, class or alias is taken as options):
+
+- A form at an options place that was dropped without a word is refused with text X: `NonNullable<O>`, `Map<…>`, `Exclude<…>`, `ReturnType<typeof f>`.
+- A method, or a `private`, `protected` or `static` member named like an option, gets text X and not K.
+- The unused export `blendValueRefused` is removed.
+- A qualified name in `builtin<N, T>` (`builtin<"position", N.In>`) was read as options. It is the value type again, and gives the `TS8003` sentence of `main` (`src/compiler/ts/type-spelling.test.ts` caught it).
+
+**Follow-up under Rule 6.6: pull request #2064 (issue #2060, closed).** Issue #2060 named three forms of an option member that were dropped with no word. #2062 already refused a method (`{ interpolate(): "flat" }`) and a computed key (`{ ["interpolate"]: "flat" }`) with text X, and two members of different values with text C1, with no test that pinned them. #2064 refuses the same option written twice in one declaration with the same value. Before, `compile()` read the first member and the editor gave `typescript 2300` only, so the halves disagreed (Rule 12.7). The text is `"{ interpolate: "flat", interpolate: "flat" }" gives interpolate twice, and one option has one member. Write the option once.` An intersection that reaches one member node twice (`A & A`, `A & B` with `interface B extends A {}`) stays accepted. `option-member-forms.test.ts` reads both halves in the six places. The body reports that the editor keeps `typescript 2300` (twice), `2687` and `2717` for the new text, and that a span rule in `same-mistake-spans.ts` for a type element would fold them. Disposition: open (item 3 of "Found and left"). The Rule 6.6 enforcement lines name the new test.
+
+**Found and left, open, with issue numbers.**
+
+1. Issue #2061 (open, from #2056): `blend_src: N.Z` gives two diagnostics. An intersection or a generic alias as an option value gets a text that does not say why. This touches the same option values as this proposal.
+2. Issue #2066 (open, from the reviews of pull request #2065): an option on a bare `builtin<…>` result other than `position` is dropped with no diagnostic, and the three-argument form reads as several diagnostics in the editor. The ambient `builtin` second-parameter type is the cause of the editor part (deviation 6). `option-object-places.test.ts` (V2) pins `interpolate` on `frag_depth` as accepted, so its fix changes that test.
+3. The editor keeps TypeScript's own lines beside the new `TS8028` of #2064 (above). No issue number is recorded.
+4. An option member with no type annotation on `invariant` or `blend_src` is still dropped. A position-place object with only unknown keys gives `typescript 2741` in the editor, and no test covers it. A method at an option place says "not supported yet", though a method has no single meaning as an option value. A computed key with a string literal has one meaning in TypeScript and could be read as the same member (OD-12). #2064 leaves both for a later decision. No issue number is recorded for these. Next action: the orchestrating session opens an issue.
+
+**Checks reported in the bodies of #2062 and #2064** (2026-12-07; this session did not run them again).
+
+Pull request #2062, head `74e8be91` merged with `main` at `d310e667e`:
+
+- On `b6aad061c`: `bunx vitest run --project shared --maxWorkers=3 src/compiler src/language-service examples`: 635 files and 13264 tests passed, 1 failed (`examples/mnist-training.test.ts`, which the body reports as failing on `main` in the container). A sweep of 235 `*.shade.ts` files (WGSL, GLSL and diagnostics) against `main` at `d310e667e` gave identical output.
+- On `e77f03d30`: `bun run lint` and `bun run format:check` clean. The policy tests passed except the three container-only files. `bun scripts/bundle-boundary.ts`: exit 0, no number changed.
+- On the head: both `tsc` configurations clean. `src/compiler/ts/lower/function-signature`, `src/compiler/ts/structs`, `type-spelling.test.ts` and the policy tests of `CLAUDE.md`: 27 files, 693 passed. `bun scripts/bundle-boundary.ts` and `bun scripts/changes.ts`: exit 0. `bun run docs:refs`: 0 dead. `bun run docs:impact`: no must-fix item.
+- `python scripts/doorstop-check.py -C`: 0 errors and 0 warnings, after the orchestrating session read the changes against this proposal and ran `doorstop review` and `doorstop clear` for `RULE-0606` and `RULE-0609` (the owner's approval of 2026-12-07).
+
+Pull request #2064, head `dc75bd5b`:
+
+- Both `tsc` configurations, `eslint` on `options-object/` and the new test, `prettier --check` and `scripts/semicolons.ts --check`: clean. The vitest run of `options-object`, `lower/function-signature` and five policy tests: 22 files and 667 tests passed. The mutant checks (48 tests) failed as expected for each removed check. `bun scripts/bundle-boundary.ts`: exit 0. `docs:impact`: no must-fix item. `docs:refs`: 0 dead.
+- `bun run reqs:sync` ran. The body reports `RULE-0606` unreviewed and suspect links `SURF-003`, `SURF-007` and `SURF-053`. The commit `dc75bd5b` ("Review RULE-0606 after the Rule 6.6 enforcement lines changed") is the review, and the required check `traceability (Doorstop)` is success on it.
+
+Required checks, read by this session from the check runs of GitHub on 2026-12-07: `typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)` and `user journeys (packed tarball, WebGPU)` are success on `74e8be91` and on `dc75bd5b`.
+
+**Not run (as the bodies report).** `bun run gate:compile` locally (Tint and ANGLE), the journeys locally, and a Tint run of the named forms with their valid neighbours (test 7 of "Tests owed", Rule 13.3). The `compile gate (Tint + WebGL2)` check compiles the examples and does not measure the named forms. Test 7 is therefore open. Hover and completion of the editor (open item 4 of this proposal), a reader test for an imported name with `readDocument` (open item 1) and a hardware device were not reported as run. Disposition: open.
+
+**Document audit.** The bodies report `bun run docs:impact` (no must-fix item), `bun run docs:refs` (0 dead), `bun scripts/changes.ts` (pass) and `bun run reqs:sync` with the Doorstop check (see above). The functional validation and the document audit are separate records, as `changes/README.md` requires.
 
 ## Open questions for the owner
 
