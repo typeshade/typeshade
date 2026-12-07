@@ -245,4 +245,22 @@ describe('a namespace member of blend_src is one diagnostic (Rule 12.4)', () => 
       bothRefuse(place(NAMESPACE, 'N.Z'), 'TS8014', namespaceText);
     },
   );
+
+  const NAMESPACE_INTERPOLATE = 'namespace N { export type Z = "flat"; }';
+
+  for (const [place, build] of INTERPOLATE_PLACES) {
+    it(`${place}: N.Z as the type and as the sampling of interpolate gives the namespace sentence alone`, () => {
+      bothRefuse(build(NAMESPACE_INTERPOLATE, 'interpolate: N.Z'), 'TS8014', namespaceText);
+      bothRefuse(
+        build(NAMESPACE_INTERPOLATE, 'interpolate: [N.Z, "centroid"]'),
+        'TS8014',
+        namespaceText,
+      );
+      bothRefuse(
+        build('namespace N { export type Z = "centroid"; }', 'interpolate: ["linear", N.Z]'),
+        'TS8014',
+        namespaceText,
+      );
+    });
+  }
 });
