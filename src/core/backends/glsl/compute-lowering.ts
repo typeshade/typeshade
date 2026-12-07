@@ -105,6 +105,15 @@ export function lowerComputeToFragment(m: ModuleDecl): ModuleDecl {
   let writes = 0;
   const rS = (s: Stmt): Stmt => {
     if (
+      s.s === 'assignOp' &&
+      s.target.op === 'index' &&
+      s.target.base.op === 'varref' &&
+      s.target.base.name === outBinding.name
+    )
+      throw new UnsupportedFeatureError(
+        `glsl-es300 compute-emul: output write '${outBinding.name}[…]' is a compound assignment, which reads the output; a read of the output is not supported yet in the fragment form of a compute entry`,
+      );
+    if (
       s.s === 'assign' &&
       s.target.op === 'index' &&
       s.target.base.op === 'varref' &&

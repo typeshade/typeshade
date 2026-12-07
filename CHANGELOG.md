@@ -71,6 +71,14 @@ OD-6).
 
 ### Fixed
 
+- **`lowerComputeToFragment` refuses a compound write of the output** (bug fix, finding D-6 of the audit of
+  `src/core/` of 2026-12; the path of the IR, which no `"use typeshade"` source reaches through `compile()`).
+  The lowering read a plain assignment as the output write and not a compound one. `out[gid.x] += 1` was
+  refused with a wrong count ("expected exactly ONE output write to 'out', found 0"), and
+  `out[gid.x] = 1; out[gid.x] += 1` gave a module whose body wrote a binding that it no longer declared. Both
+  are now refused with one sentence: "glsl-es300 compute-emul: output write 'out[…]' is a compound
+  assignment, which reads the output; a read of the output is not supported yet in the fragment form of a
+  compute entry". A kernel with one plain write lowers as before.
 - **A forward-mode derivative keeps the qualifiers of the parameters that it copies** (bug fix, OD-5,
   finding D-5 of the audit of `src/core/` of 2026-12). `grad(m, 'f', 'k')` of a function that writes a
   parameter (`p.a = p.a + 1`) copied each parameter as its name and type only, so the derivative lost
