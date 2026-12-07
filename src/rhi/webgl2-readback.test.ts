@@ -190,4 +190,35 @@ describe('reading texels back on WebGL2', () => {
       holder.WebGLTexture = before;
     }
   });
+
+  it('rejects a read whose bytes per texel are not the bytes of the format, before any call', async () => {
+    const texels: [string, number][] = [
+      ['rgba8unorm', 4],
+      ['bgra8unorm', 4],
+      ['rg8unorm', 2],
+      ['r8uint', 1],
+      ['r16float', 2],
+      ['rgba16float', 8],
+      ['r32float', 4],
+      ['rg32uint', 8],
+      ['rgba32float', 16],
+      ['rgb10a2unorm', 4],
+      ['rgb10a2uint', 4],
+      ['rg11b10ufloat', 4],
+      ['depth32float', 4],
+      ['depth24plus-stencil8', 4],
+    ];
+    for (const [format, expected] of texels) {
+      const s = setup(format, [2, 1], new Uint8Array(64));
+      await expect(s.device.readTexture(s.texture, expected)).resolves.toHaveLength(2 * expected);
+      for (const wrong of [expected / 2, expected * 2, 0]) {
+        const again = setup(format, [2, 1], new Uint8Array(64));
+        const before = again.calls.length;
+        await expect(again.device.readTexture(again.texture, wrong)).rejects.toThrow(
+          new TypeError(`readTexture: a "${format}" texel is ${expected} bytes, not ${wrong}.`),
+        );
+        expect(again.calls.slice(before)).toEqual([]);
+      }
+    }
+  });
 });

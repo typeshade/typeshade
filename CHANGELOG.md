@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **The WebGL2 RHI rejects a texture read whose bytes per texel are not the bytes of the format**
+  (bug fix, OUT-RHI-1, row E). Before, `readTexture(texture, 2)` of an `rgba8unorm` texture returned
+  half the bytes of each texel, and `readTexture(texture, 8)` returned zero-filled texels. Now the
+  promise rejects with `readTexture: a "rgba8unorm" texel is 4 bytes, not 2.`, as the CPU RHI does,
+  before any call to the context. The WebGPU adapter is unchanged: it computes the row from the
+  argument and has no table of the bytes of each format.
 - **The WebGL2 and CPU RHIs refuse a colour clear value that has not four numbers** (bug fix,
   OUT-RHI-1, row A). Before, `beginRenderPass` with `clearValue: [0.2, 0.4, 0.6]` cleared alpha to 0
   on WebGL2 and to 1 on the CPU, where WebGPU throws a `TypeError` at `beginRenderPass`. Now both
