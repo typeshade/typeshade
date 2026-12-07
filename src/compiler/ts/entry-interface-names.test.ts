@@ -136,6 +136,91 @@ ${VERTEX}@fragment export function fs(v: location<0, f32>): vec4 { return vec4(v
     expect(result.eval('fs', [5])).toEqual([5, 0, 0, 1]);
   });
 
+  it('a fragment output field named like the fragment input: the output takes a spelling of its own', () => {
+    const { result } = bothTake(`${HEADER}${VERTEX}interface FO { v: location<0, vec4>; }
+@fragment export function fs(v: location<0, f32>): FO { return { v: vec4(v, 0., 0., 1.) }; }
+`);
+    expect(result.wgsl).toContain('fn fs(@location(0) v: f32) -> FO {');
+    const { vertex, fragment } = result.glsl!;
+    expect(fragment).toContain('in float v;');
+    expect(fragment).toContain('layout(location = 0) out vec4 v_out;');
+    expect(fragment).toContain('v_out = vec4(v, 0.0, 0.0, 1.0);');
+    expect(vertex).toContain('out float v;');
+    expect(declaredTwice(fragment)).toEqual([]);
+    expect(declaredTwice(vertex)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual({ v: [5, 0, 0, 1] });
+  });
+
+  it('the same clash with a module variable of that name beside them', () => {
+    const { result } = bothTake(`${HEADER}let v: f32 = 2.;
+${VERTEX}interface FO { v: location<0, vec4>; }
+@fragment export function fs(v: location<0, f32>): FO { return { v: vec4(v, 0., 0., 1.) }; }
+`);
+    const { vertex, fragment } = result.glsl!;
+    expect(fragment).toContain('float v = 2.0;');
+    expect(fragment).toContain('in float v_;');
+    expect(fragment).toContain('layout(location = 0) out vec4 v_out;');
+    expect(fragment).toContain('v_out = vec4(v_, 0.0, 0.0, 1.0);');
+    expect(vertex).toContain('out float v_;');
+    expect(declaredTwice(fragment)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual({ v: [5, 0, 0, 1] });
+  });
+
+  it('a fragment output fresh spelling that another name already holds', () => {
+    const { result } = bothTake(`${HEADER}let v_out: f32 = 3.;
+${VERTEX}interface FO { v: location<0, vec4>; }
+@fragment export function fs(v: location<0, f32>): FO { return { v: vec4(v, v_out, 0., 1.) }; }
+`);
+    const { fragment } = result.glsl!;
+    expect(fragment).toContain('float v_out = 3.0;');
+    expect(fragment).toContain('layout(location = 0) out vec4 v_out0;');
+    expect(declaredTwice(fragment)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual({ v: [5, 3, 0, 1] });
+  });
+
+  it('the output spelling avoids the name of a struct type and of a uniform block type', () => {
+    const { result } = bothTake(`${HEADER}interface v_out { x: f32 }
+const K: v_out = { x: 1. };
+declare const u: uniform<v_out>;
+${VERTEX}interface FO { v: location<0, vec4>; }
+@fragment export function fs(v: location<0, f32>): FO { return { v: vec4(v + K.x + u.x, 0., 0., 1.) }; }
+`);
+    const { fragment } = result.glsl!;
+    expect(fragment).toContain('layout(std140) uniform v_out {');
+    expect(fragment).toContain('layout(location = 0) out vec4 v_out0;');
+    expect(fragment).toContain('v_out0 = vec4(');
+    expect(declaredTwice(fragment)).toEqual([]);
+  });
+
+  it('a multi-exit entry whose output is spelled _out keeps a temporary of its own', () => {
+    const { result } =
+      bothTake(`${HEADER}interface UV { pos: builtin<"position">; _: location<0, f32>; }
+@vertex export function vs(i: location<0, f32>): UV { return { pos: vec4(i, 0., 0., 1.), _: i }; }
+interface FO { _: location<0, vec4>; }
+@fragment export function fs(_: location<0, f32>): FO {
+  if (_ > 1.) { return { _: vec4(1.) }; }
+  return { _: vec4(_, 0., 0., 1.) };
+}
+`);
+    const { fragment } = result.glsl!;
+    expect(fragment).toContain('layout(location = 0) out vec4 _out;');
+    expect(fragment).not.toMatch(/FO _out\b/);
+    expect(declaredTwice(fragment)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual({ _: [1, 1, 1, 1] });
+  });
+
+  it('a fragment output named like an entry function keeps its name', () => {
+    const { result } = bothTake(`${HEADER}${VERTEX}interface FO { fs: location<0, vec4>; }
+@fragment export function fs(v: location<0, f32>): FO { return { fs: vec4(v, 0., 0., 1.) }; }
+`);
+    const { fragment } = result.glsl!;
+    expect(fragment).toContain('layout(location = 0) out vec4 fs;');
+    expect(fragment).toContain('fs = vec4(v, 0.0, 0.0, 1.0);');
+    expect(fragment).not.toContain('fs_out');
+    expect(result.wgsl).toContain('fn fs(@location(0) v: f32) -> FO {');
+    expect(result.eval('fs', [5])).toEqual({ fs: [5, 0, 0, 1] });
+  });
+
   it('a program with no such name keeps the names it had', () => {
     const { result } = bothTake(`${HEADER}let k: f32 = 2.;
 ${VERTEX}@fragment export function fs(v: location<0, f32>): vec4 { return vec4(v + k, 0., 0., 1.); }
