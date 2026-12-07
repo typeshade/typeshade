@@ -78,6 +78,7 @@ import type { AbstractConst, Carried, IntegerRead, Origin } from './abstract-con
 import { builtinReadingsOf } from './abstract-const/builtin-readings.js';
 import * as flow from './abstract-const/reaching.js';
 import { heldWraps, readsNegativeAsWgsl } from './abstract-const/held-use.js';
+import { declarationOf } from './abstract-const/declaration-of.js';
 import { divisionEdits as buildDivisionEdits } from './remedies/candidates.js';
 import { NO_DIVISION } from './remedies/contracts.js';
 import type {
@@ -1319,29 +1320,6 @@ function scalarOfType(t: ShaderType | undefined): Scalar | undefined {
   if (t === undefined) return undefined;
   const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
   return s === 'f32' || s === 'i32' || s === 'u32' ? s : undefined;
-}
-
-function declarationOf(
-  name: string,
-  at: ts.Node,
-): ts.ParameterDeclaration | ts.VariableDeclaration | undefined {
-  for (let n: ts.Node | undefined = at.parent; n !== undefined; n = n.parent) {
-    if (ts.isFunctionLike(n)) {
-      for (const p of n.parameters) {
-        if (ts.isIdentifier(p.name) && p.name.text === name) return p;
-      }
-    }
-    if (ts.isBlock(n) || ts.isSourceFile(n)) {
-      for (const st of n.statements) {
-        if (st.pos >= at.pos) break;
-        if (!ts.isVariableStatement(st)) continue;
-        for (const d of st.declarationList.declarations) {
-          if (ts.isIdentifier(d.name) && d.name.text === name) return d;
-        }
-      }
-    }
-  }
-  return undefined;
 }
 
 function functionNamed(

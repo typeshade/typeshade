@@ -50,7 +50,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#SamplerImpl.constructor; src/rhi/webgl2.ts#GlDevice.createSampler~"addressModeW"',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test samples a third coordinate through a wrap mode (src/runtime/resources.ts:311); address applies to every axis; one address for every axis; per-axis address modes have no spelling (src/runtime/resources.ts:78-79)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test samples a third coordinate through a wrap mode (src/runtime/resources.ts:316); address applies to every axis; one address for every axis; per-axis address modes have no spelling (src/runtime/resources.ts:78-79)',
       645,
     ),
     webgl2: gap(
@@ -68,7 +68,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"magFilter"',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:303-308)',
+      'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:308-313)',
       645,
     ),
     webgl2: typed(
@@ -85,7 +85,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/rhi/webgl2.ts#GlDevice.createSampler~"minFilter"',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:303-308)',
+      'typed in code; no test reads it on this target (Rule 11.18): every sample is at a texel centre or a uniform clear, so nearest and linear give one frame; filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:308-313)',
       645,
     ),
     webgl2: typed(
@@ -102,7 +102,7 @@ export const SAMPLER_AND_SHADER_MODULE_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#SamplerOptions|Sampler|ADDRESS|SamplerImpl; src/rhi/webgl2.ts#GlDevice.createSampler (createSampler never reads mipmapFilter); changes/0050-texture-write.md:323-325, 331',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): rt.texture makes one level, so the mip filter cannot change a frame (src/runtime/resources.ts:308); filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:303-308)',
+      'typed in code; no test reads it on this target (Rule 11.18): rt.texture makes one level, so the mip filter cannot change a frame (src/runtime/resources.ts:313); filter, address (one word for U, V and W), compare; one filter for mag, min and mip; separate filters have no spelling (src/runtime/resources.ts:308-313)',
       645,
     ),
     webgl2: gap(

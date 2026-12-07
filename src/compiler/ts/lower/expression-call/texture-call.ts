@@ -12,6 +12,13 @@ import { pushDiag } from '../push-diag.js';
 import { vecArg, floatArg, intArg, arity, dimsArgs } from './args.js';
 import { lowerMultisampledCall } from './multisampled.js';
 
+const SAMPLED_READS: ReadonlySet<string> = new Set([
+  'textureSample',
+  'textureSampleLevel',
+  'textureSampleBias',
+  'textureSampleGrad',
+]);
+
 export function lowerTextureCall(
   id: string,
   args: readonly Expr[],
@@ -71,10 +78,7 @@ export function lowerTextureCall(
     );
     return undefined;
   }
-  if (
-    (id === 'textureSample' || id === 'textureSampleLevel') &&
-    args[1]?.type.kind === 'sampler-comparison'
-  ) {
+  if (SAMPLED_READS.has(id) && args[1]?.type.kind === 'sampler-comparison') {
     pushDiag(
       diagnostics,
       sourceFile,
@@ -155,6 +159,17 @@ export function lowerTextureCall(
       const base = id === 'textureSample' ? 3 : id === 'textureSampleGrad' ? 5 : 4;
       const want = isArray ? base + 1 : base;
       if (!arity(id, args, want, node, sourceFile, diagnostics)) return undefined;
+      if (args[1]!.type.kind !== 'sampler') {
+        pushDiag(
+          diagnostics,
+          sourceFile,
+          node,
+          `${id} reads through an ordinary sampler; got ${authorTypeText(args[1]!.type)}. ` +
+            `Write ${id}(tex, smp, coords...) with a "sampler" binding second.`,
+          TS_CODES.TYPE_MISMATCH,
+        );
+        return undefined;
+      }
       if (
         !vecArg(id, tex.type, args[2]!, node.arguments[2]!, 'coordinate', sourceFile, diagnostics)
       )

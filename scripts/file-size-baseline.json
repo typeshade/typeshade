@@ -1,5 +1,5 @@
 {
-  "src/compiler/ts/abstract-const.ts": 3716,
+  "src/compiler/ts/abstract-const.ts": 3694,
   "src/compiler/ts/bindings.ts": 611,
   "src/compiler/ts/builtin-check.ts": 497,
   "src/compiler/ts/context.ts": 981,
@@ -28,7 +28,7 @@
   "src/core/fuse-group.ts": 513,
   "src/core/fuse-plan.ts": 526,
   "src/core/fuse-record.ts": 584,
-  "src/core/host-entry.ts": 1689,
+  "src/core/host-entry.ts": 1680,
   "src/core/host-kernel.ts": 2392,
   "src/core/host-values.ts": 452,
   "src/core/intrinsics.ts": 1295,
@@ -50,8 +50,8 @@
   "src/rhi/webgl2.ts": 508,
   "src/rhi/webgpu.ts": 495,
   "src/runtime/device.ts": 927,
-  "src/runtime/program.ts": 2196,
+  "src/runtime/program.ts": 2150,
   "src/runtime/resource.ts": 1234,
-  "src/runtime/runtime.ts": 693,
+  "src/runtime/runtime.ts": 596,
   "src/testing/fuse-chain.ts": 683
 }

@@ -205,7 +205,7 @@ export function lowerHeaderCounter(
     const hint =
       decl.type === undefined &&
       ts.isNumericLiteral(start) &&
-      /^\d+$/.test(start.text) &&
+      isIntegerWritten(start) &&
       boundType !== undefined &&
       typeKey(boundType) === 'u32'
         ? boundType
