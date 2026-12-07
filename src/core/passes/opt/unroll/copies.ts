@@ -17,11 +17,11 @@ function renameLocals(s: Stmt, newNames: ReadonlyMap<string, string>): Stmt {
   const inBody = (body: readonly Stmt[]): Stmt[] => body.map((b) => renameLocals(b, newNames));
   switch (s.s) {
     case 'let':
-      return { s: 'let', name: renamed(s.name), expr: inExpr(s.expr) };
+      return { ...s, name: renamed(s.name), expr: inExpr(s.expr) };
     case 'var':
       return s.init !== undefined
-        ? { s: 'var', name: renamed(s.name), type: s.type, init: inExpr(s.init) }
-        : { s: 'var', name: renamed(s.name), type: s.type };
+        ? { ...s, name: renamed(s.name), init: inExpr(s.init) }
+        : { ...s, name: renamed(s.name) };
     case 'assign':
     case 'assignOp':
       return { ...s, target: inExpr(s.target), expr: inExpr(s.expr) };

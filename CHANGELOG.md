@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **A `let` or a `var` that inlining or unrolling renames keeps its source span** (bug fix, finding D-8 of
+  the audit of `src/core/` of 2026-12). `renameStmt` of `inline-linear.ts` and `renameLocals` of
+  `opt/unroll/copies.ts` built the statement again from its name, type and value, and lost the `span`.
+  Both now keep every field of the statement. The emitted text does not change (the goldens are equal). The
+  stepped debugger skips a statement with no span, so such a declaration can now be a stop and take a
+  breakpoint, and a diagnostic that reads the span of such a statement now gives its position.
 - **`lowerComputeToFragment` refuses a compound write of the output** (bug fix, finding D-6 of the audit of
   `src/core/` of 2026-12; the path of the IR, which no `"use typeshade"` source reaches through `compile()`).
   The lowering read a plain assignment as the output write and not a compound one. `out[gid.x] += 1` was
