@@ -115,6 +115,11 @@ OD-6).
   a static method follow. The sentence of a plain function is unchanged. A local function and a
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
+- **Rule 6.6 and surface §53 name an options type that `extends` another** (documentation, change 0171,
+  deviation 3). `interface A { interpolate: "flat" } interface B extends A {}` with
+  `location<0, vec4, B>` has always given the options of the whole chain, and a derived type that
+  gives one option a different value has always been refused with `TS8028`. The sentence of the rule
+  did not say so. Now it does. No behaviour changes. `option-object-extends.test.ts` reads both halves.
 - **A type alias of an attribute type with options is refused where no entry input or output stands**
   (bug fix, Rule 4.2 and Rule 6.6, refs #2090). With `type P = builtin<"position", { invariant: true }>`,
   `function h(): P`, `const x: P`, a local `let v: P`, `P | vec4` at an entry result and `W<P>` took
