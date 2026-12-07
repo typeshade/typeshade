@@ -189,6 +189,33 @@ OD-6).
   loop does under a name that shadows nothing: the counter of a counted `for` keeps the type Rule
   7.5 gives it, so `for (let i = 0; i < n; i++) { s += i / 2; }` compiles as before. The refusal of
   the module constant itself in `a / 2` is unchanged.
+- **Seven lifetime defects of the program runtime** (bug fixes, audit
+  `docs/audits/2026-12-outer-duplication.md`: OUT-D19, OUT-D1, OUT-D20, OUT-D21, OUT-D2, OUT-D3, OUT-D5).
+  - OUT-D19: two encoders of the host on one runtime shared the pooled buffers, so `rt.submit(a)` gave the
+    buffers of an encoder `b` that was not yet submitted back to the pool, and `b` read the data of a later
+    record. Each encoder now has its own pooled buffers and console rows, and `rt.submit(...encoders)` returns
+    only those of the encoders that it is given. A record into a pass of the host (`GPUComputePassEncoder`,
+    `GPURenderPassEncoder`) still uses the one shared list.
+  - OUT-D1: `rt.destroy()` destroys the pooled buffers of a frame or an encoder that was recorded and not
+    submitted, and a release that settles after the destroy destroys its buffers.
+  - OUT-D20: a frame opens its validation scope around each record and around its submit, not for its whole
+    life. A frame that is made and dropped leaves no scope open, and two open frames no longer take the errors
+    of each other. A validation error that the host's own code causes between two records of a frame is no
+    longer reported as "The frame did not validate".
+  - OUT-D21: a pending clear of a `Device` array that was given out again as zeros is kept when the call fails
+    before its submit, for a call alone and for a call in `fuse()`.
+  - OUT-D2: a dispatch or a draw that is refused leaves no console row `{ entry, lines: 0, dropped: 0 }`.
+  - OUT-D3: a pipeline creation that the device rejected is tried again by the next `compute()`, `render()` or
+    entry call.
+  - OUT-D5: `rt.destroy()` destroys the textures of `rt.texture()` that are still live and the guard texture, on
+    WebGPU and on WebGL2. A `Texture` that wraps a texture of the host is left alone, and a texture is destroyed
+    one time only.
+
+  The fixes add code to four bundles. The budgets rise to the measured numbers (before on `main` at `8b0824a1`,
+  after; `bytes`, split initial, split total): `typeshade/runtime` 184572, 185443 and 52437, 53177 and 186069,
+  186884; `typeshade/fuse` 126273, 126348 and 17770, 17830 and 126649, 126709; `typeshade/algorithms` 71834,
+  71934 and 70781, 70846 and 70781, 70846; `typeshade/random` 53252, 53362 and 52252, 52318 and 52252, 52318.
+  Each number is under its ceiling of `scripts/bundle-ceiling.json`.
 
 - **An attribute type written in place with options where no entry input or output stands is refused with `TS8028`, in both halves** (bug fix, Rule 6.6, OD-13, closes #2023). Before, the options of `builtin<…>` and `location<…>` written in the result of a helper function or a method, a local or module variable, an accessor, an arrow function, a type assertion or a type parameter constraint were dropped with no diagnostic. Now each is one `TS8028` on the options, and the editor reports the same sentence and no `typescript` error on that span. An entry's parameter, result and struct field, a type alias target and a parenthesised or nested attribute type at those places read as before. Scope: an attribute type written behind a type alias (`type P = builtin<"position", { invariant: true }>` used as an entry parameter, result or field) still loses its options with no word; reading it is open work. The options of an unused interface field are still read by nothing. `checkDeclarationDecorators` moved to `builtin-check/declaration-decorators.ts`, and the baseline of `builtin-check.ts` fell by 16 lines. No bundle number rises.
 - **The bundle budgets rise by what the fixes of findings D-1, D-2, D-6 and D-7 add** (the audit of
@@ -252,6 +279,95 @@ OD-6).
   declares (a function, also one that is not the function being optimized, a binding, a constant, a struct,
   a module variable, an extern and its spellings, an override), so it
   is `_ifc1` there. A program with no such name emits the same text as before.
+- **The budget of `typeshade/runtime` rises for the fixes of the RHI audit defects** (OUT-D17,
+  OUT-D18, OUT-S5, OUT-RHI-1 of `docs/audits/2026-12-outer-duplication.md`; `CLAUDE.md`, Merging,
+  The bundle budget and its ceiling). The fixes below add code to the WebGL2 RHI, which is in
+  `typeshade/runtime` only. The budget rises to the measured numbers (before on `main` at
+  `0234e7b8`, after, ceiling, gzip bytes): bytes 183395, 184572, 188665 and split total 184904,
+  186069, 190230. Split initial measures 52434 and its budget stays 52437. The other four bundles
+  measure what they measure on `main`. By finding, measured commit by commit on `b65e6a27` (bytes,
+  split total): OUT-D17 14, 16; OUT-D18 511, 535; OUT-S5 216, 191; OUT-RHI-1 387, 383; the move of
+  the buffer methods out of `src/rhi/webgl2.ts` that the file size rule asks for 21, 39. The sum
+  there is 1149 and 1164 bytes; on `main` at `0234e7b8` it measures 1177 and 1165.
+- **A storage buffer bound twice with two sizes in one draw keeps both data textures on WebGL2** (bug
+  fix, OUT-D18). Before, the data texture of a buffer was keyed by one size, so the second binding
+  deleted the texture that the first binding had just bound. Now `GlBuffer.textures` holds one data
+  texture for each bound size, all of them are dropped when the bytes change, and `destroyBuffer`
+  deletes them.
+- **A buffer read after `destroyBuffer` rejects on WebGL2 and on the CPU RHI** (bug fix, OUT-RHI-1,
+  row G). Before, both returned the bytes of the destroyed buffer, where WebGPU rejects the `mapAsync`
+  of a destroyed buffer. Now `readBuffer` rejects with `readBuffer: the buffer was destroyed.` (a
+  `TypeError`) on both. `GlBuffer` carries the flag that `CpuBuffer.destroyed` already had.
+- **The WebGL2 RHI rejects a texture read whose bytes per texel are not the bytes of the format**
+  (bug fix, OUT-RHI-1, row E). Before, `readTexture(texture, 2)` of an `rgba8unorm` texture returned
+  half the bytes of each texel, and `readTexture(texture, 8)` returned zero-filled texels. Now the
+  promise rejects with `readTexture: a "rgba8unorm" texel is 4 bytes, not 2.`, as the CPU RHI does,
+  before any call to the context. The WebGPU adapter is unchanged: it computes the row from the
+  argument and has no table of the bytes of each format.
+- **The WebGL2 and CPU RHIs refuse a colour clear value that has not four numbers** (bug fix,
+  OUT-RHI-1, row A). Before, `beginRenderPass` with `clearValue: [0.2, 0.4, 0.6]` cleared alpha to 0
+  on WebGL2 and to 1 on the CPU, where WebGPU throws a `TypeError` at `beginRenderPass`. Now both
+  throw `beginRenderPass: clearValue has 3 numbers; a colour has 4.` at `beginRenderPass`, and the
+  target does not change. A `clear` of `pass()` that holds fewer numbers than its type declares is
+  an error on every tier now.
+- **A buffer copy past the source or past the destination on WebGL2 is refused and reported in the
+  scope** (bug fix, OUT-RHI-1, row B). Before, `copyBufferToBuffer` copied the part that fitted with no
+  error (or threw a `RangeError` past the destination), where WebGPU records a validation error and
+  copies nothing. Now the call throws `copyBufferToBuffer: 8 bytes from 4 of 8 to 0 of 8 do not fit.`
+  when it is recorded, the destination does not change, and the open scope gives the message.
+- **A write past the end of a buffer on WebGL2 is a `TypeError` that the validation scope reports**
+  (bug fix, OUT-RHI-1, row C). Before, `writeBuffer` threw a `RangeError` from `TypedArray.set` and
+  the scope stayed empty. Now it throws `writeBuffer: 8 bytes at 4 do not fit a buffer of 8.`, the bytes
+  do not change, and `popValidationScope()` gives that message, as the CPU RHI does and as WebGPU
+  reports a validation error in its scope. The scope stack is `webgl2/validation.ts`.
+- **The WebGL2 RHI reads the 8-bit, 16-bit and half-float vertex formats as what they are** (bug fix,
+  OUT-S5). Before, every format that was not `float32…` went to `vertexAttribIPointer` as a 32-bit
+  integer, so `unorm8x4`, `snorm16x2`, `uint8x4` and `float16x2` read wrong values. Now
+  `webgl2/vertex-format.ts` maps each name to its GL type, with `normalized` for `unorm` and `snorm`,
+  `HALF_FLOAT` for `float16`, and the integer call for `uint` and `sint`. A name outside the table is
+  refused when the pipeline is made: `Vertex format "x" is not supported yet on the WebGL2 tier.`
+
+- **The WebGL2 RHI binds the first `size` bytes of a storage buffer** (bug fix, OUT-D18, OD-11). Before,
+  a bind group entry `{ buffer, size }` made a data texture of the whole buffer, so `arrayLength` of the
+  array that WebGPU and the CPU RHI read as `size / 4` words read as the length of the buffer. Now the
+  data texture holds the first `size` bytes and is made again when the bound size changes.
+
+- **The WebGL2 RHI refuses a depth bias clamp on a context without `EXT_polygon_offset_clamp`** (bug
+  fix, OUT-D18, Rule 11.11). Before, `createRenderPipeline` took a bias with a non-zero `clamp` and the
+  first draw threw `TypeError: null is not an object`, and `end()` did not run. Now the promise rejects
+  with a `TypeError`: `a non-zero clamp is not supported yet on the WebGL2 tier without
+EXT_polygon_offset_clamp`. With the extension the draw uses `polygonOffsetClampEXT` as before.
+
+- **The WebGL2 RHI refuses a render pipeline whose targets blend or mask apart** (bug fix, OUT-D18,
+  Rule 11.11). Before, `createRenderPipeline` took two targets with different `blend` or `writeMask` and
+  applied the state of the first target to both. Now the promise rejects with a `TypeError`: `targets
+that blend or mask apart are not supported yet on the WebGL2 tier`. Targets that agree draw as before.
+  The blends are compared as normalised state, so a key order or a written-out default (`operation:
+'add'`) is no difference, and an integer-format target (`r32uint`) takes no blend, as WebGPU
+  forbids one there, so it does not count as apart (a write mask apart is still refused).
+  Per-target state needs `OES_draw_buffers_indexed` (OD-15) and is not part of this fix.
+
+- **The WebGL2 RHI refuses a render pipeline with `multisample.count` other than 1** (bug fix,
+  OUT-D18, Rule 10.5, Rule 11.11). Before, `createRenderPipeline` took `multisample: { count: 4 }`
+  and drew it as a single-sample pipeline, where `createTexture` of the same RHI refuses a
+  multisampled texture. Now the promise rejects with a `TypeError`: `a multisampled target is not
+supported yet on the WebGL2 tier`.
+
+- **The WebGL2 RHI refuses a render pipeline with an unknown topology, blend factor or blend operation**
+  (bug fix, OUT-D18). Before, `createRenderPipeline` took `topology: "triangle-fan"` and gave
+  `undefined` to the GL call. Now the promise rejects with a `TypeError` that names the value
+  (`the pipeline of the test: "triangle-fan" is not a topology; WebGPU's are …`), as the runtime does
+  before it reaches the RHI. The name is looked up as an own property of the table, so `constructor`,
+  `toString` and `valueOf` are refused too. The WebGPU dual-source factors (`src1`, `one-minus-src1`,
+  `src1-alpha`, `one-minus-src1-alpha`) are WebGPU names: they are refused with `the blend factor "src1"
+(dual-source blending) is not supported yet on the WebGL2 tier (Rule 11.11).`
+
+- **A WebGL2 buffer copy into an index buffer marks the first-vertex-last list stale** (bug fix,
+  OUT-D17). Before, on a context without `WEBGL_provoking_vertex`, a `flat` pipeline that drew indexed,
+  then had new indices copied into the index buffer with `copyBufferToBuffer`, drew again with the
+  reordered list of the old indices. Now `writeBuffer` and `copyBufferToBuffer` both call
+  `GlBuffer.markChanged`, and the second draw reorders the new indices.
+
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
   read with no diagnostic and the option was dropped, and a struct field

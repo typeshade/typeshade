@@ -152,6 +152,17 @@ describe('RhiDevice.writeTexture and readTexture', () => {
     ]);
   });
 
+  it('rejects a read of a buffer that was destroyed', async () => {
+    const device = cpuDevice();
+    const buffer = device.createBuffer({ size: 4, usage: ['map-read', 'copy-dst'] });
+    device.writeBuffer(buffer, 0, new Uint8Array([1, 2, 3, 4]));
+    expect([...new Uint8Array(await device.readBuffer(buffer))]).toEqual([1, 2, 3, 4]);
+    device.destroyBuffer(buffer);
+    await expect(device.readBuffer(buffer)).rejects.toThrow(
+      new TypeError('readBuffer: the buffer was destroyed.'),
+    );
+  });
+
   it('rejects when bytesPerTexel is not the size of a texel', async () => {
     const device = cpuDevice();
     await expect(device.readTexture(device.createTexture(TEXTURE), 2)).rejects.toThrow(

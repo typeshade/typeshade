@@ -33,7 +33,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     note: '17 members. passed through; src1 factors need @blend_src; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets TargetState.blend (src/runtime/program.ts:73-79); constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant',
+      'typed in code; no test reads it on this target (Rule 11.18): no test sets TargetState.blend (src/runtime/program.ts:75-81); constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant',
       645,
     ),
     webgl2: typed(
@@ -93,16 +93,16 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUCanvasAlphaMode`',
     covers: ['GPUCanvasAlphaMode'],
     evidence:
-      'src/runtime/host/draw-painters.ts#webgpuPainter~"alphaMode: \'opaque\'"; src/runtime/runtime.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw/record-pass.ts#recordPass~"currentTexture"; docs/language-design.md:906',
+      'src/runtime/host/draw-painters.ts#webgpuPainter~"alphaMode: \'opaque\'"; src/runtime/runtime/frame.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw/record-pass.ts#recordPass~"currentTexture"; docs/language-design.md:906',
     note: '2 members. the host configures; the call layer draws opaque (Rule 8.24)',
     webgpu: raw(
       'createRuntime({ device })',
-      'the host configures its own canvas context with the device it passes in, and passes the context as a colour target (src/runtime/runtime.ts:530)',
+      'the host configures its own canvas context with the device it passes in, and passes the context as a colour target (`viewOf` of `src/runtime/runtime/frame.ts`)',
     ),
     webgl2: andGap(
       raw(
         'createRuntime({ device })',
-        'the host creates the WebGL2 context with its attributes and passes it in (src/runtime/runtime.ts:609-616); the pass takes the context as its canvas target (`recordPass` of `src/runtime/gl-draw/record-pass.ts`)',
+        'the host creates the WebGL2 context with its attributes and passes it in (`createRuntime` of `src/runtime/runtime.ts`, the `isWebGl2(options.device)` branch); the pass takes the context as its canvas target (`recordPass` of `src/runtime/gl-draw/record-pass.ts`)',
       ),
       8,
       'the context attributes alpha and premultipliedAlpha are set by the host (table D)',
@@ -158,7 +158,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     note: '3 members.',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): src/runtime/runtime.test.ts:391 sets cullMode and checks only that the pipeline key changes (src/runtime/program.ts:911-913)',
+      'typed in code; no test reads it on this target (Rule 11.18): src/runtime/runtime.test.ts:391 sets cullMode and checks only that the pipeline key changes (src/runtime/program.ts:913-915)',
       645,
     ),
     webgl2: typed(
@@ -193,7 +193,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUErrorFilter`',
     covers: ['GPUErrorFilter'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.constructor~"pushValidationScope"; src/rhi/webgpu.ts#WebGpuDevice.pushValidationScope',
+      'src/runtime/runtime/frame.ts#FrameImpl.scoped~"pushValidationScope"; src/rhi/webgpu.ts#WebGpuDevice.pushValidationScope',
     note: '3 members. validation only',
     webgpu: gap(
       15,
@@ -238,7 +238,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     note: '2 members.',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): every sampling case reads texel centres, where nearest and linear return the same texel; no test reads the sampler descriptor (src/runtime/resources.ts:303-308)',
+      'typed in code; no test reads it on this target (Rule 11.18): every sampling case reads texel centres, where nearest and linear return the same texel; no test reads the sampler descriptor (src/runtime/resources.ts:308-313)',
       645,
     ),
     webgl2: typed(
@@ -255,7 +255,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     note: '2 members.',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets primitive.frontFace, and every frame culls nothing (src/runtime/program.ts:815)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test sets primitive.frontFace, and every frame culls nothing (src/runtime/program.ts:817)',
       645,
     ),
     webgl2: typed(
