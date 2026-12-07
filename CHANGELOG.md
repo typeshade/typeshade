@@ -101,6 +101,34 @@ OD-6).
 
 ### Fixed
 
+- **Seven lifetime defects of the program runtime** (bug fixes, audit
+  `docs/audits/2026-12-outer-duplication.md`: OUT-D19, OUT-D1, OUT-D20, OUT-D21, OUT-D2, OUT-D3, OUT-D5).
+  - OUT-D19: two encoders of the host on one runtime shared the pooled buffers, so `rt.submit(a)` gave the
+    buffers of an encoder `b` that was not yet submitted back to the pool, and `b` read the data of a later
+    record. Each encoder now has its own pooled buffers and console rows, and `rt.submit(...encoders)` returns
+    only those of the encoders that it is given. A record into a pass of the host (`GPUComputePassEncoder`,
+    `GPURenderPassEncoder`) still uses the one shared list.
+  - OUT-D1: `rt.destroy()` destroys the pooled buffers of a frame or an encoder that was recorded and not
+    submitted, and a release that settles after the destroy destroys its buffers.
+  - OUT-D20: a frame opens its validation scope around each record and around its submit, not for its whole
+    life. A frame that is made and dropped leaves no scope open, and two open frames no longer take the errors
+    of each other. A validation error that the host's own code causes between two records of a frame is no
+    longer reported as "The frame did not validate".
+  - OUT-D21: a pending clear of a `Device` array that was given out again as zeros is kept when the call fails
+    before its submit, for a call alone and for a call in `fuse()`.
+  - OUT-D2: a dispatch or a draw that is refused leaves no console row `{ entry, lines: 0, dropped: 0 }`.
+  - OUT-D3: a pipeline creation that the device rejected is tried again by the next `compute()`, `render()` or
+    entry call.
+  - OUT-D5: `rt.destroy()` destroys the textures of `rt.texture()` that are still live and the guard texture, on
+    WebGPU and on WebGL2. A `Texture` that wraps a texture of the host is left alone, and a texture is destroyed
+    one time only.
+
+  The fixes add code to four bundles. The budgets rise to the measured numbers (before on `main` at `bec8c88c`,
+  after; `bytes`, split initial, split total): `typeshade/runtime` 183170, 184064 and 52437, 53186 and 184690,
+  185521; `typeshade/fuse` 126005, 126105 and 17770, 17831 and 126457, 126521; `typeshade/algorithms` 71834,
+  71934 and 70781, 70846 and 70781, 70846; `typeshade/random` 53252, 53362 and 52252, 52318 and 52252, 52318.
+  Each number is under its ceiling of `scripts/bundle-ceiling.json`.
+
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
   read with no diagnostic and the option was dropped, and a struct field
