@@ -2,6 +2,7 @@ import type { Expr } from '../ir/nodes.js';
 import type { ShaderType } from '../ir/types.js';
 import { OUTSIDE_DOMAIN } from '../builtin-domain.js';
 import { scalarBin } from '../scalar-arith.js';
+import { involvesMatrix, matrixBinop, transposed } from './const-matrix.js';
 import { intElemOf, wrapInt } from './opt/expr-utils.js';
 
 export type Components = readonly number[];
@@ -124,9 +125,11 @@ function evaluate(e: Expr, env: Env): Components | undefined {
     }
     case 'binop': {
       const R = int === undefined ? env.round : Number;
-      if (e.type.kind === 'mat' || !R) return undefined;
+      if (!R) return undefined;
       const a = constValue(e.a, env);
       const b = a && constValue(e.b, env);
+      if (involvesMatrix(e)) return a && b && matrixBinop(e, a, b, R);
+      if (e.type.kind === 'mat') return undefined;
       return (
         a &&
         b &&
@@ -158,6 +161,10 @@ function evaluate(e: Expr, env: Env): Components | undefined {
     }
     case 'call': {
       if (e.declRef !== undefined) return undefined;
+      if (e.fn === 'transpose' && e.args.length === 1) {
+        const m = constValue(e.args[0]!, env);
+        return m && transposed(m, e.args[0]!.type);
+      }
       if (int === undefined) return env.round && floatCall(e, env.round, env);
       if ((e.fn === 'i32' || e.fn === 'u32') && e.args.length === 1 && e.type.kind === 'scalar') {
         const arg = e.args[0]!;
