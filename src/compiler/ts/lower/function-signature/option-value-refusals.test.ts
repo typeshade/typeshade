@@ -143,18 +143,19 @@ describe('a form that is not supported yet says so (Rule 6.6, OD-9)', () => {
     });
   }
 
-  it('a typeof query in the type place and in the sampling place is TI3', () => {
-    const sources = [
-      structField('const K = "flat";', 'interpolate: typeof K'),
-      structField('const K = "centroid";', 'interpolate: ["linear", typeof K]'),
-    ];
-    for (const source of sources) {
-      const halves = bothHalves(source);
+  const TYPEOF_FORMS = [
+    ['the type place', 'const K = "flat";', 'interpolate: typeof K'],
+    ['the sampling place', 'const K = "centroid";', 'interpolate: ["linear", typeof K]'],
+  ] as const;
+
+  for (const [place, build] of INTERPOLATE_PLACES) {
+    it.each(TYPEOF_FORMS)(`${place}: a typeof query in %s is TI3`, (_where, aliases, options) => {
+      const halves = bothHalves(build(aliases, options));
       const lines = typeshadeLines(halves.compiler);
       expect(lines.at(-1)).toBe(`typeshade TS8028: ${TI3('typeof K')}`);
       expect(typeshadeLines(halves.editor)).toEqual(lines);
-    }
-  });
+    });
+  }
 
   it('an enum member is TI3 beside the TS8003 of the string member', () => {
     const halves = bothHalves(structField('enum E { F = "flat" }', 'interpolate: E.F'));
@@ -188,4 +189,78 @@ describe('a form that is not supported yet says so (Rule 6.6, OD-9)', () => {
       TB1('Z'),
     ]);
   });
+});
+
+describe('a form with one meaning that is not read yet says so (Rule 6.6, OD-9, OD-13)', () => {
+  const GENERIC = 'type Id<T> = T;';
+
+  it.each(BLEND_PLACES)('%s: an intersection and a generic alias are TB3', (_name, place) => {
+    bothRefuse(place('type A = 0;', 'A & 0'), 'TS8028', TB3('A & 0'));
+    bothRefuse(place(GENERIC, 'Id<0>'), 'TS8028', TB3('Id<0>'));
+  });
+
+  for (const [place, build] of INTERPOLATE_PLACES) {
+    it(`${place}: an intersection and a generic alias are TI3`, () => {
+      bothRefuse(build('', 'interpolate: "flat" & string'), 'TS8028', TI3('"flat" & string'));
+      bothRefuse(build(GENERIC, 'interpolate: Id<"flat">'), 'TS8028', TI3('Id<"flat">'));
+      bothRefuse(build(GENERIC, 'interpolate: ["linear", Id<"centroid">]'), 'TS8028', [
+        TI3('Id<"centroid">'),
+      ]);
+    });
+
+    it(`${place}: an optional and a rest element of a pair are TI3`, () => {
+      bothSay(
+        bothHalves(build('', 'interpolate: ["linear", "centroid"?]')),
+        [['TS8028', TI3('"centroid"?')]],
+        ['typescript 2344'],
+      );
+      bothSay(
+        bothHalves(build('', 'interpolate: ["linear", ...string[]]')),
+        [['TS8028', TI3('...string[]')]],
+        ['typescript 2344'],
+      );
+    });
+  }
+
+  it('a type that is not an alias keeps the sentence for another type', () => {
+    for (const [, place] of BLEND_PLACES) {
+      bothSay(
+        bothHalves(place('', 'Array<0>')),
+        [['TS8028', TB2('Array<0>')]],
+        ['typescript 2344'],
+      );
+    }
+  });
+});
+
+describe('a namespace member of blend_src is one diagnostic (Rule 12.4)', () => {
+  const namespaceText =
+    'A namespace holds functions, constants, classes and namespaces; a type inside "N" has no ' +
+    'flattened form. Declare it at the top level of the file.';
+  const NAMESPACE = 'namespace N { export type Z = 0; }';
+
+  it.each(BLEND_PLACES)(
+    '%s: N.Z gives the namespace sentence and no slot sentence',
+    (_n, place) => {
+      bothRefuse(place(NAMESPACE, 'N.Z'), 'TS8014', namespaceText);
+    },
+  );
+
+  const NAMESPACE_INTERPOLATE = 'namespace N { export type Z = "flat"; }';
+
+  for (const [place, build] of INTERPOLATE_PLACES) {
+    it(`${place}: N.Z as the type and as the sampling of interpolate gives the namespace sentence alone`, () => {
+      bothRefuse(build(NAMESPACE_INTERPOLATE, 'interpolate: N.Z'), 'TS8014', namespaceText);
+      bothRefuse(
+        build(NAMESPACE_INTERPOLATE, 'interpolate: [N.Z, "centroid"]'),
+        'TS8014',
+        namespaceText,
+      );
+      bothRefuse(
+        build('namespace N { export type Z = "centroid"; }', 'interpolate: ["linear", N.Z]'),
+        'TS8014',
+        namespaceText,
+      );
+    });
+  }
 });

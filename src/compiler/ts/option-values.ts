@@ -40,7 +40,9 @@ function blendRefusal(value: ts.TypeNode, bindings: Bindings): string | undefine
   if (read.kind === 'union') return blendUnionText(written);
   if (read.kind === 'unsupported') return blendUnsupportedText(written);
   const numeric = read.kind === 'literal' && ts.isNumericLiteral(read.node.literal);
-  return read.kind === 'foreign' || numeric ? undefined : blendOtherText(written);
+  return read.kind === 'foreign' || read.kind === 'namespaced' || numeric
+    ? undefined
+    : blendOtherText(written);
 }
 
 export function refuseOptionValues(
@@ -64,6 +66,7 @@ export function refuseOptionValues(
         }
       }
       if (name === 'blend_src') {
+        if (optionLiteralOf(written, bindings).kind === 'namespaced') blend = true;
         const text = blendRefusal(written, bindings);
         if (text !== undefined) {
           pushDiag(diagnostics, sourceFile, written, text, TS_CODES.ATTRIBUTE_NAME);
