@@ -68,4 +68,57 @@ describe('a pipeline that the WebGL2 tier cannot draw', () => {
       pipelineOf(device, { targets: [target(), target({ writeMask: 15 })] }),
     ).resolves.toBeDefined();
   });
+
+  describe('a depth bias clamp', () => {
+    const biased = (clamp: number) => ({
+      depthStencil: {
+        format: 'depth24plus' as const,
+        compare: 'less' as const,
+        write: true,
+        bias: { constant: 2, slopeScale: 3, clamp },
+      },
+    });
+
+    it('is refused without EXT_polygon_offset_clamp, before any program is linked', async () => {
+      const fake = fakeGl();
+      const error = await pipelineOf(webgl2Device(fake.gl), biased(0.5)).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(error).toEqual(
+        new TypeError(
+          'the pipeline of the test sets depth.bias.clamp to 0.5; a non-zero clamp is not supported yet on the WebGL2 tier without EXT_polygon_offset_clamp (Rule 11.11), and this context lacks it.',
+        ),
+      );
+      expect(fake.of('linkProgram')).toEqual([]);
+    });
+
+    it('is drawn with polygonOffsetClampEXT when the context has the extension', async () => {
+      const seen: number[][] = [];
+      const fake = fakeGl({
+        extensions: {
+          EXT_polygon_offset_clamp: { polygonOffsetClampEXT: (...a: number[]) => seen.push(a) },
+        },
+      });
+      const device = webgl2Device(fake.gl);
+      const pipeline = await pipelineOf(device, biased(0.5));
+      colourPass(device, {}, (p) => {
+        p.setPipeline(pipeline);
+        p.draw(3);
+      });
+      expect(seen).toEqual([[3, 2, 0.5]]);
+    });
+
+    it('takes a clamp where the constant and the slope are 0, as it sets no offset', async () => {
+      const bias = { constant: 0, slopeScale: 0, clamp: 0.5 };
+      const state = { ...biased(0.5).depthStencil, bias };
+      await expect(
+        pipelineOf(webgl2Device(fakeGl().gl), { depthStencil: state }),
+      ).resolves.toBeDefined();
+    });
+
+    it('takes a clamp of 0 without the extension', async () => {
+      await expect(pipelineOf(webgl2Device(fakeGl().gl), biased(0))).resolves.toBeDefined();
+    });
+  });
 });

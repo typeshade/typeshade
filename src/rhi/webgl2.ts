@@ -386,7 +386,7 @@ class GlDevice implements RhiDevice {
   #pipeline(desc: RhiRenderPipelineDesc): GlPipeline {
     const gl = this.native;
     this.state();
-    const state = drawStateOf(gl, desc);
+    const state = drawStateOf(gl, desc, this.state().polygonOffsetClamp !== null);
     const vertex = toGlClip((desc.module as GlModule).code);
     const fragment =
       desc.fragment === undefined

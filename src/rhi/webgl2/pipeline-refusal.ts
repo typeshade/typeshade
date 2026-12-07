@@ -18,3 +18,13 @@ export function refuseTargetsApart(desc: RhiRenderPipelineDesc): void {
         `${desc.label ?? 'A render pipeline'}: targets that blend or mask apart are not supported yet on the WebGL2 tier (Rule 11.11); give its targets one blend and one writeMask.`,
       );
 }
+
+export function refuseClamp(desc: RhiRenderPipelineDesc, clampExtension: boolean): void {
+  const bias = desc.depthStencil?.bias;
+  const clamp = bias?.clamp ?? 0;
+  const offsets = bias !== undefined && (bias.constant !== 0 || bias.slopeScale !== 0);
+  if (clamp !== 0 && offsets && !clampExtension)
+    throw new TypeError(
+      `${desc.label ?? 'A render pipeline'} sets depth.bias.clamp to ${clamp}; a non-zero clamp is not supported yet on the WebGL2 tier without EXT_polygon_offset_clamp (Rule 11.11), and this context lacks it.`,
+    );
+}

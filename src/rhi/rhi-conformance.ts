@@ -28,6 +28,7 @@ import { linearMagnification } from './rhi-conformance/cases/linear-magnificatio
 import { linearMinification } from './rhi-conformance/cases/linear-minification.js';
 import { unknownTopology } from './rhi-conformance/cases/unknown-topology.js';
 import { twoTargetsAgree } from './rhi-conformance/cases/two-targets-agree.js';
+import { depthBiasClamp } from './rhi-conformance/cases/depth-bias-clamp.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
@@ -60,6 +61,7 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   linearMinification,
   unknownTopology,
   twoTargetsAgree,
+  depthBiasClamp,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {

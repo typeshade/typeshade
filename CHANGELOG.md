@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **The WebGL2 RHI refuses a depth bias clamp on a context without `EXT_polygon_offset_clamp`** (bug
+  fix, OUT-D18, Rule 11.11). Before, `createRenderPipeline` took a bias with a non-zero `clamp` and the
+  first draw threw `TypeError: null is not an object`, and `end()` did not run. Now the promise rejects
+  with a `TypeError`: `a non-zero clamp is not supported yet on the WebGL2 tier without
+  EXT_polygon_offset_clamp`. With the extension the draw uses `polygonOffsetClampEXT` as before.
+
 - **The WebGL2 RHI refuses a render pipeline whose targets blend or mask apart** (bug fix, OUT-D18,
   Rule 11.11). Before, `createRenderPipeline` took two targets with different `blend` or `writeMask` and
   applied the state of the first target to both. Now the promise rejects with a `TypeError`: `targets
