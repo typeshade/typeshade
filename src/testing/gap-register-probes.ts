@@ -203,12 +203,16 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
     ['G-50', 'type Mode = true extends true ? "flat" : "linear";'],
     ['G-51', 'const K = "flat";\ntype Mode = typeof K;'],
     ['G-52', 'enum E { F = "flat" }\ntype Mode = E.F;'],
+    ['G-62', 'type Mode = "flat" & string;'],
+    ['G-64', 'type Id<T> = T;\ntype Mode = Id<"flat">;'],
   ].map(([id, aliases]) => ({ id: id!, decls: interpolateProbe(aliases!), body: '' })),
   ...[
     ['G-53', 'type K = { v: 0 };\ntype Slot = K["v"];'],
     ['G-54', 'type Slot = true extends true ? 0 : 1;'],
     ['G-55', 'const K = 0;\ntype Slot = typeof K;'],
     ['G-56', 'enum E { Z = 0 }\ntype Slot = E.Z;'],
+    ['G-63', 'type Slot = 0 & number;'],
+    ['G-65', 'type Id<T> = T;\ntype Slot = Id<0>;'],
   ].map(([id, aliases]) => ({ id: id!, decls: blendProbe(aliases!), body: '' })),
   ...[
     ['G-57', 'type O = { interpolate: "flat" };', 'Readonly<O>'],

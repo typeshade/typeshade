@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { NO_BINDINGS, type Bindings } from './options-object/types.js';
+import { writtenFile } from './written-context.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
 
 export type OptionValue = 'true' | 'false' | 'boolean' | 'unreadable' | 'unsupported' | 'foreign';
@@ -7,13 +8,13 @@ export type OptionValue = 'true' | 'false' | 'boolean' | 'unreadable' | 'unsuppo
 export type OptionLiteral =
   | { readonly kind: 'literal'; readonly node: ts.LiteralTypeNode }
   | { readonly kind: 'tuple'; readonly elements: readonly ts.TypeNode[] }
-  | { readonly kind: 'union' | 'other' | 'unsupported' | 'foreign' };
+  | { readonly kind: 'union' | 'other' | 'unsupported' | 'foreign' | 'namespaced' };
 
 type Settled = 'true' | 'false' | 'boolean';
 
 type Leaf =
   | { readonly kind: 'type'; readonly node: ts.TypeNode }
-  | { readonly kind: 'unsupported' | 'enum' | 'foreign' | 'unreadable' };
+  | { readonly kind: 'unsupported' | 'enum' | 'foreign' | 'unreadable' | 'notYet' | 'namespaced' };
 
 const isSettled = (value: OptionValue): value is Settled =>
   value === 'true' || value === 'false' || value === 'boolean';
@@ -25,10 +26,39 @@ function joinUnion(members: readonly OptionValue[]): OptionValue {
   return new Set(settled).size === 1 ? settled[0]! : 'boolean';
 }
 
+function declaresNamespacedType(namespace: ts.Identifier, member: string): boolean {
+  return namespace
+    .getSourceFile()
+    .statements.some(
+      (stmt) =>
+        ts.isModuleDeclaration(stmt) &&
+        stmt.name.text === namespace.text &&
+        writtenFile(stmt.name) === writtenFile(namespace) &&
+        stmt.body !== undefined &&
+        ts.isModuleBlock(stmt.body) &&
+        stmt.body.statements.some(
+          (inner) =>
+            (ts.isTypeAliasDeclaration(inner) || ts.isInterfaceDeclaration(inner)) &&
+            inner.name.text === member,
+        ),
+    );
+}
+
 function isEnumName(name: ts.Identifier): boolean {
   return name
     .getSourceFile()
     .statements.some((stmt) => ts.isEnumDeclaration(stmt) && stmt.name.text === name.text);
+}
+
+function isGenericAliasName(name: ts.Identifier): boolean {
+  return name
+    .getSourceFile()
+    .statements.some(
+      (stmt) =>
+        ts.isTypeAliasDeclaration(stmt) &&
+        stmt.name.text === name.text &&
+        (stmt.typeParameters?.length ?? 0) > 0,
+    );
 }
 
 function leavesOf(
@@ -55,13 +85,20 @@ function leavesOf(
   ) {
     return [{ kind: 'unsupported' }];
   }
+  if (ts.isIntersectionTypeNode(type) || ts.isOptionalTypeNode(type) || ts.isRestTypeNode(type))
+    return [{ kind: 'notYet' }];
+  if (ts.isNamedTupleMember(type) && (type.questionToken ?? type.dotDotDotToken) !== undefined)
+    return [{ kind: 'notYet' }];
   if (!ts.isTypeReferenceNode(type)) return [{ kind: 'type', node: type }];
   if (ts.isQualifiedName(type.typeName)) {
-    const enumMember = ts.isIdentifier(type.typeName.left) && isEnumName(type.typeName.left);
-    return [{ kind: enumMember ? 'enum' : 'foreign' }];
+    const { left, right } = type.typeName;
+    if (!ts.isIdentifier(left)) return [{ kind: 'foreign' }];
+    if (isEnumName(left)) return [{ kind: 'enum' }];
+    return [{ kind: declaresNamespacedType(left, right.text) ? 'namespaced' : 'foreign' }];
   }
-  if (type.typeArguments !== undefined) return [{ kind: 'unreadable' }];
   const name = type.typeName.text;
+  if (type.typeArguments !== undefined)
+    return [{ kind: isGenericAliasName(type.typeName) ? 'notYet' : 'unreadable' }];
   const bound = bindings.get(name);
   if (bound !== undefined) return leavesOf(bound, aliases, followed, NO_BINDINGS);
   const target = aliases.get(name);
@@ -74,7 +111,8 @@ function leavesOfOption(type: ts.TypeNode, bindings: Bindings): readonly Leaf[] 
 }
 
 function settledOf(leaf: Leaf): OptionValue {
-  if (leaf.kind === 'enum') return 'foreign';
+  if (leaf.kind === 'enum' || leaf.kind === 'namespaced') return 'foreign';
+  if (leaf.kind === 'notYet') return 'unreadable';
   if (leaf.kind !== 'type') return leaf.kind;
   const { node } = leaf;
   if (node.kind === ts.SyntaxKind.BooleanKeyword) return 'boolean';
@@ -103,17 +141,22 @@ const sameLiteral = (a: ts.LiteralTypeNode, b: ts.LiteralTypeNode): boolean =>
   (a.literal as ts.LiteralExpression).text === (b.literal as ts.LiteralExpression).text;
 
 const tupleElementOf = (element: ts.TypeNode): ts.TypeNode =>
-  ts.isNamedTupleMember(element) ? element.type : element;
+  ts.isNamedTupleMember(element) &&
+  element.questionToken === undefined &&
+  element.dotDotDotToken === undefined
+    ? element.type
+    : element;
 
 export function optionLiteralOf(
   type: ts.TypeNode,
   bindings: Bindings = NO_BINDINGS,
 ): OptionLiteral {
   const leaves = leavesOfOption(type, bindings);
-  if (leaves.some((leaf) => leaf.kind === 'unsupported' || leaf.kind === 'enum'))
+  if (leaves.some((leaf) => ['unsupported', 'enum', 'notYet'].includes(leaf.kind)))
     return { kind: 'unsupported' };
   const only = leaves[0]!;
-  if (leaves.length === 1 && only.kind === 'foreign') return { kind: 'foreign' };
+  if (leaves.length === 1 && (only.kind === 'foreign' || only.kind === 'namespaced'))
+    return { kind: only.kind };
   if (leaves.length === 1 && only.kind === 'type' && ts.isTupleTypeNode(only.node)) {
     return { kind: 'tuple', elements: only.node.elements.map(tupleElementOf) };
   }
