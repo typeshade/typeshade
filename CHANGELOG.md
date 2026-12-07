@@ -71,6 +71,11 @@ OD-6).
 
 ### Fixed
 
+- **A write past the end of a buffer on WebGL2 is a `TypeError` that the validation scope reports**
+  (bug fix, OUT-RHI-1, row C). Before, `writeBuffer` threw a `RangeError` from `TypedArray.set` and
+  the scope stayed empty. Now it throws `writeBuffer: 8 bytes at 4 do not fit a buffer of 8.`, the bytes
+  do not change, and `popValidationScope()` gives that message, as the CPU RHI does and as WebGPU
+  reports a validation error in its scope. The scope stack is `webgl2/validation.ts`.
 - **The WebGL2 RHI reads the 8-bit, 16-bit and half-float vertex formats as what they are** (bug fix,
   OUT-S5). Before, every format that was not `float32…` went to `vertexAttribIPointer` as a 32-bit
   integer, so `unorm8x4`, `snorm16x2`, `uint8x4` and `float16x2` read wrong values. Now

@@ -50,6 +50,7 @@ import { formatOf } from './webgl2/format.js';
 import { GlState } from './webgl2/state.js';
 import { compareOf, drawStateOf } from './webgl2/draw-state.js';
 import { boundDataTexture } from './webgl2/data-texture.js';
+import { GlValidation } from './webgl2/validation.js';
 import { destroyGlBuffer, readGlBuffer, writeGlBuffer } from './webgl2/buffer-ops.js';
 import { readTexels } from './webgl2/texel-readback.js';
 import { texelView } from './webgl2/texel-view.js';
@@ -94,6 +95,7 @@ class GlDevice implements RhiDevice {
   #state: GlState | undefined;
   #limits: Readonly<Record<string, number>> | undefined;
   readonly #canvas = new GlCanvas();
+  readonly validation = new GlValidation();
   readonly #plain: ({ native: WebGLBuffer; count: number } | undefined)[] = [];
   #hosts: WebGLBuffer | undefined;
   readonly #views = new WeakMap<GlTexture, GlView>();
@@ -205,7 +207,7 @@ class GlDevice implements RhiDevice {
   }
 
   writeBuffer(buffer: RhiBuffer, byteOffset: number, data: ArrayBuffer | ArrayBufferView): void {
-    writeGlBuffer(this.native, buffer, byteOffset, data);
+    writeGlBuffer(this.native, this.validation, buffer, byteOffset, data);
   }
 
   readBuffer(buffer: RhiBuffer): Promise<ArrayBuffer> {
@@ -437,14 +439,12 @@ class GlDevice implements RhiDevice {
     return Promise.resolve();
   }
 
-  pushValidationScope(): void {}
+  pushValidationScope(): void {
+    this.validation.push();
+  }
 
   popValidationScope(): Promise<string | null> {
-    const gl = this.native;
-    const e = gl.getError();
-    return Promise.resolve(
-      e === gl.NO_ERROR ? null : `WebGL2 error 0x${e.toString(16).padStart(4, '0')}`,
-    );
+    return this.validation.pop(this.native);
   }
 
   fromNative<K extends keyof RhiNativeKinds>(

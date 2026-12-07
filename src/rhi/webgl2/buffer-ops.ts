@@ -1,9 +1,11 @@
 import type { RhiBuffer } from '../rhi.js';
 import type { GlBuffer } from './handles.js';
 import type { GL } from './types.js';
+import type { GlValidation } from './validation.js';
 
 export function writeGlBuffer(
   gl: GL,
+  validation: GlValidation,
   buffer: RhiBuffer,
   byteOffset: number,
   data: ArrayBuffer | ArrayBufferView,
@@ -18,6 +20,10 @@ export function writeGlBuffer(
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
     return;
   }
+  if (byteOffset + bytes.length > b.size)
+    validation.fail(
+      `writeBuffer: ${bytes.length} bytes at ${byteOffset} do not fit a buffer of ${b.size}.`,
+    );
   b.bytes.set(bytes, byteOffset);
   b.markChanged();
 }
