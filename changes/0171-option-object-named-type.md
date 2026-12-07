@@ -410,13 +410,13 @@ This record follows the shape of proposal 0169. A part that does not exist yet s
 
 The orchestrating session chose the words of text N under OD-14, change 3. The text stands in `src/compiler/ts/options-object/refuse.ts` and in `docs/use-typeshade-surface.md` §53. Before, `location<0, vec4, true>` was dropped without a word on `main`.
 
-**An `extends` chain is read.** An `interface` or a `class` that `extends` another type gives the options of the whole chain (`gather.ts` reads the `extends` clause). The proposal does not list the form. The form has one meaning (OD-13). Disposition: made part of the approved text by this note (deviation 3 below). The sentence of Rule 6.6 in `docs/language-design.md` does not name `extends`. The text of the rule was not changed by this record.
+**An `extends` chain is read.** An `interface` or a `class` that `extends` another type gives the options of the whole chain (`gather.ts` reads the `extends` clause). The proposal does not list the form. The form has one meaning (OD-13). Disposition: made part of the approved text by this note (deviation 3 below). The sentence of Rule 6.6 in `docs/language-design.md` does not name `extends`. The text of the rule was not changed by this record. The sentence of Rule 6.6 names `extends` since pull request #2095, on the owner's word of 2026-12-07 ("추천대로").
 
 **Deviations of #2062, each with its disposition.**
 
 1. Row L16 (`typeof o`). The proposal says that `TS8022` ends at an options place. Measured: `TS8022` comes from the `as const` declaration and appears without `typeof`. The result is `TS8022` and one `TS8028` of text X. Disposition: open.
 2. A non-object at an options place (`location<0, vec4, true>`) gets text X in the first head. The proposal does not list it. Disposition: closed, made part of the approved text by this note. The delivered refusal is text N, and Rule 6.6 counts it as the fourth of five refused forms.
-3. `extends` of an interface or a class is read. The proposal does not list it. Disposition: made part of the approved text by this note (OD-13: one meaning, so read).
+3. `extends` of an interface or a class is read. The proposal does not list it. Disposition: made part of the approved text by this note (OD-13: one meaning, so read). The sentence of Rule 6.6 names `extends` since pull request #2095, on the owner's word of 2026-12-07 ("추천대로").
 4. `Required`, `Pick`, `Omit`, `Record` and a class with a method, a constructor, a static member or an accessor get text X. Disposition: closed. Text X is the declared answer for a form that is not supported yet.
 5. A generic alias whose constraint is violated: the compiler reads the form and the editor reports `typescript 2344`. This is TypeScript's refusal, as the proposal says. Disposition: closed.
 6. In a position place the editor keeps TypeScript lines for C1 (`typescript 2322`, `never`) and for V2 (`typescript 2322` and `2741`), because the ambient `builtin<N, T>` reads the object as `T`. The proposal leaves the ambient library unchanged. Disposition: open.
