@@ -115,6 +115,14 @@ OD-6).
   a static method follow. The sentence of a plain function is unchanged. A local function and a
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
+- **A GLSL fragment output no longer clashes with a fragment input of its name** (bug fix, Rule 3.2 and
+  Rule 3.4, closes #2093). Before, `interface FO { v: location<0, vec4>; }` with
+  `@fragment function fs(v: location<0, f32>): FO` gave `in float v;` and `out vec4 v;`, and ANGLE
+  refused it (`redefinition`); a module `let v` beside them gave `v_` for both. Now the output takes a
+  spelling of its own (`v_out`) when its name is the name of an input or of a module name of that
+  stage. The varying link between the vertex `out` and the fragment `in` stays by name, and the WGSL
+  is unchanged. `typeshade/emit` rises from 128110 to 128203 bytes gzipped (budget `bytes`,
+  `split.initial` and `split.total`; the ceiling is 130835).
 - **Rule 6.6 and surface §53 name an options type that `extends` another** (documentation, change 0171,
   deviation 3). `interface A { interpolate: "flat" } interface B extends A {}` with
   `location<0, vec4, B>` has always given the options of the whole chain, and a derived type that

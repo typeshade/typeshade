@@ -8033,6 +8033,7 @@ entry point. Each writer gives a name its target cannot spell a fresh spelling, 
 debugger keep the source name.
 On GLSL, an entry input or output whose name equals a module-scope name, and a module name `_ret`, also
 take a fresh spelling, since a GLSL stage declares them at one scope; the WGSL keeps the authored name.
+A fragment output field named like a fragment input of the same stage also takes a fresh spelling of its own; the vertex-to-fragment link stays by name.
 
 ```ts
 "use typeshade";
