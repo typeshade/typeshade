@@ -57,7 +57,8 @@ class V extends Base { b: location<0, vec4> = vec4(0.); }`,
   it('are named for each instance of a generic class, as the author writes it', () => {
     const halves = bothHalves(
       `${header}class V<T> { a: location<0, vec4> = vec4(0.); b: location<0, vec4> = vec4(0.); }
-@fragment export function fs(i: V<f32>, j: V<vec3>): vec4 { return i.a; }
+@fragment export function fs(i: V<f32>): vec4 { return i.a; }
+@fragment export function gs(j: V<vec3>): vec4 { return j.a; }
 `,
     );
     expect(halves.compiler).toEqual([

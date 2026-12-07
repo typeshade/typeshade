@@ -71,6 +71,19 @@ OD-6).
 
 ### Fixed
 
+- **A built-in or a location that one entry uses twice is refused, in both halves** (bug fix, Rules
+  12.6 and 6.6; audit finding CMP-006). Before, `fs(a: builtin<"position">, b: builtin<"position">)`
+  compiled with two `@builtin(position)` parameters, and `class FIn { a: location<0, f32>; }` with
+  `fs(s: FIn, b: location<0, f32>)` compiled with `@location(0)` in the struct and on the parameter;
+  neither half said a word, and Tint refuses both modules (_'@builtin(position)' appears multiple
+  times as pipeline input_; _'@location(0)' appears multiple times_). The checks that existed saw
+  two fields of one struct and two bare parameters only. Now every entry, a `@compute` entry
+  included, is `TS8010` when a built-in stands twice among its inputs or twice among the fields of
+  its result struct (_"fs" puts "a" and "b" both at builtin<"position">; an entry takes each
+  built-in once._), and when a field of a struct parameter shares its location with a bare parameter
+  or with a field of another struct parameter (_"fs" puts "FIn.a" and "b" both at location<0, …>;
+  each slot carries one value._). The same location, or the same built-in, on an input and on an
+  output of one entry still compiles, as do two entries at one location and a dual-source pair.
 - **`textureSample`, `textureSampleLevel`, `textureSampleBias` and `textureSampleGrad` refuse a
   value that is no sampler where the sampler stands, in both halves** (bug fix, Rules 12.6 and 12.7;
   audit finding OUT-D23). Before, with `tex: texture_cube<f32>`,
