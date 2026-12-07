@@ -1,0 +1,130 @@
+// Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
+// Verifies: Rule 3.4 (docs/language-design.md; traced in reqs/).
+import { describe, expect, it } from 'vitest';
+import { bothTake } from '../../testing/both-halves.js';
+
+const HEADER = '"use typeshade";\n';
+const VERTEX = `interface VO { pos: builtin<"position">; v: location<0, f32>; }
+@vertex export function vs(i: location<0, f32>): VO { return { pos: vec4(i, 0., 0., 1.), v: i }; }
+`;
+
+const declaredTwice = (text: string): string[] => {
+  const names = [
+    ...text.matchAll(/^(?:const |layout\(.*?\) |flat )*(?:in |out )?\w+ (\w+)(?: =.*)?;$/gmu),
+  ];
+  const seen = new Set<string>();
+  return names.flatMap((m) => (seen.delete(m[1]!) || !seen.add(m[1]!) ? [m[1]!] : []));
+};
+
+describe('an entry interface name and a module name (#2025)', () => {
+  it('a fragment parameter named like a module variable: the input is respelled, the body reads it', () => {
+    const { result } = bothTake(`${HEADER}let v: f32 = 2.;
+${VERTEX}@fragment export function fs(v: location<0, f32>): vec4 { return vec4(v, 0., 0., 1.); }
+`);
+    expect(result.wgsl).toContain('var<private> v: f32 = 2.0;');
+    expect(result.wgsl).toContain('fn fs(@location(0) v: f32) -> @location(0) vec4<f32> {');
+    expect(result.wgsl).toContain('return vec4<f32>(v, 0.0, 0.0, 1.0);');
+    const { vertex, fragment } = result.glsl!;
+    expect(fragment).toContain('float v = 2.0;\nin float v_;');
+    expect(fragment).toContain('_ret = vec4(v_, 0.0, 0.0, 1.0);');
+    expect(vertex).toContain('out float v_;');
+    expect(vertex).toContain('v_ = i;');
+    expect(declaredTwice(fragment)).toEqual([]);
+    expect(declaredTwice(vertex)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual([5, 0, 0, 1]);
+  });
+
+  it('a helper keeps reading the module variable that the input is respelled away from', () => {
+    const { result } = bothTake(`${HEADER}let v: f32 = 2.;
+function twice(): f32 { return v * 2.; }
+${VERTEX}@fragment export function fs(v: location<0, f32>): vec4 { return vec4(v + twice(), 0., 0., 1.); }
+`);
+    expect(result.glsl!.fragment).toContain('return (v * 2.0);');
+    expect(result.glsl!.fragment).toContain('_ret = vec4((v_ + twice()), 0.0, 0.0, 1.0);');
+    expect(declaredTwice(result.glsl!.fragment)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual([9, 0, 0, 1]);
+  });
+
+  it('a module const of the name of the input', () => {
+    const { result } = bothTake(`${HEADER}const v: f32 = 2.;
+${VERTEX}@fragment export function fs(v: location<0, f32>): vec4 { return vec4(v, 0., 0., 1.); }
+`);
+    expect(result.glsl!.fragment).toContain('const float v = 2.0;\nin float v_;');
+    expect(result.glsl!.fragment).toContain('_ret = vec4(v_, 0.0, 0.0, 1.0);');
+    expect(result.eval('fs', [5])).toEqual([5, 0, 0, 1]);
+  });
+
+  it('a struct parameter whose field has the name: the flattened input is respelled', () => {
+    const { result } = bothTake(`${HEADER}let v: f32 = 2.;
+${VERTEX}interface FI { v: location<0, f32>; }
+@fragment export function fs(i: FI): vec4 { return vec4(i.v + v, 0., 0., 1.); }
+`);
+    expect(result.wgsl).toContain('var<private> v: f32 = 2.0;');
+    expect(result.glsl!.fragment).toContain('in float v_;');
+    expect(result.glsl!.fragment).toContain('_ret = vec4((v_ + v), 0.0, 0.0, 1.0);');
+    expect(result.glsl!.vertex).toContain('out float v_;');
+    expect(declaredTwice(result.glsl!.fragment)).toEqual([]);
+    expect(result.eval('fs', [{ v: 5 }])).toEqual([7, 0, 0, 1]);
+  });
+
+  it('a vertex output field named like a module variable, and the input that matches it', () => {
+    const { result } = bothTake(`${HEADER}let w: f32 = 2.;
+interface WO { pos: builtin<"position">; w: location<0, f32>; }
+@vertex export function vs(i: location<0, f32>): WO { return { pos: vec4(i + w, 0., 0., 1.), w: i }; }
+@fragment export function fs(w: location<0, f32>): vec4 { return vec4(w, 0., 0., 1.); }
+`);
+    expect(result.glsl!.vertex).toContain('float w = 2.0;');
+    expect(result.glsl!.vertex).toContain('out float w_;');
+    expect(result.glsl!.vertex).toContain('gl_Position = vec4((i + w), 0.0, 0.0, 1.0);');
+    expect(result.glsl!.fragment).toContain('in float w_;');
+    expect(declaredTwice(result.glsl!.vertex)).toEqual([]);
+    expect(declaredTwice(result.glsl!.fragment)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual([5, 0, 0, 1]);
+  });
+
+  it('a vertex input whose `a_` spelling is a module variable', () => {
+    const { result } = bothTake(`${HEADER}let a_v: f32 = 1.;
+interface WO { pos: builtin<"position">; w: location<0, f32>; }
+@vertex export function vs(v: location<0, f32>): WO { return { pos: vec4(v + a_v, 0., 0., 1.), w: v }; }
+@fragment export function fs(w: location<0, f32>): vec4 { return vec4(w, 0., 0., 1.); }
+`);
+    expect(result.glsl!.vertex).toContain('float a_v = 1.0;');
+    expect(result.glsl!.vertex).toContain('in float a_v_;');
+    expect(result.glsl!.vertex).toContain('gl_Position = vec4((v_ + a_v), 0.0, 0.0, 1.0);');
+    expect(declaredTwice(result.glsl!.vertex)).toEqual([]);
+  });
+
+  it('a fragment output field named like a module variable', () => {
+    const { result } = bothTake(`${HEADER}let v: f32 = 2.;
+interface UO { pos: builtin<"position">; u: location<0, f32>; }
+interface FO { v: location<0, f32>; }
+@vertex export function vs(i: location<0, f32>): UO { return { pos: vec4(i, 0., 0., 1.), u: i }; }
+@fragment export function fs(u: location<0, f32>): FO { return { v: u + v }; }
+`);
+    expect(result.glsl!.fragment).toContain('layout(location = 0) out float v_;');
+    expect(result.glsl!.fragment).toContain('v_ = (u + v);');
+    expect(declaredTwice(result.glsl!.fragment)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual({ v: 7 });
+  });
+
+  it('a module variable named like the fragment output the writer declares', () => {
+    const { result } = bothTake(`${HEADER}let _ret: f32 = 2.;
+${VERTEX}@fragment export function fs(v: location<0, f32>): vec4 { return vec4(v + _ret, 0., 0., 1.); }
+`);
+    expect(result.wgsl).toContain('var<private> _ret: f32 = 2.0;');
+    expect(result.glsl!.fragment).toContain('float _ret_ = 2.0;');
+    expect(result.glsl!.fragment).toContain('layout(location = 0) out vec4 _ret;');
+    expect(result.glsl!.fragment).toContain('_ret = vec4((v + _ret_), 0.0, 0.0, 1.0);');
+    expect(declaredTwice(result.glsl!.fragment)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual([7, 0, 0, 1]);
+  });
+
+  it('a program with no such name keeps the names it had', () => {
+    const { result } = bothTake(`${HEADER}let k: f32 = 2.;
+${VERTEX}@fragment export function fs(v: location<0, f32>): vec4 { return vec4(v + k, 0., 0., 1.); }
+`);
+    expect(result.glsl!.fragment).toContain('in float v;');
+    expect(result.glsl!.fragment).toContain('_ret = vec4((v + k), 0.0, 0.0, 1.0);');
+    expect(result.glsl!.vertex).toContain('out float v;');
+  });
+});
