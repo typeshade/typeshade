@@ -1,6 +1,7 @@
 // Implements: Rule 6.6, Rule 6.7, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
-import { optionValueOf } from './option-value.js';
+import { optionNameOf } from './option-member.js';
+import { optionLiteralOf, optionValueOf } from './option-value.js';
 
 export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
   builtin: 1,
@@ -20,8 +21,6 @@ export function locationRefusal(argument: ts.Expression | undefined): string {
     ? `@location takes one integer literal from 0 to ${String(MAX_LOCATION)}: @location(0).`
     : '@location takes one non-negative integer literal: @location(0).';
 }
-
-const OPTIONS = ['interpolate', 'invariant', 'blend_src'] as const;
 
 export function attributeArgumentsOf(ref: ts.TypeReferenceNode): {
   readonly value?: ts.TypeNode;
@@ -100,6 +99,34 @@ function literalOf(node: ts.TypeNode | undefined): ts.Expression | undefined {
   return node.literal as ts.Expression;
 }
 
+function resolvedLiteralOf(type: ts.TypeNode): ts.Expression | undefined {
+  const read = optionLiteralOf(type);
+  return read.kind === 'literal' ? (read.node.literal as ts.Expression) : undefined;
+}
+
+function optionArgumentsOf(
+  name: string,
+  value: ts.TypeNode | undefined,
+): readonly ts.Expression[] | undefined {
+  if (value === undefined) return [];
+  const read = optionLiteralOf(value);
+  if (read.kind === 'unsupported') return undefined;
+  if (name !== 'interpolate' || read.kind !== 'tuple') {
+    const literal = resolvedLiteralOf(value);
+    return literal === undefined ? [] : [literal];
+  }
+  if (read.elements.some((element) => optionLiteralOf(element).kind === 'unsupported'))
+    return undefined;
+  const literals = read.elements.map(resolvedLiteralOf);
+  return literals.every((literal) => literal !== undefined)
+    ? (literals as readonly ts.Expression[])
+    : [];
+}
+
+function calleeOf(member: ts.PropertySignature, name: string): ts.Identifier {
+  return ts.isIdentifier(member.name) ? member.name : ts.factory.createIdentifier(name);
+}
+
 export function typeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
   if (!ts.isParameter(node) && !ts.isPropertyDeclaration(node) && !ts.isPropertySignature(node))
     return [];
@@ -126,6 +153,7 @@ export function typeDecoratorsOfType(
     const d = f.createDecorator(expr);
     place(d, range, node);
     if (expr !== callee) place(expr, range, d);
+    if (expr !== callee && callee.parent === undefined) place(callee, range, expr);
     made.add(d);
     out.push(d);
   };
@@ -143,31 +171,18 @@ export function typeDecoratorsOfType(
       const options = attributeArgumentsOf(ref).options;
       if (options !== undefined && ts.isTypeLiteralNode(options)) {
         for (const member of options.members) {
-          if (!ts.isPropertySignature(member)) continue;
-          const quotedInvariant =
-            ts.isStringLiteral(member.name) && member.name.text === 'invariant';
-          if (!ts.isIdentifier(member.name) && !quotedInvariant) continue;
-          if (!(OPTIONS as readonly string[]).includes(member.name.text)) continue;
-          const value = member.type;
-          if (member.name.text === 'invariant') {
-            if (value !== undefined && optionValueOf(value) === 'true') {
-              const callee = ts.isIdentifier(member.name)
-                ? member.name
-                : ts.factory.createIdentifier('invariant');
-              decorator(callee, undefined, member);
-            }
+          const optionName = optionNameOf(member);
+          if (optionName === undefined) continue;
+          const property = member as ts.PropertySignature;
+          const value = property.type;
+          if (optionName === 'invariant') {
+            if (value !== undefined && optionValueOf(value) === 'true')
+              decorator(calleeOf(property, optionName), undefined, member);
             continue;
           }
-          if (!ts.isIdentifier(member.name)) continue;
-          const values =
-            value !== undefined && ts.isTupleTypeNode(value)
-              ? value.elements.map((e) => literalOf(e as ts.TypeNode))
-              : [literalOf(value)];
-          decorator(
-            member.name,
-            values.filter((v): v is ts.Expression => v !== undefined),
-            member,
-          );
+          const optionArgs = optionArgumentsOf(optionName, value);
+          if (optionArgs !== undefined)
+            decorator(calleeOf(property, optionName), optionArgs, member);
         }
       }
     }

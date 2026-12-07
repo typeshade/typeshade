@@ -17,6 +17,14 @@ ${spec.decls ?? ''}
 `;
 }
 
+const interpolateProbe = (aliases: string): string =>
+  `${aliases}\nclass IV { pos: builtin<"position">; id: location<0, f32, { interpolate: Mode }>; }\n` +
+  '@vertex export function iv(): IV { return new IV(); }';
+
+const blendProbe = (aliases: string): string =>
+  `${aliases}\nclass BP { a: location<0, vec4, { blend_src: Slot }>; b: location<0, vec4, { blend_src: 1 }>; }\n` +
+  '@fragment export function bp(): BP { return new BP(); }';
+
 export const GAP_PROBES: readonly GapProbeSpec[] = [
   { id: 'ACCEPT-struct', body: 'const x = s.w + a[0].x;' },
   {
@@ -187,4 +195,18 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
       '@vertex export function vs(): builtin<"position", { invariant: boolean }> { return vec4(0., 0., 0., 1.); }',
     body: '',
   },
+  ...[
+    ['G-49', 'type K = { v: "flat" };\ntype Mode = K["v"];'],
+    ['G-50', 'type Mode = true extends true ? "flat" : "linear";'],
+    ['G-51', 'const K = "flat";\ntype Mode = typeof K;'],
+    ['G-52', 'enum E { F = "flat" }\ntype Mode = E.F;'],
+  ].map(([id, aliases]) => ({ id: id!, decls: interpolateProbe(aliases!), body: '' })),
+  ...[
+    ['G-53', 'type K = { v: 0 };\ntype Slot = K["v"];'],
+    ['G-54', 'type Slot = true extends true ? 0 : 1;'],
+    ['G-55', 'const K = 0;\ntype Slot = typeof K;'],
+    ['G-56', 'enum E { Z = 0 }\ntype Slot = E.Z;'],
+  ].map(([id, aliases]) => ({ id: id!, decls: blendProbe(aliases!), body: '' })),
+  { id: 'A-12', decls: blendProbe('type Slot = 0 | 1;'), body: '' },
+  { id: 'A-13', decls: interpolateProbe('type Mode = "flat" | "linear";'), body: '' },
 ];
