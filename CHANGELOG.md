@@ -101,6 +101,20 @@ OD-6).
 
 ### Fixed
 
+- **An attribute type behind a type alias is read as its target** (bug fix, Rule 4.2 and Rule 6.6,
+  closes #2083). Before, `type L = location<3, vec4>` lost its number (`@location(0)`),
+  `type P = builtin<"position", { invariant: true }>` lost `@invariant`, `type I = builtin<"vertex_index">`
+  as a parameter became `@location(0)`, `type FD = builtin<"frag_depth">` as a result became
+  `@location(0) f32`, and an alias with an invalid option (`{ interpolate: "bogus" }`,
+  `{ blend_src: 5 }`) was read with no word in `compile()`. Now an alias, a chain of aliases and an
+  imported alias whose target is `builtin<…>` or `location<…>` give, at an entry parameter, an entry
+  result and a struct field, the module and the refusals of the attribute type written in place, in
+  both halves. A vertex result written as an alias of `location<…>` is `TS8020` with the alias name:
+  `The result is written L, which is location<3, …>.` A name that a generic parameter or an inner
+  declaration binds is not read as the alias. Left as it is: a generic alias (`type B<N> = builtin<N>`,
+  `TS8002`), an alias inside a union, an intersection or an array, an alias as the parameter of a
+  helper function, and `typeof`, an indexed access and `Pick`.
+
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
   read with no diagnostic and the option was dropped, and a struct field
