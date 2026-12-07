@@ -7,7 +7,8 @@ import { UTILITY_TYPES } from './utility-types.js';
 function isUndeclaredName(type: ts.TypeNode): boolean {
   let at = type;
   while (ts.isParenthesizedTypeNode(at)) at = at.type;
-  if (!ts.isTypeReferenceNode(at) || !ts.isIdentifier(at.typeName)) return false;
+  if (!ts.isTypeReferenceNode(at)) return false;
+  if (!ts.isIdentifier(at.typeName)) return true;
   const name = at.typeName.text;
   return declarationOf(at.getSourceFile(), name) === undefined && !UTILITY_TYPES.has(name);
 }
