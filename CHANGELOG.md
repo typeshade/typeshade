@@ -127,6 +127,17 @@ OD-6).
   that the written form gets, in `compile()` and in the editor, with one diagnostic on the alias.
   An alias with no options in those places is taken as the written form is. An alias at an entry
   parameter, an entry result and a struct field is read as before.
+- **A GLSL entry input, output or field named like a module name is respelled** (bug fix, Rules 3.2
+  and 3.4, closes #2025). Before, `let v: f32 = 2.;` with `@fragment export function fs(v: location<0, f32>)`
+  gave a GLSL fragment shader with `float v = 2.0;` and `in float v;` at one scope, and WebGL2 refused
+  it (_'v' : redefinition_). The same held for a field of an entry struct, a vertex output, a vertex input
+  whose `a_` spelling is a module variable (`a_v`), a module const, binding, override, struct or helper of
+  the name, and a module name `_ret` beside the fragment output. Now the GLSL plan respells the member
+  in both stages of a varying (`in float v_;`, `out float v_;`), the body reads it, and a helper reads the
+  module variable. The module name `_ret` is respelled. The WGSL, the CPU value and every program with no
+  such name are unchanged. The budgets of `scripts/bundle-budget.json` rise to the bytes measured on this head, against `origin/main` 4c65a9201 (gzip): `typeshade/runtime`
+  185897 to 186454 and split total 187303 to 187838, `typeshade/emit` 127702 to 128110 (bytes, split initial and split total),
+  `typeshade/fuse` 126764 to 127338 and split total 127139 to 127642. Each is at most its ceiling.
 - **A built-in or a location that one entry uses twice is refused, in both halves** (bug fix, Rules
   12.6 and 6.6; audit finding CMP-006). Before, `fs(a: builtin<"position">, b: builtin<"position">)`
   compiled with two `@builtin(position)` parameters, and `class FIn { a: location<0, f32>; }` with

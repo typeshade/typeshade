@@ -19,6 +19,7 @@ import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
+import { GLSL_FRAGMENT_OUTPUT, respellEntryInterface } from './spelling-entry-io.js';
 import { UnsupportedFeatureError } from './backend.js';
 import {
   GLSL_ES300_BUILTIN_FUNCTIONS,
@@ -195,7 +196,9 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const taken = collisionSet(m, t);
   const predeclared = predeclaredFunctionNames(t);
   const unspell = (name: string): boolean => unspellable(t, name);
-  const hidesPredeclared = (name: string): boolean => unspell(name) || predeclared.has(name);
+  const writerOwned = (name: string): boolean => t === 'glsl' && name === GLSL_FRAGMENT_OUTPUT;
+  const hidesPredeclared = (name: string): boolean =>
+    unspell(name) || predeclared.has(name) || writerOwned(name);
   const hostStructs = hostStructNames(m);
 
   const allocate = (
@@ -223,7 +226,7 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // module (Proposal 0070, Q1b, measured on Tint: `const max` refuses `max(...)`, `var<storage>`
   // `length` the same, and `const vec4` refuses `vec4<f32>`). Such a name takes a fresh spelling.
   const shadowed = (name: string): boolean =>
-    unspell(name) || (t === 'wgsl' && WGSL_PREDECLARED.has(name));
+    unspell(name) || writerOwned(name) || (t === 'wgsl' && WGSL_PREDECLARED.has(name));
   // Constants and module variables: a name the target cannot spell, or WGSL predeclares.
   const consts = allocate(
     m.consts.map((c) => c.name),
@@ -297,6 +300,16 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
       if (params.has(consts.get(name) ?? name)) hidden.add(name);
   }
   for (const [name, fresh] of allocate(hidden, () => true, unspell)) consts.set(name, fresh);
+
+  if (t === 'glsl')
+    respellEntryInterface(m, hostStructs, members, taken, unspell, {
+      consts,
+      vars,
+      bindings,
+      overrides,
+      structs,
+      funcs,
+    });
 
   // These declarations exist only in lowered GLSL. Allocate before entry pruning, from the
   // same collision set as authored spellings; no WGSL name or public binding type changes.
