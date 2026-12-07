@@ -122,7 +122,8 @@ OD-6).
   finding D-1 of the audit of `src/core/` of 2026-12). A module variable named `_ifc0` beside an `if` that
   the compiler turns into `select` gave `let _ifc0 = …` inside the function, which hid the variable: the
   WGSL was invalid and `compile()` reported nothing. The temporary now avoids every name that the module
-  declares (a function, a binding, a constant, a struct, a module variable, an extern, an override), so it
+  declares (a function, also one that is not the function being optimized, a binding, a constant, a struct,
+  a module variable, an extern and its spellings, an override), so it
   is `_ifc1` there. A program with no such name emits the same text as before.
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was

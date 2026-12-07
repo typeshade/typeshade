@@ -14,6 +14,20 @@ let _ifc0: f32 = 5.;
 }
 `;
 
+const HELPER_SOURCE = `"use typeshade";
+function _ifc0(x: f32): f32 {
+  let s: f32 = 0.;
+  for (let i: i32 = 0; i < 100; i++) { s = s + sin(x * f32(i)) * cos(s + x); s = s * 0.5 + tan(s); }
+  return s;
+}
+@fragment export function fs(p: builtin<"position">): vec4 {
+  let a: f32 = 0.;
+  let b: f32 = 0.;
+  if (sin(p.x) > cos(p.y) * 0.3) { a = p.x; b = p.y; } else { a = p.y; b = p.x; }
+  return vec4(a, b, _ifc0(p.x), 1.);
+}
+`;
+
 const v = (name: string, type: ShaderType = f32T): Expr => ({ op: 'varref', type, name });
 const p = (name: string): Expr => ({ op: 'param', type: f32T, name });
 const set = (name: string, expr: Expr): Stmt => ({ s: 'assign', target: v(name), expr });
@@ -62,6 +76,22 @@ describe('ifConvert temporary names', () => {
     expect(wgsl).toContain('_ifc0 = (_ifc0 + 1.0);');
     expect(halves.result.glsl!.fragment).not.toContain('bool _ifc0');
     expect(halves.result.glsl!.fragment).toContain('bool _ifc1 =');
+  });
+
+  it('does not hide a helper function named like the temporary', () => {
+    const halves = bothTake(HELPER_SOURCE);
+    const wgsl = halves.result.wgsl!;
+    expect(wgsl).not.toContain('let _ifc0');
+    expect(wgsl).toContain('_ifc0(p.x)');
+    expect(wgsl).toContain('let _ifc1 = (sin(p.x)');
+  });
+
+  it('skips a name that an extern spells', () => {
+    const out = ifConvert(
+      moduleWith({ externs: [{ name: 'gain', type: f32T, spelling: { wgsl: '_ifc0' } }] }),
+    );
+    expect(temporaries(out)).not.toContain('_ifc0');
+    expect(temporaries(out).length).toBeGreaterThan(0);
   });
 
   it('keeps _ifc0 where nothing collides', () => {
