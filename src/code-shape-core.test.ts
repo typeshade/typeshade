@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { areaOf } from '../scripts/code-shape/areas.js';
 import { SKIP_RULES, createContextFromSources } from '../scripts/code-shape/context.js';
 import { importEdges } from '../scripts/code-shape/imports.js';
-import { parseLayerPolicy } from '../scripts/code-shape/layer-policy.js';
+import { parseLayerOrder, parseLayerPolicy } from '../scripts/code-shape/layer-policy.js';
 import ts from 'typescript';
 
 describe('areaOf', () => {
@@ -141,20 +141,29 @@ describe('importEdges', () => {
 });
 
 describe('parseLayerPolicy', () => {
+  const ORDER = { core: [], 'language-service': ['core'] };
   const parse = (text: string) =>
-    parseLayerPolicy(ts.createSourceFile('p.ts', text, ts.ScriptTarget.Latest, true));
+    parseLayerPolicy(ts.createSourceFile('p.ts', text, ts.ScriptTarget.Latest, true), ORDER);
 
-  it('reads MAY_IMPORT and KNOWN from the source text', () => {
-    const policy = parse(
-      `const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = { core: [], 'language-service': ['core'] };\nconst KNOWN: readonly string[] = ['a/x.ts -> b/y.ts'];\n`,
-    );
-    expect(policy).toEqual({
-      mayImport: { core: [], 'language-service': ['core'] },
-      known: ['a/x.ts -> b/y.ts'],
-    });
+  it('reads KNOWN from the source text and takes the order as given', () => {
+    const policy = parse(`const KNOWN: readonly string[] = ['a/x.ts -> b/y.ts'];\n`);
+    expect(policy).toEqual({ mayImport: ORDER, known: ['a/x.ts -> b/y.ts'] });
   });
 
-  it('returns nothing when a constant is missing', () => {
-    expect(parse(`const KNOWN = [];\n`)).toBeUndefined();
+  it('returns nothing when KNOWN is missing', () => {
+    expect(parse(`const OTHER = [];\n`)).toBeUndefined();
+  });
+});
+
+describe('parseLayerOrder', () => {
+  it('reads a record of string lists', () => {
+    expect(parseLayerOrder('{ "core": [], "rhi": ["core"] }')).toEqual({ core: [], rhi: ['core'] });
+  });
+
+  it('refuses text that is no record of string lists', () => {
+    expect(parseLayerOrder('not json')).toBeUndefined();
+    expect(parseLayerOrder('[]')).toBeUndefined();
+    expect(parseLayerOrder('{ "core": "rhi" }')).toBeUndefined();
+    expect(parseLayerOrder('{ "core": [1] }')).toBeUndefined();
   });
 });

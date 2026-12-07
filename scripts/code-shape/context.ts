@@ -1,6 +1,6 @@
 import { posix, relative, sep } from 'node:path';
 import ts from 'typescript';
-import { LAYER_POLICY_PATH } from './layer-policy.js';
+import { LAYER_ORDER_PATH, LAYER_POLICY_PATH } from './layer-policy.js';
 import type { ShapeContext } from './types.js';
 
 export interface SkipRule {
@@ -60,6 +60,7 @@ function repoCompilerOptions(root: string): ts.CompilerOptions {
   return {
     ...parsed.options,
     noEmit: true,
+    resolveJsonModule: true,
     composite: false,
     incremental: false,
     declaration: false,
@@ -75,6 +76,7 @@ const MEMORY_OPTIONS: ts.CompilerOptions = {
   moduleResolution: ts.ModuleResolutionKind.NodeNext,
   strict: true,
   noEmit: true,
+  resolveJsonModule: true,
   noLib: true,
   types: [],
 };
@@ -139,7 +141,7 @@ export function createContext(options: ContextOptions): ShapeContext {
   const root = toPosix(options.root);
   const names = ts.sys.readDirectory(posix.join(root, 'src'), ['.ts']);
   const program = ts.createProgram({
-    rootNames: [...names, posix.join(root, LAYER_POLICY_PATH)],
+    rootNames: [...names, posix.join(root, LAYER_POLICY_PATH), posix.join(root, LAYER_ORDER_PATH)],
     options: repoCompilerOptions(root),
   });
   return assemble(root, program, options.files);
