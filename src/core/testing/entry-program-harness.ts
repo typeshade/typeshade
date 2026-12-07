@@ -98,7 +98,7 @@ export function fakeGpu(options: FakeOptions = {}) {
   const textures: FakeTexture[] = [];
   const bound: { buffer: FakeBuffer; size: number | undefined }[][] = [];
   const mappedRanges: ArrayBuffer[] = [];
-  let bindGroupFailures = options.bindGroupFailsOnce === undefined ? 0 : 1;
+  let bindGroupFailure = options.bindGroupFailsOnce;
   const device = {
     features: new Set<string>(),
     limits: {},
@@ -135,9 +135,10 @@ export function fakeGpu(options: FakeOptions = {}) {
     createBindGroup: (d: {
       entries: { resource: { buffer?: { record: FakeBuffer }; size?: number } }[];
     }) => {
-      if (bindGroupFailures > 0) {
-        bindGroupFailures--;
-        throw new Error(options.bindGroupFailsOnce);
+      if (bindGroupFailure !== undefined) {
+        const message = bindGroupFailure;
+        bindGroupFailure = undefined;
+        throw new Error(message);
       }
       bound.push(
         d.entries.flatMap((e) =>
@@ -245,6 +246,9 @@ export function fakeGpu(options: FakeOptions = {}) {
     },
   };
   return {
+    failNextBindGroup: (message: string) => {
+      bindGroupFailure = message;
+    },
     device: device as unknown as GpuDevice,
     commands,
     made,

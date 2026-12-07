@@ -97,7 +97,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no rt.texture call on WebGPU gives a dimension (src/runtime/resources.ts:227); 2d and 3d; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
+      'typed in code; no test reads it on this target (Rule 11.18): no rt.texture call on WebGPU gives a dimension (src/runtime/resources.ts:229); 2d and 3d; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
       645,
     ),
     webgl2: gap(
@@ -141,7 +141,7 @@ export const TEXTURE_DESCRIPTOR_ROWS: readonly Row[] = [
       'src/runtime/resources.ts#TextureImpl~"const usage: RhiTextureUsage[]"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: typed(
       'journeys/hdr-target/journey.mjs',
-      'the usages the runtime sets: render attachment, texture binding, copy when one sample, storage when storage is true (src/runtime/resources.ts:221-223)',
+      'the usages the runtime sets: render attachment, texture binding, copy when one sample, storage when storage is true (src/runtime/resources.ts:223-225)',
     ),
     webgl2: na(
       'WebGL2 has no texture usage flags; storage: true asks for nothing more (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`)',

@@ -27,7 +27,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
       'src/runtime/program.ts#Bindings; src/runtime/gl-draw/render-programs.ts#checkState~"GL_BLEND_FACTOR"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend factor; TargetState.blend is GPUBlendState passed through and checked; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:73-79)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend factor; TargetState.blend is GPUBlendState passed through and checked; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:75-81)',
       645,
     ),
     webgl2: typed(
@@ -44,7 +44,7 @@ export const BLEND_AND_BUFFER_ROWS: readonly Row[] = [
       'src/runtime/program.ts#Bindings; src/runtime/gl-draw/render-programs.ts#checkState~"GL_BLEND_FACTOR"|GlRenderPrograms~"plan.targets"; src/rhi/webgl2.ts#setState~"blendFuncSeparate"',
     webgpu: gap(
       15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend factor; TargetState.blend is GPUBlendState passed through and checked; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:73-79)',
+      'typed in code; no test reads it on this target (Rule 11.18): no test sets a blend factor; TargetState.blend is GPUBlendState passed through and checked; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant (src/runtime/program.ts:75-81)',
       645,
     ),
     webgl2: typed(
