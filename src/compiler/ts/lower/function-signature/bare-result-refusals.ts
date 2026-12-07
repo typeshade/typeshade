@@ -5,9 +5,14 @@ import { checkBuiltinStage, checkBuiltinType } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { INVARIANT_SENTENCE } from '../../structs/io-place-messages.js';
+import {
+  BLEND_SRC_ON_BUILTIN,
+  INTERPOLATE_ON_BUILTIN_RESULT,
+  INVARIANT_SENTENCE,
+} from '../../structs/io-place-messages.js';
 import { isInvariantTrue } from '../../invariant-value.js';
 import { refuseOptionValues } from '../../option-values.js';
+import { optionsOf } from '../../options-object/read.js';
 import { pushDiag } from '../push-diag.js';
 
 function firstWrittenAttribute(resultType: ts.TypeNode): ts.TypeReferenceNode | undefined {
@@ -18,6 +23,28 @@ function firstWrittenAttribute(resultType: ts.TypeNode): ts.TypeReferenceNode | 
     at = attributeArgumentsOf(at).value;
   }
   return undefined;
+}
+
+const BUILTIN_OPTION_SENTENCES: Readonly<Record<string, string>> = {
+  interpolate: INTERPOLATE_ON_BUILTIN_RESULT,
+  blend_src: BLEND_SRC_ON_BUILTIN,
+};
+
+function refuseBuiltinOptions(
+  written: ts.TypeReferenceNode,
+  sourceFile: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): boolean {
+  const options = attributeArgumentsOf(written).options;
+  const read = options === undefined ? undefined : optionsOf(options);
+  let refused = false;
+  for (const { name, member } of read?.kind === 'members' ? read.members : []) {
+    const sentence = BUILTIN_OPTION_SENTENCES[name];
+    if (sentence === undefined) continue;
+    pushDiag(diagnostics, sourceFile, member, sentence, TS_CODES.STRUCT_FIELD);
+    refused = true;
+  }
+  return refused;
 }
 
 export function refuseBareResultAttribute(
@@ -48,6 +75,7 @@ export function refuseBareResultAttribute(
     );
     return true;
   }
+  if (kind === 'builtin' && refuseBuiltinOptions(written, sourceFile, diagnostics)) return true;
   const name = kind === 'builtin' ? builtinNameOf(written) : undefined;
   if (stage === 'fragment' && name !== undefined) {
     const before = diagnostics.length;
