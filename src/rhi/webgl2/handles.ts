@@ -15,10 +15,11 @@ import type { GlFormat } from './format.js';
 
 export class GlBuffer implements RhiBuffer {
   readonly __rhi = 'buffer' as const;
+  destroyed = false;
   staleBuffer = true;
   staleTexture = true;
   padded = -1;
-  texture: WebGLTexture | undefined;
+  readonly textures = new Map<number, WebGLTexture>();
   first: { readonly native: WebGLBuffer; key: string; count: number } | undefined;
 
   constructor(
@@ -29,6 +30,11 @@ export class GlBuffer implements RhiBuffer {
     readonly native: WebGLBuffer | undefined,
     readonly owned: boolean,
   ) {}
+
+  markChanged(): void {
+    this.staleBuffer = this.staleTexture = true;
+    if (this.first !== undefined) this.first.key = '';
+  }
 }
 
 export class GlTexture implements RhiTexture {

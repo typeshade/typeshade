@@ -11,6 +11,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { hasRefusedIoAttribute } from './structs/entry-io.js';
 import { isAttributed, take, type Param, type Demand } from './entry-locations/numbering.js';
 import { entryNode } from './entry-locations/entry-node.js';
+import { refuseRepeatedIo } from './entry-locations/repeated-io.js';
 import type { CollectedStruct } from './struct-model.js';
 
 function fieldNode(sourceFile: ts.SourceFile, struct: string, field: string): ts.Node | undefined {
@@ -60,7 +61,6 @@ export function giveEntryLocations(
   funcs: readonly FuncDecl[],
 ): void {
   const entries = funcs.filter((f) => f.stage === 'vertex' || f.stage === 'fragment');
-  if (entries.length === 0) return;
   const declOf = (type: ShaderType): StructDecl | undefined =>
     type.kind === 'struct' ? structs.find((s) => s.decl.name === type.name)?.decl : undefined;
   const shown = (decl: StructDecl): string => authorTypeText(structT(decl.name));
@@ -339,4 +339,11 @@ export function giveEntryLocations(
       );
     }
   }
+  refuseRepeatedIo(funcs, {
+    declOf,
+    paramAnchor,
+    resultAnchor,
+    fieldAnchor: (decl, field) => fieldNode(sourceFile, decl.name, field),
+    say,
+  });
 }

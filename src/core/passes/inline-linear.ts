@@ -295,12 +295,11 @@ function renameStmt(s: Stmt, localRen: ReadonlyMap<string, string>, rw: (e: Expr
   const sub = (body: readonly Stmt[]): Stmt[] => body.map((b) => renameStmt(b, localRen, rw));
   switch (s.s) {
     case 'let':
-      return { s: 'let', name: localRen.get(s.name) ?? s.name, expr: rw(s.expr) };
+      return { ...s, name: localRen.get(s.name) ?? s.name, expr: rw(s.expr) };
     case 'var':
       return {
-        s: 'var',
+        ...s,
         name: localRen.get(s.name) ?? s.name,
-        type: s.type,
         ...(s.init !== undefined ? { init: rw(s.init) } : {}),
       };
     case 'assign':

@@ -120,7 +120,9 @@ export function lowerListAssign(
   const places: Expr[] = [];
   for (const target of left.elements) {
     const place = lowerLValue(target, sourceFile, scope, diagnostics);
-    if (!place) return undefined;
+    if (!place || refuseReadonlyWrite(place, target, sourceFile, scope, diagnostics)) {
+      return undefined;
+    }
     places.push(place);
   }
   const context: ShaderType | undefined =

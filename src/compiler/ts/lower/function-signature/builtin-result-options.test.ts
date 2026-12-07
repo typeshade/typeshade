@@ -25,8 +25,8 @@ const vertexResult = (rest: string): string =>
   `${USE}@vertex export function vs(): builtin<"position", ${rest}> { return ${POS}; }`;
 
 const vertexField = (rest: string, name = 'position', body = POS): string =>
-  `${USE}interface O { p: builtin<"position">; q: builtin<"${name}", ${rest}>; }\n` +
-  `@vertex export function vs(): O { return { p: ${POS}, q: ${body} }; }`;
+  `${USE}interface O { ${name === 'position' ? '' : 'p: builtin<"position">; '}q: builtin<"${name}", ${rest}>; }\n` +
+  `@vertex export function vs(): O { return { ${name === 'position' ? '' : `p: ${POS}, `}q: ${body} }; }`;
 
 describe('an option on a bare built-in result other than the position is refused (Rule 6.6)', () => {
   it.each([
@@ -118,6 +118,43 @@ describe('the three-argument form of a refused option reads as one diagnostic (R
     expect(halves.compiler).toHaveLength(1);
     expect(halves.compiler[0]).toMatch(/^typeshade TS8025: /);
     expect(halves.editor).toEqual(halves.compiler);
+  });
+});
+
+describe('a built-in type behind a type alias gets the word of the form written in place (Rule 6.6)', () => {
+  const aliasResult = (rest: string): string =>
+    `${USE}type P = builtin<"frag_depth", ${rest}>;\n` +
+    '@fragment export function fs(): P { return 0.5; }';
+  const aliasField = (rest: string): string =>
+    `${USE}type P = builtin<"frag_depth", ${rest}>;\ninterface O { d: P; }\n` +
+    '@fragment export function fs(): O { return { d: 0.5 }; }';
+  const inPlaceField = (rest: string): string =>
+    `${USE}interface O { d: builtin<"frag_depth", ${rest}>; }\n` +
+    '@fragment export function fs(): O { return { d: 0.5 }; }';
+
+  it.each([
+    ['interpolate', '{ interpolate: "flat" }', INTERPOLATE_RESULT, INTERPOLATE_FIELD],
+    ['blend_src', '{ blend_src: 0 }', BLEND_SRC, BLEND_SRC],
+    [
+      'interpolate, three arguments',
+      'f32, { interpolate: "flat" }',
+      INTERPOLATE_RESULT,
+      INTERPOLATE_FIELD,
+    ],
+    ['blend_src, three arguments', 'f32, { blend_src: 0 }', BLEND_SRC, BLEND_SRC],
+  ])('%s: a result and a struct field by alias, as in place', (_name, rest, result, field) => {
+    const inPlace = bothRefuse(
+      `${USE}@fragment export function fs(): builtin<"frag_depth", ${rest}> { return 0.5; }`,
+      'TS8010',
+      result,
+    );
+    const viaAlias = bothRefuse(aliasResult(rest), 'TS8010', result);
+    expect(viaAlias.compiler).toEqual(inPlace.compiler);
+    expect(viaAlias.result.diagnostics).toHaveLength(1);
+    const fieldInPlace = bothRefuse(inPlaceField(rest), 'TS8010', field);
+    const fieldViaAlias = bothRefuse(aliasField(rest), 'TS8010', field);
+    expect(fieldViaAlias.compiler).toEqual(fieldInPlace.compiler);
+    expect(fieldViaAlias.result.diagnostics).toHaveLength(1);
   });
 });
 

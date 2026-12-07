@@ -69,7 +69,320 @@ OD-6).
   case and refuses the sampled ones. Ten WebGL2 cells of tables A and D (`GPUColorWrite`,
   `writeMask`, `colorMask`, `magFilter`, `minFilter`, `GPUFilterMode`) are `typed` now.
 
+### Changed
+
+- **The bundle ceiling is set for each milestone, not raised in each pull request.** The owner decided
+  this on 2026-12-07 (`CLAUDE.md`, Merging). Each ceiling of `scripts/bundle-ceiling.json` is
+  `floor(measured * 1.03)`, where `bun scripts/bundle-boundary.ts` measured the number on
+  `2f68890e066b13b3079de35a67062286b27d4a9a`, the reference commit of the current milestone. The
+  earlier ceilings were 1% above the numbers at `c4a12d3fa2d4847809eeba52a1278dbedee2346c`, plus the
+  rises of `OWNER_RAISED`, which `src/bundle-ceiling-policy.test.ts` no longer holds. Inside a ceiling,
+  any pull request sets a budget of `scripts/bundle-budget.json` to the measured number.
+  `bun run bake:bundle-ceiling` sets the ceilings again at the end of a milestone. No budget and no
+  floor changes. Each ceiling before, measured, and after:
+
+  | Bundle                 | Number          | Ceiling before | Measured | Ceiling after |
+  | ---------------------- | --------------- | -------------: | -------: | ------------: |
+  | `typeshade/runtime`    | `bytes`         |         183170 |   183170 |        188665 |
+  | `typeshade/runtime`    | `split.initial` |          52563 |    52437 |         54010 |
+  | `typeshade/runtime`    | `split.total`   |         184690 |   184690 |        190230 |
+  | `typeshade/emit`       | `bytes`         |         127025 |   127025 |        130835 |
+  | `typeshade/emit`       | `split.initial` |         127025 |   127025 |        130835 |
+  | `typeshade/emit`       | `split.total`   |         127025 |   127025 |        130835 |
+  | `typeshade/fuse`       | `bytes`         |         126005 |   126005 |        129785 |
+  | `typeshade/fuse`       | `split.initial` |          17780 |    17767 |         18300 |
+  | `typeshade/fuse`       | `split.total`   |         126457 |   126457 |        130250 |
+  | `typeshade/algorithms` | `bytes`         |          71875 |    71834 |         73989 |
+  | `typeshade/algorithms` | `split.initial` |          70844 |    70781 |         72904 |
+  | `typeshade/algorithms` | `split.total`   |          70844 |    70781 |         72904 |
+  | `typeshade/random`     | `bytes`         |          53268 |    53252 |         54849 |
+  | `typeshade/random`     | `split.initial` |          52353 |    52252 |         53819 |
+  | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
+
 ### Fixed
+
+- **A module variable with a declared integer array type takes an untyped module list constant**
+  (bug fix, Rule 5.1; audit finding CMP-003). Before, `const xs = [1, 2, 3];` with
+  `let ys: array<u32, 3> = xs;` at module scope was refused with `TS8033` (_"ys" is declared
+  array<u32, 3> but its initializer is array<f32, 3>._), while the same copy inside a function
+  compiled: the read of `xs` in a module initializer did not carry the list that the declared type
+  decides. Now the module copy compiles as the local one does, and `xs` is `array<u32, 3>`. The same
+  copy into a module `const` is still refused with `TS8003`; that gap stays open.
+- **A bare `return` in a method names the method as the author wrote it** (bug fix, Rule 12.5; audit
+  finding CMP-007). Before, `class P { m(x: f32): f32 { if (x > 0) { return; } return x; } }` gave
+  `TS8021` _Function "P_m" returns f32 but has a bare "return"._, which names the emitted symbol. Now
+  the sentence says _Function "P.m" …_, as the other return sentences of a method do; a getter and
+  a static method follow. The sentence of a plain function is unchanged. A local function and a
+  function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
+  does for them; that gap stays open.
+- **A built-in or a location that one entry uses twice is refused, in both halves** (bug fix, Rules
+  12.6 and 6.6; audit finding CMP-006). Before, `fs(a: builtin<"position">, b: builtin<"position">)`
+  compiled with two `@builtin(position)` parameters, and `class FIn { a: location<0, f32>; }` with
+  `fs(s: FIn, b: location<0, f32>)` compiled with `@location(0)` in the struct and on the parameter;
+  neither half said a word, and Tint refuses both modules (_'@builtin(position)' appears multiple
+  times as pipeline input_; _'@location(0)' appears multiple times_). The checks that existed saw
+  two fields of one struct and two bare parameters only. Now every entry, a `@compute` entry
+  included, is `TS8010` when a built-in stands twice among its inputs or twice among the fields of
+  its result struct (_"fs" puts "a" and "b" both at builtin<"position">; an entry takes each
+  built-in once._; two fields of one struct are one diagnostic at the struct, _Struct "VOut" puts
+  "a" and "b" both at builtin<"position">; an entry takes each built-in once._), and when a field of a struct parameter shares its location with a bare parameter
+  or with a field of another struct parameter (_"fs" puts "s.a" and "b" both at location<0, …>;
+  each slot carries one value._). The same location on an input and on an
+  output of one entry still compiles, as do two entries at one location and a dual-source pair.
+- **`textureSample`, `textureSampleLevel`, `textureSampleBias` and `textureSampleGrad` refuse a
+  value that is no sampler where the sampler stands, in both halves** (bug fix, Rules 12.6 and 12.7;
+  audit finding OUT-D23). Before, with `tex: texture_cube<f32>`,
+  `textureSampleLevel(tex, vec2(0., 0.), vec3(0., 0., 0.), 0.)` compiled with no diagnostic and the
+  call went into the WGSL, which Tint refuses (_no matching call to 'textureSampleLevel(…)'_); the
+  editor showed TypeScript's 2769. Now both halves give `TS8003` _textureSampleLevel reads through
+  an ordinary sampler; got vec2. Write textureSampleLevel(tex, smp, coords...) with a "sampler"
+  binding second._ A `sampler_comparison` in `textureSampleBias` or `textureSampleGrad` compiled
+  too, and now gets the `TS8003` that `textureSample` and `textureSampleLevel` already gave
+  (_filters a texel through an ordinary sampler …_). Tint takes each of the four functions with a
+  `sampler` on a 2D, a cube and a 2D array texture, and their emit is unchanged.
+- **The host module of a `@fragment` entry holds its GLSL record once** (bug fix, Rule 11.10; audit
+  finding CMP-008). Before, the entry of a fragment export carried the members of its `gl` record a
+  second time at the top (`frag`, `blocks`, `samplers`, or a stray `none` beside `noGl`), so the
+  GLSL fragment text shipped twice in each host module. No reader used the stray keys: the runtime
+  reads `gl.frag`, `gl.blocks` and `gl.samplers`. Now the entry holds `name`, `fn`, `params`, `out`,
+  `bindings` and `gl` (or `noGl`), as a `FragmentEntry` declares.
+- **A `for` counter written `1.0` or `1e1` no longer becomes a `u32` counter with no word** (bug
+  fix, Rules 7.5 and 5.1; audit finding CMP-002). Before, `for (let i = 1.0; i < n; i++)` with a
+  `u32` `n` compiled to `for (var i: u32 = 1u; …)` with no diagnostic in either half: the test of
+  "written as an integer" read the literal's normalised text. Now it reads the written form, as the
+  rest of the header does, and both halves give `TS8003` _Type mismatch: cannot compare i32 and u32
+  — WGSL has no implicit integer conversion. Cast one side: i32(…) or u32(…), e.g. a + i32(b)._
+  `1.5` keeps its `TS8003` (_cannot compare f32 and u32 …_). `let i = 1` beside a `u32` bound is
+  still a `u32` counter, and `let i = 1.0` beside an `f32` bound is still an `f32`.
+- **A list assignment that writes a `readonly` field is refused, in both halves** (bug fix, Rule
+  12.7; audit finding OUT-D9). Before, with `class S { a: f32; readonly r: f32; }`,
+  `[s.r] = [5.]` compiled with no diagnostic and wrote the field, while the editor showed
+  TypeScript's 2540. Now both halves give the `TS8005` of `s.r = 5.`: _Cannot assign to "s.r" — "r"
+  is readonly, so only the constructor of "S" may assign it._ A constructor still writes its own
+  `readonly` field through a list (`[this.r] = [x]`), and a list assignment to other places keeps
+  its emit.
+- **`a op= literal` refuses a literal outside the target's range in the front end, in both halves**
+  (bug fix, Rules 12.6 and 5.1; audit finding CMP-005). Before, `a += 4294967295` with an `i32`
+  `a` gave `TS8015` (_Backend emit failed: typeshade [SD0017]: literal cannot be spelled by the
+  target — i32 literal 4294967295_) from `compile()` and nothing in the editor, while
+  `a = a + 4294967295` gave `TS8003`. The same held for `-=`, `*=`, `/=`, `%=`, `|=`, `&=` and `^=`
+  with an `i32` target and for a literal past `4294967295` with a `u32` target. Now every one of
+  these operators gives `TS8003` _The value has to fit: 4294967295 is outside i32, which holds
+  -2147483648 to 2147483647 (§13)._ for a literal written as an integer. A negative literal out of
+  range (`a += -2147483649`) keeps the `TS8003` it had (_Type mismatch: cannot += i32 and f32 …_).
+  Tint refuses each of these forms and takes the neighbours
+  that still compile (`a += 2147483647`, `u += 4294967295`, `a &= -1`).
+- **The zero of a `bool` vector field of a class is `false`** (bug fix, Rule 12.6; audit finding
+  CMP-001). Before, a class with a field `m: vec3b` that is built as a member of a tagged base, or
+  by its own constructor, emitted `vec3<bool>(0u, 0u, 0u)` with no diagnostic, and Tint refuses that
+  text ("no matching constructor for 'vec3<bool>(u32, u32, u32)'"). Now the emit is
+  `vec3<bool>(false, false, false)`. The zero of a float vector and of an integer vector is
+  unchanged. A matrix field in such a class is still refused with a `TS8003` that does not name the
+  cause; that gap stays open.
+- **A loop variable or a destructured name that shadows a module constant is read as itself** (bug
+  fix, Rules 3.2 and 5.1; audit finding CMP-004). Before, with `const a = -7 | 0;` at module scope,
+  `for (let a: i32 = 0; a < 4; a++) { s += a / 2; }` and `const [a]: [i32] = [3]; s += a / 2;` were
+  refused with `TS8003` ("a" is an integer by its bit operator), in both halves: the lookup of a
+  name's declaration saw parameters and the variable statements of a block only. Now it also sees a
+  `for` initializer, a `case` block, a `catch` variable and a binding pattern, and both programs
+  compile. A loop variable with no written type shadows the constant too, and reads as the same
+  loop does under a name that shadows nothing: the counter of a counted `for` keeps the type Rule
+  7.5 gives it, so `for (let i = 0; i < n; i++) { s += i / 2; }` compiles as before. The refusal of
+  the module constant itself in `a / 2` is unchanged.
+- **Seven lifetime defects of the program runtime** (bug fixes, audit
+  `docs/audits/2026-12-outer-duplication.md`: OUT-D19, OUT-D1, OUT-D20, OUT-D21, OUT-D2, OUT-D3, OUT-D5).
+  - OUT-D19: two encoders of the host on one runtime shared the pooled buffers, so `rt.submit(a)` gave the
+    buffers of an encoder `b` that was not yet submitted back to the pool, and `b` read the data of a later
+    record. Each encoder now has its own pooled buffers and console rows, and `rt.submit(...encoders)` returns
+    only those of the encoders that it is given. A record into a pass of the host (`GPUComputePassEncoder`,
+    `GPURenderPassEncoder`) still uses the one shared list.
+  - OUT-D1: `rt.destroy()` destroys the pooled buffers of a frame or an encoder that was recorded and not
+    submitted, and a release that settles after the destroy destroys its buffers.
+  - OUT-D20: a frame opens its validation scope around each record and around its submit, not for its whole
+    life. A frame that is made and dropped leaves no scope open, and two open frames no longer take the errors
+    of each other. A validation error that the host's own code causes between two records of a frame is no
+    longer reported as "The frame did not validate".
+  - OUT-D21: a pending clear of a `Device` array that was given out again as zeros is kept when the call fails
+    before its submit, for a call alone and for a call in `fuse()`.
+  - OUT-D2: a dispatch or a draw that is refused leaves no console row `{ entry, lines: 0, dropped: 0 }`.
+  - OUT-D3: a pipeline creation that the device rejected is tried again by the next `compute()`, `render()` or
+    entry call.
+  - OUT-D5: `rt.destroy()` destroys the textures of `rt.texture()` that are still live and the guard texture, on
+    WebGPU and on WebGL2. A `Texture` that wraps a texture of the host is left alone, and a texture is destroyed
+    one time only.
+
+  The fixes add code to four bundles. The budgets rise to the measured numbers (before on `main` at `8b0824a1`,
+  after; `bytes`, split initial, split total): `typeshade/runtime` 184572, 185443 and 52437, 53177 and 186069,
+  186884; `typeshade/fuse` 126273, 126348 and 17770, 17830 and 126649, 126709; `typeshade/algorithms` 71834,
+  71934 and 70781, 70846 and 70781, 70846; `typeshade/random` 53252, 53362 and 52252, 52318 and 52252, 52318.
+  Each number is under its ceiling of `scripts/bundle-ceiling.json`.
+
+- **An attribute type written in place with options where no entry input or output stands is refused with `TS8028`, in both halves** (bug fix, Rule 6.6, OD-13, closes #2023). Before, the options of `builtin<…>` and `location<…>` written in the result of a helper function or a method, a local or module variable, an accessor, an arrow function, a type assertion or a type parameter constraint were dropped with no diagnostic. Now each is one `TS8028` on the options, and the editor reports the same sentence and no `typescript` error on that span. An entry's parameter, result and struct field, a type alias target and a parenthesised or nested attribute type at those places read as before. Scope: an attribute type written behind a type alias (`type P = builtin<"position", { invariant: true }>` used as an entry parameter, result or field) still loses its options with no word; reading it is open work. The options of an unused interface field are still read by nothing. `checkDeclarationDecorators` moved to `builtin-check/declaration-decorators.ts`, and the baseline of `builtin-check.ts` fell by 16 lines. No bundle number rises.
+- **The bundle budgets rise by what the fixes of findings D-1, D-2, D-6 and D-7 add** (the audit of
+  `src/core/` of 2026-12; `CLAUDE.md`, Merging, The bundle budget and its ceiling). Each number is the
+  measured one. `typeshade/runtime`: `bytes` 183170 to 183395 (+225), `split.total` 184690 to 184904
+  (+214). `typeshade/emit`: `bytes`, `split.initial` and `split.total` 127025 to 127317 (+292).
+  `typeshade/fuse`: `bytes` 126005 to 126273 (+268), `split.total` 126457 to 126649 (+192). Each new
+  number is under its ceiling of `scripts/bundle-ceiling.json` (188665, 190230, 130835, 129785 and 130250),
+  and no ceiling changes. The other numbers do not change.
+- **`compileModule(m).dispatch` reads and writes a bound CPU texture** (bug fix, finding D-4 of the audit of
+  `src/core/` of 2026-12). With a `CpuTexture` bound to a storage texture, `textureLoad`, `textureStore` and
+  `textureDimensions` ran in `fns` and in `compileModuleJs`, and `dispatch` of the oracle threw
+  "'textureLoad' is GPU-only and not computable here". The stepping walk now takes the bound texture first,
+  as the other two walks do. A call with no CPU texture bound keeps its error text, and `gpuStubs: true`
+  keeps its placeholder values.
+- **`compileModule(m).dispatch` gives each invocation its own copy of a private variable** (bug fix,
+  finding D-3 of the audit of `src/core/` of 2026-12). A module variable whose initializer is a vector, a
+  matrix, a struct or an array (`let p: vec2 = C`) was one shared value in the stepping walk, so a write of
+  one invocation was read by the next: `out[gid.x] = p.x; p.x = p.x + 10.` gave `[1, 11, 21, 31]` from
+  `dispatch` of the oracle and `[1, 1, 1, 1]` from `fns` and from `compileModuleJs`. The stepping walk, its
+  lockstep scheduler and its phased run now copy the initializer for each invocation, and `dispatch` gives
+  `[1, 1, 1, 1]`.
+- **A `let` or a `var` that inlining or unrolling renames keeps its source span** (bug fix, finding D-8 of
+  the audit of `src/core/` of 2026-12). `renameStmt` of `inline-linear.ts` and `renameLocals` of
+  `opt/unroll/copies.ts` built the statement again from its name, type and value, and lost the `span`.
+  Both now keep every field of the statement. The emitted text does not change (the goldens are equal). The
+  stepped debugger skips a statement with no span, so such a declaration can now be a stop and take a
+  breakpoint, and a diagnostic that reads the span of such a statement now gives its position.
+- **`lowerComputeToFragment` refuses a compound write of the output** (bug fix, finding D-6 of the audit of
+  `src/core/` of 2026-12; the path of the IR, which no `"use typeshade"` source reaches through `compile()`).
+  The lowering read a plain assignment as the output write and not a compound one. `out[gid.x] += 1` was
+  refused with a wrong count ("expected exactly ONE output write to 'out', found 0"), and
+  `out[gid.x] = 1; out[gid.x] += 1` gave a module whose body wrote a binding that it no longer declared. Both
+  are now refused, also through a member (`out[gid.x].x += 1`), with one sentence: "glsl-es300 compute-emul: output write 'out[…]' is a compound
+  assignment, which reads the output; a read of the output is not supported yet in the fragment form of a
+  compute entry". A kernel with one plain write lowers as before.
+- **A forward-mode derivative keeps the qualifiers of the parameters that it copies** (bug fix, OD-5,
+  finding D-5 of the audit of `src/core/` of 2026-12). `grad(m, 'f', 'k')` of a function that writes a
+  parameter (`p.a = p.a + 1`) copied each parameter as its name and type only, so the derivative lost
+  `mode: 'inout'`: its WGSL took the struct by value and wrote it, and the caller's object did not change.
+  `grad` and the tangent of a callee (`<name>_jvp`) now copy the name, the type and the `mode`. The
+  derivative takes `ptr<function, P>` and writes the caller's object, as the function does. An attribute of
+  an entry parameter (`builtin`, `location`) is not copied, as before: the derivative is no entry.
+- **`lowerModule` refuses a `matchExpr` in a compound `for` update, and its slot avoids the declared names**
+  (bug fix, Rule 3.2, finding D-7 of the audit of `src/core/` of 2026-12; `matchExpr` is a form of the IR
+  builder, not of a `"use typeshade"` source). The guard of the `for` header read a plain assignment only,
+  so `i += matchExpr(…)` passed `lowerModule` and failed later in the emit with another sentence. The guard
+  now reads every expression of the update. The slot `_mr_<n>` took no test against other names, so a
+  module variable `_mr_0` was hidden by the slot. The slot now avoids the parameters and the locals of its
+  function and every name that the module declares.
+- **A conditional between two objects compiles beside a local named `_sel0`** (bug fix, Rule 3.2, finding
+  D-2 of the audit of `src/core/` of 2026-12). `const r = c ? r1 : r2` between two class instances takes a
+  slot `_sel<n>`. The slot took no test against other names, so a program that declares a local or a module
+  variable `_sel0` was refused with `TS8015` (`SD0112`, "a local name is declared twice in one function"),
+  or emitted a local that hid the module variable. The slot now avoids the parameters and the locals of its
+  function and every name that the module declares. A program with no such name emits the same text.
+- **A temporary of `if-convert` no longer hides a module variable of its name** (bug fix, Rule 3.2,
+  finding D-1 of the audit of `src/core/` of 2026-12). A module variable named `_ifc0` beside an `if` that
+  the compiler turns into `select` gave `let _ifc0 = …` inside the function, which hid the variable: the
+  WGSL was invalid and `compile()` reported nothing. The temporary now avoids every name that the module
+  declares (a function, also one that is not the function being optimized, a binding, a constant, a struct,
+  a module variable, an extern and its spellings, an override), so it
+  is `_ifc1` there. A program with no such name emits the same text as before.
+- **The budget of `typeshade/runtime` rises for the fixes of the RHI audit defects** (OUT-D17,
+  OUT-D18, OUT-S5, OUT-RHI-1 of `docs/audits/2026-12-outer-duplication.md`; `CLAUDE.md`, Merging,
+  The bundle budget and its ceiling). The fixes below add code to the WebGL2 RHI, which is in
+  `typeshade/runtime` only. The budget rises to the measured numbers (before on `main` at
+  `0234e7b8`, after, ceiling, gzip bytes): bytes 183395, 184572, 188665 and split total 184904,
+  186069, 190230. Split initial measures 52434 and its budget stays 52437. The other four bundles
+  measure what they measure on `main`. By finding, measured commit by commit on `b65e6a27` (bytes,
+  split total): OUT-D17 14, 16; OUT-D18 511, 535; OUT-S5 216, 191; OUT-RHI-1 387, 383; the move of
+  the buffer methods out of `src/rhi/webgl2.ts` that the file size rule asks for 21, 39. The sum
+  there is 1149 and 1164 bytes; on `main` at `0234e7b8` it measures 1177 and 1165.
+- **A storage buffer bound twice with two sizes in one draw keeps both data textures on WebGL2** (bug
+  fix, OUT-D18). Before, the data texture of a buffer was keyed by one size, so the second binding
+  deleted the texture that the first binding had just bound. Now `GlBuffer.textures` holds one data
+  texture for each bound size, all of them are dropped when the bytes change, and `destroyBuffer`
+  deletes them.
+- **A buffer read after `destroyBuffer` rejects on WebGL2 and on the CPU RHI** (bug fix, OUT-RHI-1,
+  row G). Before, both returned the bytes of the destroyed buffer, where WebGPU rejects the `mapAsync`
+  of a destroyed buffer. Now `readBuffer` rejects with `readBuffer: the buffer was destroyed.` (a
+  `TypeError`) on both. `GlBuffer` carries the flag that `CpuBuffer.destroyed` already had.
+- **The WebGL2 RHI rejects a texture read whose bytes per texel are not the bytes of the format**
+  (bug fix, OUT-RHI-1, row E). Before, `readTexture(texture, 2)` of an `rgba8unorm` texture returned
+  half the bytes of each texel, and `readTexture(texture, 8)` returned zero-filled texels. Now the
+  promise rejects with `readTexture: a "rgba8unorm" texel is 4 bytes, not 2.`, as the CPU RHI does,
+  before any call to the context. The WebGPU adapter is unchanged: it computes the row from the
+  argument and has no table of the bytes of each format.
+- **The WebGL2 and CPU RHIs refuse a colour clear value that has not four numbers** (bug fix,
+  OUT-RHI-1, row A). Before, `beginRenderPass` with `clearValue: [0.2, 0.4, 0.6]` cleared alpha to 0
+  on WebGL2 and to 1 on the CPU, where WebGPU throws a `TypeError` at `beginRenderPass`. Now both
+  throw `beginRenderPass: clearValue has 3 numbers; a colour has 4.` at `beginRenderPass`, and the
+  target does not change. A `clear` of `pass()` that holds fewer numbers than its type declares is
+  an error on every tier now.
+- **A buffer copy past the source or past the destination on WebGL2 is refused and reported in the
+  scope** (bug fix, OUT-RHI-1, row B). Before, `copyBufferToBuffer` copied the part that fitted with no
+  error (or threw a `RangeError` past the destination), where WebGPU records a validation error and
+  copies nothing. Now the call throws `copyBufferToBuffer: 8 bytes from 4 of 8 to 0 of 8 do not fit.`
+  when it is recorded, the destination does not change, and the open scope gives the message.
+- **A write past the end of a buffer on WebGL2 is a `TypeError` that the validation scope reports**
+  (bug fix, OUT-RHI-1, row C). Before, `writeBuffer` threw a `RangeError` from `TypedArray.set` and
+  the scope stayed empty. Now it throws `writeBuffer: 8 bytes at 4 do not fit a buffer of 8.`, the bytes
+  do not change, and `popValidationScope()` gives that message, as the CPU RHI does and as WebGPU
+  reports a validation error in its scope. The scope stack is `webgl2/validation.ts`.
+- **The WebGL2 RHI reads the 8-bit, 16-bit and half-float vertex formats as what they are** (bug fix,
+  OUT-S5). Before, every format that was not `float32…` went to `vertexAttribIPointer` as a 32-bit
+  integer, so `unorm8x4`, `snorm16x2`, `uint8x4` and `float16x2` read wrong values. Now
+  `webgl2/vertex-format.ts` maps each name to its GL type, with `normalized` for `unorm` and `snorm`,
+  `HALF_FLOAT` for `float16`, and the integer call for `uint` and `sint`. A name outside the table is
+  refused when the pipeline is made: `Vertex format "x" is not supported yet on the WebGL2 tier.`
+
+- **The WebGL2 RHI binds the first `size` bytes of a storage buffer** (bug fix, OUT-D18, OD-11). Before,
+  a bind group entry `{ buffer, size }` made a data texture of the whole buffer, so `arrayLength` of the
+  array that WebGPU and the CPU RHI read as `size / 4` words read as the length of the buffer. Now the
+  data texture holds the first `size` bytes and is made again when the bound size changes.
+
+- **The WebGL2 RHI refuses a depth bias clamp on a context without `EXT_polygon_offset_clamp`** (bug
+  fix, OUT-D18, Rule 11.11). Before, `createRenderPipeline` took a bias with a non-zero `clamp` and the
+  first draw threw `TypeError: null is not an object`, and `end()` did not run. Now the promise rejects
+  with a `TypeError`: `a non-zero clamp is not supported yet on the WebGL2 tier without
+EXT_polygon_offset_clamp`. With the extension the draw uses `polygonOffsetClampEXT` as before.
+
+- **The WebGL2 RHI refuses a render pipeline whose targets blend or mask apart** (bug fix, OUT-D18,
+  Rule 11.11). Before, `createRenderPipeline` took two targets with different `blend` or `writeMask` and
+  applied the state of the first target to both. Now the promise rejects with a `TypeError`: `targets
+that blend or mask apart are not supported yet on the WebGL2 tier`. Targets that agree draw as before.
+  The blends are compared as normalised state, so a key order or a written-out default (`operation:
+'add'`) is no difference, and an integer-format target (`r32uint`) takes no blend, as WebGPU
+  forbids one there, so it does not count as apart (a write mask apart is still refused).
+  Per-target state needs `OES_draw_buffers_indexed` (OD-15) and is not part of this fix.
+
+- **The WebGL2 RHI refuses a render pipeline with `multisample.count` other than 1** (bug fix,
+  OUT-D18, Rule 10.5, Rule 11.11). Before, `createRenderPipeline` took `multisample: { count: 4 }`
+  and drew it as a single-sample pipeline, where `createTexture` of the same RHI refuses a
+  multisampled texture. Now the promise rejects with a `TypeError`: `a multisampled target is not
+supported yet on the WebGL2 tier`.
+
+- **The WebGL2 RHI refuses a render pipeline with an unknown topology, blend factor or blend operation**
+  (bug fix, OUT-D18). Before, `createRenderPipeline` took `topology: "triangle-fan"` and gave
+  `undefined` to the GL call. Now the promise rejects with a `TypeError` that names the value
+  (`the pipeline of the test: "triangle-fan" is not a topology; WebGPU's are …`), as the runtime does
+  before it reaches the RHI. The name is looked up as an own property of the table, so `constructor`,
+  `toString` and `valueOf` are refused too. The WebGPU dual-source factors (`src1`, `one-minus-src1`,
+  `src1-alpha`, `one-minus-src1-alpha`) are WebGPU names: they are refused with `the blend factor "src1"
+(dual-source blending) is not supported yet on the WebGL2 tier (Rule 11.11).`
+
+- **A WebGL2 buffer copy into an index buffer marks the first-vertex-last list stale** (bug fix,
+  OUT-D17). Before, on a context without `WEBGL_provoking_vertex`, a `flat` pipeline that drew indexed,
+  then had new indices copied into the index buffer with `copyBufferToBuffer`, drew again with the
+  reordered list of the old indices. Now `writeBuffer` and `copyBufferToBuffer` both call
+  `GlBuffer.markChanged`, and the second draw reorders the new indices.
+- **An attribute type behind a type alias is read as its target** (bug fix, Rule 4.2 and Rule 6.6,
+  closes #2083). Before, `type L = location<3, vec4>` lost its number (`@location(0)`),
+  `type P = builtin<"position", { invariant: true }>` lost `@invariant`, `type I = builtin<"vertex_index">`
+  as a parameter became `@location(0)`, `type FD = builtin<"frag_depth">` as a result became
+  `@location(0) f32`, and an alias with an invalid option (`{ interpolate: "bogus" }`,
+  `{ blend_src: 5 }`) was read with no word in `compile()`. Now an alias, a chain of aliases and an
+  imported alias whose target is `builtin<…>` or `location<…>` give, at an entry parameter, an entry
+  result and a struct field, the module and the refusals of the attribute type written in place, in
+  both halves. A vertex result written as an alias of `location<…>` is `TS8020` with the alias name:
+  `The result is written L, which is location<3, …>.` A name that a generic parameter or an inner
+  declaration binds is not read as the alias. Programs that compiled before and are refused now: an
+  alias of `builtin<…>` or `location<…>` as the parameter of a helper function or of a compute entry
+  (`function h(p: P): vec4`) was accepted and its attribute dropped with no word; it is `TS8028`
+  (on a compute entry, `TS8029` for a location alias and `TS8025` for a builtin alias that the stage does not have) now, as the written form is. Write the plain type, `p: vec4`. Left as
+  it is: a generic alias (`type B<N> = builtin<N>`, `TS8002`), an alias inside a union, an
+  intersection or an array, and `typeof`, an indexed access and `Pick` (issue #2090).
 
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was

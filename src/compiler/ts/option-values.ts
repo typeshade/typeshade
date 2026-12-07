@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { attributeArgumentsOf, isAttributeType } from './attribute-types.js';
+import { attributeArgumentsOf, attributeChainOf } from './attribute-types.js';
 import { TS_CODES } from './codes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { refuseInvariantValue } from './invariant-value.js';
@@ -51,9 +51,8 @@ export function refuseOptionValues(
   if (refuseOptionsObjects(type, sourceFile, diagnostics)) return { any: true, blend: true };
   let any = refuseInvariantValue(type, sourceFile, diagnostics);
   let blend = false;
-  let at = type;
-  while (isAttributeType(at)) {
-    const { value, options } = attributeArgumentsOf(at);
+  for (const at of attributeChainOf(type)) {
+    const { options } = attributeArgumentsOf(at);
     const read = options === undefined ? undefined : optionsOf(options);
     for (const { name, type: written, bindings } of read?.kind === 'members' ? read.members : []) {
       if (written === undefined) continue;
@@ -73,7 +72,6 @@ export function refuseOptionValues(
         }
       }
     }
-    at = value;
   }
   return { any, blend };
 }

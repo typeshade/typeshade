@@ -147,6 +147,7 @@ export interface PipelineOptions {
   readonly targets?: readonly { format: string; blend?: object; writeMask?: number }[] | null;
   readonly depthStencil?: RhiDepthStencilState;
   readonly buffers?: RhiRenderPipelineDesc['vertex']['buffers'];
+  readonly multisample?: RhiRenderPipelineDesc['multisample'];
 }
 
 export function pipelineOf(
@@ -174,7 +175,7 @@ export function pipelineOf(
       frontFace: options.frontFace ?? 'ccw',
     },
     ...(options.depthStencil === undefined ? {} : { depthStencil: options.depthStencil }),
-    multisample: { count: 1, mask: 0xffffffff },
+    multisample: options.multisample ?? { count: 1, mask: 0xffffffff },
   });
 }
 

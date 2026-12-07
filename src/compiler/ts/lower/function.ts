@@ -2291,7 +2291,7 @@ function fillFunctionBodyNow(
           sourceFile,
           r.span,
           node.name ?? node,
-          `Function "${stub.name}" returns ${authorTypeText(stub.ret)} but has a bare "return".` +
+          `Function "${shown ?? stub.name}" returns ${authorTypeText(stub.ret)} but has a bare "return".` +
             newlineReturnRemedy(sourceFile, r.span),
           TS_CODES.RETURN_SHAPE,
         ),

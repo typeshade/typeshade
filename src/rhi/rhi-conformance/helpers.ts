@@ -46,6 +46,11 @@ export async function pipelineOf(
   extra: {
     readonly buffers?: Parameters<RhiDevice['createRenderPipeline']>[0]['vertex']['buffers'];
     readonly depth?: boolean;
+    readonly bias?: {
+      readonly constant: number;
+      readonly slopeScale: number;
+      readonly clamp: number;
+    };
     readonly blend?: object;
     readonly writeMask?: number;
     readonly cullMode?: 'none' | 'front' | 'back';
@@ -89,7 +94,7 @@ export async function pipelineOf(
             format: 'depth24plus',
             compare: 'less',
             write: true,
-            bias: { constant: 0, slopeScale: 0, clamp: 0 },
+            bias: extra.bias ?? { constant: 0, slopeScale: 0, clamp: 0 },
           },
         }
       : {}),
@@ -228,6 +233,43 @@ class U {
 }
 declare const u: uniform<U>;
 ${FULL_SCREEN_SHADE}
+@fragment export function fs(): vec4 {
+  return u.c;
+}
+`,
+};
+
+export const Z_COLOUR: Programs = {
+  wgsl: `struct U { c: vec4f, z: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4f(p * 2.0 - 1.0, u.z.x, 1.0);
+}
+@fragment fn fs() -> @location(0) vec4f { return u.c; }`,
+  vertex: `#version 300 es
+layout(std140) uniform U { vec4 c; vec4 z; } u;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, u.z.x, 1.0);
+}
+`,
+  fragment: `#version 300 es
+precision highp float;
+layout(std140) uniform U { vec4 c; vec4 z; } u;
+layout(location = 0) out vec4 o;
+void main() { o = u.c; }
+`,
+  shade: `"use typeshade";
+class U {
+  c: vec4;
+  z: vec4;
+}
+declare const u: uniform<U>;
+@vertex export function vs(i: builtin<"vertex_index">): builtin<"position"> {
+  const p = vec2(f32((i << u32(1)) & u32(2)), f32(i & u32(2)));
+  return vec4(p * 2. - vec2(1., 1.), u.z.x, 1.);
+}
 @fragment export function fs(): vec4 {
   return u.c;
 }

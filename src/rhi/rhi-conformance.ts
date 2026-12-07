@@ -18,6 +18,7 @@ import { indirectDispatch } from './rhi-conformance/cases/indirect-dispatch.js';
 import { perspectiveInterpolation } from './rhi-conformance/cases/perspective-interpolation.js';
 import { flatInterpolation } from './rhi-conformance/cases/flat-interpolation.js';
 import { flatIndexed } from './rhi-conformance/cases/flat-indexed.js';
+import { flatIndexedCopy } from './rhi-conformance/cases/flat-indexed-copy.js';
 import { flatStrip } from './rhi-conformance/cases/flat-strip.js';
 import { clipping } from './rhi-conformance/cases/clipping.js';
 import { fillRule } from './rhi-conformance/cases/fill-rule.js';
@@ -25,6 +26,15 @@ import { frontFacing } from './rhi-conformance/cases/front-facing.js';
 import { writeMask } from './rhi-conformance/cases/write-mask.js';
 import { linearMagnification } from './rhi-conformance/cases/linear-magnification.js';
 import { linearMinification } from './rhi-conformance/cases/linear-minification.js';
+import { unknownTopology } from './rhi-conformance/cases/unknown-topology.js';
+import { twoTargetsAgree } from './rhi-conformance/cases/two-targets-agree.js';
+import { depthBiasClamp } from './rhi-conformance/cases/depth-bias-clamp.js';
+import { boundRange } from './rhi-conformance/cases/bound-range.js';
+import { vertexFormats } from './rhi-conformance/cases/vertex-formats.js';
+import { writePastEnd } from './rhi-conformance/cases/write-past-end.js';
+import { copyPastEnd } from './rhi-conformance/cases/copy-past-end.js';
+import { clearValueLength } from './rhi-conformance/cases/clear-value-length.js';
+import { readDestroyed } from './rhi-conformance/cases/read-destroyed.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
@@ -47,6 +57,7 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   perspectiveInterpolation,
   flatInterpolation,
   flatIndexed,
+  flatIndexedCopy,
   flatStrip,
   clipping,
   fillRule,
@@ -54,6 +65,15 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   writeMask,
   linearMagnification,
   linearMinification,
+  unknownTopology,
+  twoTargetsAgree,
+  depthBiasClamp,
+  boundRange,
+  vertexFormats,
+  writePastEnd,
+  copyPastEnd,
+  clearValueLength,
+  readDestroyed,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {

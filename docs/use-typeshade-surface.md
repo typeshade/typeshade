@@ -1359,7 +1359,9 @@ Three edges of the rule, each of which the diagnostics still cover:
   is not retyped, and is reported at the literal as TS8003 *The value has to fit: -1 is outside
   u32, which holds 0 to 4294967295 (§13).* The same sentence covers every declared position
   above: a declaration, an assignment, a `for` init, a return, an argument, a struct field, a
-  vector constructor's element and a conditional's arm. An array element keeps §18's element
+  vector constructor's element and a conditional's arm. A compound assignment refuses such a
+  literal with this sentence too: `a += 4294967295` and `a |= 4294967295` with an `i32` `a`, as
+  `-=`, `*=`, `/=`, `%=`, `&=` and `^=` do. An array element keeps §18's element
   message, and a module `const` its own range message.
 - **A written number in a builtin call's FIRST argument takes an integer peer's kind (#57).**
   An intrinsic's result type is its first argument's, and until roadmap 0.2 item 9 that position
@@ -5348,17 +5350,18 @@ same fold the array layer already takes. A shadow sampler has no default precisi
 it a real driver refuses the shader.
 
 **Measured, on Tint and on a WebGL2 driver.** Every accepted shape above compiles on both.
-Three refusals were measured too, and this surface says each first, in the author's own file:
+Four refusals were measured too, and this surface says each first, in the author's own file:
 
 | written | Tint | this compiler |
 | --- | --- | --- |
 | an ordinary `sampler` in `textureSampleCompare` | `no matching call` | `compares through a sampler_comparison; got sampler` |
-| a `sampler_comparison` in `textureSample` | `no matching call` | `filters a texel through an ordinary sampler` |
+| a `sampler_comparison` in `textureSample`, `textureSampleLevel`, `textureSampleBias` or `textureSampleGrad` | `no matching call` | `filters a texel through an ordinary sampler` |
+| a value that is no sampler (a vector, a number, a texture) where one of those four takes its sampler | `no matching call` | `reads through an ordinary sampler; got vec2` |
 | `textureSampleCompare` in a compute entry | `built-in cannot be used by compute pipeline stage` | `is only valid in a fragment shader` |
 
 The two sampler kinds are **not interchangeable in either direction**, and they are two IR kinds
 rather than a flag on one, so no site can read one as the other by accident. `tsc` refuses the
-same three through the ambient lib, before this compiler sees the file.
+same four through the ambient lib, before this compiler sees the file.
 
 **`textureSampleCompare` is fragment-only; `…Level` is not.** The first uses the implicit level
 of detail, which needs the derivatives only a fragment quad has, and joins `dpdx` and `fwidth`
@@ -7476,7 +7479,7 @@ interface VsOut {
 
 **`interpolate`, `invariant` and `blend_src` are attributes an author writes.** Each is an
 option of `location<n, T, O>`, its third type argument, or of `builtin<"...", O>`, its second
-(change 0111, D7; change 0135). A user-defined value that states an option writes its location. The value of `invariant` is `true` or `false`, written or through an alias that the program declares or imports: `type Yes = true`, `{ invariant: Yes }` is `{ invariant: true }`. The values of `interpolate` and `blend_src` are read the same way: `type S = "flat"`, `{ interpolate: S }` is `{ interpolate: "flat" }`, and `type Z = 0`, `{ blend_src: Z }` is `{ blend_src: 0 }`. A member name written as a string is the same member: `{ "interpolate": "flat" }`. The options may be a named type: an alias, an interface, a class of option fields, a generic alias or an intersection. `type Pos = { invariant: true }`, `builtin<"position", Pos>` is `builtin<"position", { invariant: true }>`. A member that is not an option name, a union of option types, an intersection that gives one option two values, and a form that is not supported yet are refused with `TS8028`. Each sentence is in the rows of "What is refused" (texts X, U, K and C1). All three parse and reach the emitted struct; `@align`, `@size`, `@offset` and
+(change 0111, D7; change 0135). A user-defined value that states an option writes its location. The value of `invariant` is `true` or `false`, written or through an alias that the program declares or imports: `type Yes = true`, `{ invariant: Yes }` is `{ invariant: true }`. The values of `interpolate` and `blend_src` are read the same way: `type S = "flat"`, `{ interpolate: S }` is `{ interpolate: "flat" }`, and `type Z = 0`, `{ blend_src: Z }` is `{ blend_src: 0 }`. A member name written as a string is the same member: `{ "interpolate": "flat" }`. The options may be a named type: an alias, an interface, a class of option fields, a generic alias or an intersection. `type Pos = { invariant: true }`, `builtin<"position", Pos>` is `builtin<"position", { invariant: true }>`. An attribute type may be a type alias too, at an entry parameter, an entry result and a struct field: `type L = location<3, vec4>`, `l: L` is `l: location<3, vec4>`, and `type P = builtin<"position", { invariant: true }>`, `p: P` is `p: builtin<"position", { invariant: true }>`. A chain of aliases and an imported alias are read the same way, and a refusal of the written form is the refusal of the alias form. A member that is not an option name, a union of option types, an intersection that gives one option two values, and a form that is not supported yet are refused with `TS8028`. Each sentence is in the rows of "What is refused" (texts X, U, K and C1). All three parse and reach the emitted struct; `@align`, `@size`, `@offset` and
 `@ignore` still do not (§2). The decorated form, `@interpolate("flat")`, `@invariant` and
 `@blend_src(1)` on a class field or an entry parameter, stays accepted until the release after
 the migration release (change 0111, D5).
@@ -7505,7 +7508,8 @@ carries its own rule, and WGSL has no interpolation to give it.
 | Written | Why |
 | --- | --- |
 | `ok: location<0, bool>`, or `ok: bool` as a user-defined input or output | a value passed between stages is a numeric scalar or a numeric vector; `bool` is not host-shareable. Send a `u32` and compare it. |
-| two members at one location | each slot carries one value. The exception is a dual-source pair, where the slot is the location AND the blend source. Checked after `extends` splices a base's fields in, and across an entry's parameter list as well as a struct. |
+| two members at one location | each slot carries one value. The exception is a dual-source pair, where the slot is the location AND the blend source. Checked after `extends` splices a base's fields in, and across an entry's parameter list as well as a struct. A field of a struct parameter beside a bare parameter, and the fields of two struct parameters, are checked together too: `"fs" puts "s.a" and "b" both at location<0, …>; each slot carries one value.` (a field is named by its parameter) |
+| the same `builtin<"…">` twice among the inputs of one entry (parameters and the fields of struct parameters), or twice among the fields of its result struct | an entry takes each built-in once: `"fs" puts "a" and "b" both at builtin<"position">; an entry takes each built-in once.` Two fields of one struct are one diagnostic at the struct: `Struct "VOut" puts "a" and "b" both at builtin<"position">; an entry takes each built-in once.` Tint refuses the module (`'@builtin(position)' appears multiple times as pipeline input`). |
 | `x: location<0, f32>` or `x: f32` on a compute entry | a compute shader has no user IO: it reads its work from resources and the built-in invocation ids. Both spellings — a bare parameter and a struct member. |
 | `i: builtin<"vertex_index", f32>` | each built-in value has one type, which `WGSL_BUILTIN_TYPES` holds; this one is `u32`. |
 | `{ interpolate: "perspective" }` on a `u32` varying | an integer has one interpolation and it is `flat`. Tint: `interpolation type must be 'flat' for integral user-defined IO types`, while GLSL answers from the type and emits `flat` whatever the attribute says. |
@@ -7523,6 +7527,7 @@ carries its own rule, and WGSL has no interpolation to give it.
 | a union of option types: `type O = { interpolate: "flat" } \| { interpolate: "linear" }`, `location<0, vec4, O>` | `TS8028`: `"O" is a union of option types, which is more than one set of options. A union does not say which set the program means. Write one set of options.` (text U) |
 | a member that is not an option name, in a named type or in place: `type O = { interpolate: "flat", color: 1 }`, `{ interpolate: "flat", color: 1 }` | `TS8028`: `"O" stands where options stand, and "color" is not an option. The options are interpolate, invariant and blend_src. Remove "color".` A member with no meaning on the GPU is not dropped with no word (text K). |
 | an intersection that gives one option two different values: `A & B` with `{ interpolate: "flat" }` and `{ interpolate: "linear" }` | `TS8028`: `"A & B" gives interpolate two values, "flat" and "linear", so no value is both. Write the option once.` The same value twice is one meaning and is read (text C1). |
+| an attribute type written in place with options where no entry input or output stands: the result of a helper function or a method, a local or module variable, an accessor, an arrow function, a type assertion, a type parameter constraint | `TS8028`: `"{ invariant: true }" is written where no entry input or output stands, and options mark an entry's input or output. Write them on an entry's parameter, result or struct field, or remove them.` Options mark an entry's input or output, so there they mean nothing, and they are not dropped with no word. |
 | a bare `@fragment` result that is a `builtin<…>` WGSL does not give a fragment output: `fs(): builtin<"position">` | `TS8025`, as on a struct field: `Builtin "position" is not a valid fragment output; it is a vertex output or fragment input.` |
 | a vertex output and a fragment input that disagree at one location | an interstage slot is one type, interpolated one way, on both sides. Compared in WGSL's canonical form, so `@interpolate(flat)` and `@interpolate(flat, first)` are one answer, and so are `@interpolate(perspective, center)` and no attribute at all. |
 

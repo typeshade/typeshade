@@ -1,6 +1,12 @@
 import type { RhiCompareFunction, RhiRenderPipelineDesc, RhiStencilOperation } from '../rhi.js';
 import type { GL } from './types.js';
 import type { PolygonOffsetClamp } from './state.js';
+import {
+  refuseClamp,
+  refuseMultisample,
+  refuseTargetsApart,
+  refuseVertexFormats,
+} from './pipeline-refusal.js';
 
 interface DrawFace {
   readonly func: number;
@@ -97,7 +103,52 @@ function stencilOpOf(gl: GL, op: RhiStencilOperation): number {
   return table[op];
 }
 
-export function drawStateOf(gl: GL, desc: RhiRenderPipelineDesc): DrawState {
+const DUAL_SOURCE_FACTORS: ReadonlySet<string> = new Set([
+  'src1',
+  'one-minus-src1',
+  'src1-alpha',
+  'one-minus-src1-alpha',
+]);
+
+function refuseUnknownNames(desc: RhiRenderPipelineDesc): void {
+  const where = desc.label ?? 'A render pipeline';
+  const topology = desc.primitive.topology;
+  if (!Object.hasOwn(GL_TOPOLOGY, topology))
+    throw new TypeError(
+      `${where}: "${String(topology)}" is not a topology; WebGPU's are ${Object.keys(GL_TOPOLOGY).join(', ')}.`,
+    );
+  const blend = desc.fragment?.targets[0]?.blend as
+    { color?: BlendComponent; alpha?: BlendComponent } | undefined;
+  if (blend === undefined) return;
+  for (const [f, d] of [
+    [blend.color?.srcFactor, 'one'],
+    [blend.alpha?.srcFactor, 'one'],
+    [blend.color?.dstFactor, 'zero'],
+    [blend.alpha?.dstFactor, 'zero'],
+  ] as const) {
+    const name = f ?? d;
+    if (DUAL_SOURCE_FACTORS.has(name))
+      throw new TypeError(
+        `${where}: the blend factor "${name}" (dual-source blending) is not supported yet on the WebGL2 tier (Rule 11.11).`,
+      );
+    if (!Object.hasOwn(GL_BLEND_FACTOR, name))
+      throw new TypeError(`${where}: "${String(f)}" is not a blend factor.`);
+  }
+  for (const o of [blend.color?.operation, blend.alpha?.operation])
+    if (!Object.hasOwn(GL_BLEND_OPERATION, o ?? 'add'))
+      throw new TypeError(`${where}: "${String(o)}" is not a blend operation.`);
+}
+
+export function drawStateOf(
+  gl: GL,
+  desc: RhiRenderPipelineDesc,
+  clampExtension: boolean,
+): DrawState {
+  refuseMultisample(desc);
+  refuseTargetsApart(desc);
+  refuseClamp(desc, clampExtension);
+  refuseVertexFormats(desc);
+  refuseUnknownNames(desc);
   const g = gl as unknown as Record<string, number>;
   // Why: WebGL2 has one blend state and one write mask for every target, so the first target's are used.
   const first = desc.fragment?.targets[0];

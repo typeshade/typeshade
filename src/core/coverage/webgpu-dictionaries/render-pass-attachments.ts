@@ -53,7 +53,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassColorAttachment.depthSlice`',
     covers: ['GPURenderPassColorAttachment.depthSlice'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"colorAttachments"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment',
+      'src/runtime/runtime/frame.ts#FrameImpl.pass~"colorAttachments"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment',
     webgpu: andGap(
       raw('RenderPipeline.draw(pass, …)', 'the host records its own pass with a slice'),
       6,
@@ -72,7 +72,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassColorAttachment.resolveTarget`',
     covers: ['GPURenderPassColorAttachment.resolveTarget'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"colorAttachments"; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"a multisampled target is not supported"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount"',
+      'src/runtime/runtime/frame.ts#FrameImpl.pass~"colorAttachments"; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"a multisampled target is not supported"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount"',
     webgpu: andGap(
       raw('RenderPipeline.draw(pass, …)', 'the host records its own pass with a resolve target'),
       3,

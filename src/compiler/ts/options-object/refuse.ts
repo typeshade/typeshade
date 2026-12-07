@@ -1,6 +1,6 @@
 // Implements: Rule 6.6 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
-import { attributeArgumentsOf, isAttributeType } from '../attribute-types.js';
+import { attributeArgumentsOf, attributeChainOf } from '../attribute-types.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/push-diag.js';
@@ -75,9 +75,8 @@ export function refuseOptionsObjects(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   let refused = false;
-  let at = type;
-  while (isAttributeType(at)) {
-    const { value, options } = attributeArgumentsOf(at);
+  for (const at of attributeChainOf(type)) {
+    const { options } = attributeArgumentsOf(at);
     const reported = options !== undefined && refuseUnknownName(options, sourceFile, diagnostics);
     const read = options === undefined ? undefined : optionsOf(options);
     if (reported) {
@@ -87,7 +86,6 @@ export function refuseOptionsObjects(
       pushDiag(diagnostics, sourceFile, options, text, TS_CODES.ATTRIBUTE_NAME);
       refused = true;
     }
-    at = value;
   }
   return refused;
 }

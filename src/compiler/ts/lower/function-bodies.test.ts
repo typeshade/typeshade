@@ -129,4 +129,18 @@ function bump(p: P) { p.x += 1.; }
     expect(h.compiler).toEqual([sentence]);
     expect(h.editor).toContain(sentence);
   });
+
+  it('names a method by the name the author wrote at a bare return', () => {
+    both(
+      '"use typeshade"\nclass P { k: f32 = 1; m(x: f32): f32 { if (x > 0) { return; } return x; } }\n',
+      'typeshade TS8021: Function "P.m" returns f32 but has a bare "return".',
+    );
+  });
+
+  it('names a plain function at a bare return as before', () => {
+    both(
+      '"use typeshade"\nexport function f(x: f32): f32 { if (x > 0) { return; } return x; }\n',
+      'typeshade TS8021: Function "f" returns f32 but has a bare "return".',
+    );
+  });
 });

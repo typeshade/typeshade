@@ -33,7 +33,7 @@ import { lowerArrayLiteral, refuseListSpread } from './lower/expression-array.js
 import { isOverrideType } from './overrides.js';
 import { inferredModuleValue } from './module-vars/inferred-value.js';
 import { lowerModuleLetList } from './module-vars/untyped-list.js';
-import { listValueOf } from './lower/expression-array/list-values.js';
+import { listValueOf, valueExprBinding } from './lower/expression-array/list-values.js';
 import { declaredCallIn, isFoldableConstExpr, writtenModuleName } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { eachNamespaceStatement } from './namespaces.js';
@@ -181,7 +181,7 @@ export function collectModuleVars(
       ...(moduleAbstractConst(sourceFile, c.name) !== undefined
         ? { abstract: moduleAbstractConst(sourceFile, c.name) }
         : {}),
-      ...(c.type.kind !== 'scalar' && c.valueExpr !== undefined ? { valueExpr: c.valueExpr } : {}),
+      ...valueExprBinding(c),
     });
   }
   const writtenStatics = writtenStaticFields(sourceFile);

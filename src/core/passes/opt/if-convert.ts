@@ -1,4 +1,5 @@
 import type { Expr, FuncDecl, ModuleDecl, ShaderType, Stmt } from '../../ir/index.js';
+import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { eachExpr } from '../../ir/visit.js';
 import { armValues, type LocalVar } from './if-convert/arms.js';
 import { isCheapAndPure } from './if-convert/pure.js';
@@ -34,9 +35,7 @@ function readCounts(f: FuncDecl): Map<string, number> {
 function namer(m: ModuleDecl, f: FuncDecl): () => string {
   const used = new Set<string>(f.params.map((p) => p.name));
   collectLocals(f.body, used);
-  for (const c of m.consts) used.add(c.name);
-  for (const g of m.funcs) used.add(g.name);
-  for (const b of m.bindings) used.add(b.name);
+  for (const name of moduleDeclaredNames(m)) used.add(name);
   let n = 0;
   return () => {
     while (used.has(`_ifc${String(n)}`)) n++;

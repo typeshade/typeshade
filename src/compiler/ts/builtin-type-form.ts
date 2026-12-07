@@ -67,17 +67,40 @@ function declaredBy(ref: ts.TypeReferenceNode): ts.Node {
   return declares ? holder : ref;
 }
 
+function holdersOf(
+  ref: ts.TypeReferenceNode,
+  sf: ts.SourceFile,
+  seen: Set<string> = new Set(),
+): ts.Node[] {
+  const alias = ref.parent;
+  if (!ts.isTypeAliasDeclaration(alias) || alias.type !== ref) return [declaredBy(ref)];
+  if (seen.has(alias.name.text)) return [ref];
+  seen.add(alias.name.text);
+  const holders: ts.Node[] = [ref];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isTypeReferenceNode(node) &&
+      ts.isIdentifier(node.typeName) &&
+      node.typeName.text === alias.name.text
+    )
+      holders.push(...holdersOf(node, sf, seen));
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return holders;
+}
+
 export function warnWrittenBuiltinTypes(
   sf: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   for (const { ref, name, written } of writtenBuiltinTypes(sf)) {
-    const holder = declaredBy(ref);
-    const start = holder.getStart(sf);
-    const end = holder.getEnd();
+    const holders = holdersOf(ref, sf);
     if (
       diagnostics.some(
-        (d) => d.category === 'error' && d.start >= start && d.start + d.length <= end,
+        (d) =>
+          d.category === 'error' &&
+          holders.some((h) => d.start >= h.getStart(sf) && d.start + d.length <= h.getEnd()),
       )
     )
       continue;

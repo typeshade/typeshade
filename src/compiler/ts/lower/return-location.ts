@@ -4,8 +4,8 @@ import { makeDiagnostic, type TsCompilerDiagnostic } from '../diagnostic.js';
 import {
   MAX_LOCATION,
   attributeArgumentsOf,
+  attributeChainOf,
   builtinNameOf,
-  isAttributeType,
   locationRefusal,
   typeDecoratorsOfType,
 } from '../attribute-types.js';
@@ -83,8 +83,7 @@ export function returnLocationAttr(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): string {
-  let at = resultType;
-  while (isAttributeType(at)) {
+  for (const at of attributeChainOf(resultType)) {
     if ((at.typeName as ts.Identifier).text === 'location') {
       refuseBlendSource(at, entryName, sourceFile, diagnostics);
       const written = at.typeArguments?.[0];
@@ -106,7 +105,6 @@ export function returnLocationAttr(
       pushOnce(diagnostics, diagnostic);
       return `@location(0)${returnInterpolate(resultType, entryName, ret, sourceFile, diagnostics)}`;
     }
-    at = attributeArgumentsOf(at).value;
   }
   return '@location(0)';
 }
@@ -118,8 +116,7 @@ export interface ReturnBuiltin {
 }
 
 export function returnBuiltinOf(resultType: ts.TypeNode | undefined): ReturnBuiltin | undefined {
-  let at = resultType;
-  while (isAttributeType(at)) {
+  for (const at of attributeChainOf(resultType)) {
     if ((at.typeName as ts.Identifier).text === 'builtin') {
       const name = builtinNameOf(at);
       if (name === undefined) return undefined;
@@ -129,7 +126,6 @@ export function returnBuiltinOf(resultType: ts.TypeNode | undefined): ReturnBuil
         invariant: isInvariantTrue(attributeArgumentsOf(at).options),
       };
     }
-    at = attributeArgumentsOf(at).value;
   }
   return undefined;
 }

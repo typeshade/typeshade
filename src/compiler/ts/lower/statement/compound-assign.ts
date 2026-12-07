@@ -30,6 +30,7 @@ import {
   retargetLit,
 } from '../../numeric.js';
 import {
+  fitsTarget,
   isIntScalar,
   isKindlessBitwise,
   kindlessDeclaration,
@@ -185,6 +186,17 @@ function lowerAssignOpTo(
       (callee) => scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined,
     );
   }
+  if (
+    value.op === 'lit' &&
+    typeof value.value === 'number' &&
+    isIntScalar(target.type) &&
+    !statesType(right) &&
+    takesIntLiteral(value, right) &&
+    !fitsTarget(value.value, target.type) &&
+    reportIntLitRange(value, right, target.type, sourceFile, diagnostics) !== undefined
+  ) {
+    return undefined;
+  }
   if (isKindlessBitwise(value)) {
     if (isIntScalar(target.type)) {
       value = retargetIntLitCtx(value, right, target.type, false);
@@ -197,7 +209,8 @@ function lowerAssignOpTo(
     typeof value.value === 'number' &&
     isNumericScalar(target.type) &&
     !statesType(right) &&
-    (!isIntScalar(target.type) || takesIntLiteral(value, right))
+    (!isIntScalar(target.type) ||
+      (takesIntLiteral(value, right) && fitsTarget(value.value, target.type)))
   ) {
     value = { op: 'lit', type: target.type, value: value.value };
   } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {

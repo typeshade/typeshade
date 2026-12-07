@@ -1,6 +1,8 @@
 // Implements: Rule 6.6, Rule 6.7, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
 import { optionLiteralOf, optionValueOf } from './option-value.js';
+import { aliasTargetsOf } from './type-map/alias-targets.js';
+import { namesInScope } from './unknown-names.js';
 import { isOptionsArgument } from './options-object/is-options-argument.js';
 import { optionsOf } from './options-object/read.js';
 import type { Bindings } from './options-object/types.js';
@@ -71,6 +73,51 @@ export function isAttributeType(node: ts.TypeNode | undefined): node is ts.TypeR
     ts.isIdentifier(node.typeName) &&
     Object.hasOwn(ATTRIBUTE_TYPES, node.typeName.text)
   );
+}
+
+function standsShadowed(node: ts.TypeReferenceNode, name: string): boolean {
+  return namesInScope(node, 'type')
+    .slice(0, -1)
+    .some((names) => names.includes(name));
+}
+
+function attributeTypeBehind(
+  node: ts.TypeNode | undefined,
+  followed: ReadonlySet<string>,
+  via: readonly ts.TypeReferenceNode[],
+): ts.TypeReferenceNode | undefined {
+  if (isAttributeType(node))
+    return via.some((reference) =>
+      standsShadowed(reference, (reference.typeName as ts.Identifier).text),
+    )
+      ? undefined
+      : node;
+  if (
+    node === undefined ||
+    !ts.isTypeReferenceNode(node) ||
+    !ts.isIdentifier(node.typeName) ||
+    node.typeArguments !== undefined
+  )
+    return undefined;
+  const name = node.typeName.text;
+  const target = aliasTargetsOf(node.getSourceFile()).get(name);
+  if (target === undefined || followed.has(name)) return undefined;
+  return attributeTypeBehind(target, new Set([...followed, name]), [...via, node]);
+}
+
+export function attributeTypeOf(node: ts.TypeNode | undefined): ts.TypeReferenceNode | undefined {
+  return attributeTypeBehind(node, new Set(), []);
+}
+
+export function attributeChainOf(type: ts.TypeNode | undefined): readonly ts.TypeReferenceNode[] {
+  const chain: ts.TypeReferenceNode[] = [];
+  for (
+    let ref = attributeTypeOf(type);
+    ref !== undefined && !chain.includes(ref);
+    ref = attributeTypeOf(attributeArgumentsOf(ref).value)
+  )
+    chain.push(ref);
+  return chain;
 }
 
 export function valueTypeOf(node: ts.TypeNode): ts.TypeNode {
@@ -162,9 +209,7 @@ export function typeDecoratorsOfType(
     made.add(d);
     out.push(d);
   };
-  let at = type;
-  while (isAttributeType(at)) {
-    const ref = at;
+  for (const ref of attributeChainOf(type)) {
     const name = ref.typeName as ts.Identifier;
     const args = ref.typeArguments ?? ts.factory.createNodeArray<ts.TypeNode>();
     if (name.text === 'inout' || name.text === 'out') {
@@ -187,7 +232,6 @@ export function typeDecoratorsOfType(
         if (optionArgs !== undefined) decorator(calleeOf(member, optionName), optionArgs, member);
       }
     }
-    at = attributeArgumentsOf(ref).value;
   }
   return out;
 }
