@@ -7,6 +7,7 @@ import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { typeKey } from '../../core/ir/types.js';
 import { WGSL_BUILTIN_TYPES, type FixedTypeBuiltinName } from '../../core/sot.js';
+import { refuseOptionsOutsidePlaces } from './options-object/outside-places.js';
 import { writesAnObject } from './object-reference/places.js';
 
 export const STAGE_DECORATORS: ReadonlySet<string> = new Set([
@@ -214,6 +215,7 @@ export function refuseRemovedQualifiers(
 }
 
 export function refuseQualifierTypes(sf: ts.SourceFile, diagnostics: TsCompilerDiagnostic[]): void {
+  refuseOptionsOutsidePlaces(sf, diagnostics);
   const declared = declaredTypeNames(sf);
   const visit = (node: ts.Node): void => {
     if (isQualifierTypeForm(node, declared)) {
