@@ -100,13 +100,21 @@ describe('a pipeline creation that succeeds', () => {
   });
 
   it('is not cached when a limit refuses it before the device is asked', async () => {
-    const { program, calls } = await failingOnce(
-      'createComputePipelineAsync',
-      COMPUTE,
-      'c.shade.ts',
-    );
-    await expect(program.compute('nope')).rejects.toThrow();
-    await expect(program.compute('nope')).rejects.toThrow();
-    expect(calls.count).toBe(0);
+    const fake = poolDevice({ maxStorageBuffersPerShaderStage: 0 });
+    let asked = 0;
+    (fake.device as unknown as Record<Creator, () => Promise<object>>).createComputePipelineAsync =
+      async () => {
+        asked += 1;
+        return {};
+      };
+    const rt = await createRuntime({ device: fake.device });
+    const program = rt.load(manifestOf(COMPUTE, 'c.shade.ts'));
+    await expect(program.compute('main')).rejects.toThrow(/maxStorageBuffersPerShaderStage/);
+    await expect(program.compute('main')).rejects.toThrow(/maxStorageBuffersPerShaderStage/);
+    expect(asked).toBe(0);
+    const other = await createRuntime({ device: poolDevice().device });
+    await expect(
+      other.load(manifestOf(COMPUTE, 'c.shade.ts')).compute('main'),
+    ).resolves.toBeDefined();
   });
 });

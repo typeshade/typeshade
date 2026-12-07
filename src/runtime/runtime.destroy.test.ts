@@ -30,6 +30,13 @@ describe('rt.destroy() on a runtime over the device of the host', () => {
     expect(fake.textures.map((t) => t.destroyed)).toEqual([1, 1]);
   });
 
+  it('leaves the device of the host alone', async () => {
+    const { fake, rt } = await made();
+    rt.texture(OPTIONS);
+    rt.destroy();
+    expect(fake.destroyed()).toBe(0);
+  });
+
   it('leaves a texture of the host alone', async () => {
     const { fake, rt } = await made();
     const host = fake.device.createTexture({ size: [2, 2], format: 'rgba8unorm' });

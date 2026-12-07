@@ -22,12 +22,13 @@ export interface HeldMap {
   open(): void;
 }
 
-export function poolDevice() {
+export function poolDevice(limits: Record<string, number> = {}) {
   const made: FakeBuffer[] = [];
   const textures: FakeTexture[] = [];
   const staged: FakeBuffer[] = [];
   const written: FakeBuffer[] = [];
   let hold: ((buffer: FakeBuffer) => Promise<void>) | undefined;
+  let destroyedDevice = 0;
   const scopes: (string | null)[] = [];
   let failure: string | undefined;
   const createBuffer = (d: { size: number; usage: number }): FakeBuffer => {
@@ -71,7 +72,7 @@ export function poolDevice() {
   });
   const device = {
     features: new Set<string>(),
-    limits: {},
+    limits,
     queue: {
       submit() {},
       writeBuffer: (to: FakeBuffer) => {
@@ -106,6 +107,9 @@ export function poolDevice() {
     createComputePipelineAsync: async () => ({}),
     createRenderPipelineAsync: async () => ({}),
     createCommandEncoder,
+    destroy: () => {
+      destroyedDevice++;
+    },
     pushErrorScope: () => {
       scopes.push(null);
     },
@@ -119,6 +123,7 @@ export function poolDevice() {
     made,
     textures,
     staged,
+    destroyed: (): number => destroyedDevice,
     passes: begun,
     openScopes: (): number => scopes.length,
     failNextWrite(message: string): void {

@@ -3,6 +3,7 @@
 // manifest's layouts. It automates what the compiler knows and nothing else: fixed-function
 // state is the host's, written in `RenderState`.
 
+import { checkDispatchSize } from './program/dispatch-size.js';
 import {
   at,
   constantsOf,
@@ -1921,22 +1922,6 @@ function computePass(rhi: RhiDevice, target: object): { pass: RhiComputePass; en
   );
 }
 
-/** Refuse a dispatch with more workgroups in one dimension than the device dispatches (change
- *  0051, R6). Throws a `RangeError`. */
-function checkDispatchSize(
-  limits: Readonly<Record<string, number>>,
-  e: PackEntry,
-  wg: readonly [number, number, number],
-): void {
-  const max = limits.maxComputeWorkgroupsPerDimension;
-  if (max === undefined) return;
-  for (let axis = 0; axis < 3; axis++)
-    if (wg[axis]! > max)
-      throw new RangeError(
-        `"${e.name}"${at(e)}: ${wg[axis]} workgroups in ${'xyz'[axis]}; this device dispatches at most ${max} in one dimension (maxComputeWorkgroupsPerDimension).`,
-      );
-}
-
 export class ComputePipelineImpl implements ComputePipeline {
   constructor(
     private readonly program: ProgramImpl,
@@ -2026,7 +2011,8 @@ export class RenderPipelineImpl implements RenderPipeline {
   draw(target: object, bindings: Bindings, geometry: Geometry): void {
     // A draw the checks refuse, its geometry's among them, fixes no open element (change 0138,
     // Amendment A12, D2).
-    tentatively(() => this.#draw(target, bindings, geometry));
+    const rt = this.program.rt;
+    tentatively(() => rt.recordingInto(target, () => this.#draw(target, bindings, geometry)));
   }
 
   #draw(target: object, bindings: Bindings, geometry: Geometry): void {

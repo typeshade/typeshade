@@ -72,6 +72,33 @@ describe('a call that a binding refuses leaves no console row and takes no conso
     expect((await frame.submit()).console).toEqual([]);
   });
 
+  it('a dispatch into a target that is no encoder or pass', async () => {
+    const { rt, program } = await loaded();
+    const pipeline = await program(COMPUTE, 'c.shade.ts').compute('main');
+    expect(() => pipeline.dispatch({}, { xs: new Float32Array(4) }, 1)).toThrow();
+    const frame = rt.frame();
+    expect((await frame.submit()).console).toEqual([]);
+    const encoder = rt.frame().encoder;
+    expect(() =>
+      pipeline.dispatch({ not: 'an encoder' }, { xs: new Float32Array(4) }, 1),
+    ).toThrow();
+    expect(await rt.submit(encoder)).toEqual({ console: [] });
+  });
+
+  it.each([
+    ['no vertices', { count: 3 }],
+    ['vertices that are no buffer of the device', { vertices: {}, count: 3 }],
+  ])('a draw whose geometry has %s', async (_name, geometry) => {
+    const { rt, program } = await loaded();
+    const pipeline = await program(RENDER, 'r.shade.ts').render();
+    const target = rt.texture({ size: [4, 4], format: 'rgba8unorm' });
+    const frame = rt.frame();
+    frame.pass({ color: [target] }, (pass) => {
+      expect(() => pass.draw(pipeline, { k: 1 }, geometry as never)).toThrow();
+    });
+    expect((await frame.submit()).console).toEqual([]);
+  });
+
   it('a call that runs still takes one console buffer and reports one row', async () => {
     const { fake, rt, program } = await loaded();
     const pipeline = await program(COMPUTE, 'c.shade.ts').compute('main');
