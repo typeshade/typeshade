@@ -72,7 +72,8 @@ describe('the layer signal', () => {
   it('states which files the signal reads', () => {
     const withPolicy = createContextFromSources({
       ...SOURCES,
-      'scripts/code-shape/layer-policy.test.ts': `const MAY_IMPORT = { core: [] };\nconst KNOWN = [];\n`,
+      'scripts/code-shape/layer-policy.test.ts': `const KNOWN = [];\n`,
+      'scripts/code-shape/layer-order.json': `{ "core": [] }`,
     });
     expect(summariseLayer(withPolicy, []).join('\n')).toContain(
       'every file of src/ except *.test.ts',
@@ -83,17 +84,28 @@ describe('the layer signal', () => {
     expect(layerSignal(undefined)(ctx)).toEqual([]);
   });
 
-  it('reads the policy from the source text of the policy test in the program', () => {
+  it('reads KNOWN from the policy test and the order from the JSON file, both in the program', () => {
     const withPolicy = createContextFromSources({
       ...SOURCES,
-      'scripts/code-shape/layer-policy.test.ts': `const MAY_IMPORT = { core: [], rhi: ['core'], runtime: ['core', 'rhi'] };\nconst KNOWN = ['core/low.ts -> rhi/known.ts'];\n`,
+      'scripts/code-shape/layer-policy.test.ts': `const KNOWN = ['core/low.ts -> rhi/known.ts'];\n`,
+      'scripts/code-shape/layer-order.json': `{ "core": [], "rhi": ["core"], "runtime": ["core", "rhi"] }`,
     });
     const found = layer(withPolicy);
     expect(found.map((finding) => finding.file)).toEqual(['src/core/low.ts']);
     expect(summariseLayer(withPolicy, found).slice(0, 2)).toEqual([
-      '3 edges against MAY_IMPORT, from 1 files.',
+      '3 edges against the layer order, from 1 files.',
       '1 of them are in KNOWN, 2 are not.',
     ]);
+  });
+
+  it('reads nothing when the JSON file is not a record of string lists', () => {
+    const broken = createContextFromSources({
+      ...SOURCES,
+      'scripts/code-shape/layer-policy.test.ts': `const KNOWN = [];\n`,
+      'scripts/code-shape/layer-order.json': `{ "core": "rhi" }`,
+    });
+    expect(layer(broken)).toEqual([]);
+    expect(summariseLayer(broken, [])[0]).toContain('was not read');
   });
 
   it('says so when the policy was not read', () => {
