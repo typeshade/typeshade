@@ -1755,12 +1755,7 @@ export class ProgramImpl implements Program {
   }
 
   /** The bind groups for `values` under `shape`, the console buffer bound where it records. */
-  bindGroups(
-    shape: PipelineShape,
-    entry: PackEntry,
-    values: Bindings,
-    consoleBuffer: RhiBuffer | undefined,
-  ): RhiBindGroup[] {
+  bindGroups(shape: PipelineShape, entry: PackEntry, values: Bindings): RhiBindGroup[] {
     if (typeof values !== 'object' || values === null)
       throw new TypeError(
         `"${entry.name}"${at(entry)}: the bindings are ${describe(values)}, not an object.`,
@@ -1778,20 +1773,23 @@ export class ProgramImpl implements Program {
           }.`,
         );
     // A binding the check refuses leaves every element it fixed open (Amendment A12, D2).
-    return tentatively(() => this.#groups(shape, entry, values, consoleBuffer));
+    return tentatively(() => this.#groups(shape, entry, values));
   }
 
-  #groups(
-    shape: PipelineShape,
-    entry: PackEntry,
-    values: Bindings,
-    consoleBuffer: RhiBuffer | undefined,
-  ): RhiBindGroup[] {
-    return shape.groups.map((g) => {
+  #groups(shape: PipelineShape, entry: PackEntry, values: Bindings): RhiBindGroup[] {
+    const resolved = shape.groups.map((g) =>
+      g.slots.map((s) =>
+        s.binding.name === '_console' ? undefined : this.#resource(s, entry, values),
+      ),
+    );
+    const recorder = shape.console;
+    const consoleBuffer =
+      recorder !== undefined ? this.rt.consoleBuffer(recorder.log, recorder.entry) : undefined;
+    return shape.groups.map((g, gi) => {
       const resources: { binding: number; resource: RhiBindResource }[] = [];
       const key: (number | string)[] = [];
-      for (const s of g.slots) {
-        const r = this.#resource(s, entry, values, consoleBuffer);
+      for (const [si, s] of g.slots.entries()) {
+        const r = resolved[gi]![si] ?? { buffer: consoleBuffer! };
         resources.push({ binding: s.binding.binding, resource: r });
         const id = idOf(
           'buffer' in r ? r.buffer : 'view' in r ? r.view : 'sampler' in r ? r.sampler : r.native,
@@ -1804,14 +1802,8 @@ export class ProgramImpl implements Program {
     });
   }
 
-  #resource(
-    s: Slot,
-    entry: PackEntry,
-    values: Bindings,
-    consoleBuffer: RhiBuffer | undefined,
-  ): RhiBindResource {
+  #resource(s: Slot, entry: PackEntry, values: Bindings): RhiBindResource {
     const b = s.binding;
-    if (b.name === '_console') return { buffer: consoleBuffer! };
     if (b.name === '_fp64') return { view: this.rt.guardView() };
     const v = values[b.name];
     const where = `"${entry.name}"${at(entry)}, binding "${b.name}" (${b.type})`;
@@ -1967,13 +1959,9 @@ export class ComputePipelineImpl implements ComputePipeline {
   #dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
     const wg = workgroupsOf(this.e, workgroups);
     const rt = this.program.rt;
-    // The checks run before the console buffer is taken, so a refused call leaves no row (R5, R6).
     this.program.checkBindingSizes(this.shape, this.e, bindings);
     checkDispatchSize(rt.limits, this.e, wg);
-    const recorder = this.shape.console;
-    const consoleBuffer =
-      recorder !== undefined ? rt.consoleBuffer(recorder.log, recorder.entry) : undefined;
-    const groups = this.program.bindGroups(this.shape, this.e, bindings, consoleBuffer);
+    const groups = this.program.bindGroups(this.shape, this.e, bindings);
     const { pass, end } = computePass(rt.rhi, target);
     pass.setPipeline(this.gpu);
     groups.forEach((g, i) => pass.setBindGroup(i, g));
@@ -1993,11 +1981,7 @@ export class ComputePipelineImpl implements ComputePipeline {
     grid:
       readonly [number, number, number] | { readonly buffer: RhiBuffer; readonly offset: number },
   ): void {
-    const rt = this.program.rt;
-    const recorder = this.shape.console;
-    const consoleBuffer =
-      recorder !== undefined ? rt.consoleBuffer(recorder.log, recorder.entry) : undefined;
-    const groups = this.program.bindGroups(this.shape, this.e, bindings, consoleBuffer);
+    const groups = this.program.bindGroups(this.shape, this.e, bindings);
     pass.setPipeline(this.gpu);
     groups.forEach((g, i) => pass.setBindGroup(i, g));
     if ('buffer' in grid) pass.dispatchWorkgroupsIndirect(grid.buffer, grid.offset);
@@ -2069,12 +2053,8 @@ export class RenderPipelineImpl implements RenderPipeline {
       );
     // The pass must fit the pipeline's stencil (F6(a)). A host's own encoder has no pass state: no check.
     if (state !== undefined) checkPassFit(entry.name, this.depth, this.writes, state);
-    const rt = this.program.rt;
     this.program.checkBindingSizes(this.shape, entry, bindings);
-    const recorder = this.shape.console;
-    const consoleBuffer =
-      recorder !== undefined ? rt.consoleBuffer(recorder.log, recorder.entry) : undefined;
-    const groups = this.program.bindGroups(this.shape, entry, bindings, consoleBuffer);
+    const groups = this.program.bindGroups(this.shape, entry, bindings);
     pass.setPipeline(this.gpu);
     groups.forEach((g, i) => pass.setBindGroup(i, g));
     // A declared constant is set for this draw; a draw that declares none gets the pass value

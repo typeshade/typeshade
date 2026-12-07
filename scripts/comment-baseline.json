@@ -488,7 +488,7 @@
   "src/runtime/limits-layout.test.ts": 14,
   "src/runtime/limits.test.ts": 6,
   "src/runtime/limits.ts": 18,
-  "src/runtime/program.ts": 200,
+  "src/runtime/program.ts": 199,
   "src/runtime/region.ts": 46,
   "src/runtime/render-state-parity.test.ts": 38,
   "src/runtime/render-state-types.test.ts": 24,
