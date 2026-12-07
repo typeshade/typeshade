@@ -1246,6 +1246,7 @@ The rise goes in a pull request of its own, since a `Move: pure` range cannot ch
 The conditions and the two limits are in `CLAUDE.md`, Merging: 0.2% for one pull request, and 1% above the number at `c4a12d3f`.
 The orchestrating session measures the rise and merges the budget pull request (`docs/structure-slice-playbook.md`, The bundle budget).
 The 1% limit is held by `src/bundle-ceiling-policy.test.ts`, which reads `scripts/bundle-ceiling.json`.
+The owner's decision of 2026-12-07 (`CLAUDE.md`, Merging) superseded both limits: the ceiling is now set per milestone at the measured size plus 3%.
 Authority: the owner's answer of 2026-11-24 ("추천") to the rule that the conversation recommended.
 
 Fact, measured on 2026-11-24 with `bun scripts/bundle-boundary.ts`: `src/runtime/runtime.ts` loads `src/runtime/gl.ts` with a dynamic `import()`, and the check builds one chunk.
@@ -1260,6 +1261,7 @@ Decision D15: two more kinds of budget rise merge without a separate "merge" fro
 Kind (a): a pull request that implements a proposal already `accepted` on `main` raises its own budget to the measured numbers, inside the same pull request, as before D14.
 Kind (b): a pull request that sets the budget to the measured size of a `main` that a race put over the budget is approved in advance.
 The limit: the 1% ceiling test of #1597 (`src/bundle-ceiling-policy.test.ts`) holds the total for D14 and D15. Past a ceiling of `scripts/bundle-ceiling.json`, the owner decides.
+The owner's decision of 2026-12-07 (`CLAUDE.md`, Merging) superseded this limit: the ceiling is now set per milestone at the measured size plus 3%.
 Any other rise waits for the owner. The conditions are in `CLAUDE.md`, Merging.
 Authority: the owner's answer of 2026-11-25 ("추천안대로") to the recommendation of the orchestrating session.
 Reason: on 2026-11-24 two pull requests each passed alone (#1590, a feature; #1578, a move) and together put `main` over the budget.

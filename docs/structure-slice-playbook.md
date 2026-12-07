@@ -131,7 +131,9 @@ Each rule names the pull request that showed it.
 
 ## The bundle budget
 
-A `Move:` range may not change `scripts/bundle-budget.json`. `CLAUDE.md` (Merging) approves in advance a budget pull request for the rise that a `Move: pure` range causes, within two limits. The orchestrating session measures the rise and merges that pull request. One agent then measures, and one pull request at a time changes the file.
+A `Move:` range may not change `scripts/bundle-budget.json`. The rise that a `Move: pure` range causes goes in a pull request of its own, before the moves. That pull request sets each exceeded number to the measured number, and no more. Each new number stays at or under its ceiling in `scripts/bundle-ceiling.json`. The `CHANGELOG.md` entry gives the bytes (`CLAUDE.md`, Merging). The orchestrating session measures the rise and merges that pull request. One agent then measures, and one pull request at a time changes the file.
+
+If a number would pass its ceiling, stop and report to the orchestrating session. The owner decides, or the rise waits for the reset at the end of the milestone. A pull request never raises a ceiling.
 
 Do this when `bun scripts/bundle-boundary.ts` prints FAIL for a budget at the head of step C:
 
