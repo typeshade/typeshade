@@ -4,7 +4,7 @@ import { candidateOf } from './candidates.js';
 import { declaresContractMember } from './contract-declared.js';
 import { collectClassStatement } from './class-statement.js';
 import { checkClassMemberShapes } from './class-member-check.js';
-import { isOptionsOnlyClass } from './options-only-classes.js';
+import { isOnlyAtOptions } from '../options-object/only-at-options.js';
 import type { CollectionState } from './collection-state.js';
 import { isMixinDeclaration, returnedClass } from '../mixins.js';
 import { refuseNamespaceStatement } from '../namespaces.js';
@@ -64,7 +64,7 @@ export function collectStatements(state: CollectionState, walk: StatementWalk): 
       continue;
     }
     if (!ts.isClassDeclaration(stmt) || !stmt.name) continue;
-    if (prefix === '' && isOptionsOnlyClass(state.sourceFile, stmt.name.text)) continue;
+    if (prefix === '' && isOnlyAtOptions(state.sourceFile, stmt.name.text)) continue;
     collectClassStatement(state, stmt, prefix);
   }
 }

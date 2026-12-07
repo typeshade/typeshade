@@ -1,13 +1,54 @@
 import ts from 'typescript';
+import { attributeArgumentsOf, isAttributeType } from '../attribute-types.js';
+import { UTILITY_TYPES } from '../options-object/gather.js';
+import { isOnlyAtOptions } from '../options-object/only-at-options.js';
 import { namedByContext } from './shape-context.js';
 import { resolvedFieldType } from './shape-field-type.js';
 
 const OPTION_HOLDERS: ReadonlySet<string> = new Set(['builtin', 'location']);
 
+function standsOnlyForOptions(node: ts.TypeNode): boolean {
+  let at: ts.Node = node;
+  while (
+    at.parent !== undefined &&
+    (ts.isIntersectionTypeNode(at.parent) ||
+      ts.isUnionTypeNode(at.parent) ||
+      ts.isParenthesizedTypeNode(at.parent))
+  )
+    at = at.parent;
+  const declaration = at.parent;
+  return (
+    declaration !== undefined &&
+    ts.isTypeAliasDeclaration(declaration) &&
+    declaration.type === at &&
+    isOnlyAtOptions(node.getSourceFile(), declaration.name.text)
+  );
+}
+
+function standsInOptions(node: ts.TypeNode): boolean {
+  let at: ts.Node = node;
+  while (
+    at.parent !== undefined &&
+    (ts.isIntersectionTypeNode(at.parent) ||
+      ts.isUnionTypeNode(at.parent) ||
+      ts.isParenthesizedTypeNode(at.parent) ||
+      (ts.isTypeReferenceNode(at.parent) &&
+        ts.isIdentifier(at.parent.typeName) &&
+        UTILITY_TYPES.has(at.parent.typeName.text)))
+  )
+    at = at.parent;
+  const outer = at.parent;
+  return (
+    outer !== undefined &&
+    isAttributeType(outer as ts.TypeNode) &&
+    attributeArgumentsOf(outer as ts.TypeReferenceNode).options === at
+  );
+}
+
 export function isShapeLiteral(node: ts.TypeNode): node is ts.TypeLiteralNode {
   if (!ts.isTypeLiteralNode(node)) return false;
   const parent = node.parent;
-  if (parent === undefined) return false;
+  if (parent === undefined || standsInOptions(node) || standsOnlyForOptions(node)) return false;
   if (ts.isTypeAliasDeclaration(parent) && parent.type === node) return false;
   if (ts.isParameter(parent) && ts.isIdentifier(parent.name) && parent.name.text === 'this')
     return false;

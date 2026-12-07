@@ -54,16 +54,21 @@ function closure(seeds: ReadonlySet<string>, byHome: ReadonlyMap<string | undefi
 
 const cache = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
 
-function optionsOnlyClasses(sourceFile: ts.SourceFile): ReadonlySet<string> {
+function onlyAtOptions(sourceFile: ts.SourceFile): ReadonlySet<string> {
   const known = cache.get(sourceFile);
   if (known !== undefined) return known;
   const out = new Set<string>();
-  const classes = sourceFile.statements.filter(ts.isClassDeclaration);
-  if (classes.length > 0) {
+  const declarations = sourceFile.statements.filter(
+    (stmt): stmt is ts.ClassDeclaration | ts.InterfaceDeclaration | ts.TypeAliasDeclaration =>
+      ts.isClassDeclaration(stmt) ||
+      ts.isInterfaceDeclaration(stmt) ||
+      ts.isTypeAliasDeclaration(stmt),
+  );
+  if (declarations.length > 0) {
     const scan = scanOf(sourceFile);
     const used = closure(scan.byHome.get(undefined) ?? new Set(), scan.byHome);
     const atOptions = closure(scan.inOptions, scan.byHome);
-    for (const declaration of classes) {
+    for (const declaration of declarations) {
       const name = declaration.name?.text;
       if (name !== undefined && atOptions.has(name) && !used.has(name)) out.add(name);
     }
@@ -72,6 +77,6 @@ function optionsOnlyClasses(sourceFile: ts.SourceFile): ReadonlySet<string> {
   return out;
 }
 
-export function isOptionsOnlyClass(sourceFile: ts.SourceFile, name: string): boolean {
-  return optionsOnlyClasses(sourceFile).has(name);
+export function isOnlyAtOptions(sourceFile: ts.SourceFile, name: string): boolean {
+  return onlyAtOptions(sourceFile).has(name);
 }
