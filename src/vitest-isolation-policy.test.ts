@@ -65,7 +65,7 @@ describe('a test file that mocks a module runs in an isolated project (vitest.co
     const missing = calling.filter((path) => !MOCKS.includes(path));
     expect(
       missing,
-      `${missing.join(', ')} call vi.mock or vi.doMock outside an isolated project: a mock takes effect only for a module that the worker loads after it, and the shared project reuses modules. List each file in MOCKS of vitest.config.ts.`,
+      `${missing.join(', ')} call vi.mock or vi.doMock outside an isolated project: a mock takes effect only for a module that the worker loads after it, and the shared project reuses modules (CLAUDE.md, A test leaves the worker as it found it). List each file in MOCKS of vitest.config.ts.`,
     ).toEqual([]);
   });
 
@@ -73,16 +73,28 @@ describe('a test file that mocks a module runs in an isolated project (vitest.co
     const stale = MOCKS.filter((path) => !calling.includes(path));
     expect(
       stale,
-      `${stale.join(', ')} are in MOCKS of vitest.config.ts and do not exist or call neither vi.mock nor vi.doMock. Remove each entry.`,
+      `${stale.join(', ')} are in MOCKS of vitest.config.ts and do not exist or call neither vi.mock nor vi.doMock (CLAUDE.md, A test leaves the worker as it found it). Remove each entry.`,
     ).toEqual([]);
   });
 
   it('puts each test file in one project', () => {
     const lists = [MOCKS, FP64, NO_INLINING];
     const all = lists.flat();
-    expect(all.filter((path, index) => all.indexOf(path) !== index)).toEqual([]);
-    expect(all.filter((path) => !files.includes(path))).toEqual([]);
-    expect(NO_INLINING_MOCKS.filter((path) => !MOCKS.includes(path))).toEqual([]);
+    expect(
+      all.filter((path, index) => all.indexOf(path) !== index),
+      'Each file is in more than one of MOCKS, FP64 and NO_INLINING of vitest.config.ts, so it ' +
+        'would run in two projects. Keep each file in one list and remove it from the others.',
+    ).toEqual([]);
+    expect(
+      all.filter((path) => !files.includes(path)),
+      'Each file is in MOCKS, FP64 or NO_INLINING of vitest.config.ts and is not a test file of ' +
+        'src, scripts or examples. Fix the path, or remove the entry.',
+    ).toEqual([]);
+    expect(
+      NO_INLINING_MOCKS.filter((path) => !MOCKS.includes(path)),
+      'Each file is in NO_INLINING_MOCKS of vitest.config.ts and not in MOCKS. Add the file to ' +
+        'MOCKS, or remove it from NO_INLINING_MOCKS.',
+    ).toEqual([]);
   });
 
   it('does not fire on a fixture string, a hoisted value or an unrelated mock', () => {
