@@ -27,6 +27,9 @@ export function optionsRefusalText(written: string, refusal: OptionsRefusal): st
       `The options are interpolate, invariant and blend_src. Remove "${refusal.key}".`
     );
   }
+  if (refusal.kind === 'twice') {
+    return `"${written}" gives ${refusal.key} twice, and one option has one member. Write the option once.`;
+  }
   if (refusal.kind === 'conflict') {
     return (
       `"${written}" gives ${refusal.key} two values, ${writtenText(refusal.first)} and ` +

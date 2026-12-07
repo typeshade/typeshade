@@ -18,6 +18,7 @@ export type OptionsRefusal =
   | { readonly kind: 'undeclared'; readonly name: string }
   | { readonly kind: 'union' }
   | { readonly kind: 'key'; readonly key: string }
+  | { readonly kind: 'twice'; readonly key: OptionName }
   | {
       readonly kind: 'conflict';
       readonly key: OptionName;
