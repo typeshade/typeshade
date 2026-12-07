@@ -6,6 +6,7 @@ import type {
   RhiRenderPass,
   RhiRenderPassDesc,
 } from '../rhi.js';
+import { checkClearValues } from '../clear-value.js';
 import type { CpuBuffer } from './buffer.js';
 import type { CpuCanvas } from './canvas.js';
 import type { CpuView } from './handles.js';
@@ -18,6 +19,7 @@ export class CpuEncoder implements RhiCommandEncoder {
   readonly commands: Command[] = [];
   constructor(readonly drawn: Set<CpuCanvas>) {}
   beginRenderPass(desc: RhiRenderPassDesc): RhiRenderPass {
+    checkClearValues(desc);
     return new CpuRenderPass(this.commands, () => {
       const targets = desc.colorAttachments.map(
         (a: RhiColorAttachment) => (a.view as CpuView).texture,

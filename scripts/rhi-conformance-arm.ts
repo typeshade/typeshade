@@ -43,6 +43,12 @@ export async function rhiConformanceBundle(): Promise<string> {
  */
 const NOT_ON_WEBGL2 = CONFORMANCE.filter((c) => c.covers.includes('beginComputePass')).length;
 
+/**
+ * A case that needs `EXT_polygon_offset_clamp` returns skipped on a WebGL2 context without it. The
+ * floor of the WebGL2 leg lowers by those cases, and only by a skip that names the extension.
+ */
+const NO_CLAMP_EXTENSION = 'EXT_polygon_offset_clamp';
+
 /** Print the leg's verdicts; the number of failures. */
 export function rhiConformanceVerdicts(report: RhiConformanceReport): number {
   let failures = 0;
@@ -67,14 +73,16 @@ export function rhiConformanceVerdicts(report: RhiConformanceReport): number {
     }
   };
   leg('webgpu', report.webgpu, CONFORMANCE.length);
-  leg('webgl2', report.webgl2, CONFORMANCE.length - NOT_ON_WEBGL2);
+  const noExtension = report.webgl2.filter((r) => r.skipped?.includes(NO_CLAMP_EXTENSION)).length;
+  const floor = CONFORMANCE.length - NOT_ON_WEBGL2 - noExtension;
+  leg('webgl2', report.webgl2, floor);
   // Which of the backend's two ways the flat cases held: the context decides, so the leg says.
   console.log(
     `rhi webgl2: a flat value takes the first vertex ${report.provokingVertex ? 'with WEBGL_provoking_vertex' : 'through reordered indices (the context has no WEBGL_provoking_vertex)'}`,
   );
   const ran = report.perturbed.filter((r) => r.skipped === undefined);
   const blind = ran.filter((r) => differences(r).length === 0);
-  if (ran.length >= CONFORMANCE.length - NOT_ON_WEBGL2 && blind.length === 0)
+  if (ran.length >= floor && blind.length === 0)
     console.log(
       `instrument: the suite on a WebGL2 device with perturbed reads DIFFERS in all ${String(ran.length)} cases — the verdicts can fail`,
     );
