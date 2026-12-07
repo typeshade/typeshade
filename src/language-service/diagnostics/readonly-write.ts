@@ -59,10 +59,16 @@ function refusesTheSameWrite(
       targetRootStart(context.sourceFile, diagnostic.span.start) === error.span.start
     );
   }
-  return (
+  if (
     error.code === TS_CODES.UNSUPPORTED &&
     / writes "[^"]+", which this shader may only read\./.test(error.message) &&
     diagnostic.span.start === spanEnd(error.span) + 1
+  ) {
+    return true;
+  }
+  return (
+    (error.code === TS_CODES.UNSUPPORTED || error.code === TS_CODES.ASSIGN_TARGET) &&
+    targetRootStart(context.sourceFile, diagnostic.span.start) === error.span.start
   );
 }
 

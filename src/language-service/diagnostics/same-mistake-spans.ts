@@ -135,6 +135,10 @@ export function sameMistakeSpans(
   if (code === 2304 && error.code === TS_CODES.ATTRIBUTE_NAME) {
     return sameUtilityOptionsMistake(context, diagnostic, error);
   }
+  if (code === 2790) return sameDeleteMistake(context, diagnostic, error);
+  if (code === 2339 && error.code === TS_CODES.UNSUPPORTED) {
+    if (sameMemberOfRefusedExpression(context, diagnostic, error)) return true;
+  }
   if (code === 2344) {
     return (
       diagnostic.uri === error.uri &&
@@ -175,6 +179,39 @@ export function sameMistakeSpans(
   return (
     within(diagnostic.span, error.span) &&
     (diagnostic.span.start === error.span.start || spanEnd(diagnostic.span) === spanEnd(error.span))
+  );
+}
+
+function sameMemberOfRefusedExpression(
+  context: DiagnosticFilterContext,
+  diagnostic: TypeshadeDiagnostic,
+  error: TypeshadeDiagnostic,
+): boolean {
+  if (diagnostic.uri !== error.uri) return false;
+  const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+  const access = name.parent;
+  if (!ts.isIdentifier(name) || !ts.isPropertyAccessExpression(access) || access.name !== name) {
+    return false;
+  }
+  const span = spanOfNode(access, context.sourceFile);
+  return span.start === error.span.start && within(span, error.span);
+}
+
+function sameDeleteMistake(
+  context: DiagnosticFilterContext,
+  diagnostic: TypeshadeDiagnostic,
+  error: TypeshadeDiagnostic,
+): boolean {
+  if (diagnostic.uri !== error.uri) return false;
+  const { sourceFile } = context;
+  let node: ts.Node | undefined = nodeAtPosition(sourceFile, diagnostic.span.start);
+  while (node !== undefined && !ts.isDeleteExpression(node)) node = node.parent;
+  if (node === undefined) return false;
+  const operand = spanOfNode(unparenthesized(node.expression), sourceFile);
+  return (
+    operand.start === diagnostic.span.start &&
+    operand.length === diagnostic.span.length &&
+    node.getStart(sourceFile) === error.span.start
   );
 }
 

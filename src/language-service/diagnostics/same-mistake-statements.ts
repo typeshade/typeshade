@@ -38,12 +38,12 @@ export const STATEMENT_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 1101,
-    typeshade: new Set(['TS8014']),
-    reason: 'A `with` statement at the top level.',
+    typeshade: new Set(['TS8014', 'TS8099']),
+    reason: 'A `with` statement at the top level, or in a function, which the compiler refuses.',
   },
   {
     typescript: 2410,
-    typeshade: new Set(['TS8014']),
+    typeshade: new Set(['TS8014', 'TS8099']),
     reason: 'The same `with` statement, which TypeScript reports twice.',
   },
   {
@@ -60,8 +60,27 @@ export const STATEMENT_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2588,
-    typeshade: new Set(['TS8005']),
-    reason: 'A write to a `const` local or a read-only resource.',
+    typeshade: new Set(['TS8005', 'TS8008']),
+    reason:
+      'A write to a `const` local or a read-only resource, and a `for-of` that names a `const` ' +
+      'as its element, which the compiler refuses as a loop that declares no element.',
+  },
+  {
+    typescript: 2356,
+    typeshade: new Set(['TS8018']),
+    reason:
+      '`++` or `--` on a vector or a matrix, which TypeScript reports as an arithmetic operand ' +
+      'that is no number, and the compiler as an operator it cannot apply to that type.',
+  },
+  {
+    typescript: 2695,
+    typeshade: new Set(['TS8099']),
+    reason: 'The left side of a comma expression, which the compiler refuses as an operator.',
+  },
+  {
+    typescript: 2790,
+    typeshade: new Set(['TS8099']),
+    reason: 'The operand of `delete`, which the compiler refuses as an unsupported expression.',
   },
   {
     typescript: 2540,
