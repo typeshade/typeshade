@@ -2,7 +2,7 @@
   "src/api-doc-coverage.test.ts": 524,
   "src/api-surface.test.ts": 667,
   "src/compiler/ts/abstract-const.test.ts": 1402,
-  "src/compiler/ts/abstract-const.ts": 3716,
+  "src/compiler/ts/abstract-const.ts": 3694,
   "src/compiler/ts/array-methods.test.ts": 572,
   "src/compiler/ts/atomics.test.ts": 472,
   "src/compiler/ts/barriers.test.ts": 851,

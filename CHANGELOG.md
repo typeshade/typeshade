@@ -71,6 +71,14 @@ OD-6).
 
 ### Fixed
 
+- **A loop variable or a destructured name that shadows a module constant is read as itself** (bug
+  fix, Rules 3.2 and 5.1; audit finding CMP-004). Before, with `const a = -7 | 0;` at module scope,
+  `for (let a: i32 = 0; a < 4; a++) { s += a / 2; }` and `const [a]: [i32] = [3]; s += a / 2;` were
+  refused with `TS8003` ("a" is an integer by its bit operator), in both halves: the lookup of a
+  name's declaration saw parameters and the variable statements of a block only. Now it also sees a
+  `for` initializer, a `case` block, a `catch` variable and a binding pattern, and both programs
+  compile. The refusal of the module constant itself in `a / 2` is unchanged.
+
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
   read with no diagnostic and the option was dropped, and a struct field
