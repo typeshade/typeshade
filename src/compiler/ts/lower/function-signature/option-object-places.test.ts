@@ -157,14 +157,15 @@ describe('a type that is also a value type stays a struct there (N9, L9, V1, N10
   it('V2: a name of an object type is the options on every builtin', () => {
     const source = (options: string, aliases = ''): string =>
       `${USE}${aliases}\n@fragment export function fs(): builtin<"frag_depth", ${options}> { return 0.5; }`;
-    const named = bothHalves(source('O', 'type O = { interpolate: "flat" };'));
-    const inPlace = bothHalves(source('{ interpolate: "flat" }'));
-    expect(named.compiler).toEqual([]);
-    expect(inPlace.compiler).toEqual([]);
-    expect(named.result.wgsl).toBe(inPlace.result.wgsl);
-    expect(named.editor.map((line) => line.slice(0, 15))).toEqual(
-      inPlace.editor.map((line) => line.slice(0, 15)),
-    );
+    const sentence =
+      'The interpolate option belongs on a location<…> value: it says how a VARYING is ' +
+      'interpolated, and a builtin<…> carries its own rule.';
+    const named = bothRefuse(source('O', 'type O = { interpolate: "flat" };'), 'TS8010', sentence);
+    const inPlace = bothRefuse(source('{ interpolate: "flat" }'), 'TS8010', sentence);
+    expect(named.result.wgsl).toBeUndefined();
+    expect(inPlace.result.wgsl).toBeUndefined();
+    expect(named.compiler).toEqual(inPlace.compiler);
+    expect(named.editor).toEqual(inPlace.editor);
   });
 });
 

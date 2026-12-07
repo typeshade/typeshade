@@ -57,13 +57,24 @@ export function writtenBuiltinTypes(sf: ts.SourceFile): readonly WrittenBuiltinT
   return out;
 }
 
-export function checkBuiltinTypeForms(
+function declaredBy(ref: ts.TypeReferenceNode): ts.Node {
+  const holder = ref.parent;
+  const declares =
+    (ts.isPropertySignature(holder) ||
+      ts.isPropertyDeclaration(holder) ||
+      ts.isParameter(holder)) &&
+    holder.type === ref;
+  return declares ? holder : ref;
+}
+
+export function warnWrittenBuiltinTypes(
   sf: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): void {
   for (const { ref, name, written } of writtenBuiltinTypes(sf)) {
-    const start = ref.getStart(sf);
-    const end = ref.getEnd();
+    const holder = declaredBy(ref);
+    const start = holder.getStart(sf);
+    const end = holder.getEnd();
     if (
       diagnostics.some(
         (d) => d.category === 'error' && d.start >= start && d.start + d.length <= end,
@@ -82,6 +93,12 @@ export function checkBuiltinTypeForms(
       ),
     );
   }
+}
+
+export function checkBuiltinTypeForms(
+  sf: ts.SourceFile,
+  diagnostics: TsCompilerDiagnostic[],
+): void {
   const declared = declaredTypeNames(sf);
   const visit = (node: ts.Node): void => {
     if (isBuiltinType(node, declared)) {

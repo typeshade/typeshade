@@ -83,6 +83,7 @@ export function refuseBareResultAttribute(
     if (diagnostics.length > before) return true;
     checkBuiltinType(diagnostics, sourceFile, written.typeArguments![0]!, name, ret);
     if (diagnostics.length > before) return true;
+    if (refuseBuiltinOptions(written, sourceFile, diagnostics)) return true;
   }
   if (stage === 'fragment' && isInvariantTrue(attributeArgumentsOf(written).options)) {
     pushDiag(diagnostics, sourceFile, resultType, INVARIANT_SENTENCE, TS_CODES.STRUCT_FIELD);
