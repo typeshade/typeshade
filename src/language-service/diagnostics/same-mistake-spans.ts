@@ -1,5 +1,6 @@
 import ts from 'typescript';
 import { attributeArgumentsOf, isAttributeType } from '../../compiler/ts/attribute-types.js';
+import { JS_ARRAY_METHODS } from '../../compiler/ts/lower/expression-prop/js-array-methods.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
@@ -137,7 +138,7 @@ export function sameMistakeSpans(
   }
   if (code === 2790) return sameDeleteMistake(context, diagnostic, error);
   if (code === 2339 && error.code === TS_CODES.UNSUPPORTED) {
-    if (sameMemberOfRefusedExpression(context, diagnostic, error)) return true;
+    return sameRefusedArrayMethod(context, diagnostic, error);
   }
   if (code === 2344) {
     return (
@@ -182,19 +183,36 @@ export function sameMistakeSpans(
   );
 }
 
-function sameMemberOfRefusedExpression(
+function isRefusedArrayMethod(
+  checker: ts.TypeChecker,
+  access: ts.PropertyAccessExpression,
+): boolean {
+  const receiver = checker.getTypeAtLocation(access.expression);
+  return (
+    JS_ARRAY_METHODS.has(access.name.text) &&
+    receiver.getProperty('map') !== undefined &&
+    receiver.getProperty('forEach') !== undefined
+  );
+}
+
+function sameRefusedArrayMethod(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
   error: TypeshadeDiagnostic,
 ): boolean {
-  if (diagnostic.uri !== error.uri) return false;
+  const checker = context.checker;
+  if (checker === undefined || diagnostic.uri !== error.uri) return false;
   const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   const access = name.parent;
   if (!ts.isIdentifier(name) || !ts.isPropertyAccessExpression(access) || access.name !== name) {
     return false;
   }
   const span = spanOfNode(access, context.sourceFile);
-  return span.start === error.span.start && within(span, error.span);
+  return (
+    span.start === error.span.start &&
+    within(span, error.span) &&
+    isRefusedArrayMethod(checker, access)
+  );
 }
 
 function sameDeleteMistake(

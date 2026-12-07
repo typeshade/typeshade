@@ -48,6 +48,48 @@ function targetRootStart(sourceFile: ts.SourceFile, position: number): number | 
   return root.getStart(sourceFile);
 }
 
+const LOGICAL_ASSIGNMENTS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
+
+function isRefusedWriteForm(sourceFile: ts.SourceFile, position: number): boolean {
+  let top: ts.Node | undefined = innermostAt(sourceFile, position);
+  while (
+    top !== undefined &&
+    !ts.isPropertyAccessExpression(top) &&
+    !ts.isElementAccessExpression(top)
+  ) {
+    top = top.parent;
+  }
+  if (top === undefined) return false;
+  while (
+    (ts.isPropertyAccessExpression(top.parent) || ts.isElementAccessExpression(top.parent)) &&
+    top.parent.expression === top
+  ) {
+    top = top.parent;
+  }
+  const assignment = top.parent;
+  if (
+    ts.isBinaryExpression(assignment) &&
+    assignment.left === top &&
+    LOGICAL_ASSIGNMENTS.has(assignment.operatorToken.kind)
+  ) {
+    return true;
+  }
+  let inner: ts.Expression = top as ts.Expression;
+  while (
+    ts.isPropertyAccessExpression(inner) ||
+    ts.isElementAccessExpression(inner) ||
+    ts.isNonNullExpression(inner)
+  ) {
+    if (ts.isNonNullExpression(inner)) return true;
+    inner = inner.expression;
+  }
+  return false;
+}
+
 function refusesTheSameWrite(
   context: DiagnosticFilterContext,
   error: TypeshadeDiagnostic,
@@ -68,7 +110,8 @@ function refusesTheSameWrite(
   }
   return (
     (error.code === TS_CODES.UNSUPPORTED || error.code === TS_CODES.ASSIGN_TARGET) &&
-    targetRootStart(context.sourceFile, diagnostic.span.start) === error.span.start
+    targetRootStart(context.sourceFile, diagnostic.span.start) === error.span.start &&
+    isRefusedWriteForm(context.sourceFile, diagnostic.span.start)
   );
 }
 
