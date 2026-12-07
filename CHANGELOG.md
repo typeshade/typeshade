@@ -403,8 +403,21 @@ supported yet on the WebGL2 tier`.
   forms are `TS8010` with a sentence that says where the option belongs, and the editor reports the
   same sentence and no `typescript` error. `invariant` is still the one option of the position. Scope: the struct-field refusal of
   `blend_src` holds for every built-in, and the bare-result refusal of `interpolate` and `blend_src`
-  holds for `builtin<"position">` only; a bare `builtin<"frag_depth", { interpolate: "flat" }>` result is
-  still accepted and the option is not emitted.
+  held for `builtin<"position">` only; the next entry widens it to every built-in.
+
+- **A bare `builtin<…>` result refuses `interpolate` and `blend_src` for every built-in, and the
+  three-argument form of a refused option reads as one diagnostic** (bug fix, Rules 6.6 and 12.4,
+  closes #2066). Before, `builtin<"frag_depth", { interpolate: "flat" }>` and
+  `builtin<"sample_mask", { blend_src: 0 }>` as a fragment result were read with no diagnostic and
+  the option was dropped. Now each is `TS8010`, with the sentence of the position result, in both
+  halves. The same holds for a name of an object type (`builtin<"frag_depth", O>`). Before,
+  `builtin<"position", vec4, { blend_src: 0 }>` read as `TS8010` in `compile()` and as `TS8028`,
+  `typescript 2559` and `TS8010` in the editor. Now it is the one `TS8010` in both halves, as are
+  `builtin<"clip_distances", array<f32, 2>, { blend_src: 0 }>` on a struct field and
+  `builtin<"frag_depth", f32, { interpolate: "flat" }>`. The ambient `builtin<>` takes the three
+  options in its third parameter, and the migration warning of a written built-in type is not
+  given beside a refusal of the place that holds it. A vertex result that is a built-in other than
+  the position keeps its own `TS8020`.
 - **The editor follows `compile()` in six places that the audit of the outer directories found**
   (bug fix, Rule 12.7, Rule 12.4 and OD-13; findings OUT-D8, OUT-D22, OUT-D11, OUT-D27, OUT-D25 and OUT-S11 of
   `docs/audits/2026-12-outer-duplication.md`). The compiler is unchanged, and no diagnostic text changes.
