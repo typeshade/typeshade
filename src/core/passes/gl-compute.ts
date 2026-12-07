@@ -1,10 +1,9 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt, StructDecl } from '../ir/nodes.js';
 import { f32T, i32T, u32T, vec2iT, vec3uT, vec4fT, vec4uT, type ShaderType } from '../ir/types.js';
-import { workgroupShapeOf } from '../ir/index.js';
+import { CAS_RESULT_STRUCTS, workgroupShapeOf } from '../ir/index.js';
 import { sourceSpanOf } from '../ir/span.js';
 import { emitGlslStages } from '../backends/glsl.js';
 import { inheritSpellings, spellingsOf } from '../spelling-plan.js';
-import { CAS_RESULT_STRUCTS } from '../ir/types.js';
 import { validate } from './validate.js';
 import { layoutOf } from '../manifest/layout.js';
 import { packLayout } from '../manifest-types.js';
@@ -41,6 +40,7 @@ import {
   fetchIn,
 } from './gl-compute/expr.js';
 import { Lanes } from './gl-compute/lanes.js';
+import { liftConstants } from './const-expr.js';
 import { isHandle, glslSamplerOf, sampledTextures } from './gl-compute/textures.js';
 import { renameSamplers, legalize } from './gl-compute/legalize.js';
 import { storageTexturesAsRoots } from './gl-compute/storage-textures.js';
@@ -72,7 +72,7 @@ export function buildGlCompute(
   const W = layout.width;
   const sampled = sampledTextures(m, entry);
   const { module: rooted, storage } = storageTexturesAsRoots(m, entry);
-  const plan: WordPlan = lowerMemoryWords(splitPhases(autoVars(rooted), entry));
+  const plan: WordPlan = lowerMemoryWords(splitPhases(autoVars(liftConstants(rooted)), entry));
   if (plan.roots.length > KEY_ROOTS)
     throw new GlComputeError(
       `it reaches ${String(plan.roots.length)} memory roots, and more than ${String(KEY_ROOTS)} are not supported yet on the WebGL2 tier (Rule 11.8)`,

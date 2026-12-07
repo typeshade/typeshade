@@ -126,9 +126,9 @@
 //
 // THE CONST-CALL LEG (#613, Rule 13.3). WGSL evaluates a builtin call whose arguments are all
 // constant when it creates the shader, and Tint refuses one outside the builtin's domain or past
-// the range of f32. The front end refuses those (`src/compiler/ts/lower/const-call.ts`) and must
-// pass their neighbours, so `CONST_CALL_NEIGHBOURS_SOURCE` is judged as an example is, on Tint and
-// on ANGLE. The leg's instrument is the WGSL the writer emitted for the issue's programs before
+// the range of f32. The compiler must emit no such call (the bind of change 0156 in a function, the
+// lift of change 0169 at module scope) and must pass their neighbours, so
+// `CONST_CALL_NEIGHBOURS_SOURCE` is judged as an example is, on Tint and on ANGLE. The leg's instrument is the WGSL the writer emitted for the issue's programs before
 // the fix (`CONST_CALL_REFUSED`), which Tint must refuse, each with its recorded message.
 //
 // THE CONST-BIND LEG (change 0156, Rule 11.27 and Rule 13.3). The pass that settles constant
@@ -1370,6 +1370,23 @@ const MODULE_AND_COMPOUND_FORMS: readonly BoundForm[] = [
     })),
   );
 
+/** The six float forms of `CONST_BIND_MODULE_REFUSED`, written in the source at module scope as a
+ *  constant and as a variable, and read in an entry. Change 0169 lets each compile, so Tint and
+ *  WebGL2 must accept the emitted text. */
+const MODULE_RUN_TIME_FORMS: readonly BoundForm[] = [
+  '1. / 0.',
+  '1. % 0.',
+  'exp(100.)',
+  '10. ** 40.',
+  '3e38 * 10.',
+  '3e38 + 3e38',
+].flatMap((init, i) =>
+  (['const', 'let'] as const).map((declare): BoundForm => {
+    const name = `${declare === 'const' ? 'RK' : 'RV'}${String(i)}`;
+    return { ...neighbour(name), helpers: `${declare} ${name}: f32 = ${init};` };
+  }),
+);
+
 /** `const-bind/helpers`, `const-bind/direct`, `const-bind/nested` and `const-bind/domain` (the
  *  class D forms of decision D8, each with a neighbour inside the domain), judged as an example
  *  is. */
@@ -1382,6 +1399,7 @@ const CONST_BIND_EXAMPLES = ((): { id: string; module: ModuleDecl; renderable: b
       ['const-bind/domain', CLASS_D_FORMS.concat(CLASS_D_NEIGHBOURS.map(neighbour))],
       ['const-bind/in-place', INPLACE_FORMS],
       ['const-bind/module-scope', MODULE_AND_COMPOUND_FORMS],
+      ['const-bind/module-run-time', MODULE_RUN_TIME_FORMS],
     ] as const
   ).map(([id, forms]) => {
     const c = compile(constBindSource(forms));
@@ -1472,7 +1490,7 @@ const CONST_BIND_REFUSED: readonly { readonly rhs: string; readonly message: str
   },
 ];
 
-/** The float forms that a module constant keeps refused until change 0168's F6. Each is the
+/** The spellings that Tint refuses and that the lift of change 0169 replaces. Each is the
  *  hand-written `const K: f32 = …;` at module scope, which Tint must refuse. */
 const CONST_BIND_MODULE_REFUSED: readonly { readonly rhs: string; readonly message: string }[] = [
   { rhs: '(1.0 / 0.0)', message: "'1.0 / 0.0' cannot be represented as 'abstract-float'" },

@@ -19,6 +19,17 @@ OD-6).
 
 ### Added
 
+- **A module constant or a module variable whose initializer holds a call outside the domain of its
+  builtin, a float division or remainder by a constant zero, or an operation past the range of
+  f32 compiles** (change 0169). The constant is computed in each function that reads it, and the
+  variable is set at the start of each entry. The value on a device may differ from the oracle's.
+  An integer constant with such an initializer stays refused, and so does the scalar `f64`
+  constant divided by a proven zero.
+  The lift adds code to three bundles. The budgets and ceilings rise to the measured numbers (before on `main` at `a7c5949e`, after): `typeshade/runtime` bytes 182649, 183170 and split total 184169, 184690; `typeshade/emit` bytes, split initial and split total 126505, 127025; `typeshade/fuse` bytes 125499, 126005 and split total 125958, 126457 (change 0169, deviation D-cap).
+  A local or a parameter named like a predeclared callable of its target, or like a struct of the
+  module, is now respelled whether its function calls the name or not (`distance` to `distance_`),
+  so that a call the compiler adds keeps the builtin. The emitted text of five examples moves by
+  such names only.
 - **The differential gate runs kernel functions on WebGL2** (`scripts/gl-kernel-arm.ts`, arm
   `glkernel`). Each kernel function whose loops the WebGL2 tier runs (Rule 11.8), from a set of map
   kernels, the examples and the generated seeds, is run by the runtime's own loop runner on a real

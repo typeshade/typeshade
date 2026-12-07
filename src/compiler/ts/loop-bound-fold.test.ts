@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f32T, i32T, u32T, vec2fT, vec3fT, type ShaderType } from '../../core/ir/types.js';
 import type { Binding, LoweringScope } from './context.js';
-import {
-  constCallOutsideDomain,
-  constF32OutOfRange,
-  constShiftAmountOutOfRange,
-  crossedClampBounds,
-} from './loop-bound/const-proofs.js';
+import { constShiftAmountOutOfRange, crossedClampBounds } from './loop-bound/const-proofs.js';
 import { foldConstComponents } from './loop-bound/const-components.js';
 import { foldConstNumber } from './loop-bound/fold-const.js';
 
@@ -168,52 +163,27 @@ describe('foldConstComponents folds componentwise', () => {
   });
 });
 
-describe('the const range and domain proofs refuse only what both readings refuse', () => {
-  it('refuses a call outside its domain, naming the first component', () => {
-    expect(constCallOutsideDomain('sqrt', [f(-1)], none)).toEqual({
-      index: -1,
-      values: [-1],
-      why: '-1 is below 0',
-    });
-    expect(constCallOutsideDomain('inverseSqrt', [f(0)], none)?.why).toBe('0 is not above 0');
-    const v = vec2(f(4), f(-9));
-    expect(constCallOutsideDomain('sqrt', [v], none)?.index).toBe(1);
+describe('foldConstNumber gives no value for a call outside its domain', () => {
+  it('folds a call inside its domain', () => {
+    expect(foldConstNumber(call('sqrt', [f(4)]), none)).toBe(2);
+    expect(foldConstNumber(call('pow', [f(0), f(2)]), none)).toBe(0);
+    expect(foldConstNumber(call('pow', [f(-2), f(2)]), none)).toBeUndefined();
   });
 
-  it('refuses pow only for a negative base, or a base of 0 with an exponent not above 0', () => {
-    expect(constCallOutsideDomain('pow', [f(0), f(0)], none)?.why).toBe(
-      'the base is 0 and the exponent 0 is not above 0',
-    );
-    expect(constCallOutsideDomain('pow', [f(0), f(2)], none)).toBeUndefined();
-    expect(constCallOutsideDomain('pow', [f(-2), f(2)], none)?.why).toBe('the base -2 is below 0');
+  it('gives no value for sqrt, log, acos and pow outside their domains', () => {
+    expect(foldConstNumber(call('sqrt', [f(-1)]), none)).toBeUndefined();
+    expect(foldConstNumber(call('log', [f(0)]), none)).toBeUndefined();
+    expect(foldConstNumber(call('acos', [f(1.5)]), none)).toBeUndefined();
+    expect(foldConstNumber(call('pow', [f(0), f(0)]), none)).toBeUndefined();
   });
 
-  it('leaves an argument one f32 rounding from the bound to Tint', () => {
-    expect(constCallOutsideDomain('sqrt', [f(-1e-46)], none)).toBeUndefined();
+  it('checks the smoothstep edges whatever x is', () => {
+    expect(foldConstNumber(call('smoothstep', [f(1), f(1), f(0.5)]), none)).toBeUndefined();
+    expect(foldConstNumber(call('smoothstep', [f(2), f(1), f(0.5)]), none)).toBeDefined();
   });
+});
 
-  it('checks only f32 arguments, and the smoothstep edges whatever x is', () => {
-    expect(constCallOutsideDomain('sqrt', [lit(-1)], none)).toBeUndefined();
-    const x = ref('varref', 'x', f32T);
-    expect(constCallOutsideDomain('smoothstep', [f(1), f(1), x], none)?.why).toBe(
-      'the low and the high edge are both 1',
-    );
-    expect(constCallOutsideDomain('pow', [f(-2), x], none)).toBeUndefined();
-  });
-
-  it('refuses a zero vector for normalize once, without a component index', () => {
-    const zero = constCallOutsideDomain('normalize', [vec2(f(0), f(0))], none);
-    expect(zero?.index).toBe(-1);
-    expect(constCallOutsideDomain('normalize', [vec2(f(0), f(1))], none)).toBeUndefined();
-  });
-
-  it('leaves a value no double holds to the writer', () => {
-    expect(constF32OutOfRange(f(Infinity), none)).toBeUndefined();
-    expect(constF32OutOfRange(bin('*', f(1e30), f(1e30), f32T), none)).toBeCloseTo(1e60, -50);
-    expect(constF32OutOfRange(call('exp', [f(89)]), none)).toBeGreaterThan(3.4e38);
-    expect(constF32OutOfRange(call('exp', [f(1000)]), none)).toBeUndefined();
-  });
-
+describe('the shift and clamp proofs refuse only what both readings refuse', () => {
   it('refuses a clamp whose bounds cross, in the integer the GPU computes', () => {
     expect(crossedClampBounds(lit(2147483648), lit(0), none)).toBeUndefined();
     expect(crossedClampBounds(lit(4294967295, u32T), lit(0, u32T), none)).toEqual({

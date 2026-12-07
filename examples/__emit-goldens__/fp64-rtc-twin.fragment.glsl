@@ -78,10 +78,10 @@ void main() {
   float pixw = (span / (u.resolution.x * 0.5));
   float tri = (((-abs((fract((r / rw)) - 0.5))) + 0.5) * rw);
   float ring = (1.0 - _smoothstep_f32(0.0, ((pixw * 1.6) + 1e-9), tri));
-  float cross = (1.0 - _smoothstep_f32(0.0, ((pixw * 1.4) + 1e-9), min(abs(ex), abs(ey))));
+  float cross_ = (1.0 - _smoothstep_f32(0.0, ((pixw * 1.4) + 1e-9), min(abs(ex), abs(ey))));
   float dotGlow = exp((-(r / ((pixw * 6.0) + 1e-9))));
   float vignette = max(0.0, (1.0 - (r / (span * 0.75))));
   vec3 bg = mix(vec3(0.01, 0.04, 0.02), vec3(0.02, 0.09, 0.045), vignette);
-  vec3 rgb = (((bg + (vec3(0.1, 0.75, 0.3) * (ring * 0.8))) + (vec3(0.12, 0.9, 0.4) * (cross * 0.55))) + (vec3(1.0, 0.45, 0.25) * dotGlow));
+  vec3 rgb = (((bg + (vec3(0.1, 0.75, 0.3) * (ring * 0.8))) + (vec3(0.12, 0.9, 0.4) * (cross_ * 0.55))) + (vec3(1.0, 0.45, 0.25) * dotGlow));
   _ret = vec4(rgb, 1.0);
 }

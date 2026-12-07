@@ -68,6 +68,7 @@ export function froundF32(m: ModuleDecl): ModuleDecl {
     consts: m.consts.map((c): ConstDecl =>
       c.valueExpr === undefined ? c : { ...c, valueExpr: mapExpr(c.valueExpr, constant) },
     ),
+    vars: m.vars?.map((v) => (v.init ? { ...v, init: mapExpr(v.init, constant) } : v)),
     funcs: m.funcs.map((fn): FuncDecl => {
       const f = rounding(fn, declared);
       return { ...fn, body: fn.body.map((s) => mapStmt(compoundRounds(s), f)) };

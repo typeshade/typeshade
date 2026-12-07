@@ -202,21 +202,24 @@ describe('what a module constant still is not', () => {
     ).toContain('must be constant');
   });
 
-  it('rejects a division by a divisor it can prove is zero', () => {
-    for (const src of [
-      'const ZERO: f32 = 0.\nconst Y = vec3(1. / ZERO, 0., 0.)',
-      'const Y = vec3(1. / 0., 0., 0.)',
-      'const Y = vec3(1. % 0., 0., 0.)',
-      'const A = vec3(1., 2., 3.)\nconst Y = A / vec3(1., 0., 1.)',
-    ]) {
+  it('takes a division by a divisor it can prove is zero, with the value of the run-time division', () => {
+    const cases: [string, number[]][] = [
+      ['const ZERO: f32 = 0.\nconst Y = vec3(1. / ZERO, 0., 0.)', [Infinity, 0, 0]],
+      ['const Y = vec3(1. / 0., 0., 0.)', [Infinity, 0, 0]],
+      ['const Y = vec3(1. % 0., 0., 0.)', [NaN, 0, 0]],
+      ['const A = vec3(1., 2., 3.)\nconst Y = A / vec3(1., 0., 1.)', [1, Infinity, 3]],
+    ];
+    for (const [src, want] of cases) {
+      const c = compile(`"use typeshade";\n${src}\nexport function f(): vec3 { return Y; }`);
       expect(
-        diagnose(`
-          ${src}
-          export function f(): vec3 {
-            return Y;
-          }
-        `),
-      ).toContain('is evaluated when the shader runs');
+        c.diagnostics.filter((d) => d.category === 'error'),
+        src,
+      ).toEqual([]);
+      expect(
+        bothHalves(`"use typeshade";\n${src}\nexport function f(): vec3 { return Y; }`).editor,
+      ).toEqual([]);
+      expect(c.wgsl, src).toContain('let _k_Y = ');
+      expect(c.eval('f', []), src).toEqual(want);
     }
     const c = compile(`
       "use typeshade";
@@ -230,20 +233,28 @@ describe('what a module constant still is not', () => {
   });
 
   it('follows a reference to an earlier VECTOR const to find the zero', () => {
-    for (const src of [
-      'const Z = vec3(1., 0., 1.)\nconst A = vec3(1., 2., 3.)\nconst Y = A / Z',
-      'const Z = vec3(1., 0., 1.)\nconst A = vec3(1., 2., 3.)\nconst Y = A % Z',
-      'const Z = vec3(1., 0., 1.)\nconst W = Z\nconst A = vec3(1., 2., 3.)\nconst Y = A / W',
-      'const Z = vec3(1., 0., 1.)\nconst W = Z\nconst V = W\nconst A = vec3(1., 2., 3.)\nconst Y = A / V',
-    ]) {
+    const cases: [string, number[]][] = [
+      ['const Z = vec3(1., 0., 1.)\nconst A = vec3(1., 2., 3.)\nconst Y = A / Z', [1, Infinity, 3]],
+      ['const Z = vec3(1., 0., 1.)\nconst A = vec3(1., 2., 3.)\nconst Y = A % Z', [0, NaN, 0]],
+      [
+        'const Z = vec3(1., 0., 1.)\nconst W = Z\nconst A = vec3(1., 2., 3.)\nconst Y = A / W',
+        [1, Infinity, 3],
+      ],
+      [
+        'const Z = vec3(1., 0., 1.)\nconst W = Z\nconst V = W\nconst A = vec3(1., 2., 3.)\nconst Y = A / V',
+        [1, Infinity, 3],
+      ],
+    ];
+    for (const [src, want] of cases) {
+      const program = `"use typeshade";\n${src}\nexport function f(): vec3 { return Y; }`;
+      const taken = compile(program);
       expect(
-        diagnose(`
-          ${src}
-          export function f(): vec3 {
-            return Y;
-          }
-        `),
-      ).toContain('is evaluated when the shader runs');
+        taken.diagnostics.filter((d) => d.category === 'error'),
+        src,
+      ).toEqual([]);
+      expect(bothHalves(program).editor).toEqual([]);
+      expect(taken.wgsl, src).toContain('let _k_Y = ');
+      expect(taken.eval('f', []), src).toEqual(want);
     }
     for (const src of [
       'const Z = vec3(1., 2., 1.)\nconst A = vec3(2., 4., 6.)\nconst Y = A / Z',

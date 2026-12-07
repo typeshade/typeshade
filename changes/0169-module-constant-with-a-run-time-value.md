@@ -26,6 +26,8 @@ downstream:
     what: A page that shows the module-scope TS8003 sentence of one of these forms as a refusal, or that quotes surface §12, §24, §26 or the module-scope sentence of §52, follows the new text. The repository was not searched (see What it owes downstream). compiler-changes.md records 0169
 ---
 
+<!-- doc-refs: skip-file — a proposal that names src/compiler/ts/lower/const-call.ts and its functions, which its own implementation removed -->
+
 **Document control**
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -524,6 +526,26 @@ sqrt((-1.0));`, and Tint refuses it. E gives valid text. `scripts/compile-gate.t
   under its ceiling. `scripts/bundle-ceiling.json` takes the same numbers. The pull request also
   changes one contract that `const-bind.test.ts` pins. The implementation fixes the `_k_K` name
   collision that the prototype has wrong (F11, P7).
+
+  **Deviation D-cap (2026-12-07), made part of the approved text.** Between the approval and the
+  merge, `main` raised these ceilings for other changes (pull requests #1800, #1916, #2046 and
+  #2048). The implementation was measured on `main` at `a7c5949e` merged with its head. Three cells
+  are above the caps of the table: runtime `bytes`, runtime `split.total` and the three emit cells.
+  The rise that belongs to this change is at most 521 bytes in each cell, inside the 650 bytes shown
+  to the owner. The orchestrating session showed the owner two options on 2026-12-05: (1) set the
+  cells to the measured numbers and amend this table, recommended; (2) remove bytes from the
+  implementation. The owner's word on 2026-12-07: "진행하세요". The orchestrating session read
+  it as option 1. `OWNER_RAISED` records the seven cells with `decided: '2026-12-07'`.
+
+  | Cell                  | `main` at `a7c5949e` | Set by this change | Rise of this change |
+  | --------------------- | -------------------- | ------------------ | ------------------- |
+  | runtime `bytes`       | 182649               | 183170             | +521                |
+  | runtime `split.total` | 184169               | 184690             | +521                |
+  | emit `bytes`          | 126505               | 127025             | +520                |
+  | emit `split.initial`  | 126505               | 127025             | +520                |
+  | emit `split.total`    | 126505               | 127025             | +520                |
+  | fuse `bytes`          | 125499               | 126005             | +506                |
+  | fuse `split.total`    | 125958               | 126457             | +499                |
 
 - **Precedent (fact).** The owner raised ceilings of `scripts/bundle-ceiling.json` before: for
   `typeshade/emit` on 2026-12-02 (change 0156) and for `typeshade/runtime` on 2026-12-03 (change

@@ -34,10 +34,10 @@ export function freshSpelling(
  *  own spellings. Both writers pass it: WGSL in `preOptimize`, GLSL after the late pass
  *  `spellModule`, so the names it sees are already the emitted ones of the plan.
  *
- *  `predeclared` (WGSL, Proposal 0070 D-C10-1): a local or helper parameter named like one of
- *  these is renamed too, but only in a function that calls a builtin of that name, since the
- *  local then hides the builtin (Tint refuses `fn f(max: f32) -> f32 { return max(1.0, 3.0); }`).
- *  A function that does not call it keeps the authored name.
+ *  `predeclared` (Proposal 0070 D-C10-1): a local or helper parameter named like one of these, or
+ *  like a struct, is renamed too, in every function, since it hides the builtin or the
+ *  constructor there (Tint refuses `fn f(max: f32) -> f32 { return max(1.0, 3.0); }`), and a
+ *  lifted initializer adds such a call to a function whose source holds none.
  *
  *  A local or helper parameter named like a module constant its function reads is renamed too,
  *  since it hides the constant there (Rule 3.2). The source never spells that read with the
@@ -92,26 +92,8 @@ export function sanitizeVariableNames(
     if (stageOf(func) === undefined) func.params.forEach((p) => variableNames.add(p.name));
     collect(func.body, variableNames);
   }
-  // The builtins each function calls: a call by name with no `declRef`, and `select`.
-  const builtinsCalled = (body: readonly Stmt[]): Set<string> => {
-    const out = new Set<string>();
-    const visit = (e: Expr): Expr => {
-      if (e.op === 'call' && e.declRef === undefined) out.add(e.fn);
-      if (e.op === 'select') out.add('select');
-      return mapChildren(e, visit);
-    };
-    const walk = (stmt: Stmt): Stmt => mapStmtExpr(stmt, visit, walk);
-    body.forEach(walk);
-    return out;
-  };
-  const called = new Map(
-    module.funcs.map((f) => [
-      f,
-      predeclared === undefined ? new Set<string>() : builtinsCalled(f.body),
-    ]),
-  );
-  const hides = (name: string, calls: ReadonlySet<string>): boolean =>
-    reserved(name) || (predeclared?.has(name) === true && calls.has(name));
+  const callable = new Set([...(predeclared ?? []), ...module.structs.map((st) => st.name)]);
+  const hides = (name: string): boolean => reserved(name) || callable.has(name);
   // The names one function declares that this pass may rename: its locals, and its parameters when
   // it is a helper.
   const namesOf = (func: FuncDecl): Set<string> => {
@@ -151,9 +133,7 @@ export function sanitizeVariableNames(
     (functionNames.has(name) &&
       mentions(functionsCalled, func, (e) => (e.op === 'call' ? e.fn : undefined)).has(name));
   if (
-    ![...variableNames].some(
-      (name) => reserved(name) || [...called.values()].some((c) => hides(name, c)),
-    ) &&
+    ![...variableNames].some(hides) &&
     !module.funcs.some((func) => [...namesOf(func)].some((name) => hidesModuleName(func, name)))
   )
     return module;
@@ -174,9 +154,8 @@ export function sanitizeVariableNames(
     const names = namesOf(func);
     const locals = new Map<string, string>();
     const used = new Set(taken);
-    const calls = called.get(func)!;
     for (const name of names)
-      if (hides(name, calls) || hidesModuleName(func, name)) locals.set(name, fresh(name, used));
+      if (hides(name) || hidesModuleName(func, name)) locals.set(name, fresh(name, used));
     const rewrite = (stmt: Stmt): Stmt => {
       const renamed =
         (stmt.s === 'let' || stmt.s === 'var') && locals.has(stmt.name)

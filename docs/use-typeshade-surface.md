@@ -1085,6 +1085,9 @@ export function pick(i: i32): vec4 {
 }
 ```
 
+A constant whose value needs the shader to run (`const K: f32 = sqrt(-1.)`) has no value at declaration;
+each function that reads it computes it.
+
 **A constant of a written number has no fixed type** (Rules 5.1 and 5.2, change 0134). A
 `const` with no annotation whose initializer is written numbers, or `+`, `-`, `*` and `/` over
 written numbers and such constants, takes its type where it is read. An integer-written one is
@@ -1120,10 +1123,10 @@ constant.
 The value must be **constant**: a literal, a **whole** constant declared earlier in the file,
 a constructor over those, arithmetic over those, or a **math
 builtin** over those (`const K: f32 = sin(1.)`, `const UP: vec3 = normalize(vec3(1., 1., 0.))`,
-`const N: i32 = max(i32(4), 8)`). A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero is not supported yet in a module constant (§22). Except for a scalar `f64` constant described below, a constant that calls a builtin is emitted as the call, since
+`const N: i32 = max(i32(4), 8)`). An integer constant must still have a value at compile time: `const N: i32 = i32(sqrt(-1.))` is refused, since a conversion to an integer is no math builtin over constants. A typed integer divisor that is zero folds: `const K: i32 = i32(7) / 0` is 7. A float division or remainder by a constant zero compiles in a module constant: each function that reads it computes it when the shader runs (§22). A scalar `f64` constant is the exception (below). Except for a scalar `f64` constant described below, a constant that calls a builtin is emitted as the call, since
 a builtin over constants is a constant expression in WGSL and in GLSL ES 3.00, so the GPU
 computes its own `sin(1.0)`; the front end still knows the value, so an integer one can bound
-a loop, and the CPU oracle computes the same call. The annotation has to agree with the call's
+a loop, and the CPU oracle computes the same call. A constant whose call Rule 11.27 binds in a function is the exception: it is emitted as a `let` in each function that reads it, and the front end holds no value for it. The annotation has to agree with the call's
 type: `const K: i32 = floor(2.7)` is refused, since the emitted line would carry both. It may
 not call a declared function or a derivative (`fwidth`, `dpdx`, `dpdy`), read a resource, or
 take a component, field or element — `vec3(UP.x, 0., 0.)` is refused even though both writers
@@ -3012,11 +3015,15 @@ const or a module variable.
 - The cost of `1. % 0.`. It is NaN on WGSL and on the oracle, and 1 on GLSL on SwiftShader, so the
   value differs between WebGPU and WebGL2. The same difference exists for a run-time divisor of 0.
   The GLSL value is open work.
-- A float form at module scope is not supported yet. A module constant with `1. / 0.` gets
-  `"1. / 0." is evaluated when the shader runs, and a module constant has no such time. A module constant with this form is not supported yet. The form compiles inside a function.`
-  A module variable gets the same sentence with "module variable" in place of "module constant"
-  (both are `TS8003`). The same sentence covers `1. % 0.` and the operations past the range of
-  f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`, `3e38 + 3e38`).
+- A float form at module scope compiles. A module constant with `1. / 0.` is computed in each
+  function that reads it, as `let _k_K1 = (_c1 / 0.0);` after `let _c1 = 1.0;`, and a module
+  variable with it is set at the start of each entry (Rule 11.27, change 0169). The same holds for
+  `1. % 0.` and the operations past the range of f32 (`exp(100.)`, `10. ** 40.`, `3e38 * 10.`,
+  `3e38 + 3e38`). The value on the device may differ from the oracle's (Rule 6.3). A scalar `f64`
+  constant divided by a proven zero is not supported yet: `"f64(1.) / f64(0.)" is evaluated when the
+  shader runs, and a module constant has no such time. A module constant with this form is not
+  supported yet. The form compiles inside a function.` (`TS8003`; `moduleRunTimeSentence`, as
+  today).
 - Where no operand has a declared type and a position that states an integer type reads the
   quotient (§13), a divisor that is zero at run time gives TypeScript's value instead, 0 (the
   owner's decision of 2026-11-17, Amendment A8 of change 0134). With
@@ -3223,6 +3230,10 @@ keeps each workgroup variable as memory, one copy per workgroup, and runs the en
 (Rule 11.8, Rule 10.5, change 0054). The
 effect table (§19) counts a write to a module variable as a write, so a helper that only writes
 `seed` is a writer and no pass drops or moves the call.
+
+A variable whose initializer holds a constant operation that WGSL refuses at module scope (`let v: f32 = acos(1.5)`) is declared with no
+initializer, and each entry sets it first. On the CPU the variable still starts from its
+initializer.
 
 **On the CPU.** The oracle runs one invocation per call. A per-invocation variable starts from
 its initializer at every host-facing call, and keeps its value across the calls that
@@ -4105,7 +4116,7 @@ used. `new Util()` or an instance type position also makes its empty value avail
 instance member on a fieldless class uses the same receiver convention as any other class.
 
 **A static field is the module constant `Cls_Field`.** `class K { static N: i32 = 4 }` emits
-`const K_N: i32 = 4;`, and `K.N` reads it. It folds by the rules §12 already states, so it may
+`const K_N: i32 = 4;`, and `K.N` reads it. It follows the rules §12 already states, so it may
 name a constant declared earlier and may bound a `for` loop, and it takes the same types a
 top-level const does. A static field with no initializer is refused: it is a constant, and a
 constant has a value. Reading a name the class does not declare says so, and naming a static
@@ -7402,10 +7413,7 @@ or of a namespace does: move the write there, or return the new value.`
   call when it creates the shader. `smoothstep` of `f32` operands with equal edges is 1 where `x` is above the edge
   and 0 elsewhere, on every target and on the oracle. A value the oracle gives as a NaN or an
   infinity may differ by device. A module constant or a module variable whose
-  initializer is such a call is not supported yet and is refused (`TS8003`): the sentence names
-  the call and its domain as before, and ends `A module constant with such a call is not
-  supported yet. The call compiles inside a function, where it is evaluated when the shader
-  runs.` (`A module variable …` for a `let` at module scope.) A call with a run-time argument is no constant and passes, as Tint
+  initializer is such a call compiles. Each function that reads the constant computes it when the shader runs, and each entry sets the variable first. A call with a run-time argument is no constant and passes, as Tint
   takes it.
 
 **What this deliberately does not reach.**

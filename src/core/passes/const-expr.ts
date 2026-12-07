@@ -23,6 +23,8 @@ import { intElemOf, wrapInt } from './opt/expr-utils.js';
 import { constValue, I32_MIN, zip, type Components, type Env } from './const-value.js';
 import { checkedOperand } from './const-bind.js';
 import { mapChildren } from '../ir/visit.js';
+import { liftRunTimeConstants } from './const-lift.js';
+import { declaredNames } from './kernel-lower-ir/names.js';
 
 function spell(values: Components, t: ShaderType): Expr {
   if (t.kind !== 'vec') return { op: 'lit', type: t, value: values[0]! };
@@ -190,14 +192,27 @@ function constEntry(c: ModuleDecl['consts'][number], valueExpr: Expr | undefined
       : undefined;
 }
 
-export function constTable(m: ModuleDecl): ReadonlyMap<string, Components> {
+export function constTable(
+  m: ModuleDecl,
+  round?: (x: number) => number,
+): ReadonlyMap<string, Components> {
   const consts = new Map<string, Components>();
   for (const c of m.consts) {
-    const v = constEntry(c, c.valueExpr, { consts });
+    const v = constEntry(c, c.valueExpr, { consts, round });
     if (v !== undefined) consts.set(c.name, v);
   }
   return consts;
 }
+
+const floatingEnvs = (m: ModuleDecl): Env[] =>
+  [Number, Math.fround].map((round) => ({
+    consts: constTable(m, round),
+    memo: new WeakMap(),
+    round,
+  }));
+
+export const liftConstants = (m: ModuleDecl): ModuleDecl =>
+  liftRunTimeConstants(m, floatingEnvs(m));
 
 export function settleConstExprs(m: ModuleDecl): ModuleDecl {
   const consts = new Map<string, Components>();
@@ -214,28 +229,24 @@ export function settleConstExprs(m: ModuleDecl): ModuleDecl {
     return valueExpr === undefined ? c : { ...c, valueExpr };
   });
   const env: Env = { consts, memo: new WeakMap() };
-  const floating: Env[] = [Number, Math.fround].map((round) => ({
-    consts,
-    memo: new WeakMap(),
-    round,
-  }));
+  const settled = { ...m, consts: settledConsts };
+  const floating = floatingEnvs(settled);
+  const lifted = liftRunTimeConstants(settled, floating);
+  const declared = declaredNames(lifted);
   const f = (e: Expr): Expr => settleNode(e, env, writes);
   return {
-    ...m,
-    consts: settledConsts,
-    ...(m.vars !== undefined
-      ? {
-          vars: m.vars.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) })),
-        }
-      : {}),
-    funcs: m.funcs.map((fn) => {
+    ...lifted,
+    vars: lifted.vars?.map((v) => (v.init === undefined ? v : { ...v, init: mapExpr(v.init, f) })),
+    funcs: lifted.funcs.map((fn) => {
       const lets: Stmt[] = [];
-      const taken = fn.body.length;
+      let next = fn.body.length;
       const g = (x: Expr): Expr => {
         const e = f(x);
         const operand = checkedOperand(e, floating);
         if (operand === undefined) return e;
-        const name = `_c${taken + lets.length}`;
+        let name: string;
+        do name = `_c${next++}`;
+        while (declared.has(name));
         lets.push({ s: 'let', name, expr: operand });
         return mapChildren(e, (c) =>
           c === operand ? { op: 'varref', type: operand.type, name } : c,
