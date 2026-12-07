@@ -21,6 +21,7 @@ import {
   type GpuDevice,
   type Layout,
 } from '../core/host-entry.js';
+import { cacheUnlessRejected } from './program/rejection-free-cache.js';
 import { decide, geometryKind, layoutKind, residentState, tentatively } from '../core/resident.js';
 import { hostSite } from '../core/submission.js';
 import type { Buffer } from './resource.js';
@@ -1566,7 +1567,7 @@ export class ProgramImpl implements Program {
             );
           },
         );
-      this.#pipelines.set(key, p);
+      p = cacheUnlessRejected(this.#pipelines, key, p);
     }
     return p as Promise<ComputePipeline>;
   }
@@ -1595,7 +1596,7 @@ export class ProgramImpl implements Program {
           ...(constants !== undefined ? { constants } : {}),
         })
         .then((gpu) => new ComputePipelineImpl(this, e, shape, gpu, e.workgroupSize ?? [1, 1, 1]));
-      this.#pipelines.set(key, p);
+      p = cacheUnlessRejected(this.#pipelines, key, p);
     }
     return p;
   }
@@ -1621,8 +1622,7 @@ export class ProgramImpl implements Program {
     if (p === undefined) {
       let g = this.#gpuPipelines.get(plan.gpuKey);
       if (g === undefined) {
-        g = this.#gpuRender(vs, fs, plan);
-        this.#gpuPipelines.set(plan.gpuKey, g);
+        g = cacheUnlessRejected(this.#gpuPipelines, plan.gpuKey, this.#gpuRender(vs, fs, plan));
       }
       const blend = plan.blendConstant;
       p = g.then(
@@ -1639,7 +1639,7 @@ export class ProgramImpl implements Program {
             plan.writes,
           ),
       );
-      this.#pipelines.set(`render:${plan.key}`, p);
+      p = cacheUnlessRejected(this.#pipelines, `render:${plan.key}`, p);
     }
     return p as Promise<RenderPipeline>;
   }

@@ -752,8 +752,7 @@ const modules = new WeakMap<
 >();
 
 async function pipelineFor(d: GpuDevice, e: ComputeEntry): Promise<GpuPipeline> {
-  let per = pipelines.get(d);
-  if (per === undefined) pipelines.set(d, (per = new Map()));
+  const per = pipelines.get(d) ?? pipelines.set(d, new Map()).get(d)!;
   let p = per.get(e);
   if (p === undefined) {
     p = (async () => {
@@ -789,6 +788,7 @@ async function pipelineFor(d: GpuDevice, e: ComputeEntry): Promise<GpuPipeline> 
         : d.createComputePipeline(descriptor);
     })();
     per.set(e, p);
+    p.catch(() => per.delete(e));
   }
   return p;
 }

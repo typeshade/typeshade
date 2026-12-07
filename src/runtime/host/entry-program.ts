@@ -3,6 +3,7 @@ import {
   entryPrograms,
   type EntryPrograms,
 } from '../../core/host-compute.js';
+import { cacheUnlessRejected } from '../program/rejection-free-cache.js';
 import {
   boxed,
   fromCpu,
@@ -116,9 +117,7 @@ function pipelineOn(
 ): Promise<ComputePipelineImpl> {
   let byEntry = pipelines.get(rt);
   if (byEntry === undefined) pipelines.set(rt, (byEntry = new WeakMap()));
-  let p = byEntry.get(e);
-  if (p === undefined) byEntry.set(e, (p = make()));
-  return p;
+  return byEntry.get(e) ?? cacheUnlessRejected(byEntry, e, make());
 }
 
 function gpuPipeline(rt: RuntimeImpl, e: ComputeEntry): Promise<ComputePipelineImpl> {
