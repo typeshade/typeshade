@@ -263,6 +263,7 @@ function assembleGlslParts(
       ...(lowered.vars ?? []).map((v) => v.name),
       ...helpers.map((fn) => fn.name),
       ...lowered.structs.map((st) => st.name),
+      ...(lowered.externs ?? []).map((x) => x.spelling?.glsl ?? x.name),
     ]);
     parts.push(entries.map((f) => emitGlslEntry(f, structs, opts?.parens, globals)).join('\n\n'));
   }
