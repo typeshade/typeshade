@@ -34,14 +34,17 @@ function settle(all: readonly OptionMember[]): OptionsRead {
     }
     const was = valueKeyOf(earlier);
     const now = valueKeyOf(member);
-    if (was === undefined || now === undefined) {
-      kept.push(member);
-    } else if (was !== now) {
+    const differ = was !== undefined && now !== undefined && was !== now;
+    if (differ) {
       return {
         kind: 'refused',
         refusal: { kind: 'conflict', key: member.name, first: earlier.type!, second: member.type! },
       };
     }
+    if (earlier.member.parent === member.member.parent) {
+      return { kind: 'refused', refusal: { kind: 'twice', key: member.name } };
+    }
+    if (was === undefined || now === undefined) kept.push(member);
   }
   return { kind: 'members', members: kept };
 }
