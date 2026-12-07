@@ -82,7 +82,7 @@ OD-6).
   its result struct (_"fs" puts "a" and "b" both at builtin<"position">; an entry takes each
   built-in once._), and when a field of a struct parameter shares its location with a bare parameter
   or with a field of another struct parameter (_"fs" puts "FIn.a" and "b" both at location<0, …>;
-  each slot carries one value._). The same location, or the same built-in, on an input and on an
+  each slot carries one value._). The same location on an input and on an
   output of one entry still compiles, as do two entries at one location and a dual-source pair.
 - **`textureSample`, `textureSampleLevel`, `textureSampleBias` and `textureSampleGrad` refuse a
   value that is no sampler where the sampler stands, in both halves** (bug fix, Rules 12.6 and 12.7;
