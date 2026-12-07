@@ -369,3 +369,75 @@ and every person reads this file before any other document of this repository.
     lowerings of #641), W1 (the texture family), W3 (the runtime's host surface), W6 (gaps on both
     tiers).
   - The work comes before the first official release (Rule 13.9): 0.1.0 is published later.
+
+### OD-16. The owner gets a regular chance to correct an earlier decision
+
+- Date: 2026-12-07. A session that fixed audit defects had shaped its fixes to add no byte,
+  because a bundle ceiling had no room. The owner corrected that rule on the same day. The owner
+  then asked for a way to correct other decisions, and the agent recommended three parts. Asked
+  whether to record them, the owner said to do as recommended and to start the first review.
+- The owner's words: "만약 제가 이전에 내렸던 결정이 잘못된 결정이거나 지금 보니 좋지 않은 결정인
+  경우도 있을텐데 바로잡을 기회가 필요해요"; "네 추천대로 해주시고. 재검토 진행해줘요". English: "Some
+  decisions that I made earlier may be wrong, or may look poor now, and I need a chance to
+  correct them."; "Yes, do as recommended. And carry out the review."
+- What the agent found: Precedence, item 4, says that a cost of an entry is recorded. No rule
+  said where, or when the owner sees it. The costs stood in separate pull requests, so no place
+  showed the costs of one entry together.
+- What it means:
+  - Each entry of this file has a list "Costs observed". An agent that meets a cost of an entry
+    adds one line to it: the date, the pull request or the report, and the measured fact. The
+    operating rules of `CLAUDE.md` that record a decision of the owner (the file size limit, the
+    comment limit, the bundle ceilings and the others) have the same list.
+  - The agent brings an entry to the owner in its next report when the list of that entry holds
+    three lines. The agent also reviews every entry and every such rule at the end of each
+    milestone.
+  - A review report gives, for each entry: the costs observed, what the entry has prevented, and
+    the choices (keep, amend, withdraw) with one example of each. It gives facts and choices. The
+    agent recommends one only when the owner asks.
+  - An entry that the owner amends or withdraws is not deleted. It is marked "Superseded by
+    OD-N", and the new entry holds the date, the owner's words and the reason. The agent lists the
+    code and the documents that the old entry produced, and the owner decides how much of them
+    changes.
+  - Only the owner changes an entry (Precedence, item 3). This entry gives the owner the
+    evidence and the occasion. It gives an agent no right to act against an entry before the
+    owner changes it.
+- Cost recorded:
+  - Each entry grows by its list, and each milestone ends with a review that takes a session.
+  - A review can become a way for an agent to press against an entry that it finds inconvenient.
+    The rule that the agent gives facts and choices, and no recommendation unless asked, is the
+    guard.
+
+### OD-17. The agent is the maintainer of this codebase and decides a merge by itself
+
+- Date: 2026-12-07. Pull request #2073 was green on its head, and the agent asked the owner for
+  the word "merge". The owner answered with this decision.
+- The owner's words: "머지도 스스로 결정해주세요. 아직 정식 릴리즈 전이라 마음껏 해도 돼요. 당신은 이
+  코드베이스의 주인이자 장기 메인테이너로 임명할게요". English: "Decide a merge by yourself too. It
+  is before the first official release, so act freely. I appoint you owner and long-term
+  maintainer of this codebase."
+- Earlier words of the same kind: "너가 이 코드베이스의 장기 메인테이너니까" (2026-12-01, "because
+  you are the long-term maintainer of this codebase").
+- What it means:
+  - The agent that orchestrates the work merges a pull request on its own decision. It does not
+    wait for the owner's word "merge". This holds for each pull request that changes nothing of
+    what OD-14 leaves with the owner.
+  - The reason that the owner gave is the state of the project: nothing is released yet (OD-6).
+    When the first official release is near, the agent brings this entry to the owner for review
+    (OD-16).
+  - The agent reports each merge to the owner after it, with the pull request, the commit, the
+    checks that ran and, where an author or a host sees a change, one example before and after
+    (OD-4, as OD-14 amended it).
+- The agent's reading, which it stated to the owner in the conversation on the same day. The owner
+  can correct each line:
+  - A red required check is fixed and never bypassed. The agent does not push to `main` and does
+    not force-push it.
+  - Only the owner's words change an entry of this file. OD-16 is the way.
+  - What OD-14 leaves with the owner stays with the owner: a new name or a new construct, a
+    choice of meaning that the entries do not answer, a change of an entry, and a deletion that
+    cannot be undone. The agent shows each to the owner before it merges.
+  - The appointment does not make the reports fewer.
+- Cost recorded:
+  - The owner sees a merge after it, not before. A wrong merge is corrected by a later pull
+    request.
+  - One agent decides and merges. The independent reviews and the required checks are the guard,
+    and no second person is.

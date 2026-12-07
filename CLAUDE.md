@@ -479,6 +479,17 @@ work, and keep yourself to orchestration).
   baseline update.
 - The orchestrator checks each report's key facts itself before it commits or merges.
 
+The owner's rule, given on 2026-12-07: "처리할때 필요시 에이전트를 사용하는것도 적절한 에이전트를
+골라주세요 여러 모델이 있으니까" (English: when an agent is needed, pick the fitting agent, because
+there are several models). The roles above are the default, and the orchestrator chooses the
+agent and the model for each task:
+
+- A stronger model does the work where a miss is costly: an independent review of a fix of a
+  lifetime or of concurrency, a choice of design, and a root-cause analysis that a cheaper model
+  got wrong or left unsure. At least one of two independent reviews uses it.
+- A cheaper model does the work where a stronger one adds nothing.
+- A report names the model of a sub-agent when the result rests on its judgement.
+
 ## Sessions and the usage budget
 
 The account has a weekly usage limit. The sessions of the structure refactoring reached it on
@@ -491,7 +502,10 @@ workflows on that day: "네 추천대로".
 - Start a new session for each batch of work. Its prompt holds what the batch needs. End the
   session when its pull request has merged. Do not give a second batch to a session whose context
   is already large.
-- Run at most three child sessions at the same time.
+- The number of child sessions has no limit of its own. The owner lifted the earlier limit of
+  three on 2026-12-07: "서로다른 세션에서 하는거면 제한을 따로 두지는 않을게요". The weekly usage
+  limit of the account still holds, so each session commits and pushes as it works, and a report
+  that starts several sessions states the expected cost.
 - A workflow has two or three agents. Use a larger panel only for a decision that is hard to undo.
 - Commit and push before a turn ends, when the turn changed a file. A turn that stops on the
   usage limit runs no hook, so work that is only in the container can be lost.
