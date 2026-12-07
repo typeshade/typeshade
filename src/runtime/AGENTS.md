@@ -7,7 +7,7 @@ Program runtime and the WebGL2 tier. Score 18: about 130 files, `program.ts` is 
 
 ## Structure
 
-- `runtime.ts`: `createRuntime`, `Runtime`, `RuntimeImpl`. `runtime/frame.ts`: `FrameImpl` and `viewOf`. `runtime/recording.ts`: `Recording` and `PendingConsole`. `runtime/console-reader.ts`: `consoleReader`. `runtime/live-set.ts`: `LiveSet`.
+- `runtime.ts`: `createRuntime`, `Runtime`, `RuntimeImpl`. `runtime/frame.ts`: `FrameImpl` and `viewOf`. `runtime/recording.ts`: `Recording`, `PendingConsole`, `rolledBack` and `frameScopes`. `runtime/console-reader.ts`: `consoleReader`. `runtime/live-set.ts`: `LiveSet`.
 - `device.ts`: `createDevice`. `cpu.ts`: `cpuRuntime`. `cpu-program.ts`: `cpuProgramOf`.
 - `program.ts`: pipelines and layouts. `program/call-values.ts`: `CallWords` and `CallBuffer`. `program/dispatch-size.ts`: `checkDispatchSize`. `program/rejection-free-cache.ts`: `cacheUnlessRejected`. `resource.ts`, `resource-state.ts`, `resources.ts`: buffers, textures, samplers.
 - `gl.ts`: the WebGL2 tier, with its parts in `gl/`. The drawing parts are in `gl-draw/`.

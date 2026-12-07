@@ -122,6 +122,37 @@ describe('a dispatch of a pipeline of another runtime on the same device', () =>
   });
 });
 
+const LOGS = `"use typeshade";
+declare const xs: storage<array<f32>, "read_write">;
+@compute([1]) export function main(gid: builtin<"global_invocation_id">) {
+  console.log("i", gid.x);
+  xs[gid.x] = 1.0;
+}
+`;
+
+describe('a dispatch of a pipeline of another runtime into a frame', () => {
+  it('leaves its console rows and pooled buffers with the runtime of the pipeline', async () => {
+    const fake = poolDevice();
+    const one = await createRuntime({ device: fake.device, console: () => undefined });
+    const two = await createRuntime({ device: fake.device, console: () => undefined });
+    const manifest = packModule(bothTake(LOGS, { fileName: 'logs.shade.ts' }).result.module!);
+    const pipeline = await two.load(manifest, { console: true }).compute('main');
+    const bindings = () => ({ xs: new Float32Array(4) });
+    for (let i = 0; i < 3; i++) {
+      const frame = one.frame();
+      frame.dispatch(pipeline, bindings(), 1);
+      expect((await frame.submit()).console).toEqual([]);
+    }
+    const rows = (await two.submit(fake.device.createCommandEncoder())).console;
+    expect(rows).toEqual(Array(3).fill({ entry: 'main', lines: 0, dropped: 0 }));
+    const made = fake.made.length;
+    const again = fake.device.createCommandEncoder();
+    pipeline.dispatch(again, bindings(), 1);
+    await two.submit(again);
+    expect(fake.made).toHaveLength(made);
+  });
+});
+
 describe('a pass of a frame that its targets refuse', () => {
   it('begins no render pass on the encoder', async () => {
     const { fake, rt } = await onFake();

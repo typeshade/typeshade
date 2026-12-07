@@ -24,7 +24,12 @@ import { cpuProgramOf } from './cpu-program.js';
 import { FrameImpl } from './runtime/frame.js';
 import { checkDeviceLimits, namedAndDerived, requestLimits } from './runtime/device-limits.js';
 import { BufferPool } from './program/buffer-pool.js';
-import type { PendingConsole, Recording } from './runtime/recording.js';
+import {
+  frameScopes,
+  rolledBack,
+  type PendingConsole,
+  type Recording,
+} from './runtime/recording.js';
 import {
   checkManifest,
   ProgramImpl,
@@ -419,20 +424,12 @@ export class RuntimeImpl implements Runtime {
 
   recordingInto<T>(target: object, record: () => T): T {
     const native = this.rhi.toNative((Object(target) as { encoder?: object }).encoder ?? target);
-    const rolledBack = (): T => {
-      const queued = this.#pending.length;
-      try {
-        return record();
-      } catch (err) {
-        this.#pending.splice(queued);
-        throw err;
-      }
-    };
-    if (!('beginComputePass' in native)) return rolledBack();
+    const rolled = (): T => rolledBack(this.#pending, record);
+    const frame = frameScopes.get(native);
+    if (frame !== undefined && frame.owner !== this) return frame.scope(rolled);
+    if (!('beginComputePass' in native)) return rolled();
     const own = this.recordingOf(native);
-    return this.recording(own, () =>
-      own.scope === undefined ? rolledBack() : own.scope(rolledBack),
-    );
+    return this.recording(own, () => (own.scope === undefined ? rolled() : own.scope(rolled)));
   }
 
   takeConsole(encoder: RhiCommandEncoder): (() => Promise<SubmitResult['console']>) | undefined {

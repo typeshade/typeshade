@@ -14,3 +14,20 @@ export interface Recording {
   pending: PendingConsole[];
   scope?: <T>(record: () => T) => T;
 }
+
+export interface FrameScope {
+  readonly owner: object;
+  readonly scope: <T>(record: () => T) => T;
+}
+
+export const frameScopes = new WeakMap<object, FrameScope>();
+
+export function rolledBack<T>(pending: PendingConsole[], record: () => T): T {
+  const queued = pending.length;
+  try {
+    return record();
+  } catch (err) {
+    pending.splice(queued);
+    throw err;
+  }
+}

@@ -2,7 +2,7 @@ import type { RhiCommandEncoder, RhiDevice, RhiTextureView } from '../../rhi/rhi
 import { depthStencilAttachmentOf, passOf, type ComputePipeline } from '../program.js';
 import { TextureImpl } from '../resources.js';
 import type { Frame, PassTargets, RenderPass, RuntimeImpl } from '../runtime.js';
-import type { Recording } from './recording.js';
+import { frameScopes, type Recording } from './recording.js';
 import { FramePass, passHost } from './frame-pass.js';
 
 type SubmitResult = Awaited<ReturnType<Frame['submit']>>;
@@ -18,6 +18,7 @@ export class FrameImpl implements Frame {
     this.#enc = rt.rhi.createCommandEncoder();
     this.#own = rt.recordingOf(this.encoder);
     this.#own.scope = (record) => this.scoped(record);
+    frameScopes.set(this.encoder, { owner: rt, scope: this.#own.scope });
   }
 
   get encoder(): object {
