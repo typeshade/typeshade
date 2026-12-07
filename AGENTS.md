@@ -164,14 +164,11 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   Planted faults prove the scan reads each asset to its end (Rules 11.7 and 11.13). CI runs it
   in the `runtime bundle boundary` step of the `source and policy checks` job (`quality`). The
   required check `typecheck + unit` needs that job and fails when it does not succeed.
-  `CLAUDE.md` (Merging) names the rises of a budget that merge without the owner: the rise that a
-  `Move: pure` split causes, the rise inside a pull request that implements an accepted proposal,
-  and the fix of a `main` that merged pull requests put over the budget. Any other rise waits for
-  the owner. `src/bundle-ceiling-policy.test.ts` fails when a number of the budget file is above
-  its ceiling in `scripts/bundle-ceiling.json`, 1% above the number at `c4a12d3f`. Only a pull
-  request that implements an accepted proposal raises a number of `scripts/bundle-ceiling.json`
-  (OD-14, change 5). A ceiling that the owner or such a pull request raised is listed in
-  `OWNER_RAISED` of that test, with the date and the change.
+  The ceiling of each number in `scripts/bundle-ceiling.json` is its size at the start of a
+  milestone plus 3%. Only `bun run bake:bundle-ceiling` writes that file, at the end of a
+  milestone. Inside the ceiling, any pull request raises a budget to the measured number and no
+  more, and its `CHANGELOG.md` entry gives the bytes. A budget over its ceiling goes to the owner,
+  or waits for the reset (`CLAUDE.md`, Merging).
 - `bun run gate:compile`: every registered example emitted and compiled, a function declared
   under every name a writer renames (change 0029), and a divisor or shift amount that is a float
   constant converted to an integer, which Tint refuses unless the writer settles it (#578), and an

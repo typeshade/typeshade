@@ -120,6 +120,17 @@ and every person reads this file before any other document of this repository.
   - The sentence is about how an object is passed.
   - A number's value on the device may differ from JavaScript's f64 value.
 
+- Addition, 2026-12-07, after the first review of the entries (OD-16;
+  `docs/reviews/2026-12-owner-decisions-review.md`, OD-5). The review listed six costs. The largest:
+  proposal 0142 has merged its stage 1 only, and 25 places of `src/` refuse a form with the words
+  "change 0142, stage 2" or stage 3. The owner asked for the agent's recommendation ("추천"). The
+  agent recommended to keep the entry and to change the order of the work. The owner answered
+  "추천대로".
+  - The entry stands as it is. The qualifiers do not return.
+  - Stages 2 and 3 of proposal 0142 come before the closure of the other gaps of OD-12.
+  - The cost of the inference that skips an upload is measured when stage 3 is implemented, and
+    the agent reports it. `docs/cpu-inout-benchmark.md` measures a form that was removed.
+
 ### OD-6. Nothing is released yet: the bundled builds were tests
 
 - Date: 2026-11-09.
@@ -343,6 +354,7 @@ and every person reads this file before any other document of this repository.
   - With changes 2 and 3, the owner does not see a sentence that an author reads before it
     merges. A wrong sentence is corrected after the merge.
   - Change 5 weakens the guard against a slow growth of the bundles.
+- Superseded in part, 2026-12-07: OD-18 replaces change 5. Changes 1 to 4 stand.
 - Addition, 2026-12-05, to OD-4: for the cases of this entry, the owner sees the change after the
   merge, in the report. For what stays with the owner, the owner sees it before.
 
@@ -406,3 +418,71 @@ and every person reads this file before any other document of this repository.
   - A review can become a way for an agent to press against an entry that it finds inconvenient.
     The rule that the agent gives facts and choices, and no recommendation unless asked, is the
     guard.
+
+### OD-17. The agent is the maintainer of this codebase and decides a merge by itself
+
+- Date: 2026-12-07. Pull request #2073 was green on its head, and the agent asked the owner for
+  the word "merge". The owner answered with this decision.
+- The owner's words: "머지도 스스로 결정해주세요. 아직 정식 릴리즈 전이라 마음껏 해도 돼요. 당신은 이
+  코드베이스의 주인이자 장기 메인테이너로 임명할게요". English: "Decide a merge by yourself too. It
+  is before the first official release, so act freely. I appoint you owner and long-term
+  maintainer of this codebase."
+- Earlier words of the same kind: "너가 이 코드베이스의 장기 메인테이너니까" (2026-12-01, "because
+  you are the long-term maintainer of this codebase").
+- What it means:
+  - The agent that orchestrates the work merges a pull request on its own decision. It does not
+    wait for the owner's word "merge". This holds for each pull request that changes nothing of
+    what OD-14 leaves with the owner.
+  - The reason that the owner gave is the state of the project: nothing is released yet (OD-6).
+    When the first official release is near, the agent brings this entry to the owner for review
+    (OD-16).
+  - The agent reports each merge to the owner after it, with the pull request, the commit, the
+    checks that ran and, where an author or a host sees a change, one example before and after
+    (OD-4, as OD-14 amended it).
+- The agent's reading, which it stated to the owner in the conversation on the same day. The owner
+  can correct each line:
+  - A red required check is fixed and never bypassed. The agent does not push to `main` and does
+    not force-push it.
+  - Only the owner's words change an entry of this file. OD-16 is the way.
+  - What OD-14 leaves with the owner stays with the owner: a new name or a new construct, a
+    choice of meaning that the entries do not answer, a change of an entry, and a deletion that
+    cannot be undone. The agent shows each to the owner before it merges.
+  - The appointment does not make the reports fewer.
+- Cost recorded:
+  - The owner sees a merge after it, not before. A wrong merge is corrected by a later pull
+    request.
+  - One agent decides and merges. The independent reviews and the required checks are the guard,
+    and no second person is.
+
+### OD-18. A bundle ceiling is set per milestone, and it does not gate each pull request
+
+- Date: 2026-12-07. The first review of the entries (OD-16;
+  `docs/reviews/2026-12-owner-decisions-review.md`, CM-CEILING) listed six costs of the ceiling
+  rule and two things that it prevented. The owner asked for the agent's recommendation ("추천"),
+  and the agent recommended this entry. The owner answered "추천대로".
+- The owner's words: "추천"; "추천대로". Earlier on the same day, for a fix that the ceiling had
+  shaped: "이런식으로 처리되는 문제가 있네요"; "허용합니다".
+- What the review found:
+  - 11 commits raised a ceiling in six days. A rise of one byte needed the owner's words (#2045).
+  - Code was shaped to save bytes four times (`43bd243e`, `907539e1`, `955c8b70`, and the fix
+    session of pull request #2073).
+  - The ceilings of `typeshade/runtime`, `typeshade/emit` and `typeshade/fuse` had no room.
+  - The ceiling met the file-size rule, OD-11, OD-12 and bug fixes: each asked for code, and the
+    ceiling asked for no byte.
+  - Prevented: the ceilings of `typeshade/algorithms` and `typeshade/random` never rose, and each
+    rise above 1% was recorded with its cause.
+- What it means:
+  - The ceiling of a bundle is its measured size at the start of a milestone plus 3%. The agent
+    sets it again when a milestone ends.
+  - Inside the ceiling, a pull request raises a budget to the measured number, and no more. Its
+    `CHANGELOG.md` entry gives the bytes. It needs no approval for the rise.
+  - A budget with no room never shapes a change.
+  - At the review of each milestone (OD-16), the agent reports the cumulative rise of each bundle
+    and its causes.
+  - This entry replaces change 5 of OD-14, and the rules of `CLAUDE.md` (Merging) that approved a
+    rise case by case, the rule of pull request #2073 among them.
+  - Nothing is released yet (OD-6). When the first official release is near, the agent brings
+    this entry to the owner for review.
+- Cost recorded:
+  - Inside a milestone, a bundle can grow by 3% and nobody asks.
+  - The history of each rise is in `git` and in `CHANGELOG.md`, and no longer in one table.
