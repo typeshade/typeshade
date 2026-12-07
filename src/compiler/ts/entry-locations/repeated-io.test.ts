@@ -23,7 +23,7 @@ describe('a built-in or a location used twice in one entry (Rule 12.6, Rule 13.3
         `class FIn { p: builtin<"position">; }\n@fragment export function fs(s: FIn, b: builtin<"position">): vec4 { return s.p + b; }`,
       ),
       'TS8010',
-      `"fs" puts "FIn.p" and "b" both at builtin<"position">; ${ONCE}`,
+      `"fs" puts "s.p" and "b" both at builtin<"position">; ${ONCE}`,
     );
   });
 
@@ -33,7 +33,7 @@ describe('a built-in or a location used twice in one entry (Rule 12.6, Rule 13.3
         `class A { p: builtin<"position">; }\nclass B { q: builtin<"position">; }\n@fragment export function fs(s: A, t: B): vec4 { return s.p + t.q; }`,
       ),
       'TS8010',
-      `"fs" puts "A.p" and "B.q" both at builtin<"position">; ${ONCE}`,
+      `"fs" puts "s.p" and "t.q" both at builtin<"position">; ${ONCE}`,
     );
   });
 
@@ -43,7 +43,7 @@ describe('a built-in or a location used twice in one entry (Rule 12.6, Rule 13.3
         `class FIn { p: builtin<"position">; q: builtin<"position">; }\n@fragment export function fs(s: FIn): vec4 { return s.p + s.q; }`,
       ),
       'TS8010',
-      `"fs" puts "FIn.p" and "FIn.q" both at builtin<"position">; ${ONCE}`,
+      `Struct "FIn" puts "p" and "q" both at builtin<"position">; ${ONCE}`,
     );
   });
 
@@ -53,7 +53,27 @@ describe('a built-in or a location used twice in one entry (Rule 12.6, Rule 13.3
         `class VOut { a: builtin<"position">; b: builtin<"position">; }\n@vertex export function vs(i: builtin<"vertex_index">): VOut { const o = new VOut(); o.a = vec4(0); o.b = vec4(0); return o; }`,
       ),
       'TS8010',
-      `"vs" puts "VOut.a" and "VOut.b" both at builtin<"position">; ${ONCE}`,
+      `Struct "VOut" puts "a" and "b" both at builtin<"position">; ${ONCE}`,
+    );
+  });
+
+  it('reports one struct mistake once, as the result of vs and the input of fs', () => {
+    bothRefuse(
+      program(
+        `class VOut { a: builtin<"position">; b: builtin<"position">; u: location<0, vec2>; }\n@vertex export function vs(i: builtin<"vertex_index">): VOut { const o = new VOut(); o.a = vec4(0); o.b = vec4(0); o.u = vec2(0); return o; }\n@fragment export function fs(v: VOut): location<0, vec4> { return vec4(v.u, 0, 1); }`,
+      ),
+      'TS8010',
+      `Struct "VOut" puts "a" and "b" both at builtin<"position">; ${ONCE}`,
+    );
+  });
+
+  it('names each place of two parameters of one struct by its parameter', () => {
+    bothRefuse(
+      program(
+        `class FIn { a: location<0, f32>; }\n@fragment export function fs(s: FIn, t: FIn): vec4 { return vec4(s.a + t.a); }`,
+      ),
+      'TS8010',
+      `"fs" puts "s.a" and "t.a" both at location<0, …>; ${SLOT}`,
     );
   });
 
@@ -83,7 +103,7 @@ describe('a built-in or a location used twice in one entry (Rule 12.6, Rule 13.3
         `class FIn { a: location<0, f32>; }\n@fragment export function fs(s: FIn, b: location<0, f32>): vec4 { return vec4(s.a + b); }`,
       ),
       'TS8010',
-      `"fs" puts "FIn.a" and "b" both at location<0, …>; ${SLOT}`,
+      `"fs" puts "s.a" and "b" both at location<0, …>; ${SLOT}`,
     );
   });
 
@@ -93,7 +113,7 @@ describe('a built-in or a location used twice in one entry (Rule 12.6, Rule 13.3
         `class A { a: location<0, f32>; }\nclass B { b: location<0, f32>; }\n@fragment export function fs(s: A, t: B): vec4 { return vec4(s.a + t.b); }`,
       ),
       'TS8010',
-      `"fs" puts "A.a" and "B.b" both at location<0, …>; ${SLOT}`,
+      `"fs" puts "s.a" and "t.b" both at location<0, …>; ${SLOT}`,
     );
   });
 
@@ -103,7 +123,7 @@ describe('a built-in or a location used twice in one entry (Rule 12.6, Rule 13.3
         `class VIn { a: location<0, f32>; }\nclass VOut { p: builtin<"position">; }\n@vertex export function vs(s: VIn, c: location<0, f32>): VOut { const o = new VOut(); o.p = vec4(s.a + c); return o; }`,
       ),
       'TS8010',
-      `"vs" puts "VIn.a" and "c" both at location<0, …>; ${SLOT}`,
+      `"vs" puts "s.a" and "c" both at location<0, …>; ${SLOT}`,
     );
   });
 

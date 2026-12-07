@@ -343,6 +343,7 @@ export function giveEntryLocations(
     declOf,
     paramAnchor,
     resultAnchor,
-    say: (node, message) => say(node, message),
+    fieldAnchor: (decl, field) => fieldNode(sourceFile, decl.name, field),
+    say,
   });
 }

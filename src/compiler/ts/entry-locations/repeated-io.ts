@@ -10,13 +10,15 @@ interface IoPlace {
   readonly builtin: string | undefined;
   readonly slot: string | undefined;
   readonly field: boolean;
+  readonly struct: { readonly decl: StructDecl; readonly field: string } | undefined;
 }
 
 export interface RepeatedIoContext {
   readonly declOf: (type: ShaderType) => StructDecl | undefined;
   readonly paramAnchor: (fn: FuncDecl, name: string) => ts.Node | undefined;
   readonly resultAnchor: (fn: FuncDecl) => ts.Node | undefined;
-  readonly say: (node: ts.Node | undefined, message: string) => void;
+  readonly fieldAnchor: (decl: StructDecl, field: string) => ts.Node | undefined;
+  readonly say: (node: ts.Node | undefined, message: string, use?: ts.Node) => void;
 }
 
 function inputPlaces(fn: FuncDecl, context: RepeatedIoContext): IoPlace[] {
@@ -30,17 +32,18 @@ function inputPlaces(fn: FuncDecl, context: RepeatedIoContext): IoPlace[] {
           builtin: p.builtin,
           slot: p.location === undefined ? undefined : `${String(p.location)}:-1`,
           field: false,
+          struct: undefined,
         },
       ];
     }
-    const shown = authorTypeText(structT(decl.name));
     return decl.fields.map((f) => ({
-      name: `${shown}.${f.name}`,
+      name: `${p.name}.${f.name}`,
       owner: p.name,
       builtin: f.builtin,
       slot:
         f.location === undefined ? undefined : `${String(f.location)}:${String(f.blendSrc ?? -1)}`,
       field: true,
+      struct: { decl, field: f.name },
     }));
   });
 }
@@ -48,17 +51,18 @@ function inputPlaces(fn: FuncDecl, context: RepeatedIoContext): IoPlace[] {
 function outputPlaces(fn: FuncDecl, context: RepeatedIoContext): IoPlace[] {
   const decl = context.declOf(fn.ret);
   if (decl === undefined) return [];
-  const shown = authorTypeText(structT(decl.name));
   return decl.fields.map((f) => ({
-    name: `${shown}.${f.name}`,
-    owner: shown,
+    name: f.name,
+    owner: decl.name,
     builtin: f.builtin,
     slot: undefined,
     field: true,
+    struct: { decl, field: f.name },
   }));
 }
 
 export function refuseRepeatedIo(funcs: readonly FuncDecl[], context: RepeatedIoContext): void {
+  const structMistakes = new Set<string>();
   for (const fn of funcs) {
     if (fn.stage === undefined) continue;
     const sets = [
@@ -73,7 +77,23 @@ export function refuseRepeatedIo(funcs: readonly FuncDecl[], context: RepeatedIo
         if (place.builtin !== undefined) {
           const prior = builtins.get(place.builtin);
           if (prior === undefined) builtins.set(place.builtin, place);
-          else
+          else if (
+            prior.struct !== undefined &&
+            place.struct !== undefined &&
+            prior.owner === place.owner
+          ) {
+            const shown = authorTypeText(structT(place.struct.decl.name));
+            const key = `${shown}|${place.builtin}|${prior.struct.field}|${place.struct.field}`;
+            if (!structMistakes.has(key)) {
+              structMistakes.add(key);
+              context.say(
+                context.fieldAnchor(place.struct.decl, place.struct.field) ?? where,
+                `Struct "${shown}" puts "${prior.struct.field}" and "${place.struct.field}" both at ` +
+                  `builtin<"${place.builtin}">; an entry takes each built-in once.`,
+                where,
+              );
+            }
+          } else
             context.say(
               where,
               `"${fn.name}" puts "${prior.name}" and "${place.name}" both at ` +
