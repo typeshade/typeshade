@@ -71,6 +71,8 @@ OD-6).
 
 ### Fixed
 
+- **An attribute type written in place with options where no entry input or output stands is refused with `TS8028`, in both halves** (bug fix, Rule 6.6, OD-13, closes #2023). Before, the options of `builtin<…>` and `location<…>` written in the result of a helper function or a method, a local or module variable, an accessor, an arrow function, a type assertion or a type parameter constraint were dropped with no diagnostic. Now each is one `TS8028` on the options, and the editor reports the same sentence and no `typescript` error on that span. An entry's parameter, result and struct field, a type alias target and a parenthesised or nested attribute type at those places read as before. Scope: an attribute type written behind a type alias (`type P = builtin<"position", { invariant: true }>` used as an entry parameter, result or field) still loses its options with no word; reading it is open work. The options of an unused interface field are still read by nothing. `checkDeclarationDecorators` moved to `builtin-check/declaration-decorators.ts`, and the baseline of `builtin-check.ts` fell by 16 lines. No bundle number rises.
+
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
   read with no diagnostic and the option was dropped, and a struct field

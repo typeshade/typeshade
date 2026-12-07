@@ -29,7 +29,10 @@ export function refuseOptionsOutsidePlaces(
     if (ts.isTypeReferenceNode(node) && isAttributeType(node)) {
       const options = attributeArgumentsOf(node).options;
       let outer: ts.Node = node;
-      while (ts.isTypeReferenceNode(outer.parent) && isAttributeType(outer.parent))
+      while (
+        ts.isParenthesizedTypeNode(outer.parent) ||
+        (ts.isTypeReferenceNode(outer.parent) && isAttributeType(outer.parent))
+      )
         outer = outer.parent;
       if (options !== undefined && !standsAtPlace(outer as ts.TypeNode)) {
         pushDiag(

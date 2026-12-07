@@ -162,3 +162,45 @@ describe('the places that take options stay as they were (Rule 6.6)', () => {
     expect(halves.editor).toEqual(halves.compiler);
   });
 });
+
+describe('a parenthesised or nested attribute type at a place gets no new sentence (Rule 6.6)', () => {
+  const said = (source: string): readonly string[] => {
+    const halves = bothHalves(USE + source);
+    return [...halves.compiler, ...halves.editor].filter((d) => d.includes('is written where'));
+  };
+
+  it.each([
+    ['a result', `@vertex export function vs(): (${POSITION}) { return vec4(0.); }`],
+    [
+      'a parameter',
+      `@vertex export function vs(a: (location<0, vec4, { interpolate: "flat" }>)): vec4 { return a; }`,
+    ],
+    [
+      'an alias target',
+      `type P = (${POSITION});\n@vertex export function vs(): vec4 { return vec4(0.); }`,
+    ],
+    [
+      'a struct field',
+      `interface O { p: (${POSITION}) }\n@vertex export function vs(): O { return { p: vec4(0.) }; }`,
+    ],
+    [
+      'a nested attribute type as a result',
+      '@fragment export function fs(): location<0, location<0, vec4, { interpolate: "flat" }>> { return vec4(1.); }',
+    ],
+    [
+      'a nested attribute type as a struct field',
+      'interface O { u: location<0, location<0, vec4, { interpolate: "flat" }>> }\n' +
+        '@fragment export function fs(): O { return { u: vec4(1.) }; }',
+    ],
+  ])('%s', (_name, source) => {
+    expect(said(source)).toEqual([]);
+  });
+
+  it('a type assertion to a parenthesised attribute type is still refused', () => {
+    bothRefuse(
+      USE + `@vertex export function vs(): vec4 { return vec4(0.) as (${POSITION}); }`,
+      'TS8028',
+      text('{ invariant: true }'),
+    );
+  });
+});
