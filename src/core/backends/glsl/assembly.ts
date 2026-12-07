@@ -261,7 +261,8 @@ function assembleGlslParts(
       ...lowered.consts.map((c) => c.name),
       ...(lowered.overrides ?? []).map((o) => o.name),
       ...(lowered.vars ?? []).map((v) => v.name),
-      ...lowered.funcs.map((fn) => fn.name),
+      ...helpers.map((fn) => fn.name),
+      ...lowered.structs.map((st) => st.name),
     ]);
     parts.push(entries.map((f) => emitGlslEntry(f, structs, opts?.parens, globals)).join('\n\n'));
   }

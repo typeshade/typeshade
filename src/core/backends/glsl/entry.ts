@@ -11,13 +11,17 @@ import { builtinOut, builtinInRead, structByName, glslInterpolation } from './en
 import { glslEs300Backend } from './backend.js';
 import { GLSL_FRAGMENT_OUTPUT, GLSL_VERTEX_INPUT_PREFIX } from '../../spelling-entry-io.js';
 
-function scatterTargets(f: FuncDecl, structs: ReadonlyMap<string, StructDecl>): Set<string> {
+function scatterTargets(
+  f: FuncDecl,
+  structs: ReadonlyMap<string, StructDecl>,
+  outName: (n: string) => string,
+): Set<string> {
   const out = new Set<string>();
   if (f.ret.kind === 'struct') {
     for (const sf of structByName(structs, f.ret.name).fields) {
       const { builtin, location } = ioAttrOf(sf);
       if (builtin) out.add(builtinOut(builtin));
-      else if (location !== undefined) out.add(sf.name);
+      else if (location !== undefined) out.add(outName(sf.name));
     }
   } else if (f.ret.kind !== 'void') {
     const { builtin } = retIoAttrOf(f);
@@ -180,6 +184,25 @@ export function emitGlslEntry(
       `glsl-es300: entry '${f.name}' returns a bare non-struct vertex output — GLSL links varyings by NAME; use an ioStruct so both stages share the field name`,
     );
   }
+  const outSpelling = new Map<string, string>();
+  if (stage === 'fragment' && f.ret.kind === 'struct') {
+    const fields = structByName(structs, f.ret.name).fields.filter(
+      (sf) => !ioAttrOf(sf).builtin && ioAttrOf(sf).location !== undefined,
+    );
+    const unavailableOut = [
+      ...inNames,
+      ...globals,
+      GLSL_FRAGMENT_OUTPUT,
+      ...fields.map((x) => x.name),
+    ];
+    for (const sf of fields) {
+      if (!inNames.has(sf.name) && !globals.has(sf.name)) continue;
+      const fresh = freshLocal(`${sf.name.replace(/_+$/u, '')}_out`, unavailableOut);
+      unavailableOut.push(fresh);
+      outSpelling.set(sf.name, fresh);
+    }
+  }
+  const outName = (n: string): string => outSpelling.get(n) ?? n;
   const retFields =
     f.ret.kind === 'struct'
       ? structByName(structs, f.ret.name).fields.map((sf) => ({
@@ -198,10 +221,10 @@ export function emitGlslEntry(
       );
     const qual = stage === 'fragment' ? `layout(location = ${s.location}) ` : '';
     const flat = stage === 'vertex' ? glslInterpolation(s.interpolate, isIntType(s.type)) : '';
-    lines.push(`${qual}${flat}out ${glslType(s.type)} ${s.name};`);
+    lines.push(`${qual}${flat}out ${glslType(s.type)} ${outName(s.name)};`);
   }
 
-  const outNames = scatterTargets(f, structs);
+  const outNames = scatterTargets(f, structs, outName);
   const shape = singleExitBody(f.body);
   const usable =
     shape !== undefined &&
@@ -289,7 +312,7 @@ export function emitGlslEntry(
         const { builtin, location } = ioAttrOf(sf);
         const arg = emitExprNeutral(ctor[i]!, glslEs300Backend, parens);
         if (builtin) body.push(`  ${builtinOut(builtin)} = ${arg};`);
-        else if (location !== undefined) body.push(`  ${sf.name} = ${arg};`);
+        else if (location !== undefined) body.push(`  ${outName(sf.name)} = ${arg};`);
       });
       lines.push('');
       lines.push(`void main() {\n${body.join('\n')}\n}`);
@@ -297,12 +320,22 @@ export function emitGlslEntry(
     }
     const exit = direct?.ret;
     const alias = exit?.op === 'varref' && !outNames.has(exit.name) ? exit.name : undefined;
-    const tmp = alias ?? (direct === undefined ? '_out' : freshLocal('_out', unavailable));
+    const tmp =
+      alias ??
+      (direct === undefined
+        ? freshLocal('_out', [
+            ...outNames,
+            ...inNames,
+            ...globals,
+            ...f.params.map((p) => p.name),
+            impl,
+          ])
+        : freshLocal('_out', unavailable));
     if (alias === undefined) body.push(`  ${glslType(f.ret)} ${tmp} = ${value};`);
     for (const sf of s.fields) {
       const { builtin, location } = ioAttrOf(sf);
       if (builtin) body.push(`  ${builtinOut(builtin)} = ${tmp}.${sf.name};`);
-      else if (location !== undefined) body.push(`  ${sf.name} = ${tmp}.${sf.name};`);
+      else if (location !== undefined) body.push(`  ${outName(sf.name)} = ${tmp}.${sf.name};`);
     }
   } else if (f.ret.kind === 'void') {
     if (value !== undefined) body.push(`  ${value};`);
