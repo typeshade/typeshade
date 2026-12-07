@@ -5348,17 +5348,18 @@ same fold the array layer already takes. A shadow sampler has no default precisi
 it a real driver refuses the shader.
 
 **Measured, on Tint and on a WebGL2 driver.** Every accepted shape above compiles on both.
-Three refusals were measured too, and this surface says each first, in the author's own file:
+Four refusals were measured too, and this surface says each first, in the author's own file:
 
 | written | Tint | this compiler |
 | --- | --- | --- |
 | an ordinary `sampler` in `textureSampleCompare` | `no matching call` | `compares through a sampler_comparison; got sampler` |
-| a `sampler_comparison` in `textureSample` | `no matching call` | `filters a texel through an ordinary sampler` |
+| a `sampler_comparison` in `textureSample`, `textureSampleLevel`, `textureSampleBias` or `textureSampleGrad` | `no matching call` | `filters a texel through an ordinary sampler` |
+| a value that is no sampler (a vector, a number, a texture) where one of those four takes its sampler | `no matching call` | `reads through an ordinary sampler; got vec2` |
 | `textureSampleCompare` in a compute entry | `built-in cannot be used by compute pipeline stage` | `is only valid in a fragment shader` |
 
 The two sampler kinds are **not interchangeable in either direction**, and they are two IR kinds
 rather than a flag on one, so no site can read one as the other by accident. `tsc` refuses the
-same three through the ambient lib, before this compiler sees the file.
+same four through the ambient lib, before this compiler sees the file.
 
 **`textureSampleCompare` is fragment-only; `…Level` is not.** The first uses the implicit level
 of detail, which needs the derivatives only a fragment quad has, and joins `dpdx` and `fwidth`

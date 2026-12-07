@@ -71,6 +71,17 @@ OD-6).
 
 ### Fixed
 
+- **`textureSample`, `textureSampleLevel`, `textureSampleBias` and `textureSampleGrad` refuse a
+  value that is no sampler where the sampler stands, in both halves** (bug fix, Rules 12.6 and 12.7;
+  audit finding OUT-D23). Before, with `tex: texture_cube<f32>`,
+  `textureSampleLevel(tex, vec2(0., 0.), vec3(0., 0., 0.), 0.)` compiled with no diagnostic and the
+  call went into the WGSL, which Tint refuses (_no matching call to 'textureSampleLevel(…)'_); the
+  editor showed TypeScript's 2769. Now both halves give `TS8003` _textureSampleLevel reads through
+  an ordinary sampler; got vec2. Write textureSampleLevel(tex, smp, coords...) with a "sampler"
+  binding second._ A `sampler_comparison` in `textureSampleBias` or `textureSampleGrad` compiled
+  too, and now gets the `TS8003` that `textureSample` and `textureSampleLevel` already gave
+  (_filters a texel through an ordinary sampler …_). Tint takes each of the four functions with a
+  `sampler` on a 2D, a cube and a 2D array texture, and their emit is unchanged.
 - **The host module of a `@fragment` entry holds its GLSL record once** (bug fix, Rule 11.10; audit
   finding CMP-008). Before, the entry of a fragment export carried the members of its `gl` record a
   second time at the top (`frag`, `blocks`, `samplers`, or a stray `none` beside `noGl`), so the
