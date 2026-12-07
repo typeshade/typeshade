@@ -75,8 +75,8 @@ export function refuseBareResultAttribute(
     );
     return true;
   }
-  if (kind === 'builtin' && refuseBuiltinOptions(written, sourceFile, diagnostics)) return true;
   const name = kind === 'builtin' ? builtinNameOf(written) : undefined;
+  if (name === 'position' && refuseBuiltinOptions(written, sourceFile, diagnostics)) return true;
   if (stage === 'fragment' && name !== undefined) {
     const before = diagnostics.length;
     checkBuiltinStage(diagnostics, sourceFile, resultType, name, 'fragment', 'output');

@@ -69,6 +69,15 @@ OD-6).
   case and refuses the sampled ones. Ten WebGL2 cells of tables A and D (`GPUColorWrite`,
   `writeMask`, `colorMask`, `magFilter`, `minFilter`, `GPUFilterMode`) are `typed` now.
 
+### Fixed
+
+- **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
+  closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
+  read with no diagnostic and the option was dropped, and a struct field
+  `builtin<"position", { blend_src: 0 }>` was emitted as `@blend_src(0) @builtin(position)`. Now both
+  forms are `TS8010` with a sentence that says where the option belongs, and the editor reports the
+  same sentence and no `typescript` error. `invariant` is still the one option of the position.
+
 ## [0.1.0] - 2026-12-06
 
 The first official release. It also carries the entries recorded on 2026-09-29 under a test build
