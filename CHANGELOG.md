@@ -101,6 +101,94 @@ OD-6).
 
 ### Fixed
 
+- **A module variable with a declared integer array type takes an untyped module list constant**
+  (bug fix, Rule 5.1; audit finding CMP-003). Before, `const xs = [1, 2, 3];` with
+  `let ys: array<u32, 3> = xs;` at module scope was refused with `TS8033` (_"ys" is declared
+  array<u32, 3> but its initializer is array<f32, 3>._), while the same copy inside a function
+  compiled: the read of `xs` in a module initializer did not carry the list that the declared type
+  decides. Now the module copy compiles as the local one does, and `xs` is `array<u32, 3>`. The same
+  copy into a module `const` is still refused with `TS8003`; that gap stays open.
+- **A bare `return` in a method names the method as the author wrote it** (bug fix, Rule 12.5; audit
+  finding CMP-007). Before, `class P { m(x: f32): f32 { if (x > 0) { return; } return x; } }` gave
+  `TS8021` _Function "P_m" returns f32 but has a bare "return"._, which names the emitted symbol. Now
+  the sentence says _Function "P.m" …_, as the other return sentences of a method do; a getter and
+  a static method follow. The sentence of a plain function is unchanged. A local function and a
+  function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
+  does for them; that gap stays open.
+- **A built-in or a location that one entry uses twice is refused, in both halves** (bug fix, Rules
+  12.6 and 6.6; audit finding CMP-006). Before, `fs(a: builtin<"position">, b: builtin<"position">)`
+  compiled with two `@builtin(position)` parameters, and `class FIn { a: location<0, f32>; }` with
+  `fs(s: FIn, b: location<0, f32>)` compiled with `@location(0)` in the struct and on the parameter;
+  neither half said a word, and Tint refuses both modules (_'@builtin(position)' appears multiple
+  times as pipeline input_; _'@location(0)' appears multiple times_). The checks that existed saw
+  two fields of one struct and two bare parameters only. Now every entry, a `@compute` entry
+  included, is `TS8010` when a built-in stands twice among its inputs or twice among the fields of
+  its result struct (_"fs" puts "a" and "b" both at builtin<"position">; an entry takes each
+  built-in once._; two fields of one struct are one diagnostic at the struct, _Struct "VOut" puts
+  "a" and "b" both at builtin<"position">; an entry takes each built-in once._), and when a field of a struct parameter shares its location with a bare parameter
+  or with a field of another struct parameter (_"fs" puts "s.a" and "b" both at location<0, …>;
+  each slot carries one value._). The same location on an input and on an
+  output of one entry still compiles, as do two entries at one location and a dual-source pair.
+- **`textureSample`, `textureSampleLevel`, `textureSampleBias` and `textureSampleGrad` refuse a
+  value that is no sampler where the sampler stands, in both halves** (bug fix, Rules 12.6 and 12.7;
+  audit finding OUT-D23). Before, with `tex: texture_cube<f32>`,
+  `textureSampleLevel(tex, vec2(0., 0.), vec3(0., 0., 0.), 0.)` compiled with no diagnostic and the
+  call went into the WGSL, which Tint refuses (_no matching call to 'textureSampleLevel(…)'_); the
+  editor showed TypeScript's 2769. Now both halves give `TS8003` _textureSampleLevel reads through
+  an ordinary sampler; got vec2. Write textureSampleLevel(tex, smp, coords...) with a "sampler"
+  binding second._ A `sampler_comparison` in `textureSampleBias` or `textureSampleGrad` compiled
+  too, and now gets the `TS8003` that `textureSample` and `textureSampleLevel` already gave
+  (_filters a texel through an ordinary sampler …_). Tint takes each of the four functions with a
+  `sampler` on a 2D, a cube and a 2D array texture, and their emit is unchanged.
+- **The host module of a `@fragment` entry holds its GLSL record once** (bug fix, Rule 11.10; audit
+  finding CMP-008). Before, the entry of a fragment export carried the members of its `gl` record a
+  second time at the top (`frag`, `blocks`, `samplers`, or a stray `none` beside `noGl`), so the
+  GLSL fragment text shipped twice in each host module. No reader used the stray keys: the runtime
+  reads `gl.frag`, `gl.blocks` and `gl.samplers`. Now the entry holds `name`, `fn`, `params`, `out`,
+  `bindings` and `gl` (or `noGl`), as a `FragmentEntry` declares.
+- **A `for` counter written `1.0` or `1e1` no longer becomes a `u32` counter with no word** (bug
+  fix, Rules 7.5 and 5.1; audit finding CMP-002). Before, `for (let i = 1.0; i < n; i++)` with a
+  `u32` `n` compiled to `for (var i: u32 = 1u; …)` with no diagnostic in either half: the test of
+  "written as an integer" read the literal's normalised text. Now it reads the written form, as the
+  rest of the header does, and both halves give `TS8003` _Type mismatch: cannot compare i32 and u32
+  — WGSL has no implicit integer conversion. Cast one side: i32(…) or u32(…), e.g. a + i32(b)._
+  `1.5` keeps its `TS8003` (_cannot compare f32 and u32 …_). `let i = 1` beside a `u32` bound is
+  still a `u32` counter, and `let i = 1.0` beside an `f32` bound is still an `f32`.
+- **A list assignment that writes a `readonly` field is refused, in both halves** (bug fix, Rule
+  12.7; audit finding OUT-D9). Before, with `class S { a: f32; readonly r: f32; }`,
+  `[s.r] = [5.]` compiled with no diagnostic and wrote the field, while the editor showed
+  TypeScript's 2540. Now both halves give the `TS8005` of `s.r = 5.`: _Cannot assign to "s.r" — "r"
+  is readonly, so only the constructor of "S" may assign it._ A constructor still writes its own
+  `readonly` field through a list (`[this.r] = [x]`), and a list assignment to other places keeps
+  its emit.
+- **`a op= literal` refuses a literal outside the target's range in the front end, in both halves**
+  (bug fix, Rules 12.6 and 5.1; audit finding CMP-005). Before, `a += 4294967295` with an `i32`
+  `a` gave `TS8015` (_Backend emit failed: typeshade [SD0017]: literal cannot be spelled by the
+  target — i32 literal 4294967295_) from `compile()` and nothing in the editor, while
+  `a = a + 4294967295` gave `TS8003`. The same held for `-=`, `*=`, `/=`, `%=`, `|=`, `&=` and `^=`
+  with an `i32` target and for a literal past `4294967295` with a `u32` target. Now every one of
+  these operators gives `TS8003` _The value has to fit: 4294967295 is outside i32, which holds
+  -2147483648 to 2147483647 (§13)._ for a literal written as an integer. A negative literal out of
+  range (`a += -2147483649`) keeps the `TS8003` it had (_Type mismatch: cannot += i32 and f32 …_).
+  Tint refuses each of these forms and takes the neighbours
+  that still compile (`a += 2147483647`, `u += 4294967295`, `a &= -1`).
+- **The zero of a `bool` vector field of a class is `false`** (bug fix, Rule 12.6; audit finding
+  CMP-001). Before, a class with a field `m: vec3b` that is built as a member of a tagged base, or
+  by its own constructor, emitted `vec3<bool>(0u, 0u, 0u)` with no diagnostic, and Tint refuses that
+  text ("no matching constructor for 'vec3<bool>(u32, u32, u32)'"). Now the emit is
+  `vec3<bool>(false, false, false)`. The zero of a float vector and of an integer vector is
+  unchanged. A matrix field in such a class is still refused with a `TS8003` that does not name the
+  cause; that gap stays open.
+- **A loop variable or a destructured name that shadows a module constant is read as itself** (bug
+  fix, Rules 3.2 and 5.1; audit finding CMP-004). Before, with `const a = -7 | 0;` at module scope,
+  `for (let a: i32 = 0; a < 4; a++) { s += a / 2; }` and `const [a]: [i32] = [3]; s += a / 2;` were
+  refused with `TS8003` ("a" is an integer by its bit operator), in both halves: the lookup of a
+  name's declaration saw parameters and the variable statements of a block only. Now it also sees a
+  `for` initializer, a `case` block, a `catch` variable and a binding pattern, and both programs
+  compile. A loop variable with no written type shadows the constant too, and reads as the same
+  loop does under a name that shadows nothing: the counter of a counted `for` keeps the type Rule
+  7.5 gives it, so `for (let i = 0; i < n; i++) { s += i / 2; }` compiles as before. The refusal of
+  the module constant itself in `a / 2` is unchanged.
 - **Seven lifetime defects of the program runtime** (bug fixes, audit
   `docs/audits/2026-12-outer-duplication.md`: OUT-D19, OUT-D1, OUT-D20, OUT-D21, OUT-D2, OUT-D3, OUT-D5).
   - OUT-D19: two encoders of the host on one runtime shared the pooled buffers, so `rt.submit(a)` gave the

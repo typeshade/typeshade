@@ -2,6 +2,7 @@
 // (issue 1300). A bit operator makes it in `let a = (-7 | 0)`. Inference makes it in
 // `let a = ii` and `let n = xs.length`, which have no bit operator to name.
 import ts from 'typescript';
+import { declarationOf } from './declaration-of.js';
 import { returnsOf, skipParenNodes, writtenBitTree, writtenNumber } from './written-syntax.js';
 
 const BIT_OPERATORS: ReadonlySet<ts.SyntaxKind> = new Set([
@@ -23,26 +24,6 @@ const ARITHMETIC: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.AsteriskToken,
   ts.SyntaxKind.PercentToken,
 ]);
-
-function declarationOf(id: ts.Identifier): ts.Declaration | undefined {
-  for (let n: ts.Node | undefined = id.parent; n !== undefined; n = n.parent) {
-    if (ts.isFunctionLike(n)) {
-      const p = n.parameters.find((q) => ts.isIdentifier(q.name) && q.name.text === id.text);
-      if (p !== undefined) return p;
-    }
-    if (ts.isBlock(n) || ts.isSourceFile(n)) {
-      for (const st of n.statements) {
-        if (st.pos >= id.pos) break;
-        if (!ts.isVariableStatement(st)) continue;
-        const d = st.declarationList.declarations.find(
-          (q) => ts.isIdentifier(q.name) && q.name.text === id.text,
-        );
-        if (d !== undefined) return d;
-      }
-    }
-  }
-  return undefined;
-}
 
 function functionNamed(
   sourceFile: ts.SourceFile,
@@ -79,7 +60,7 @@ function integerByBitOperator(
     return ARITHMETIC.has(k) && part(n.left) && part(n.right) && (bit(n.left) || bit(n.right));
   }
   if (ts.isIdentifier(n)) {
-    const d = declarationOf(n);
+    const d = declarationOf(n.text, n);
     return (
       d !== undefined &&
       ts.isVariableDeclaration(d) &&
