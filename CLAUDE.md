@@ -68,8 +68,8 @@ same principles to proposals and answers.
   accepted proposal is the approved design. A downstream repository's pin of this compiler is
   that repository's baseline of it.
 - Change control. Change a baseline only through a pull request. A change to the language also
-  needs an accepted proposal (`changes/README.md`). The approval is a review or the owner's
-  go-ahead in the conversation (Merging). A change does only what its record declares. To do
+  needs an accepted proposal (`changes/README.md`). The approval is a review, the owner's
+  go-ahead in the conversation, or the decision of the orchestrating agent under OD-17 (Merging). A change does only what its record declares. To do
   more, amend the record first. One record carries one change, so two unrelated changes are
   two pull requests.
 - Status accounting. Record the status of each request and each change: not started, in
@@ -325,9 +325,10 @@ through the owner's account can too, so the rule is written here:
   the run, the merging agent merges `origin/main` and the head in a scratch worktree. There it
   runs the policy tests, the type check and the tests of the changed files before the merge
   (`.claude/skills/merge-ready/SKILL.md`).
-- Bypass only the review requirement, and only when the owner has said in the conversation to
-  merge that pull request, or the pull request is one the owner has approved in advance (below).
-  The owner cannot approve their own pull request, so their go-ahead is the review.
+- The agent that orchestrates the work decides a merge by itself (OD-17). It bypasses only the
+  review requirement of the ruleset, and never a required check. It does not wait for the owner
+  to say "merge", except for what OD-14 leaves with the owner (below). A session that does not
+  orchestrate merges only a pull request of the list below.
 - Approved in advance, so merged as soon as every required check is green, with no conflict and
   no review thread left open:
   - a pull request whose commits say `Change: none` and that edits only documentation or a
@@ -395,10 +396,13 @@ through the owner's account can too, so the rule is written here:
       asks. Nothing is released yet (OD-6). The factor must tighten when the first release is
       near.
 
-  Everything else waits for the owner to say "merge" in the conversation: a new proposal whose
-  questions the owner has not answered, and a change to a design rule, a public export, a surface
-  section, a diagnostic code or the set of examples that no accepted proposal covers. After a
-  merge, report it to the owner.
+  The orchestrating agent decides each other pull request too (OD-17), and the conditions of the
+  list above stay as the guard for the kind that each one names. Four things wait for the owner
+  (OD-14, "What stays with the owner"): a new name or a new construct that an author writes, a
+  choice of meaning that no entry of `docs/owner-decisions.md` answers, a change of an entry, and
+  a deletion that cannot be undone. The agent shows each to the owner before the merge. After
+  each merge, report it to the owner: the pull request, the commit, the checks that ran and,
+  where an author or a host sees a change, one example before and after.
 
 - An implementing pull request that adds or renames an author-facing name (`docs/language-design.md`
   §2.1) or adds a new construct, or changes how an author writes an example, is not approved in
