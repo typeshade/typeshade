@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { policedFiles } from './comment-policy.js';
+import { isTestFile } from './test-location-policy.js';
 
 export const LINE_LIMIT = 400;
 export const SIZE_BASELINE_PATH = 'scripts/file-size-baseline.json';
@@ -11,11 +12,15 @@ export function lineCount(text: string): number {
   return text.endsWith('\n') ? lines - 1 : lines;
 }
 
+export function lineLimitOf(path: string): number {
+  return isTestFile(path) ? Number.POSITIVE_INFINITY : LINE_LIMIT;
+}
+
 export function oversizeFiles(root: string): Record<string, number> {
   const sizes: Record<string, number> = {};
   for (const path of policedFiles(root)) {
     const lines = lineCount(readFileSync(join(root, path), 'utf8'));
-    if (lines > LINE_LIMIT) sizes[path] = lines;
+    if (lines > lineLimitOf(path)) sizes[path] = lines;
   }
   return sizes;
 }

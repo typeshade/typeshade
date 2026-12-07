@@ -21,7 +21,7 @@ downstream: []
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0167, `status: accepted`. The front matter is the identity and lifecycle authority. `rules: ['6.6']` is declared because D1 item 2, which the owner accepted on 2026-12-03, adds one sentence to Rule 6.6. Merging pull request #1945 with this status is the agreement (`changes/README.md`). The merge is not done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Identity and status           | Proposal 0167, `status: implemented`. The front matter is the identity and lifecycle authority. Pull request #1945 merged this file with `status: accepted` (merge `74b9b7c9`, 2026-12-03). Pull request #1972 (merge `ff569e7b`) delivered the base text. Pull requests #2018 (merge `18e60c4b`, with #2003) and #2056 (merge `fa61e241`) delivered Amendments A1, A2 and A3. The Configuration and validation record and the closing notes below hold the delivered configuration.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Date and attribution          | 2026-12-03, Asia/Seoul. An AI agent (Claude, for the owner) drafted it and revised it the same day after the independent review below. The orchestrating session of issue #1919 measured the first columns of Tables 1 to 3 on 2026-12-03. The revising session measured again (Review baseline). The owner decided D1 to D4 in the conversation on 2026-12-03 (Asia/Seoul). A later revision of the same day records those decisions and the merged changes listed under "Exclusions". It changes no measured cell.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Applicability / Effectivity   | `src/compiler/ts/lower/function-signature.ts`, `src/compiler/ts/lower/return-location.ts` and their tests, `docs/language-design.md` Rule 6.6, `docs/use-typeshade-surface.md` §3 and §53, `CHANGELOG.md`. `docs/language-service-api.md` is named in "What it touches". No release version is assigned.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Review baseline               | Text reviewed: commit `884a24cb`. This revision: branch `claude/issue-1919-proposal` at the merge `e3d3ab72` of `origin/main` at `a10f6027`. The both-halves columns of Tables 1 to 3, the rows of Table 5 and row P3 were measured at `a10f6027` on 2026-12-03, with `bothHalves`, Vitest 5.0.5, Bun. No row differs from the first measurement at `7cd87ccc`. Facts (i) to (iii) were measured at `921844d3`. At `a10f6027` only fact (i) and the `vertex_index` case of fact (ii) were measured again. The Tint columns do not depend on the commit. They were measured on 2026-12-03 and measured again the same day: same result (see "Measurement record"). The searches of "Search record" ran at `e3d3ab72`. Decision record: branch `claude/issue-1919-proposal` at the merge `a6a5a8d3` of `origin/main` at `5fafc1a7`. Every measured cell of the tables keeps its measured commit. A "Changed since" note under a table names each row that a merged pull request changed. |
@@ -527,6 +527,110 @@ Document validation:
 4. `bunx vitest run scripts/changes.test.ts`.
 
 Each record will give the command, the date, the commit, the tool versions and the result.
+
+#### Closing note of Amendment A1 (2026-12-07)
+
+**Delivered configuration.** Pull request #2003 (head `06aeb153`) implemented A1.3 and A1.6. Pull request #2018 carried its commits and merged as `18e60c4b` on 2026-12-07. GitHub marks #2003 as merged at 2026-12-07T07:14:41Z, two seconds after #2018. #2003 has no merge commit of its own on `main`. Its head `06aeb153` is an ancestor of `main`. The `merge_commit_sha` that GitHub reports for #2003 (`50cc1474`) is the merge of `origin/main` into the branch of #2018.
+
+- `src/compiler/ts/attribute-types.ts` makes the `invariant` decorator for `{ invariant: true }` only. Before, any `invariant` member made one.
+- `src/language-service/ambient/attributes.ts`: `builtin<N, T, O>` and `location<I, T, O>` accept `{ invariant?: boolean }`.
+- Rule 6.6 has the sentence of A1.3. The new test `src/compiler/ts/lower/function-signature/invariant-false.test.ts` (13 tests, `bothTake` and `bothRefuse`) carries `Verifies: Rule 6.6`.
+
+**Deviations.** None, as the body of #2003 records. Open item 1 of A1.7 (a non-literal `{ invariant: boolean }`) is closed by A2: both halves refuse it with `TS8028` (see the closing note of A2).
+
+**Checks reported in the body of #2003** (head `06aeb153` merged with `origin/main` `3f3e3afe` or later, 2026-12-04; this session did not run them again):
+
+- `bun run build`, `bunx tsc --noEmit -p tsconfig.json`, `bun run lint` and `bun run format:check`: exit 0.
+- `bunx vitest run src/compiler/ src/language-service/ src/testing/` and five policy tests: 594 files, 11373 tests, exit 0.
+- `bunx vitest run src/commit-policy.test.ts src/escape-hatch-policy.test.ts scripts/`: exit 1. Nine tests of `scripts/affected-tests.test.ts` and `scripts/doc-test-selection.test.ts` failed. The body reports that the same nine fail on a clean `origin/main` worktree.
+- `bun scripts/bundle-boundary.ts`, `bun run docs:impact`, `bun run docs:refs` and `bun scripts/changes.ts --base origin/main`: exit 0.
+- `bun run reqs:sync` regenerated `reqs/rules/RULE-0606.md`. `python3 scripts/doorstop-check.py -C -e -F` failed on `RULE-0606` (unreviewed) and on the suspect links `SURF-003`, `SURF-007` and `SURF-053`. On 2026-12-07 the orchestrating session ran `doorstop review RULE-0606` and `doorstop clear` for the three links, with the owner's approval of the same day (commit `eb3bddc45` of #2018). Its report: `python scripts/doorstop-check.py -C` gives 0 errors and 0 warnings.
+- Not run: Tint, ANGLE, devices, the user-journey job, the downstream search.
+- Required checks: the check runs of GitHub for #2018's head `eb3bddc4` (which carries #2003) show `typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)` and `user journeys (packed tarball, WebGPU)` as success. This session read them on 2026-12-07. Earlier runs of the same head show skipped.
+
+#### Closing note of Amendment A2 (2026-12-07)
+
+**Delivered configuration.** Pull request #2018 (head `eb3bddc45`) merged as `18e60c4b` on 2026-12-07. The branch held the commits of #2003 and `origin/main` `572d0807`, and it merged `origin/main` `919b1c13` before the merge.
+
+- `src/compiler/ts/option-value.ts`: `optionValueOf` reads a type node through the aliases of `aliasTargetsOf` as `true`, `false`, `boolean`, `unreadable` or `unsupported`.
+- `src/compiler/ts/invariant-value.ts`: `isInvariantTrue` and `refuseInvariantValue`, the one `TS8028` of A2.4. `refuseInvariantValue` runs in the six places.
+- `aliasTargetsOf` moved to `src/compiler/ts/type-map/alias-targets.ts`, to avoid an import cycle.
+- Rule 6.6 has the three sentences of A2.5. Surface §53 has one sentence and three rows. `docs/language-service-api.md`, `docs/gap-register.md` (G-48, A-11), `src/AGENTS.md` and `CHANGELOG.md` follow.
+- `invariant-boolean.test.ts` lives in `src/compiler/ts/lower/function-signature/`.
+
+**Deviations of #2018, each with its disposition.**
+
+1. Base on #2003, not on `origin/main`. Closed by the merge.
+2. `invariant-boolean.test.ts` is in `function-signature/`, the path that A2.5 names. Closed: it drives six places across several files.
+3. `hasInvariantDecorator` and `literalOf` are unchanged. Closed.
+4. `aliasTargetsOf` moved to its own file, and `scripts/file-size-baseline.json` is lowered for `type-map.ts`. Closed.
+5. `src/testing/both-halves.ts` passes `readDocument` to the language service too. Closed.
+6. The gap register gets A-11 (`boolean` refused by Rule 6.6) as well as G-48. Closed: the orchestrating session keeps both rows (OD-13, OD-14).
+7. The `string` and cycle tests use `bothHalves`, since TypeScript adds its own line in the editor. Closed.
+8. The closing note of A2 waits for #2003 and #2018. Closed by this note.
+9. `doorstop review RULE-0606` and `doorstop clear` for `SURF-003`, `SURF-007`, `SURF-053`. Closed: see the closing note of A1.
+10. A generic alias as the value, `{ invariant: G<true> }`. Reading 1 stands: one `TS8028` (text T2: `invariant is written "G<true>", which the compiler does not read as true or false. …`) in both halves. A2.3 item 4 and finding F4 say "already refused, unchanged (`TS8010`)". The delivered behaviour differs from that sentence. OD-13 says a form that is not read is refused with a sentence and not dropped, and the orchestrating session decided reading 1 (OD-14). Disposition: closed, made part of the approved text by this note. Measured on `origin/main` `c0f2e472` on 2026-12-07 with `bothHalves` (a scratch probe, not committed): one `TS8028` in each half.
+11. Qualified names. An enum member gives no diagnostic from `compile()` and the editor keeps its `typescript 2741`. A namespace member gives the one `TS8014` of `main`. Closed in `165b862b`.
+12. A quoted key, `{ "invariant": true }`, is the same member as the identifier, in the six places and in both halves. Closed for `invariant` in `165b862b`. For `interpolate` and `blend_src` it is closed by #2056 (issue #2024, closed).
+
+**Found and left by #2018, with the state measured on `origin/main` `c0f2e472` on 2026-12-07** (a scratch probe with `bothHalves`, not committed):
+
+- (a) A place outside the six: a helper function result, a local, an accessor and an alias of an attribute type, with `{ invariant: boolean }`. Open. A helper result `function h(): builtin<"position", { invariant: boolean }>` still gives no diagnostic in either half. No issue is open for it. Next action: the orchestrating session opens an issue.
+- (b) A duplicate member, `{ invariant: true, invariant: boolean }` and `{ invariant: boolean, invariant: true }`. Closed for the options places by pull requests #2062 and #2064: one `TS8028` ("gives invariant twice, and one option has one member") in both halves. The editor also keeps `typescript 2300` and `2717`. Measured with a vertex position result as the place.
+- (c) Two diagnostics for one mistake. Open. `{ invariant: { a: true } }` gives `TS8028` and `TS8002` in both halves. No issue is open for it. Next action: the orchestrating session opens an issue. The default import form (`TS8072` then T2) and the indexed access were not measured again.
+
+**Checks reported in the body of #2018.**
+
+- At `165b862b` (2026-12-04, Bun, Vitest 5.0.5): `tsc --noEmit` for both configurations, `eslint` and `format:check` passed. `bunx vitest run src/compiler src/language-service src/testing src/gap-register-ratchet.test.ts`: 594 files, 11518 tests passed. Seven policy files passed. `bunx vitest run scripts`: three files failed (`affected-tests`, `doc-test-selection`, `publish-manifest`), none reads this change.
+- At `3c26a1a2c` (2026-12-07): both `tsc` configurations, lint and `format:check` clean. `docs:refs`: 0 dead. `bun scripts/changes.ts` and `bun scripts/bundle-boundary.ts`: exit 0, no cell changed. `src/compiler`, `src/language-service` and `examples`: 12945 passed, 1 failed (`examples/mnist-training.test.ts`, which the body reports as failing on `main` in the container). The three container-only policy files failed as on `main`.
+- A review of `1ad5a753` found no blocking defect. 235 `*.shade.ts` files compile to identical output before and after.
+- Not run locally: `gate:compile`, the journeys, Tint, ANGLE, devices, hover and completion.
+- Required checks on head `eb3bddc4`: see the closing note of A1. All four are success.
+
+#### Closing note of Amendment A3 (2026-12-07)
+
+**Delivered configuration.** Pull request #2056 (head `f3e87314`) merged as `fa61e241` on 2026-12-07. It merged `origin/main` `bd1d940e` before the merge.
+
+- `src/compiler/ts/option-value.ts`: the reader of A2 rests on a shared `leavesOf`. `optionLiteralOf` returns a literal, a pair, a union, another type, not supported yet, or foreign. There is no second reader.
+- `attribute-types.ts` builds the decorators from that reading and accepts a quoted member name for all three options (issue #2024).
+- `option-values.ts` (`refuseOptionValues`) and `option-value-texts.ts` hold the `TS8028` texts TI3, TB1, TB2 and TB3, word for word.
+- `structs/entry-io.ts`: a refused `blend_src` value hides the slot sentences of its struct.
+- Rule 6.6, surface §53 (one sentence, two rows), `docs/language-service-api.md`, `CHANGELOG.md`, `src/AGENTS.md`, `docs/gap-register.md` (G-49 to G-56, A-12, A-13) and `reqs/rules/RULE-0606.md` follow.
+- The tests are `option-value-alias.test.ts` and `option-value-refusals.test.ts`, with the sources in `src/testing/option-value-fixtures.ts`.
+
+**Deviations of #2056, each with its disposition.**
+
+1. Row B3 (an indexed access as the value of `blend_src`). The After cell of A3 said "unchanged until the proposal of issue #2015, then text TB3". A3.3 item 6 says refuse it as not supported yet. Delivered at `fa61e241`: text TB3 beside the `TS8002` of #2015, with the slot sentence hidden. Disposition: made part of the approved text by this note. The After cell of row B3 reads: one `TS8028` with text TB3, and the slot sentence is hidden. Measured on `origin/main` `c0f2e472` on 2026-12-07 with `bothHalves` (a scratch probe, not committed): `type K = { v: 0 }`, `type Z = K["v"]`, `{ blend_src: Z }` gives the one `TS8028` of text TB3 in both halves, and no `TS8002`. Issue #2015 closed with pull request #2062 (proposal 0171).
+2. Test 4 asks `bothRefuse` for an alias of `"bogus"`, but the editor adds `typescript 2344`. The `bothSay` helper pins the typeshade lines in both halves and the TypeScript code, for `number`, `-1`, a cycle and `string` too. Closed (A3 open item 2).
+3. Tests 1 and 2 ask for GLSL ES 3.00 bytes. GLSL has no `linear` (`TS8015`) and no dual-source blending. The emit tests use `perspective`, and the `linear` and `blend_src` pairs compare WGSL only. Closed: a limit of the target.
+4. `blend_src: -1` (a prefix-unary literal) was dropped with no word on `main`. It now gets text TB2. A union of equal literals (`"flat" | "flat"`) is that literal. Disposition: made part of the approved text by this note (OD-13). Measured on `origin/main` `c0f2e472` on 2026-12-07: `{ blend_src: -1 }` gives one `TS8028` (`blend_src is written "-1", which the compiler does not read as 0 or 1. It reads the literal 0 or 1, or an alias of one: write { blend_src: 0 } or { blend_src: 1 }.`) in `compile()`. The editor gives that line and `typescript 2344`.
+5. The tests live in two files, because of the 400-line limit. The "Enforced by" bullet of Rule 6.6 names both. Closed.
+6. A namespace member of `blend_src` (`N.Z`) is unchanged: `TS8014` and the `TS8010` slot sentence. Disposition: open. Issue #2061 (open) holds the second diagnostic (Rule 12.4).
+7. A3 test 10, a Tint run with a measured table, is not delivered. The container has no browser. The `compile gate (Tint + WebGL2)` check compiles the examples and does not measure the refusals. Disposition: open. Next action: a Tint measurement of the refusals of A3 on a host that has a browser.
+
+**Changes found by the independent review of `fe79b990b`, outside the tables of A3** (about 450 probe programs, both halves, head against `main`; nothing blocked the merge). Each rests on OD-13:
+
+- `blend_src: [0, 1]` compiled and emitted `@blend_src(0)`. It is now refused with TB2.
+- `interpolate: ["linear", "centroid"?]` and `["linear", ...string[]]` dropped the sampling. They are now refused with S28.
+- `{ "interpolate": "flat" }` on `builtin<"position">` is now refused with `TS8010` (A3.3 item 7).
+
+**Open items after delivery, with issue numbers.**
+
+- Issue #2061 (open): `blend_src: N.Z` gives two diagnostics. An intersection (`A & 0`, `"flat" & string`) and a generic alias (`Id<0>`) as an option value get TB2 or S28, where TB3 or TI3 says "not supported yet". `interpolate: ["linear", "centroid"?]`, `["linear", ...string[]]` and a pair whose sampling is a union get S28, which does not say why. The `typeof` refusal is tested in one place of three.
+- Issue #2060 (closed by pull requests #2062 and #2064): a method, a computed key and a duplicate member of an option were dropped with no word.
+- Issue #2066 (open): an option on a bare `builtin<…>` result other than `position` is dropped with no diagnostic, and the three-argument form reads as several diagnostics in the editor.
+- Row I20 (`interpolate` on `builtin<"position">`, A3 open item 4): issues #2022 and #2059 are open. Pull request #2065 (open, not merged) refuses `interpolate` and `blend_src` on `builtin<"position">`. `blend_src` on `builtin<"position">` emits `@blend_src(0) @builtin(position)`, as the literal `0` did on `main`.
+- A3 open items 1, 5 and 8 (an imported alias, hover and completion, Tint, ANGLE and devices) were not reported as run in #2056. Disposition: open, as deviation 7.
+- The downstream search for a `location<…>` vertex result, an `invariant` option on a bare result or a built-in input as a fragment result (see "What it owes downstream") was not reported as run. Disposition: open.
+
+**Checks reported in the body of #2056** (2026-12-07, Bun, Vitest 5.0.5; this session did not run them again):
+
+- At head `fe79b990b`, base `13d5b4e00`: both `tsc` configurations, `bun run lint` and `bun run format:check` passed. `bunx vitest run --project shared src/compiler`: 507 files, 9681 tests passed. `src/language-service`: 93 files, 1737 passed. `examples`: 1601 passed and 1 known failure (`mnist-training`). The policy tests passed except the three container-only files. `bun scripts/changes.ts` and `bun scripts/bundle-boundary.ts`: exit 0. `docs:impact` (no must-fix item) and `docs:refs` (0 dead) passed. A sweep of 235 `*.shade.ts` files gave the same output on `origin/main` and on the head, except a worktree path in three `TS8072` texts.
+- At head `f3e87314f` (merged with `bd1d940e8`): both `tsc` configurations clean. `src/compiler/ts/lower/function-signature` and the policy tests: 19 files, 404 passed. `bun scripts/bundle-boundary.ts` and `bun scripts/changes.ts`: exit 0. `python scripts/doorstop-check.py -C`: 0 errors and 0 warnings, after the orchestrating session ran `doorstop review RULE-0606` and `doorstop clear` for `SURF-003`, `SURF-007` and `SURF-053` (the owner's approval of 2026-12-07).
+- Not run locally: Tint (no browser in the container), ANGLE, devices, hover and completion, `bun run gate:compile`.
+- Required checks on head `f3e87314`: `typecheck + unit`, `traceability (Doorstop)`, `compile gate (Tint + WebGL2)` and `user journeys (packed tarball, WebGPU)` show success in the check runs of GitHub, read by this session on 2026-12-07. The `compile gate (Tint + WebGL2)` check compiles the examples. It does not measure the refusals (deviation 7).
+
+**Status.** The status of the proposal stays `implemented`, by the rule of A1.8. Amendments A1, A2 and A3 are delivered. The deviations and the open items above keep their dispositions.
 
 ### Amendment A1. `{ invariant: false }` reads as no option (2026-12-03)
 

@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { NO_BINDINGS, type Bindings } from './options-object/types.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
 
 export type OptionValue = 'true' | 'false' | 'boolean' | 'unreadable' | 'unsupported' | 'foreign';
@@ -34,10 +35,11 @@ function leavesOf(
   type: ts.TypeNode,
   aliases: ReadonlyMap<string, ts.TypeNode>,
   followed: ReadonlySet<string>,
+  bindings: Bindings,
 ): readonly Leaf[] {
-  if (ts.isParenthesizedTypeNode(type)) return leavesOf(type.type, aliases, followed);
+  if (ts.isParenthesizedTypeNode(type)) return leavesOf(type.type, aliases, followed, bindings);
   if (ts.isUnionTypeNode(type)) {
-    return type.types.flatMap((member) => leavesOf(member, aliases, followed));
+    return type.types.flatMap((member) => leavesOf(member, aliases, followed, bindings));
   }
   if (
     ts.isTypeOperatorNode(type) &&
@@ -60,13 +62,15 @@ function leavesOf(
   }
   if (type.typeArguments !== undefined) return [{ kind: 'unreadable' }];
   const name = type.typeName.text;
+  const bound = bindings.get(name);
+  if (bound !== undefined) return leavesOf(bound, aliases, followed, NO_BINDINGS);
   const target = aliases.get(name);
   if (target === undefined || followed.has(name)) return [{ kind: 'unreadable' }];
-  return leavesOf(target, aliases, new Set([...followed, name]));
+  return leavesOf(target, aliases, new Set([...followed, name]), bindings);
 }
 
-function leavesOfOption(type: ts.TypeNode): readonly Leaf[] {
-  return leavesOf(type, aliasTargetsOf(type.getSourceFile()), new Set());
+function leavesOfOption(type: ts.TypeNode, bindings: Bindings): readonly Leaf[] {
+  return leavesOf(type, aliasTargetsOf(type.getSourceFile()), new Set(), bindings);
 }
 
 function settledOf(leaf: Leaf): OptionValue {
@@ -79,8 +83,8 @@ function settledOf(leaf: Leaf): OptionValue {
   return node.literal.kind === ts.SyntaxKind.FalseKeyword ? 'false' : 'unreadable';
 }
 
-export function optionValueOf(type: ts.TypeNode): OptionValue {
-  const members = leavesOfOption(type).map(settledOf);
+export function optionValueOf(type: ts.TypeNode, bindings: Bindings = NO_BINDINGS): OptionValue {
+  const members = leavesOfOption(type, bindings).map(settledOf);
   return members.length === 1 ? members[0]! : joinUnion(members);
 }
 
@@ -101,8 +105,11 @@ const sameLiteral = (a: ts.LiteralTypeNode, b: ts.LiteralTypeNode): boolean =>
 const tupleElementOf = (element: ts.TypeNode): ts.TypeNode =>
   ts.isNamedTupleMember(element) ? element.type : element;
 
-export function optionLiteralOf(type: ts.TypeNode): OptionLiteral {
-  const leaves = leavesOfOption(type);
+export function optionLiteralOf(
+  type: ts.TypeNode,
+  bindings: Bindings = NO_BINDINGS,
+): OptionLiteral {
+  const leaves = leavesOfOption(type, bindings);
   if (leaves.some((leaf) => leaf.kind === 'unsupported' || leaf.kind === 'enum'))
     return { kind: 'unsupported' };
   const only = leaves[0]!;

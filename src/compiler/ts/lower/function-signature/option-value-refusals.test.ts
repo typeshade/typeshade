@@ -174,16 +174,12 @@ describe('a form that is not supported yet says so (Rule 6.6, OD-9)', () => {
     bothRefuse(place('enum E { Z = 0 }', 'E.Z'), 'TS8028', TB3('E.Z'));
   });
 
-  it('an indexed access of blend_src is TB3 beside the TS8002 of issue #2015', () => {
-    const halves = bothHalves(
+  it('an indexed access of blend_src is TB3 and no struct is read from the alias', () => {
+    bothRefuse(
       pair('type K = { v: 0 };\ntype Z = K["v"];', 'blend_src: Z', 'blend_src: 1'),
+      'TS8028',
+      TB3('Z'),
     );
-    const want = [
-      'typeshade TS8002: Unsupported type syntax "0".',
-      `typeshade TS8028: ${TB3('Z')}`,
-    ];
-    expect(typeshadeLines(halves.compiler)).toEqual(want);
-    expect(typeshadeLines(halves.editor)).toEqual(want);
   });
 
   it('a refused blend_src value hides the slot sentences of its struct', () => {

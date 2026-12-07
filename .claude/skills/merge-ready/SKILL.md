@@ -11,8 +11,9 @@ Each step names the fact that it records. A step that did not run is reported as
 ## Identify
 
 1. Record the pull request number and the full commit of its head.
-2. Record the reason that allows the merge: the item of "Approved in advance" that it meets, or the owner's words with their date.
-3. If no reason holds, stop. Show the owner the pull request and wait.
+2. Record the reason that allows the merge: the item of "Approved in advance" that it meets, the owner's words with their date, or OD-17 when the merging agent orchestrates the work.
+3. If the pull request holds what OD-14 leaves with the owner (a new name or construct, an open choice of meaning, a change of an entry, a deletion that cannot be undone), stop. Show the owner the pull request and wait.
+4. If no reason holds, stop. Show the owner the pull request and wait.
 
 ## Read the checks of the current head
 
@@ -52,8 +53,8 @@ cd - && git worktree remove --force ../wt-merge
 - A range that declares `Move: pure` or `Move: comments`: run the checker of `main`, not that of the branch, over the whole range, and read "pure".
   `git worktree add --detach ../wt-main origin/main`, then in it: `bun scripts/move-purity.ts --repo <your checkout> --base <merge base with origin/main> --head <head> --require`.
 - A fix that makes the compiler follow an existing rule or an entry (`CLAUDE.md`, Merging; OD-14, change 2): record two independent reviews, with their authors, before the merge. The commits say `Change: none, <rule or entry>`.
-- A rise of a ceiling of `scripts/bundle-ceiling.json` inside a pull request that implements an accepted proposal (OD-14, change 5): the rise equals the measured amount, and `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts` lists it.
-- A rise of `scripts/bundle-budget.json` for a range of moves: measure `bun scripts/bundle-boundary.ts` on `origin/main` alone and on `origin/main` merged with the head of the moves. The numbers of the pull request must equal the measured numbers (`CLAUDE.md`, Merging; `docs/structure-slice-playbook.md`, The bundle budget).
+- A pull request never edits `scripts/bundle-ceiling.json`. The one exception is the reset pull request of the orchestrating agent at the end of a milestone. Its numbers must equal what `bun run bake:bundle-ceiling` writes on that commit.
+- A rise of `scripts/bundle-budget.json`: the numbers of the pull request equal the measured numbers of `bun scripts/bundle-boundary.ts`, and each stays at or under its ceiling. The `CHANGELOG.md` entry gives the bytes. For a range of moves, measure on `origin/main` merged with the head of the moves (`CLAUDE.md`, Merging; `docs/structure-slice-playbook.md`, The bundle budget).
 - A change of a rule, a surface section or a `Verifies:` marker: `python3 scripts/doorstop-check.py -C -e -F` prints no warning. Read `git status` after it, because the check stages files by itself.
 
 ## Merge
@@ -68,4 +69,4 @@ WARNING: a merge cannot be undone. Never push to `main`, and never force-push it
 1. When a file of `src/` changed, run `bun scripts/bundle-boundary.ts` on the new `origin/main`.
 2. Read the `ci` run of `main` for the merge commit when it has finished. Report it as not read until then.
 3. Report to the owner: the pull request, the merge commit, the checks that ran with their results, and what did not run.
-4. For a case of OD-14, add what the owner has not seen: one example before and after, the texts of each changed diagnostic before and after, and the cumulative rise of each raised ceiling.
+4. For a case of OD-14, add what the owner has not seen: one example before and after, the texts of each changed diagnostic before and after.

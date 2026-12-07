@@ -51,14 +51,19 @@ describe('a test of a refusal reads both halves (Rule 12.7)', () => {
     expect(
       added,
       'Each file names a TS8xxx code on a "use typeshade" source and never reads the language ' +
-        'service. Assert both halves with bothTake or bothRefuse of ' +
-        'src/testing/both-halves.ts. Do not add the file to KNOWN.',
+        'service (Rule 12.7; CLAUDE.md, A test reads both halves). Assert both halves on the ' +
+        'same source with bothTake or bothRefuse of src/testing/both-halves.ts. Do not add the ' +
+        'file to KNOWN in src/both-halves-policy.test.ts.',
     ).toEqual([]);
   });
 
   it('KNOWN lists no file that reads both halves now', () => {
     const converted = KNOWN.filter((path) => !found.includes(path));
-    expect(converted, 'Remove each of these lines from KNOWN: the list only shrinks.').toEqual([]);
+    expect(
+      converted,
+      'Each file is in KNOWN of src/both-halves-policy.test.ts and reads both halves now. ' +
+        'Remove each of these lines from KNOWN: the list only shrinks.',
+    ).toEqual([]);
   });
 
   it('sees a compiler-only refusal, and spares a file that reads the editor', () => {

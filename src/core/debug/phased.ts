@@ -22,6 +22,7 @@ import { sourceSpanOf } from '../ir/span.js';
 import { validate } from '../passes/validate.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
+import { initialPrivates } from './privates.js';
 import { splitPhases, type PhaseCut, type PhasePlan } from '../passes/phase-split.js';
 import {
   drain,
@@ -103,16 +104,6 @@ export function runPlan(
   const size = resolveWorkgroupShape(declaredShape, decl.workgroupSizeOverrides, base.overrides);
   for (const [k, v] of Object.entries(bindings)) base.bindings[k] = v;
   const vars = m.vars ?? [];
-  const privatesOf = (): Record<string, CpuValue> => {
-    const out: Record<string, CpuValue> = {};
-    for (const v of vars) {
-      if (v.space !== 'private') continue;
-      out[v.name] = v.init
-        ? drain(evalExpr(v.init, new Map(), base))
-        : zeroOf(v.type, base.structs, base.overrides);
-    }
-    return out;
-  };
   const memory: Record<string, CpuValue>[] = [];
   const invocations: Invocation[] = [];
   for (let wz = 0; wz < nwg[2]; wz++) {
@@ -138,7 +129,7 @@ export function runPlan(
                 args: decl.params.map((p) =>
                   paramValue(p, gid, lid, lidx, wid, nwg, size[0] * size[1] * size[2]),
                 ),
-                privates: privatesOf(),
+                privates: initialPrivates(vars, base),
                 waiting: false,
                 log: [],
               });

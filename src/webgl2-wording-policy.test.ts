@@ -93,14 +93,18 @@ describe('a capability TypeShade does not provide on WebGL2 yet is "not supporte
     );
     expect(
       sites,
-      'Write "not supported yet on the WebGL2 tier" and cite the rule or the issue (docs/owner-decisions.md OD-11).',
+      'Each site is `path:line: "phrase"` and calls a capability WebGPU only (docs/owner-decisions.md, ' +
+        'OD-11). Rewrite the sentence at each site: write "not supported yet on the WebGL2 tier" ' +
+        'and cite the rule or the issue.',
     ).toEqual([]);
   });
 
   it('no n/a cell of the coverage table says not supported yet: such a cell is a gap (Rule 11.18)', () => {
     expect(
       notApplicableYet(COVERAGE_ROWS),
-      'Make the cell gap(group, note, issue) in src/core/coverage/ and re-bake (bun run bake:capability-coverage).',
+      'Each cell is n/a with a reason that says "not supported yet" (Rule 11.18; ' +
+        'docs/owner-decisions.md, OD-11). Make the cell gap(group, note, issue) in ' +
+        'src/core/coverage/, then run `bun run bake:capability-coverage`.',
     ).toEqual([]);
   });
 });

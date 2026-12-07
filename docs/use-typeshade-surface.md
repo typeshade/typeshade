@@ -4321,11 +4321,15 @@ compiler cannot keep the identity yet (§70).
 ### A field that holds a function
 
 `focus = (d: f32): f32 => d * this.gain` is how TypeScript code often writes a method, to keep
-`this` bound. A shader has no function value to hand anywhere, so such a field is the method it
-is written as (Rule 8.16): the function's parameters, return type and body are the method's, an
-expression body is what it returns, and `this` is the object, as in TypeScript. `lens.focus(x)`
-is `Lens_focus(lens, x)`. A `function` expression is taken the same way, its `this` parameter
-dropped.
+`this` bound. Such a field is the method it is written as (Rule 8.16): the function's
+parameters, return type and body are the method's, an expression body is what it returns, and
+`this` is the object, as in TypeScript. `lens.focus(x)` is `Lens_focus(lens, x)`. A `function`
+expression is taken the same way, its `this` parameter dropped.
+
+A field that holds a function is also a function value (change 0162). Read as a value, `lens.focus`
+may be held in a variable, chosen with `?:`, stored, returned and handed to a parameter of function
+type, as §14 says of any function value. It holds its object, as a method value does (Rule 8.10).
+A call of a held value is a switch on its tag.
 
 ```ts
 "use typeshade";
@@ -4611,9 +4615,10 @@ _ret = vec4(c, float(any(equal(m, bvec3(false, false, false)))));
   targets. A scalar bool passes through. The array folds `any(xs, pred)` and `all(xs, pred)` were
   removed (change 0112): a second argument is `TS8019` with the fix, `any expects 1 argument, got 2;
   the array fold was removed: write xs.some(p).`, and `xs.every(p)` for `all` (§63). A numeric
-  vector is TS8003, and an array is TS8003 with the same fix. The callback of `xs.some(p)` is a
-  function the file declares, a local one included, which hands each call what it captures
-  (Rule 8.17), or an arrow function written in the call (Rule 8.18, §14).
+  vector is TS8003, and an array is TS8003 with the same fix. The callback of `xs.some(p)` is any
+  function value (Rule 8.18, §14): a function the file declares, a local one included, which hands
+  each call what it captures (Rule 8.17), an arrow function written in the call, or a function held
+  in a variable, a field or an element.
 - **`select(f, t, m)`** with a vector-of-bools condition picks per component, and the arms are
   vectors of the mask's size (TS8003 otherwise). The three arguments are evaluated in the order `f`,
   `t`, `m` (Rule 7.9). WGSL's `select` takes the mask as is; GLSL ES
@@ -7471,7 +7476,7 @@ interface VsOut {
 
 **`interpolate`, `invariant` and `blend_src` are attributes an author writes.** Each is an
 option of `location<n, T, O>`, its third type argument, or of `builtin<"...", O>`, its second
-(change 0111, D7; change 0135). A user-defined value that states an option writes its location. The value of `invariant` is `true` or `false`, written or through an alias that the program declares or imports: `type Yes = true`, `{ invariant: Yes }` is `{ invariant: true }`. The values of `interpolate` and `blend_src` are read the same way: `type S = "flat"`, `{ interpolate: S }` is `{ interpolate: "flat" }`, and `type Z = 0`, `{ blend_src: Z }` is `{ blend_src: 0 }`. A member name written as a string is the same member: `{ "interpolate": "flat" }`. All three parse and reach the emitted struct; `@align`, `@size`, `@offset` and
+(change 0111, D7; change 0135). A user-defined value that states an option writes its location. The value of `invariant` is `true` or `false`, written or through an alias that the program declares or imports: `type Yes = true`, `{ invariant: Yes }` is `{ invariant: true }`. The values of `interpolate` and `blend_src` are read the same way: `type S = "flat"`, `{ interpolate: S }` is `{ interpolate: "flat" }`, and `type Z = 0`, `{ blend_src: Z }` is `{ blend_src: 0 }`. A member name written as a string is the same member: `{ "interpolate": "flat" }`. The options may be a named type: an alias, an interface, a class of option fields, a generic alias or an intersection. `type Pos = { invariant: true }`, `builtin<"position", Pos>` is `builtin<"position", { invariant: true }>`. A member that is not an option name, a union of option types, an intersection that gives one option two values, and a form that is not supported yet are refused with `TS8028`. Each sentence is in the rows of "What is refused" (texts X, U, K and C1). All three parse and reach the emitted struct; `@align`, `@size`, `@offset` and
 `@ignore` still do not (§2). The decorated form, `@interpolate("flat")`, `@invariant` and
 `@blend_src(1)` on a class field or an entry parameter, stays accepted until the release after
 the migration release (change 0111, D5).
@@ -7513,6 +7518,11 @@ carries its own rule, and WGSL has no interpolation to give it.
 | a value of `invariant` in a form that the compiler does not read yet: a conditional type, a `typeof` query | `TS8028`: `invariant is written "typeof K", which is not supported yet. Write the literal true or false, or an alias of one: { invariant: true }, or write no option.` |
 | a value of `interpolate` in a form that is not supported yet: an indexed access, a conditional type, a `typeof` query, an enum member | `TS8028`: `interpolate is written "typeof k", which is not supported yet. Write the type as a string, "flat", "linear" or "perspective", or an alias of one: { interpolate: "flat" }.` |
 | a value of `blend_src` that is not the literal 0 or 1, or an alias of one: `{ blend_src: 0 \| 1 }`, `{ blend_src: number }`, an indexed access, an enum member | `TS8028`: `blend_src is written "Z", which is more than one value: it takes the literal 0 or 1. A type that allows either does not say which one the program means. Write { blend_src: 0 } or { blend_src: 1 }.` The other types get `blend_src is written "number", which the compiler does not read as 0 or 1. It reads the literal 0 or 1, or an alias of one: write { blend_src: 0 } or { blend_src: 1 }.`, and a form that is not supported yet gets `blend_src is written "typeof K", which is not supported yet. Write the literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` |
+| a form that is not supported yet where options stand: `Readonly<O>`, `Partial<O>`, `Required<O>`, `Pick`, `Omit`, `Record`, `NonNullable`, `Exclude`, `ReturnType`, `Map`, a `typeof` query, a conditional type, an indexed access, a mapped type, a `class` with a method, a constructor or a private member, a method named like an option | `TS8028`: `"Readonly<O>" stands where options stand, which is not supported yet. Write the options in place, or as a type alias or an interface of option names: { interpolate: "flat" }.` The form has one meaning on the GPU, and the compiler does not read it yet (text X). |
+| a type that is no object type where options stand: `true`, `string`, `3`, `any`, `never`, `null`, `void`, `undefined`, an array, a tuple, an enum, a vector, `{ interpolate: "flat" } & vec4` | `TS8028`: `"true" stands where options stand, and it is not an object type. Write the options as an object type: { interpolate: "flat" }.` The options of `location<n, T, O>` are an object type, so the form has no meaning there (text N). In the second argument of `builtin<N, O>` such a type is the value type T. |
+| a union of option types: `type O = { interpolate: "flat" } \| { interpolate: "linear" }`, `location<0, vec4, O>` | `TS8028`: `"O" is a union of option types, which is more than one set of options. A union does not say which set the program means. Write one set of options.` (text U) |
+| a member that is not an option name, in a named type or in place: `type O = { interpolate: "flat", color: 1 }`, `{ interpolate: "flat", color: 1 }` | `TS8028`: `"O" stands where options stand, and "color" is not an option. The options are interpolate, invariant and blend_src. Remove "color".` A member with no meaning on the GPU is not dropped with no word (text K). |
+| an intersection that gives one option two different values: `A & B` with `{ interpolate: "flat" }` and `{ interpolate: "linear" }` | `TS8028`: `"A & B" gives interpolate two values, "flat" and "linear", so no value is both. Write the option once.` The same value twice is one meaning and is read (text C1). |
 | a bare `@fragment` result that is a `builtin<…>` WGSL does not give a fragment output: `fs(): builtin<"position">` | `TS8025`, as on a struct field: `Builtin "position" is not a valid fragment output; it is a vertex output or fragment input.` |
 | a vertex output and a fragment input that disagree at one location | an interstage slot is one type, interpolated one way, on both sides. Compared in WGSL's canonical form, so `@interpolate(flat)` and `@interpolate(flat, first)` are one answer, and so are `@interpolate(perspective, center)` and no attribute at all. |
 
@@ -8136,7 +8146,9 @@ export function main(gid: builtin<"global_invocation_id">) {
 ```
 
 **The function.** A method takes its function the way a function that takes a function does
-(§14): by its name, or as an arrow function or a function expression written in the call. It is
+(§14): it takes any function value. That is a function by its name, an arrow function or a
+function expression written in the call, or a function held in a variable, a field or an element,
+the result of a call, or a choice (`c ? sq : cube`). It is
 handed the element (`value`), the element's `index`, an `i32`, which is the type an unannotated
 counter has (Rule 7.5), and the `array` itself, and for `reduce` the running value first. It
 may leave parameters off at the end, as TypeScript allows, and a function the file declares may
@@ -8204,7 +8216,7 @@ TypeScript, and an array of objects follows rules 3 and 4 of §70.
 - a second argument to `map`, `forEach`, `some` or `every` (`thisArg`), since an arrow function
   reads the `this` around it already;
 - every refusal Rule 8.18 makes of a function handed over: one that does not fit, a builtin or a
-  generic function by its name, and a choice at run time; and a `map` whose function returns
+  generic function by its name; and a `map` whose function returns
   nothing, and a `forEach` whose value is used.
 
 `sum(xs)`, `any(xs, p)`, `all(xs, p)` and `none(xs, p)`, the folds §27 once named, were removed

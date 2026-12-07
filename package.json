@@ -99,6 +99,7 @@
     "bake:comment-baseline": "bun scripts/bake-comment-baseline.ts",
     "comments:remove": "bun scripts/remove-comments.ts",
     "evidence:convert": "bun scripts/convert-evidence.ts",
+    "bake:bundle-ceiling": "bun scripts/bake-bundle-ceiling.ts",
     "bake:file-size-baseline": "bun scripts/bake-file-size-baseline.ts",
     "bake:test-location-baseline": "bun scripts/bake-test-location-baseline.ts",
     "bake:author-names": "bun scripts/bake-author-names.ts",

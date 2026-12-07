@@ -369,8 +369,8 @@
   },
   "G-53": {
     "status": "open",
-    "compiler": ["typeshade TS8002", "typeshade TS8028"],
-    "editor": ["typeshade TS8002", "typeshade TS8028"]
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
   },
   "G-54": {
     "status": "open",
@@ -383,6 +383,31 @@
     "editor": ["typeshade TS8028"]
   },
   "G-56": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-57": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-58": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-59": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-60": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-61": {
     "status": "open",
     "compiler": ["typeshade TS8028"],
     "editor": ["typeshade TS8028"]
