@@ -78,4 +78,23 @@ describe('lowerComputeToFragment and a compound write to the output', () => {
     const lowered = lowerComputeToFragment(kernel([local, store]));
     expect(lowered.funcs[0]!.body.map((s) => s.s)).toEqual(['assignOp', 'return']);
   });
+  const throughMember: Expr = { op: 'member', type: u32T, base: outAt, field: 'x' };
+  const accumulateMember: Stmt = { s: 'assignOp', target: throughMember, bop: '+', expr: one };
+  it('refuses a compound write through a member alone', () => {
+    expect(refusal(() => lowerComputeToFragment(kernel([accumulateMember])))).toBe(
+      compoundSentence,
+    );
+  });
+  it('refuses a compound write through a member beside a plain write', () => {
+    expect(refusal(() => lowerComputeToFragment(kernel([store, accumulateMember])))).toBe(
+      compoundSentence,
+    );
+  });
+  it('refuses a compound write nested in an if', () => {
+    const nested: Stmt = {
+      s: 'if',
+      arms: [{ cond: { op: 'lit', type: u32T, value: 1 }, body: [accumulateMember] }],
+    };
+    expect(refusal(() => lowerComputeToFragment(kernel([store, nested])))).toBe(compoundSentence);
+  });
 });
