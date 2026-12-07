@@ -13,6 +13,7 @@ import { makeDiagnostic } from './diagnostic.js';
 import { TS_CODES } from './codes.js';
 import { MAX_CLIP_DISTANCES, MAX_LOCATION, locationRefusal } from './attribute-types.js';
 import { unknownNameSentence } from './unknown-names.js';
+import { unreadDecoratorSite, unreadDecoratorRefusal } from './builtin-check/unread-site.js';
 
 export type BuiltinStage = 'vertex' | 'fragment' | 'compute';
 
@@ -173,7 +174,7 @@ const ATTRIBUTE_TARGET: Readonly<Record<string, string>> = {
   blend_src: "a field of a fragment entry's output",
 };
 
-export function isRemovedQualifierOnParameter(d: ts.Decorator): boolean {
+function isRemovedQualifierOnParameter(d: ts.Decorator): boolean {
   const name = attributeNameOf(d);
   return (
     name !== undefined &&
@@ -478,4 +479,19 @@ export function unknownAttribute(name: string): string {
   );
 }
 
-export { checkDeclarationDecorators } from './builtin-check/declaration-decorators.js';
+export function checkDeclarationDecorators(
+  diagnostics: TsCompilerDiagnostic[],
+  sourceFile: ts.SourceFile,
+): void {
+  const visit = (node: ts.Node): void => {
+    const site = unreadDecoratorSite(node);
+    if (site !== undefined && ts.canHaveModifiers(node)) {
+      for (const d of node.modifiers ?? []) {
+        if (ts.isDecorator(d) && !isRemovedQualifierOnParameter(d))
+          diagnostics.push(unreadDecoratorRefusal(sourceFile, d, site));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+}
