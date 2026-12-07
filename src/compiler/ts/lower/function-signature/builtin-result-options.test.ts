@@ -158,6 +158,49 @@ describe('a built-in type behind a type alias gets the word of the form written 
   });
 });
 
+describe('an outer attribute type that wraps a written built-in is one refusal (Rule 12.4)', () => {
+  const outside = (options: string): string =>
+    `"${options}" is written where no entry input or output stands, and options mark an ` +
+    "entry's input or output. Write them on an entry's parameter, result or struct field, or " +
+    'remove them.';
+
+  it.each([
+    [
+      'a result',
+      `${USE}function h(): location<0, builtin<"position", vec4>, { interpolate: "flat" }> { return ${POS}; }`,
+      '{ interpolate: "flat" }',
+    ],
+    [
+      'a result of builtin around builtin',
+      `${USE}function h(): builtin<"position", builtin<"position", vec4>, { invariant: true }> { return ${POS}; }`,
+      '{ invariant: true }',
+    ],
+    [
+      'a local',
+      `${USE}function h(): f32 { const p: location<0, builtin<"position", vec4>, { interpolate: "flat" }> = ${POS}; return 1; }`,
+      '{ interpolate: "flat" }',
+    ],
+  ])('%s: one TS8028 in both halves, with no migration warning', (_name, source, options) => {
+    const halves = bothRefuse(source, 'TS8028', outside(options));
+    expect(halves.result.diagnostics).toHaveLength(1);
+  });
+});
+
+describe('two refused options of one bare result are two diagnostics (Rule 12.4)', () => {
+  it('reports invariant and interpolate on a fragment frag_depth result, in both halves', () => {
+    const halves = bothRefuse(
+      fragmentResult('frag_depth', '{ interpolate: "flat", invariant: true }', '0.5'),
+      'TS8010',
+      [
+        'The invariant option belongs on builtin<"position">: it is WGSL\'s promise that this ' +
+          'position is computed the same way in two pipelines, and no other output has that meaning.',
+        INTERPOLATE_RESULT,
+      ],
+    );
+    expect(halves.result.diagnostics).toHaveLength(2);
+  });
+});
+
 describe('the forms that stay accepted (Rule 6.6)', () => {
   it('takes builtin<"frag_depth"> with no option', () => {
     const halves = bothTake(

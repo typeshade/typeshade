@@ -218,6 +218,7 @@ OD-6).
   Each number is under its ceiling of `scripts/bundle-ceiling.json`.
 
 - **An attribute type written in place with options where no entry input or output stands is refused with `TS8028`, in both halves** (bug fix, Rule 6.6, OD-13, closes #2023). Before, the options of `builtin<…>` and `location<…>` written in the result of a helper function or a method, a local or module variable, an accessor, an arrow function, a type assertion or a type parameter constraint were dropped with no diagnostic. Now each is one `TS8028` on the options, and the editor reports the same sentence and no `typescript` error on that span. An entry's parameter, result and struct field, a type alias target and a parenthesised or nested attribute type at those places read as before. Scope: an attribute type written behind a type alias (`type P = builtin<"position", { invariant: true }>` used as an entry parameter, result or field) still loses its options with no word; reading it is open work. The options of an unused interface field are still read by nothing. `checkDeclarationDecorators` moved to `builtin-check/declaration-decorators.ts`, and the baseline of `builtin-check.ts` fell by 16 lines. No bundle number rises.
+- **A module constant of matrix type with a run-time value is computed in each function that reads it** (#2026, Rule 11.27). The check that finds a constant expression Tint refuses did not read a matrix: a product of a matrix with a scalar, a vector or a matrix, a sum or a difference of two matrices and `transpose` of one had no value at compile time. A division by a lane of such a product stayed a module `const`, and Tint refused the WGSL. The lift of change 0169 now covers these forms. A lane of a matrix product that is not a number, such as an infinity minus an infinity, marks the product as one that the target may refuse, as it does for a vector. The bundle budgets rise by the matrix evaluator (before on `main`, after): `typeshade/runtime` bytes 185443, 185897 and split total 186884, 187303; `typeshade/emit` bytes, split initial and split total 127317, 127702; `typeshade/fuse` bytes 126348, 126764, split initial 17830, 17832 and split total 126709, 127139. Each is the measured number and is under its ceiling in `scripts/bundle-ceiling.json` (188665, 190230; 130835; 129785, 130250).
 - **The bundle budgets rise by what the fixes of findings D-1, D-2, D-6 and D-7 add** (the audit of
   `src/core/` of 2026-12; `CLAUDE.md`, Merging, The bundle budget and its ceiling). Each number is the
   measured one. `typeshade/runtime`: `bytes` 183170 to 183395 (+225), `split.total` 184690 to 184904
@@ -406,6 +407,34 @@ supported yet on the WebGL2 tier`.
   options in its third parameter, and the migration warning of a written built-in type is not
   given beside a refusal of the place that holds it. A vertex result that is a built-in other than
   the position keeps its own `TS8020`.
+- **The editor follows `compile()` in six places that the audit of the outer directories found**
+  (bug fix, Rule 12.7, Rule 12.4 and OD-13; findings OUT-D8, OUT-D22, OUT-D11, OUT-D27, OUT-D25 and OUT-S11 of
+  `docs/audits/2026-12-outer-duplication.md`). The compiler is unchanged, and no diagnostic text changes.
+  - OUT-D8: an operation on a vector in `as`, `satisfies`, `!`, parentheses, an arrow body, a parameter
+    default, a field initializer, an array element, an argument, `===`, `!==` and a numeric index draws no
+    `typescript` error where `compile()` takes it. Before, `const f = (): vec3 => (v * 2.);` drew `TS2322`.
+    A wrong type in the same places is still reported: by both halves where the compiler checks the place,
+    and by the editor's `TS2322` for the default of a local function, which the compiler does not check.
+  - OUT-D22: the ambient library takes `mod(vecN, f32)`, `min` and `max` of an f64 vector with a vector or a
+    scalar, and the copy form `vecNf64(v)`, as the compiler does. The overloads of `min`, `max` and `mod` are
+    read from the compiler's `MATH_ARG_SPECS`.
+  - OUT-D11: the editor shows the refusal alone for `a++` on a vector, `xs.reverse()`, `ys.sort()`,
+    `frame.time ||= 3`, `frame.size!.x = 3`, `for (n of xs)` on a `const`, `delete o.a`, a comma expression
+    and `with`. Before, each also drew a `typescript` report (`TS2356`, `TS2339`, `TS2540`, `TS2588`, `TS2790`,
+    `TS2695`, `TS1101`, `TS2410`).
+  - OUT-D27: a wrong options type in the second argument of `builtin<…>` reads as the one `TS8028` of the
+    compiler, with no `TS2741`, `TS2739` or `TS2322` beside it. `builtin<"position", Foo>` with a named
+    options type draws no `typescript` error. The `TS2344` beside a wrong option value in the third argument
+    of `location<…>` stays: `option-value-refusals.test.ts` pins it.
+  - OUT-D25: the completion after `@` offers `@workgroup_size`. The completion and the hover read one list,
+    which comes from `STAGE_DECORATORS` and `ATTRIBUTE_DECORATORS` of the compiler.
+  - OUT-S11: the editor takes `select(f, t, c)` over a matrix, a struct or a fixed-size array with a `bool`
+    `c`, which `compile()` lowers to an `if` (OD-13: the form has one meaning, so it is read). Before, the
+    editor refused it with `TS2769`. A texture, a sampler, a function and a runtime-sized array keep the
+    `TS2769` of the editor.
+
+    The text of `SHADE_DTS` changes (327515 to 334463 characters). No bundle number rises: no module of the
+    language service is in a budgeted bundle (`bun scripts/bundle-boundary.ts` passes with the budgets of `main`).
 
 ## [0.1.0] - 2026-12-06
 

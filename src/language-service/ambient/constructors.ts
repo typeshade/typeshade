@@ -36,7 +36,7 @@ const vecCtorOverloads = (name: string, elem: VecElem): string => {
     lines.push(`${head}(a: ${shorter(2)}, b: ${shorter(2)}): ${type}`);
   }
   lines.push(`${head}(scalar: ${c}): ${type}`);
-  if (elem !== 'f64') lines.push(`${head}(v: ${vecTypeName(elem, n)}): ${type}`);
+  lines.push(`${head}(v: ${vecTypeName(elem, n)}): ${type}`);
   if (generic) {
     const bools = Array.from({ length: n }, (_, i) => `${'xyzw'[i]!}: bool`).join(', ');
     lines.push(`declare function ${name}<T>(${bools}): VecFor${n}<T>`);

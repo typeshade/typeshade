@@ -858,7 +858,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `fwidth(x)`, `dpdx(x)`, `dpdy(x)` | screen-space derivatives (`dFdx` / `dFdy` in GLSL) |
 | `fma(a, b, c)` | `a·b + c`; GLSL ES 3.00 has no `fma`, so it is inlined there |
 | `atan(y, x)` | the two-argument arctangent (`atan2` in WGSL); `atan(x)` is still one argument |
-| `select(f, t, c)` | the value of `t` where `c` is true and of `f` elsewhere. **WGSL's order: the condition is last.** A call: `f`, `t` and `c` are all evaluated, in that order (Rule 7.9). Write `c ? t : f` to run one arm. A vector-of-bools `c` picks per component (§27) |
+| `select(f, t, c)` | the value of `t` where `c` is true and of `f` elsewhere. **WGSL's order: the condition is last.** A call: `f`, `t` and `c` are all evaluated, in that order (Rule 7.9). Write `c ? t : f` to run one arm. A vector-of-bools `c` picks per component (§27). A matrix, a struct or a fixed-size array takes a `bool` `c` only (a texture, a sampler, a function and a runtime-sized array are not values it can hold), and lowers to an `if` on each target as `c ? t : f` does (§31), with `f`, `t` and `c` still evaluated in that order (Rule 7.9); the editor takes the same forms |
 | `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent |
 | `reflect(i, n)`, `refract(i, n, eta)`, `faceForward(n, i, nref)` | the geometry three; `faceforward` in GLSL. `eta` is a scalar |
 | `transpose(m)`, `determinant(m)` | on a `mat4`; `determinant` is an `f32` |
@@ -6736,7 +6736,8 @@ program that compiles, which stops an author who was right. Eight such rows are 
 | `v.yx` on a `vec2`, `v.zyx` on a `vec4`, `c.bgra` | "Property 'yx' does not exist on type 'vec2'" | clean |
 
 `select` takes any scalar or vector WGSL gives it, bools and emulated doubles included
-(wgsl.txt:21338-21352). The vector constructors take a component vector anywhere, not only
+(wgsl.txt:21338-21352). The call `select(f, t, c)` also takes a matrix, a struct or a fixed-size array with a `bool`
+`c`, which §31 lowers to an `if`, and the editor takes it as `compile()` does (Rule 12.7). The vector constructors take a component vector anywhere, not only
 first (20889/20987). A cast takes a `bool`, which is 1 or 0 (20207) — except `f64`, which
 WIDENS an `f32` and takes nothing else. A square matrix's column is a `vecN`, as a non-square
 one's always was (§40). The square aliases take their element as a type argument, `mat4<f64>`

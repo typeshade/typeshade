@@ -2,7 +2,12 @@
 import ts from 'typescript';
 import { typeKey } from '../../core/ir/types.js';
 import { WGSL_BUILTIN_TYPES, type FixedTypeBuiltinName } from '../../core/sot.js';
-import { MAX_CLIP_DISTANCES, attributeArgumentsOf, builtinNameOf } from './attribute-types.js';
+import {
+  MAX_CLIP_DISTANCES,
+  attributeArgumentsOf,
+  builtinNameOf,
+  isAttributeType,
+} from './attribute-types.js';
 import { checkBuiltinName } from './builtin-check.js';
 import { TS_CODES } from './codes.js';
 import { authorTypeText } from './context.js';
@@ -57,14 +62,48 @@ export function writtenBuiltinTypes(sf: ts.SourceFile): readonly WrittenBuiltinT
   return out;
 }
 
-function declaredBy(ref: ts.TypeReferenceNode): ts.Node {
-  const holder = ref.parent;
+function outermostOf(ref: ts.TypeReferenceNode): ts.TypeNode {
+  let outer: ts.TypeNode = ref;
+  while (
+    ts.isParenthesizedTypeNode(outer.parent) ||
+    (ts.isTypeReferenceNode(outer.parent) && isAttributeType(outer.parent))
+  )
+    outer = outer.parent;
+  return outer;
+}
+
+function declaredBy(outer: ts.TypeNode): ts.Node {
+  const holder = outer.parent;
   const declares =
     (ts.isPropertySignature(holder) ||
       ts.isPropertyDeclaration(holder) ||
       ts.isParameter(holder)) &&
-    holder.type === ref;
-  return declares ? holder : ref;
+    holder.type === outer;
+  return declares ? holder : outer;
+}
+
+const usesByName = new WeakMap<
+  ts.SourceFile,
+  ReadonlyMap<string, readonly ts.TypeReferenceNode[]>
+>();
+
+function usesOf(sf: ts.SourceFile, name: string): readonly ts.TypeReferenceNode[] {
+  let table = usesByName.get(sf);
+  if (table === undefined) {
+    const built = new Map<string, ts.TypeReferenceNode[]>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+        const uses = built.get(node.typeName.text);
+        if (uses === undefined) built.set(node.typeName.text, [node]);
+        else uses.push(node);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    table = built;
+    usesByName.set(sf, table);
+  }
+  return table.get(name) ?? [];
 }
 
 function holdersOf(
@@ -72,21 +111,13 @@ function holdersOf(
   sf: ts.SourceFile,
   seen: Set<string> = new Set(),
 ): ts.Node[] {
-  const alias = ref.parent;
-  if (!ts.isTypeAliasDeclaration(alias) || alias.type !== ref) return [declaredBy(ref)];
-  if (seen.has(alias.name.text)) return [ref];
+  const outer = outermostOf(ref);
+  const alias = outer.parent;
+  if (!ts.isTypeAliasDeclaration(alias) || alias.type !== outer) return [declaredBy(outer)];
+  if (seen.has(alias.name.text)) return [outer];
   seen.add(alias.name.text);
-  const holders: ts.Node[] = [ref];
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isTypeReferenceNode(node) &&
-      ts.isIdentifier(node.typeName) &&
-      node.typeName.text === alias.name.text
-    )
-      holders.push(...holdersOf(node, sf, seen));
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
+  const holders: ts.Node[] = [outer];
+  for (const use of usesOf(sf, alias.name.text)) holders.push(...holdersOf(use, sf, seen));
   return holders;
 }
 

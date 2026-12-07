@@ -28,7 +28,7 @@ Every IR-to-IR rewrite, analysis and rule check. Score 20: about 143 top-level f
 | What a builtin does with each argument | `access.ts` (`eachOperand`, `callArgAccess`)                                            |
 | Function effects (reads, writes)       | `effects.ts`                                                                            |
 | Inlining                               | `inline.ts`, `inline-small.ts`, `inline-linear.ts`, `force-inline.ts`, `auto-inline.ts` |
-| Constant settling for WGSL             | `const-expr.ts`, `const-value.ts`, `const-bind.ts`                                      |
+| Constant settling for WGSL             | `const-expr.ts`, `const-value.ts`, `const-matrix.ts`, `const-bind.ts`                   |
 | Capability gate                        | `required-caps.ts`                                                                      |
 | f32 rounding mode of the oracle        | `precision.ts`                                                                          |
 | Validation                             | `validate.ts`                                                                           |

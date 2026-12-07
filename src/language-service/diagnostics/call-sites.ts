@@ -2,6 +2,30 @@ import ts from 'typescript';
 import { nodeAtPosition } from '../positions.js';
 import type { DiagnosticSpan, DiagnosticFilterContext } from './types.js';
 
+function wrappedExpression(expression: ts.Expression): ts.Expression | undefined {
+  return ts.isParenthesizedExpression(expression) ||
+    ts.isNonNullExpression(expression) ||
+    ts.isAsExpression(expression) ||
+    ts.isSatisfiesExpression(expression)
+    ? expression.expression
+    : undefined;
+}
+
+export function unwrapped(expression: ts.Expression): ts.Expression {
+  let inner = expression;
+  for (let next = wrappedExpression(inner); next !== undefined; next = wrappedExpression(inner)) {
+    inner = next;
+  }
+  return inner;
+}
+
+export function occupiesSpan(expression: ts.Expression, start: number, end: number): boolean {
+  for (let inner: ts.Expression | undefined = expression; inner; inner = wrappedExpression(inner)) {
+    if (inner.getStart() === start && inner.getEnd() === end) return true;
+  }
+  return false;
+}
+
 export function assignedExpressionAt(
   context: DiagnosticFilterContext,
   diagnostic: DiagnosticSpan,
@@ -12,10 +36,9 @@ export function assignedExpressionAt(
     if (ts.isReturnStatement(node)) return node.expression;
     if (ts.isArrowFunction(node) && !ts.isBlock(node.body)) {
       const body = node.body;
-      const start = body.getStart(context.sourceFile);
-      return pos === start && diagnostic.length === body.getEnd() - start ? body : undefined;
+      return occupiesSpan(body, pos, pos + (diagnostic.length ?? 0)) ? body : undefined;
     }
-    if (ts.isVariableDeclaration(node)) {
+    if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isPropertyDeclaration(node)) {
       const initializer = node.initializer;
       return initializer !== undefined && pos < initializer.getStart() ? initializer : undefined;
     }
@@ -45,9 +68,9 @@ export function argumentAt(
   let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined) {
     const parent: ts.Node | undefined = node.parent;
-    if (parent !== undefined && ts.isCallExpression(parent) && node.getStart() === pos) {
+    if (parent !== undefined && ts.isCallExpression(parent)) {
       const index = parent.arguments.indexOf(node as ts.Expression);
-      if (index >= 0 && node.getEnd() === end) {
+      if (index >= 0 && occupiesSpan(node as ts.Expression, pos, end)) {
         return { call: parent, index, argument: node as ts.Expression };
       }
     }

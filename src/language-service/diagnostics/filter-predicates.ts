@@ -4,9 +4,8 @@ import { isRemovedCall } from '../../compiler/ts/removed-names.js';
 import { QUALIFIER_DECORATORS } from '../../compiler/ts/decorated-form.js';
 import { nodeAtPosition } from '../positions.js';
 import type { DiagnosticFilterContext } from './types.js';
-import { unparenthesized } from './unparenthesized.js';
-import { MATRIX_SHAPE_PREFIX, gpuValueShape } from './gpu-shape.js';
-import { assignedExpressionAt } from './call-sites.js';
+import { isLostBrandObject } from './erased-value.js';
+import { argumentAt, assignedExpressionAt, unwrapped } from './call-sites.js';
 import { MISSING_MEMBERS_CODES } from './rule-code.js';
 
 function isTopLevelFunctionDeclaration(node: ts.Node): node is ts.FunctionDeclaration {
@@ -92,6 +91,26 @@ export function isArraySizeValueTypeArgument(
   );
 }
 
+function literalLacksOnlyMethods(
+  checker: ts.TypeChecker,
+  value: ts.Expression,
+): ts.ObjectLiteralExpression | undefined {
+  const literal = unwrapped(value);
+  if (!ts.isObjectLiteralExpression(literal)) return undefined;
+  const target = checker.getContextualType(literal);
+  if (target === undefined) return undefined;
+  const given = new Set(
+    checker.getPropertiesOfType(checker.getTypeAtLocation(literal)).map((p) => p.getName()),
+  );
+  const missing = checker
+    .getPropertiesOfType(target)
+    .filter((p) => !given.has(p.getName()) && (p.flags & ts.SymbolFlags.Optional) === 0);
+  return missing.length > 0 &&
+    missing.every((p) => (p.flags & (ts.SymbolFlags.Method | ts.SymbolFlags.Accessor)) !== 0)
+    ? literal
+    : undefined;
+}
+
 export function isFieldLiteralOfClass(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
@@ -99,21 +118,29 @@ export function isFieldLiteralOfClass(
   const checker = context.checker;
   if (checker === undefined || !MISSING_MEMBERS_CODES.has(diagnostic.code)) return false;
   const value = assignedExpressionAt(context, diagnostic);
-  if (value === undefined) return false;
-  const literal = unparenthesized(value);
-  if (!ts.isObjectLiteralExpression(literal)) return false;
-  const target = checker.getContextualType(literal);
-  if (target === undefined) return false;
-  const given = new Set(
-    checker.getPropertiesOfType(checker.getTypeAtLocation(literal)).map((p) => p.getName()),
-  );
-  const missing = checker
-    .getPropertiesOfType(target)
-    .filter((p) => !given.has(p.getName()) && (p.flags & ts.SymbolFlags.Optional) === 0);
-  return (
-    missing.length > 0 &&
-    missing.every((p) => (p.flags & (ts.SymbolFlags.Method | ts.SymbolFlags.Accessor)) !== 0)
-  );
+  return value !== undefined && literalLacksOnlyMethods(checker, value) !== undefined;
+}
+
+export function isFieldLiteralArgumentOfClass(
+  context: DiagnosticFilterContext,
+  diagnostic: ts.Diagnostic,
+): boolean {
+  const checker = context.checker;
+  const argument = argumentAt(context, diagnostic)?.argument;
+  if (checker === undefined || argument === undefined) return false;
+  const literal = literalLacksOnlyMethods(checker, argument);
+  const target = literal === undefined ? undefined : checker.getContextualType(literal);
+  if (literal === undefined || target === undefined) return false;
+  return checker.getPropertiesOfType(checker.getTypeAtLocation(literal)).every((given) => {
+    const declared = target.getProperty(given.getName());
+    return (
+      declared !== undefined &&
+      checker.isTypeAssignableTo(
+        checker.getTypeOfSymbolAtLocation(given, literal),
+        checker.getTypeOfSymbolAtLocation(declared, literal),
+      )
+    );
+  });
 }
 
 export function isRemovedCallCallbackParameter(
@@ -152,6 +179,12 @@ export function isPhonyAssignmentTarget(
     return false;
   }
   if (ts.isExpressionStatement(assignment.parent)) return true;
+  if (
+    ts.isForStatement(assignment.parent) &&
+    (assignment.parent.incrementor === assignment || assignment.parent.initializer === assignment)
+  ) {
+    return true;
+  }
   let body: ts.Node = assignment;
   while (ts.isParenthesizedExpression(body.parent)) body = body.parent;
   const arrow = body.parent;
@@ -170,15 +203,7 @@ export function isLostBrandMember(
   let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, pos);
   while (node !== undefined && !ts.isPropertyAccessExpression(node)) node = node.parent;
   if (node === undefined || node.name.getStart(context.sourceFile) !== pos) return false;
-  const object = node.expression;
-  const checker = context.checker;
-  if (checker === undefined) return false;
-  const flags = checker.getTypeAtLocation(object).flags;
-  if ((flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.Any)) === 0) {
-    return false;
-  }
-  const shape = gpuValueShape(context, object);
-  return shape !== undefined && !shape.startsWith(MATRIX_SHAPE_PREFIX);
+  return isLostBrandObject(context, node.expression);
 }
 
 export function isNullableImplicitReturn(

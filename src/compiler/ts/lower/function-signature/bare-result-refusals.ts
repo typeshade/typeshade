@@ -77,17 +77,18 @@ export function refuseBareResultAttribute(
   }
   const name = kind === 'builtin' ? builtinNameOf(written) : undefined;
   if (name === 'position' && refuseBuiltinOptions(written, sourceFile, diagnostics)) return true;
+  let optionsRefused = false;
   if (stage === 'fragment' && name !== undefined) {
     const before = diagnostics.length;
     checkBuiltinStage(diagnostics, sourceFile, resultType, name, 'fragment', 'output');
     if (diagnostics.length > before) return true;
     checkBuiltinType(diagnostics, sourceFile, written.typeArguments![0]!, name, ret);
     if (diagnostics.length > before) return true;
-    if (refuseBuiltinOptions(written, sourceFile, diagnostics)) return true;
+    optionsRefused = refuseBuiltinOptions(written, sourceFile, diagnostics);
   }
   if (stage === 'fragment' && isInvariantTrue(attributeArgumentsOf(written).options)) {
     pushDiag(diagnostics, sourceFile, resultType, INVARIANT_SENTENCE, TS_CODES.STRUCT_FIELD);
     return true;
   }
-  return false;
+  return optionsRefused;
 }

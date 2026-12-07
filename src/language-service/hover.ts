@@ -11,7 +11,8 @@ import {
 import { ioAttrOf, retIoAttrOf } from '../core/ir/entry-io.js';
 import type { FuncDecl } from '../core/ir/nodes.js';
 import type { ShaderType } from '../core/ir/types.js';
-import { ATTRIBUTE_NAMES, WGSL_BUILTIN_NAMES } from './ambient.js';
+import { WGSL_BUILTIN_NAMES } from './ambient.js';
+import { DECORATOR_NAMES } from './completions/decorator-names.js';
 import { ATTRIBUTE_DOCS, BUILTIN_DOCS, TYPE_DOCS } from './docs.js';
 import { rangeForSpan, touchingNodeAtPosition, wordSpan } from './positions.js';
 import type { TypeshadeHover } from './types.js';
@@ -222,7 +223,7 @@ export function getHover(
     }
   }
 
-  if (isAttributeName(node) && [...ATTRIBUTE_NAMES, 'workgroup_size'].includes(node.text)) {
+  if (isAttributeName(node) && DECORATOR_NAMES.includes(node.text)) {
     const doc = ATTRIBUTE_DOCS[node.text];
     if (doc) {
       const span = { start: node.getStart(), length: node.getWidth() };

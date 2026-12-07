@@ -1,11 +1,12 @@
 import ts from 'typescript';
-import { ATTRIBUTE_NAMES, WGSL_BUILTIN_NAMES } from './ambient.js';
+import { WGSL_BUILTIN_NAMES } from './ambient.js';
 import { isBuiltinTypeLiteral } from '../compiler/ts/attribute-types.js';
 import { isGpuBrandedType } from './diagnostics.js';
 import { ATTRIBUTE_DOCS, BUILTIN_DOCS } from './docs.js';
 import { nodeAtPosition } from './positions.js';
 import type { TypeshadeCompletionItem, TypeshadeCompletionKind } from './types.js';
 import { slotAt } from './completions/slot-at.js';
+import { DECORATOR_NAMES } from './completions/decorator-names.js';
 
 const BUILTINS_BY_STAGE: Readonly<Record<'vertex' | 'fragment' | 'compute', readonly string[]>> = {
   vertex: ['vertex_index', 'instance_index'],
@@ -72,7 +73,7 @@ export function getCompletions(
     return allowed.filter((name) => name.startsWith(prefix)).map(builtinItem);
   }
 
-  if (isAttributeSlot(context.slot)) return ATTRIBUTE_NAMES.map(attributeItem);
+  if (isAttributeSlot(context.slot)) return DECORATOR_NAMES.map(attributeItem);
 
   const merged = new Map<string, TypeshadeCompletionItem>();
   for (const item of tsCompletions(languageService, uri, offset)) merged.set(item.label, item);
