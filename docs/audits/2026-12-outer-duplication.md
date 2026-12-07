@@ -1,26 +1,189 @@
 # Audit of the outer directories of `src/`: duplication, re-implementation and repeated defect patterns
 
-Status: in progress. This file is a report. It changes no code and no test.
+Status: complete, one pass. This file is a report. It changes no code and no test.
 
 - Date: 2026-12-07.
-- Audited commit: `b65e6a27d911267c0d6793707554523097d9dcb8` (`origin/main`).
+- Audited commit: `b65e6a27d911267c0d6793707554523097d9dcb8` (`origin/main`). The request named
+  `c0f2e472`; `origin/main` moved before the audit started. `git diff --stat c0f2e47 b65e6a2 -- src`
+  shows 2 files of the scope, with 3 changed lines.
 - Scope: `src/language-service/`, `src/runtime/`, `src/rhi/`, `src/testing/`, `src/algorithms/`,
   `src/cli/`, `src/debug/` and `src/random/`. `src/core/` and `src/compiler/` are the subjects of
-  two other audits and are read here only to name an existing owner.
+  two other audits (draft pull requests #2067 and #2068, branches
+  `claude/audit-core-duplication` and `claude/audit-compiler-duplication`). This audit read them only to name an owner or to compare
+  a rule with its copy.
+- The owner's question (2026-12-07): which code has nearly the same form in more than one place,
+  which code builds again a thing that already exists, and which defect patterns repeat.
 
 ## 1. Verdict
 
-To be written.
+1. Copy-and-paste is rare. The local scan found 227 equal lines in 29 pairs in the files that a
+   person wrote, which is 0.7% of 33,300 lines (section 6). `src/algorithms/face.ts` and 5 more
+   files are generated, so their repeats are no finding (OUT-DL-1).
+2. The defects are the result of this audit: 27 reproduced defects and 13 suspected ones, against
+   23 rows of duplication. The orchestrator ran each reproduction again. Almost each defect is one
+   rule that two places state, where the places differ at an edge:
+   - The editor and the compiler (Rule 12.7). The filters of the editor unwrap parentheses only,
+     so a vector expression inside `as`, `satisfies`, an arrow body or a default value draws a
+     TypeScript error that `compile()` does not give (OUT-D8). The ambient library states the
+     overloads of `mod`, `min`, `max` and the vector constructors by hand, and lacks forms that
+     the compiler takes (OUT-D22). Two differences are defects of the compiler that the editor
+     shows: a list assignment to a `readonly` field (OUT-D9) and a `textureSample` call with no
+     sampler, which goes into the WGSL (OUT-D23).
+   - The tiers of the runtime and of the RHI. The WebGL2 side checks options that the WebGPU and
+     CPU side passes on (OUT-D6), and the WebGL2 RHI takes pipelines that the CPU RHI refuses
+     (OUT-D18). One invalidation is in `writeBuffer` and not in `copyBufferToBuffer` (OUT-D17).
+   - The life of a pooled buffer. The fixes `781cb24` and `85845c8` each closed one path. Three
+     more paths are open: two encoders of the host share one list, and a host reads wrong data
+     (OUT-D19); an open frame is not reached by `destroy()` (OUT-D1); a frame that is not
+     submitted leaves its validation scope (OUT-D20).
+3. The cross-layer questions of the audit of `src/core/` are settled (section 4.2):
+   - HOST-4: `src/rhi/` and `src/runtime/` hold no copy of the compile-and-link code. The owner
+     `compile` of `src/core/gl-compute/program-cache.ts` is already in the lowest layer.
+   - HOST-7: the numbers agree in the 9 tables; the owner must be a module of `src/core/`.
+   - HOST-10: the two calls of a `@compute` entry are not two tiers. One entry runs through
+     `src/core/` in a `fuse()` plan and through `src/runtime/host/` alone. The split is the design.
+     The audit compared the two step by step: the results agree on the CPU tier; one entry is
+     compiled 2 times on one device; a lost pending clear is in the two copies (OUT-D21). No test
+     compares the two paths.
+4. The duplication is small helpers and tables with no shared home: about 1,200 lines in the 23
+   rows of sections 4.2 and 4.3 (a sum of the estimates), of 33,300. The largest groups are the
+   JSDoc of the ambient library (OUT-LS-8), the checks of `program.ts` (OUT-RT-3) and the tables
+   of the compiler that the language service states again (OUT-LS-2, OUT-LS-6).
+5. `src/runtime/program.ts` (2,196 lines) holds 9 responsibilities (section 4.5). It is the one
+   file of the scope where the file size hides repeats.
+
+Counts, of 73 ledger rows (a row with two questions counts for each):
+
+| By question                | Rows |
+| -------------------------- | ---: |
+| A, near-duplicate          |   22 |
+| B, re-implementation       |   23 |
+| C, repeated defect pattern |   45 |
+
+| By classification                | Rows |
+| -------------------------------- | ---: |
+| Defect, reproduced               |   27 |
+| Suspected defect                 |   13 |
+| Measured waste                   |   14 |
+| Safe under the frozen test suite |    8 |
+| Blocked by pins                  |    1 |
+| Deliberate — do not fix          |    8 |
+| Rejected                         |    2 |
 
 ## 2. Size
 
-To be written.
+Measured at the audited commit: `git ls-files src/<dir>`, the files that end in `.ts`, split by
+the suffixes `.test.ts` and `.spec.ts`, and `wc -l`.
+
+| Directory               | Files, non-test | Lines, non-test | Files, test | Lines, test |
+| ----------------------- | --------------: | --------------: | ----------: | ----------: |
+| `src/language-service/` |              99 |          10,409 |          94 |      17,013 |
+| `src/runtime/`          |              44 |           9,809 |          42 |      18,281 |
+| `src/rhi/`              |              69 |           5,999 |          44 |       4,560 |
+| `src/testing/`          |              27 |           3,205 |           3 |         583 |
+| `src/algorithms/`       |               7 |           1,891 |           0 |           0 |
+| `src/cli/`              |              10 |           1,830 |           5 |       1,350 |
+| `src/debug/`            |               9 |           1,525 |           6 |       2,236 |
+| `src/random/`           |               5 |             232 |           0 |           0 |
+| Total                   |             270 |          34,900 |         194 |      44,023 |
+
+Of the 34,900 lines, 1,600 are generated: `face.ts`, `view.ts` and `index.ts` of
+`src/algorithms/` (1,448 lines) and of `src/random/` (152 lines). `scripts/bake-common-modules.ts`
+writes them from the `.shade.ts` sources. A person wrote 33,300 lines.
 
 ## 3. Ledger
 
-To be written.
+Questions: A is a near-duplicate, B is a re-implementation, C is a defect or a repeated defect
+pattern. Effort: S is under 1 hour, M is half a day, L is more. Route: BF is a bug fix that needs
+no proposal; IC is the internal cleanup of `CLAUDE.md`, Merging; "Owner" needs a decision of the
+owner first. No row needs a change proposal by itself. A defect comes before a cleanup. The
+defects are in the order in which the audit would act on them.
+
+| ID        | Q    | Finding                                                                                                                     | Classification                                                      | Effort | Route          | Status                                                                        |
+| --------- | ---- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------ | -------------- | ----------------------------------------------------------------------------- |
+| OUT-D19   | C    | Two host encoders share the pooled buffers: a submit of one recycles the buffers of the other                               | Defect                                                              | S to M | BF             | Proposed                                                                      |
+| OUT-D23   | C    | `compile()` takes a `textureSample` call with no sampler and emits it (site in `src/compiler/`)                             | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D9    | C    | `compile()` takes a list assignment to a `readonly` field (site in `src/compiler/`)                                         | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D8    | C    | The editor reports a TypeScript error for a wrapped vector expression that `compile()` takes                                | Defect                                                              | M      | BF             | Proposed                                                                      |
+| OUT-D22   | B, C | The ambient library lacks `mod(vec, f32)`, `min`/`max` of an f64 vector, `vec2f64(v)`                                       | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D1    | C    | `BufferPool.destroy()` does not reach the buffers of an open frame                                                          | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D20   | C    | A frame that is not submitted leaves its validation scope open                                                              | Defect                                                              | S to M | BF             | Proposed                                                                      |
+| OUT-D21   | A, C | A pending clear is lost when the call fails before the submit (2 copies)                                                    | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D2    | C    | A refused call leaves a console buffer and a console row                                                                    | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D3    | C    | A rejected pipeline creation stays in the cache                                                                             | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D4    | C    | `TextureImpl.resize` destroys the old texture first; no destroyed state                                                     | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D5    | C    | `rt.destroy()` does not destroy the textures of `rt.texture()`                                                              | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D6    | C    | WebGL2 checks the options of a texture, a sampler and a topology; WebGPU and CPU do not                                     | Defect                                                              | M      | BF             | Proposed                                                                      |
+| OUT-D7    | C    | `targetsOf` reads `i32` and `u32` as one class                                                                              | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D17   | C    | WebGL2 `copyBufferToBuffer` into an index buffer leaves a stale index list                                                  | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D18   | C    | The WebGL2 RHI takes a pipeline that it cannot draw (5 edges)                                                               | Defect                                                              | S each | BF             | Proposed                                                                      |
+| OUT-D10   | B, C | `tshc check` computes line and column by hand and differs on `\r`                                                           | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D11   | C    | The editor shows a second TypeScript report beside a refusal, for unlisted codes                                            | Defect                                                              | M      | BF             | Proposed                                                                      |
+| OUT-D24   | B, C | `getCompiledOutput` lacks a warning that `compile()` gives                                                                  | Defect                                                              | M      | BF             | Proposed                                                                      |
+| OUT-D25   | B, C | The completion after `@` does not offer `@workgroup_size`                                                                   | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D26   | C    | `getDocumentSymbols` leaves out a `namespace` and an `enum`                                                                 | Defect                                                              | M      | BF             | Proposed                                                                      |
+| OUT-D27   | C    | A wrong options type draws a second TypeScript error                                                                        | Defect                                                              | S to M | BF             | Proposed                                                                      |
+| OUT-D12   | C    | `tshc` stops with a stack trace on a cycle of symbolic links                                                                | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D13   | C    | `tshc migrate` cuts the file when two rewrites overlap; mixed line ends                                                     | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D14   | B, C | A watch of a `bool` vector has the type of an unsigned vector                                                               | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D15   | C    | The debug configuration does not refuse a storage texture before the run                                                    | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D16   | C    | `startDebugSessionFromConfig` takes values that its schema forbids                                                          | Defect                                                              | M      | BF             | Proposed                                                                      |
+| OUT-S1    | C    | After `closeDocument`, the host keeps the old text of an imported file                                                      | Suspected defect                                                    | S      | BF or owner    | Proposed                                                                      |
+| OUT-S2    | C    | `max` and `maxAxis` differ on `-Infinity`; `argMaxAxis` and `max` differ on `NaN`                                           | Suspected defect                                                    | S      | Owner          | Proposed                                                                      |
+| OUT-S3    | C    | `scan`, `compact`, `histogram`: no check of the length at computed indices (CPU)                                            | Suspected defect                                                    | M      | Owner          | Proposed                                                                      |
+| OUT-S4    | C    | Two WebGL2 pipelines with one shader text share the sampler units                                                           | Suspected defect                                                    | S to M | BF             | Proposed                                                                      |
+| OUT-S5    | B, C | The WebGL2 vertex format table reads 8-bit and 16-bit attributes as 32-bit integers                                         | Suspected defect                                                    | S      | BF             | Proposed                                                                      |
+| OUT-S6    | C    | The WebGL2 RHI does not restore the GL state of the host                                                                    | Suspected defect                                                    | S to M | BF             | Proposed                                                                      |
+| OUT-S7    | C    | Console lines of a failed checked call: printed in `fuse()`, dropped outside                                                | Suspected defect                                                    | S      | BF             | Proposed                                                                      |
+| OUT-S8    | A, C | `createRuntime` and `createDevice` differ for a device with no limits                                                       | Suspected defect                                                    | S      | IC             | Proposed                                                                      |
+| OUT-S9    | B, C | The call layer makes its own `RuntimeImpl` with no options                                                                  | Suspected defect                                                    | M      | Owner          | Proposed                                                                      |
+| OUT-S10   | C    | Three releases that only the normal path runs                                                                               | Suspected defect                                                    | S      | BF             | Proposed                                                                      |
+| OUT-S11   | C    | `select` over a matrix, a struct or an array: the halves differ                                                             | Suspected defect                                                    | S      | Owner or OD-13 | Proposed                                                                      |
+| OUT-X1    | B    | HOST-4: no compile-and-link copy outside `src/core/`; 2 copies of the vertex text in `src/rhi/`                             | Measured waste                                                      | S      | IC             | Proposed                                                                      |
+| OUT-X2    | B    | HOST-7: 3 flag tables in `src/rhi/`, 6 in `src/core/`, equal numbers; owner in `src/core/`                                  | Measured waste                                                      | S      | IC             | Proposed                                                                      |
+| OUT-X3    | B    | `dataTexture` built in two ways; the width 2048 in 4 places                                                                 | Measured waste                                                      | S to M | IC             | Proposed                                                                      |
+| OUT-X4    | B, C | HOST-10: one entry runs through `src/core/` in a plan and through `src/runtime/host/` alone; no parity test; 2 compilations | Deliberate — do not fix (parity test and shared pipeline: Proposed) | S, M   | IC; owner      | Proposed                                                                      |
+| OUT-RT-1  | A, C | The check of the bindings of a call is written for each tier                                                                | Measured waste                                                      | M      | IC             | Proposed                                                                      |
+| OUT-RT-2  | A    | The check of a geometry `Buffer` is a copy of 17 lines                                                                      | Measured waste                                                      | S      | IC             | Proposed                                                                      |
+| OUT-RT-3  | A    | Repeats inside `program.ts` (5 groups)                                                                                      | Measured waste                                                      | M      | IC             | Proposed                                                                      |
+| OUT-RT-4  | B    | Small rules and tables beside an owner (runtime)                                                                            | Safe under the frozen test suite                                    | S each | IC             | Proposed                                                                      |
+| OUT-RT-5  | A, B | Small copies in `host/`, `gl-draw/` and `device.ts`                                                                         | Safe under the frozen test suite                                    | S each | IC             | Proposed                                                                      |
+| OUT-RHI-1 | C    | Defaults and edges that differ between the three RHI backends (8 rows)                                                      | Suspected defect                                                    | S each | BF             | Proposed                                                                      |
+| OUT-RHI-2 | C    | Objects of the WebGL2 RHI that nothing deletes                                                                              | Measured waste                                                      | M      | BF             | Proposed                                                                      |
+| OUT-RHI-3 | B    | Half-float conversion: 3 decoders, 2 encoders; format name pattern twice                                                    | Safe under the frozen test suite                                    | S, M   | IC             | Proposed                                                                      |
+| OUT-RHI-4 | A    | Repeats in the conformance suite                                                                                            | Measured waste                                                      | S      | IC             | Proposed                                                                      |
+| OUT-LS-1  | A    | `typedFromFailure` and `fromRefusedOperation` are one walker                                                                | Measured waste                                                      | S      | IC             | Proposed                                                                      |
+| OUT-LS-2  | B    | Lists and predicates of the compiler stated again in `diagnostics/` (7 sites)                                               | Measured waste                                                      | M      | IC             | Proposed                                                                      |
+| OUT-LS-3  | A    | Small helpers written many times in `diagnostics/`                                                                          | Safe under the frozen test suite                                    | S      | IC             | Proposed                                                                      |
+| OUT-LS-4  | A    | A branch for TS2454 that nothing reaches                                                                                    | Measured waste                                                      | S      | IC             | Proposed                                                                      |
+| OUT-LS-5  | A, B | The hover spells a type as WGSL does, not as the author does                                                                | Blocked by pins                                                     | M      | Owner          | Proposed                                                                      |
+| OUT-LS-6  | B    | Tables of the compiler stated again outside `diagnostics/` (4 groups)                                                       | Safe under the frozen test suite                                    | M      | IC             | Proposed                                                                      |
+| OUT-LS-7  | A    | Small helpers written several times outside `diagnostics/`                                                                  | Safe under the frozen test suite                                    | S to M | IC             | Proposed                                                                      |
+| OUT-LS-8  | A    | The JSDoc of an ambient function attached by hand 102 times                                                                 | Safe under the frozen test suite                                    | M      | IC             | Proposed                                                                      |
+| OUT-LS-9  | A    | Wrong `Why:` comments and one forwarding export                                                                             | Measured waste                                                      | S      | IC             | Proposed                                                                      |
+| OUT-SM-1  | C    | The flags of `tshc` are checked for `init` only                                                                             | Measured waste                                                      | S      | IC; BF         | Proposed                                                                      |
+| OUT-SM-2  | A, B | Test support that states one thing several times                                                                            | Measured waste                                                      | S each | IC             | Proposed                                                                      |
+| OUT-SM-3  | B, C | `lowerFace` copies `fuseRecord` with no `declared`                                                                          | Deliberate — do not fix (guard gap, comments: Proposed)             | S      | IC             | Proposed                                                                      |
+| OUT-SM-4  | B, C | `cpuEntriesOf` is a second `noCpuTier`; they differ on a barrier                                                            | Suspected defect                                                    | M      | IC             | Proposed                                                                      |
+| OUT-SM-5  | A, B | Small repeats in `src/cli/` and `src/debug/`                                                                                | Safe under the frozen test suite                                    | S      | IC             | Proposed                                                                      |
+| OUT-DL-1  | A    | `face.ts`, `view.ts`, `index.ts` of `src/algorithms/` and `src/random/`                                                     | Deliberate — do not fix                                             | -      | -              | Deliberate — do not fix                                                       |
+| OUT-DL-2  | A    | Repeated bodies in the `.shade.ts` kernels                                                                                  | Deliberate — do not fix                                             | -      | -              | Deliberate — do not fix                                                       |
+| OUT-DL-3  | A    | Three RHI backends with parallel methods; the refusals of the CPU RHI                                                       | Deliberate — do not fix                                             | -      | -              | Deliberate — do not fix                                                       |
+| OUT-DL-4  | A    | `FramePass` and `GlPass`; the tables of `host-types.ts`, `STATE_KEYS`, `PASS_KEYS`                                          | Deliberate — do not fix                                             | -      | -              | Deliberate — do not fix                                                       |
+| OUT-DL-5  | B    | The models of `src/testing/fuse-chain/`; `stepped-session.ts` against the oracle                                            | Deliberate — do not fix                                             | -      | -              | Deliberate — do not fix                                                       |
+| OUT-DL-6  | A    | The same-mistake tables; the hand text of the ambient library; `service/projected.ts`                                       | Deliberate — do not fix                                             | -      | -              | Deliberate — do not fix                                                       |
+| OUT-R1    | B    | Test support in the tree that ships (fixtures, fake context, recording RHI)                                                 | Known                                                               | -      | -              | Rejected: the same finding as CMP-041                                         |
+| OUT-R2    | A    | `cpu-raster.ts` as a leftover of `cpu/`; three functions named `cpuProgramOf`                                               | Not a duplicate                                                     | -      | -              | Rejected: `cpu/execute.ts` imports the first; the three have different inputs |
 
 ## 4. Findings
+
+Each site is `path:line` at the audited commit. Each count names its command. Each command ran on
+2026-12-07 in the repository root. Each reproduction ran with Bun 1.4.4 from a script outside the
+repository tree that imports the modules of `src/`; the name of the script is in the finding. The
+sub-agent that found a defect ran its script, and the orchestrator ran it again and read the
+output. A row that says "suspected" was not reproduced, or its intended result is not written.
+No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 context
+`src/rhi/webgl2-fake-gl.ts`, the recording RHI and fake WebGPU devices stood in.
 
 ### 4.1 Defects and suspected defects
 
@@ -163,6 +326,107 @@ To be written.
 - Canonical owner: `targetsOf`. Pins: the sentence for `rgba32uint` in the render-state tests.
 - Public export touched: no. Effort: S. Route: a bug fix that needs no proposal.
 
+#### OUT-D19. Two host encoders on one runtime share the list of pooled buffers: a submit of one gives the buffers of the other back to the pool
+
+- Question: C. Classification: defect, reproduced on the CPU RHI. A host reads wrong data with no
+  error.
+- Fixed instance of the shape: `85845c8` "Give each frame its own pooled buffers and console
+  buffers". Its message says that two host encoders still share the list.
+- Sites: `src/runtime/program/buffer-pool.ts:12-18` (`take` writes the shared `#taken`), `:29-36`
+  (`release` takes `this.#taken` by default); `src/runtime/runtime.ts:423-464` (`takeConsole`,
+  `submit`); `src/runtime/program.ts:1896` (`#packed`) and `:2190` (`#upload`) take from the
+  shared list when the target is an encoder of the host.
+- Reproduction (script `shared-pool.ts`, `cpuRuntime`): encoder B records with `scale = 10`;
+  encoder A records; `await rt.submit(A)`; encoder C records with `scale = 100`;
+  `rt.submit(B, C)`. Observed: the output of B is `[100, 100, 100, 100]`. Expected:
+  `[10, 10, 10, 10]`. `submit(A)` gave the uniform buffer of B to the free list, and C took it.
+- Behaviour that must survive: `Runtime.submit(...encoders)` takes encoders of the host (Rule
+  11.17); a pooled buffer returns after the work is done; a frame keeps its own list.
+- Canonical owner: `RuntimeImpl.recording()` of `src/runtime/runtime.ts:414`, with one list for
+  each native encoder, as a frame has.
+- Pins: `src/runtime/program/buffer-pool.test.ts`, `src/runtime/runtime.test.ts`.
+- Public export touched: no signature. Effort: S to M. Route: a bug fix that needs no proposal.
+
+#### OUT-D20. A frame that is made and not submitted leaves its validation scope open
+
+- Question: C. Classification: defect, reproduced on `src/rhi/recording-rhi.ts`. OUT-D1 is the
+  buffer side of the same frame.
+- Sites: `src/runtime/runtime.ts:482-485` (the constructor of `FrameImpl` calls
+  `pushValidationScope()`); the one pop is in `submit` (`:540`).
+  `src/runtime/host/draw-painters.ts:178-188` makes a frame and leaves it when the pass throws.
+  `src/runtime/host/entry-program.ts:156-157` pushes a scope before `createCommandEncoder()`,
+  outside the `try` that starts at `:158`.
+- Reproduction (script `frame-scope.ts`): two frames that are made and dropped leave 2 open
+  scopes. A frame whose `pass()` threw leaves 1 more. A submitted frame pops 1.
+- Effect on WebGPU (not run): an open error scope takes each later validation error of the host
+  on that device.
+- Canonical owner: `FrameImpl`, which pushes the scope at `submit` or at the first record.
+- Public export touched: no. Effort: S to M. Route: a bug fix that needs no proposal.
+
+#### OUT-D21. A pending clear is consumed before the submit, and it is lost when the call fails
+
+- Question: A, C. Classification: defect; the lost state is reproduced with a fake device, in the
+  two copies; stale bytes need a GPU.
+- Sites: `src/runtime/host/entry-program.ts:190-204` (`pendingClears.delete` at `:198`) and
+  `src/core/host-entry.ts:1498-1516` (`:1506`): the same block. The `catch` blocks
+  (`entry-program.ts:219-225`, `host-entry.ts:1568-1573`) do not put the entry back.
+- Reproduction (script `lost-clear.ts`): a `Resident` with a pending clear; the next
+  `createBindGroup` throws one time. The commands of the failed call are
+  `["write", "push", "write", "clear", "pop"]` with no `submit`. After it,
+  `pendingClears.has(buffer)` is `false` and `clearPending` is `false`, for a call alone and for a
+  call in `fuse()`. On a GPU the clear of an encoder that is not submitted does not run, so an
+  array that is zero by contract keeps old data.
+- Canonical owner: one function of `src/core/` for the two sites, which gives back the list to
+  restore in the `catch`.
+- Pins: `src/core/host-entry-program-invariants.test.ts` (3 tests, none with a failure).
+- Public export touched: no. Effort: S. Route: a bug fix that needs no proposal.
+
+#### OUT-S7. The console lines of a checked call that fails are printed in a `fuse()` plan and dropped outside one
+
+- Question: C. Classification: suspected defect, by reading; the fake device models no check
+  record.
+- Sites: `src/runtime/host/entry-program.ts:226-243` throws `checkRaised` at `:234`, before
+  `printed` at `:242`. `src/core/host-entry.ts:1610` prints inside `flush`, and
+  `src/core/host-entry/recorded-batch.ts:61-70` throws after `super.flush()`.
+- Effort: S. Route: a bug fix that needs no proposal.
+
+#### OUT-S8. `createRuntime` takes `limits` for a device that reports no limits; `createDevice` refuses them
+
+- Question: A, C. Classification: suspected defect at one edge; reproduced with a fake device. A
+  real `GPUDevice` reports its limits.
+- Sites: `src/runtime/runtime/device-limits.ts:53-70` (`checkDeviceLimits` returns when the device
+  reports no limit), `:4-25` (`requestLimits`, the same return);
+  `src/runtime/device.ts:909-929` (`checkCapabilities` has no such return).
+- Reproduction (script `limits-edge.ts`): with `limits = { maxBindGroups: 4 }`, `createRuntime`
+  accepts and `createDevice` throws `"maxBindGroups" is not a limit this device reports.`
+- Canonical owner: one function beside `checkLimitValues` of `src/core/device-limits.ts:35`.
+- Public export touched: no signature. Effort: S. Route: internal cleanup; one rule for the empty
+  case.
+
+#### OUT-S9. The call layer makes its own `RuntimeImpl` with no options
+
+- Question: B, C. Classification: suspected defect, by reading, and measured waste.
+- Sites: `src/runtime/host/draw-runtimes.ts:74-79` (`webgpuRuntimeOf` calls
+  `new RuntimeImpl(…, {}, false)`), `:81-94`; `src/runtime/runtime.ts:670-693` (`runtime()` makes
+  one more for the same `GPUDevice`); `src/runtime/cpu.ts:15-17`.
+- What follows, by reading: the options `console` and `consoleBytes` of `createRuntime` do not
+  reach an entry call. Each `RuntimeImpl` holds its own pool and bind group cache for one device.
+  `CONSOLE_BYTES = 1 << 20` is written in `src/runtime/runtime.ts:258` and in
+  `src/core/host-entry.ts:1230`.
+- Public export touched: yes, the meaning of an option of `createRuntime` for the call layer.
+  Effort: M. Route: needs the owner.
+
+#### OUT-S10. Three releases that only the normal path runs
+
+- Question: C. Classification: suspected, by reading (needs a WebGL2 context).
+- Sites: `src/runtime/host/draw-painters.ts:152-157` makes `errorTexture`, which only the inner
+  `finally` at `:213-229` destroys; a synchronous throw of `runPass` reaches the outer `finally`
+  at `:233-236` only. `src/runtime/gl-draw/render-pipeline.ts:195-214` destroys its `made` buffers
+  after the draw, with no `finally`. `src/core/host-kernel-gl.ts:57-76` and
+  `src/core/compute/runner/webgl2.ts:17-45` do not delete the vertex shader when the fragment
+  shader fails.
+- Effort: S. Route: a bug fix that needs no proposal.
+
 #### OUT-D17. On WebGL2, `copyBufferToBuffer` into an index buffer leaves the "first vertex last" index list stale
 
 - Question: C (the sibling path lacks the invalidation). Classification: defect, reproduced on
@@ -286,6 +550,8 @@ To be written.
 - Canonical owner: one helper of `diagnostics/call-sites.ts` that strips parentheses, `!`, `as`
   and `satisfies`, and that knows each place of a value (declaration, parameter and property
   initializer, array element, return, arrow body, assignment, argument, branch of a conditional).
+- The projection has the same cause: `hasOperator` and `functionCandidates` of
+  `src/language-service/projection.ts:68-77`, `:192-245` take the body of an arrow as it is.
 - Pins: `diagnostics-operator-filters.test.ts`, `diagnostics-one-mistake.test.ts:188-236`,
   `diagnostics-class-literal.test.ts`. No test pins a row of the table.
 - Public export touched: no. Effort: M (the test matrix with `bothTake` is the work). Route: a bug
@@ -376,6 +642,123 @@ To be written.
   of the service must say so.
 - Public export touched: possibly (`createTypeshadeLanguageService`, if a call is added).
   Effort: S. Route: a bug fix that needs no proposal, or the owner if a call is added.
+
+#### OUT-D22. The ambient library lacks overloads that `compile()` takes: `mod(vec, f32)`, `min` and `max` of an f64 vector, `vec2f64(v)`
+
+- Question: B, C (Rule 12.7: a table of the compiler stated again by hand). Classification:
+  defect, reproduced. The editor half is wrong.
+- Sites: `src/language-service/ambient/math-functions.ts:47-75` (`SPECIAL_MATH_SIGNATURES`; `mod`
+  has no entry and takes the general `(T, T)` of `:77-85`; `min` and `max` list the f32, i32 and
+  u32 vectors only); `src/language-service/ambient/constructors.ts:39` (the copy form is left out
+  for `f64`). The rule of the compiler: `MATH_ARG_SPECS` of
+  `src/compiler/ts/lower/math-args.ts:136` (the role `sameOrScalar`) and `VEC_CTOR` of
+  `src/compiler/ts/lower/constructors.ts:8`.
+- Reproduction (scripts `mod2.ts`, `last.ts`; found by `mathfuzz.ts`, which gave 25,817 calls to
+  both halves):
+
+  ```ts
+  export function g(f: f32, v2: vec2): vec2 { return mod(v2, f); }
+  ```
+
+  `compile()` gives no diagnostic and the WGSL `return (v2 - f * floor(v2 / f));`. The editor
+  gives `typescript 2769: No overload matches this call.` The same holds for `min(d2, d2)` and
+  `max(d2, f)` with a `vec2f64`, and for `vec2f64(d2)` (TS2345).
+
+- Not settled: `mix(d2, f, f)` passes `compile()` with an `f32` for an f64 vector. That can be a
+  loose check of the compiler and not a gap of the editor.
+- Canonical owner: the overloads come from `MATH_ARG_SPECS` and `VEC_CTOR`, which the language
+  service may import.
+- Pins: the hash of `SHADE_DTS` in `src/language-service/ambient-text.test.ts`;
+  `ambient-vector-math.test.ts`; the rows of `ambient-parity.test.ts`.
+- Public export touched: the text of `SHADE_DTS` (`typeshade/language-service`). Effort: S. Route:
+  a bug fix that needs no proposal (`Change: none, Rule 12.7`).
+
+#### OUT-D23. `compile()` takes a `textureSample` call whose sampler argument is no sampler, and emits WGSL with that call
+
+- Question: C (a check on one path that its sibling lacks). Classification: defect, reproduced.
+  The compiler half is wrong; the site is in `src/compiler/`, and the audit of that directory did
+  not report it. Tint did not run: "Tint refuses the text" is an inference from the WGSL rules.
+- Sites: `src/compiler/ts/lower/expression-call/texture-call.ts:154-157` checks the count and the
+  coordinates only. The sibling paths check the sampler:
+  `src/compiler/ts/lower/expression-call/storage-depth.ts:165` (depth) and `gather.ts:106`.
+- Reproduction (script `one.ts`; found by `texfuzz2.ts`, about 100,000 texture calls): with
+  `tex: texture_cube<f32>`, the call `textureSampleLevel(tex, vec2(0., 0.), vec3(0., 0., 0.), 0.)`
+  gives no diagnostic from `compile()` and the WGSL
+  `textureSampleLevel(tex, vec2<f32>(0.0, 0.0), vec3<f32>(0.0, 0.0, 0.0), 0.0)`. The editor gives
+  TS2769. The same holds for `textureSample`, `textureSampleBias` and `textureSampleGrad`. The
+  other texture functions gave no difference.
+- Public export touched: no. Effort: S. Route: a bug fix that needs no proposal (Rule 12.6); it is
+  measured against Tint with its valid neighbours (Rule 13.3).
+
+#### OUT-D24. `getCompiledOutput` does not give the warning "no WebGL2 pass program" that `compile()` gives
+
+- Question: B, C. Classification: defect, reproduced.
+- Sites: `src/language-service/service.ts:302-361`. The owner is
+  `src/compiler/ts/compile.ts:229-243` (the loop of `buildGlCompute`) and `:192-200`.
+- Reproduction (script `co.ts`): a module with a render entry and a `@compute` entry that writes a
+  `texture_storage_2d<"rgba8snorm", "write">`. `compile()` gives the warning
+  `Backend emit failed: compute entry 'cs' has no WebGL2 pass program: …`. `getCompiledOutput`
+  gives `diagnostics: []` for `wgsl`, `glsl-vertex` and `glsl-fragment`. The three texts equal the
+  texts of `compile()`. `tshc check` gives the warning (`check.test.ts:156-159`).
+- The copy behind it: the module record `{ consts, structs, bindings, funcs, overrides, vars,
+enables }` is built in `service.ts:319-327`, in `compile.ts:192-200` and in
+  `src/compiler/ts/source-file/wgsl-lowered.ts:26-37`.
+- Canonical owner: one function of `src/compiler/ts/compile.ts` that gives the module and the
+  diagnostics, for the two callers.
+- Pins: `compiled-output-parity.test.ts`, `compiled-output-diagnostics.test.ts`.
+- Public export touched: no signature. Effort: M. Route: a bug fix that needs no proposal.
+
+#### OUT-D25. The completion after `@` does not offer `@workgroup_size`
+
+- Question: B, C. Classification: defect, reproduced. Severity: low.
+- Sites: `src/language-service/completions.ts:75` uses `ATTRIBUTE_NAMES`;
+  `src/language-service/hover.ts:225` adds the name by hand (`[...ATTRIBUTE_NAMES,
+'workgroup_size']`). `ATTRIBUTE_NAMES` of `src/compiler/ts/builtin-check.ts:20-34` does not hold
+  it; `STAGE_CALLEES` of `src/compiler/ts/stage-call.ts:7` does.
+- Reproduction (script `comp.ts`): the completions are `@vertex @fragment @compute @builtin
+@location @interpolate @invariant @blend_src`. `compile()` takes `@workgroup_size([64])`.
+- Pins: `completions-contract.test.ts`. Public export touched: no. Effort: S. Route: a bug fix
+  that needs no proposal.
+
+#### OUT-D26. `getDocumentSymbols` leaves out each member of a `namespace` and each `enum`
+
+- Question: C (a compound form handled as the plain one). Classification: defect, reproduced.
+- Sites: `src/language-service/navigation.ts:125-217`: branches for a class, an interface or
+  alias, a function and a variable; no branch for a module declaration or an `enum`.
+- Reproduction (script `sym.ts`): a source with `namespace Lighting { class Light; function
+shade; const AMBIENT }` and `enum Mode`. `compile()` gives the functions `Lighting_shade`,
+  `main`, `vs`, the struct `Lighting_Light` and the constants `Lighting_AMBIENT`, `Mode_A`,
+  `Mode_B`, `K`. The outline holds `main`, `vs`, `K` and `seed` only.
+- Pins: `symbols.test.ts`. Public export touched: no. Effort: M. Route: a bug fix that needs no
+  proposal.
+
+#### OUT-D27. A wrong options type on `builtin<…>` or `location<…>` draws a second TypeScript error beside the one refusal
+
+- Question: C (the ambient type decides "this is the options argument" in another way than the
+  compiler). Rule 12.4. Classification: defect, reproduced. Severity: low.
+- Fixed instance of the shape: `6f0db55` "Show one line in the editor for an invariant option on
+  a location".
+- Sites: `src/language-service/ambient/attributes.ts:49-51`. The rule of the compiler:
+  `isOptionsArgument` of `src/compiler/ts/options-object/is-options-argument.ts:16-21`.
+- Reproduction (scripts `opts.ts`, `opts2.ts`; 6 places and 26 forms, 12 cells differ):
+  `p: builtin<"position", { foo: true }>` gives TS8028 from `compile()`, and TS8028 with
+  `typescript 2740` from the editor. `location<0, vec4, { invariant: 1 }>` adds TS2344.
+- Pins: `diagnostics-one-mistake.test.ts`. Public export touched: the text of `SHADE_DTS`, if the
+  ambient type changes. Effort: S to M. Route: a bug fix that needs no proposal.
+
+#### OUT-S11. `select(a, b, cond)` over a matrix, a struct or an array: `compile()` takes it, the editor refuses it
+
+- Question: C. Classification: suspected defect: the difference is reproduced, and which half is
+  right is not written.
+- Sites: `src/language-service/ambient/hand-spellings.ts:11-15` (`T extends Numeric | bool |
+BoolVec | Vec64Any | f64`); the select lowering of the compiler builds an `if`.
+- Reproduction (script `last.ts`): `select(m, m, b)` over a `mat3x3` gives
+  `var _sel0: mat3x3<f32>; if (b) { … }` from `compile()` and TS2769 from the editor.
+- `docs/use-typeshade-surface.md` says that `select` takes a scalar or a vector, and that a `?:`
+  over a struct lowers to an `if`.
+- Route: needs the owner, or OD-13 (the form has one meaning, so it is read): the session that
+  fixes it applies the procedure of `CLAUDE.md` for two rules that point different ways.
+  Effort: S.
 
 #### OUT-D12. `tshc check`, `sync` and `migrate` stop with a raw stack trace on a cycle of symbolic links
 
@@ -529,6 +912,69 @@ To be written.
   the width with `textureSize`, so the copies need not agree, and nothing says so.
 - Effort: S for the constant, M for the builder. Route: internal cleanup.
 
+#### OUT-X4. HOST-10 from this side: the two calls of a `@compute` entry are not two tiers; one entry takes one of them by the place of the call
+
+- Question: B, C. Classification: the split is Deliberate — do not fix
+  (`scripts/code-shape/layer-order.json`; change 0069; the slot `entryPrograms`). The differences
+  below are Proposed.
+- Two facts that HOST-10 did not have:
+  - `src/core/host-compute/run-entry.ts:71-73`, `:96-98`, `:112-115` send a call to
+    `entryPrograms.run` only when the call is outside a `fuse()` plan. A call in a plan runs
+    through `DispatchBatch`, `onGl` or `onCpu` of `src/core/`. So one entry has two
+    implementations by the place of the call.
+  - Each generated host module calls `callCompute` of `src/runtime/host/entry-program.ts`
+    (`src/compiler/ts/host-module.ts:135`), which fills the slot. The fall-back
+    `entryPrograms.run?.gpu ?? onGpu` is not reached in a generated module.
+- No test compares the two: `grep -rn entryPrograms src --include=*.test.ts` gives
+  `src/core/host-entry-program-install.test.ts` only, which tests when the slot is filled.
+- The comparison, step by step, for WebGPU (`DispatchBatch.flush`,
+  `src/core/host-entry.ts:1425-1621`, against `onGpuProgram`,
+  `src/runtime/host/entry-program.ts:138-247`; script `cmp-gpu2.ts` on a fake device):
+
+  | Step                | `src/core/` (in a plan)                       | `src/runtime/host/` (alone)                 | A host can see it                 |
+  | ------------------- | --------------------------------------------- | ------------------------------------------- | --------------------------------- |
+  | Check of the call   | `checkEntryCall`, `checkEntryLimits` (shared) | the same functions                          | no                                |
+  | Module and pipeline | a cache for each `GpuDevice`                  | a cache for each `RuntimeImpl`              | yes: 2 compilations (below)       |
+  | Uniform buffer      | one ring of 4096 bytes, bound size 16         | a pooled buffer of 16 bytes                 | no                                |
+  | Storage, staging    | made for the call, destroyed after            | pooled, rounded to 16 bytes                 | no                                |
+  | Pending clear       | the block of OUT-D21                          | the same block                              | OUT-D21                           |
+  | Dispatch count      | `dispatchWorkgroups` or indirect              | the same call and grid                      | no                                |
+  | Error record        | `RecordedBatch` throws after `flush`          | throws before the read and the print        | OUT-S7                            |
+  | Validation scope    | pushed and popped in `flush`                  | pushed before the `try`                     | OUT-D20                           |
+  | Console             | a buffer of 1 MiB for each dispatch           | a pooled buffer; size of the runtime        | OUT-S9                            |
+  | Refusal sentence    | `NAMES: WebGPU refused the call(s): …`        | `NAME(): WebGPU refused the call: …`        | the same text for one call        |
+  | A rejected pipeline | stays in the cache (`host-entry.ts:786`)      | stays in the cache (`entry-program.ts:117`) | OUT-D3; the draw cache deletes it |
+  | Time stamps         | for each group of a plan                      | none                                        | by design                         |
+
+- Measured waste, reproduced (script `double-compile.ts`): after 2 calls of one entry outside
+  `fuse()`, the fake device holds 1 shader module and 1 compute pipeline. After 2 more calls in
+  `fuse()`, it holds 2 and 2. A comment at `src/core/host-entry.ts:775-777` gives 9 to 16 seconds
+  for one synchronous compilation of a lowered f64 kernel on D3D12. A shared cache needs the
+  runtime to put its `pipelineFor` into the slot: this is a cost of the layer order, and the owner
+  decides whether to pay it.
+- CPU: `onCpu` of `src/core/host-entry.ts:1637-1689` and `dispatch` of
+  `src/rhi/cpu/execute.ts:26-71` are the same loop (about 55 lines). Script `cpu-paths.ts` ran
+  `local_invocation_index`, `workgroup_id`, `num_workgroups` and a grid with a zero count through
+  the two: the results are the same. `fresh` of `execute.ts:23-24` states `copy` of
+  `host-entry.ts:368` again.
+- WebGL2: `onGl` of `src/core/host-compute/gl-run.ts:13-62` and `onGlProgram`
+  (`entry-program.ts:252-301`) call the same executor, `runGlCompute`, and share the program
+  cache. Not run: no WebGL2 context. `src/runtime/gl/compute-pipeline.ts:172-177` packs the words
+  of a uniform and does not use them.
+- Draw: `src/core/` has no draw path (`grep -rn "beginRenderPass" src/core` gives no line outside
+  tests). One painter serves the three tiers. Its cache
+  (`src/runtime/host/draw-painters.ts:60-84`) has no `format` in the key; the format is constant
+  for a runtime today.
+- First step, whatever follows: a test that runs one entry alone and in `fuse()` on the CPU tier
+  and on a fake WebGPU device, and compares the results. The scripts `cpu-paths.ts` and
+  `cmp-gpu2.ts` are that test in draft.
+- Met on the way: `src/AGENTS.md:134` says "a WebGPU call that carries an error record leaves the
+  plan's batch and runs through the slot". `6d07559` removed that branch; `RecordedBatch`
+  (`src/core/host-entry/recorded-batch.ts:38-70`) keeps the call in the batch. The sentence is
+  false.
+- Effort: S for the test; M for a shared pipeline. Route: internal cleanup for the test; the
+  owner for the shared pipeline.
+
 ### 4.3 Near-duplicates and re-implementations
 
 #### OUT-RT-1. The check of the bindings of a call is written for each tier, and the copies differ at two edges
@@ -598,6 +1044,32 @@ To be written.
   mask and the sampler descriptor.
 - Public export touched: no. Effort: S each. Route: internal cleanup.
 
+#### OUT-RT-5. Small copies in `src/runtime/host/`, `src/runtime/gl-draw/` and `src/runtime/device.ts`
+
+- Question: A, B. Classification: safe under the frozen test suite.
+- Sites:
+  - The guard texel of `_fp64`: `src/runtime/runtime.ts:386-397` (`guardView`) and
+    `src/runtime/gl-draw/drawing.ts:15-23` (`guard`), 9 equal lines. A third is in
+    `src/core/host-entry.ts:1173-1190`, which the layer order keeps apart.
+  - The console binding: `src/runtime/host/draw-manifest.ts:95-108` against
+    `src/runtime/host/entry-manifest.ts:88-100` (only the stage differs); the list of bindings,
+    `draw-manifest.ts:62-70` against `entry-manifest.ts:45-53`. `errorSlot(t, stage)` of
+    `src/runtime/host/error-slot.ts` is the model.
+  - The check of `prefer`: `src/runtime/device.ts:835-842` against
+    `src/runtime/runtime.ts:617-624`, with different sentences. `createDevice` calls
+    `new DeviceImpl(…)` with 9 positional arguments in 5 places (`device.ts:793`, `:821`, `:855`,
+    `:869`, `:881`).
+  - The name `_err`: `ERROR_SLOT` of `src/core/host-entry/recorded-batch.ts:11` and
+    `ERROR_NAMES.binding` of `src/core/passes/error-record/names.ts:2`. No test makes them equal.
+  - The index format of a typed array: `src/runtime/program.ts:2119-2122` (`Uint16Array` gives
+    `uint16`, else `uint32`) against `src/runtime/gl-draw/render-pipeline.ts` (`Uint32Array` gives
+    `uint32`, else `uint16`). The two agree for the two types that TypeScript lets through.
+  - Forwarding: `src/runtime/host/error-slot.ts:7` and `src/runtime/limits.ts:7-9` export again
+    what `src/core/` exports.
+- Correction of the request: `src/runtime/gl-compute-host-harness.ts` has 57 lines; it is a
+  helper of 4 test files.
+- Public export touched: no. Effort: S each. Lines removed: about 60. Route: internal cleanup.
+
 #### OUT-RHI-1. Defaults and edges that differ between the three RHI backends
 
 - Question: C (one rule in three places). Classification: suspected defects of low reach; no
@@ -632,9 +1104,7 @@ To be written.
   `loseContext` only (`:523-527`), and `src/runtime/runtime.ts:473` calls it only for a context
   that the runtime owns. `src/rhi/webgl2/texel-readback.ts:83`, `:110` and
   `src/rhi/webgpu.ts:323-341` (`readTexture`) delete their staging buffer on the normal path only.
-- Suspected, not reproduced (needs WebGPU): `src/runtime/runtime.ts:483` pushes an error scope
-  when a frame is made, and only `submit()` pops it (`:540`). A frame that is not submitted leaves
-  the scope; two open frames pop in the wrong order.
+- The open validation scope of a frame that is not submitted is OUT-D20.
 - Public export touched: no. Effort: M. Route: a bug fix that needs no proposal.
 
 #### OUT-RHI-3. The conversion of a half float exists 3 times for decode and 2 times for encode
@@ -735,6 +1205,92 @@ To be written.
   author name. `let _ = 1.;` is accepted by both halves.
 - Public export touched: no. Effort: S. Lines removed: about 14. Route: internal cleanup.
 
+#### OUT-LS-5. The hover spells a type as WGSL does; each sentence of the compiler spells it as the author does
+
+- Question: A, B (two spellings of one type). Classification: blocked by pins.
+- Sites: `src/language-service/hover/spell-type.ts:16-47` (the default arm calls `wgslType`). The
+  owner is `authorTypeText` of `src/compiler/ts/written-context.ts:123-162`, over
+  `authorTypeName` of `src/compiler/ts/type-map/scalar-names.ts:85-87`.
+- Evidence (script `spellcmp.ts`, 27 vector and matrix types): `projection/spelling.ts` and
+  `authorTypeText` agree on 27; the hover differs on 27 (`vec3<f32>` for `vec3`, `vec2<bool>` for
+  `vec2b`, `vec3<f64>` for `vec3f64`). An author cannot write `vec3<bool>`: `compile()` refuses it.
+- Pins: `grep -rlE 'vec[234]<(f32|i32|u32|bool)>' src/language-service/*.test.ts | wc -l` gives 21
+  test files that hold the WGSL spelling.
+- Public export touched: the text of a hover. Effort: M. Route: needs the owner: the text is what
+  an author reads, and 21 tests pin the other spelling.
+
+#### OUT-LS-6. Tables of the compiler, stated again by hand outside `diagnostics/`
+
+- Question: B (Rule 12.7). Classification: safe under the frozen test suite. Each copy equals its
+  owner today, and no test compares them.
+- Sites, each with the place of the compiler's rule:
+  1. The short name of a vector or matrix has 5 spellers:
+     `src/language-service/ambient/vector-types.ts:6-31`,
+     `src/language-service/projection/spelling.ts:6-17`,
+     `src/language-service/projection/vector-type-arguments.ts:4-9`,
+     `src/language-service/hover/spell-type.ts:36-39`, and `VEC_SUFFIX` of
+     `src/compiler/ts/lower/math-args.ts:151-157`. The owner is `authorTypeName`.
+  2. `BUILTINS_BY_STAGE` of `src/language-service/completions.ts:10-32` states
+     `BUILTIN_STAGE_RULES` of `src/compiler/ts/builtin-check.ts:289-327` again. Script `stage.ts`
+     derived the lists from the owner: equal today.
+     `grep -rn BUILTINS_BY_STAGE src` gives `completions.ts` only.
+  3. `StorageFormat`, `ReadWriteStorageFormat` and `WriteOnlyStorageFormat` of
+     `src/language-service/ambient/texture-types.ts:51-78` state the lists of
+     `src/core/ir/types/storage-texture.ts:34-101` again. `ambient/binding-types.ts:5-16` already
+     builds its union from the table of the compiler.
+  4. The stage of a function from the text of its decorator: `stageOf` of
+     `src/language-service/navigation.ts:50-60` and `enclosingStage` of `completions.ts:158-173`
+     are the same loop; `decoratorsOf` of `navigation.ts:40-44` and `completions.ts:152-156` are
+     equal; `isEntryFunction` of `projection.ts:209-224`. The owner is `attributeDecoratorsOf` of
+     `src/compiler/ts/attribute-types.ts:195`.
+- Pins: the hash of `SHADE_DTS` (the text must stay equal byte for byte), `projection.test.ts`,
+  `completions.test.ts`.
+- Public export touched: no. Effort: M. Lines removed: about 140. Route: internal cleanup.
+
+#### OUT-LS-7. Small helpers written several times outside `diagnostics/`
+
+- Question: A. Classification: safe under the frozen test suite.
+- Sites:
+  - "Is this node the id of a `builtin`": `hover/syntax-kinds.ts:4-14`, `completions.ts:243-254`,
+    `navigation.ts:219-230`, `semantic-tokens.ts:79-99`. The owner of the type half is
+    `isBuiltinTypeLiteral` of `src/compiler/ts/attribute-types.ts:52-65`.
+  - The node at a position: `hover/node-at.ts:3-38`, `positions.ts:83-93` (`nodeAtPosition`),
+    `diagnostics/readonly-write.ts:16-23` (`innermostAt`). The first gives `undefined` before the
+    first token, and the second gives the file.
+  - `spanOfNode` has two definitions with one name: `navigation.ts:15-17` and
+    `diagnostics/spans.ts:8-11`.
+  - The test "this operator erases the type": `grep -rln ERASING_OPERATORS src/language-service
+--include=*.ts | grep -v '\.test\.'` gives 6 files. Each one unwraps parentheses only, which
+    is the cause of OUT-D8.
+  - `getDocumentSymbols` builds the same record 7 times
+    (`grep -c "selectionRange: rangeForSpan" src/language-service/navigation.ts` gives 7).
+  - The entry `src/language-service.ts:16-40` declares `TypeshadePosition`, `TypeshadeRange` and
+    `TypeshadeTextSpan` again; `src/language-service/types.ts:4-25` holds them.
+- Public export touched: no (the names of the entry stay). Effort: S to M. Lines removed: about 130. Route: internal cleanup.
+
+#### OUT-LS-8. The JSDoc of an ambient function is attached by hand 102 times
+
+- Question: A. Classification: safe under the frozen test suite.
+- Evidence: `grep -rn "renderJSDoc(FUNCTION_DOCS\." src/language-service/ambient | wc -l` gives
+  102 (`texture-sampling.ts` 42, `texture-access.ts` 23, `data-packing.ts` 22). Four loops do the
+  same work for a block (`math-functions.ts:89-101`, `constructors.ts:57-69`, `:89-113`).
+  `withTypeDocs` of `ambient/type-docs.ts:12-23` already does it for the types, by name.
+- Behaviour that must survive: the text of `SHADE_DTS`, byte for byte (`ambient-text.test.ts`
+  pins its length and hash).
+- Public export touched: no. Effort: M. Lines removed: about 200. Route: internal cleanup.
+
+#### OUT-LS-9. Wrong `Why:` comments and one forwarding export
+
+- Question: met on the way. Classification: measured waste.
+- Sites: `src/language-service/docs.ts:5-7` exports `ATTRIBUTE_NAMES` and `WGSL_BUILTIN_NAMES`
+  again, with a `Why:` that says `ambient.ts` imports them from `docs.ts`;
+  `ambient/attributes.ts:1-8` imports them from the compiler.
+  `src/language-service/ambient/constructors.ts:8-10` says that `VEC_CTOR` is private in
+  `lower/expression-call.ts`; it is exported from `src/compiler/ts/lower/constructors.ts:8`.
+  `ambient/attributes.ts:22-35` describes an earlier state (`align`, `size`, `ignore`).
+- Pins: `docs-text.test.ts` reads the export names of `docs.ts`.
+- Effort: S. Route: internal cleanup.
+
 #### OUT-SM-1. The flags of `tshc` are checked for `init` and not for the other commands
 
 - Question: C. Classification: measured waste with one small defect, reproduced.
@@ -808,3 +1364,144 @@ To be written.
 - Wrong or broken comments met on the way: `src/cli/migrate.ts:22` (a sentence that stops),
   `:29-38`, `:45`; `src/debug/watch.ts:130` ("see the module header": the file has none).
 - Public export touched: no. Effort: S. Lines removed: about 40. Route: internal cleanup.
+
+### 4.4 Deliberate similarities: do not fix
+
+#### OUT-DL-1. The generated host modules of `src/algorithms/` and `src/random/`
+
+`face.ts`, `view.ts` and `index.ts` of the two directories start with "Generated by
+scripts/bake-common-modules.ts … Do not edit". `src/common-modules.test.ts:30-41` fails when they
+are stale. `scripts/comment-policy.ts:11` takes them out of the comment and file size policies.
+Each repeated block of `src/algorithms/face.ts` (the scan pairs `:483`/`:511`, `:447`/`:465` and
+the rest) is the output of `hostFace()` of `src/compiler/ts/host-face.ts`. `src/random/` builds
+nothing again that `src/algorithms/` has.
+
+#### OUT-DL-2. Repeated bodies in the `.shade.ts` kernels
+
+`src/algorithms/scan.shade.ts:20-41` against `:43-64` (they differ in `t < i` and `t <= i`), and
+the axis kernels of `src/algorithms/reduce.shade.ts:40-123`. The language does not let a kernel
+call a helper with an array of no size: script `helper.ts` gives `TS8020 … an array with no size …
+not supported yet`. The refusal is "not supported yet" (OD-10), so the repeat can go when TS8020
+goes for that form.
+
+#### OUT-DL-3. The three RHI backends
+
+`src/rhi/AGENTS.md` (Conventions): each backend maps the descriptors of `src/rhi/rhi.ts`. The
+parallel methods of `webgpu.ts`, `webgl2.ts` and `cpu/` are the design. The CPU RHI refuses a
+texture, a sampler, depth, blend, multisample and a topology that is no list
+(`src/rhi/cpu/device.ts:57-67`, `:164-170`; change 0120). One file for each conformance case is
+deliberate (`c4fe6b5`).
+
+#### OUT-DL-4. `FramePass` and `GlPass`; the public tables
+
+`src/runtime/runtime/frame-pass.ts:21-62` and `src/runtime/gl-draw/pass.ts:19-98` are two
+backends of one `RenderPass` interface, and each calls the shared `viewportOf`, `scissorOf` and
+`blendConstantOf`. The tables of `src/runtime/host-types.ts` are public type declarations (Rule
+8.21). `STATE_KEYS` and `PASS_KEYS` of `src/runtime/program.ts:150-224` are read by
+`src/runtime/render-state-parity.test.ts`. `Leaf.set` of `src/runtime/resource.ts` uses
+`arguments` so that it allocates nothing; a `Why:` comment says so. Its lane arithmetic equals
+`src/core/host-entry/layout-reads.ts` at each edge that the audit compared.
+
+#### OUT-DL-5. Models that test an implementation
+
+`src/testing/fuse-chain/model.ts` is a model of `src/core/fuse-group.ts`, and `lowerFace` of
+`src/testing/fuse-chain.ts` is a second construction of the fuse record (OUT-SM-3). A model that
+tests a thing must not import that thing (PK-10 of the audit of `src/core/`).
+`src/debug/session/stepped-session.ts` against the oracle is CPU-3 of that audit.
+
+#### OUT-DL-6. Tables and text of the language service
+
+The same-mistake tables of `src/language-service/diagnostics/same-mistake-*.ts` implement Rule
+7.10 and Rule 12.7 by subject; the table is the design, and OUT-D11 is a gap of its rows. The
+texture overloads of `ambient/texture-access.ts` and `ambient/texture-sampling.ts` are hand text
+that `ambient-text.test.ts` pins by hash; the scripts `texfuzz2.ts` and `callfuzz.ts` found no
+overload that the editor lacks or adds, apart from OUT-D23 on the side of the compiler.
+`src/language-service/service/projected.ts:12-44` forwards each method on purpose: it maps the
+positions. `src/cli/ignore.ts` is the one reader of `.gitignore` in `src/`.
+
+### 4.5 Met on the way
+
+- `src/runtime/program.ts` has 2,196 lines against the limit of 400 (`CLAUDE.md`, File size). Its
+  responsibilities by line: the public types (`:57-447`), the key tables (`:148-269`), the checks
+  of a manifest, an entry and the targets (`:449-524`), the render plan (`:550-933`), the pass
+  plan (`:994-1218`), the viewport, scissor and blend checks (`:1220-1329`), `ProgramImpl`
+  (`:1417-1911`), `ComputePipelineImpl` (`:1913-2005`), `PassState` and `RenderPipelineImpl`
+  (`:2024-2196`). OUT-RT-1 and OUT-RT-3 each move a part out.
+- `src/testing/fuse-chain.ts` has 683 lines: the lowering of a face, four corpora of chains and
+  their call literals.
+- Exports with no importer outside tests: `targetsOf`, `hasStencilAspect`, `dirtyRange`,
+  `dirtyRanges`, `markClean`, `deviceCopies`, `canRecord` (`src/runtime/`); `BUFFER`, `TEXTURE`,
+  `MAP_READ` of `src/rhi/webgpu.ts`; `LIMITS` of `src/rhi/cpu/device.ts:35`.
+- Dead code: `void vis;` at `src/runtime/program.ts:1516`.
+- Wrong comments: `src/runtime/program.ts:1969` (OUT-D2); `src/testing/fuse-chain.ts:59-60`,
+  `:75-76` (OUT-SM-3); `src/language-service/docs.ts:5-7`,
+  `src/language-service/ambient/constructors.ts:8-10` (OUT-LS-9); `src/cli/migrate.ts:22`,
+  `src/debug/watch.ts:130` (OUT-SM-5); `src/rhi/rhi.ts:1-3` states one sentence 2 times.
+- A false sentence of a guide: `src/AGENTS.md:134` (OUT-X4).
+- `tshc check` shows a missing `return` 2 times, as TS2366 and as TS8015 at another position;
+  `sameReport` of `src/language-service/check.ts:120-121` joins equal spans only.
+- For the audit of `src/compiler/`: OUT-D9 and OUT-D23 are in its directory and are not in its
+  report.
+
+## 5. Not audited
+
+Six read-only agents read the scope in one pass, and each reported what it read. About 30,500 of
+the 33,300 hand-written lines were read in full.
+
+| Area                             | Read in full                                                                                     | Not read in full                                                                                                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/language-service/`          | all of `diagnostics/`, `ambient/`, `hover/`, `projection/`, `service/` and the files beside them | `docs/function-docs.ts`, `docs/type-docs.ts` (the keys were compared by script); the 10 fixture files; `types.ts` (type declarations); `src/language-service.ts:50-194` |
+| `src/runtime/`                   | all files but two                                                                                | `host-types.ts:1-54`; `testing/` beyond `gl-names-fixtures.ts`                                                                                                          |
+| `src/rhi/`                       | all files but the cases below                                                                    | 16 of the 26 files of `rhi-conformance/cases/` (their names and formats were read by `grep`)                                                                            |
+| `src/cli/`, `src/debug/`         | all files but two                                                                                | `cli/program-refusal-location-fixtures.ts`; the doc comments of `debug/session/types.ts`                                                                                |
+| `src/algorithms/`, `src/random/` | the `.shade.ts` sources, `generator.ts`, the generated `view.ts` and `index.ts`                  | `algorithms/face.ts` (generated); `maps.shade.ts:61-178`                                                                                                                |
+| `src/testing/`                   | 16 files                                                                                         | `const-bind-sources.ts`, `coredef-witness.ts`, `gap-register-probes.ts` (the heads only), `source-mutation.ts`, `source-mutation-known.ts`, 6 files of `fuse-chain/`    |
+
+Also not audited:
+
+- The test files of the scope (194 files, 44,023 lines). They were read only as pins.
+- A GPU, a browser and a real WebGL2 context. Each finding of `src/rhi/` and of the WebGL2 tier
+  rests on the fake context or on reading. OUT-S4, OUT-S6, OUT-S7 and OUT-S10 need a device.
+- The WebGL2 path of an entry call was compared by reading (OUT-X4).
+- Question C covered the fixes `781cb24`, `85845c8`, `85937f0`, `afe66a4`, `dade310`, `ddbbe84`,
+  `1ad5a75`, `6109cab`, `6f0db55`, `6d07559`. `43dbf05` is an import of a tree, so its change was
+  read through `6d07559`. The fixes `51ed06f`, `3fd75d1`, `15b5342`, `23ec0fd` and `75021dc`
+  were read, and no other site of their shape was found in the scope.
+- The differential runs of the two halves used pools of 7 to 8 argument kinds and lists of 3 or 4
+  arguments. A form outside the pools (f64 coordinates, atomics) was not tried.
+- Each "safe under the frozen test suite" is a reading. No cleanup ran against the tests.
+- The pin inventory of a finding lists what a search found. It is no proof that no other test
+  holds the code. No finding was checked against `scripts/bundle-budget.json`: a cleanup that
+  adds a shared module to `typeshade/runtime` or `typeshade/compute` meets that budget.
+
+## 6. Checks that did not run
+
+| Check                                                                                                         | Status                  | Reason                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude plugin install deep-refactor@anthropic-plugin-directory`                                              | not run, refused        | The permission check refused the command, one attempt. The audit followed the method as the request states it.                                                                                                                                                                                                                                       |
+| `jscpd`, `similarity-ts`                                                                                      | not run, by instruction | The request forbids them after three refusals in earlier sessions.                                                                                                                                                                                                                                                                                   |
+| A local scanner in their place                                                                                | ran                     | A script of this session, outside the repository: windows of 6 lines over the 270 non-test files, without imports and lines of brackets. Exact lines: 34 pairs, 270 lines; without the generated files, 29 pairs, 227 lines. Identifiers and literals made equal: 504 pairs; without the generated files, 64 pairs, 491 lines. It gives signal only. |
+| codebase-memory-mcp                                                                                           | ran in part             | `index_repository` ran. The agents used `grep`, `diff` and Bun scripts for the evidence, because each finding needs a command that a reader can run again.                                                                                                                                                                                           |
+| Tint, the compile gate, a WebGPU or WebGL2 run                                                                | not run                 | "Tint refuses this" in OUT-D23 is an inference from the WGSL rules.                                                                                                                                                                                                                                                                                  |
+| `scripts/szz.ts`                                                                                              | not run                 | The fixes for question C came from `git log --since="5 weeks ago"` over the scope (96 commits that are no merge).                                                                                                                                                                                                                                    |
+| Type-aware lint                                                                                               | not run, by instruction | `eslint.config.mjs` did not change.                                                                                                                                                                                                                                                                                                                  |
+| The tests (`vitest`), the build, the lint                                                                     | not run                 | The pull request adds one document.                                                                                                                                                                                                                                                                                                                  |
+| `bun run docs:impact`, `bun run docs:refs`, `bun run format:check`, `bun run precommit --message-file <path>` | ran on 2026-12-07       | Each passed before each commit of this pull request.                                                                                                                                                                                                                                                                                                 |
+
+## 7. A follow-up, if the orchestrating session wants one
+
+- Batch 1, the pooled buffers and the frame (OUT-D19, OUT-D1, OUT-D20, OUT-D21, OUT-D2, OUT-D3,
+  OUT-D5): one session. They share `BufferPool`, `RuntimeImpl` and `FrameImpl`; OUT-D19 comes
+  first, because a host reads wrong data.
+- Batch 2, the two halves (OUT-D8, OUT-D22, OUT-D11, OUT-D27, OUT-D25, and the two compiler
+  defects OUT-D9 and OUT-D23): one session. Each fix adds a `bothTake` or `bothRefuse` test. The
+  fuzz scripts of this audit are the draft of a permanent differential test.
+- Batch 3, the RHI (OUT-D17, OUT-D18, OUT-S5, OUT-RHI-1): one session. Each row starts with a
+  conformance case.
+- Batch 4, the small tools (OUT-D10, OUT-D12 to OUT-D16, OUT-D24, OUT-D26, OUT-D4, OUT-D6,
+  OUT-D7): one or two sessions, by directory.
+- Batch 5, the parity test of OUT-X4, then the cleanups (sections 4.2 and 4.3): one or two
+  sessions. The parity test comes before any cleanup of `src/runtime/host/`.
+- For the owner: OUT-S2, OUT-S3, OUT-S9, OUT-S11, OUT-LS-5, and the shared pipeline of OUT-X4.
+- Expected cost, from the record in `CLAUDE.md` (Sessions and the usage budget): a session of one
+  task cost 0.4 to 13 US dollars. Five to seven sessions of that kind, at most three at a time.
