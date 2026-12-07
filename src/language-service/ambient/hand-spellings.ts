@@ -13,6 +13,8 @@ declare function select<T extends Numeric | bool | BoolVec | Vec64Any | f64>(
   trueValue: T,
   cond: bool | BoolVec,
 ): T
+${renderJSDoc(FUNCTION_DOCS.select)}
+declare function select<T>(falseValue: T, trueValue: T, cond: bool): T
 ${renderJSDoc(FUNCTION_DOCS.structuredClone)}
 declare function structuredClone<T>(value: T): T
 ${renderJSDoc(FUNCTION_DOCS.any)}
