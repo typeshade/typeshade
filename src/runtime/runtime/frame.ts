@@ -26,10 +26,10 @@ export class FrameImpl implements Frame {
     bindings: NoInfer<B>,
     workgroups: number | readonly number[],
   ): void {
-    this.#scoped(() => pipeline.dispatch(this.#enc, bindings, workgroups));
+    this.scoped(() => pipeline.dispatch(this.#enc, bindings, workgroups));
   }
 
-  #scoped<T>(record: () => T): T {
+  private scoped<T>(record: () => T): T {
     const rhi = this.rt.rhi;
     rhi.pushValidationScope();
     try {
@@ -42,38 +42,36 @@ export class FrameImpl implements Frame {
   }
 
   pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
-    this.#scoped(() => this.#pass(targets, record));
-  }
-
-  #pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
-    const rhi = this.rt.rhi;
-    const plan = passOf(targets, passHost(rhi));
-    let size: { width: number; height: number } | undefined;
-    const colorAttachments = plan.color.map((c) => {
-      const v = viewOf(rhi, c.target);
-      size ??= v.size;
-      return { view: v.view, loadOp: c.load, storeOp: c.store, clearValue: c.clear };
+    this.scoped(() => {
+      const rhi = this.rt.rhi;
+      const plan = passOf(targets, passHost(rhi));
+      let size: { width: number; height: number } | undefined;
+      const colorAttachments = plan.color.map((c) => {
+        const v = viewOf(rhi, c.target);
+        size ??= v.size;
+        return { view: v.view, loadOp: c.load, storeOp: c.store, clearValue: c.clear };
+      });
+      const d = plan.depth;
+      const depthView = d === undefined ? undefined : viewOf(rhi, d.target);
+      size ??= depthView?.size;
+      const raw = this.#enc.beginRenderPass({
+        colorAttachments,
+        ...(d !== undefined && depthView !== undefined
+          ? { depthStencilAttachment: depthStencilAttachmentOf(depthView.view, d) }
+          : {}),
+      });
+      const limit = this.rt.limits.maxTextureDimension2D ?? 8192;
+      const pass = new FramePass(raw, rhi.toNative(raw), limit, size, {
+        depthFormat: d?.format,
+        depthReadOnly: d?.depth.readOnly ?? false,
+        stencilReadOnly: d?.stencil?.readOnly ?? false,
+      });
+      try {
+        this.rt.recording(this.#own, () => record(pass));
+      } finally {
+        raw.end();
+      }
     });
-    const d = plan.depth;
-    const depthView = d === undefined ? undefined : viewOf(rhi, d.target);
-    size ??= depthView?.size;
-    const raw = this.#enc.beginRenderPass({
-      colorAttachments,
-      ...(d !== undefined && depthView !== undefined
-        ? { depthStencilAttachment: depthStencilAttachmentOf(depthView.view, d) }
-        : {}),
-    });
-    const limit = this.rt.limits.maxTextureDimension2D ?? 8192;
-    const pass = new FramePass(raw, rhi.toNative(raw), limit, size, {
-      depthFormat: d?.format,
-      depthReadOnly: d?.depth.readOnly ?? false,
-      stencilReadOnly: d?.stencil?.readOnly ?? false,
-    });
-    try {
-      this.rt.recording(this.#own, () => record(pass));
-    } finally {
-      raw.end();
-    }
   }
 
   async submit(): Promise<SubmitResult> {
@@ -81,7 +79,7 @@ export class FrameImpl implements Frame {
       throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
     this.#submitted = true;
     const read = this.rt.recording(this.#own, () => this.rt.takeConsole(this.#enc));
-    const done = this.#scoped(() => this.rt.rhi.submit([this.#enc]));
+    const done = this.scoped(() => this.rt.rhi.submit([this.#enc]));
     let readSettled!: () => void;
     const read$ = new Promise<void>((resolve) => (readSettled = resolve));
     this.rt.pool.release(
