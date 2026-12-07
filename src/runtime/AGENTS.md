@@ -3,11 +3,11 @@
 
 # src/runtime
 
-Program runtime and the WebGL2 tier. Score 18: about 130 files, `program.ts` is 2197 lines, high reference count. `src/AGENTS.md` lists the entry; this file holds the local rules.
+Program runtime and the WebGL2 tier. Score 18: about 130 files, `program.ts` is 2184 lines, high reference count. `src/AGENTS.md` lists the entry; this file holds the local rules.
 
 ## Structure
 
-- `runtime.ts`: `createRuntime`, `Runtime`, `RuntimeImpl`.
+- `runtime.ts`: `createRuntime`, `Runtime`, `RuntimeImpl`. `runtime/frame.ts`: `FrameImpl`.
 - `device.ts`: `createDevice`. `cpu.ts`: `cpuRuntime`. `cpu-program.ts`: `cpuProgramOf`.
 - `program.ts`: pipelines and layouts. `resource.ts`, `resource-state.ts`, `resources.ts`: buffers, textures, samplers.
 - `gl.ts`: the WebGL2 tier, with its parts in `gl/`. The drawing parts are in `gl-draw/`.

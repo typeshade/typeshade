@@ -1960,7 +1960,8 @@ export class ComputePipelineImpl implements ComputePipeline {
 
   dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
     // A dispatch the checks refuse fixes no open element (change 0138, Amendment A12, D2).
-    tentatively(() => this.#dispatch(target, bindings, workgroups));
+    const rt = this.program.rt;
+    tentatively(() => rt.recordingInto(target, () => this.#dispatch(target, bindings, workgroups)));
   }
 
   #dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
@@ -2004,22 +2005,9 @@ export class ComputePipelineImpl implements ComputePipeline {
   }
 }
 
-/** A storage binding's words the call layer hands a WebGL2 dispatch (change 0120, M4): the dispatch
- *  runs on them in place, so the call reads back what the entry wrote from them, as it reads a
- *  WebGPU buffer back. A plain value is copied, and nothing is read back into it. */
-export class CallWords {
-  constructor(readonly words: Uint32Array) {}
-}
+import { CallBuffer, CallWords } from './program/call-values.js';
 
-/** A buffer the call layer binds as it is, with the size it binds when it is a pooled buffer
- *  larger than what it holds (change 0120, M4). The call layer packs each value at the call and
- *  reads back what the entry wrote from its own buffer, so the program packs nothing for it. */
-export class CallBuffer {
-  constructor(
-    readonly buffer: RhiBuffer,
-    readonly size?: number,
-  ) {}
-}
+export { CallBuffer, CallWords };
 
 /** What a frame's pass on WebGPU keeps for the draws recorded into it. */
 export interface PassState extends PassFit {

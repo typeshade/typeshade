@@ -19,13 +19,11 @@ import type {
 } from '../rhi/rhi.js';
 import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
-import { FramePass, passHost } from './runtime/frame-pass.js';
+import { FrameImpl } from './runtime/frame.js';
 import { checkDeviceLimits, namedAndDerived, requestLimits } from './runtime/device-limits.js';
 import { BufferPool, type Taken } from './program/buffer-pool.js';
 import {
   checkManifest,
-  depthStencilAttachmentOf,
-  passOf,
   ProgramImpl,
   type ComputePipeline,
   type Geometry,
@@ -261,7 +259,7 @@ const CONSOLE_BYTES = 1 << 20;
 export const NO_CPU_PROGRAM =
   "load(): the CPU tier runs a module's CPU program, which this manifest does not carry; a manifest read from JSON or made by packModule() has none. Load the default export of the module's host import (change 0120, O2 (a)).";
 
-interface Recording {
+export interface Recording {
   readonly taken: Taken[];
   pending: PendingConsole[];
 }
@@ -280,6 +278,7 @@ export class RuntimeImpl implements Runtime {
   readonly #sink: ConsoleSink | undefined;
   readonly #consoleBytes: number;
   #pending: PendingConsole[] = [];
+  readonly #recordings = new WeakMap<object, Recording>();
   readonly #groups = new Map<RhiBindGroupLayout, Map<string, RhiBindGroup>>();
   #guard: RhiTextureView | undefined;
   readonly #owned: boolean;
@@ -420,6 +419,19 @@ export class RuntimeImpl implements Runtime {
     }
   }
 
+  recordingOf(encoder: object): Recording {
+    let own = this.#recordings.get(encoder);
+    if (own === undefined) this.#recordings.set(encoder, (own = { taken: [], pending: [] }));
+    return own;
+  }
+
+  recordingInto<T>(target: object, record: () => T): T {
+    const native = this.rhi.toNative((Object(target) as { encoder?: object }).encoder ?? target);
+    return 'beginComputePass' in native
+      ? this.recording(this.recordingOf(native), record)
+      : record();
+  }
+
   takeConsole(encoder: RhiCommandEncoder): (() => Promise<SubmitResult['console']>) | undefined {
     const pending = this.#pending;
     this.#pending = [];
@@ -456,12 +468,22 @@ export class RuntimeImpl implements Runtime {
         throw new TypeError('submit() takes the GPUCommandEncoders to submit.');
       return encoder;
     });
-    const read = this.takeConsole(given[given.length - 1]!);
+    const owners = encoders.map((e) => this.recordingOf(e));
+    const last = owners[owners.length - 1]!;
+    last.pending.unshift(
+      ...[this.#pending, ...owners.slice(0, -1).map((o) => o.pending)].flatMap((p) => p.splice(0)),
+    );
+    const read = this.recording(last, () => this.takeConsole(given[given.length - 1]!));
     // The queue is given the commands before anything is awaited: a texture read started after
     // this call reads what it submitted (surface section 69).
     const done = this.rhi.submit(given);
     const reading = read?.();
-    this.pool.release(reading === undefined ? done : Promise.allSettled([done, reading]));
+    const settled = reading === undefined ? done : Promise.allSettled([done, reading]);
+    this.pool.release(
+      settled,
+      owners.flatMap((o) => o.taken.splice(0)),
+    );
+    this.pool.release(settled);
     const rows = reading === undefined ? [] : await reading;
     await done;
     return { console: rows };
@@ -472,111 +494,6 @@ export class RuntimeImpl implements Runtime {
     this.#groups.clear();
     if (this.#owned) this.rhi.destroy();
   }
-}
-
-class FrameImpl implements Frame {
-  readonly #enc: RhiCommandEncoder;
-  readonly #own: Recording = { taken: [], pending: [] };
-  #submitted = false;
-
-  constructor(private readonly rt: RuntimeImpl) {
-    rt.rhi.pushValidationScope();
-    this.#enc = rt.rhi.createCommandEncoder();
-  }
-
-  get encoder(): object {
-    return this.rt.rhi.toNative(this.#enc);
-  }
-
-  dispatch<B>(
-    pipeline: ComputePipeline<B>,
-    bindings: NoInfer<B>,
-    workgroups: number | readonly number[],
-  ): void {
-    this.rt.recording(this.#own, () => pipeline.dispatch(this.#enc, bindings, workgroups));
-  }
-
-  pass(targets: PassTargets, record: (pass: RenderPass) => void): void {
-    // Check the targets first: a refused pass begins nothing on the encoder.
-    const rhi = this.rt.rhi;
-    const plan = passOf(targets, passHost(rhi));
-    // The size of the first attachment that has one: WebGPU requires one size for all of them.
-    let size: { width: number; height: number } | undefined;
-    const colorAttachments = plan.color.map((c) => {
-      const v = viewOf(rhi, c.target);
-      size ??= v.size;
-      return { view: v.view, loadOp: c.load, storeOp: c.store, clearValue: c.clear };
-    });
-    const d = plan.depth;
-    const depthView = d === undefined ? undefined : viewOf(rhi, d.target);
-    size ??= depthView?.size;
-    const raw = this.#enc.beginRenderPass({
-      colorAttachments,
-      ...(d !== undefined && depthView !== undefined
-        ? { depthStencilAttachment: depthStencilAttachmentOf(depthView.view, d) }
-        : {}),
-    });
-    const limit = this.rt.limits.maxTextureDimension2D ?? 8192;
-    const pass = new FramePass(raw, rhi.toNative(raw), limit, size, {
-      depthFormat: d?.format,
-      depthReadOnly: d?.depth.readOnly ?? false,
-      stencilReadOnly: d?.stencil?.readOnly ?? false,
-    });
-    try {
-      this.rt.recording(this.#own, () => record(pass));
-    } finally {
-      raw.end();
-    }
-  }
-
-  async submit(): Promise<SubmitResult> {
-    if (this.#submitted)
-      throw new TypeError('This frame was submitted already; make a new one with rt.frame().');
-    this.#submitted = true;
-    const read = this.rt.recording(this.#own, () => this.rt.takeConsole(this.#enc));
-    // The queue is given the commands before anything is awaited: a texture read started after
-    // this call reads the frame (surface section 69).
-    const done = this.rt.rhi.submit([this.#enc]);
-    const error = this.rt.rhi.popValidationScope();
-    let readSettled!: () => void;
-    const read$ = new Promise<void>((resolve) => (readSettled = resolve));
-    this.rt.pool.release(
-      read === undefined ? done : Promise.allSettled([done, read$]),
-      this.#own.taken,
-    );
-    try {
-      const e = await error;
-      if (e !== null) {
-        // On the CPU backend the error is what the frame's code threw: the frame rejects with it,
-        // as a CPU-tier call does (change 0120, M4).
-        if (this.rt.rhi.backend === 'cpu') await done;
-        throw new Error(`The frame did not validate: ${e}`);
-      }
-      const rows = read === undefined ? [] : await read();
-      await done;
-      return { console: rows };
-    } finally {
-      readSettled();
-    }
-  }
-}
-
-/** The view a pass attaches, and its size when the runtime knows one: a runtime texture's, a canvas
- *  context's current texture's (the drawing buffer's size), or the host's view, which has none. */
-function viewOf(
-  rhi: RhiDevice,
-  t: object,
-): { view: RhiTextureView; size?: { width: number; height: number } } {
-  if (t instanceof TextureImpl)
-    return { view: t.view(), size: { width: t.width, height: t.height } };
-  const canvas = rhi.fromNative('canvas', t);
-  if (canvas !== undefined) {
-    const tex = rhi.currentTexture(canvas);
-    return { view: rhi.createView(tex), size: { width: tex.width, height: tex.height } };
-  }
-  const host = rhi.fromNative('texture', t);
-  if (host !== undefined) return { view: rhi.createView(host) };
-  return { view: rhi.fromNative('view', t)! };
 }
 
 /** Whether `d` is a WebGL2 context: a `GPUDevice` has neither method. */

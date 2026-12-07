@@ -199,7 +199,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTextureView`',
     covers: ['GPUTextureView'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"{ native: v }"; src/runtime/runtime.ts#viewOf',
+      'src/runtime/runtime.ts#PassTargets.color; src/runtime/program.ts#ProgramImpl~"{ native: v }"; src/runtime/runtime/frame.ts#viewOf',
     webgpu: andGap(
       raw('GPUTextureView', 'a view the host made binds and attaches'),
       6,
@@ -236,7 +236,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUValidationError`',
     covers: ['GPUValidationError'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.popValidationScope',
+      'src/runtime/runtime/frame.ts#FrameImpl.submit; src/rhi/webgpu.ts#WebGpuDevice.popValidationScope',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test provokes a validation error through Frame.submit(); the name GPUValidationError appears in no test; the runtime rejects with a plain Error (src/runtime/runtime.ts:511)',

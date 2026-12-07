@@ -93,16 +93,16 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUCanvasAlphaMode`',
     covers: ['GPUCanvasAlphaMode'],
     evidence:
-      'src/runtime/host/draw-painters.ts#webgpuPainter~"alphaMode: \'opaque\'"; src/runtime/runtime.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw/record-pass.ts#recordPass~"currentTexture"; docs/language-design.md:906',
+      'src/runtime/host/draw-painters.ts#webgpuPainter~"alphaMode: \'opaque\'"; src/runtime/runtime/frame.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture; src/runtime/gl-draw/record-pass.ts#recordPass~"currentTexture"; docs/language-design.md:906',
     note: '2 members. the host configures; the call layer draws opaque (Rule 8.24)',
     webgpu: raw(
       'createRuntime({ device })',
-      'the host configures its own canvas context with the device it passes in, and passes the context as a colour target (src/runtime/runtime.ts:530)',
+      'the host configures its own canvas context with the device it passes in, and passes the context as a colour target (src/runtime/runtime/frame.ts:99)',
     ),
     webgl2: andGap(
       raw(
         'createRuntime({ device })',
-        'the host creates the WebGL2 context with its attributes and passes it in (src/runtime/runtime.ts:609-616); the pass takes the context as its canvas target (`recordPass` of `src/runtime/gl-draw/record-pass.ts`)',
+        'the host creates the WebGL2 context with its attributes and passes it in (src/runtime/runtime.ts:521-530); the pass takes the context as its canvas target (`recordPass` of `src/runtime/gl-draw/record-pass.ts`)',
       ),
       8,
       'the context attributes alpha and premultipliedAlpha are set by the host (table D)',
@@ -193,7 +193,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUErrorFilter`',
     covers: ['GPUErrorFilter'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.constructor~"pushValidationScope"; src/rhi/webgpu.ts#WebGpuDevice.pushValidationScope',
+      'src/runtime/runtime/frame.ts#FrameImpl.constructor~"pushValidationScope"; src/rhi/webgpu.ts#WebGpuDevice.pushValidationScope',
     note: '3 members. validation only',
     webgpu: gap(
       15,
