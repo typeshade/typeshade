@@ -1,4 +1,3 @@
-// The GLSL global names that an entry's interface declares (#2025). Implements: Rule 3.2, Rule 3.4.
 import type { ModuleDecl } from './ir/index.js';
 import { freshSpelling } from './passes/variable-names.js';
 import { stageOf } from './ir/index.js';
@@ -7,9 +6,6 @@ import { ioAttrOf } from './ir/entry-io.js';
 export const GLSL_FRAGMENT_OUTPUT = '_ret';
 export const GLSL_VERTEX_INPUT_PREFIX = 'a_';
 
-/** Each authored member name that becomes a global `in` or `out` of a vertex or fragment stage,
- *  with the prefixes it takes there. A bare entry parameter and a field of a struct parameter or
- *  result are such names; a builtin and a field of a host-named struct are not. */
 function entryInterfaceGlobals(
   m: ModuleDecl,
   hostStructs: ReadonlySet<string>,
@@ -45,10 +41,6 @@ function entryInterfaceGlobals(
   return out;
 }
 
-/** Gives each such member whose emitted name (with a prefix) is a module-scope name, or the
- *  fragment output, a fresh spelling, in `members` and `taken`. A GLSL stage declares an entry's
- *  interface at global scope beside the module-scope names `moduleScope`. WGSL scopes a parameter
- *  to its entry and a field to its struct, so only the GLSL plan calls this (#2025). */
 export function respellEntryInterface(
   m: ModuleDecl,
   hostStructs: ReadonlySet<string>,
