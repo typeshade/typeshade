@@ -7,7 +7,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { pushDiag } from '../lower/push-diag.js';
 import { writtenText } from '../written-context.js';
 
-export function isEntry(fn: ts.FunctionDeclaration): boolean {
+function isEntry(fn: ts.FunctionDeclaration): boolean {
   return (fn.modifiers ?? []).some(
     (m) => ts.isDecorator(m) && STAGE_ATTRIBUTES.includes(attributeNameOf(m) ?? ''),
   );
