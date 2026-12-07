@@ -159,6 +159,7 @@ function heldCallee(
   }
   if (
     !ts.isCallExpression(callee) &&
+    !ts.isConditionalExpression(callee) &&
     !ts.isElementAccessExpression(callee) &&
     !ts.isPropertyAccessExpression(callee)
   ) {
