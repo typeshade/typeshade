@@ -1,6 +1,7 @@
 // Implements: Rule 6.6 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
-import { attributeArgumentsOf, isAttributeType } from '../attribute-types.js';
+import { attributeArgumentsOf, attributeChainOf, isAttributeType } from '../attribute-types.js';
+import { aliasTargetsOf } from '../type-map/alias-targets.js';
 import { STAGE_ATTRIBUTES, attributeNameOf } from '../builtin-check.js';
 import { TS_CODES } from '../codes.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
@@ -42,6 +43,27 @@ function genericOf(outer: ts.Node, sourceFile: ts.SourceFile): ts.Node {
   return declarationOf(sourceFile, at.typeName.text) ?? outer;
 }
 
+function outerOf(node: ts.TypeNode): ts.TypeNode {
+  let outer: ts.Node = node;
+  while (
+    ts.isParenthesizedTypeNode(outer.parent) ||
+    (ts.isTypeReferenceNode(outer.parent) && isAttributeType(outer.parent))
+  )
+    outer = outer.parent;
+  return outer as ts.TypeNode;
+}
+
+function aliasOptionsOf(
+  node: ts.TypeReferenceNode,
+  aliases: ReadonlyMap<string, ts.TypeNode>,
+): ts.TypeNode | undefined {
+  if (!ts.isIdentifier(node.typeName) || node.typeArguments !== undefined) return undefined;
+  if (!aliases.has(node.typeName.text)) return undefined;
+  return attributeChainOf(node)
+    .map((ref) => attributeArgumentsOf(ref).options)
+    .find((options) => options !== undefined);
+}
+
 export function refuseOptionsOutsidePlaces(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
@@ -52,18 +74,30 @@ export function refuseOptionsOutsidePlaces(
     (d: TsCompilerDiagnostic): boolean =>
       d.start >= node.getStart(sourceFile) && d.start < node.getEnd();
   const refused = (holder: ts.Node): boolean => errors.some(inside(holder));
+  const aliases = aliasTargetsOf(sourceFile);
   const visit = (node: ts.Node): void => {
+    if (ts.isTypeReferenceNode(node) && !isAttributeType(node)) {
+      const options = aliasOptionsOf(node, aliases);
+      const outer = outerOf(node);
+      if (options !== undefined && !standsAtPlace(outer) && !refused(holderOf(outer))) {
+        pushDiag(
+          diagnostics,
+          sourceFile,
+          node,
+          `"${writtenText(options)}", the options of ${writtenText(node)}, are written where no ` +
+            `entry input or output stands, and options mark an entry's input or output. Write ` +
+            `${writtenText(node)} on an entry's parameter, result or struct field, or use a type ` +
+            `with no options.`,
+          TS_CODES.ATTRIBUTE_NAME,
+        );
+      }
+    }
     if (ts.isTypeReferenceNode(node) && isAttributeType(node)) {
       const options = attributeArgumentsOf(node).options;
-      let outer: ts.Node = node;
-      while (
-        ts.isParenthesizedTypeNode(outer.parent) ||
-        (ts.isTypeReferenceNode(outer.parent) && isAttributeType(outer.parent))
-      )
-        outer = outer.parent;
+      const outer = outerOf(node);
       if (
         options !== undefined &&
-        !standsAtPlace(outer as ts.TypeNode) &&
+        !standsAtPlace(outer) &&
         !refused(holderOf(outer)) &&
         !refused(genericOf(outer, sourceFile))
       ) {
