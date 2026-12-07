@@ -80,4 +80,16 @@ describe('a plain member of an option stays read (Rule 6.6)', () => {
     const aliases = `type A = { ${key}: ${value} };\ntype B = { ${key}: ${value} };`;
     bothTake(place.source(aliases, 'A & B'));
   });
+
+  it.each(places)('%s: one declaration reached by two paths', (_name, place) => {
+    const { key, value } = place;
+    const member = `${key}: ${value}`;
+    const type = `type A = { ${member} };`;
+    bothTake(place.source(type, 'A & A'));
+    bothTake(place.source(`interface A { ${member} }`, 'A & A'));
+    bothTake(place.source(`interface A { ${member} }\ninterface B extends A {}`, 'A & B'));
+    bothTake(place.source(`${type}\ntype B = A & {};`, 'A & B'));
+    bothTake(place.source(`${type}\ntype C = {};`, 'A & (A & C)'));
+    bothTake(place.source(`type G<T> = { ${key}: T };`, `G<${value}> & G<${value}>`));
+  });
 });

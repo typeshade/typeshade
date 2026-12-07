@@ -41,7 +41,7 @@ function settle(all: readonly OptionMember[]): OptionsRead {
         refusal: { kind: 'conflict', key: member.name, first: earlier.type!, second: member.type! },
       };
     }
-    if (earlier.member.parent === member.member.parent) {
+    if (earlier.member !== member.member && earlier.member.parent === member.member.parent) {
       return { kind: 'refused', refusal: { kind: 'twice', key: member.name } };
     }
     if (was === undefined || now === undefined) kept.push(member);
