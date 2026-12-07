@@ -11,8 +11,9 @@ Each step names the fact that it records. A step that did not run is reported as
 ## Identify
 
 1. Record the pull request number and the full commit of its head.
-2. Record the reason that allows the merge: the item of "Approved in advance" that it meets, or the owner's words with their date.
-3. If no reason holds, stop. Show the owner the pull request and wait.
+2. Record the reason that allows the merge: the item of "Approved in advance" that it meets, the owner's words with their date, or OD-17 when the merging agent orchestrates the work.
+3. If the pull request holds what OD-14 leaves with the owner (a new name or construct, an open choice of meaning, a change of an entry, a deletion that cannot be undone), stop. Show the owner the pull request and wait.
+4. If no reason holds, stop. Show the owner the pull request and wait.
 
 ## Read the checks of the current head
 
