@@ -411,6 +411,21 @@ through the owner's account can too, so the rule is written here:
     the merge report give the cumulative rise of each ceiling since
     `c4a12d3fa2d4847809eeba52a1278dbedee2346c`.
 
+  - a rise of a budget and of its ceiling inside a pull request that fixes a defect of an audit
+    report of `docs/audits/`. The owner approved this on 2026-12-07: "허용합니다". A budget with no
+    room must not shape a fix: the fix is written in its plain form, and it removes no unrelated
+    code to make room. All of these conditions hold:
+    - The pull request is a bug fix that needs no proposal, and its body names each finding by
+      its identifier.
+    - It raises each budget and each ceiling that it exceeds to the measured number, and no more.
+      It lists each new ceiling in `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts`, with the
+      identifier of the finding as `change`.
+    - Each new ceiling is at most 1% above the ceiling of
+      `b65e6a27d911267c0d6793707554523097d9dcb8`, summed over all such pull requests. Past that
+      limit, the owner decides.
+    - Its body gives the bytes that each finding adds to each bundle. Its `CHANGELOG.md` entry
+      and the merge report give the cumulative rise of each ceiling since that commit.
+
   No rise of the first three kinds takes a number above its ceiling in
   `scripts/bundle-ceiling.json`: `src/bundle-ceiling-policy.test.ts` fails first. A rise of a
   ceiling from any other cause waits for the owner.
