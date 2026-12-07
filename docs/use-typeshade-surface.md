@@ -1997,7 +1997,10 @@ export function fs(): vec4 {
 ```
 
 A call hands a function over by its name, a local one included, or as an arrow function or a
-function expression written in the call. One written in the call is a local function of the body
+function expression written in the call, or hands over any function value: one held in a
+variable, a field or an element, the result of a call, or a choice at run time (`c ? sq : cube`,
+change 0162). A function written and called where it is written, `(() => 1.)()`, and a method
+read as a value, `o.m`, are function values too. A function written in the call is a local function of the body
 the call is in, so it reads and writes that body's variables as §14's local functions do, and the
 copy takes what it captures and passes it on: `total` above is written through a pointer from
 `shade_body`, by way of `times_shade_body`. It takes its parameters' types from the parameter's
@@ -2020,11 +2023,9 @@ a local function that writes `total` and is handed an arrow function that writes
 one `total`, by reference.
 
 Refused, each with the reason: a function that does not fit the parameter's type (`"add" takes 2
-argument(s), and "(x: f32) => f32" passes 1`); an argument that would choose a function at run
-time (`c ? sq : cube`); a builtin or a generic function by its name, for which an arrow function
+argument(s), and "(x: f32) => f32" passes 1`); a builtin or a generic function by its name, for which an arrow function
 that calls it is the fix; a parameter of function type on a setter, whose value an assignment
-gives it, or on an entry point, whose parameters the pipeline supplies; a function type anywhere
-else, a return, a field, a variable; and a function that hands itself a function it builds anew
+gives it, or on an entry point, whose parameters the pipeline supplies; and a function that hands itself a function it builds anew
 on every call, whose copies would never end.
 
 ### A return type left off is the body's to say
