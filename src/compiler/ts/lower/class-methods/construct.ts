@@ -32,8 +32,10 @@ export function zeroExprOf(type: ShaderType, scope: LoweringScope): Expr | undef
       return undefined;
     }
     case 'vec': {
-      const elemT = type.elem === 'f32' ? f32T : type.elem === 'i32' ? i32T : u32T;
-      const elem: Expr = { op: 'lit', type: elemT, value: 0 };
+      const elem: Expr =
+        type.elem === 'bool'
+          ? { op: 'lit', type: boolT, value: false }
+          : { op: 'lit', type: { f32: f32T, i32: i32T, u32: u32T }[type.elem], value: 0 };
       return { op: 'construct', type, args: Array.from({ length: type.n }, () => elem) };
     }
     case 'array': {
