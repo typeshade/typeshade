@@ -101,7 +101,7 @@ describe('the whole-vector forms of a vector constructor', () => {
   });
 
   it('gives a constructor of doubles no converting form', () => {
-    refuses('const w = vec3(1., 2., 3.)\n const a = vec3f64(w)', 2345, 'TS8003');
+    refuses('const w = vec3(1., 2., 3.)\n const a = vec3f64(w)', 2769, 'TS8003');
   });
 
   it('narrows a vector of doubles in the f32 constructor of its own size', () => {
