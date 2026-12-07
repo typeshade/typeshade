@@ -264,7 +264,14 @@ goes stale, so the code carries the knowledge instead.
 The owner's rule, given on 2026-11-17: "한 파일당 주석 포흠 400줄이 넘어가지 않도록 프로젝트 구조를
 잡고 싶은데". A long file hides its parts, and a directory named for a module shows them.
 
-- A file of `src/` has at most 400 lines, comments included.
+- A file of `src/` that is not a test has at most 400 lines, comments included.
+- A test file (`*.test.ts`, `*.spec.ts`) is outside the limit, and
+  `scripts/file-size-baseline.json` lists none. The orchestrating session recommended this on
+  2026-12-07, and the owner answered: "추천대로". A test file is a list of cases. A split of it
+  hides little, and it produces move commits and conflicts in the baseline.
+- A test file can grow without bound. The review of each milestone (OD-16) reports the five
+  longest test files.
+- No rule limits the length of a function.
 - `scripts/file-size-policy.test.ts` fails a new file above the limit, and a file of
   `scripts/file-size-baseline.json` that grew. Never raise a number there.
 - To add code to a file of the baseline, first move one responsibility out of it, into a file

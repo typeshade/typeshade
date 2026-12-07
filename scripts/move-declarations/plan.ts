@@ -1,7 +1,7 @@
 import { dirname, relative } from 'node:path/posix';
 import type { MoveReport } from '../move-purity/check-move.js';
 import { createSide } from '../move-purity/side-program.js';
-import { LINE_LIMIT, lineCount } from '../file-size-policy.js';
+import { lineCount, lineLimitOf } from '../file-size-policy.js';
 import type { MoveOptions } from './arguments.js';
 import { checkComments, surfaceNames } from './comment-ban.js';
 import { composeTarget } from './compose-target.js';
@@ -103,10 +103,10 @@ export async function planMove(
     const unit = analysis.units[index]!;
     return lineCount(analysis.source.text.slice(unit.from, unit.to).replace(/^(?:[ \t]*\n)+/, ''));
   };
-  const size = (before: number, after: number): SizeInfo => ({
+  const size = (path: string, before: number, after: number): SizeInfo => ({
     before,
     after,
-    withinLimit: after <= LINE_LIMIT,
+    withinLimit: after <= lineLimitOf(path),
   });
   return {
     source,
@@ -126,8 +126,8 @@ export async function planMove(
     sourceImportsRewritten: [...imports.sourceEdits.values()].flat(),
     sourceImportsRemoved: imports.removed,
     exportsAdded: [...addExport].flatMap((i) => analysis.units[i]!.names),
-    sourceLines: size(lineCount(analysis.source.text), lineCount(final.text)),
-    targetLines: size(0, lineCount(targetText.text)),
+    sourceLines: size(source, lineCount(analysis.source.text), lineCount(final.text)),
+    targetLines: size(target, 0, lineCount(targetText.text)),
     placement: final.label,
     formatted: { source: final.formatted, target: targetText.formatted },
     surfaceNames: surfaceNames(workspace.base, source, names),
