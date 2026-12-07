@@ -71,6 +71,13 @@ OD-6).
 
 ### Fixed
 
+- **`lowerModule` refuses a `matchExpr` in a compound `for` update, and its slot avoids the declared names**
+  (bug fix, Rule 3.2, finding D-7 of the audit of `src/core/` of 2026-12; `matchExpr` is a form of the IR
+  builder, not of a `"use typeshade"` source). The guard of the `for` header read a plain assignment only,
+  so `i += matchExpr(…)` passed `lowerModule` and failed later in the emit with another sentence. The guard
+  now reads every expression of the update. The slot `_mr_<n>` took no test against other names, so a
+  module variable `_mr_0` was hidden by the slot. The slot now avoids the parameters and the locals of its
+  function and every name that the module declares.
 - **A conditional between two objects compiles beside a local named `_sel0`** (bug fix, Rule 3.2, finding
   D-2 of the audit of `src/core/` of 2026-12). `const r = c ? r1 : r2` between two class instances takes a
   slot `_sel<n>`. The slot took no test against other names, so a program that declares a local or a module
