@@ -1,4 +1,4 @@
-import type { RhiDevice } from '../rhi.js';
+import type { RhiDevice, RhiRenderPass } from '../rhi.js';
 import {
   type Programs,
   pipelineOf,
@@ -113,10 +113,7 @@ export function interpolatedTexel(w: readonly number[], x: number, y: number): n
 
 export const QUAD_FLAT = [0.6, 0.2, 1, 0.4] as const;
 
-export async function flatQuadFrame(
-  device: RhiDevice,
-  indices?: readonly number[],
-): Promise<number[]> {
+async function flatQuadParts(device: RhiDevice, indexed: boolean) {
   const ndc = [
     [-1, -1],
     [1.125, -1],
@@ -133,10 +130,17 @@ export async function flatQuadFrame(
         ],
       },
     ],
-    ...(indices === undefined ? { topology: 'triangle-strip' } : {}),
+    ...(indexed ? {} : { topology: 'triangle-strip' }),
   });
   const data = ndc.flatMap(([x, y], i) => [x, y, 0.25, 1, NUMBERS[0], NUMBERS[1], QUAD_FLAT[i]!]);
-  const vertices = vertexBuffer(device, data);
+  return { pipeline, layout, vertices: vertexBuffer(device, data) };
+}
+
+export async function flatQuadFrame(
+  device: RhiDevice,
+  indices?: readonly number[],
+): Promise<number[]> {
+  const { pipeline, layout, vertices } = await flatQuadParts(device, indices !== undefined);
   const index = indices === undefined ? undefined : indexBuffer(device, indices);
   return renderFrame(device, { size: [8, 8], clear: [0, 0, 0, 1] }, (pass) => {
     pass.setPipeline(pipeline);
@@ -148,6 +152,30 @@ export async function flatQuadFrame(
       pass.drawIndexed(indices!.length);
     }
   });
+}
+
+export async function flatQuadCopiedFrames(
+  device: RhiDevice,
+  first: readonly number[],
+  second: readonly number[],
+): Promise<number[]> {
+  const { pipeline, layout, vertices } = await flatQuadParts(device, true);
+  const index = indexBuffer(device, first);
+  const source = device.createBuffer({ size: second.length * 2, usage: ['copy-src', 'copy-dst'] });
+  device.writeBuffer(source, 0, new Uint16Array(second));
+  const draw = (pass: RhiRenderPass): void => {
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bind(device, layout));
+    pass.setVertexBuffer(0, vertices);
+    pass.setIndexBuffer(index, 'uint16');
+    pass.drawIndexed(first.length);
+  };
+  const frame = { size: [8, 8], clear: [0, 0, 0, 1] } as const;
+  const before = await renderFrame(device, frame, draw);
+  const encoder = device.createCommandEncoder();
+  encoder.copyBufferToBuffer(source, 0, index, 0, second.length * 2);
+  await device.submit([encoder]);
+  return [...before, ...(await renderFrame(device, frame, draw))];
 }
 
 export const flatQuadImage = (below: number, above: number): number[] =>

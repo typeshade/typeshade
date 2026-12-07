@@ -220,8 +220,7 @@ class GlDevice implements RhiDevice {
       return;
     }
     b.bytes.set(bytes, byteOffset);
-    b.staleBuffer = b.staleTexture = true;
-    if (b.first !== undefined) b.first.key = '';
+    b.markChanged();
   }
 
   readBuffer(buffer: RhiBuffer): Promise<ArrayBuffer> {
