@@ -119,6 +119,23 @@ ${VERTEX}@fragment export function fs(v: location<0, f32>): vec4 { return vec4(v
     expect(result.eval('fs', [5])).toEqual([7, 0, 0, 1]);
   });
 
+  it('a varying named like the fragment output the writer declares', () => {
+    const { result } =
+      bothTake(`${HEADER}interface VO { pos: builtin<"position">; _ret: location<0, f32>; }
+@vertex export function vs(i: location<0, f32>): VO { return { pos: vec4(i, 0., 0., 1.), _ret: i }; }
+@fragment export function fs(_ret: location<0, f32>): vec4 { return vec4(_ret, 0., 0., 1.); }
+`);
+    expect(result.wgsl).toContain('fn fs(@location(0) _ret: f32) -> @location(0) vec4<f32> {');
+    expect(result.glsl!.vertex).toContain('out float _ret_;');
+    expect(result.glsl!.vertex).toContain('_ret_ = i;');
+    expect(result.glsl!.fragment).toContain('in float _ret_;');
+    expect(result.glsl!.fragment).toContain('layout(location = 0) out vec4 _ret;');
+    expect(result.glsl!.fragment).toContain('_ret = vec4(_ret_, 0.0, 0.0, 1.0);');
+    expect(declaredTwice(result.glsl!.vertex)).toEqual([]);
+    expect(declaredTwice(result.glsl!.fragment)).toEqual([]);
+    expect(result.eval('fs', [5])).toEqual([5, 0, 0, 1]);
+  });
+
   it('a program with no such name keeps the names it had', () => {
     const { result } = bothTake(`${HEADER}let k: f32 = 2.;
 ${VERTEX}@fragment export function fs(v: location<0, f32>): vec4 { return vec4(v + k, 0., 0., 1.); }
