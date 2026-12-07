@@ -1,5 +1,6 @@
 import type { GlBuffer } from './handles.js';
 import type { GlState } from './state.js';
+import type { GlValidation } from './validation.js';
 
 export type GL = WebGL2RenderingContext;
 
@@ -17,4 +18,5 @@ export interface GlPassHost {
 
 export interface GlEncoderHost extends GlPassHost {
   state(): GlState;
+  readonly validation: GlValidation;
 }

@@ -32,6 +32,7 @@ import { depthBiasClamp } from './rhi-conformance/cases/depth-bias-clamp.js';
 import { boundRange } from './rhi-conformance/cases/bound-range.js';
 import { vertexFormats } from './rhi-conformance/cases/vertex-formats.js';
 import { writePastEnd } from './rhi-conformance/cases/write-past-end.js';
+import { copyPastEnd } from './rhi-conformance/cases/copy-past-end.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
@@ -68,6 +69,7 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   boundRange,
   vertexFormats,
   writePastEnd,
+  copyPastEnd,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {

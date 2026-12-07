@@ -355,4 +355,26 @@ describe('the native objects of the WebGL2 device', () => {
       1, 2, 3, 4, 5, 6, 7, 8,
     ]);
   });
+
+  it('refuses a copy past the source or past the destination at the record and reports it in the scope', async () => {
+    const { device } = setup();
+    const make = () => device.createBuffer({ size: 8, usage: ['storage', 'copy-dst', 'copy-src'] });
+    const [src, dst] = [make(), make()];
+    device.writeBuffer(src, 0, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]));
+    device.writeBuffer(dst, 0, new Uint8Array([10, 20, 30, 40, 50, 60, 70, 80]));
+    for (const [from, to, message] of [
+      [4, 0, 'copyBufferToBuffer: 8 bytes from 4 of 8 to 0 of 8 do not fit.'],
+      [0, 4, 'copyBufferToBuffer: 8 bytes from 0 of 8 to 4 of 8 do not fit.'],
+    ] as const) {
+      device.pushValidationScope();
+      const encoder = device.createCommandEncoder();
+      expect(() => encoder.copyBufferToBuffer(src, from, dst, to, 8)).toThrow(
+        new TypeError(message),
+      );
+      expect(await device.popValidationScope()).toBe(message);
+    }
+    expect(Array.from(new Uint8Array(await device.readBuffer(dst)))).toEqual([
+      10, 20, 30, 40, 50, 60, 70, 80,
+    ]);
+  });
 });

@@ -71,6 +71,11 @@ OD-6).
 
 ### Fixed
 
+- **A buffer copy past the source or past the destination on WebGL2 is refused and reported in the
+  scope** (bug fix, OUT-RHI-1, row B). Before, `copyBufferToBuffer` copied the part that fitted with no
+  error (or threw a `RangeError` past the destination), where WebGPU records a validation error and
+  copies nothing. Now the call throws `copyBufferToBuffer: 8 bytes from 4 of 8 to 0 of 8 do not fit.`
+  when it is recorded, the destination does not change, and the open scope gives the message.
 - **A write past the end of a buffer on WebGL2 is a `TypeError` that the validation scope reports**
   (bug fix, OUT-RHI-1, row C). Before, `writeBuffer` threw a `RangeError` from `TypedArray.set` and
   the scope stayed empty. Now it throws `writeBuffer: 8 bytes at 4 do not fit a buffer of 8.`, the bytes

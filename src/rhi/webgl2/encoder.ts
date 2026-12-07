@@ -30,13 +30,17 @@ export class GlEncoder implements RhiCommandEncoder {
     dstOffset: number,
     size: number,
   ): void {
-    const from = (src as GlBuffer).bytes;
+    const from = src as GlBuffer;
     const to = dst as GlBuffer;
-    if (from === undefined || to.bytes === undefined)
+    if (from.bytes === undefined || to.bytes === undefined)
       throw new TypeError(
         'copyBufferToBuffer on WebGL2 copies between buffers the device made; a host WebGLBuffer holds no bytes the device keeps.',
       );
-    to.bytes.set(from.subarray(srcOffset, srcOffset + size), dstOffset);
+    if (srcOffset + size > from.size || dstOffset + size > to.size)
+      this.device.validation.fail(
+        `copyBufferToBuffer: ${size} bytes from ${srcOffset} of ${from.size} to ${dstOffset} of ${to.size} do not fit.`,
+      );
+    to.bytes.set(from.bytes.subarray(srcOffset, srcOffset + size), dstOffset);
     to.markChanged();
   }
 }
