@@ -3,7 +3,12 @@ import { nodeAtPosition } from '../positions.js';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
 import { BOOLEAN_BITWISE_OPERATORS, GPU_BRAND_TAG_NAMES } from './gpu-tables.js';
 import type { DiagnosticSpan, DiagnosticFilterContext } from './types.js';
-import { UNIQUE_SYMBOL_PROPERTY, erasedNameOf, gpuArithmeticShape } from './gpu-shape.js';
+import {
+  UNIQUE_SYMBOL_PROPERTY,
+  erasedNameOf,
+  gpuArithmeticShape,
+  hasOneGpuShape,
+} from './gpu-shape.js';
 
 export function isGpuBrandedType(type: ts.Type): boolean {
   if (type.isUnionOrIntersection()) return type.types.some(isGpuBrandedType);
@@ -82,7 +87,9 @@ export function isGpuBinaryOperand(
 ): boolean {
   const binary = binaryExpressionSpanning(context, diagnostic);
   if (binary === undefined) return false;
-  if (ERASING_OPERATORS.get(binary.operatorToken.kind) !== 'shape') return false;
+  const result = ERASING_OPERATORS.get(binary.operatorToken.kind);
+  if (result === 'bool') return hasOneGpuShape(context, binary.left, binary.right);
+  if (result !== 'shape') return false;
   return isGpuValue(context, binary.left) || isGpuValue(context, binary.right);
 }
 

@@ -112,7 +112,7 @@
   "G-18": {
     "status": "open",
     "compiler": ["typeshade TS8099"],
-    "editor": ["typescript 2339", "typeshade TS8099"]
+    "editor": ["typeshade TS8099"]
   },
   "G-19": {
     "status": "open",

@@ -1,6 +1,20 @@
 import { FUNCTION_DOCS, CONSTANT_DOCS } from '../docs.js';
 import { renderJSDoc } from './type-docs.js';
 
+const HANDLE_TAGS =
+  'typeof textureTag | typeof storageTextureTag | typeof depthTextureTag | typeof samplerTag | typeof samplerComparisonTag';
+
+const RUNTIME_SIZED_ARRAY = (type: string): string =>
+  `[${type}] extends [never] ? false : ${type} extends { readonly length: infer L } ? (typeof arrayTag extends keyof ${type} ? (number extends L ? true : false) : false) : false`;
+
+const SELECT_ARM = [
+  'T extends (...args: never[]) => unknown ? never',
+  `: [keyof T & (${HANDLE_TAGS})] extends [never]`,
+  `? ((${RUNTIME_SIZED_ARRAY('T')}) extends true ? never`,
+  `: true extends { [K in keyof T]: ${RUNTIME_SIZED_ARRAY('T[K]')} }[keyof T] ? never : T)`,
+  ': never',
+].join(' ');
+
 export const HAND_SPELLINGS_DTS = `// ── Spellings whose shape the generated tables above cannot express (#8 A6) ──
 // Each of these IS accepted by the compiler and documented in §10 of the surface document;
 // without a declaration here the editor red-squiggles valid source, which is the false
@@ -13,6 +27,8 @@ declare function select<T extends Numeric | bool | BoolVec | Vec64Any | f64>(
   trueValue: T,
   cond: bool | BoolVec,
 ): T
+${renderJSDoc(FUNCTION_DOCS.select)}
+declare function select<T>(falseValue: ${SELECT_ARM}, trueValue: ${SELECT_ARM}, cond: bool): T
 ${renderJSDoc(FUNCTION_DOCS.structuredClone)}
 declare function structuredClone<T>(value: T): T
 ${renderJSDoc(FUNCTION_DOCS.any)}

@@ -71,10 +71,10 @@ export const NAME_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2339,
-    typeshade: new Set(['TS8022', 'TS8035']),
+    typeshade: new Set(['TS8022', 'TS8035', 'TS8099']),
     reason:
       'A member the value does not have: a swizzle out of range, a field, a method or a static ' +
-      'not declared.',
+      'not declared, or a method of an array that the compiler refuses by name (`xs.reverse()`).',
   },
   {
     typescript: 2551,

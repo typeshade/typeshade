@@ -126,3 +126,12 @@ export function gpuValueShape(
     gpuShapeOfExpression(context, expression) ?? gpuArithmeticShape(context, expression, expanding)
   );
 }
+
+export function hasOneGpuShape(
+  context: DiagnosticFilterContext,
+  left: ts.Expression,
+  right: ts.Expression,
+): boolean {
+  const shape = gpuValueShape(context, left);
+  return shape !== undefined && shape === gpuValueShape(context, right);
+}

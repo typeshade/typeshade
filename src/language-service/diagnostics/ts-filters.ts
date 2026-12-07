@@ -12,6 +12,11 @@ import {
   isGpuArithmeticArgument,
   isGpuArithmeticOverloadCall,
 } from './gpu-arithmetic.js';
+import {
+  isGpuComparisonOfOneShape,
+  isGpuAssertionOfOneShape,
+  isLostBrandElement,
+} from './erased-value.js';
 import { ruleCodeOf } from './rule-code.js';
 import {
   isAttributeOnTopLevelFunction,
@@ -19,6 +24,7 @@ import {
   isQualifierOnModuleFunction,
   isArraySizeValueTypeArgument,
   isFieldLiteralOfClass,
+  isFieldLiteralArgumentOfClass,
   isRemovedCallCallbackParameter,
   isPhonyAssignmentTarget,
   isLostBrandMember,
@@ -143,6 +149,15 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
   {
     code: 2345,
     reason:
+      'The TS2322 rule for an object literal of a class that declares methods, at a call ' +
+      "(Rule 6.9): the argument names every field, and the class's methods are functions of the " +
+      'module. Dropped only when each member TypeScript finds missing is a method or an ' +
+      'accessor and each field the literal gives fits its declared type.',
+    when: isFieldLiteralArgumentOfClass,
+  },
+  {
+    code: 2345,
+    reason:
       'The TS2322 case at a call: an argument position that wants a vector or matrix, handed ' +
       'the `number` vector arithmetic produces. Dropped when the argument does that arithmetic ' +
       'and the SHAPE it would have produced is one the parameter there accepts (resolved ' +
@@ -175,12 +190,43 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
     when: isGpuArithmeticOverloadCall,
   },
   {
+    code: 2367,
+    reason:
+      'The comparison of two vectors, or of two matrices, one of which is an operation that ' +
+      'TypeScript typed as a `number` (`(v * 2.) === q`). Dropped only when both sides have ' +
+      'the one shape, so a comparison of two sizes keeps the report beside the ' +
+      "compiler's own refusal.",
+    when: isGpuComparisonOfOneShape,
+  },
+  {
+    code: 2352,
+    reason:
+      'A cast `(v * 2.) as vec3` of an operation that TypeScript typed as a `number`, to the ' +
+      'vector or matrix shape that the operation has. Dropped only when the stated shape is ' +
+      "the operand's, so a cast to another shape keeps the report beside the compiler's " +
+      'refusal of `as`.',
+    when: isGpuAssertionOfOneShape,
+  },
+  {
+    code: 1360,
+    reason: 'TS2352 for `satisfies`, filtered the same way.',
+    when: isGpuAssertionOfOneShape,
+  },
+  {
+    code: 7053,
+    reason:
+      'An index of a vector whose type an operation erased (`(v * 2.)[0]`), with a number. ' +
+      'The compiler checks every index (TS8003 `Cannot index f32.`), so a real mistake is ' +
+      'reported once. A matrix, and an index that is no number, keep this code.',
+    when: isLostBrandElement,
+  },
+  {
     code: 2304,
     reason:
       "`_ = f(x)` is WGSL's phony assignment, which the compiler lowers as the call with its " +
       'result dropped (surface §19, §52), and `_` names no value for the ambient library to ' +
       'declare: it is not a WGSL, ECMAScript or §9.3 name (`surface-names.test.ts`), and ' +
-      'Rule 3.2 refuses it as an author name. Dropped only on the `_` of the statement form ' +
+      'Rule 3.2 refuses it as an author name. Dropped only on the `_` of the statement form, or of the initializer or the incrementor of a `for`, ' +
       "the compiler reads as phony, so `_ = a + 1.` keeps the compiler's one refusal and a `_` " +
       'read as a value keeps this code.',
     when: isPhonyAssignmentTarget,

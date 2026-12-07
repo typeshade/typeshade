@@ -1,12 +1,12 @@
-import { F64_VEC_TWIN_KIND } from '../../core/fp64/twins.js';
+import { F64_VEC_TWINS, F64_VEC_TWIN_KIND } from '../../core/fp64/twins.js';
 import { MATH_FN_ARITY, LANG_CONST } from '../../compiler/ts/math-alias.js';
+import { MATH_ARG_SPECS } from '../../compiler/ts/lower/math-args.js';
 import { isRemovedCall } from '../../compiler/ts/removed-names.js';
 import { FUNCTION_DOCS, CONSTANT_DOCS } from '../docs.js';
 import { renderJSDoc } from './type-docs.js';
 import { GENERATED } from './generated-builtins.js';
 import { MAT_ARITIES } from './matrix-types.js';
 import { F32_VEC_TYPE_NAMES, VEC64_TYPE_NAMES, VEC_ARITIES, vecTypeName } from './vector-types.js';
-import type { VecElem } from './vector-types.js';
 
 const FREE_MATH_NAMES = Object.keys(MATH_FN_ARITY).filter(
   (name) => name !== 'f32' && !isRemovedCall(name),
@@ -20,12 +20,20 @@ function vec64Reduction(name: string, arity: 1 | 2): string {
   );
 }
 
-function componentwiseBroadcastSignature(name: string): string {
-  const vectors = [
-    ...F32_VEC_TYPE_NAMES,
-    ...['i32', 'u32'].flatMap((elem) => VEC_ARITIES.map((n) => vecTypeName(elem as VecElem, n))),
-  ];
-  return vectors.map((v) => `declare function ${name}(a: ${v}, b: number): ${v}`).join('\n');
+function broadcastSignature(name: string): string {
+  const spec = MATH_ARG_SPECS[name]!;
+  const takesVec64 = F64_VEC_TWINS.includes(name);
+  const elems = spec.elems.filter((elem) => elem !== 'bool' && (elem !== 'f64' || takesVec64));
+  return elems
+    .flatMap((elem) =>
+      VEC_ARITIES.map((n) => {
+        const v = vecTypeName(elem, n);
+        const same = elem === 'f64' ? [`declare function ${name}(a: ${v}, b: ${v}): ${v}`] : [];
+        return [...same, `declare function ${name}(a: ${v}, b: number): ${v}`];
+      }),
+    )
+    .flat()
+    .join('\n');
 }
 
 function mixSignature(): string {
@@ -51,8 +59,13 @@ const SPECIAL_MATH_SIGNATURES: Readonly<Record<string, string>> = {
   normalize: 'declare function normalize<T extends Numeric | Vec64Any>(a: T): T',
   cross: 'declare function cross(a: vec3, b: vec3): vec3',
   mix: mixSignature(),
-  min: componentwiseBroadcastSignature('min'),
-  max: componentwiseBroadcastSignature('max'),
+  min: broadcastSignature('min'),
+  max: broadcastSignature('max'),
+  mod: [
+    scalarMathOverload('mod', 2),
+    broadcastSignature('mod'),
+    'declare function mod<T extends Numeric>(a0: T, a1: T): T',
+  ].join('\n'),
   transpose: [
     ...MAT_ARITIES.flatMap((cols) =>
       MAT_ARITIES.map(
