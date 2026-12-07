@@ -10,6 +10,30 @@ import {
   type ArgumentPosition,
 } from './call-sites.js';
 
+function isDefaultOfUncheckedFunction(value: ts.Expression): boolean {
+  let at: ts.Node = value;
+  while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+  const parameter = at.parent;
+  if (!ts.isParameter(parameter) || parameter.initializer !== at) return false;
+  const owner = parameter.parent;
+  if (ts.isMethodDeclaration(owner) || ts.isConstructorDeclaration(owner)) return false;
+  return !(
+    ts.isFunctionDeclaration(owner) &&
+    (ts.isSourceFile(owner.parent) || ts.isModuleBlock(owner.parent))
+  );
+}
+
+function hasShapeOf(
+  context: DiagnosticFilterContext,
+  checker: ts.TypeChecker,
+  value: ts.Expression,
+  target: ts.Type,
+): boolean {
+  const stated = gpuShapeKeysOfType(checker, target, value);
+  const shape = gpuValueShape(context, value);
+  return shape !== undefined && stated.size === 1 && stated.has(shape);
+}
+
 export function isGpuArithmeticAssignment(
   context: DiagnosticFilterContext,
   diagnostic: ts.Diagnostic,
@@ -20,7 +44,10 @@ export function isGpuArithmeticAssignment(
   if (value === undefined) return false;
   const target = checker.getContextualType(value);
   if (target === undefined) return false;
-  if (isGpuBrandedType(target)) return isGpuValue(context, value);
+  const fits = isDefaultOfUncheckedFunction(value)
+    ? (element: ts.Expression, type: ts.Type) => hasShapeOf(context, checker, element, type)
+    : (element: ts.Expression) => isGpuValue(context, element);
+  if (isGpuBrandedType(target)) return fits(value, target);
   const list = unwrapped(value);
   return (
     ts.isArrayLiteralExpression(list) &&
@@ -30,7 +57,7 @@ export function isGpuArithmeticAssignment(
       return (
         elementTarget !== undefined &&
         isGpuBrandedType(elementTarget) &&
-        isGpuValue(context, element)
+        fits(element, elementTarget)
       );
     })
   );

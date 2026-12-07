@@ -27,7 +27,27 @@ export const PLACES: Readonly<Record<string, Place>> = {
   'a declaration': { source: (w, t) => MODULE('', `  const a: ${t} = ${w};`) },
   'a return': { source: (w, t) => MODULE('', `  const f = (): ${t} => { return ${w}; };`) },
   'an arrow body': { source: (w, t) => MODULE('', `  const f = (): ${t} => ${w};`) },
-  'a parameter default': { source: (w, t) => MODULE('', `  const f = (x: ${t} = ${w}) => x;`) },
+  'a parameter default of a local arrow': {
+    source: (w, t) => MODULE('', `  const f = (x: ${t} = ${w}) => x;`),
+  },
+  'a parameter default of a nested function declaration': {
+    source: (w, t) => MODULE('', `  function inner(x: ${t} = ${w}): ${t} {\n    return x;\n  }`),
+  },
+  'a parameter default of a function expression': {
+    source: (w, t) => MODULE('', `  const f = function (x: ${t} = ${w}) {\n    return x;\n  };`),
+  },
+  'an array default of a local arrow': {
+    source: (w, t) => MODULE('', `  const f = (x: array<${t}, 1> = [${w}]) => x;`),
+  },
+  'a parameter default of a top-level function': {
+    source: (w, t) => MODULE(`function h(x: ${t} = ${w}): ${t} {\n  return x;\n}`, ''),
+    operand: 'vec3(1., 2., 3.) * 2.',
+  },
+  'an array default of a top-level function': {
+    source: (w, t) =>
+      MODULE(`function h(x: array<${t}, 1> = [${w}]): ${t} {\n  return x[0];\n}`, ''),
+    operand: 'vec3(1., 2., 3.) * 2.',
+  },
   'an argument': {
     source: (w, t) =>
       MODULE(`function g(a: ${t}): f32 {\n  return a.x;\n}`, `  const r = g(${w});`),

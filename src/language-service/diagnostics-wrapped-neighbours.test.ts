@@ -14,7 +14,13 @@ const REFUSED_PLACES: Readonly<Record<string, string>> = {
   'an assignment': `Type mismatch: cannot assign vec3 to vec2. ${SIZES}`,
   'a branch of a conditional': 'Ternary arm type mismatch: vec3 vs vec2.',
   'a field initializer': `Type mismatch: cannot assign vec3 to vec2. ${SIZES}`,
+  'a parameter default of a top-level function':
+    'The default for "x" is vec3, and the parameter is vec2.',
+  'an array default of a top-level function':
+    'array<vec2, 1> element 0 must be vec2, got vec3. There is no implicit conversion; cast it.',
 };
+
+const codesOf = (lines: readonly string[]): string[] => lines.map((line) => line.split(':')[0]!);
 
 const REFUSED_WRAPPINGS = ['plain', 'parenthesized', 'doubly parenthesized', 'non-null'];
 
@@ -31,13 +37,51 @@ describe('a wrong size in each place of a value is refused once, however it is w
     });
   }
 
-  it('refuses a cast of a vec3 to a vec2 and keeps the compiler sentence', () => {
+  it('reports a vec3 for a vec2 in the default of a local function in the editor only', () => {
+    for (const name of [
+      'a parameter default of a local arrow',
+      'a parameter default of a function expression',
+      'a parameter default of a nested function declaration',
+      'an array default of a local arrow',
+    ]) {
+      for (const wrappingName of REFUSED_WRAPPINGS) {
+        const place = PLACES[name]!;
+        const wrapped = WRAPPINGS[wrappingName]!(OPERAND, 'vec2');
+        const halves = bothHalves(place.source(wrapped, 'vec2'));
+        expect(halves.compiler).toEqual([]);
+        expect(codesOf(halves.editor)).toEqual(['typescript 2322']);
+      }
+    }
+    const plain = bothHalves(MODULE('', '  const f = (x: vec2 = v) => x;'));
+    expect(plain.compiler).toEqual([]);
+    expect(codesOf(plain.editor)).toEqual(['typescript 2322']);
+  });
+
+  it('reports a default of the wrong type in a local arrow in the editor only', () => {
+    const rows: readonly [string, string][] = [
+      ['vec2', 'vec3(1.)'],
+      ['vec3i', 'vec3(1.)'],
+      ['vec3', 'vec2(1.)'],
+      ['vec2', '(v * 2.) as vec3'],
+    ];
+    for (const [type, value] of rows) {
+      const halves = bothHalves(MODULE('', `  const f = (x: ${type} = ${value}) => x;`));
+      expect(halves.compiler, value).toEqual([]);
+      expect(halves.editor, value).toHaveLength(1);
+      expect(halves.editor[0], value).toMatch(/^typescript 2(322|740): /);
+    }
+  });
+
+  it('refuses a cast of a vec3 to a vec2 and pins the editor list', () => {
     const source = MODULE('', '  const a = (v * 2.) as vec2;');
     const halves = bothHalves(source);
-    expect(halves.compiler).toEqual([
-      'typeshade TS8003: "as" states a type, it does not convert: "(v * 2.) as vec2" is vec3, not vec2. Write vec2(...) to convert, or drop the "as".',
+    const refusal =
+      'typeshade TS8003: "as" states a type, it does not convert: "(v * 2.) as vec2" is vec3, not vec2. Write vec2(...) to convert, or drop the "as".';
+    expect(halves.compiler).toEqual([refusal]);
+    expect(halves.editor).toEqual([
+      "typescript 2352: Conversion of type 'number' to type 'vec2' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.",
+      refusal,
     ]);
-    expect(halves.editor).toContain(halves.compiler[0]);
   });
 });
 
