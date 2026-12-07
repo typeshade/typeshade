@@ -35,6 +35,7 @@ import { typeStructNames } from '../ir/collect-refs.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { collectLocals } from '../passes/opt/expr-utils.js';
 import { RESERVED_WORDS } from '../reserved-words.js';
+import { GLSL_VERTEX_INPUT_PREFIX } from '../spelling-entry-io.js';
 
 /** Type every value of a uniform block's struct as its twin, and rebuild each whole read of the
  *  block from its members. See the module header. */
@@ -232,7 +233,7 @@ function twinNames(m: ModuleDecl, structs: readonly string[]): Map<string, strin
   for (const s of m.structs) {
     taken.add(s.name);
     // A field of an entry's IO struct is a global varying too, `a_`-prefixed on a vertex input.
-    for (const f of s.fields) taken.add(f.name).add(`a_${f.name}`);
+    for (const f of s.fields) taken.add(f.name).add(`${GLSL_VERTEX_INPUT_PREFIX}${f.name}`);
   }
   // A parameter or a local of the name would hide the type inside its function.
   for (const f of m.funcs) {

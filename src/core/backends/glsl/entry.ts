@@ -9,6 +9,7 @@ import { emitBody, emitExpr as emitExprNeutral, type ParenMode } from '../../emi
 import { glslType, isIntType } from './spelling.js';
 import { builtinOut, builtinInRead, structByName, glslInterpolation } from './entry-builtins.js';
 import { glslEs300Backend } from './backend.js';
+import { GLSL_FRAGMENT_OUTPUT, GLSL_VERTEX_INPUT_PREFIX } from '../../spelling-entry-io.js';
 
 function scatterTargets(f: FuncDecl, structs: ReadonlyMap<string, StructDecl>): Set<string> {
   const out = new Set<string>();
@@ -20,7 +21,7 @@ function scatterTargets(f: FuncDecl, structs: ReadonlyMap<string, StructDecl>): 
     }
   } else if (f.ret.kind !== 'void') {
     const { builtin } = retIoAttrOf(f);
-    out.add(builtin ? builtinOut(builtin) : '_ret');
+    out.add(builtin ? builtinOut(builtin) : GLSL_FRAGMENT_OUTPUT);
   }
   return out;
 }
@@ -138,7 +139,7 @@ export function emitGlslEntry(
   const stage: 'vertex' | 'fragment' = stageOf(f) === 'fragment' ? 'fragment' : 'vertex';
   const lines: string[] = [];
 
-  const inName = (n: string) => (stage === 'vertex' ? `a_${n}` : n);
+  const inName = (n: string) => (stage === 'vertex' ? `${GLSL_VERTEX_INPUT_PREFIX}${n}` : n);
 
   const inNames = new Set<string>();
   for (const p of f.params) {
@@ -188,7 +189,7 @@ export function emitGlslEntry(
         }))
       : f.ret.kind === 'void'
         ? []
-        : [{ name: '_ret', type: f.ret, ...retIoAttrOf(f) }];
+        : [{ name: GLSL_FRAGMENT_OUTPUT, type: f.ret, ...retIoAttrOf(f) }];
   for (const s of retFields) {
     if (s.builtin) continue;
     if (s.location === undefined)
@@ -307,7 +308,9 @@ export function emitGlslEntry(
     if (value !== undefined) body.push(`  ${value};`);
   } else {
     const { builtin } = retIoAttrOf(f);
-    body.push(builtin ? `  ${builtinOut(builtin)} = ${value};` : `  _ret = ${value};`);
+    body.push(
+      builtin ? `  ${builtinOut(builtin)} = ${value};` : `  ${GLSL_FRAGMENT_OUTPUT} = ${value};`,
+    );
   }
   lines.push('');
   lines.push(`void main() {\n${body.join('\n')}\n}`);

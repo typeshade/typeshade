@@ -8031,6 +8031,8 @@ constant, a module variable, a binding, an override, a struct, a field, a helper
 entry point. Each writer gives a name its target cannot spell a fresh spelling, `half_` and then
 `half_1`, and rewrites every reference with it. The authored IR, CPU values, diagnostics and
 debugger keep the source name.
+On GLSL, an entry input or output whose name equals a module-scope name, and a module name `_ret`, also
+take a fresh spelling, since a GLSL stage declares them at one scope; the WGSL keeps the authored name.
 
 ```ts
 "use typeshade";
