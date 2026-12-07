@@ -87,7 +87,7 @@ describe('the 1% ceiling of the bundle budgets (CLAUDE.md, Merging)', () => {
     }
     expect(
       wrong,
-      `scripts/bundle-ceiling.json differs from floor(reference value * ${FACTOR}) at ${REFERENCE}, or from OWNER_RAISED in src/bundle-ceiling-policy.test.ts. Set each number back to the value shown. A pull request of moves never raises a ceiling. Only a pull request that implements an accepted proposal raises one, and it lists the new ceiling in OWNER_RAISED. ${OWNER}`,
+      `scripts/bundle-ceiling.json differs from floor(reference value * ${FACTOR}) at ${REFERENCE}, or from OWNER_RAISED in src/bundle-ceiling-policy.test.ts. Set each number back to the value shown. A pull request of moves never raises a ceiling. Only a pull request that implements an accepted proposal, or one that fixes a defect of an audit report of docs/audits/ (CLAUDE.md, Merging), raises one, and it lists the new ceiling in OWNER_RAISED. ${OWNER}`,
     ).toEqual([]);
   });
 
