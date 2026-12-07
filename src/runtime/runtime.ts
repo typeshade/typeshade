@@ -15,13 +15,15 @@ import type {
   RhiBuffer,
   RhiCommandEncoder,
   RhiDevice,
+  RhiTexture,
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
 import { FrameImpl } from './runtime/frame.js';
 import { checkDeviceLimits, namedAndDerived, requestLimits } from './runtime/device-limits.js';
-import { BufferPool, type Taken } from './program/buffer-pool.js';
+import { BufferPool } from './program/buffer-pool.js';
+import type { PendingConsole, Recording } from './runtime/recording.js';
 import {
   checkManifest,
   ProgramImpl,
@@ -259,18 +261,6 @@ const CONSOLE_BYTES = 1 << 20;
 export const NO_CPU_PROGRAM =
   "load(): the CPU tier runs a module's CPU program, which this manifest does not carry; a manifest read from JSON or made by packModule() has none. Load the default export of the module's host import (change 0120, O2 (a)).";
 
-export interface Recording {
-  readonly taken: Taken[];
-  pending: PendingConsole[];
-}
-
-interface PendingConsole {
-  readonly buffer: RhiBuffer;
-  readonly log: ConsoleLog;
-  readonly entry: string;
-  readonly size: number;
-}
-
 export class RuntimeImpl implements Runtime {
   readonly info: DeviceInfo;
   readonly limits: Readonly<Record<string, number>>;
@@ -280,7 +270,8 @@ export class RuntimeImpl implements Runtime {
   #pending: PendingConsole[] = [];
   readonly #recordings = new WeakMap<object, Recording>();
   readonly #groups = new Map<RhiBindGroupLayout, Map<string, RhiBindGroup>>();
-  #guard: RhiTextureView | undefined;
+  #guard: { texture: RhiTexture; view: RhiTextureView } | undefined;
+  readonly #textures = new Set<TextureImpl>();
   readonly #owned: boolean;
   readonly #emit: RuntimeOptions['emit'];
   /** The adapter's limits when the runtime requested the device: R4 names them (change 0051). */
@@ -353,7 +344,9 @@ export class RuntimeImpl implements Runtime {
   }
 
   texture(options: TextureOptions | object): Texture {
-    return new TextureImpl(this.rhi, options);
+    const texture = new TextureImpl(this.rhi, options, (t) => this.#textures.delete(t));
+    this.#textures.add(texture);
+    return texture;
   }
 
   sampler(options?: SamplerOptions | object): Sampler {
@@ -390,9 +383,9 @@ export class RuntimeImpl implements Runtime {
         usage: ['sampled', 'copy-dst'],
       });
       this.rhi.writeTexture(t, new Uint8Array([255, 255, 255, 255]), 4, 1, 1);
-      this.#guard = this.rhi.createView(t);
+      this.#guard = { texture: t, view: this.rhi.createView(t) };
     }
-    return this.#guard;
+    return this.#guard.view;
   }
 
   /** A zeroed console buffer for one dispatch or draw of `entry`, read back at the next submit. */
@@ -488,6 +481,9 @@ export class RuntimeImpl implements Runtime {
 
   destroy(): void {
     this.pool.destroy();
+    for (const t of this.#textures) t.destroy();
+    if (this.#guard !== undefined) this.rhi.destroyTexture(this.#guard.texture);
+    this.#guard = undefined;
     this.#groups.clear();
     if (this.#owned) this.rhi.destroy();
   }

@@ -23,6 +23,7 @@ export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
   readonly rhi: RhiDevice;
   readonly drawing: GlDrawing;
   #nearest: RhiSampler | undefined;
+  readonly #textures = new Set<GlTextureImpl>();
 
   constructor(
     gl: WebGL2RenderingContext,
@@ -59,7 +60,9 @@ export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
   }
 
   texture(options: TextureOptions | object): Texture {
-    return new GlTextureImpl(this.drawing, options);
+    const texture = new GlTextureImpl(this.drawing, options, (t) => this.#textures.delete(t));
+    this.#textures.add(texture);
+    return texture;
   }
 
   sampler(options?: SamplerOptions | object): Sampler {
@@ -89,6 +92,7 @@ export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
   }
 
   destroy(): void {
+    for (const t of this.#textures) t.destroy();
     if (this.owned) this.rhi.destroy();
   }
 }

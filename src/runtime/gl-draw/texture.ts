@@ -8,6 +8,7 @@ import type { GlDrawing } from './drawing.js';
 
 export class GlTextureImpl implements Texture {
   #tex: RhiTexture;
+  #destroyed = false;
   #w: number;
   #h: number;
   readonly #kind: GlTextureKind;
@@ -16,6 +17,7 @@ export class GlTextureImpl implements Texture {
   constructor(
     private readonly d: GlDrawing,
     options: TextureOptions | object,
+    private readonly forget?: (texture: GlTextureImpl) => void,
   ) {
     const o = options as TextureOptions;
     if (
@@ -126,6 +128,9 @@ export class GlTextureImpl implements Texture {
   }
 
   destroy(): void {
+    this.forget?.(this);
+    if (this.#destroyed) return;
+    this.#destroyed = true;
     const t = this.#tex;
     kernelQueue.whenIdle(() => this.d.rhi.destroyTexture(t));
   }

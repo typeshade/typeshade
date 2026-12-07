@@ -8,6 +8,15 @@ export interface FakeBuffer {
   destroy(): void;
 }
 
+export interface FakeTexture {
+  readonly width: number;
+  readonly height: number;
+  readonly format: string;
+  destroyed: number;
+  createView(): object;
+  destroy(): void;
+}
+
 export interface HeldMap {
   readonly mapping: Promise<FakeBuffer>;
   open(): void;
@@ -15,6 +24,7 @@ export interface HeldMap {
 
 export function poolDevice() {
   const made: FakeBuffer[] = [];
+  const textures: FakeTexture[] = [];
   const staged: FakeBuffer[] = [];
   const written: FakeBuffer[] = [];
   let hold: ((buffer: FakeBuffer) => Promise<void>) | undefined;
@@ -70,13 +80,20 @@ export function poolDevice() {
       onSubmittedWorkDone: async () => {},
     },
     createBuffer,
-    createTexture: (d: { size: number[]; format: string }) => ({
-      width: d.size[0],
-      height: d.size[1],
-      format: d.format,
-      createView: () => ({}),
-      destroy() {},
-    }),
+    createTexture: (d: { size: number[]; format: string }): FakeTexture => {
+      const texture: FakeTexture = {
+        width: d.size[0]!,
+        height: d.size[1]!,
+        format: d.format,
+        destroyed: 0,
+        createView: () => ({}),
+        destroy() {
+          texture.destroyed++;
+        },
+      };
+      textures.push(texture);
+      return texture;
+    },
     createSampler: () => ({}),
     createShaderModule: () => ({}),
     createBindGroupLayout: () => ({}),
@@ -96,6 +113,7 @@ export function poolDevice() {
   return {
     device,
     made,
+    textures,
     staged,
     openScopes: (): number => scopes.length,
     failNextWrite(message: string): void {

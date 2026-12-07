@@ -198,10 +198,12 @@ export class TextureImpl implements Texture {
   #view: RhiTextureView | undefined;
   readonly #owned: boolean;
   readonly #options: TextureOptions | undefined;
+  #destroyed = false;
 
   constructor(
     private readonly device: RhiDevice,
     source: TextureOptions | object,
+    private readonly forget?: (texture: TextureImpl) => void,
   ) {
     const host = device.fromNative('texture', source);
     if (host !== undefined) {
@@ -284,7 +286,10 @@ export class TextureImpl implements Texture {
   }
 
   destroy(): void {
-    if (this.#owned) this.device.destroyTexture(this.#gpu);
+    this.forget?.(this);
+    if (!this.#owned || this.#destroyed) return;
+    this.#destroyed = true;
+    this.device.destroyTexture(this.#gpu);
   }
 }
 

@@ -1,7 +1,8 @@
 import type { RhiCommandEncoder, RhiDevice, RhiTextureView } from '../../rhi/rhi.js';
 import { depthStencilAttachmentOf, passOf, type ComputePipeline } from '../program.js';
 import { TextureImpl } from '../resources.js';
-import type { Frame, PassTargets, Recording, RenderPass, RuntimeImpl } from '../runtime.js';
+import type { Frame, PassTargets, RenderPass, RuntimeImpl } from '../runtime.js';
+import type { Recording } from './recording.js';
 import { FramePass, passHost } from './frame-pass.js';
 
 type SubmitResult = Awaited<ReturnType<Frame['submit']>>;
