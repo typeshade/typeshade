@@ -112,7 +112,6 @@ export function fragmentFace(name: string, f: FuncDecl, c: FaceCtx): HostExport 
       bindings: glslSpelled(bindings, c),
       ...('none' in gl ? { noGl: gl.none } : { gl }),
       ...(noCpu !== undefined ? { noCpu } : {}),
-      ...gl,
     },
     bindingsType: objectType(drawTypes),
   };

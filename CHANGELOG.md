@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **The host module of a `@fragment` entry holds its GLSL record once** (bug fix, Rule 11.10; audit
+  finding CMP-008). Before, the entry of a fragment export carried the members of its `gl` record a
+  second time at the top (`frag`, `blocks`, `samplers`, or a stray `none` beside `noGl`), so the
+  GLSL fragment text shipped twice in each host module. No reader used the stray keys: the runtime
+  reads `gl.frag`, `gl.blocks` and `gl.samplers`. Now the entry holds `name`, `fn`, `params`, `out`,
+  `bindings` and `gl` (or `noGl`), as a `FragmentEntry` declares.
 - **A `for` counter written `1.0` or `1e1` no longer becomes a `u32` counter with no word** (bug
   fix, Rules 7.5 and 5.1; audit finding CMP-002). Before, `for (let i = 1.0; i < n; i++)` with a
   `u32` `n` compiled to `for (var i: u32 = 1u; …)` with no diagnostic in either half: the test of
