@@ -69,6 +69,36 @@ OD-6).
   case and refuses the sampled ones. Ten WebGL2 cells of tables A and D (`GPUColorWrite`,
   `writeMask`, `colorMask`, `magFilter`, `minFilter`, `GPUFilterMode`) are `typed` now.
 
+### Changed
+
+- **The bundle ceiling is set for each milestone, not raised in each pull request.** The owner decided
+  this on 2026-12-07 (`CLAUDE.md`, Merging). Each ceiling of `scripts/bundle-ceiling.json` is
+  `floor(measured * 1.03)`, where `bun scripts/bundle-boundary.ts` measured the number on
+  `2f68890e066b13b3079de35a67062286b27d4a9a`, the reference commit of the current milestone. The
+  earlier ceilings were 1% above the numbers at `c4a12d3fa2d4847809eeba52a1278dbedee2346c`, plus the
+  rises of `OWNER_RAISED`, which `src/bundle-ceiling-policy.test.ts` no longer holds. Inside a ceiling,
+  any pull request sets a budget of `scripts/bundle-budget.json` to the measured number.
+  `bun run bake:bundle-ceiling` sets the ceilings again at the end of a milestone. No budget and no
+  floor changes. Each ceiling before, measured, and after:
+
+  | Bundle                 | Number          | Ceiling before | Measured | Ceiling after |
+  | ---------------------- | --------------- | -------------: | -------: | ------------: |
+  | `typeshade/runtime`    | `bytes`         |         183170 |   183170 |        188665 |
+  | `typeshade/runtime`    | `split.initial` |          52563 |    52437 |         54010 |
+  | `typeshade/runtime`    | `split.total`   |         184690 |   184690 |        190230 |
+  | `typeshade/emit`       | `bytes`         |         127025 |   127025 |        130835 |
+  | `typeshade/emit`       | `split.initial` |         127025 |   127025 |        130835 |
+  | `typeshade/emit`       | `split.total`   |         127025 |   127025 |        130835 |
+  | `typeshade/fuse`       | `bytes`         |         126005 |   126005 |        129785 |
+  | `typeshade/fuse`       | `split.initial` |          17780 |    17767 |         18300 |
+  | `typeshade/fuse`       | `split.total`   |         126457 |   126457 |        130250 |
+  | `typeshade/algorithms` | `bytes`         |          71875 |    71834 |         73989 |
+  | `typeshade/algorithms` | `split.initial` |          70844 |    70781 |         72904 |
+  | `typeshade/algorithms` | `split.total`   |          70844 |    70781 |         72904 |
+  | `typeshade/random`     | `bytes`         |          53268 |    53252 |         54849 |
+  | `typeshade/random`     | `split.initial` |          52353 |    52252 |         53819 |
+  | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
+
 ### Fixed
 
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,

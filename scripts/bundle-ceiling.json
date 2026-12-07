@@ -1,26 +1,79 @@
 {
-  "reference": "c4a12d3fa2d4847809eeba52a1278dbedee2346c",
-  "factor": 1.01,
-  "ceilings": {
+  "reference": "2f68890e066b13b3079de35a67062286b27d4a9a",
+  "date": "2026-12-07",
+  "factor": 1.03,
+  "measured": {
     "typeshade/runtime": {
       "bytes": 183170,
-      "split": { "initial": 52563, "total": 184690 }
+      "split": {
+        "initial": 52437,
+        "total": 184690
+      }
     },
     "typeshade/emit": {
       "bytes": 127025,
-      "split": { "initial": 127025, "total": 127025 }
+      "split": {
+        "initial": 127025,
+        "total": 127025
+      }
     },
     "typeshade/fuse": {
       "bytes": 126005,
-      "split": { "initial": 17780, "total": 126457 }
+      "split": {
+        "initial": 17767,
+        "total": 126457
+      }
     },
     "typeshade/algorithms": {
-      "bytes": 71875,
-      "split": { "initial": 70844, "total": 70844 }
+      "bytes": 71834,
+      "split": {
+        "initial": 70781,
+        "total": 70781
+      }
     },
     "typeshade/random": {
-      "bytes": 53268,
-      "split": { "initial": 52353, "total": 52353 }
+      "bytes": 53252,
+      "split": {
+        "initial": 52252,
+        "total": 52252
+      }
+    }
+  },
+  "ceilings": {
+    "typeshade/runtime": {
+      "bytes": 188665,
+      "split": {
+        "initial": 54010,
+        "total": 190230
+      }
+    },
+    "typeshade/emit": {
+      "bytes": 130835,
+      "split": {
+        "initial": 130835,
+        "total": 130835
+      }
+    },
+    "typeshade/fuse": {
+      "bytes": 129785,
+      "split": {
+        "initial": 18300,
+        "total": 130250
+      }
+    },
+    "typeshade/algorithms": {
+      "bytes": 73989,
+      "split": {
+        "initial": 72904,
+        "total": 72904
+      }
+    },
+    "typeshade/random": {
+      "bytes": 54849,
+      "split": {
+        "initial": 53819,
+        "total": 53819
+      }
     }
   }
 }
