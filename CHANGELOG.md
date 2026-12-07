@@ -71,6 +71,16 @@ OD-6).
 
 ### Fixed
 
+- **`a op= literal` refuses a literal outside the target's range in the front end, in both halves**
+  (bug fix, Rules 12.6 and 5.1; audit finding CMP-005). Before, `a += 4294967295` with an `i32`
+  `a` gave `TS8015` (_Backend emit failed: typeshade [SD0017]: literal cannot be spelled by the
+  target — i32 literal 4294967295_) from `compile()` and nothing in the editor, while
+  `a = a + 4294967295` gave `TS8003`. The same held for `-=`, `*=`, `/=`, `%=`, `|=`, `&=` and `^=`
+  with an `i32` target and for a literal past `4294967295` with a `u32` target. Now `+=`, `-=`,
+  `*=`, `/=` and `%=` give the `TS8003` of the long spelling (_Type mismatch: cannot += i32 and f32
+  …_), and `|=`, `&=` and `^=` give `TS8003` _The value has to fit: 4294967295 is outside i32, which
+  holds -2147483648 to 2147483647 (§13)._ Tint refuses each of these forms and takes the neighbours
+  that still compile (`a += 2147483647`, `u += 4294967295`, `a &= -1`).
 - **The zero of a `bool` vector field of a class is `false`** (bug fix, Rule 12.6; audit finding
   CMP-001). Before, a class with a field `m: vec3b` that is built as a member of a tagged base, or
   by its own constructor, emitted `vec3<bool>(0u, 0u, 0u)` with no diagnostic, and Tint refuses that

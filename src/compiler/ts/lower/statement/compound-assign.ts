@@ -30,6 +30,7 @@ import {
   retargetLit,
 } from '../../numeric.js';
 import {
+  fitsTarget,
   isIntScalar,
   isKindlessBitwise,
   kindlessDeclaration,
@@ -197,7 +198,8 @@ function lowerAssignOpTo(
     typeof value.value === 'number' &&
     isNumericScalar(target.type) &&
     !statesType(right) &&
-    (!isIntScalar(target.type) || takesIntLiteral(value, right))
+    (!isIntScalar(target.type) ||
+      (takesIntLiteral(value, right) && fitsTarget(value.value, target.type)))
   ) {
     value = { op: 'lit', type: target.type, value: value.value };
   } else if (isVec(target.type) || isVec64(target.type) || isF64(target.type)) {

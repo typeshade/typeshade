@@ -147,7 +147,7 @@ function lowerBitwiseAssignOpTo(
       );
       return undefined;
     }
-    if (folded !== value && !isShift && !fitsTarget(folded.value, want)) {
+    if (!isShift && !fitsTarget(folded.value, want)) {
       pushDiag(
         diagnostics,
         sourceFile,
