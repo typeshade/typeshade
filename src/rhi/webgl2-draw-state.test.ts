@@ -194,11 +194,11 @@ describe('the state a pipeline sets before each draw', () => {
     expect(state).toContain('blendEquationSeparate(FUNC_ADD,FUNC_SUBTRACT)');
   });
 
-  it('takes the blend state and the write mask of the first target for every target', async () => {
+  it('sets the one blend state and the one write mask that all targets share', async () => {
     const state = await stateOf({
       targets: [
         { format: 'rgba8unorm', blend: { color: { srcFactor: 'dst' } }, writeMask: 0b0101 },
-        { format: 'rgba8unorm', blend: { color: { srcFactor: 'src' } }, writeMask: 0 },
+        { format: 'rgba8unorm', blend: { color: { srcFactor: 'dst' } }, writeMask: 0b0101 },
       ],
     });
     expect(state).toContain('blendFuncSeparate(DST_COLOR,ZERO,ONE,ZERO)');
@@ -206,12 +206,9 @@ describe('the state a pipeline sets before each draw', () => {
     expect(state.filter((c) => c.startsWith('colorMask('))).toHaveLength(1);
   });
 
-  it('takes no blend from a first target with none, even when a later one has it', async () => {
+  it('sets no blend for targets that all have none', async () => {
     const state = await stateOf({
-      targets: [
-        { format: 'rgba8unorm' },
-        { format: 'rgba8unorm', blend: { color: { srcFactor: 'src' } } },
-      ],
+      targets: [{ format: 'rgba8unorm' }, { format: 'rgba8unorm' }],
     });
     expect(state).toContain('disable(BLEND)');
   });

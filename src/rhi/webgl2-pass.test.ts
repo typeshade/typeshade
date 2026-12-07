@@ -129,12 +129,12 @@ describe('the start of a render pass on WebGL2', () => {
     expect(at(r.begin, 'getParameter(BLEND_COLOR)')).toBeLessThan(at(r.begin, 'blendColor('));
   });
 
-  it('clears each colour target with the call of its kind, padding the value to four', () => {
+  it('clears each colour target with the call of its kind', () => {
     const fake = setup();
     const r = recorded(fake, (d) => ({
       colorAttachments: [
-        colour(d, 'rgba8unorm', { loadOp: 'clear', clearValue: [0.5, 1] }),
-        colour(d, 'r32uint', { loadOp: 'clear', clearValue: [7] }),
+        colour(d, 'rgba8unorm', { loadOp: 'clear', clearValue: [0.5, 1, 0, 0] }),
+        colour(d, 'r32uint', { loadOp: 'clear', clearValue: [7, 0, 0, 0] }),
         colour(d, 'rg32sint', { loadOp: 'clear', clearValue: [-3, 2, 1, 0] }),
         colour(d, 'rgba8unorm', { loadOp: 'load', clearValue: [1, 1, 1, 1] }),
       ],
@@ -145,6 +145,23 @@ describe('the start of a render pass on WebGL2', () => {
       'clearBufferuiv(COLOR,1,[7,0,0,0])',
       'clearBufferiv(COLOR,2,[-3,2,1,0])',
     ]);
+  });
+
+  it('refuses a clear value of any other length than four at the begin, before it calls the context', () => {
+    for (const clearValue of [[0.5, 1, 0], [], [0, 0, 0, 0, 1]]) {
+      const fake = setup();
+      const { device } = fake;
+      const attachment = colour(device, 'rgba8unorm', { loadOp: 'clear', clearValue });
+      const mark = fake.calls.length;
+      expect(() =>
+        device.createCommandEncoder().beginRenderPass({ colorAttachments: [attachment] }),
+      ).toThrow(
+        new TypeError(
+          `beginRenderPass: clearValue has ${clearValue.length} numbers; a colour has 4.`,
+        ),
+      );
+      expect(fake.calls.length).toBe(mark);
+    }
   });
 
   it('clears the depth, then the stencil, to the values it is given or to 1 and 0', () => {
