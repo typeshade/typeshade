@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { f32T, i32T, type Expr, type SourceSpan, type Stmt } from '../../../ir/index.js';
+import { tryUnroll } from './copies.js';
+import type { ForStmt } from './trip-count.js';
+
+const span = (start: number): SourceSpan => ({
+  file: 'a.shade.ts',
+  start,
+  length: 3,
+  line: 1,
+  character: start,
+  endLine: 1,
+  endCharacter: start + 3,
+});
+const lit = (value: number): Expr => ({ op: 'lit', type: f32T, value });
+const counter = (name: string): Expr => ({ op: 'varref', type: i32T, name });
+
+const loopOver = (body: Stmt[]): ForStmt => ({
+  s: 'for',
+  init: { s: 'var', name: 'i', type: i32T, init: { op: 'lit', type: i32T, value: 0 } },
+  cond: {
+    op: 'compare',
+    type: i32T,
+    cop: '<',
+    a: counter('i'),
+    b: { op: 'lit', type: i32T, value: 2 },
+  },
+  update: {
+    s: 'assignOp',
+    target: counter('i'),
+    bop: '+',
+    expr: { op: 'lit', type: i32T, value: 1 },
+  },
+  body,
+});
+
+describe('tryUnroll copies a local declaration with its span', () => {
+  const body: Stmt[] = [
+    { s: 'let', name: 't', expr: lit(1), span: span(10) },
+    { s: 'var', name: 'v', type: f32T, init: lit(2), span: span(20) },
+    { s: 'var', name: 'w', type: f32T, span: span(30) },
+  ];
+  const copies = tryUnroll(loopOver(body), { n: 0 })!;
+
+  it('unrolls the loop into two renamed copies', () => {
+    expect(copies.map((s) => ('name' in s ? s.name : ''))).toEqual([
+      '_u0_t',
+      '_u0_v',
+      '_u0_w',
+      '_u1_t',
+      '_u1_v',
+      '_u1_w',
+    ]);
+  });
+
+  it('keeps the span of every let and var in every copy', () => {
+    expect(copies.map((s) => (s.s === 'let' || s.s === 'var' ? s.span : undefined))).toEqual([
+      span(10),
+      span(20),
+      span(30),
+      span(10),
+      span(20),
+      span(30),
+    ]);
+  });
+
+  it('keeps the init of a var that has one and none on a var that has none', () => {
+    expect(copies.map((s) => (s.s === 'var' ? 'init' in s : undefined))).toEqual([
+      undefined,
+      true,
+      false,
+      undefined,
+      true,
+      false,
+    ]);
+  });
+});

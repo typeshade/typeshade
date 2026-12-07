@@ -33,10 +33,35 @@
 //      land-cover match chains).
 
 import type { Expr, Stmt, FuncDecl, ModuleDecl } from '../ir/nodes.js';
+import { moduleDeclaredNames } from '../ir/declared-names.js';
 import { i32T, type ShaderType } from '../ir/types.js';
+import { eachStmtExpr } from '../ir/visit.js';
+import { collectLocals } from './opt/expr-utils.js';
 
 interface Counter {
   n: number;
+  readonly taken: ReadonlySet<string>;
+}
+
+function freshSlotName(counter: Counter): string {
+  let name = `_mr_${counter.n++}`;
+  while (counter.taken.has(name)) name = `_mr_${counter.n++}`;
+  return name;
+}
+
+function takenNames(m: ModuleDecl, f: FuncDecl): Set<string> {
+  const taken = moduleDeclaredNames(m);
+  for (const p of f.params) taken.add(p.name);
+  collectLocals(f.body, taken);
+  return taken;
+}
+
+function updateContainsMatch(update: Stmt): boolean {
+  let found = false;
+  eachStmtExpr(update, (e) => {
+    if (exprContainsMatch(e)) found = true;
+  });
+  return found;
 }
 
 /** Rewrites every `matchExpr` in a module into a form the backends can emit: a hoisted
@@ -62,14 +87,14 @@ interface Counter {
 export function lowerModule(m: ModuleDecl): ModuleDecl {
   return {
     ...m,
-    funcs: m.funcs.map(lowerFunc),
+    funcs: m.funcs.map((f) => lowerFunc(m, f)),
   };
 }
 
-function lowerFunc(f: FuncDecl): FuncDecl {
+function lowerFunc(m: ModuleDecl, f: FuncDecl): FuncDecl {
   // Per-fn counter so slot names stay readable (`_mr_0`, `_mr_1`, …) and
   // the diff-test snapshots remain stable across re-emits.
-  const counter: Counter = { n: 0 };
+  const counter: Counter = { n: 0, taken: takenNames(m, f) };
   return { ...f, body: lowerStmtList(f.body, counter) };
 }
 
@@ -113,7 +138,7 @@ function hoistMatchExprs(s: Stmt, counter: Counter): { hoisted: Stmt[]; rewritte
     if (walked.op !== 'matchExpr') return walked;
 
     const armCount = walked.cases.length;
-    const slotName = `_mr_${counter.n++}`;
+    const slotName = freshSlotName(counter);
     const slotType: ShaderType = walked.type;
     const slotRef: Expr = { op: 'varref', type: slotType, name: slotName };
     const assignSlot = (value: Expr): Stmt => ({ s: 'assign', target: slotRef, expr: value });
@@ -247,7 +272,7 @@ function walkStmtExprs(s: Stmt, visit: (e: Expr) => Expr): Stmt {
       if (
         exprContainsMatch(s.cond) ||
         (s.init.s === 'var' && s.init.init !== undefined && exprContainsMatch(s.init.init)) ||
-        (s.update.s === 'assign' && exprContainsMatch(s.update.expr))
+        updateContainsMatch(s.update)
       ) {
         throw new Error(
           'typeshade: matchExpr in a for-loop header (init/cond/update) is not lowerable — hoisting evaluates it once instead of per-iteration. Compute it into a var inside the loop body (or before the loop if truly invariant).',

@@ -16,6 +16,7 @@
 // (map/src/shaders/dsl/optimize.test.ts), and the examples emit-goldens byte gate.
 
 import type { ModuleDecl, FuncDecl } from '../../ir/index.js';
+import { inheritDeclaredNames } from '../../ir/declared-names.js';
 import { fnReads, fnWrites, inheritEffects } from '../effects.js';
 import { varToLet } from './var-to-let.js';
 import { constProp } from './const-prop.js';
@@ -134,6 +135,7 @@ export function optimize(
   const step = (mod: ModuleDecl, pass: OptPass): ModuleDecl => {
     const out = pass(mod);
     inheritEffects(mod, out);
+    inheritDeclaredNames(mod, out);
     return out;
   };
   if (onPass === undefined) return passes.reduce(step, m);
@@ -236,6 +238,7 @@ function fnFixpoint(
     // write to `dst` only if the pass can see `store`, which this view does not hold.
     const view: ModuleDecl = { ...m, funcs: [cur] };
     inheritEffects(m, view);
+    inheritDeclaredNames(m, view);
     const next = optimize(view, passes, onPass).funcs[0]!;
     if (irEqual(next, cur)) return next;
     cur = next;

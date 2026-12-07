@@ -101,6 +101,68 @@ OD-6).
 
 ### Fixed
 
+- **An attribute type written in place with options where no entry input or output stands is refused with `TS8028`, in both halves** (bug fix, Rule 6.6, OD-13, closes #2023). Before, the options of `builtin<…>` and `location<…>` written in the result of a helper function or a method, a local or module variable, an accessor, an arrow function, a type assertion or a type parameter constraint were dropped with no diagnostic. Now each is one `TS8028` on the options, and the editor reports the same sentence and no `typescript` error on that span. An entry's parameter, result and struct field, a type alias target and a parenthesised or nested attribute type at those places read as before. Scope: an attribute type written behind a type alias (`type P = builtin<"position", { invariant: true }>` used as an entry parameter, result or field) still loses its options with no word; reading it is open work. The options of an unused interface field are still read by nothing. `checkDeclarationDecorators` moved to `builtin-check/declaration-decorators.ts`, and the baseline of `builtin-check.ts` fell by 16 lines. No bundle number rises.
+- **The bundle budgets rise by what the fixes of findings D-1, D-2, D-6 and D-7 add** (the audit of
+  `src/core/` of 2026-12; `CLAUDE.md`, Merging, The bundle budget and its ceiling). Each number is the
+  measured one. `typeshade/runtime`: `bytes` 183170 to 183395 (+225), `split.total` 184690 to 184904
+  (+214). `typeshade/emit`: `bytes`, `split.initial` and `split.total` 127025 to 127317 (+292).
+  `typeshade/fuse`: `bytes` 126005 to 126273 (+268), `split.total` 126457 to 126649 (+192). Each new
+  number is under its ceiling of `scripts/bundle-ceiling.json` (188665, 190230, 130835, 129785 and 130250),
+  and no ceiling changes. The other numbers do not change.
+- **`compileModule(m).dispatch` reads and writes a bound CPU texture** (bug fix, finding D-4 of the audit of
+  `src/core/` of 2026-12). With a `CpuTexture` bound to a storage texture, `textureLoad`, `textureStore` and
+  `textureDimensions` ran in `fns` and in `compileModuleJs`, and `dispatch` of the oracle threw
+  "'textureLoad' is GPU-only and not computable here". The stepping walk now takes the bound texture first,
+  as the other two walks do. A call with no CPU texture bound keeps its error text, and `gpuStubs: true`
+  keeps its placeholder values.
+- **`compileModule(m).dispatch` gives each invocation its own copy of a private variable** (bug fix,
+  finding D-3 of the audit of `src/core/` of 2026-12). A module variable whose initializer is a vector, a
+  matrix, a struct or an array (`let p: vec2 = C`) was one shared value in the stepping walk, so a write of
+  one invocation was read by the next: `out[gid.x] = p.x; p.x = p.x + 10.` gave `[1, 11, 21, 31]` from
+  `dispatch` of the oracle and `[1, 1, 1, 1]` from `fns` and from `compileModuleJs`. The stepping walk, its
+  lockstep scheduler and its phased run now copy the initializer for each invocation, and `dispatch` gives
+  `[1, 1, 1, 1]`.
+- **A `let` or a `var` that inlining or unrolling renames keeps its source span** (bug fix, finding D-8 of
+  the audit of `src/core/` of 2026-12). `renameStmt` of `inline-linear.ts` and `renameLocals` of
+  `opt/unroll/copies.ts` built the statement again from its name, type and value, and lost the `span`.
+  Both now keep every field of the statement. The emitted text does not change (the goldens are equal). The
+  stepped debugger skips a statement with no span, so such a declaration can now be a stop and take a
+  breakpoint, and a diagnostic that reads the span of such a statement now gives its position.
+- **`lowerComputeToFragment` refuses a compound write of the output** (bug fix, finding D-6 of the audit of
+  `src/core/` of 2026-12; the path of the IR, which no `"use typeshade"` source reaches through `compile()`).
+  The lowering read a plain assignment as the output write and not a compound one. `out[gid.x] += 1` was
+  refused with a wrong count ("expected exactly ONE output write to 'out', found 0"), and
+  `out[gid.x] = 1; out[gid.x] += 1` gave a module whose body wrote a binding that it no longer declared. Both
+  are now refused, also through a member (`out[gid.x].x += 1`), with one sentence: "glsl-es300 compute-emul: output write 'out[…]' is a compound
+  assignment, which reads the output; a read of the output is not supported yet in the fragment form of a
+  compute entry". A kernel with one plain write lowers as before.
+- **A forward-mode derivative keeps the qualifiers of the parameters that it copies** (bug fix, OD-5,
+  finding D-5 of the audit of `src/core/` of 2026-12). `grad(m, 'f', 'k')` of a function that writes a
+  parameter (`p.a = p.a + 1`) copied each parameter as its name and type only, so the derivative lost
+  `mode: 'inout'`: its WGSL took the struct by value and wrote it, and the caller's object did not change.
+  `grad` and the tangent of a callee (`<name>_jvp`) now copy the name, the type and the `mode`. The
+  derivative takes `ptr<function, P>` and writes the caller's object, as the function does. An attribute of
+  an entry parameter (`builtin`, `location`) is not copied, as before: the derivative is no entry.
+- **`lowerModule` refuses a `matchExpr` in a compound `for` update, and its slot avoids the declared names**
+  (bug fix, Rule 3.2, finding D-7 of the audit of `src/core/` of 2026-12; `matchExpr` is a form of the IR
+  builder, not of a `"use typeshade"` source). The guard of the `for` header read a plain assignment only,
+  so `i += matchExpr(…)` passed `lowerModule` and failed later in the emit with another sentence. The guard
+  now reads every expression of the update. The slot `_mr_<n>` took no test against other names, so a
+  module variable `_mr_0` was hidden by the slot. The slot now avoids the parameters and the locals of its
+  function and every name that the module declares.
+- **A conditional between two objects compiles beside a local named `_sel0`** (bug fix, Rule 3.2, finding
+  D-2 of the audit of `src/core/` of 2026-12). `const r = c ? r1 : r2` between two class instances takes a
+  slot `_sel<n>`. The slot took no test against other names, so a program that declares a local or a module
+  variable `_sel0` was refused with `TS8015` (`SD0112`, "a local name is declared twice in one function"),
+  or emitted a local that hid the module variable. The slot now avoids the parameters and the locals of its
+  function and every name that the module declares. A program with no such name emits the same text.
+- **A temporary of `if-convert` no longer hides a module variable of its name** (bug fix, Rule 3.2,
+  finding D-1 of the audit of `src/core/` of 2026-12). A module variable named `_ifc0` beside an `if` that
+  the compiler turns into `select` gave `let _ifc0 = …` inside the function, which hid the variable: the
+  WGSL was invalid and `compile()` reported nothing. The temporary now avoids every name that the module
+  declares (a function, also one that is not the function being optimized, a binding, a constant, a struct,
+  a module variable, an extern and its spellings, an override), so it
+  is `_ifc1` there. A program with no such name emits the same text as before.
 - **An attribute type behind a type alias is read as its target** (bug fix, Rule 4.2 and Rule 6.6,
   closes #2083). Before, `type L = location<3, vec4>` lost its number (`@location(0)`),
   `type P = builtin<"position", { invariant: true }>` lost `@invariant`, `type I = builtin<"vertex_index">`
@@ -111,9 +173,12 @@ OD-6).
   result and a struct field, the module and the refusals of the attribute type written in place, in
   both halves. A vertex result written as an alias of `location<…>` is `TS8020` with the alias name:
   `The result is written L, which is location<3, …>.` A name that a generic parameter or an inner
-  declaration binds is not read as the alias. Left as it is: a generic alias (`type B<N> = builtin<N>`,
-  `TS8002`), an alias inside a union, an intersection or an array, an alias as the parameter of a
-  helper function, and `typeof`, an indexed access and `Pick`.
+  declaration binds is not read as the alias. Programs that compiled before and are refused now: an
+  alias of `builtin<…>` or `location<…>` as the parameter of a helper function or of a compute entry
+  (`function h(p: P): vec4`) was accepted and its attribute dropped with no word; it is `TS8028`
+  (`TS8029` on a compute entry) now, as the written form is. Write the plain type, `p: vec4`. Left as
+  it is: a generic alias (`type B<N> = builtin<N>`, `TS8002`), an alias inside a union, an
+  intersection or an array, and `typeof`, an indexed access and `Pick` (issue #2090).
 
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was

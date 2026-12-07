@@ -29,9 +29,10 @@ import { isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
 import { validate } from '../passes/validate.js';
 import { autoVars } from '../passes/opt/index.js';
 import { froundF32 } from '../passes/precision.js';
-import { evalExpr, makeCtx, runFunction, type StepCtx } from './interp.js';
+import { makeCtx, runFunction, type StepCtx } from './interp.js';
 import { PhaseSplitError, splitPhases, type PhasePlan } from '../passes/phase-split.js';
 import { runPlan } from './phased.js';
+import { initialPrivates } from './privates.js';
 import type { ConsoleSink } from '../console.js';
 import type { CpuPrecision, DispatchReport } from '../oracle.js';
 
@@ -43,13 +44,6 @@ const isBarrierStmt = (s: Stmt): boolean =>
   s.expr.op === 'call' &&
   s.expr.declRef === undefined &&
   isBarrierIntrinsic(s.expr.fn);
-
-function drain<T>(g: Generator<unknown, T, void>): T {
-  for (;;) {
-    const n = g.next();
-    if (n.done) return n.value;
-  }
-}
 
 type Vec3 = readonly [number, number, number];
 
@@ -270,16 +264,6 @@ export function dispatchCompute(
   const size = resolveWorkgroupShape(declaredShape, decl.workgroupSizeOverrides, base.overrides);
   for (const [k, v] of Object.entries(bindings)) base.bindings[k] = v;
   const vars = prepared.vars ?? [];
-  const privatesOf = (): Record<string, CpuValue> => {
-    const out: Record<string, CpuValue> = {};
-    for (const v of vars) {
-      if (v.space !== 'private') continue;
-      out[v.name] = v.init
-        ? drain(evalExpr(v.init, new Map(), base))
-        : zeroOf(v.type, base.structs, base.overrides);
-    }
-    return out;
-  };
   let phases = 0;
   let invocations = 0;
   for (let wz = 0; wz < nwg[2]; wz++) {
@@ -302,7 +286,7 @@ export function dispatchCompute(
               );
               const ctx: StepCtx = {
                 ...base,
-                privates: privatesOf(),
+                privates: initialPrivates(vars, base),
                 lockstep: true,
                 // Each event says which invocation made it, as a decoded GPU event does
                 // (surface §66), so the two can be compared entry for entry.
