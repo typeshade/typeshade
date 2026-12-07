@@ -479,6 +479,17 @@ work, and keep yourself to orchestration).
   baseline update.
 - The orchestrator checks each report's key facts itself before it commits or merges.
 
+The owner's rule, given on 2026-12-07: "처리할때 필요시 에이전트를 사용하는것도 적절한 에이전트를
+골라주세요 여러 모델이 있으니까" (English: when an agent is needed, pick the fitting agent, because
+there are several models). The roles above are the default, and the orchestrator chooses the
+agent and the model for each task:
+
+- A stronger model does the work where a miss is costly: an independent review of a fix of a
+  lifetime or of concurrency, a choice of design, and a root-cause analysis that a cheaper model
+  got wrong or left unsure. At least one of two independent reviews uses it.
+- A cheaper model does the work where a stronger one adds nothing.
+- A report names the model of a sub-agent when the result rests on its judgement.
+
 ## Sessions and the usage budget
 
 The account has a weekly usage limit. The sessions of the structure refactoring reached it on
