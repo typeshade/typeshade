@@ -4,7 +4,8 @@ import { boolT, f32T, i32T, type ShaderType } from '../../core/ir/types.js';
 import { compile } from './compile.js';
 import type { Binding, LoweringScope } from './context.js';
 import { bothRefuse } from '../../testing/both-halves.js';
-import { analyzeCountedFor, boundWrittenIn, openLoopError } from './loop-bound.js';
+import { analyzeCountedFor, boundWrittenIn } from './loop-bound/counted-for.js';
+import { openLoopError } from './loop-bound/open-loop.js';
 
 const lit = (value: number, type: ShaderType = i32T): Expr => ({ op: 'lit', type, value });
 const ref = (name: string, type: ShaderType = i32T): Expr => ({ op: 'varref', type, name });

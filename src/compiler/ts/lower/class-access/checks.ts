@@ -5,18 +5,15 @@ import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { type LoweringScope } from '../../context.js';
 import { TS_CODES, type TsCode } from '../../codes.js';
 import { makeDiagnostic } from '../../diagnostic.js';
+import { classExtends, keywordAccessVia, memberDeclarationInChain } from '../../class-names.js';
 import {
   accessorFnName,
   emittedMemberName,
   isPrivateName,
-  classExtends,
-  keywordAccessOf,
-  keywordAccessVia,
-  memberDeclarationInChain,
-  privateOwner,
-  staticFieldDeclarations,
-  type KeywordAccess,
-} from '../../class-names.js';
+} from '../../class-names/member-names.js';
+import { keywordAccessOf, type KeywordAccess } from '../../class-names/member-modifiers.js';
+import { privateOwner } from '../../class-names/private-owner.js';
+import { staticFieldDeclarations } from '../../class-names/static-fields.js';
 import { classFunctionOf, methodFnName } from '../class-methods/model.js';
 import type { ClassFunction } from '../class-methods/model.js';
 

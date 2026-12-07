@@ -6,7 +6,7 @@ import type { Stmt } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
-import { foldConstNumber } from '../../loop-bound.js';
+import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { fitsTarget } from '../../lit-coerce.js';
 import { keyTypeText, keysOf, sameKeys } from '../../key-types.js';
 import { TS_CODES } from '../../codes.js';

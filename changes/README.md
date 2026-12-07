@@ -75,7 +75,8 @@ does not record where a request came from.
    site and editor establish those impacts. Review starts with a proposal-only PR and `status: draft`.
    Before the owner decides, the proposal passes an independent review (below).
 2. **Accepted.** Discussion happens on that pull request. Merging it with `status: accepted` is
-   the agreement.
+   the agreement. When the owner answers the questions of the proposal, the answer covers the
+   merge once the reviews and the required checks pass (OD-14, change 4).
 3. **Implementation.** Each pull request that implements the proposal has a commit message line
    `Change: NNNN`. CI (`scripts/changes.ts`) checks two things:
    - The proposal is accepted on the base branch.
@@ -98,6 +99,15 @@ does not record where a request came from.
 A change the criteria catch but that truly needs no proposal, such as a typo inside a rule,
 says why on a line of its own in the commit message: `Change: none, <reason>`. That line stays
 in the history, where a reviewer reads it.
+
+A fix that makes the compiler follow an existing rule of `docs/language-design.md` or an entry of
+`docs/owner-decisions.md` needs no proposal (OD-14, change 2). This holds also when the fix adds
+a refusal sentence or a surface row. The commit says `Change: none, <reason>` and names the rule
+or the entry. Three conditions hold:
+
+1. Two independent reviews have run, and the required checks are green.
+2. After the merge, a report gives one example before and after.
+3. The fix adds no author-facing name (above).
 
 ## Independent review
 

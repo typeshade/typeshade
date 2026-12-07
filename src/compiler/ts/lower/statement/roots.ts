@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { LoweringScope, type Binding } from '../../context.js';
-import { emittedMemberName } from '../../class-names.js';
+import { emittedMemberName } from '../../class-names/member-names.js';
 import {
   inheritedPrivateStaticField,
   staticFieldRead,

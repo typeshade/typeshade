@@ -12,6 +12,7 @@ import { compile } from '../../compiler/ts/compile.js';
 import { dispatchCompute } from '../debug/dispatch.js';
 import { runGlModel } from './gl-model.js';
 import { PROGRAMS } from './compute-programs.js';
+import { GROUP_15_PROGRAMS } from './compute-programs/group-15.js';
 import { lowerMemoryWords } from '../passes/memory-words.js';
 import { splitPhases } from '../passes/phase-split.js';
 import { autoVars } from '../passes/opt/index.js';
@@ -36,7 +37,7 @@ function both(m: ModuleDecl, entry: string, workgroups: number, make: () => Bind
 }
 
 describe("the GL executor, modelled on words, leaves the oracle's memory (change 0054)", () => {
-  for (const [name, p] of Object.entries(PROGRAMS)) {
+  for (const [name, p] of Object.entries({ ...PROGRAMS, ...GROUP_15_PROGRAMS })) {
     it(name, () => {
       const r = both(moduleOf(p.src), p.entry, p.workgroups, p.bindings);
       expect(r.model).toEqual(r.oracle);

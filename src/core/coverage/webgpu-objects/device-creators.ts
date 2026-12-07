@@ -7,7 +7,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createBuffer()`',
     covers: ['GPUDevice.createBuffer'],
     evidence:
-      'src/runtime/program.ts#BufferPool.take; src/core/host-entry.ts#storageBuffer|zeroedBuffer; src/runtime/gl-draw.ts#GlDrawing.uploaded; src/runtime/gl-draw.ts#fresh',
+      'src/runtime/program.ts#BufferPool.take; src/core/host-entry.ts#storageBuffer|zeroedBuffer; src/runtime/gl-draw/drawing.ts#GlDrawing.uploaded; src/runtime/gl-draw/buffer-data.ts#fresh',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: typed('scripts/compile-gate.ts'),
   },
@@ -27,7 +27,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createSampler()`',
     covers: ['GPUDevice.createSampler'],
     evidence:
-      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/runtime/gl.ts#GlRuntimeImpl.sampler; src/runtime/gl-draw.ts#GlSamplerImpl',
+      'src/runtime/resources.ts#SamplerImpl; src/rhi/webgpu.ts#WebGpuDevice.createSampler; src/runtime/gl.ts#GlRuntimeImpl.sampler; src/runtime/gl-draw/sampler.ts#GlSamplerImpl',
     webgpu: typed('journeys/engine/engine.mjs', 'rt.sampler()'),
     webgl2: typed('scripts/compile-gate.ts', 'rt.sampler()'),
   },
@@ -52,7 +52,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     evidence:
       'src/runtime/program.ts#ProgramImpl~"createBindGroupLayout"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroupLayout',
     webgpu: typed('src/runtime/runtime.test.ts'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no bind group layout object'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no bind group layout object'),
   },
   {
     table: 'A',
@@ -61,7 +61,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     covers: ['GPUDevice.createPipelineLayout'],
     evidence: 'src/runtime/program.ts#ProgramImpl~"layouts.push(layout)"',
     webgpu: typed('journeys/textures/journey.mjs'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no pipeline layout object'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no pipeline layout object'),
   },
   {
     table: 'A',
@@ -70,7 +70,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     covers: ['GPUDevice.createBindGroup'],
     evidence: 'src/runtime/runtime.ts#RuntimeImpl.bindGroup',
     webgpu: typed('src/runtime/runtime.test.ts'),
-    webgl2: na('WebGPU-only concept: WebGL2 has no bind group object'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no bind group object'),
   },
   {
     table: 'A',
@@ -80,7 +80,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     evidence: 'src/runtime/program.ts#ProgramImpl.constructor',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no shader module object; a program compiles its source with createShader',
+      'a WebGPU API object, not a capability: WebGL2 has no shader module object; a program compiles its source with createShader',
     ),
   },
   {
@@ -102,7 +102,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     name: '`GPUDevice.createRenderPipeline()`',
     covers: ['GPUDevice.createRenderPipeline'],
     evidence:
-      'src/runtime/program.ts#ProgramImpl.render; src/runtime/gl.ts#GlProgramImpl.render; src/runtime/gl-draw.ts#GlRenderPrograms~"createRenderPipeline"',
+      'src/runtime/program.ts#ProgramImpl.render; src/runtime/gl.ts#GlProgramImpl.render; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"createRenderPipeline"',
     webgpu: typed('src/runtime/runtime.test.ts', 'the async form is used'),
     webgl2: typed(
       'scripts/compile-gate.ts',
@@ -117,7 +117,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     evidence: 'src/rhi/webgpu.ts#WebGpuDevice.createComputePipeline~"createComputePipelineAsync"',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no asynchronous pipeline creation; a WebGL2 program is linked when it is made',
+      'a WebGPU API object, not a capability: WebGL2 has no asynchronous pipeline creation; a WebGL2 program is linked when it is made',
     ),
   },
   {
@@ -128,7 +128,7 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     evidence: 'src/runtime/program.ts#ProgramImpl.render',
     webgpu: typed('src/runtime/runtime.test.ts'),
     webgl2: na(
-      'WebGPU-only concept: WebGL2 has no asynchronous pipeline creation; a WebGL2 program is linked when it is made',
+      'a WebGPU API object, not a capability: WebGL2 has no asynchronous pipeline creation; a WebGL2 program is linked when it is made',
     ),
   },
   {
@@ -147,7 +147,11 @@ export const DEVICE_CREATORS_ROWS: readonly Row[] = [
     covers: ['GPUDevice.createRenderBundleEncoder'],
     evidence: 'src/runtime/runtime.ts#Runtime.device',
     webgpu: raw('Runtime.device', 'rt.device'),
-    webgl2: na('WebGPU render bundles; WebGL2 has no bundle object'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',

@@ -4,7 +4,7 @@ import ts from 'typescript';
 import { compile } from './compile.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import { parseParams } from './lower/function.js';
+import { parseParams } from './lower/function-signature/parameters.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';
 
 const FILE = '/class-member.shade.ts';

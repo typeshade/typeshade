@@ -6,7 +6,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { irNameOf, type LoweringScope } from '../context.js';
 import { TS_CODES } from '../codes.js';
 import { withSpan } from '../span.js';
-import { accessorFnName, emittedMemberName } from '../class-names.js';
+import { accessorFnName, emittedMemberName } from '../class-names/member-names.js';
 import { classFunctionOf, isCollidedFunction, type ClassFunction } from './class-methods/model.js';
 import { mutatingReceiver } from './class-methods/mutating.js';
 import {
@@ -36,23 +36,6 @@ import { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/
 import { callOf } from './class-access/accessor-call.js';
 import type { AccessorTarget } from './class-access/accessor-target.js';
 import { superAccessorTarget } from './class-access/super-access.js';
-export {
-  destructuredGetter,
-  getterInChain,
-  refuseWriteThroughGetter,
-} from './class-access/getter-use.js';
-export { lowerSuperAccessorRead } from './class-access/super-access.js';
-export type { AccessorTarget } from './class-access/accessor-target.js';
-export { checkPrivateStatic, checkInheritedPrivateStatic } from './class-access/private-static.js';
-export {
-  checkPrivateAccess,
-  checkKeywordAccess,
-  checkFunctionAccess,
-  checkFieldAccess,
-  checkStaticFieldAccess,
-  memberFunctionOf,
-  visibleField,
-} from './class-access/checks.js';
 
 export function lowerAccessorRead(
   node: ts.PropertyAccessExpression,

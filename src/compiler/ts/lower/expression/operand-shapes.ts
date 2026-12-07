@@ -2,7 +2,7 @@ import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
-import { foldConstNumber } from '../../loop-bound.js';
+import { foldConstNumber } from '../../loop-bound/fold-const.js';
 
 export function intElem(t: ShaderType): 'i32' | 'u32' | undefined {
   const k = t.kind === 'vec' ? t.elem : typeKey(t);

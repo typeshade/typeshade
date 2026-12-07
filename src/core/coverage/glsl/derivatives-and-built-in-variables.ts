@@ -55,11 +55,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test asserts the WGSL instance_index input',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test asserts the GLSL text of gl_InstanceID',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'C',
@@ -108,11 +104,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test asserts the WGSL front_facing input',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test asserts the GLSL text of gl_FrontFacing',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'C',
@@ -141,11 +133,7 @@ export const DERIVATIVES_AND_BUILT_IN_VARIABLES_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test asserts the WGSL frag_depth output',
       645,
     ),
-    webgl2: gap(
-      15,
-      'typed in code; no test reads it on this target (Rule 11.18): no test asserts the GLSL text of gl_FragDepth',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'C',

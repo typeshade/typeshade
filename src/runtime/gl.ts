@@ -9,7 +9,10 @@ import { type Pack, type PackBindings } from '../core/manifest-types.js';
 import { checkManifest, type Program } from './program.js';
 import type { Sampler, SamplerOptions, Texture, TextureOptions } from './resources.js';
 import type { Frame, LoadOptions, PassTargets, RenderPass, Runtime } from './runtime.js';
-import { GlDrawing, GlSamplerImpl, GlTextureImpl, recordPass } from './gl-draw.js';
+import { GlDrawing } from './gl-draw/drawing.js';
+import { GlSamplerImpl } from './gl-draw/sampler.js';
+import { GlTextureImpl } from './gl-draw/texture.js';
+import { recordPass } from './gl-draw/record-pass.js';
 import { GlFrameImpl } from './gl/frame.js';
 
 export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {

@@ -1,14 +1,13 @@
 import ts from 'typescript';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
+import { baseClassOf, memberDeclarationInChain } from '../class-names.js';
 import {
-  baseClassOf,
   emittedMemberName,
-  holdsFunction,
   isPrivateName,
-  isStaticMember,
-  memberDeclarationInChain,
   writtenMemberName,
-} from '../class-names.js';
+} from '../class-names/member-names.js';
+import { holdsFunction } from '../class-names/method-shape.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
 import { qualifiedParts } from '../namespaces.js';
 import type { CollectedStruct } from '../struct-model.js';
 import { classDiag } from './diagnostics.js';

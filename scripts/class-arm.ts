@@ -80,7 +80,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { GALLERY_DIR } from '../examples/_example-file.js';
 import { fileURLToPath } from 'node:url';
 import { compile } from '../src/compiler/ts/compile.js';
-import { authorTypeText } from '../src/compiler/ts/context.js';
+import { authorTypeText } from '../src/compiler/ts/written-context.js';
 import { hostFace, type HostExport } from '../src/compiler/ts/host-face.js';
 import { REASON } from '../src/compiler/ts/host-face-shared.js';
 import type { CpuValue } from '../src/core/cpu-runtime.js';

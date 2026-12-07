@@ -9,7 +9,7 @@ import { TS_CODES } from '../codes.js';
 import { retargetDeclaredIntLit } from '../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { spanOf } from '../span.js';
-import { captureArguments } from './local-functions.js';
+import { captureArguments } from './local-functions/captures.js';
 import { type FunctionShape } from './function-types.js';
 import { liftWritten } from './function-args.js';
 import { namedFunction } from './array-methods/named-function.js';
@@ -19,8 +19,6 @@ import { bare, rootKey, pathRoot, rebase, pathKey } from './array-methods/captur
 import { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 import { lowerValueMethod } from './array-methods/value-methods.js';
 import { loopFunction, type Method } from './array-methods/loop-function.js';
-export type { Method } from './array-methods/loop-function.js';
-export { KERNEL_LOOPS } from './array-methods/loop-limits.js';
 
 const METHODS: ReadonlyMap<string, string> = new Map([
   ['map', 'f'],

@@ -5,9 +5,9 @@ import {
   accessorFnName,
   emittedMemberName,
   isPrivateName,
-  isStaticMember,
   writtenMemberName,
-} from '../../class-names.js';
+} from '../../class-names/member-names.js';
+import { isStaticMember } from '../../class-names/member-modifiers.js';
 import type { MemberFunction } from './model.js';
 import { methodFnName, MISSING_HALF, superFieldKey } from './model.js';
 import { accessorHalf, memberFunctionsOf } from './member-lookup.js';

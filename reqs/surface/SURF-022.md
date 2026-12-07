@@ -3,7 +3,7 @@ active: true
 derived: false
 level: 22
 links:
-- RULE-0704: P1twcPpf3hiCsLhpxiaGPnr3p351ryHA21Lb6poGwN4=
+- RULE-0704: -7MxBdqn2dlXnuxCIG_MQcnlSdbDZ24LXPej0gTgUNM=
 - RULE-1112: 30yuoBdpwkfDlJLbGKIzbnlOXHnKqWPpqDe7V6UDujU=
 - RULE-1127: HO5pDxhBwF9y0_WL-YZEc2CtsxZ3G_m6vpPp5kI-C28=
 normative: true

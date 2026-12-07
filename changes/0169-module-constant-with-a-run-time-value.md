@@ -285,7 +285,7 @@ expression in a function.
   the lift takes. The bullets below give each site and what the pull request does to it.
   - **Fact (search of `src/` at `0340ade`, repeated at `bbfbf65c`).** `constCallOutsideDomain` has
     three readers: `refuseConstCall` (`src/compiler/ts/lower/const-call.ts`), its re-export in
-    `src/compiler/ts/loop-bound.ts` and `src/compiler/ts/loop-bound-fold.test.ts`.
+    `src/compiler/ts/loop-bound.ts` and `src/compiler/ts/loop-bound-fold.test.ts`. <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/compiler/ts/loop-bound/ -->
   - **Fact (`bbfbf65c`).** The module-scope refusals that 0168 added live in `moduleZeroDivision`
     (a float divisor of zero), `refuseF32OutOfRange` (a value past the range of f32), the range
     branch of `refuseConstCall` and `foldsToZero` of `isFoldableValueExpr`. Question 3 (decided)
@@ -1058,7 +1058,7 @@ no diagnostic code and no surface form. It removes refusals.
   `module-const-invariants`, `zero-divisor`, `const-call-domain`, `module-const-value`, and
   `module-const-f64`, which keeps its `f64` refusal). The
   older list: the module branch of `refuseConstCall`, `constCallOutsideDomain` with its re-export
-  in `src/compiler/ts/loop-bound.ts` and its readers in `loop-bound-fold.test.ts`, the module-scope
+  in `src/compiler/ts/loop-bound.ts` and its readers in `loop-bound-fold.test.ts`, the module-scope <!-- doc-refs: skip — the file as it was; since series S13 it is the directory src/compiler/ts/loop-bound/ -->
   tests of `src/compiler/ts/const-call-domain.test.ts`, the six hunks of F1 (made as real changes of
   0168's implementation for the six forms), `isValueExprType`, the scalar path of `lowerOne` in
   `module-const.ts`, `module-vars.ts` (a check only, P5 (h)), and the guard of F8.

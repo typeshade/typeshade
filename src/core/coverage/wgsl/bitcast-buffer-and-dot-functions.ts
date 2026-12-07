@@ -1,4 +1,4 @@
-import { andGap, gap, na, type Row, typed } from '../model.js';
+import { andGap, gap, type Row, typed } from '../model.js';
 
 export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
   {
@@ -30,11 +30,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     evidence: 'docs/language-design.md:1515-1525',
     note: 'constructor or conversion; no INTRINSICS row',
     webgpu: typed('src/compiler/ts/builtins.test.ts'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no test reads the GLSL of a bool() call',
-      645,
-    ),
+    webgl2: typed('src/compiler/ts/glsl-builtin-spellings.test.ts'),
   },
   {
     table: 'B',
@@ -43,7 +39,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:bufferArrayView'],
     evidence: 'src/core/builtins/overlay.ts#NOT_WGSL.bufferArrayView',
     webgpu: gap(9, 'the buffer_view extension; the overlay marks it not WGSL', 162),
-    webgl2: na('a buffer view is not supported yet on any tier; the WebGPU row is the open work'),
+    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 162),
   },
   {
     table: 'B',
@@ -52,7 +48,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:bufferLength'],
     evidence: 'src/core/builtins/overlay.ts#NOT_WGSL.bufferLength',
     webgpu: gap(9, 'the buffer_view extension; the overlay marks it not WGSL', 162),
-    webgl2: na('a buffer view is not supported yet on any tier; the WebGPU row is the open work'),
+    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 162),
   },
   {
     table: 'B',
@@ -61,7 +57,7 @@ export const BITCAST_BUFFER_AND_DOT_FUNCTIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:builtinFunctions:bufferView'],
     evidence: 'src/core/builtins/overlay.ts#NOT_WGSL.bufferView',
     webgpu: gap(9, 'the buffer_view extension; the overlay marks it not WGSL', 162),
-    webgl2: na('a buffer view is not supported yet on any tier; the WebGPU row is the open work'),
+    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 162),
   },
   {
     table: 'B',

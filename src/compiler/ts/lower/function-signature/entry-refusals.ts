@@ -6,7 +6,7 @@ import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
-import { hasRefusedIoAttribute } from '../../structs.js';
+import { hasRefusedIoAttribute } from '../../structs/entry-io.js';
 import { pushDiag } from '../push-diag.js';
 import type { ReturnBuiltin } from '../return-location.js';
 import type { CollectedStruct } from '../../struct-model.js';

@@ -11338,7 +11338,7 @@ const dev = await createDevice({
 ```
 
 Requirements are copied before any adapter request. They neither inherit nor change `configure()`'s settings.
-An unavailable requirement refuses a WebGPU-only preference. With later tiers allowed, the owner
+An unavailable requirement refuses a preference that lists WebGPU alone. With later tiers allowed, the owner
 records the reason in `dev.skipped` and tries them; CPU and WebGL2 have no WebGPU capabilities.
 When passing `device` or `runtime`, the supplied device must already enable the requested features
 and limits. Missing capabilities throw `TypeError` without requesting another adapter or destroying the host's device.

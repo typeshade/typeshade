@@ -1,5 +1,5 @@
 import type { ClassFunction } from '../class-methods/model.js';
-import type { LiftedThis } from '../local-functions.js';
+import type { LiftedThis } from '../local-functions/captures.js';
 
 export function classSelf(cf: ClassFunction): LiftedThis | undefined {
   return cf.receiver !== undefined

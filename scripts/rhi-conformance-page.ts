@@ -4,7 +4,8 @@
 // on a WebGL2 device whose reads come back one higher in their last byte, and whose validation scope
 // reports an error, so that every case's comparison is seen to fail.
 
-import { runConformance, type CaseResult } from '../src/rhi/rhi-conformance.js';
+import { runConformance } from '../src/rhi/rhi-conformance.js';
+import type { CaseResult } from '../src/rhi/rhi-conformance/types.js';
 import type { RhiDevice } from '../src/rhi/rhi.js';
 import { webgl2Device } from '../src/rhi/webgl2.js';
 import { webgpuDevice } from '../src/rhi/webgpu.js';

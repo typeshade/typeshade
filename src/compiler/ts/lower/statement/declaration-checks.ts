@@ -2,7 +2,7 @@ import ts from 'typescript';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
 import { unwrapParens } from './roots.js';
-import { staticThisClass } from '../../class-names.js';
+import { staticThisClass } from '../../class-names/static-this.js';
 
 export function builtThisType(
   annotated: ShaderType,

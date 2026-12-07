@@ -1,7 +1,7 @@
 import type ts from 'typescript';
 import type { StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
-import type { KeywordAccess } from './class-names.js';
+import type { KeywordAccess } from './class-names/member-modifiers.js';
 
 export type StructSpelling = 'class' | 'interface' | 'type';
 

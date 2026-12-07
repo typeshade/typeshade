@@ -214,6 +214,7 @@ import {
 import { compile, emitGlslModule, emitModule } from '../src/index.js';
 import { createTypeshadeLanguageService } from '../src/language-service/service.js';
 import { computeArm } from './gl-compute-arm.js';
+import { glKernelArm } from './gl-kernel-arm.js';
 import { commonModulesArm } from './common-modules-arm.js';
 import { classArm } from './class-arm.js';
 import { residentFailureArm } from './resident-failure-arm.js';
@@ -2916,12 +2917,12 @@ async function chainArm(page: Page): Promise<number> {
 
 async function main(): Promise<number> {
   const browserSettings = gateBrowserSettings(process.env);
-  // `TYPESHADE_DIFF_ARMS=libm,kernel,chain,glsl,compute,common,class,failure,resource` runs a subset; every
+  // `TYPESHADE_DIFF_ARMS=libm,kernel,glkernel,chain,glsl,compute,common,class,failure,resource` runs a subset; every
   // arm by default.
   const arms = new Set(
     (
       process.env['TYPESHADE_DIFF_ARMS'] ??
-      'libm,kernel,chain,glsl,compute,common,class,failure,resource'
+      'libm,kernel,glkernel,chain,glsl,compute,common,class,failure,resource'
     ).split(','),
   );
   // The libm (change 0042, milestone 1a): its JavaScript form on this script's engine, held to
@@ -2946,6 +2947,7 @@ async function main(): Promise<number> {
         arms.has('failure') ||
         arms.has('resource'),
       webgl:
+        arms.has('glkernel') ||
         arms.has('glsl') ||
         arms.has('compute') ||
         arms.has('common') ||
@@ -2956,6 +2958,9 @@ async function main(): Promise<number> {
     const page = await browser.newPage();
     await page.goto(url);
     if (arms.has('kernel')) failures += await webgpuArm(page);
+    // Kernel functions on WebGL2 (Rule 11.8, change 0172): each generated kernel the tier runs, by
+    // the runtime's own loop runner, against the f32 oracle.
+    if (arms.has('glkernel')) failures += await glKernelArm(page);
     if (arms.has('chain')) failures += await chainArm(page);
     if (arms.has('glsl')) failures += await webgl2Arm(page);
     if (arms.has('compute')) failures += await computeArm(page);

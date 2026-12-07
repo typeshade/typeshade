@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from './compile.js';
 import { hostFace } from './host-face.js';
-import { packModule, type PackLayout } from './pack.js';
+import { packModule } from './pack.js';
+import type { PackLayout } from '../../core/manifest.js';
 import { repack } from '../../emit.js';
 import { checkDocuments } from '../../language-service/check.js';
 import { createTypeshadeLanguageService } from '../../language-service/service.js';

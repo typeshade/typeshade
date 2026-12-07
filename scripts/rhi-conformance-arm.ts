@@ -9,7 +9,8 @@
 //      that it runs: each comparison is seen to fail.
 
 import { fileURLToPath } from 'node:url';
-import { CONFORMANCE, differences, type CaseResult } from '../src/rhi/rhi-conformance.js';
+import { CONFORMANCE, differences } from '../src/rhi/rhi-conformance.js';
+import type { CaseResult } from '../src/rhi/rhi-conformance/types.js';
 import type { RhiConformanceReport } from './rhi-conformance-page.js';
 
 interface Bundler {

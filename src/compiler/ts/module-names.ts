@@ -1,13 +1,13 @@
 import ts from 'typescript';
 import type { Expr } from '../../core/ir/nodes.js';
 import { LoweringScope, writtenName } from './context.js';
-import { foldConstComponents } from './loop-bound.js';
+import { foldConstComponents } from './loop-bound/const-components.js';
 import { isConstEvaluableMathFn } from './math-alias.js';
 import { eachNamespaceStatement, namespaceMemberName, qualifiedParts } from './namespaces.js';
-import { localFunctionOf } from './lower/local-functions.js';
+import { localFunctionOf } from './lower/local-functions/model.js';
 import { declarationOf, importsName } from './lower/closures.js';
 import { newTargetOf } from './lower/new-target.js';
-import { staticThisClass } from './class-names.js';
+import { staticThisClass } from './class-names/static-this.js';
 import { staticConstName } from './static-const-name.js';
 
 export function writtenConstNames(sourceFile: ts.SourceFile): [string, string][] {

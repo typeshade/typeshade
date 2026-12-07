@@ -1,0 +1,35 @@
+<!-- Parent: ../AGENTS.md -->
+<!-- Generated: 2026-12-06 -->
+
+# src/runtime
+
+Program runtime and the WebGL2 tier. Score 18: about 130 files, `program.ts` is 2197 lines, high reference count. `src/AGENTS.md` lists the entry; this file holds the local rules.
+
+## Structure
+
+- `runtime.ts`: `createRuntime`, `Runtime`, `RuntimeImpl`.
+- `device.ts`: `createDevice`. `cpu.ts`: `cpuRuntime`. `cpu-program.ts`: `cpuProgramOf`.
+- `program.ts`: pipelines and layouts. `resource.ts`, `resource-state.ts`, `resources.ts`: buffers, textures, samplers.
+- `gl.ts`: the WebGL2 tier, with its parts in `gl/`. The drawing parts are in `gl-draw/`.
+- `host/`: host calls. `host/runtime.ts` is the one aggregating module. `host/draw.ts` holds `callDraw`. `host/entry-program.ts` holds the `@compute` call.
+- `program/buffer-pool.ts`: `BufferPool`. `testing/` and `program/testing/`: fixtures, not tests.
+
+## Conventions
+
+- A comment marks a rule as `// Implements: Rule N.N`.
+- A class that implements a public interface ends in `Impl` (`GlProgramImpl`).
+- Host number types are branded: `f32 = number & { readonly [tag]?: 'f32' }`.
+- No `index.ts` barrels. Files use kebab-case names, and `draw-` groups the draw files.
+- A test sits beside its source: the source name plus `.test.ts`, or plus a topic and `.test.ts`.
+
+## Anti-patterns
+
+- `runtime-rhi.test.ts` forbids a native WebGPU or WebGL2 member in the runtime files. Go through `../rhi`.
+- `src/escape-hatch-policy.test.ts` gives each file an allowance of `eslint-disable`, `@ts-ignore` and similar. `resource.ts` has 3. Do not add one without the allowance.
+- `src/self-contained.test.ts` keeps the import closure of `src/runtime.ts` inside the allowed directories.
+- Keep a new file under 300 lines. Hotspots: `program.ts`, `resource.ts`. Split new work out.
+
+## Tests
+
+- `vitest.config.ts` names `gl-compute-host.test.ts` and `gl-compute-textures.test.ts` as mocked-module tests.
+- Related gates: `gate:render`, `gate:differential`.

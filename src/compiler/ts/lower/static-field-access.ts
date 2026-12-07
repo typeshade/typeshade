@@ -3,11 +3,10 @@ import { irNameOf, type Binding, type LoweringScope } from '../context.js';
 import {
   emittedMemberName,
   isPrivateName,
-  isReadonlyMember,
-  isStaticMember,
-  privateStaticFields,
   writtenMemberName,
-} from '../class-names.js';
+} from '../class-names/member-names.js';
+import { isReadonlyMember, isStaticMember } from '../class-names/member-modifiers.js';
+import { privateStaticFields } from '../class-names/static-fields.js';
 import { staticConstName } from '../static-const-name.js';
 
 export const unparen = (e: ts.Expression): ts.Expression =>

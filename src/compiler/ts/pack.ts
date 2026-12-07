@@ -2,23 +2,6 @@ import { refuseCheckedManifest } from '../../core/passes/error-record/refuse.js'
 import type { ModuleDecl } from '../../core/ir/nodes.js';
 import { buildManifest, type Pack, type PackOptions } from '../../core/manifest.js';
 
-export type {
-  Pack,
-  PackBinding,
-  PackConsole,
-  PackDataTexture,
-  PackEntry,
-  PackGlCompute,
-  PackGlDraw,
-  PackIo,
-  PackLayout,
-  PackLine,
-  PackOptions,
-  PackOverride,
-  PackResource,
-} from '../../core/manifest.js';
-export { PACK_SCHEMA } from '../../core/manifest.js';
-
 /** The compiled module's manifest (Rule 11.10): everything a host needs to create its
  *  pipelines and bind its resources, in one plain JSON object. See `buildManifest` in
  *  `src/core/manifest.ts`, which builds it from the IR alone, for what each field promises.

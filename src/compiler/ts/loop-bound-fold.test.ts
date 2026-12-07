@@ -7,9 +7,9 @@ import {
   constF32OutOfRange,
   constShiftAmountOutOfRange,
   crossedClampBounds,
-  foldConstComponents,
-  foldConstNumber,
-} from './loop-bound.js';
+} from './loop-bound/const-proofs.js';
+import { foldConstComponents } from './loop-bound/const-components.js';
+import { foldConstNumber } from './loop-bound/fold-const.js';
 
 const lit = (value: number | boolean, type: ShaderType = i32T): Expr => ({
   op: 'lit',

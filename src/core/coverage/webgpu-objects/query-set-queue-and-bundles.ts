@@ -1,4 +1,4 @@
-import { andGap, gap, na, planned, raw, type Row, typed } from '../model.js';
+import { andGap, gap, planned, raw, type Row, typed } from '../model.js';
 
 export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
   {
@@ -92,7 +92,7 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     name: '`GPUQueue.writeBuffer()`',
     covers: ['GPUQueue.writeBuffer'],
     evidence:
-      'src/core/resident.ts#ElementView.get; changes/0048-partial-buffer-write.md:35; src/runtime/gl-draw.ts#GlDrawing.uploaded',
+      'src/core/resident.ts#ElementView.get; changes/0048-partial-buffer-write.md:35; src/runtime/gl-draw/drawing.ts#GlDrawing.uploaded',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'Buffer.set(value); also: planned (0048, sub-range write)',
@@ -136,7 +136,11 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     covers: ['GPURenderBundle'],
     evidence: 'src/runtime/runtime.ts#StencilAspect|RenderPass',
     webgpu: raw('RenderPass.raw', 'RenderPass.raw.executeBundles'),
-    webgl2: na('WebGPU render bundles; WebGL2 has no bundle object'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',
@@ -145,6 +149,10 @@ export const QUERY_SET_QUEUE_AND_BUNDLES_ROWS: readonly Row[] = [
     covers: ['GPURenderBundleEncoder.finish'],
     evidence: 'src/runtime/runtime.ts#Runtime.device',
     webgpu: raw('Runtime.device', 'made on rt.device'),
-    webgl2: na('WebGPU render bundles; WebGL2 has no bundle object'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
 ];

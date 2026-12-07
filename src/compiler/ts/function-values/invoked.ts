@@ -9,7 +9,7 @@ import { makeDiagnostic } from '../diagnostic.js';
 import { mapTsTypeToShaderType } from '../type-map.js';
 import { lowerUserCall } from '../lower/expression-misc.js';
 import { liftWritten } from '../lower/function-args.js';
-import { captureArguments } from '../lower/local-functions.js';
+import { captureArguments } from '../lower/local-functions/captures.js';
 
 function writtenFunction(
   callee: ts.Expression,

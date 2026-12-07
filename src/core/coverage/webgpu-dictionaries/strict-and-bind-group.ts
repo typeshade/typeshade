@@ -77,7 +77,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     name: '`GPUBindGroupEntry.binding`',
     covers: ['GPUBindGroupEntry.binding'],
     evidence:
-      'src/runtime/program.ts#ProgramImpl~"binding: s.binding.binding"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"entries.map(({ binding"; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
+      'src/runtime/program.ts#ProgramImpl~"binding: s.binding.binding"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"entries.map(({ binding"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'bindings by name; also: raw (a host GPUBuffer, GPUSampler or GPUTextureView bound as is; a host GPUTexture through its default view)',
@@ -90,7 +90,7 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
     name: '`GPUBindGroupEntry.resource`',
     covers: ['GPUBindGroupEntry.resource'],
     evidence:
-      'src/runtime/program.ts#ProgramImpl~"resource: r })"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"r.native"; src/runtime/gl-draw.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
+      'src/runtime/program.ts#ProgramImpl~"resource: r })"; src/rhi/webgpu.ts#WebGpuDevice.createBindGroup~"r.native"; src/runtime/gl-draw/render-pipeline.ts#GlRenderPipelineImpl~"values[b.name]"; src/rhi/webgl2.ts#GlDevice.createBindGroup|GlDevice~"getUniformBlockIndex"',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'bindings by name; also: raw (a host GPUBuffer, GPUSampler or GPUTextureView bound as is; a host GPUTexture through its default view)',
@@ -190,6 +190,10 @@ export const STRICT_AND_BIND_GROUP_ROWS: readonly Row[] = [
       'no manifest binding is an external texture; refused today with no rule number: texture_external is not spelled (docs/language-design.md:1539; roadmap 0.4 item 13c, docs/roadmap.md:229)',
       162,
     ),
-    webgl2: na('WebGL2 has no external texture object'),
+    webgl2: gap(
+      6,
+      'not supported yet on the WebGL2 tier: a video frame can be uploaded to a texture for each frame',
+      162,
+    ),
   },
 ];

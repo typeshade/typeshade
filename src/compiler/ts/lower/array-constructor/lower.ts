@@ -9,7 +9,7 @@ import { fillArray } from '../../array-ops.js';
 import { isIntegerLiteralTree, retargetDeclaredIntLit } from '../../lit-coerce.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
 import { lowerCall } from '../expression-call.js';
-import { lowerNew } from '../class-methods.js';
+import { lowerNew } from '../class-methods/construct.js';
 import { push } from '../array-methods/push.js';
 import { isNewObject, isObjectType } from '../../new-object.js';
 import {
