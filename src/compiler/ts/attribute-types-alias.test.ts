@@ -144,14 +144,14 @@ interface Io { p: P; c: L }
   });
 
   it('reads a location whose type is body-decided, as it does in place', () => {
-    const body = '{ return vec4(l, l, l, 1.) }';
+    const body = '{ const xs = [1, 2, 3, 4]; return vec4(f32(xs[l])) }';
     const inPlace = bothTake(
       `${USE}@fragment export function fs(l: location<2, number>): vec4 ${body}`,
     );
     const named = bothTake(
       `${USE}type L = location<2, number>\n@fragment export function fs(l: L): vec4 ${body}`,
     );
-    expect(named.result.wgsl).toContain('@location(2) l: f32');
+    expect(named.result.wgsl).toContain('@location(2) l: i32');
     sameReading(named, inPlace);
   });
 });
@@ -161,6 +161,15 @@ describe('the refusal of an attribute type behind a type alias is the one in pla
     ['location', 'location<0, vec4, { interpolate: "bogus" }>', 'result'],
     ['location', 'location<0, vec4, { interpolate: "bogus" }>', 'parameter'],
     ['location', 'location<0, vec4, { interpolate: "bogus" }>', 'field'],
+    ['location', 'location<0, vec4, { blend_src: 0 | 1 }>', 'result'],
+    ['location', 'location<0, vec4, { blend_src: 0 | 1 }>', 'field'],
+    ['position', 'builtin<"position", { invariant: boolean }>', 'result'],
+    ['position', 'builtin<"position", { invariant: boolean }>', 'parameter'],
+    ['position', 'builtin<"position", { invariant: boolean }>', 'field'],
+    ['location', 'location<0, vec4, { color: 1 }>', 'result'],
+    ['location', 'location<0, vec4, { color: 1 }>', 'parameter'],
+    ['location', 'location<0, vec4, { color: 1 }>', 'field'],
+    ['location', 'location<0, vec4, { interpolate: "flat" } | { blend_src: 0 }>', 'result'],
     ['location', 'location<0, vec4, { blend_src: 5 }>', 'result'],
     ['location', 'location<0, vec4, { blend_src: 5 }>', 'parameter'],
     ['location', 'location<0, vec4, { blend_src: 5 }>', 'field'],
