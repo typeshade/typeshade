@@ -76,7 +76,10 @@ OD-6).
   read with no diagnostic and the option was dropped, and a struct field
   `builtin<"position", { blend_src: 0 }>` was emitted as `@blend_src(0) @builtin(position)`. Now both
   forms are `TS8010` with a sentence that says where the option belongs, and the editor reports the
-  same sentence and no `typescript` error. `invariant` is still the one option of the position.
+  same sentence and no `typescript` error. `invariant` is still the one option of the position. Scope: the struct-field refusal of
+  `blend_src` holds for every built-in, and the bare-result refusal of `interpolate` and `blend_src`
+  holds for `builtin<"position">` only; a bare `builtin<"frag_depth", { interpolate: "flat" }>` result is
+  still accepted and the option is not emitted.
 
 ## [0.1.0] - 2026-12-06
 
