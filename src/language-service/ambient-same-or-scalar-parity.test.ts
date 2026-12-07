@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { MATH_ARG_SPECS } from '../compiler/ts/lower/math-args.js';
 import { VEC_CTOR } from '../compiler/ts/lower/constructors.js';
+import { compile } from '../compiler/ts/compile.js';
 import { bothHalves, bothTake } from '../testing/both-halves.js';
+import { createTypeshadeLanguageService } from './service.js';
+import type { TypeshadeLanguageService } from './service/types.js';
 
 const SUFFIX = { f32: '', i32: 'i', u32: 'u', f64: 'f64' } as const;
 type Elem = keyof typeof SUFFIX;
@@ -13,12 +16,31 @@ const vector = (elem: Elem, n: number): string => `vec${n}${SUFFIX[elem]}`;
 const program = (params: readonly string[], body: string): string =>
   `"use typeshade"\nexport function g(${params.map((t, i) => `p${i}: ${t}`).join(', ')}) { return ${body}; }\n`;
 
+const ROW = 'row.shade.ts';
+
+let rowService: TypeshadeLanguageService | undefined;
+let rowVersion = 0;
+
+const readRow = (source: string): { compiler: string[]; editor: string[] } => {
+  const compiler = compile(source, { fileName: ROW })
+    .diagnostics.filter((d) => d.category === 'error')
+    .map((d) => `typeshade ${d.code}: ${d.message}`);
+  rowVersion += 1;
+  if (rowService === undefined) {
+    rowService = createTypeshadeLanguageService({});
+    rowService.openDocument(ROW, source);
+  } else {
+    rowService.updateDocument(ROW, source, rowVersion);
+  }
+  const editor = rowService
+    .getDiagnostics(ROW)
+    .map((d) => `${d.source} ${String(d.code)}: ${d.message}`);
+  return { compiler, editor };
+};
+
 const alike = (source: string): void => {
-  const halves = bothHalves(source);
-  expect(
-    halves.editor.length > 0,
-    `${source}\ncompiler: ${halves.compiler.join('\n')}\neditor: ${halves.editor.join('\n')}`,
-  ).toBe(halves.compiler.length > 0);
+  const { compiler, editor } = readRow(source);
+  expect(editor, source).toEqual(compiler);
 };
 
 const sameOrScalarFunctions = Object.entries(MATH_ARG_SPECS)
@@ -60,15 +82,28 @@ describe('a function whose second argument is the first one or a scalar', () => 
   });
 
   it('keeps the refusals of the compiler', () => {
-    for (const source of [
-      program(['f32', 'vec2'], 'mod(p0, p1)'),
-      program(['vec2f64', 'vec2'], 'min(p0, p1)'),
-      program(['vec2f64', 'vec2'], 'max(p0, p1)'),
-      program(['vec2f64', 'vec2f64'], 'mod(p0, p1)'),
-    ]) {
+    const refused: readonly (readonly [string, string])[] = [
+      [
+        program(['f32', 'vec2'], 'mod(p0, p1)'),
+        "typeshade TS8036: mod takes this argument as f32, the first argument's type, or as a scalar f32; got vec2.",
+      ],
+      [
+        program(['vec2f64', 'vec2'], 'min(p0, p1)'),
+        'typeshade TS8036: min takes arguments of one type; the first is vec2f64, this one vec2. A vector of f32 is not widened to a vector of doubles — build it with vec2f64(...), or narrow the first argument with vec2(v).',
+      ],
+      [
+        program(['vec2f64', 'vec2'], 'max(p0, p1)'),
+        'typeshade TS8036: max takes arguments of one type; the first is vec2f64, this one vec2. A vector of f32 is not widened to a vector of doubles — build it with vec2f64(...), or narrow the first argument with vec2(v).',
+      ],
+      [
+        program(['vec2f64', 'vec2f64'], 'mod(p0, p1)'),
+        'typeshade TS8036: mod has no emulated-double form; got vec2f64. On a vector of doubles the pass lowers abs, cos, distance, dot, floor, fract, length, max, min, mix, normalize, round and sin — narrow first, e.g. mod(vec2(v)).',
+      ],
+    ];
+    for (const [source, sentence] of refused) {
       const halves = bothHalves(source);
-      expect(halves.compiler.length, source).toBeGreaterThan(0);
-      expect(halves.editor.length, source).toBeGreaterThan(0);
+      expect(halves.compiler, source).toEqual([sentence]);
+      expect(halves.editor, source).toEqual([sentence]);
     }
   });
 
@@ -86,10 +121,13 @@ describe('the copy form and the conversions of a vector constructor', () => {
   });
 
   it('keeps the refusal of a vector of another size', () => {
-    const source = program(['vec3'], 'vec2f64(p0)');
-    const halves = bothHalves(source);
-    expect(halves.compiler.length).toBeGreaterThan(0);
-    expect(halves.editor.length).toBeGreaterThan(0);
+    const halves = bothHalves(program(['vec3'], 'vec2f64(p0)'));
+    expect(halves.compiler).toEqual([
+      'typeshade TS8019: Vector constructor component count mismatch.',
+    ]);
+    expect(halves.editor).toEqual([
+      'typeshade TS8019: Vector constructor component count mismatch.',
+    ]);
   });
 
   it('is taken or refused alike over every constructor and every one-argument form', () => {
