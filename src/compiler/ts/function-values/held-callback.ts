@@ -73,7 +73,7 @@ function repeated(
     const made = at(
       ts.factory.createBinaryExpression(
         ts.factory.createIdentifier('_'),
-        ts.factory.createToken(x.operatorToken.kind as ts.BinaryOperator),
+        x.operatorToken.kind,
         ts.factory.createIdentifier('_'),
       ),
       x,
