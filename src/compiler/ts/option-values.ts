@@ -64,6 +64,7 @@ export function refuseOptionValues(
         }
       }
       if (name === 'blend_src') {
+        if (optionLiteralOf(written, bindings).kind === 'foreign') blend = true;
         const text = blendRefusal(written, bindings);
         if (text !== undefined) {
           pushDiag(diagnostics, sourceFile, written, text, TS_CODES.ATTRIBUTE_NAME);

@@ -13,7 +13,7 @@ type Settled = 'true' | 'false' | 'boolean';
 
 type Leaf =
   | { readonly kind: 'type'; readonly node: ts.TypeNode }
-  | { readonly kind: 'unsupported' | 'enum' | 'foreign' | 'unreadable' };
+  | { readonly kind: 'unsupported' | 'enum' | 'foreign' | 'unreadable' | 'notYet' };
 
 const isSettled = (value: OptionValue): value is Settled =>
   value === 'true' || value === 'false' || value === 'boolean';
@@ -29,6 +29,17 @@ function isEnumName(name: ts.Identifier): boolean {
   return name
     .getSourceFile()
     .statements.some((stmt) => ts.isEnumDeclaration(stmt) && stmt.name.text === name.text);
+}
+
+function isGenericAliasName(name: ts.Identifier): boolean {
+  return name
+    .getSourceFile()
+    .statements.some(
+      (stmt) =>
+        ts.isTypeAliasDeclaration(stmt) &&
+        stmt.name.text === name.text &&
+        (stmt.typeParameters?.length ?? 0) > 0,
+    );
 }
 
 function leavesOf(
@@ -55,13 +66,18 @@ function leavesOf(
   ) {
     return [{ kind: 'unsupported' }];
   }
+  if (ts.isIntersectionTypeNode(type) || ts.isOptionalTypeNode(type) || ts.isRestTypeNode(type))
+    return [{ kind: 'notYet' }];
+  if (ts.isNamedTupleMember(type) && (type.questionToken ?? type.dotDotDotToken) !== undefined)
+    return [{ kind: 'notYet' }];
   if (!ts.isTypeReferenceNode(type)) return [{ kind: 'type', node: type }];
   if (ts.isQualifiedName(type.typeName)) {
     const enumMember = ts.isIdentifier(type.typeName.left) && isEnumName(type.typeName.left);
     return [{ kind: enumMember ? 'enum' : 'foreign' }];
   }
-  if (type.typeArguments !== undefined) return [{ kind: 'unreadable' }];
   const name = type.typeName.text;
+  if (type.typeArguments !== undefined)
+    return [{ kind: isGenericAliasName(type.typeName) ? 'notYet' : 'unreadable' }];
   const bound = bindings.get(name);
   if (bound !== undefined) return leavesOf(bound, aliases, followed, NO_BINDINGS);
   const target = aliases.get(name);
@@ -75,6 +91,7 @@ function leavesOfOption(type: ts.TypeNode, bindings: Bindings): readonly Leaf[] 
 
 function settledOf(leaf: Leaf): OptionValue {
   if (leaf.kind === 'enum') return 'foreign';
+  if (leaf.kind === 'notYet') return 'unreadable';
   if (leaf.kind !== 'type') return leaf.kind;
   const { node } = leaf;
   if (node.kind === ts.SyntaxKind.BooleanKeyword) return 'boolean';
@@ -103,14 +120,18 @@ const sameLiteral = (a: ts.LiteralTypeNode, b: ts.LiteralTypeNode): boolean =>
   (a.literal as ts.LiteralExpression).text === (b.literal as ts.LiteralExpression).text;
 
 const tupleElementOf = (element: ts.TypeNode): ts.TypeNode =>
-  ts.isNamedTupleMember(element) ? element.type : element;
+  ts.isNamedTupleMember(element) &&
+  element.questionToken === undefined &&
+  element.dotDotDotToken === undefined
+    ? element.type
+    : element;
 
 export function optionLiteralOf(
   type: ts.TypeNode,
   bindings: Bindings = NO_BINDINGS,
 ): OptionLiteral {
   const leaves = leavesOfOption(type, bindings);
-  if (leaves.some((leaf) => leaf.kind === 'unsupported' || leaf.kind === 'enum'))
+  if (leaves.some((leaf) => ['unsupported', 'enum', 'notYet'].includes(leaf.kind)))
     return { kind: 'unsupported' };
   const only = leaves[0]!;
   if (leaves.length === 1 && only.kind === 'foreign') return { kind: 'foreign' };
