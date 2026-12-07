@@ -31,11 +31,8 @@ import type {
   OverrideDecl,
 } from '../../core/ir/nodes.js';
 import { refuseStageCalls, stageCallOf } from './stage-call.js';
-import {
-  refuseQualifierTypes,
-  refuseRemovedQualifiers,
-  warnDecoratedForm,
-} from './decorated-form.js';
+import { refuseQualifierTypes, refuseRemovedQualifiers } from './decorated-form.js';
+import { warnMigrationForms } from './migration-warnings.js';
 import { emitWgslKept } from './source-file/wgsl-lowered.js';
 import { reportMisplacedDirective } from './source-file/misplaced-directive.js';
 import { settleLargeZeros } from './large-zero/settle.js';
@@ -422,7 +419,7 @@ function compileOnePass(options: ProgramOptions, sourceFile: ts.SourceFile): Pro
       (d) => d.category === 'error',
     );
   });
-  warnDecoratedForm(sourceFile, diagnostics);
+  warnMigrationForms(sourceFile, diagnostics);
   vars = [
     ...lowerCallCycles(
       sourceFile,

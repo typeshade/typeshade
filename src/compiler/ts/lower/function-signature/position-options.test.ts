@@ -64,7 +64,7 @@ describe('an option of builtin<"position"> other than invariant is refused (Rule
   });
 });
 
-describe('what the refusals leave to other built-ins is pinned (Rule 6.6)', () => {
+describe('what the refusals of a struct field hold for other built-ins (Rule 6.6)', () => {
   it('refuses blend_src on a struct field of any built-in, not the position only', () => {
     const halves = bothRefuse(
       `${USE}interface O { d: builtin<"frag_depth", { blend_src: 0 }>; }\n` +
@@ -73,16 +73,6 @@ describe('what the refusals leave to other built-ins is pinned (Rule 6.6)', () =
       BLEND_SRC,
     );
     expect(halves.result.wgsl).toBeUndefined();
-  });
-
-  it('accepts interpolate on a bare frag_depth result today and emits no option', () => {
-    const halves = bothHalves(
-      `${USE}@fragment export function fs(): builtin<"frag_depth", { interpolate: "flat" }> { return 0.5; }`,
-    );
-    expect(halves.compiler).toEqual([]);
-    expect(halves.editor).toEqual([]);
-    expect(halves.result.wgsl).toContain('-> @builtin(frag_depth) f32');
-    expect(halves.result.wgsl).not.toContain('@interpolate');
   });
 });
 

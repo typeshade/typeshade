@@ -110,9 +110,6 @@ export function refuseOptionsOutsidePlaces(
             `result or struct field, or remove them.`,
           TS_CODES.ATTRIBUTE_NAME,
         );
-        for (let i = diagnostics.length - 2; i >= 0; i--)
-          if (diagnostics[i]!.category === 'warning' && inside(node)(diagnostics[i]!))
-            diagnostics.splice(i, 1);
       }
     }
     ts.forEachChild(node, visit);
