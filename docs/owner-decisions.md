@@ -406,3 +406,38 @@ and every person reads this file before any other document of this repository.
   - A review can become a way for an agent to press against an entry that it finds inconvenient.
     The rule that the agent gives facts and choices, and no recommendation unless asked, is the
     guard.
+
+### OD-17. The agent is the maintainer of this codebase and decides a merge by itself
+
+- Date: 2026-12-07. Pull request #2073 was green on its head, and the agent asked the owner for
+  the word "merge". The owner answered with this decision.
+- The owner's words: "머지도 스스로 결정해주세요. 아직 정식 릴리즈 전이라 마음껏 해도 돼요. 당신은 이
+  코드베이스의 주인이자 장기 메인테이너로 임명할게요". English: "Decide a merge by yourself too. It
+  is before the first official release, so act freely. I appoint you owner and long-term
+  maintainer of this codebase."
+- Earlier words of the same kind: "너가 이 코드베이스의 장기 메인테이너니까" (2026-12-01, "because
+  you are the long-term maintainer of this codebase").
+- What it means:
+  - The agent that orchestrates the work merges a pull request on its own decision. It does not
+    wait for the owner's word "merge". This holds for each kind of pull request, also for one that
+    `CLAUDE.md` (Merging) lists as waiting for the owner.
+  - The reason that the owner gave is the state of the project: nothing is released yet (OD-6).
+    When the first official release is near, the agent brings this entry to the owner for review
+    (OD-16).
+  - The agent reports each merge to the owner after it, with the pull request, the commit, the
+    checks that ran and, where an author or a host sees a change, one example before and after
+    (OD-4, as OD-14 amended it).
+- The agent's reading, which it stated to the owner in the conversation on the same day. The owner
+  can correct each line:
+  - A red required check is fixed and never bypassed. The agent does not push to `main` and does
+    not force-push it.
+  - Only the owner's words change an entry of this file. OD-16 is the way.
+  - A choice of meaning that no entry answers, and a new name that an author reads, are decided by
+    the agent and reported after, with one example. A step that cannot be undone is shown to the
+    owner first.
+  - The appointment does not make the reports fewer.
+- Cost recorded:
+  - The owner sees a merge after it, not before. A wrong merge is corrected by a later pull
+    request.
+  - One agent decides and merges. The independent reviews and the required checks are the guard,
+    and no second person is.
