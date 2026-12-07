@@ -264,7 +264,14 @@ goes stale, so the code carries the knowledge instead.
 The owner's rule, given on 2026-11-17: "한 파일당 주석 포흠 400줄이 넘어가지 않도록 프로젝트 구조를
 잡고 싶은데". A long file hides its parts, and a directory named for a module shows them.
 
-- A file of `src/` has at most 400 lines, comments included.
+- A file of `src/` that is not a test has at most 400 lines, comments included.
+- A test file (`*.test.ts`, `*.spec.ts`) is outside the limit, and
+  `scripts/file-size-baseline.json` lists none. The orchestrating session recommended this on
+  2026-12-07, and the owner answered: "추천대로". A test file is a list of cases. A split of it
+  hides little, and it produces move commits and conflicts in the baseline.
+- A test file can grow without bound. The review of each milestone (OD-16) reports the five
+  longest test files.
+- No rule limits the length of a function.
 - `scripts/file-size-policy.test.ts` fails a new file above the limit, and a file of
   `scripts/file-size-baseline.json` that grew. Never raise a number there.
 - To add code to a file of the baseline, first move one responsibility out of it, into a file
@@ -357,78 +364,36 @@ through the owner's account can too, so the rule is written here:
       removes, and each one that it found and left.
     - The session that orchestrates the structure refactoring reads the diff and merges it. It
       reports the merge to the owner.
-  - a pull request that raises a budget of `scripts/bundle-budget.json` because a `Move: pure`
-    range adds modules to a bundle. The owner approved this on 2026-11-24 with the word "추천".
-    A number here is `bytes`, `split.initial` or `split.total` of one bundle in that file. All
-    of these conditions hold:
-    - The session that orchestrates the structure refactoring measures the rise and merges it
-      (`docs/structure-slice-playbook.md`, The bundle budget).
-    - It changes only `scripts/bundle-budget.json` and the record of the rise in `CHANGELOG.md`.
-    - It covers one pull request of moves, which is open as a draft and has no conflict with
-      `origin/main`. Its body names that pull request, the commit of its head and the commit of
-      `origin/main` that was measured.
-    - Its body gives three numbers for each number that it changes: the number in the file on
-      `origin/main`, the number at the commit of the 1% limit below, and the measured number.
-    - `bun scripts/bundle-boundary.ts` passes on that commit of `origin/main`. If it fails
-      there, the rise has another cause.
-    - It changes a number only where that commit of `origin/main`, merged with the head of the
-      moves, is over the budget. A floor never changes.
-    - Each new number is the number that the check measures on that merge.
-    - Each new number is at most 0.2% above the number in the file on `origin/main`.
-    - Each new number is at most 1% above the number in the file at
-      `c4a12d3fa2d4847809eeba52a1278dbedee2346c`. A number that is absent there is not covered.
-      `src/bundle-ceiling-policy.test.ts` holds this limit: it reads `scripts/bundle-ceiling.json`,
-      which records each ceiling. A pull request of moves never raises a number of
-      `scripts/bundle-ceiling.json`. Only the pull request below does (OD-14, change 5).
-    - The split adds no module that the rules of File size do not ask for. The body lists the
-      new modules, and says which shape of the split would avoid the rise or why none exists.
-    - Before the merge, the merging agent runs the checker of `main` on the range of the moves
-      and reads "pure".
-    - Before the merge, the merging agent measures again on the current `origin/main`. If a
-      number differs, the pull request takes the new number first.
-    - The pull request of the moves merges after it, when its own checks are green. If the
-      moves do not merge, the session that merged the rise opens a pull request that sets the
-      numbers back. That pull request is approved in advance too.
-
-    Past a limit, the owner decides.
-
-  - a rise of a budget of `scripts/bundle-budget.json` inside a pull request that implements a
-    proposal already `accepted` on `main`. The pull request sets each number that it exceeds to the
-    measured number, and its `CHANGELOG.md` entry gives the numbers. The rise needs no approval of
-    its own: the pull request merges as this section says for it. The owner approved this on
-    2026-11-25: "추천안대로".
-  - a pull request that sets numbers of `scripts/bundle-budget.json` to the measured size of
-    `main`, when `bun scripts/bundle-boundary.ts` fails on `origin/main` because merged pull
-    requests that each passed alone measure more together. It changes only that file and the record
-    of the rise in `CHANGELOG.md`. Its body names the measured commit of `origin/main`, the pull
-    requests that met, and each number before and after. The owner approved this on 2026-11-25:
-    "추천안대로".
-
-  - a rise of a ceiling of `scripts/bundle-ceiling.json` inside a pull request that implements a
-    proposal already `accepted` on `main` (OD-14, change 5). The pull request raises each ceiling
-    that it needs by the measured amount, and no more. It lists each new ceiling in `OWNER_RAISED`
-    of `src/bundle-ceiling-policy.test.ts`, which that test requires. Its `CHANGELOG.md` entry and
-    the merge report give the cumulative rise of each ceiling since
-    `c4a12d3fa2d4847809eeba52a1278dbedee2346c`.
-
-  - a rise of a budget and of its ceiling inside a pull request that fixes a defect of an audit
-    report of `docs/audits/`. The owner approved this on 2026-12-07: "허용합니다". A budget with no
-    room must not shape a fix: the fix is written in its plain form, and it removes no unrelated
-    code to make room. All of these conditions hold:
-    - The pull request is a bug fix that needs no proposal, and its body names each finding by
-      its identifier.
-    - It raises each budget and each ceiling that it exceeds to the measured number, and no more.
-      It lists each new ceiling in `OWNER_RAISED` of `src/bundle-ceiling-policy.test.ts`, with the
-      identifier of the finding as `change`.
-    - Each new ceiling is at most 1% above the ceiling of
-      `b65e6a27d911267c0d6793707554523097d9dcb8`, summed over all such pull requests. Past that
-      limit, the owner decides.
-    - Its body gives the bytes that each finding adds to each bundle. Its `CHANGELOG.md` entry
-      and the merge report give the cumulative rise of each ceiling since that commit.
-
-  No rise of the first three kinds takes a number above its ceiling in
-  `scripts/bundle-ceiling.json`: `src/bundle-ceiling-policy.test.ts` fails first. A rise of a
-  ceiling from any other cause waits for the owner.
+  - The bundle budget and its ceiling: a rise of a budget of `scripts/bundle-budget.json` inside
+    any pull request, at or under the ceiling of `scripts/bundle-ceiling.json`. The rise needs no
+    approval of its own: the pull request merges as this section says for it. The orchestrating
+    session recommended this rule on 2026-12-07, and the owner answered: "추천대로". It replaces
+    the six rules for a rise that this section held before that day; the commit that added it
+    lists them. A number here is `bytes`, `split.initial` or `split.total` of one bundle.
+    - The ceiling of a number is its measured size at the start of a milestone plus 3%:
+      `floor(measured * 1.03)`. `scripts/bundle-ceiling.json` records the reference commit, the
+      date of the measurement, each measured number and each ceiling. `src/bundle-ceiling-policy.test.ts` holds each
+      ceiling to that product, and each budget to its ceiling.
+    - `bun scripts/bundle-boundary.ts` passes on the head of the pull request.
+    - The pull request sets each number that it exceeds to the measured number, and no more.
+      Its `CHANGELOG.md` entry gives the bytes.
+    - A `Move:` range may not change `scripts/bundle-budget.json`. Its rise goes first, in a pull
+      request of its own (`docs/structure-slice-playbook.md`, The bundle budget).
+    - A budget with no room must not shape a change. The change is written in its plain form,
+      and it removes no unrelated code to make room.
+    - A floor never changes.
+    - A pull request never edits `scripts/bundle-ceiling.json` to fit a budget. When a number
+      would pass its ceiling, the agent stops and reports to the owner. The owner decides, or
+      the change waits for the reset of the ceilings.
+    - The orchestrating agent sets the ceilings again when a milestone ends. It runs
+      `bun run bake:bundle-ceiling` on the commit of `main` that ends the milestone. The pull
+      request changes only `scripts/bundle-ceiling.json` and its record in `CHANGELOG.md`, with
+      each ceiling before and after. It is approved in advance.
+    - The review report of each milestone (OD-16) gives, for each bundle, the cumulative rise
+      since the reference commit and its causes.
+    - Risk that the owner accepted: inside a milestone a bundle can grow by up to 3%, and nobody
+      asks. Nothing is released yet (OD-6). The factor must tighten when the first release is
+      near.
 
   Everything else waits for the owner to say "merge" in the conversation: a new proposal whose
   questions the owner has not answered, and a change to a design rule, a public export, a surface
@@ -479,6 +444,17 @@ work, and keep yourself to orchestration).
   baseline update.
 - The orchestrator checks each report's key facts itself before it commits or merges.
 
+The owner's rule, given on 2026-12-07: "처리할때 필요시 에이전트를 사용하는것도 적절한 에이전트를
+골라주세요 여러 모델이 있으니까" (English: when an agent is needed, pick the fitting agent, because
+there are several models). The roles above are the default, and the orchestrator chooses the
+agent and the model for each task:
+
+- A stronger model does the work where a miss is costly: an independent review of a fix of a
+  lifetime or of concurrency, a choice of design, and a root-cause analysis that a cheaper model
+  got wrong or left unsure. At least one of two independent reviews uses it.
+- A cheaper model does the work where a stronger one adds nothing.
+- A report names the model of a sub-agent when the result rests on its judgement.
+
 ## Sessions and the usage budget
 
 The account has a weekly usage limit. The sessions of the structure refactoring reached it on
@@ -491,7 +467,10 @@ workflows on that day: "네 추천대로".
 - Start a new session for each batch of work. Its prompt holds what the batch needs. End the
   session when its pull request has merged. Do not give a second batch to a session whose context
   is already large.
-- Run at most three child sessions at the same time.
+- The number of child sessions has no limit of its own. The owner lifted the earlier limit of
+  three on 2026-12-07: "서로다른 세션에서 하는거면 제한을 따로 두지는 않을게요". The weekly usage
+  limit of the account still holds, so each session commits and pushes as it works, and a report
+  that starts several sessions states the expected cost.
 - A workflow has two or three agents. Use a larger panel only for a decision that is hard to undo.
 - Commit and push before a turn ends, when the turn changed a file. A turn that stops on the
   usage limit runs no hook, so work that is only in the container can be lost.
