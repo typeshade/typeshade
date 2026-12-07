@@ -94,8 +94,9 @@ OD-6).
   two fields of one struct and two bare parameters only. Now every entry, a `@compute` entry
   included, is `TS8010` when a built-in stands twice among its inputs or twice among the fields of
   its result struct (_"fs" puts "a" and "b" both at builtin<"position">; an entry takes each
-  built-in once._), and when a field of a struct parameter shares its location with a bare parameter
-  or with a field of another struct parameter (_"fs" puts "FIn.a" and "b" both at location<0, …>;
+  built-in once._; two fields of one struct are one diagnostic at the struct, _Struct "VOut" puts
+  "a" and "b" both at builtin<"position">; an entry takes each built-in once._), and when a field of a struct parameter shares its location with a bare parameter
+  or with a field of another struct parameter (_"fs" puts "s.a" and "b" both at location<0, …>;
   each slot carries one value._). The same location on an input and on an
   output of one entry still compiles, as do two entries at one location and a dual-source pair.
 - **`textureSample`, `textureSampleLevel`, `textureSampleBias` and `textureSampleGrad` refuse a
@@ -135,10 +136,11 @@ OD-6).
   `a` gave `TS8015` (_Backend emit failed: typeshade [SD0017]: literal cannot be spelled by the
   target — i32 literal 4294967295_) from `compile()` and nothing in the editor, while
   `a = a + 4294967295` gave `TS8003`. The same held for `-=`, `*=`, `/=`, `%=`, `|=`, `&=` and `^=`
-  with an `i32` target and for a literal past `4294967295` with a `u32` target. Now `+=`, `-=`,
-  `*=`, `/=` and `%=` give the `TS8003` of the long spelling (_Type mismatch: cannot += i32 and f32
-  …_), and `|=`, `&=` and `^=` give `TS8003` _The value has to fit: 4294967295 is outside i32, which
-  holds -2147483648 to 2147483647 (§13)._ Tint refuses each of these forms and takes the neighbours
+  with an `i32` target and for a literal past `4294967295` with a `u32` target. Now every one of
+  these operators gives `TS8003` _The value has to fit: 4294967295 is outside i32, which holds
+  -2147483648 to 2147483647 (§13)._ for a literal written as an integer. A negative literal out of
+  range (`a += -2147483649`) keeps the `TS8003` it had (_Type mismatch: cannot += i32 and f32 …_).
+  Tint refuses each of these forms and takes the neighbours
   that still compile (`a += 2147483647`, `u += 4294967295`, `a &= -1`).
 - **The zero of a `bool` vector field of a class is `false`** (bug fix, Rule 12.6; audit finding
   CMP-001). Before, a class with a field `m: vec3b` that is built as a member of a tagged base, or
@@ -153,7 +155,10 @@ OD-6).
   refused with `TS8003` ("a" is an integer by its bit operator), in both halves: the lookup of a
   name's declaration saw parameters and the variable statements of a block only. Now it also sees a
   `for` initializer, a `case` block, a `catch` variable and a binding pattern, and both programs
-  compile. The refusal of the module constant itself in `a / 2` is unchanged.
+  compile. A loop variable with no written type shadows the constant too, and reads as the same
+  loop does under a name that shadows nothing: the counter of a counted `for` keeps the type Rule
+  7.5 gives it, so `for (let i = 0; i < n; i++) { s += i / 2; }` compiles as before. The refusal of
+  the module constant itself in `a / 2` is unchanged.
 
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
