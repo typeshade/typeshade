@@ -23,7 +23,11 @@ import { authorTypeText } from '../context.js';
 import { diag } from './diagnostics.js';
 import { eachTypeName } from './type-names.js';
 import { refuseOptionValues } from '../option-values.js';
-import { INTERPOLATE_PLACE, INVARIANT_SENTENCE } from './io-place-messages.js';
+import {
+  BLEND_SRC_ON_BUILTIN,
+  INTERPOLATE_PLACE,
+  INVARIANT_SENTENCE,
+} from './io-place-messages.js';
 
 const refusedIoFields = new WeakSet<StructField>();
 
@@ -121,6 +125,14 @@ export function setEntryAttributes(
           `interpolated, and a builtin<…> carries its own rule.`,
       ),
     );
+  }
+  if (
+    blendSrc !== undefined &&
+    builtin !== undefined &&
+    !refusedBlendFields.has(field) &&
+    !hasRefusedIoAttribute(field)
+  ) {
+    diagnostics.push(diag(sourceFile, member, BLEND_SRC_ON_BUILTIN));
   }
   if (invariant && builtin !== 'position' && !hasRefusedIoAttribute(field)) {
     diagnostics.push(diag(sourceFile, member, INVARIANT_SENTENCE));
