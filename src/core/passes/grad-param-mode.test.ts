@@ -5,11 +5,11 @@ import { compileModuleJs } from '../cpu-codegen.js';
 import { emitModule } from '../backends/wgsl.js';
 import { grad } from './grad.js';
 
-const source = `"use typeshade"
+const source = `"use typeshade";
 class P { a: f32; constructor(a: f32) { this.a = a; } }
 export function f(p: P, k: f32): f32 {
-  p.a = p.a + 1.
-  return p.a * k
+  p.a = p.a + 1.;
+  return p.a * k;
 }
 `;
 
@@ -42,14 +42,14 @@ describe('grad keeps the qualifiers of the parameters it copies', () => {
   });
 
   it('the jvp of a callee keeps mode inout on p', () => {
-    const src = `"use typeshade"
+    const src = `"use typeshade";
 class P { a: f32; constructor(a: f32) { this.a = a; } }
 function g(p: P, k: f32): f32 {
-  p.a = p.a + 1.
-  return p.a * k
+  p.a = p.a + 1.;
+  return p.a * k;
 }
 export function h(p: P, k: f32): f32 {
-  return g(p, k) * k
+  return g(p, k) * k;
 }
 `;
     const mm = bothTake(src).result.module;
