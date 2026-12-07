@@ -65,7 +65,7 @@ describe('a source file gains no new way around a check', () => {
       grown,
       'Each file has a new eslint-disable, @ts-ignore, @ts-expect-error, @ts-nocheck, TODO, ' +
         'FIXME, HACK or XXX. Repair what the check reports, or finish the work now. Do not ' +
-        'raise the number in KNOWN.',
+        'raise the number in KNOWN of src/escape-hatch-policy.test.ts, and do not add a line to it.',
     ).toEqual([]);
   });
 
@@ -73,7 +73,11 @@ describe('a source file gains no new way around a check', () => {
     const stale = Object.entries(KNOWN)
       .filter(([path, count]) => count > (found[path] ?? 0))
       .map(([path, count]) => `${path}: KNOWN records ${count}, the file has ${found[path] ?? 0}`);
-    expect(stale, 'Lower each of these numbers in KNOWN: they only go down.').toEqual([]);
+    expect(
+      stale,
+      'Lower each of these numbers in KNOWN of src/escape-hatch-policy.test.ts, and remove a ' +
+        'line at zero: the numbers only go down.',
+    ).toEqual([]);
   });
 
   it('counts each marker, and no ordinary comment', () => {

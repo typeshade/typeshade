@@ -18,6 +18,6 @@ afterAll(() => {
   const left = leftChanged();
   if (left.length === 0) return;
   throw new Error(
-    `This file left the call layer changed: ${left.join('; ')}. A worker without isolation hands that state to the next file. Restore it in an afterEach or a finally (configure({}) restores the tier preference and the flavor, configure({ runtime: null }) the runtime).`,
+    `This test file left the call layer changed: ${left.join('; ')}. A worker without isolation hands that state to the next file (CLAUDE.md, A test leaves the worker as it found it). Find the configure() call in this file and restore the state in an afterEach or a finally: configure({}) restores the tier preference and the flavor, configure({ runtime: null }) restores the runtime.`,
   );
 });

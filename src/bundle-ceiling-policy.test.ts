@@ -87,7 +87,7 @@ describe('the 1% ceiling of the bundle budgets (CLAUDE.md, Merging)', () => {
     }
     expect(
       wrong,
-      `scripts/bundle-ceiling.json differs from the reference values at ${REFERENCE}. Never raise a number of it. ${OWNER}`,
+      `scripts/bundle-ceiling.json differs from floor(reference value * ${FACTOR}) at ${REFERENCE}, or from OWNER_RAISED in src/bundle-ceiling-policy.test.ts. Set each number back to the value shown. A pull request of moves never raises a ceiling. Only a pull request that implements an accepted proposal raises one, and it lists the new ceiling in OWNER_RAISED. ${OWNER}`,
     ).toEqual([]);
   });
 
@@ -109,7 +109,7 @@ describe('the 1% ceiling of the bundle budgets (CLAUDE.md, Merging)', () => {
     }
     expect(
       problems,
-      `A budget of scripts/bundle-budget.json is above the 1% ceiling of scripts/bundle-ceiling.json. ${OWNER}`,
+      `A budget of scripts/bundle-budget.json is above its ceiling in scripts/bundle-ceiling.json, or has none. Make the bundle smaller, or set the budget at or under the ceiling. Do not raise the ceiling to fit the budget. ${OWNER}`,
     ).toEqual([]);
   });
 });

@@ -26,15 +26,21 @@ describe('a directory of src/ imports only the layers below it', () => {
     const added = found.filter((edge) => !KNOWN.includes(edge));
     expect(
       added,
-      'Each import goes against the layer order of scripts/code-shape/layer-order.json. Move the ' +
-        'code that both sides need into the lower layer, or move this file into the layer its ' +
-        'imports belong to. Do not add the import to KNOWN.',
+      'Each line is `importer -> imported`, and the import goes against the layer order of ' +
+        'scripts/code-shape/layer-order.json (CLAUDE.md, Merging, internal ' +
+        'cleanup). Move the code that both sides need into the lower layer, or move the ' +
+        'importer into the layer its imports belong to. Do not add the edge to KNOWN in ' +
+        'scripts/code-shape/layer-policy.test.ts.',
     ).toEqual([]);
   });
 
   it('KNOWN lists no import that is gone', () => {
     const gone = KNOWN.filter((edge) => !found.includes(edge));
-    expect(gone, 'Remove each of these lines from KNOWN: the list only shrinks.').toEqual([]);
+    expect(
+      gone,
+      'Each edge is in KNOWN of scripts/code-shape/layer-policy.test.ts and the import is gone. ' +
+        'Remove each of these lines from KNOWN: the list only shrinks.',
+    ).toEqual([]);
   });
 
   it('sees an import against the order, and spares one along it', () => {

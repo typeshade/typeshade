@@ -22,10 +22,10 @@ describe('a file of src/ gains no comment (CLAUDE.md, Comments)', () => {
       .map(([path, lines]) => `${path}: ${lines} lines, the baseline records ${known[path] ?? 0}`);
     expect(
       grown,
-      'Each file gained comment lines. Write no comment: name the thing so the code says it, ' +
+      'Each file gained comment lines (CLAUDE.md, Comments). Write no comment: name the thing so the code says it, ' +
         'hold an invariant with a test or an assert, and put the reason for a change in the ' +
         'commit message. A doc comment stays only on a definition of src/__api__/surface.md. ' +
-        'Do not raise a number in the baseline.',
+        'Do not raise a number in scripts/comment-baseline.json.',
     ).toEqual([]);
   });
 
@@ -36,14 +36,19 @@ describe('a file of src/ gains no comment (CLAUDE.md, Comments)', () => {
         ([path, lines]) =>
           `${path}: the baseline records ${lines}, the file has ${found[path] ?? 0}`,
       );
-    expect(stale, 'Run `bun run bake:comment-baseline`: the baseline only goes down.').toEqual([]);
+    expect(
+      stale,
+      'Each file has fewer comment lines than scripts/comment-baseline.json records ' +
+        '(CLAUDE.md, Comments). Run `bun run bake:comment-baseline`: the baseline only goes down.',
+    ).toEqual([]);
   });
 
   it('the necessary comments stay within one line in a hundred', () => {
     expect(
       counted.necessary,
-      'A comment that begins "Why:" is a necessary one. Together they take more than ' +
-        `${NECESSARY_SHARE * 100}% of the lines of src/. Remove the ones the code can say.`,
+      'A comment that begins "Why:" is a necessary one (CLAUDE.md, Comments). Together they ' +
+        `take more than ${NECESSARY_SHARE * 100}% of the lines of src/. Remove each Why: comment ` +
+        'that a name, a test or an assert can say instead. Do not add a Why: comment to make room.',
     ).toBeLessThanOrEqual(Math.floor(counted.lines * NECESSARY_SHARE));
   });
 
