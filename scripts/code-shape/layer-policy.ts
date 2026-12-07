@@ -1,11 +1,38 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
+export type LayerOrder = Readonly<Record<string, readonly string[]>>;
+
 export interface LayerPolicy {
-  mayImport: Readonly<Record<string, readonly string[]>>;
+  mayImport: LayerOrder;
   known: readonly string[];
 }
 
 export const LAYER_POLICY_PATH = 'scripts/code-shape/layer-policy.test.ts';
+export const LAYER_ORDER_PATH = 'scripts/code-shape/layer-order.json';
+
+export function parseLayerOrder(text: string): LayerOrder | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;
+  const entries = Object.entries(data);
+  const listed = entries.every(
+    ([, list]) => Array.isArray(list) && list.every((item) => typeof item === 'string'),
+  );
+  return listed ? (data as LayerOrder) : undefined;
+}
+
+export function layerOrder(): LayerOrder {
+  const path = fileURLToPath(new URL('./layer-order.json', import.meta.url));
+  const order = parseLayerOrder(readFileSync(path, 'utf8'));
+  if (order === undefined) throw new Error(`${LAYER_ORDER_PATH} is not a record of string lists.`);
+  return order;
+}
 
 function unwrap(node: ts.Expression): ts.Expression {
   if (
@@ -40,26 +67,10 @@ function stringList(node: ts.Expression | undefined): string[] | undefined {
   return items;
 }
 
-function propertyName(name: ts.PropertyName): string | undefined {
-  return ts.isIdentifier(name) || ts.isStringLiteralLike(name) ? name.text : undefined;
-}
-
-function recordOfLists(node: ts.Expression | undefined): Record<string, string[]> | undefined {
-  if (node === undefined || !ts.isObjectLiteralExpression(node)) return undefined;
-  const record: Record<string, string[]> = {};
-  for (const property of node.properties) {
-    if (!ts.isPropertyAssignment(property)) return undefined;
-    const key = propertyName(property.name);
-    const list = stringList(property.initializer);
-    if (key === undefined || list === undefined) return undefined;
-    record[key] = list;
-  }
-  return record;
-}
-
-export function parseLayerPolicy(source: ts.SourceFile): LayerPolicy | undefined {
-  const mayImport = recordOfLists(initialiserOf(source, 'MAY_IMPORT'));
+export function parseLayerPolicy(
+  source: ts.SourceFile,
+  mayImport: LayerOrder,
+): LayerPolicy | undefined {
   const known = stringList(initialiserOf(source, 'KNOWN'));
-  if (mayImport === undefined || known === undefined) return undefined;
-  return { mayImport, known };
+  return known === undefined ? undefined : { mayImport, known };
 }

@@ -3,17 +3,12 @@ import { attributeArgumentsOf, isAttributeType } from './attribute-types.js';
 import { TS_CODES } from './codes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { pushDiag } from './lower/push-diag.js';
+import { optionMemberTypeOf } from './option-member.js';
 import { optionValueOf } from './option-value.js';
 import { writtenText } from './written-context.js';
 
 export function invariantValueOf(options: ts.TypeNode | undefined): ts.TypeNode | undefined {
-  if (options === undefined || !ts.isTypeLiteralNode(options)) return undefined;
-  for (const member of options.members) {
-    if (!ts.isPropertySignature(member)) continue;
-    if (!ts.isIdentifier(member.name) && !ts.isStringLiteral(member.name)) continue;
-    if (member.name.text === 'invariant' && member.type !== undefined) return member.type;
-  }
-  return undefined;
+  return optionMemberTypeOf(options, 'invariant');
 }
 
 export function isInvariantTrue(options: ts.TypeNode | undefined): boolean {

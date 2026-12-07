@@ -1,0 +1,11 @@
+{
+  "core": [],
+  "rhi": ["core"],
+  "compiler": ["core"],
+  "runtime": ["core", "rhi"],
+  "language-service": ["core", "compiler"],
+  "debug": ["core", "compiler"],
+  "algorithms": ["core", "runtime"],
+  "random": ["core", "runtime"],
+  "cli": ["core", "compiler", "language-service", "runtime"]
+}

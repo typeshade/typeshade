@@ -150,7 +150,7 @@ The largest test files are `src/fuse.test.ts` (7,088), `src/runtime/runtime.test
 
 ### 2.3 Layer violations and other baselines
 
-- `scripts/code-shape/layer-policy.test.ts` lists 32 `KNOWN` edges that go against `MAY_IMPORT`.
+- `scripts/code-shape/layer-policy.test.ts` lists 32 `KNOWN` edges that go against the layer order of `scripts/code-shape/layer-order.json`.
   They come from 11 importing files and reach 17 distinct targets.
 - Importing files, with edge counts: `core/host-draw.ts` 8, `core/host-entry-program.ts` 6, <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file -->
   `core/testing/fuse-chain.ts` 4, `core/host-runtime.ts` 3, `core/spec-conformance/coredef-witness.ts` 3, <!-- doc-refs: skip — the path of a measurement taken before step 5 moved the file -->
@@ -192,7 +192,7 @@ Step 3 needs no new work. S0 adds more ratchets (section 6).
 
 ## 3. Target structure
 
-Proposal: the layer order is `MAY_IMPORT` of `scripts/code-shape/layer-policy.test.ts`, unchanged.
+Proposal: the layer order is `scripts/code-shape/layer-order.json`, unchanged.
 Series S0 item g may add an order inside `core` (section 6).
 
 ```text
@@ -331,13 +331,13 @@ Each item is its own pull request.
 | d | Decision | An import-cycle ratchet. The number of file-level import cycles has a baseline that only shrinks. A cycle is a strongly connected component of more than one file. Type-only imports are counted separately. The move-purity check already refuses a slice that makes a cycle or that touches a file of a cycle (P4). |
 | e | Decision | A facade ratchet. A list names the facade files. A facade holds only re-exports. The list only shrinks after S13 begins. A file inside a module's directory never imports its own facade. |
 | f | Part of item a | A module-surface check for a slice. Item a carries it as rule 3 (P3). The set of symbols that files outside a module's directory import from it is the same before and after the slice. |
-| g | Proposal | An extension of `MAY_IMPORT` inside `core`, for example `core/ir` below `core/passes` below `core/backends`, with its own `KNOWN` list. The exact order is fixed by measurement, in its own pull request. |
+| g | Proposal | An extension of the layer order inside `core`, for example `core/ir` below `core/passes` below `core/backends`, with its own `KNOWN` list. The exact order is fixed by measurement, in its own pull request. |
 | h | Proposal | Four structure rules, R1 to R4, each a ratchet policy test that is not written yet (section 6.3). | |
 
 Reasons for the order of S1 to S13 (Proposal):
 
 - S1 changes few files and removes the largest layer problem. Later slices then cannot depend on an upward import.
-- S2 to S7 follow `MAY_IMPORT` from the bottom. A lower layer is stable before the layer above it moves.
+- S2 to S7 follow the layer order from the bottom. A lower layer is stable before the layer above it moves.
 - `core/coverage` moves with `core` root files because both stay inside `core`. Its output is checked by `bun run bake:capability-coverage`.
 - S8 comes before S9 because `compiler/ts/lower` is imported by `compiler/ts`, and its files are fewer.
 - S10 comes after `compiler` because `language-service` imports `compiler`.
@@ -545,8 +545,8 @@ Status, measured on `main` at `e5d109d3`: series S1 is done. `KNOWN` of `scripts
 | 8, B | #1699               | `56ba0e2b`                                                   |
 | 8, A | #1700               | `e5d109d3`                                                   |
 
-- Step 8 part B (#1699) moved the debug session, the launch config and the watch to `src/debug/`. It added the row `debug: ['core', 'compiler']` to `MAY_IMPORT`.
-- Step 8 part A (#1700) moved the test-support files to `src/testing/`. `src/testing/` is not a layer of `MAY_IMPORT`.
+- Step 8 part B (#1699) moved the debug session, the launch config and the watch to `src/debug/`. It added the row `debug: ['core', 'compiler']` to the layer order (now `scripts/code-shape/layer-order.json`).
+- Step 8 part A (#1700) moved the test-support files to `src/testing/`. `src/testing/` is not a layer of the layer order.
 
 Deviations:
 
@@ -601,7 +601,7 @@ A pull request that holds a moved file is not a pure move (section 6.2.1, item 5
    Check: `scripts/code-shape/layer-policy.test.ts` lists 21 edges; `file-size-policy` accepts the new files; the bundle check passes. Not determined: whether `bun run bake:file-size-baseline` accepts the removal of the baseline entry of the old path.
 7. `core/host-draw.ts` to `src/runtime/host/`, in files of at most 400 lines (the file has 887 lines and 1 active unit; the unit is not identified). Same method as step 6. After steps 2 to 4. <!-- doc-refs: skip — the path of a measurement taken before steps 6 and 7 moved the file -->
    Check: `scripts/code-shape/layer-policy.test.ts` lists 13 edges, the bundle check passes, the `host-draw` rows of `scripts/file-size-baseline.json` and `scripts/comment-baseline.json` are gone.
-8. The 13 edges that remain are in 8 files that no public entry reaches, except `core/debug/watch.ts`. Proposal: the five test-support files (`core/testing/both-halves.ts`, `cpu-program.ts`, `fuse-chain.ts`, `core/spec-conformance/coredef-witness.ts`, `core/cpu-entries.ts`) move to one directory that is not a layer of `MAY_IMPORT`, for example `src/testing/`. They import `compiler`, `language-service` and `rhi`, so they belong above those layers. `core/cpu-entries.ts` has one importer, `core/testing/cpu-program.ts`. <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->
+8. The 13 edges that remain are in 8 files that no public entry reaches, except `core/debug/watch.ts`. Proposal: the five test-support files (`core/testing/both-halves.ts`, `cpu-program.ts`, `fuse-chain.ts`, `core/spec-conformance/coredef-witness.ts`, `core/cpu-entries.ts`) move to one directory that is not a layer of the layer order, for example `src/testing/`. They import `compiler`, `language-service` and `rhi`, so they belong above those layers. `core/cpu-entries.ts` has one importer, `core/testing/cpu-program.ts`. <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->
    The move repoints 185 importers of `both-halves.ts` and 12 more files. It is an ordinary change with no author-facing effect, and its destination is a choice of the orchestrating agent (section 1.1).
    Not determined: where `core/debug/watch.ts` goes. It calls `compileTsSource` and is imported by `src/debug.ts` and by two files of `core/debug/session/`. Either the session moves with it, or the session receives the compile function as a parameter. <!-- doc-refs: skip — the path of a measurement taken before step 8 moved the file -->
    Exit: `KNOWN` is empty.
@@ -1288,7 +1288,7 @@ Signals 1, 3, 4 and 5 point to a remedy. Signal 2 gives none and points to signa
 
 | Signal      | What it measures                                                                                                                                                                                                                                                                                                                                                                 | Remedy it points to                                                                                                                                                                                  |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 LAYER     | The static imports against `MAY_IMPORT` of `scripts/code-shape/layer-policy.test.ts`, grouped by importing file. It reads every file of `src/` except `*.test.ts`, so its edge list matches `KNOWN` (finding kind `layer-edge`).                                                                                                                                                 | Move the file.                                                                                                                                                                                       |
+| 1 LAYER     | The static imports against the layer order of `scripts/code-shape/layer-order.json`, grouped by importing file. It reads every file of `src/` except `*.test.ts`, so its edge list matches `KNOWN` (finding kind `layer-edge`).                                                                                                                                                  | Move the file.                                                                                                                                                                                       |
 | 2 BREADTH   | The number of other areas that a file imports from, value imports apart from type-only imports. An area is `core/<dir>`, `compiler/ts/<dir>` or a top directory. A parent area and a child area are not other areas of each other.                                                                                                                                               | None (report). The summary points to signal 4 for the cut.                                                                                                                                           |
 | 3 HOME      | A file whose coupling (the files it imports and the files that import it, by directory, over product files only) sits more in one other directory than in its own (finding kind `directory-coupling`). Each pair of files is one edge. A type-only edge weighs less. A file with an entry name, the parent file of its module directory and a re-export facade are not reported. | Move the file.                                                                                                                                                                                       |
 | 4 COHESION  | The graph of the top-level declarations of one file: components after the hubs (if any) are removed, imports that one component alone uses, and the largest declaration. A hub is referenced by more than 30% of the other declarations, in a file of 8 or more declarations (`HUB_MIN_DECLARATIONS`).                                                                           | Several components that share only a hub: the hub is a cut line for a split. One component under a giant declaration: a split by moving declarations does not separate it; a cut would be inside it. |

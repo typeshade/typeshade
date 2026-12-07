@@ -6,7 +6,8 @@ import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { INVARIANT_SENTENCE } from '../../structs/io-place-messages.js';
-import { isInvariantTrue, refuseInvariantValue } from '../../invariant-value.js';
+import { isInvariantTrue } from '../../invariant-value.js';
+import { refuseOptionValues } from '../../option-values.js';
 import { pushDiag } from '../push-diag.js';
 
 function firstWrittenAttribute(resultType: ts.TypeNode): ts.TypeReferenceNode | undefined {
@@ -28,7 +29,7 @@ export function refuseBareResultAttribute(
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
   if (resultType === undefined || (stage !== 'vertex' && stage !== 'fragment')) return false;
-  if (refuseInvariantValue(resultType, sourceFile, diagnostics)) return true;
+  if (refuseOptionValues(resultType, sourceFile, diagnostics).any) return true;
   const written = firstWrittenAttribute(resultType);
   if (written === undefined) return false;
   const kind = (written.typeName as ts.Identifier).text;
