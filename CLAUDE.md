@@ -491,7 +491,10 @@ workflows on that day: "네 추천대로".
 - Start a new session for each batch of work. Its prompt holds what the batch needs. End the
   session when its pull request has merged. Do not give a second batch to a session whose context
   is already large.
-- Run at most three child sessions at the same time.
+- The number of child sessions has no limit of its own. The owner lifted the earlier limit of
+  three on 2026-12-07: "서로다른 세션에서 하는거면 제한을 따로 두지는 않을게요". The weekly usage
+  limit of the account still holds, so each session commits and pushes as it works, and a report
+  that starts several sessions states the expected cost.
 - A workflow has two or three agents. Use a larger panel only for a decision that is hard to undo.
 - Commit and push before a turn ends, when the turn changed a file. A turn that stops on the
   usage limit runs no hook, so work that is only in the container can be lost.
