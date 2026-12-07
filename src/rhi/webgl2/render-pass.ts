@@ -22,8 +22,6 @@ function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSamp
   gl.bindSampler(unit, sampler);
 }
 
-const pad = (v: readonly number[]): number[] => [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 0];
-
 interface Attachment {
   readonly tex: WebGLTexture | 'screen';
   readonly kind: GlTextureKind;
@@ -104,10 +102,9 @@ export class GlRenderPass implements RhiRenderPass {
     gl.stencilMask(0xffffffff);
     this.#colour.forEach((c, i) => {
       if (c.a.loadOp !== 'clear') return;
-      const v = pad(c.a.clearValue);
-      if (c.kind === 'uint') gl.clearBufferuiv(gl.COLOR, i, new Uint32Array(v));
-      else if (c.kind === 'sint') gl.clearBufferiv(gl.COLOR, i, new Int32Array(v));
-      else gl.clearBufferfv(gl.COLOR, i, new Float32Array(v));
+      if (c.kind === 'uint') gl.clearBufferuiv(gl.COLOR, i, new Uint32Array(c.a.clearValue));
+      else if (c.kind === 'sint') gl.clearBufferiv(gl.COLOR, i, new Int32Array(c.a.clearValue));
+      else gl.clearBufferfv(gl.COLOR, i, new Float32Array(c.a.clearValue));
     });
     if (d?.depthLoadOp === 'clear')
       gl.clearBufferfv(gl.DEPTH, 0, new Float32Array([d.depthClearValue ?? 1]));

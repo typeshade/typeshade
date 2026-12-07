@@ -186,11 +186,9 @@ ${FULL}
     );
     for (const clearValue of [[0.5, 1, 0], [], [0, 0, 0, 0, 1]])
       expect(() =>
-        device
-          .createCommandEncoder()
-          .beginRenderPass({
-            colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue }],
-          }),
+        device.createCommandEncoder().beginRenderPass({
+          colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue }],
+        }),
       ).toThrow(
         new TypeError(
           `beginRenderPass: clearValue has ${clearValue.length} numbers; a colour has 4.`,

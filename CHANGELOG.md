@@ -118,14 +118,14 @@ OD-6).
   fix, OUT-D18, Rule 11.11). Before, `createRenderPipeline` took a bias with a non-zero `clamp` and the
   first draw threw `TypeError: null is not an object`, and `end()` did not run. Now the promise rejects
   with a `TypeError`: `a non-zero clamp is not supported yet on the WebGL2 tier without
-  EXT_polygon_offset_clamp`. With the extension the draw uses `polygonOffsetClampEXT` as before.
+EXT_polygon_offset_clamp`. With the extension the draw uses `polygonOffsetClampEXT` as before.
 
 - **The WebGL2 RHI refuses a render pipeline whose targets blend or mask apart** (bug fix, OUT-D18,
   Rule 11.11). Before, `createRenderPipeline` took two targets with different `blend` or `writeMask` and
   applied the state of the first target to both. Now the promise rejects with a `TypeError`: `targets
-  that blend or mask apart are not supported yet on the WebGL2 tier`. Targets that agree draw as before.
+that blend or mask apart are not supported yet on the WebGL2 tier`. Targets that agree draw as before.
   The blends are compared as normalised state, so a key order or a written-out default (`operation:
-  'add'`) is no difference, and an integer-format target (`r32uint`) takes no blend, as WebGPU
+'add'`) is no difference, and an integer-format target (`r32uint`) takes no blend, as WebGPU
   forbids one there, so it does not count as apart (a write mask apart is still refused).
   Per-target state needs `OES_draw_buffers_indexed` (OD-15) and is not part of this fix.
 
@@ -133,7 +133,7 @@ OD-6).
   OUT-D18, Rule 10.5, Rule 11.11). Before, `createRenderPipeline` took `multisample: { count: 4 }`
   and drew it as a single-sample pipeline, where `createTexture` of the same RHI refuses a
   multisampled texture. Now the promise rejects with a `TypeError`: `a multisampled target is not
-  supported yet on the WebGL2 tier`.
+supported yet on the WebGL2 tier`.
 
 - **The WebGL2 RHI refuses a render pipeline with an unknown topology, blend factor or blend operation**
   (bug fix, OUT-D18). Before, `createRenderPipeline` took `topology: "triangle-fan"` and gave
@@ -142,7 +142,7 @@ OD-6).
   before it reaches the RHI. The name is looked up as an own property of the table, so `constructor`,
   `toString` and `valueOf` are refused too. The WebGPU dual-source factors (`src1`, `one-minus-src1`,
   `src1-alpha`, `one-minus-src1-alpha`) are WebGPU names: they are refused with `the blend factor "src1"
-  (dual-source blending) is not supported yet on the WebGL2 tier (Rule 11.11).`
+(dual-source blending) is not supported yet on the WebGL2 tier (Rule 11.11).`
 
 - **A WebGL2 buffer copy into an index buffer marks the first-vertex-last list stale** (bug fix,
   OUT-D17). Before, on a context without `WEBGL_provoking_vertex`, a `flat` pipeline that drew indexed,
