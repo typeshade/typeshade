@@ -84,3 +84,16 @@ describe('a constant defined by matrix arithmetic that divides by a non-zero val
     expect(result.eval('fs', [])).toEqual([0.5, 0.5, 0, 1]);
   });
 });
+
+describe('a module variable that reads a matrix constant (issue 2026)', () => {
+  it('sets the variable at the start of the entry', () => {
+    const { result } = bothTake(
+      program(
+        'const M = mat2x2(1., 0., 0., 0.) * 2.; let I = vec2(1., 1.) / (M * vec2(1., 1.));',
+        'vec4(I, 0., 1.)',
+      ),
+    );
+    expect(result.wgsl).not.toMatch(/^var<private> I[^;]*=/m);
+    expect((result.eval('fs', []) as number[]).map(Math.fround)).toEqual([0.5, Infinity, 0, 1]);
+  });
+});
