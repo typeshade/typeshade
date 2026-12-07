@@ -6,10 +6,15 @@
 // `bun run format:semicolons`; neither is a lint rule. `*.shade.ts` is shader source, not a
 // TypeScript module (`vec4` is a shader type there, not an import), so it is not linted.
 //
+// The layer order of `src/` (scripts/code-shape/layer-order.json) is a lint rule too:
+// `layerLintConfigs` makes one `no-restricted-imports` object for each layer and each depth. It
+// is syntactic only, like the rest of this config, and `*.test.ts` files are outside it.
+//
 // Unused `eslint-disable` directives are not reported: the ones for
 // `@typescript-eslint/no-deprecated` name a rule that needs type-aware linting, which this
 // config does not run, and they stay for when it does.
 import tseslint from 'typescript-eslint';
+import { layerLintConfigs } from './scripts/code-shape/layer-lint.mjs';
 
 export default tseslint.config(
   {
@@ -53,4 +58,5 @@ export default tseslint.config(
       ],
     },
   },
+  ...layerLintConfigs(),
 );

@@ -1,45 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { forbiddenImports } from './forbidden-imports.js';
 
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 
-const MAY_IMPORT: Readonly<Record<string, readonly string[]>> = {
-  core: [],
-  rhi: ['core'],
-  compiler: ['core'],
-  runtime: ['core', 'rhi'],
-  'language-service': ['core', 'compiler'],
-  debug: ['core', 'compiler'],
-  algorithms: ['core', 'runtime'],
-  random: ['core', 'runtime'],
-  cli: ['core', 'compiler', 'language-service', 'runtime'],
-};
-
 const KNOWN: readonly string[] = [];
-
-const layerOf = (path: string): string => path.split('/')[0]!;
-
-export function forbiddenImports(path: string, text: string): string[] {
-  const from = layerOf(path);
-  const allowed = MAY_IMPORT[from];
-  if (allowed === undefined) return [];
-  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, false);
-  const found = new Set<string>();
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
-    const specifier = statement.moduleSpecifier;
-    if (specifier === undefined || !ts.isStringLiteral(specifier)) continue;
-    if (!specifier.text.startsWith('.')) continue;
-    const target = join(dirname(path), specifier.text).split(sep).join('/').replace(/\.js$/, '.ts');
-    const to = layerOf(target);
-    if (to === from || target.startsWith('..') || !target.includes('/')) continue;
-    if (!allowed.includes(to)) found.add(`${path} -> ${target}`);
-  }
-  return [...found];
-}
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -59,11 +26,9 @@ describe('a directory of src/ imports only the layers below it', () => {
     const added = found.filter((edge) => !KNOWN.includes(edge));
     expect(
       added,
-      'Each import goes against MAY_IMPORT of scripts/code-shape/layer-policy.test.ts: core imports no ' +
-        'other directory, rhi and compiler import core, runtime imports core and rhi, ' +
-        'language-service imports core and compiler. Move the code that both sides need ' +
-        'into the lower layer, or move this file into the layer its imports belong to. ' +
-        'Do not add the import to KNOWN.',
+      'Each import goes against the layer order of scripts/code-shape/layer-order.json. Move the ' +
+        'code that both sides need into the lower layer, or move this file into the layer its ' +
+        'imports belong to. Do not add the import to KNOWN.',
     ).toEqual([]);
   });
 
