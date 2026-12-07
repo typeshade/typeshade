@@ -25,7 +25,7 @@ export const VERTEX_STATE_AND_BASES_ROWS: readonly Row[] = [
     name: '`GPUVertexAttribute.format`',
     covers: ['GPUVertexAttribute.format'],
     evidence:
-      'src/core/vertex-layout.ts#vertexFormat|vertexLayoutOfEntry~"format: fmt.format"; src/rhi/webgl2.ts#GlRenderPass~"a.format.split"',
+      'src/core/vertex-layout.ts#vertexFormat|vertexLayoutOfEntry~"format: fmt.format"; src/rhi/webgl2.ts#GlRenderPass~"glVertexFormat(a.format)"',
     webgpu: andGap(
       typed(
         'src/compiler/ts/vertex-layout.test.ts',
