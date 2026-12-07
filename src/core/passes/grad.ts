@@ -150,7 +150,7 @@ export function grad(
   const body = ctx.transform(f, env);
   const out: FuncDecl = {
     name,
-    params: f.params.map(({ name: n, type }) => ({ name: n, type })),
+    params: f.params.map((q) => ({ ...q })),
     ret: f.ret,
     body,
     ...(f.allowEarlyReturn !== undefined ? { allowEarlyReturn: f.allowEarlyReturn } : {}),

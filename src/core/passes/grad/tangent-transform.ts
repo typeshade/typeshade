@@ -48,10 +48,7 @@ export class GradContext {
     let name = `${g.name}_jvp`;
     for (let i = 2; this.taken.has(name); i++) name = `${g.name}_jvp${i}`;
     this.taken.add(name);
-    const params: { name: string; type: ShaderType }[] = g.params.map(({ name: n, type }) => ({
-      name: n,
-      type,
-    }));
+    const params: FuncDecl['params'][number][] = g.params.map((q) => ({ ...q }));
     const env = new Map<string, Expr | null>();
     const used = new Set(g.params.map((p) => p.name));
     collectNames(g.body, used);

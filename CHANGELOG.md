@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **A forward-mode derivative keeps the qualifiers of the parameters that it copies** (bug fix, OD-5,
+  finding D-5 of the audit of `src/core/` of 2026-12). `grad(m, 'f', 'k')` of a function that writes a
+  parameter (`p.a = p.a + 1`) copied each parameter as its name and type only, so the derivative lost
+  `mode: 'inout'`: its WGSL took the struct by value and wrote it, and the caller's object did not change.
+  `grad` and the tangent of a callee (`<name>_jvp`) now copy the whole parameter. The derivative takes
+  `ptr<function, P>` and writes the caller's object, as the function does.
 - **`lowerModule` refuses a `matchExpr` in a compound `for` update, and its slot avoids the declared names**
   (bug fix, Rule 3.2, finding D-7 of the audit of `src/core/` of 2026-12; `matchExpr` is a form of the IR
   builder, not of a `"use typeshade"` source). The guard of the `for` header read a plain assignment only,
