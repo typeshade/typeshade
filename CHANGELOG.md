@@ -367,6 +367,22 @@ supported yet on the WebGL2 tier`.
   then had new indices copied into the index buffer with `copyBufferToBuffer`, drew again with the
   reordered list of the old indices. Now `writeBuffer` and `copyBufferToBuffer` both call
   `GlBuffer.markChanged`, and the second draw reorders the new indices.
+- **An attribute type behind a type alias is read as its target** (bug fix, Rule 4.2 and Rule 6.6,
+  closes #2083). Before, `type L = location<3, vec4>` lost its number (`@location(0)`),
+  `type P = builtin<"position", { invariant: true }>` lost `@invariant`, `type I = builtin<"vertex_index">`
+  as a parameter became `@location(0)`, `type FD = builtin<"frag_depth">` as a result became
+  `@location(0) f32`, and an alias with an invalid option (`{ interpolate: "bogus" }`,
+  `{ blend_src: 5 }`) was read with no word in `compile()`. Now an alias, a chain of aliases and an
+  imported alias whose target is `builtin<…>` or `location<…>` give, at an entry parameter, an entry
+  result and a struct field, the module and the refusals of the attribute type written in place, in
+  both halves. A vertex result written as an alias of `location<…>` is `TS8020` with the alias name:
+  `The result is written L, which is location<3, …>.` A name that a generic parameter or an inner
+  declaration binds is not read as the alias. Programs that compiled before and are refused now: an
+  alias of `builtin<…>` or `location<…>` as the parameter of a helper function or of a compute entry
+  (`function h(p: P): vec4`) was accepted and its attribute dropped with no word; it is `TS8028`
+  (on a compute entry, `TS8029` for a location alias and `TS8025` for a builtin alias that the stage does not have) now, as the written form is. Write the plain type, `p: vec4`. Left as
+  it is: a generic alias (`type B<N> = builtin<N>`, `TS8002`), an alias inside a union, an
+  intersection or an array, and `typeof`, an indexed access and `Pick` (issue #2090).
 
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was

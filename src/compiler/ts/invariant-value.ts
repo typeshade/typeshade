@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { attributeArgumentsOf, isAttributeType } from './attribute-types.js';
+import { attributeArgumentsOf, attributeChainOf } from './attribute-types.js';
 import { TS_CODES } from './codes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { pushDiag } from './lower/push-diag.js';
@@ -46,9 +46,8 @@ export function refuseInvariantValue(
   sourceFile: ts.SourceFile,
   diagnostics: TsCompilerDiagnostic[],
 ): boolean {
-  let at = type;
-  while (isAttributeType(at)) {
-    const { value, options } = attributeArgumentsOf(at);
+  for (const at of attributeChainOf(type)) {
+    const { options } = attributeArgumentsOf(at);
     const member = invariantValueOf(options);
     const written = member?.type;
     const message =
@@ -57,7 +56,6 @@ export function refuseInvariantValue(
       pushDiag(diagnostics, sourceFile, written, message, TS_CODES.ATTRIBUTE_NAME);
       return true;
     }
-    at = value;
   }
   return false;
 }

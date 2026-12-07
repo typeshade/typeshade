@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { attributeArgumentsOf, isAttributeType } from '../../attribute-types.js';
+import { attributeArgumentsOf, attributeChainOf } from '../../attribute-types.js';
 import { hasInvariantDecorator } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
@@ -9,13 +9,9 @@ import { refuseOptionValues } from '../../option-values.js';
 import { pushDiag } from '../push-diag.js';
 
 function writesTypedInvariant(parameter: ts.ParameterDeclaration): boolean {
-  let at = parameter.type;
-  while (isAttributeType(at)) {
-    const { value, options } = attributeArgumentsOf(at);
-    if (isInvariantTrue(options)) return true;
-    at = value;
-  }
-  return false;
+  return attributeChainOf(parameter.type).some((at) =>
+    isInvariantTrue(attributeArgumentsOf(at).options),
+  );
 }
 
 export function invariantPositionAttr(

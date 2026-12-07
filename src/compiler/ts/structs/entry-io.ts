@@ -1,9 +1,5 @@
 import ts from 'typescript';
-import {
-  attributeArgumentsOf,
-  attributeDecoratorsOf,
-  isAttributeType,
-} from '../attribute-types.js';
+import { attributeChainOf, attributeDecoratorsOf } from '../attribute-types.js';
 import type { StructField } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { structT } from '../../../core/ir/types.js';
@@ -43,11 +39,10 @@ export function checkUncollectedIo(
   diagnostics: TsCompilerDiagnostic[],
   parameters: ReadonlySet<string> = new Set(),
 ): void {
-  let type = member.type;
-  while (isAttributeType(type)) {
-    const name = (type.typeName as ts.Identifier).text;
+  for (const ref of attributeChainOf(member.type)) {
+    const name = (ref.typeName as ts.Identifier).text;
     if (declaredTypeNamesOf(sourceFile).has(name) || parameters.has(name)) return;
-    const argument = type.typeArguments?.[0];
+    const argument = ref.typeArguments?.[0];
     if ((name === 'builtin' || name === 'location') && argument !== undefined) {
       let dependent = false;
       eachTypeName(argument, (name) => {
@@ -55,7 +50,6 @@ export function checkUncollectedIo(
       });
       if (dependent) return;
     }
-    type = attributeArgumentsOf(type).value;
   }
   const decos = attributeDecoratorsOf(member);
   const io = readIoAttributes(diagnostics, sourceFile, decos);
