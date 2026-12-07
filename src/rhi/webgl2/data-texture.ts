@@ -24,12 +24,21 @@ export function dataTexture(gl: GL, elem: 'f32' | 'i32' | 'u32', bytes: Uint8Arr
   return t;
 }
 
+export function dropDataTextures(gl: GL, b: GlBuffer): void {
+  for (const t of b.textures.values()) gl.deleteTexture(t);
+  b.textures.clear();
+}
+
 export function boundDataTexture(gl: GL, b: GlBuffer, size: number | undefined): WebGLTexture {
   const length = Math.min(size ?? b.size, b.size);
-  if (b.texture !== undefined && !b.staleTexture && b.textureBytes === length) return b.texture;
-  if (b.texture !== undefined) gl.deleteTexture(b.texture);
-  b.texture = dataTexture(gl, b.elem, b.bytes!.subarray(0, length));
-  b.textureBytes = length;
-  b.staleTexture = false;
-  return b.texture;
+  if (b.staleTexture) {
+    dropDataTextures(gl, b);
+    b.staleTexture = false;
+  }
+  let texture = b.textures.get(length);
+  if (texture === undefined) {
+    texture = dataTexture(gl, b.elem, b.bytes!.subarray(0, length));
+    b.textures.set(length, texture);
+  }
+  return texture;
 }

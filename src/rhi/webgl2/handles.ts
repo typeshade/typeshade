@@ -19,8 +19,7 @@ export class GlBuffer implements RhiBuffer {
   staleBuffer = true;
   staleTexture = true;
   padded = -1;
-  texture: WebGLTexture | undefined;
-  textureBytes = -1;
+  readonly textures = new Map<number, WebGLTexture>();
   first: { readonly native: WebGLBuffer; key: string; count: number } | undefined;
 
   constructor(

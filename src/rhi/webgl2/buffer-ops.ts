@@ -1,4 +1,5 @@
 import type { RhiBuffer } from '../rhi.js';
+import { dropDataTextures } from './data-texture.js';
 import type { GlBuffer } from './handles.js';
 import type { GL } from './types.js';
 import type { GlValidation } from './validation.js';
@@ -40,8 +41,7 @@ export function destroyGlBuffer(gl: GL, buffer: RhiBuffer): void {
   const b = buffer as GlBuffer;
   b.destroyed = true;
   if (b.owned && b.native !== undefined) gl.deleteBuffer(b.native);
-  if (b.texture !== undefined) gl.deleteTexture(b.texture);
-  b.texture = undefined;
+  dropDataTextures(gl, b);
   if (b.first !== undefined) gl.deleteBuffer(b.first.native);
   b.first = undefined;
 }

@@ -71,6 +71,11 @@ OD-6).
 
 ### Fixed
 
+- **A storage buffer bound twice with two sizes in one draw keeps both data textures on WebGL2** (bug
+  fix, OUT-D18). Before, the data texture of a buffer was keyed by one size, so the second binding
+  deleted the texture that the first binding had just bound. Now `GlBuffer.textures` holds one data
+  texture for each bound size, all of them are dropped when the bytes change, and `destroyBuffer`
+  deletes them.
 - **A buffer read after `destroyBuffer` rejects on WebGL2 and on the CPU RHI** (bug fix, OUT-RHI-1,
   row G). Before, both returned the bytes of the destroyed buffer, where WebGPU rejects the `mapAsync`
   of a destroyed buffer. Now `readBuffer` rejects with `readBuffer: the buffer was destroyed.` (a
