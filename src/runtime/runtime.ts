@@ -3,6 +3,7 @@
 // imports nothing of the compiler: it reads a manifest (Rule 11.10).
 
 import type { ConsoleLog, ConsoleSink } from '../core/console.js';
+import { LiveSet } from './runtime/live-set.js';
 import { consoleReader } from './runtime/console-reader.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
 import { glContext, makeGlContext } from '../core/gl-context.js';
@@ -271,7 +272,7 @@ export class RuntimeImpl implements Runtime {
   readonly #recordings = new WeakMap<object, Recording>();
   readonly #groups = new Map<RhiBindGroupLayout, Map<string, RhiBindGroup>>();
   #guard: { texture: RhiTexture; view: RhiTextureView } | undefined;
-  readonly #textures = new Set<TextureImpl>();
+  readonly #textures = new LiveSet<TextureImpl>();
   readonly #owned: boolean;
   readonly #emit: RuntimeOptions['emit'];
   /** The adapter's limits when the runtime requested the device: R4 names them (change 0051). */
@@ -344,9 +345,7 @@ export class RuntimeImpl implements Runtime {
   }
 
   texture(options: TextureOptions | object): Texture {
-    const texture = new TextureImpl(this.rhi, options, (t) => this.#textures.delete(t));
-    this.#textures.add(texture);
-    return texture;
+    return new TextureImpl(this.rhi, options, this.#textures.track);
   }
 
   sampler(options?: SamplerOptions | object): Sampler {
@@ -478,7 +477,7 @@ export class RuntimeImpl implements Runtime {
 
   destroy(): void {
     this.pool.destroy();
-    for (const t of this.#textures) t.destroy();
+    for (const t of this.#textures.live()) t.destroy();
     if (this.#guard !== undefined) this.rhi.destroyTexture(this.#guard.texture);
     this.#guard = undefined;
     this.#groups.clear();

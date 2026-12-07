@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createRuntime, type Runtime } from './runtime.js';
+import { createRuntime, type Runtime, type RuntimeImpl } from './runtime.js';
+import { TextureImpl } from './resources.js';
 import type { RhiTextureView } from '../rhi/rhi.js';
 import { kernelQueue } from '../core/resident.js';
 import { poolDevice } from './program/testing/pool-device.js';
@@ -35,6 +36,40 @@ describe('rt.destroy() on a runtime over the device of the host', () => {
     rt.texture(OPTIONS);
     rt.destroy();
     expect(fake.destroyed()).toBe(0);
+  });
+
+  it('destroys the texture that resize() made after destroy(), once', async () => {
+    const { fake, rt } = await made();
+    const texture = rt.texture(OPTIONS);
+    texture.destroy();
+    texture.resize(4, 4);
+    texture.destroy();
+    rt.destroy();
+    expect(fake.textures.map((t) => t.destroyed)).toEqual([1, 1]);
+  });
+
+  it('destroys at rt.destroy() the texture that resize() made after destroy()', async () => {
+    const { fake, rt } = await made();
+    const texture = rt.texture(OPTIONS);
+    texture.destroy();
+    texture.resize(4, 4);
+    rt.destroy();
+    rt.destroy();
+    expect(fake.textures.map((t) => t.destroyed)).toEqual([1, 1]);
+  });
+
+  it('does not track a texture that wraps one of the host, and tracks each one it owns', async () => {
+    const { fake, rt } = await made();
+    const calls: boolean[] = [];
+    const rhi = (rt as unknown as RuntimeImpl).rhi;
+    const host = fake.device.createTexture({ size: [2, 2], format: 'rgba8unorm' });
+    new TextureImpl(rhi, host, (_t, live) => calls.push(live));
+    expect(calls).toEqual([]);
+    const owned = new TextureImpl(rhi, OPTIONS, (_t, live) => calls.push(live));
+    owned.destroy();
+    owned.resize(4, 4);
+    owned.destroy();
+    expect(calls).toEqual([true, false, true, false]);
   });
 
   it('leaves a texture of the host alone', async () => {
@@ -110,5 +145,19 @@ describe('rt.destroy() on a WebGL2 runtime over the context of the host', () => 
     rt.destroy();
     await kernelQueue.idle();
     expect(deleted).toHaveLength(1);
+  });
+});
+
+describe('rt.destroy() on a WebGL2 runtime after a resize that followed destroy()', () => {
+  it('deletes the texture that resize() made, and the old one once', async () => {
+    const { gl, deleted } = deletingGl();
+    const rt = await createRuntime({ device: gl });
+    const texture = rt.texture(OPTIONS);
+    texture.destroy();
+    texture.resize(4, 4);
+    rt.destroy();
+    await kernelQueue.idle();
+    expect(deleted).toHaveLength(2);
+    expect(new Set(deleted).size).toBe(2);
   });
 });

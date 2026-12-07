@@ -17,7 +17,7 @@ export class GlTextureImpl implements Texture {
   constructor(
     private readonly d: GlDrawing,
     options: TextureOptions | object,
-    private readonly forget?: (texture: GlTextureImpl) => void,
+    private readonly track?: (texture: GlTextureImpl, live: boolean) => void,
   ) {
     const o = options as TextureOptions;
     if (
@@ -46,6 +46,7 @@ export class GlTextureImpl implements Texture {
     this.#w = o.size[0];
     this.#h = o.size[1];
     this.#tex = this.#make();
+    this.track?.(this, true);
   }
 
   readonly format: string;
@@ -86,7 +87,10 @@ export class GlTextureImpl implements Texture {
     this.#w = width;
     this.#h = height;
     this.#tex = this.#make();
-    kernelQueue.whenIdle(() => this.d.rhi.destroyTexture(old));
+    if (this.#destroyed) {
+      this.#destroyed = false;
+      this.track?.(this, true);
+    } else kernelQueue.whenIdle(() => this.d.rhi.destroyTexture(old));
   }
 
   read(): Promise<Uint8Array> {
@@ -128,9 +132,9 @@ export class GlTextureImpl implements Texture {
   }
 
   destroy(): void {
-    this.forget?.(this);
     if (this.#destroyed) return;
     this.#destroyed = true;
+    this.track?.(this, false);
     const t = this.#tex;
     kernelQueue.whenIdle(() => this.d.rhi.destroyTexture(t));
   }

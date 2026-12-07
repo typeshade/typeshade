@@ -13,6 +13,7 @@ import { GlDrawing } from './gl-draw/drawing.js';
 import { GlSamplerImpl } from './gl-draw/sampler.js';
 import { GlTextureImpl } from './gl-draw/texture.js';
 import { recordPass } from './gl-draw/record-pass.js';
+import { LiveSet } from './runtime/live-set.js';
 import { GlFrameImpl } from './gl/frame.js';
 
 export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
@@ -23,7 +24,7 @@ export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
   readonly rhi: RhiDevice;
   readonly drawing: GlDrawing;
   #nearest: RhiSampler | undefined;
-  readonly #textures = new Set<GlTextureImpl>();
+  readonly #textures = new LiveSet<GlTextureImpl>();
 
   constructor(
     gl: WebGL2RenderingContext,
@@ -60,9 +61,7 @@ export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
   }
 
   texture(options: TextureOptions | object): Texture {
-    const texture = new GlTextureImpl(this.drawing, options, (t) => this.#textures.delete(t));
-    this.#textures.add(texture);
-    return texture;
+    return new GlTextureImpl(this.drawing, options, this.#textures.track);
   }
 
   sampler(options?: SamplerOptions | object): Sampler {
@@ -92,7 +91,7 @@ export class GlRuntimeImpl implements Runtime<WebGL2RenderingContext> {
   }
 
   destroy(): void {
-    for (const t of this.#textures) t.destroy();
+    for (const t of this.#textures.live()) t.destroy();
     if (this.owned) this.rhi.destroy();
   }
 }

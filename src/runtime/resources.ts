@@ -203,7 +203,7 @@ export class TextureImpl implements Texture {
   constructor(
     private readonly device: RhiDevice,
     source: TextureOptions | object,
-    private readonly forget?: (texture: TextureImpl) => void,
+    private readonly track?: (texture: TextureImpl, live: boolean) => void,
   ) {
     const host = device.fromNative('texture', source);
     if (host !== undefined) {
@@ -214,6 +214,7 @@ export class TextureImpl implements Texture {
       this.#options = source as TextureOptions;
       this.#gpu = this.#make(this.#options.size[0], this.#options.size[1]);
       this.#owned = true;
+      this.track?.(this, true);
     }
   }
 
@@ -256,9 +257,13 @@ export class TextureImpl implements Texture {
         'This texture wraps one the host made; resize the host’s texture instead.',
       );
     if (width === this.width && height === this.height) return;
-    this.device.destroyTexture(this.#gpu);
+    if (!this.#destroyed) this.device.destroyTexture(this.#gpu);
     this.#gpu = this.#make(width, height);
     this.#view = undefined;
+    if (this.#destroyed) {
+      this.#destroyed = false;
+      this.track?.(this, true);
+    }
   }
 
   async read(): Promise<Uint8Array> {
@@ -286,9 +291,9 @@ export class TextureImpl implements Texture {
   }
 
   destroy(): void {
-    this.forget?.(this);
     if (!this.#owned || this.#destroyed) return;
     this.#destroyed = true;
+    this.track?.(this, false);
     this.device.destroyTexture(this.#gpu);
   }
 }
