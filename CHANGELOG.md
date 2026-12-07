@@ -71,6 +71,21 @@ OD-6).
 
 ### Fixed
 
+- **An option object where no entry input or output stands, and an attribute type behind a type alias,
+  are refused with `TS8028`, in both halves** (bug fix, Rule 6.6, OD-13, closes #2023). Before, the
+  options of `builtin<…>` and `location<…>` written in the result of a helper function or a method, a local or module variable, an
+  accessor, an arrow function, a type assertion or a type parameter constraint were dropped with no
+  diagnostic. Now each is one `TS8028` on the options. Before, `type P = builtin<"position", { invariant: true }>`
+  or `type L = location<3, vec4>` used as the type of an entry parameter, an entry result or a struct field
+  lost the attribute or its arguments with no diagnostic (`type I = builtin<"vertex_index">` made
+  the parameter `@location(0) i: u32`). Now each is one `TS8028` on the options of the alias, or on the
+  alias target when it has none, which says to write the attribute type in place. This includes
+  `type P = builtin<"position">`, whose module was right at a vertex result: the check does not tell it
+  apart. No example, document or downstream repository writes such an alias. Scope: a generic alias keeps
+  its `TS8002`; the options of an unused interface field are still read by nothing; a position behind a name
+  at an entry parameter or a struct field is followed by the `TS8010` or `TS8020` that its lost attribute causes.
+  Reading an alias of an attribute type, which has one meaning, is open work. No bundle number rises.
+
 - **`builtin<"position">` refuses `interpolate` and `blend_src`, in both halves** (bug fix, Rule 6.6,
   closes #2022 and #2059). Before, a vertex result `builtin<"position", { interpolate: "flat" }>` was
   read with no diagnostic and the option was dropped, and a struct field
