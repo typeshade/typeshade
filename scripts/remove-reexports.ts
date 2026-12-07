@@ -6,13 +6,19 @@
 // re-exports only) is left too unless `--facades` is given; a file that keeps only comments is
 // reported, so that a tag in it (`Implements:`) is moved before the file is deleted. A module stays
 // when removing it would make a file that imports through it grow past its line ceiling (the
-// baseline of scripts/file-size-policy.ts, or the limit): that file's slice comes first.
+// baseline of scripts/file-size-policy.ts, or the limit; a test file has none): that file's slice
+// comes first.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as prettier from 'prettier';
 import ts from 'typescript';
-import { LINE_LIMIT, SIZE_BASELINE_PATH, lineCount, readSizeBaseline } from './file-size-policy.js';
+import {
+  SIZE_BASELINE_PATH,
+  lineCount,
+  lineLimitOf,
+  readSizeBaseline,
+} from './file-size-policy.js';
 import { planReexportRemoval, type ReexportPlan } from './remove-reexports/plan.js';
 
 const USAGE =
@@ -68,7 +74,7 @@ export async function runCli(args: readonly string[], cwd: string): Promise<numb
     }
     const kept = keep.size;
     for (const [f, text] of formatted) {
-      const ceiling = ceilings[f] ?? LINE_LIMIT;
+      const ceiling = ceilings[f] ?? lineLimitOf(f);
       const lines = lineCount(text);
       if (lines <= ceiling || lines <= lineCount(readFileSync(join(root, f), 'utf8'))) continue;
       for (const r of plan.removed)
