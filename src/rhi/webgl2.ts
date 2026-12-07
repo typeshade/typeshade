@@ -49,7 +49,9 @@ import type { GL } from './webgl2/types.js';
 import { formatOf } from './webgl2/format.js';
 import { GlState } from './webgl2/state.js';
 import { compareOf, drawStateOf } from './webgl2/draw-state.js';
-import { dataTexture } from './webgl2/data-texture.js';
+import { boundDataTexture } from './webgl2/data-texture.js';
+import { GlValidation } from './webgl2/validation.js';
+import { destroyGlBuffer, readGlBuffer, writeGlBuffer } from './webgl2/buffer-ops.js';
 import { readTexels } from './webgl2/texel-readback.js';
 import { texelView } from './webgl2/texel-view.js';
 import { firstVertexLast } from './webgl2/first-vertex-last.js';
@@ -93,6 +95,7 @@ class GlDevice implements RhiDevice {
   #state: GlState | undefined;
   #limits: Readonly<Record<string, number>> | undefined;
   readonly #canvas = new GlCanvas();
+  readonly validation = new GlValidation();
   readonly #plain: ({ native: WebGLBuffer; count: number } | undefined)[] = [];
   #hosts: WebGLBuffer | undefined;
   readonly #views = new WeakMap<GlTexture, GlView>();
@@ -182,16 +185,12 @@ class GlDevice implements RhiDevice {
     return first;
   }
 
-  dataTextureOf(b: GlBuffer): WebGLTexture {
+  dataTextureOf(b: GlBuffer, size?: number): WebGLTexture {
     if (b.bytes === undefined)
       throw new TypeError(
         'A storage binding on WebGL2 takes a buffer the device made: it reads the buffer as a data texture of its bytes.',
       );
-    if (b.texture !== undefined && !b.staleTexture) return b.texture;
-    if (b.texture !== undefined) this.native.deleteTexture(b.texture);
-    b.texture = dataTexture(this.native, b.elem, b.bytes);
-    b.staleTexture = false;
-    return b.texture;
+    return boundDataTexture(this.native, b, size);
   }
 
   createBuffer(desc: RhiBufferDesc): RhiBuffer {
@@ -208,36 +207,15 @@ class GlDevice implements RhiDevice {
   }
 
   writeBuffer(buffer: RhiBuffer, byteOffset: number, data: ArrayBuffer | ArrayBufferView): void {
-    const b = buffer as GlBuffer;
-    const bytes = ArrayBuffer.isView(data)
-      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-      : new Uint8Array(data);
-    if (b.bytes === undefined) {
-      const gl = this.native;
-      gl.bindBuffer(gl.COPY_WRITE_BUFFER, b.native!);
-      gl.bufferSubData(gl.COPY_WRITE_BUFFER, byteOffset, bytes);
-      gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
-      return;
-    }
-    b.bytes.set(bytes, byteOffset);
-    b.staleBuffer = b.staleTexture = true;
-    if (b.first !== undefined) b.first.key = '';
+    writeGlBuffer(this.native, this.validation, buffer, byteOffset, data);
   }
 
   readBuffer(buffer: RhiBuffer): Promise<ArrayBuffer> {
-    const b = buffer as GlBuffer;
-    if (b.bytes === undefined)
-      return Promise.reject(new TypeError('readBuffer on WebGL2 reads a buffer the device made.'));
-    return Promise.resolve(b.bytes.slice().buffer);
+    return readGlBuffer(buffer);
   }
 
   destroyBuffer(buffer: RhiBuffer): void {
-    const b = buffer as GlBuffer;
-    if (b.owned && b.native !== undefined) this.native.deleteBuffer(b.native);
-    if (b.texture !== undefined) this.native.deleteTexture(b.texture);
-    b.texture = undefined;
-    if (b.first !== undefined) this.native.deleteBuffer(b.first.native);
-    b.first = undefined;
+    destroyGlBuffer(this.native, buffer);
   }
 
   createTexture(desc: RhiTextureDesc): RhiTexture {
@@ -387,6 +365,7 @@ class GlDevice implements RhiDevice {
   #pipeline(desc: RhiRenderPipelineDesc): GlPipeline {
     const gl = this.native;
     this.state();
+    const state = drawStateOf(gl, desc, this.state().polygonOffsetClamp !== null);
     const vertex = toGlClip((desc.module as GlModule).code);
     const fragment =
       desc.fragment === undefined
@@ -400,7 +379,6 @@ class GlDevice implements RhiDevice {
       );
     const program = compile(gl, vertex, fragment, desc.label ?? 'a render pipeline');
     const slots = this.#slots(program, desc.layouts as readonly GlLayout[]);
-    const state = drawStateOf(gl, desc);
     return new GlPipeline(
       program,
       slots,
@@ -461,14 +439,12 @@ class GlDevice implements RhiDevice {
     return Promise.resolve();
   }
 
-  pushValidationScope(): void {}
+  pushValidationScope(): void {
+    this.validation.push();
+  }
 
   popValidationScope(): Promise<string | null> {
-    const gl = this.native;
-    const e = gl.getError();
-    return Promise.resolve(
-      e === gl.NO_ERROR ? null : `WebGL2 error 0x${e.toString(16).padStart(4, '0')}`,
-    );
+    return this.validation.pop(this.native);
   }
 
   fromNative<K extends keyof RhiNativeKinds>(

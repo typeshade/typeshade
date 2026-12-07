@@ -14,14 +14,13 @@ import { setState } from './draw-state.js';
 import { blitScreen } from './screen-blit.js';
 import type { GlPipeline, Slot } from './pipeline.js';
 import type { GlBuffer, GlView, GlSampler, GlGroup } from './handles.js';
+import { glVertexFormat } from './vertex-format.js';
 
 function bindTexture(gl: GL, unit: number, tex: WebGLTexture, sampler: WebGLSampler): void {
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.bindSampler(unit, sampler);
 }
-
-const pad = (v: readonly number[]): number[] => [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 0];
 
 interface Attachment {
   readonly tex: WebGLTexture | 'screen';
@@ -103,10 +102,9 @@ export class GlRenderPass implements RhiRenderPass {
     gl.stencilMask(0xffffffff);
     this.#colour.forEach((c, i) => {
       if (c.a.loadOp !== 'clear') return;
-      const v = pad(c.a.clearValue);
-      if (c.kind === 'uint') gl.clearBufferuiv(gl.COLOR, i, new Uint32Array(v));
-      else if (c.kind === 'sint') gl.clearBufferiv(gl.COLOR, i, new Int32Array(v));
-      else gl.clearBufferfv(gl.COLOR, i, new Float32Array(v));
+      if (c.kind === 'uint') gl.clearBufferuiv(gl.COLOR, i, new Uint32Array(c.a.clearValue));
+      else if (c.kind === 'sint') gl.clearBufferiv(gl.COLOR, i, new Int32Array(c.a.clearValue));
+      else gl.clearBufferfv(gl.COLOR, i, new Float32Array(c.a.clearValue));
     });
     if (d?.depthLoadOp === 'clear')
       gl.clearBufferfv(gl.DEPTH, 0, new Float32Array([d.depthClearValue ?? 1]));
@@ -159,23 +157,17 @@ export class GlRenderPass implements RhiRenderPass {
       if (b === undefined) return;
       gl.bindBuffer(gl.ARRAY_BUFFER, b.native!);
       for (const a of layout.attributes) {
-        const [kind, n] = a.format.split('x') as [string, string?];
-        const size = Number(n ?? 1);
+        const f = glVertexFormat(a.format);
+        const type = gl[f.type];
         gl.enableVertexAttribArray(a.shaderLocation);
-        if (kind === 'float32')
+        if (f.integer)
+          gl.vertexAttribIPointer(a.shaderLocation, f.size, type, layout.arrayStride, a.offset);
+        else
           gl.vertexAttribPointer(
             a.shaderLocation,
-            size,
-            gl.FLOAT,
-            false,
-            layout.arrayStride,
-            a.offset,
-          );
-        else
-          gl.vertexAttribIPointer(
-            a.shaderLocation,
-            size,
-            kind === 'uint32' ? gl.UNSIGNED_INT : gl.INT,
+            f.size,
+            type,
+            f.normalized,
             layout.arrayStride,
             a.offset,
           );
@@ -230,7 +222,12 @@ export class GlRenderPass implements RhiRenderPass {
         gl.bindBufferBase(gl.UNIFORM_BUFFER, slot.unit, b.native!);
         continue;
       }
-      bindTexture(gl, slot.unit, this.device.dataTextureOf(b), this.s.nearest);
+      bindTexture(
+        gl,
+        slot.unit,
+        this.device.dataTextureOf(b, (r as { size?: number }).size),
+        this.s.nearest,
+      );
     }
   }
 

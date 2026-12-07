@@ -5,6 +5,7 @@ import type {
   RhiRenderPass,
   RhiRenderPassDesc,
 } from '../rhi.js';
+import { checkClearValues } from '../clear-value.js';
 import type { GlEncoderHost } from './types.js';
 import type { GlBuffer } from './handles.js';
 import { GlRenderPass } from './render-pass.js';
@@ -16,6 +17,7 @@ export class GlEncoder implements RhiCommandEncoder {
   constructor(private readonly device: GlEncoderHost) {}
 
   beginRenderPass(desc: RhiRenderPassDesc): RhiRenderPass {
+    checkClearValues(desc);
     return new GlRenderPass(this.device, this.device.state(), desc);
   }
 
@@ -30,13 +32,17 @@ export class GlEncoder implements RhiCommandEncoder {
     dstOffset: number,
     size: number,
   ): void {
-    const from = (src as GlBuffer).bytes;
+    const from = src as GlBuffer;
     const to = dst as GlBuffer;
-    if (from === undefined || to.bytes === undefined)
+    if (from.bytes === undefined || to.bytes === undefined)
       throw new TypeError(
         'copyBufferToBuffer on WebGL2 copies between buffers the device made; a host WebGLBuffer holds no bytes the device keeps.',
       );
-    to.bytes.set(from.subarray(srcOffset, srcOffset + size), dstOffset);
-    to.staleBuffer = to.staleTexture = true;
+    if (srcOffset + size > from.size || dstOffset + size > to.size)
+      this.device.validation.fail(
+        `copyBufferToBuffer: ${size} bytes from ${srcOffset} of ${from.size} to ${dstOffset} of ${to.size} do not fit.`,
+      );
+    to.bytes.set(from.bytes.subarray(srcOffset, srcOffset + size), dstOffset);
+    to.markChanged();
   }
 }
