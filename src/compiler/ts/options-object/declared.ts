@@ -1,7 +1,7 @@
 import ts from 'typescript';
 
 export type OptionsDeclaration =
-  ts.TypeAliasDeclaration | ts.InterfaceDeclaration | ts.ClassDeclaration;
+  ts.TypeAliasDeclaration | ts.InterfaceDeclaration | ts.ClassDeclaration | ts.EnumDeclaration;
 
 const tables = new WeakMap<ts.SourceFile, ReadonlyMap<string, OptionsDeclaration>>();
 
@@ -13,7 +13,8 @@ function tableOf(sourceFile: ts.SourceFile): ReadonlyMap<string, OptionsDeclarat
     const declaration =
       ts.isTypeAliasDeclaration(stmt) ||
       ts.isInterfaceDeclaration(stmt) ||
-      ts.isClassDeclaration(stmt)
+      ts.isClassDeclaration(stmt) ||
+      ts.isEnumDeclaration(stmt)
         ? stmt
         : undefined;
     if (declaration?.name !== undefined && !out.has(declaration.name.text))

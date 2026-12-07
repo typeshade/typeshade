@@ -8,11 +8,13 @@ import { fileDeclaresType, isLibraryTypeName, unknownTypeSentence } from '../typ
 import { namesInScope } from '../unknown-names.js';
 import { writtenText } from '../written-context.js';
 import { declarationOf } from './declared.js';
-import { UTILITY_TYPES } from './gather.js';
 import { optionsOf } from './read.js';
 import type { OptionsRefusal } from './types.js';
+import { UTILITY_TYPES } from './utility-types.js';
 
 export function optionsRefusalText(written: string, refusal: OptionsRefusal): string {
+  if (refusal.kind === 'undeclared' && isLibraryTypeName(refusal.name))
+    return optionsRefusalText(written, { kind: 'notObject' });
   if (refusal.kind === 'union') {
     return (
       `"${written}" is a union of option types, which is more than one set of options. ` +
@@ -29,6 +31,12 @@ export function optionsRefusalText(written: string, refusal: OptionsRefusal): st
     return (
       `"${written}" gives ${refusal.key} two values, ${writtenText(refusal.first)} and ` +
       `${writtenText(refusal.second)}, so no value is both. Write the option once.`
+    );
+  }
+  if (refusal.kind === 'notObject') {
+    return (
+      `"${written}" stands where options stand, and it is not an object type. ` +
+      'Write the options as an object type: { interpolate: "flat" }.'
     );
   }
   return (
@@ -67,11 +75,11 @@ export function refuseOptionsObjects(
   let at = type;
   while (isAttributeType(at)) {
     const { value, options } = attributeArgumentsOf(at);
-    if (options !== undefined && refuseUnknownName(options, sourceFile, diagnostics)) {
-      refused = true;
-    }
+    const reported = options !== undefined && refuseUnknownName(options, sourceFile, diagnostics);
     const read = options === undefined ? undefined : optionsOf(options);
-    if (options !== undefined && read?.kind === 'refused') {
+    if (reported) {
+      refused = true;
+    } else if (options !== undefined && read?.kind === 'refused') {
       const text = optionsRefusalText(writtenText(options), read.refusal);
       pushDiag(diagnostics, sourceFile, options, text, TS_CODES.ATTRIBUTE_NAME);
       refused = true;

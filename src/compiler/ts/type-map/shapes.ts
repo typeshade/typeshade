@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { attributeArgumentsOf, isAttributeType } from '../attribute-types.js';
-import { UTILITY_TYPES } from '../options-object/gather.js';
+import { UTILITY_TYPES } from '../options-object/utility-types.js';
 import { isOnlyAtOptions } from '../options-object/only-at-options.js';
 import { namedByContext } from './shape-context.js';
 import { resolvedFieldType } from './shape-field-type.js';

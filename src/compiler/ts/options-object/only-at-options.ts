@@ -28,8 +28,11 @@ function scanNode(node: ts.Node, into: Set<string>, scan: Scan): void {
 function scanOf(sourceFile: ts.SourceFile): Scan {
   const scan: Scan = { byHome: new Map(), inOptions: new Set() };
   for (const stmt of sourceFile.statements) {
-    const declared = ts.isTypeAliasDeclaration(stmt) || ts.isInterfaceDeclaration(stmt);
-    const home = declared ? stmt.name.text : undefined;
+    const declared =
+      ts.isTypeAliasDeclaration(stmt) ||
+      ts.isInterfaceDeclaration(stmt) ||
+      (ts.isClassDeclaration(stmt) && stmt.name !== undefined);
+    const home = declared ? stmt.name!.text : undefined;
     const into = scan.byHome.get(home) ?? new Set<string>();
     scan.byHome.set(home, into);
     ts.forEachChild(stmt, (child) => {
@@ -66,12 +69,29 @@ function onlyAtOptions(sourceFile: ts.SourceFile): ReadonlySet<string> {
   );
   if (declarations.length > 0) {
     const scan = scanOf(sourceFile);
-    const used = closure(scan.byHome.get(undefined) ?? new Set(), scan.byHome);
     const atOptions = closure(scan.inOptions, scan.byHome);
-    for (const declaration of declarations) {
-      const name = declaration.name?.text;
-      if (name !== undefined && atOptions.has(name) && !used.has(name)) out.add(name);
+    const classes = declarations.filter(ts.isClassDeclaration);
+    let candidates = new Set(
+      declarations.flatMap((d) =>
+        d.name !== undefined && atOptions.has(d.name.text) ? [d.name.text] : [],
+      ),
+    );
+    for (;;) {
+      const seeds = new Set(scan.byHome.get(undefined) ?? []);
+      for (const declaration of classes) {
+        const name = declaration.name?.text;
+        if (name !== undefined && !candidates.has(name))
+          for (const used of scan.byHome.get(name) ?? []) seeds.add(used);
+      }
+      const used = closure(seeds, scan.byHome);
+      const next = new Set([...candidates].filter((name) => !used.has(name)));
+      if (next.size === candidates.size) {
+        candidates = next;
+        break;
+      }
+      candidates = next;
     }
+    for (const name of candidates) out.add(name);
   }
   cache.set(sourceFile, out);
   return out;

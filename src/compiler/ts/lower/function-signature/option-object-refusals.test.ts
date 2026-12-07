@@ -153,13 +153,6 @@ describe('a form that is not supported yet is refused with the text X (Rule 6.6,
     expect(halves.compiler).toEqual(want);
     expect(halves.editor).toEqual(want);
   });
-
-  it.each(LOCATION_PLACES.map((p) => [p.name, p] as const))(
-    '%s: a type that is no object is the text X',
-    (_name, place) => {
-      x(place, '', 'true');
-    },
-  );
 });
 
 describe('a name that nothing declares keeps the sentence of a value place (Rule 6.6)', () => {

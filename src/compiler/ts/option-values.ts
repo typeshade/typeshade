@@ -43,10 +43,6 @@ function blendRefusal(value: ts.TypeNode, bindings: Bindings): string | undefine
   return read.kind === 'foreign' || numeric ? undefined : blendOtherText(written);
 }
 
-export function blendValueRefused(value: ts.TypeNode, bindings: Bindings): boolean {
-  return blendRefusal(value, bindings) !== undefined;
-}
-
 export function refuseOptionValues(
   type: ts.TypeNode | undefined,
   sourceFile: ts.SourceFile,

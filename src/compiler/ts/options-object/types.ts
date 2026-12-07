@@ -14,6 +14,8 @@ export interface OptionMember {
 
 export type OptionsRefusal =
   | { readonly kind: 'unsupported' }
+  | { readonly kind: 'notObject' }
+  | { readonly kind: 'undeclared'; readonly name: string }
   | { readonly kind: 'union' }
   | { readonly kind: 'key'; readonly key: string }
   | {

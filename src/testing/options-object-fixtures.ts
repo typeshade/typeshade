@@ -157,6 +157,10 @@ export const TEXT_X = (written: string): string =>
   `"${written}" stands where options stand, which is not supported yet. Write the options in ` +
   'place, or as a type alias or an interface of option names: { interpolate: "flat" }.';
 
+export const TEXT_N = (written: string): string =>
+  `"${written}" stands where options stand, and it is not an object type. Write the options as ` +
+  'an object type: { interpolate: "flat" }.';
+
 export const TEXT_U = (written: string): string =>
   `"${written}" is a union of option types, which is more than one set of options. A union ` +
   'does not say which set the program means. Write one set of options.';

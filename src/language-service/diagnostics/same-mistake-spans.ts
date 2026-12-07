@@ -135,6 +135,13 @@ export function sameMistakeSpans(
   if (code === 2304 && error.code === TS_CODES.ATTRIBUTE_NAME) {
     return sameUtilityOptionsMistake(context, diagnostic, error);
   }
+  if (code === 2344) {
+    return (
+      diagnostic.uri === error.uri &&
+      diagnostic.span.start === error.span.start &&
+      diagnostic.span.length === error.span.length
+    );
+  }
   if (code === 2559) {
     if (error.code === TS_CODES.ATTRIBUTE_NAME) {
       return (

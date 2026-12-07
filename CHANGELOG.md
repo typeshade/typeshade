@@ -28,8 +28,10 @@ OD-6).
   only where options stand. A name in the second argument of `builtin<…>` that resolves to an object
   type is the options on every builtin. A member that is not an option name, in a named type or in
   place, a union of option types, an intersection that gives one option two different values and a form
-  not supported yet (`Readonly<O>`, `Partial<O>`, a `typeof` query, a conditional type, a class with a
-  method) are refused with one `TS8028` each. `{ interpolate: "flat", color: 1 }` compiled before and
+  not supported yet (`Readonly<O>`, `Partial<O>`, `Required`, `Pick`, `NonNullable`, `Map`, a `typeof`
+  query, a conditional type, a class with a method) are refused with one `TS8028` each. A type that is
+  no object type where `location<n, T, O>` takes options (`true`, `null`, an enum, a vector, an array)
+  is refused with one `TS8028` of its own text. No form is dropped with no word. `{ interpolate: "flat", color: 1 }` compiled before and
   is refused now. The gap register has rows G-57 to G-61. No bundle number rises: the reader is in the
   compiler only (`bun scripts/bundle-boundary.ts` passes with the budgets of `main`).
 - **A module constant or a module variable whose initializer holds a call outside the domain of its
