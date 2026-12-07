@@ -1,6 +1,7 @@
 import { compile, gpuDone } from '../../core/gl-compute.js';
 import type { GlFormat } from './format.js';
 import type { GlState } from './state.js';
+import { texelBytes as bytesOfTexel } from './texel-bytes.js';
 
 const BLIT_VS = `#version 300 es
 void main() {
@@ -57,6 +58,9 @@ export async function readTexels(
   h: number,
   bytes: number,
 ): Promise<Uint8Array> {
+  const expected = bytesOfTexel(format, fmt);
+  if (bytes !== expected)
+    throw new TypeError(`readTexture: a "${format}" texel is ${expected} bytes, not ${bytes}.`);
   const gl = s.gl;
   let source = tex;
   let scratch: WebGLTexture | undefined;

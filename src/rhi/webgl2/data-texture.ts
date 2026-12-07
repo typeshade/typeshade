@@ -1,3 +1,4 @@
+import type { GlBuffer } from './handles.js';
 import type { GL } from './types.js';
 
 export const DATA_WIDTH = 2048;
@@ -21,4 +22,23 @@ export function dataTexture(gl: GL, elem: 'f32' | 'i32' | 'u32', bytes: Uint8Arr
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, fmt, type, view);
   gl.bindTexture(gl.TEXTURE_2D, null);
   return t;
+}
+
+export function dropDataTextures(gl: GL, b: GlBuffer): void {
+  for (const t of b.textures.values()) gl.deleteTexture(t);
+  b.textures.clear();
+}
+
+export function boundDataTexture(gl: GL, b: GlBuffer, size: number | undefined): WebGLTexture {
+  const length = Math.min(size ?? b.size, b.size);
+  if (b.staleTexture) {
+    dropDataTextures(gl, b);
+    b.staleTexture = false;
+  }
+  let texture = b.textures.get(length);
+  if (texture === undefined) {
+    texture = dataTexture(gl, b.elem, b.bytes!.subarray(0, length));
+    b.textures.set(length, texture);
+  }
+  return texture;
 }

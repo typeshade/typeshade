@@ -103,6 +103,7 @@ class CpuDevice implements RhiDevice {
   }
   readBuffer(buffer: RhiBuffer): Promise<ArrayBuffer> {
     const b = buffer as CpuBuffer;
+    if (b.destroyed) return Promise.reject(new TypeError('readBuffer: the buffer was destroyed.'));
     return Promise.resolve(b.bytes.slice().buffer);
   }
   destroyBuffer(buffer: RhiBuffer): void {
