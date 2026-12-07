@@ -3,7 +3,8 @@ import { NO_BINDINGS, type Bindings } from './options-object/types.js';
 import { writtenFile } from './written-context.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
 
-export type OptionValue = 'true' | 'false' | 'boolean' | 'unreadable' | 'unsupported' | 'foreign';
+export type OptionValue =
+  'true' | 'false' | 'boolean' | 'unreadable' | 'unsupported' | 'foreign' | 'enum' | 'namespaced';
 
 export type OptionLiteral =
   | { readonly kind: 'literal'; readonly node: ts.LiteralTypeNode }
@@ -21,6 +22,7 @@ const isSettled = (value: OptionValue): value is Settled =>
 
 function joinUnion(members: readonly OptionValue[]): OptionValue {
   if (members.includes('unsupported')) return 'unsupported';
+  if (members.includes('namespaced')) return 'namespaced';
   const settled = members.filter(isSettled);
   if (settled.length !== members.length) return 'unreadable';
   return new Set(settled).size === 1 ? settled[0]! : 'boolean';
@@ -111,7 +113,6 @@ function leavesOfOption(type: ts.TypeNode, bindings: Bindings): readonly Leaf[] 
 }
 
 function settledOf(leaf: Leaf): OptionValue {
-  if (leaf.kind === 'enum' || leaf.kind === 'namespaced') return 'foreign';
   if (leaf.kind === 'notYet') return 'unreadable';
   if (leaf.kind !== 'type') return leaf.kind;
   const { node } = leaf;
@@ -154,9 +155,9 @@ export function optionLiteralOf(
   const leaves = leavesOfOption(type, bindings);
   if (leaves.some((leaf) => ['unsupported', 'enum', 'notYet'].includes(leaf.kind)))
     return { kind: 'unsupported' };
+  if (leaves.some((leaf) => leaf.kind === 'namespaced')) return { kind: 'namespaced' };
   const only = leaves[0]!;
-  if (leaves.length === 1 && (only.kind === 'foreign' || only.kind === 'namespaced'))
-    return { kind: only.kind };
+  if (leaves.length === 1 && only.kind === 'foreign') return { kind: 'foreign' };
   if (leaves.length === 1 && only.kind === 'type' && ts.isTupleTypeNode(only.node)) {
     return { kind: 'tuple', elements: only.node.elements.map(tupleElementOf) };
   }

@@ -12,16 +12,13 @@ import {
   typeshadeLines,
   typescriptCodes,
   TI3,
+  TB2,
   TB3,
 } from '../../../../testing/option-value-fixtures.js';
 
 const namespaceText = (name: string): string =>
   `A namespace holds functions, constants, classes and namespaces; a type inside "${name}" has ` +
   'no flattened form. Declare it at the top level of the file.';
-
-const slotText = (written: number): string =>
-  `Struct "P" declares { blend_src: ${String(written)} } and not { blend_src: ${String(1 - written)} }; ` +
-  'a dual-source blend mixes two colours, so both sit at the same location<…>.';
 
 describe('a qualified name that is no type of a namespace of this file keeps its sentence', () => {
   const FORMS = [
@@ -53,14 +50,14 @@ describe('a qualified name that is no type of a namespace of this file keeps its
     });
   }
 
-  it.each([0, 1])('a pair of blend_src with Q.Z and %s keeps the slot sentence', (other) => {
+  it.each([0, 1])('a pair of blend_src with Q.Z and %s is TB2 alone', (other) => {
     const source = pair('', 'blend_src: Q.Z', `blend_src: ${String(other)}`);
-    bothSay(bothHalves(source), [['TS8010', slotText(other)]], ['typescript 2503']);
+    bothSay(bothHalves(source), [['TS8028', TB2('Q.Z')]], ['typescript 2503']);
   });
 
-  it('a pair of blend_src with a namespace that has no such type keeps the slot sentence', () => {
+  it('a pair of blend_src with a namespace that has no such type is TB2 alone', () => {
     const source = pair('namespace N { export const k = 1; }', 'blend_src: N.Z', 'blend_src: 1');
-    bothSay(bothHalves(source), [['TS8010', slotText(1)]], ['typescript 2694']);
+    bothSay(bothHalves(source), [['TS8028', TB2('N.Z')]], ['typescript 2694']);
   });
 });
 
@@ -80,16 +77,36 @@ describe('a namespace member that the file declares is the TS8014 alone (Rule 12
       expect(typescriptCodes(halves.editor)).toEqual(['typescript 2694']);
     });
 
-    it(`${place}: a member inside a union keeps the second sentence (found and left)`, () => {
-      const halves = bothHalves(build(NAMESPACE, 'interpolate: N.Z | "flat"'));
-      const want = [
-        `typeshade TS8014: ${namespaceText('N')}`,
-        `typeshade TS8028: ${interpolateSentence}`,
-      ];
-      expect(typeshadeLines(halves.compiler)).toEqual(want);
-      expect(typeshadeLines(halves.editor)).toEqual(want);
+    it(`${place}: a member inside a union is the TS8014 alone`, () => {
+      bothSay(
+        bothHalves(build(NAMESPACE, 'interpolate: N.Z | "flat"')),
+        [['TS8014', namespaceText('N')]],
+        [],
+      );
+    });
+
+    it(`${place}: a member in a pair beside a string keeps the sentence of the string`, () => {
+      bothSay(
+        bothHalves(build(NAMESPACE, 'interpolate: [N.Z, string]')),
+        [
+          ['TS8014', namespaceText('N')],
+          ['TS8028', interpolateSentence],
+        ],
+        ['typescript 2344'],
+      );
     });
   }
+
+  it.each(BLEND_PLACES)(
+    '%s: a member inside a union of blend_src is the TS8014 alone',
+    (_n, place) => {
+      bothSay(
+        bothHalves(place('namespace N { export type B = 0; }', 'N.B | 0')),
+        [['TS8014', namespaceText('N')]],
+        [],
+      );
+    },
+  );
 });
 
 describe('a namespace of an imported file is read as it was (Rule 12.7)', () => {
@@ -110,13 +127,13 @@ describe('a namespace of an imported file is read as it was (Rule 12.7)', () => 
     expect(typeshadeLines(halves.editor)).toEqual([`typeshade TS8028: ${interpolateSentence}`]);
   });
 
-  it('an imported namespace member of a blend_src pair: the editor says the slot sentence', () => {
+  it('an imported namespace member of a blend_src pair: the editor says TB2', () => {
     const halves = bothHalves(pair(imports('M'), 'blend_src: M.B', 'blend_src: 1'), options);
     expect(typeshadeLines(halves.compiler)).toEqual([
       `typeshade TS8014: ${namespaceText('M')}`,
-      `typeshade TS8010: ${slotText(1)}`,
+      `typeshade TS8028: ${TB2('M.B')}`,
     ]);
-    expect(typeshadeLines(halves.editor)).toEqual([`typeshade TS8010: ${slotText(1)}`]);
+    expect(typeshadeLines(halves.editor)).toEqual([`typeshade TS8028: ${TB2('M.B')}`]);
   });
 
   it('an imported generic alias is not supported yet in both halves', () => {
