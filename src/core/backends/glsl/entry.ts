@@ -320,7 +320,17 @@ export function emitGlslEntry(
     }
     const exit = direct?.ret;
     const alias = exit?.op === 'varref' && !outNames.has(exit.name) ? exit.name : undefined;
-    const tmp = alias ?? (direct === undefined ? '_out' : freshLocal('_out', unavailable));
+    const tmp =
+      alias ??
+      (direct === undefined
+        ? freshLocal('_out', [
+            ...outNames,
+            ...inNames,
+            ...globals,
+            ...f.params.map((p) => p.name),
+            impl,
+          ])
+        : freshLocal('_out', unavailable));
     if (alias === undefined) body.push(`  ${glslType(f.ret)} ${tmp} = ${value};`);
     for (const sf of s.fields) {
       const { builtin, location } = ioAttrOf(sf);
