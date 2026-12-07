@@ -48,8 +48,10 @@ import { namespaceClassAround } from './namespaces.js';
 import { collectionKeyT, keyTypeT, keysOf, numericDomainT, recordT } from './key-types.js';
 import { LIBRARY_TYPE_NAMES } from './type-map/library-type-names.js';
 export { LIBRARY_TYPE_NAMES };
+export { aliasTargetsOf };
 import { isReadonlyArrayOperator } from './type-map/readonly-array.js';
 import { memoizedAlias, withAliasMemo } from './type-map/alias-memo.js';
+import { aliasTargetsOf } from './type-map/alias-targets.js';
 import { writtenName } from './written-context.js';
 import { SCALAR_AND_VEC_MAP, authorTypeName } from './type-map/scalar-names.js';
 import { isIntegerWritten } from './integer-written.js';
@@ -117,22 +119,6 @@ export const BUILTIN_TYPE_NAMES: readonly string[] = [
   'override',
   ...Object.keys(ATTRIBUTE_TYPES),
 ];
-
-export function aliasTargetsOf(sourceFile: ts.SourceFile): ReadonlyMap<string, ts.TypeNode> {
-  const cached = ALIAS_CACHE.get(sourceFile);
-  if (cached) return cached;
-  const out = new Map<string, ts.TypeNode>();
-  for (const stmt of sourceFile.statements) {
-    if (!ts.isTypeAliasDeclaration(stmt)) continue;
-    if (ts.isTypeLiteralNode(stmt.type)) continue;
-    if ((stmt.typeParameters?.length ?? 0) > 0) continue;
-    if (!out.has(stmt.name.text)) out.set(stmt.name.text, stmt.type);
-  }
-  ALIAS_CACHE.set(sourceFile, out);
-  return out;
-}
-
-const ALIAS_CACHE = new WeakMap<ts.SourceFile, ReadonlyMap<string, ts.TypeNode>>();
 
 function enumNamesOf(sourceFile: ts.SourceFile): ReadonlySet<string> {
   const cached = ENUM_CACHE.get(sourceFile);

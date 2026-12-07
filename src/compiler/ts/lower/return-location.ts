@@ -12,6 +12,7 @@ import {
 import type { ShaderType } from '../../../core/ir/types.js';
 import { interpolateDecoratorArg } from '../builtin-check.js';
 import { checkLocationType } from '../builtin-check/location-type.js';
+import { isInvariantTrue } from '../invariant-value.js';
 
 function pushOnce(diagnostics: TsCompilerDiagnostic[], diagnostic: TsCompilerDiagnostic): void {
   const repeated = diagnostics.some(
@@ -114,19 +115,6 @@ export interface ReturnBuiltin {
   readonly name: string;
   readonly nameNode: ts.TypeNode;
   readonly invariant: boolean;
-}
-
-export function isInvariantTrue(options: ts.TypeNode | undefined): boolean {
-  if (options === undefined || !ts.isTypeLiteralNode(options)) return false;
-  return options.members.some(
-    (m) =>
-      ts.isPropertySignature(m) &&
-      ts.isIdentifier(m.name) &&
-      m.name.text === 'invariant' &&
-      m.type !== undefined &&
-      ts.isLiteralTypeNode(m.type) &&
-      m.type.literal.kind === ts.SyntaxKind.TrueKeyword,
-  );
 }
 
 export function returnBuiltinOf(resultType: ts.TypeNode | undefined): ReturnBuiltin | undefined {
