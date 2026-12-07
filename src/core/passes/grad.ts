@@ -1,4 +1,5 @@
 import type { Expr, FuncDecl, ModuleDecl } from '../ir/nodes.js';
+import { plainParam } from './grad/plain-param.js';
 import { gradReverse } from './grad-reverse.js';
 import { refuse, shown } from './grad/refusal.js';
 import { isDiffType } from './grad/tangent-types.js';
@@ -150,7 +151,7 @@ export function grad(
   const body = ctx.transform(f, env);
   const out: FuncDecl = {
     name,
-    params: f.params.map((q) => ({ ...q })),
+    params: f.params.map(plainParam),
     ret: f.ret,
     body,
     ...(f.allowEarlyReturn !== undefined ? { allowEarlyReturn: f.allowEarlyReturn } : {}),

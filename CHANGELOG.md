@@ -95,15 +95,16 @@ OD-6).
   The lowering read a plain assignment as the output write and not a compound one. `out[gid.x] += 1` was
   refused with a wrong count ("expected exactly ONE output write to 'out', found 0"), and
   `out[gid.x] = 1; out[gid.x] += 1` gave a module whose body wrote a binding that it no longer declared. Both
-  are now refused with one sentence: "glsl-es300 compute-emul: output write 'out[…]' is a compound
+  are now refused, also through a member (`out[gid.x].x += 1`), with one sentence: "glsl-es300 compute-emul: output write 'out[…]' is a compound
   assignment, which reads the output; a read of the output is not supported yet in the fragment form of a
   compute entry". A kernel with one plain write lowers as before.
 - **A forward-mode derivative keeps the qualifiers of the parameters that it copies** (bug fix, OD-5,
   finding D-5 of the audit of `src/core/` of 2026-12). `grad(m, 'f', 'k')` of a function that writes a
   parameter (`p.a = p.a + 1`) copied each parameter as its name and type only, so the derivative lost
   `mode: 'inout'`: its WGSL took the struct by value and wrote it, and the caller's object did not change.
-  `grad` and the tangent of a callee (`<name>_jvp`) now copy the whole parameter. The derivative takes
-  `ptr<function, P>` and writes the caller's object, as the function does.
+  `grad` and the tangent of a callee (`<name>_jvp`) now copy the name, the type and the `mode`. The
+  derivative takes `ptr<function, P>` and writes the caller's object, as the function does. An attribute of
+  an entry parameter (`builtin`, `location`) is not copied, as before: the derivative is no entry.
 - **`lowerModule` refuses a `matchExpr` in a compound `for` update, and its slot avoids the declared names**
   (bug fix, Rule 3.2, finding D-7 of the audit of `src/core/` of 2026-12; `matchExpr` is a form of the IR
   builder, not of a `"use typeshade"` source). The guard of the `for` header read a plain assignment only,

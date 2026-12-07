@@ -62,3 +62,24 @@ export function h(p: P, k: f32): f32 {
     ]);
   });
 });
+
+describe('grad copies no entry attribute onto a parameter', () => {
+  const src = `"use typeshade";
+@fragment export function fs(p: builtin<"position">, k: location<0, f32>): vec4 { return vec4(k * p.x); }
+`;
+  const m = bothTake(src).result.module;
+  const d = grad(m, 'fs', 'k');
+  const df = d.module.funcs.find((f) => f.name === d.name)!;
+
+  it('the derivative parameters carry name and type only', () => {
+    expect(df.params.map((p) => Object.keys(p).sort())).toEqual(
+      df.params.map(() => ['name', 'type']),
+    );
+  });
+
+  it('the emitted derivative has no attribute on a parameter', () => {
+    const wgsl = emitModule(d.module);
+    const line = wgsl.split('\n').find((l) => l.includes(`fn ${d.name}(`))!;
+    expect(line).not.toMatch(/@builtin|@location/);
+  });
+});
