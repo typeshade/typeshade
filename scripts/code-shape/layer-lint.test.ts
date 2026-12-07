@@ -5,6 +5,9 @@ import { forbiddenImports } from './forbidden-imports.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
+const climb = (levels: number, rest: string): string =>
+  `import { r } from '${'../'.repeat(levels)}${rest}';`;
+
 const CASES: readonly (readonly [string, string, string])[] = [
   ['up the order', 'src/core/x.ts', "import { c } from '../compiler/ts/compile.js';"],
   ['down the order', 'src/compiler/x.ts', "import type { M } from '../core/ir/nodes.js';"],
@@ -18,13 +21,9 @@ const CASES: readonly (readonly [string, string, string])[] = [
     'src/core/passes/x.ts',
     "import { s } from '../../debug/step.js';",
   ],
-  ['a deeper file, up', 'src/rhi/a/b/c/x.ts', "import { r } from '../../../../runtime/x.js';"],
-  ['a deeper file, down', 'src/rhi/a/b/c/x.ts', "import { r } from '../../../../core/x.js';"],
-  [
-    'a deeper file, one level short',
-    'src/rhi/a/b/c/x.ts',
-    "import { r } from '../../../runtime/x.js';",
-  ],
+  ['a deeper file, up', 'src/rhi/a/b/c/x.ts', climb(4, 'runtime/x.js')],
+  ['a deeper file, down', 'src/rhi/a/b/c/x.ts', climb(4, 'core/x.js')],
+  ['a deeper file, one level short', 'src/rhi/a/b/c/x.ts', climb(3, 'runtime/x.js')],
   ['export from', 'src/core/x.ts', "export { c } from '../compiler/x.js';"],
   ['export all', 'src/core/x.ts', "export * from '../compiler/x.js';"],
   ['import type', 'src/core/x.ts', "import type { C } from '../compiler/x.js';"],
