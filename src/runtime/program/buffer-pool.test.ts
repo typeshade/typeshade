@@ -312,3 +312,16 @@ describe('the open lists of the pool over many recorders', () => {
     expect([...destroyed].sort()).toEqual([...made].sort());
   });
 });
+
+describe('the default list of the pool after destroy', () => {
+  it('is open again when take() runs after destroy(), and a second destroy() reaches it', () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    pool.take(16, ['storage']);
+    pool.destroy();
+    pool.take(32, ['map-read']);
+    pool.destroy();
+    expect(made).toHaveLength(2);
+    expect([...destroyed].sort()).toEqual([...made].sort());
+  });
+});

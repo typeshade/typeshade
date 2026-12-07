@@ -56,7 +56,10 @@ export class BufferPool {
     const open = [...this.#open].map((r) => r.deref()).filter((g) => g !== undefined);
     for (const group of [...open, ...this.#pending])
       for (const [, b] of group) this.device.destroyBuffer(b);
-    for (const group of open) group.splice(0);
+    for (const group of open) {
+      group.splice(0);
+      this.#refs.delete(group);
+    }
     this.#open.clear();
     this.#pending.clear();
     this.#destroyed = true;

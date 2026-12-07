@@ -11,6 +11,7 @@ export class FrameImpl implements Frame {
   readonly #enc: RhiCommandEncoder;
   readonly #own: Recording;
   readonly #errors: Promise<string | null>[] = [];
+  #inside = false;
   #submitted = false;
 
   constructor(private readonly rt: RuntimeImpl) {
@@ -28,15 +29,18 @@ export class FrameImpl implements Frame {
     bindings: NoInfer<B>,
     workgroups: number | readonly number[],
   ): void {
-    pipeline.dispatch(this.#enc, bindings, workgroups);
+    this.scoped(() => pipeline.dispatch(this.#enc, bindings, workgroups));
   }
 
   private scoped<T>(record: () => T): T {
+    if (this.#inside) return record();
     const rhi = this.rt.rhi;
     rhi.pushValidationScope();
+    this.#inside = true;
     try {
       return record();
     } finally {
+      this.#inside = false;
       const error = rhi.popValidationScope();
       void error.catch(() => undefined);
       this.#errors.push(error);

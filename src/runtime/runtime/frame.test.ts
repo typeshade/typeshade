@@ -107,6 +107,21 @@ describe('a dispatch into the encoder of a frame', () => {
   });
 });
 
+describe('a dispatch of a pipeline of another runtime on the same device', () => {
+  it('is validated by the frame it is recorded into', async () => {
+    const { fake, rt, bindings } = await onFake();
+    const other = await createRuntime({ device: fake.device });
+    const manifest = packModule(bothTake(COMPUTE, { fileName: 'frame.shade.ts' }).result.module!);
+    const pipeline = await other.load(manifest).compute('main');
+    const frame = rt.frame();
+    fake.failNextWrite('bad binding');
+    frame.dispatch(pipeline, bindings(), 1);
+    expect(fake.openScopes()).toBe(0);
+    await expect(frame.submit()).rejects.toThrow('The frame did not validate: bad binding');
+    expect(fake.openScopes()).toBe(0);
+  });
+});
+
 describe('a pass of a frame that its targets refuse', () => {
   it('begins no render pass on the encoder', async () => {
     const { fake, rt } = await onFake();

@@ -99,6 +99,22 @@ describe('a call that a binding refuses leaves no console row and takes no conso
     expect((await frame.submit()).console).toEqual([]);
   });
 
+  it('a refusal after a submit of another encoder inside the record leaves the next submit sound', async () => {
+    const { fake, rt, program } = await loaded();
+    const pipeline = await program(COMPUTE, 'c.shade.ts').compute('main');
+    const encoder = fake.device.createCommandEncoder();
+    const other = fake.device.createCommandEncoder();
+    pipeline.dispatch(encoder, { xs: new Float32Array(4) }, 1);
+    const bindings = {
+      get xs(): Float32Array {
+        void rt.submit(other);
+        throw new Error('refused after the submit');
+      },
+    };
+    expect(() => pipeline.dispatch(encoder, bindings, 1)).toThrow('refused after the submit');
+    await expect(rt.submit(encoder)).resolves.toEqual({ console: [] });
+  });
+
   it('a call that runs still takes one console buffer and reports one row', async () => {
     const { fake, rt, program } = await loaded();
     const pipeline = await program(COMPUTE, 'c.shade.ts').compute('main');

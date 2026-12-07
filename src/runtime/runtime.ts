@@ -424,7 +424,7 @@ export class RuntimeImpl implements Runtime {
       try {
         return record();
       } catch (err) {
-        this.#pending.length = queued;
+        this.#pending.splice(queued);
         throw err;
       }
     };
