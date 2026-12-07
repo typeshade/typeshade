@@ -47,6 +47,46 @@ function repeated(
     (made as { argumentExpression: ts.Expression }).argumentExpression = index;
     return made;
   }
+  if (ts.isConditionalExpression(x)) {
+    const made = at(
+      ts.factory.createConditionalExpression(
+        ts.factory.createIdentifier('_'),
+        undefined,
+        ts.factory.createIdentifier('_'),
+        undefined,
+        ts.factory.createIdentifier('_'),
+      ),
+      x,
+      parent,
+    );
+    const condition = repeated(x.condition, made, scope);
+    const whenTrue = repeated(x.whenTrue, made, scope);
+    const whenFalse = repeated(x.whenFalse, made, scope);
+    if (condition === undefined || whenTrue === undefined || whenFalse === undefined)
+      return undefined;
+    (made as { condition: ts.Expression }).condition = condition;
+    (made as { whenTrue: ts.Expression }).whenTrue = whenTrue;
+    (made as { whenFalse: ts.Expression }).whenFalse = whenFalse;
+    return made;
+  }
+  if (ts.isBinaryExpression(x)) {
+    const made = at(
+      ts.factory.createBinaryExpression(
+        ts.factory.createIdentifier('_'),
+        x.operatorToken.kind,
+        ts.factory.createIdentifier('_'),
+      ),
+      x,
+      parent,
+    );
+    at(made.operatorToken, x.operatorToken, made);
+    const left = repeated(x.left, made, scope);
+    const right = repeated(x.right, made, scope);
+    if (left === undefined || right === undefined) return undefined;
+    (made as { left: ts.Expression }).left = left;
+    (made as { right: ts.Expression }).right = right;
+    return made;
+  }
   if (ts.isCallExpression(x) && ts.isIdentifier(x.expression)) {
     if (scope.resolveCallee(x.expression.text) === undefined) return undefined;
     const callee = ts.factory.createIdentifier(x.expression.text);

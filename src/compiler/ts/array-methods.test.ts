@@ -540,8 +540,8 @@ function id<T>(x: T): T {
     expect(only(XS('return xs.map(k)[0];', decls))).toBe(
       `${F.TYPE_MISMATCH} "k" is a value, and "xs.map" takes a function: hand one over by its name, or write it here as an arrow function.`,
     );
-    expect(only(XS('return xs.map(k > 1. ? sq : cube)[0];', decls))).toBe(
-      `${F.UNSUPPORTED} "f" of "xs.map" takes a function, which a call hands over by its name or as an arrow function written there; "k > 1. ? sq : cube" would choose one at run time, and a shader has no function value to choose with.`,
+    expect(only(XS('return xs.map((k, sq))[0];', decls))).toBe(
+      `${F.UNSUPPORTED} "f" of "xs.map" takes a function, which a call hands over by its name or as an arrow function written there; "(k, sq)" would choose one at run time, and a shader has no function value to choose with.`,
     );
     expect(only(XS('let n = 0.;\n  return xs.map((x) => { n += x; })[0];'))).toBe(
       `${F.TYPE_MISMATCH} The function "xs.map" is handed returns nothing, so there is no element to build: return one from it, or call "xs.forEach(…)" to run it for each element.`,

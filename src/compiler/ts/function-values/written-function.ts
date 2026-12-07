@@ -27,6 +27,22 @@ export function lowerWrittenFunctionValue(
   return lowerFunctionValue(lifted, node, sourceFile, scope, diagnostics);
 }
 
+const wrappers = new WeakMap<ts.PropertyAccessExpression, Map<number, ts.ArrowFunction | null>>();
+
+function wrapperOf(
+  node: ts.PropertyAccessExpression,
+  count: number,
+  scope: LoweringScope,
+): ts.ArrowFunction | undefined {
+  const byCount = wrappers.get(node) ?? new Map<number, ts.ArrowFunction | null>();
+  wrappers.set(node, byCount);
+  const had = byCount.get(count);
+  if (had !== undefined) return had ?? undefined;
+  const made = arrowCalling(node, count, scope);
+  byCount.set(count, made ?? null);
+  return made;
+}
+
 export function lowerMethod(
   node: ts.PropertyAccessExpression,
   contextual: ShaderType | undefined,
@@ -56,7 +72,7 @@ export function lowerMethod(
     functionValueSignature(contextual) !== undefined
       ? contextual
       : functionValueT({ params, ret: found.decl.ret });
-  const arrow = arrowCalling(node, params.length, scope);
+  const arrow = wrapperOf(node, params.length, scope);
   const before = diagnostics.length;
   const value =
     arrow === undefined
