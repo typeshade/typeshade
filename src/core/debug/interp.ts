@@ -443,7 +443,7 @@ function* setLValue(
   throw new Error(`typeshade/debug: bad assignment target ${target.op}`);
 }
 
-function bindValue(v: CpuValue, t: ShaderType): CpuValue {
+export function bindValue(v: CpuValue, t: ShaderType): CpuValue {
   return isAggregateType(t) ? cloneValue(v) : v;
 }
 
@@ -642,7 +642,7 @@ export function makeCtx(
   for (const v of m.vars ?? []) {
     if (v.space === 'private') {
       ctx.privates[v.name] = v.init
-        ? drain(evalExpr(v.init, new Map(), ctx))
+        ? bindValue(drain(evalExpr(v.init, new Map(), ctx)), v.type)
         : zeroOf(v.type, ctx.structs, ctx.overrides);
     } else {
       ctx.vars[v.name] = zeroOf(v.type, ctx.structs, ctx.overrides);

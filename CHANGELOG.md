@@ -71,6 +71,13 @@ OD-6).
 
 ### Fixed
 
+- **`compileModule(m).dispatch` gives each invocation its own copy of a private variable** (bug fix,
+  finding D-3 of the audit of `src/core/` of 2026-12). A module variable whose initializer is a vector, a
+  matrix, a struct or an array (`let p: vec2 = C`) was one shared value in the stepping walk, so a write of
+  one invocation was read by the next: `out[gid.x] = p.x; p.x = p.x + 10.` gave `[1, 11, 21, 31]` from
+  `dispatch` of the oracle and `[1, 1, 1, 1]` from `fns` and from `compileModuleJs`. The stepping walk, its
+  lockstep scheduler and its phased run now copy the initializer for each invocation, and `dispatch` gives
+  `[1, 1, 1, 1]`.
 - **A `let` or a `var` that inlining or unrolling renames keeps its source span** (bug fix, finding D-8 of
   the audit of `src/core/` of 2026-12). `renameStmt` of `inline-linear.ts` and `renameLocals` of
   `opt/unroll/copies.ts` built the statement again from its name, type and value, and lost the `span`.
