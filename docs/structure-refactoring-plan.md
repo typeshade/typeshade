@@ -41,7 +41,13 @@ It is not an entry of [owner decisions](owner-decisions.md), which records what 
 
 The plan also rests on two rules of the owner, both given on 2026-11-17 and recorded in `CLAUDE.md`:
 
-- File size: a file of `src/` has at most 400 lines, comments included.
+- File size: a file of `src/` that is not a test has at most 400 lines, comments included.
+  Until 2026-12-07 the rule also held for a test file. On that day the owner put test files
+  outside the limit (`CLAUDE.md`, File size): `scripts/file-size-baseline.json` lists no test file,
+  and no series of this plan splits a test file to reach a line count. The measurements of this
+  plan that count test files of the baseline are facts of their dates. Series S11 and S12, and the
+  test files of each other series, are withdrawn as work for the limit. Decision D2 still holds
+  for a test that moves with its source (`CLAUDE.md`, Where a test file lives).
 - Comments: write no comment in a file of `src/`, except the kinds that `CLAUDE.md` lists.
 
 Fact: `docs/refactoring-plan.md` (2026-11-16) says "File length alone does not justify a split".
@@ -312,8 +318,8 @@ Status of each row: not started. Under decision D2, each series moves its source
 | S8 | Not started | `compiler/ts/lower`: 16 files, including `function.ts`, `statement.ts` and `expression-call.ts`. | No file of `compiler/ts/lower` is in the baseline. |
 | S9 | In progress | `compiler/ts` (rest): 25 files, including `abstract-const.ts` and `structs.ts`. | No non-test file of `compiler/ts` is in the baseline. |
 | S10 | Not started | `language-service`: 7 files, then 11 test files. The files include `diagnostics.ts` and `service.ts`. | No file of `language-service` is in the baseline. |
-| S11 | Not started | Test files of `compiler/ts` (58 files, 53,343 lines), after S8 and S9. | No test file of `compiler/ts` is in the baseline. |
-| S12 | Not started | The 14 test files of `src` root, including `fuse.test.ts` (7,088 lines). | No file of `src` root is in the baseline. |
+| S11 | Withdrawn on 2026-12-07 (a test file is outside the limit) | Test files of `compiler/ts` (58 files, 53,343 lines), after S8 and S9. | No test file of `compiler/ts` is in the baseline. |
+| S12 | Withdrawn on 2026-12-07 (a test file is outside the limit) | The 14 test files of `src` root, including `fuse.test.ts` (7,088 lines). | No file of `src` root is in the baseline. |
 | S13 | In progress | Facade removal, one pull request per directory, after the series of that directory. Started early by owner decision (2026-12-06): `bun run reexports:remove -- --dir <dir>` removes the named re-exports of the ordinary modules of one directory and points each importer at the declaring module; a facade, a package entry, an `index.ts`, a module re-exported with `export *` and a module whose path a string names are left, with the reason. | No facade without a caller outside its directory; `docs:refs` and `build` pass. |
 | S14 | In progress | Cycles of `src/compiler/ts`: steps 1 to 10 of the structure analysis (section 6.4). | No cycle of emitted imports in `src/compiler/ts`. |
 | S15 | Not started | Banned comments: the 41 clean oversized files of D12 first, then each directory in the order of S2 to S10, `Move: comments` pull requests (D13, section 6.5). | `scripts/comment-baseline.json` is empty. |
@@ -1243,9 +1249,10 @@ Decision D13 (section 6.5) adds a condition for a pull request with the line `Mo
 
 Decision D14: a rise of a budget of `scripts/bundle-budget.json` that a `Move: pure` range causes merges without a separate "merge" from the owner.
 The rise goes in a pull request of its own, since a `Move: pure` range cannot change that file.
-The conditions and the two limits are in `CLAUDE.md`, Merging: 0.2% for one pull request, and 1% above the number at `c4a12d3f`.
+The conditions and the two limits were in `CLAUDE.md`, Merging: 0.2% for one pull request, and 1% above the number at `c4a12d3f`.
 The orchestrating session measures the rise and merges the budget pull request (`docs/structure-slice-playbook.md`, The bundle budget).
-The 1% limit is held by `src/bundle-ceiling-policy.test.ts`, which reads `scripts/bundle-ceiling.json`.
+The 1% limit was held by `src/bundle-ceiling-policy.test.ts`, which read `scripts/bundle-ceiling.json`.
+The owner's decision of 2026-12-07 (`CLAUDE.md`, Merging) superseded both limits: the ceiling is now set per milestone at the measured size plus 3%.
 Authority: the owner's answer of 2026-11-24 ("추천") to the rule that the conversation recommended.
 
 Fact, measured on 2026-11-24 with `bun scripts/bundle-boundary.ts`: `src/runtime/runtime.ts` loads `src/runtime/gl.ts` with a dynamic `import()`, and the check builds one chunk.
@@ -1259,7 +1266,8 @@ Cost of D14: a budget set to the measured size has no headroom. The next rise ne
 Decision D15: two more kinds of budget rise merge without a separate "merge" from the owner, and a test holds the limit of every rise.
 Kind (a): a pull request that implements a proposal already `accepted` on `main` raises its own budget to the measured numbers, inside the same pull request, as before D14.
 Kind (b): a pull request that sets the budget to the measured size of a `main` that a race put over the budget is approved in advance.
-The limit: the 1% ceiling test of #1597 (`src/bundle-ceiling-policy.test.ts`) holds the total for D14 and D15. Past a ceiling of `scripts/bundle-ceiling.json`, the owner decides.
+The limit: the 1% ceiling test of #1597 (`src/bundle-ceiling-policy.test.ts`) held the total for D14 and D15. Past a ceiling of `scripts/bundle-ceiling.json`, the owner decides.
+The owner's decision of 2026-12-07 (`CLAUDE.md`, Merging) superseded this limit: the ceiling is now set per milestone at the measured size plus 3%.
 Any other rise waits for the owner. The conditions are in `CLAUDE.md`, Merging.
 Authority: the owner's answer of 2026-11-25 ("추천안대로") to the recommendation of the orchestrating session.
 Reason: on 2026-11-24 two pull requests each passed alone (#1590, a feature; #1578, a move) and together put `main` over the budget.
