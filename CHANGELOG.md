@@ -71,6 +71,13 @@ OD-6).
 
 ### Fixed
 
+- **The zero of a `bool` vector field of a class is `false`** (bug fix, Rule 12.6; audit finding
+  CMP-001). Before, a class with a field `m: vec3b` that is built as a member of a tagged base, or
+  by its own constructor, emitted `vec3<bool>(0u, 0u, 0u)` with no diagnostic, and Tint refuses that
+  text ("no matching constructor for 'vec3<bool>(u32, u32, u32)'"). Now the emit is
+  `vec3<bool>(false, false, false)`. The zero of a float vector and of an integer vector is
+  unchanged. A matrix field in such a class is still refused with a `TS8003` that does not name the
+  cause; that gap stays open.
 - **A loop variable or a destructured name that shadows a module constant is read as itself** (bug
   fix, Rules 3.2 and 5.1; audit finding CMP-004). Before, with `const a = -7 | 0;` at module scope,
   `for (let a: i32 = 0; a < 4; a++) { s += a / 2; }` and `const [a]: [i32] = [3]; s += a / 2;` were
