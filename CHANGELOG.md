@@ -123,7 +123,7 @@ OD-6).
   the name, and a module name `_ret` beside the fragment output. Now the GLSL plan respells the member
   in both stages of a varying (`in float v_;`, `out float v_;`), the body reads it, and a helper reads the
   module variable. The module name `_ret` is respelled. The WGSL, the CPU value and every program with no
-  such name are unchanged. The budgets of `scripts/bundle-budget.json` rise to the measured bytes (gzip): `typeshade/runtime`
+  such name are unchanged. The budgets of `scripts/bundle-budget.json` rise to the bytes measured on this head, against `origin/main` 4c65a9201 (gzip): `typeshade/runtime`
   185897 to 186454 and split total 187303 to 187838, `typeshade/emit` 127702 to 128110 (bytes, split initial and split total),
   `typeshade/fuse` 126764 to 127338 and split total 127139 to 127642. Each is at most its ceiling.
 - **A built-in or a location that one entry uses twice is refused, in both halves** (bug fix, Rules
