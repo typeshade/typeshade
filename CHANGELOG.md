@@ -123,7 +123,9 @@ OD-6).
   declares at global scope (a module value, an emitted helper, a struct or a uniform block type). The
   new spelling avoids all of those names, and an entry function's name is not one of them, so `fs`
   stays `fs`. The temporary of a multi-exit entry no longer takes the name of an output spelled
-  `_out`. The varying link between the vertex `out` and the fragment `in` stays by name, and the WGSL
+  `_out`. Two spellings of valid programs change with it: that temporary is `_out0` when a struct, a
+  parameter or a module value is named `_out`, and the helper `fs_impl` keeps its name when the other
+  stage's entry is named `fs_impl`. The varying link between the vertex `out` and the fragment `in` stays by name, and the WGSL
   is unchanged. `typeshade/emit` rises from 128110 to 128215 bytes gzipped (budget `bytes`,
   `split.initial` and `split.total`; the ceiling is 130835).
 - **Rule 6.6 and surface §53 name an options type that `extends` another** (documentation, change 0171,
