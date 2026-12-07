@@ -101,7 +101,35 @@ OD-6).
 
 ### Fixed
 
-- **A module constant of matrix type with a run-time value is computed in each function that reads it** (#2026, Rule 11.27). The check that finds a constant expression Tint refuses did not read a matrix: a product of a matrix with a scalar, a vector or a matrix, a sum or a difference of two matrices and `transpose` of one had no value at compile time. A division by a lane of such a product stayed a module `const`, and Tint refused the WGSL. The lift of change 0169 now covers these forms. A lane of a matrix product that is not a number, such as an infinity minus an infinity, marks the product as one that the target may refuse, as it does for a vector. The bundle budgets rise by the matrix evaluator (before on `main`, after): `typeshade/runtime` bytes 184572, 185015 and split total 186069, 186426; `typeshade/emit` bytes, split initial and split total 127317, 127702; `typeshade/fuse` bytes 126273, 126643 and split total 126649, 127073. Each is the measured number and is under its ceiling in `scripts/bundle-ceiling.json` (188665, 190230; 130835; 129785, 130250).
+- **A module constant of matrix type with a run-time value is computed in each function that reads it** (#2026, Rule 11.27). The check that finds a constant expression Tint refuses did not read a matrix: a product of a matrix with a scalar, a vector or a matrix, a sum or a difference of two matrices and `transpose` of one had no value at compile time. A division by a lane of such a product stayed a module `const`, and Tint refused the WGSL. The lift of change 0169 now covers these forms. A lane of a matrix product that is not a number, such as an infinity minus an infinity, marks the product as one that the target may refuse, as it does for a vector. The bundle budgets rise by the matrix evaluator (before on `main`, after): `typeshade/runtime` bytes 185443, 185897 and split total 186884, 187303; `typeshade/emit` bytes, split initial and split total 127317, 127702; `typeshade/fuse` bytes 126348, 126764, split initial 17830, 17832 and split total 126709, 127139. Each is the measured number and is under its ceiling in `scripts/bundle-ceiling.json` (188665, 190230; 130835; 129785, 130250).
+- **Seven lifetime defects of the program runtime** (bug fixes, audit
+  `docs/audits/2026-12-outer-duplication.md`: OUT-D19, OUT-D1, OUT-D20, OUT-D21, OUT-D2, OUT-D3, OUT-D5).
+  - OUT-D19: two encoders of the host on one runtime shared the pooled buffers, so `rt.submit(a)` gave the
+    buffers of an encoder `b` that was not yet submitted back to the pool, and `b` read the data of a later
+    record. Each encoder now has its own pooled buffers and console rows, and `rt.submit(...encoders)` returns
+    only those of the encoders that it is given. A record into a pass of the host (`GPUComputePassEncoder`,
+    `GPURenderPassEncoder`) still uses the one shared list.
+  - OUT-D1: `rt.destroy()` destroys the pooled buffers of a frame or an encoder that was recorded and not
+    submitted, and a release that settles after the destroy destroys its buffers.
+  - OUT-D20: a frame opens its validation scope around each record and around its submit, not for its whole
+    life. A frame that is made and dropped leaves no scope open, and two open frames no longer take the errors
+    of each other. A validation error that the host's own code causes between two records of a frame is no
+    longer reported as "The frame did not validate".
+  - OUT-D21: a pending clear of a `Device` array that was given out again as zeros is kept when the call fails
+    before its submit, for a call alone and for a call in `fuse()`.
+  - OUT-D2: a dispatch or a draw that is refused leaves no console row `{ entry, lines: 0, dropped: 0 }`.
+  - OUT-D3: a pipeline creation that the device rejected is tried again by the next `compute()`, `render()` or
+    entry call.
+  - OUT-D5: `rt.destroy()` destroys the textures of `rt.texture()` that are still live and the guard texture, on
+    WebGPU and on WebGL2. A `Texture` that wraps a texture of the host is left alone, and a texture is destroyed
+    one time only.
+
+  The fixes add code to four bundles. The budgets rise to the measured numbers (before on `main` at `8b0824a1`,
+  after; `bytes`, split initial, split total): `typeshade/runtime` 184572, 185443 and 52437, 53177 and 186069,
+  186884; `typeshade/fuse` 126273, 126348 and 17770, 17830 and 126649, 126709; `typeshade/algorithms` 71834,
+  71934 and 70781, 70846 and 70781, 70846; `typeshade/random` 53252, 53362 and 52252, 52318 and 52252, 52318.
+  Each number is under its ceiling of `scripts/bundle-ceiling.json`.
+
 - **An attribute type written in place with options where no entry input or output stands is refused with `TS8028`, in both halves** (bug fix, Rule 6.6, OD-13, closes #2023). Before, the options of `builtin<…>` and `location<…>` written in the result of a helper function or a method, a local or module variable, an accessor, an arrow function, a type assertion or a type parameter constraint were dropped with no diagnostic. Now each is one `TS8028` on the options, and the editor reports the same sentence and no `typescript` error on that span. An entry's parameter, result and struct field, a type alias target and a parenthesised or nested attribute type at those places read as before. Scope: an attribute type written behind a type alias (`type P = builtin<"position", { invariant: true }>` used as an entry parameter, result or field) still loses its options with no word; reading it is open work. The options of an unused interface field are still read by nothing. `checkDeclarationDecorators` moved to `builtin-check/declaration-decorators.ts`, and the baseline of `builtin-check.ts` fell by 16 lines. No bundle number rises.
 - **The bundle budgets rise by what the fixes of findings D-1, D-2, D-6 and D-7 add** (the audit of
   `src/core/` of 2026-12; `CLAUDE.md`, Merging, The bundle budget and its ceiling). Each number is the
