@@ -12,4 +12,5 @@ export interface PendingConsole {
 export interface Recording {
   readonly taken: Taken[];
   pending: PendingConsole[];
+  scope?: <T>(record: () => T) => T;
 }

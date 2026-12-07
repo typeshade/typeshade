@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { packModule } from '../../compiler/ts/pack.js';
 import { bothTake } from '../../testing/both-halves.js';
 import { createRuntime } from '../runtime.js';
+import { cpuRuntime } from '../cpu.js';
 import { poolDevice } from '../program/testing/pool-device.js';
 
 const COMPUTE = `"use typeshade";
@@ -74,5 +75,59 @@ describe('the validation scopes of a frame', () => {
     fake.failNextWrite('second');
     frame.dispatch(pipeline, bindings(), 1);
     await expect(frame.submit()).rejects.toThrow('The frame did not validate: first');
+  });
+});
+
+describe('a dispatch into the encoder of a frame', () => {
+  it.each(['the encoder of the frame', 'the frame'] as const)(
+    'is validated by the frame when its target is %s',
+    async (target) => {
+      const { fake, rt, pipeline, bindings } = await onFake();
+      const frame = rt.frame();
+      fake.failNextWrite('bad binding');
+      pipeline.dispatch(target === 'the frame' ? frame : frame.encoder, bindings(), 1);
+      expect(fake.openScopes()).toBe(0);
+      await expect(frame.submit()).rejects.toThrow('The frame did not validate: bad binding');
+      expect(fake.openScopes()).toBe(0);
+    },
+  );
+
+  it('opens one scope for a record of frame.dispatch', async () => {
+    const { fake, rt, pipeline, bindings } = await onFake();
+    const frame = rt.frame();
+    const push = fake.device.pushErrorScope;
+    let pushes = 0;
+    fake.device.pushErrorScope = () => {
+      pushes++;
+      push();
+    };
+    frame.dispatch(pipeline, bindings(), 1);
+    expect(pushes).toBe(1);
+    await frame.submit();
+  });
+});
+
+describe('a pass of a frame that its targets refuse', () => {
+  it('begins no render pass on the encoder', async () => {
+    const { fake, rt } = await onFake();
+    const frame = rt.frame();
+    expect(() => frame.pass({ bogus: 1 } as never, () => undefined)).toThrow();
+    expect(fake.passes.render).toBe(0);
+    expect(fake.openScopes()).toBe(0);
+  });
+});
+
+describe('a frame on the CPU backend', () => {
+  it('rejects with what its code threw', async () => {
+    const rt = cpuRuntime();
+    const frame = rt.frame();
+    const pass = (
+      frame.encoder as { beginComputePass(): { dispatchWorkgroups(n: number): void } }
+    ).beginComputePass();
+    pass.dispatchWorkgroups(1);
+    await expect(frame.submit()).rejects.toThrow(
+      'The dispatch has no pipeline: call setPipeline first.',
+    );
+    rt.destroy();
   });
 });

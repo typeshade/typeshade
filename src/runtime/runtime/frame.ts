@@ -16,6 +16,7 @@ export class FrameImpl implements Frame {
   constructor(private readonly rt: RuntimeImpl) {
     this.#enc = rt.rhi.createCommandEncoder();
     this.#own = rt.recordingOf(this.encoder);
+    this.#own.scope = (record) => this.scoped(record);
   }
 
   get encoder(): object {
@@ -27,7 +28,7 @@ export class FrameImpl implements Frame {
     bindings: NoInfer<B>,
     workgroups: number | readonly number[],
   ): void {
-    this.scoped(() => pipeline.dispatch(this.#enc, bindings, workgroups));
+    pipeline.dispatch(this.#enc, bindings, workgroups);
   }
 
   private scoped<T>(record: () => T): T {

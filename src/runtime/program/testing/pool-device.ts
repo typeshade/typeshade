@@ -49,6 +49,7 @@ export function poolDevice() {
     made.push(buffer);
     return buffer;
   };
+  const begun = { render: 0 };
   const pass = {
     setPipeline() {},
     setBindGroup() {},
@@ -59,7 +60,10 @@ export function poolDevice() {
   };
   const createCommandEncoder = () => ({
     beginComputePass: () => pass,
-    beginRenderPass: () => pass,
+    beginRenderPass: () => {
+      begun.render++;
+      return pass;
+    },
     copyBufferToBuffer: (_from: object, _at: number, to: FakeBuffer) => {
       staged.push(to);
     },
@@ -115,6 +119,7 @@ export function poolDevice() {
     made,
     textures,
     staged,
+    passes: begun,
     openScopes: (): number => scopes.length,
     failNextWrite(message: string): void {
       failure = message;

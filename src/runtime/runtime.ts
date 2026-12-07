@@ -420,9 +420,9 @@ export class RuntimeImpl implements Runtime {
 
   recordingInto<T>(target: object, record: () => T): T {
     const native = this.rhi.toNative((Object(target) as { encoder?: object }).encoder ?? target);
-    return 'beginComputePass' in native
-      ? this.recording(this.recordingOf(native), record)
-      : record();
+    if (!('beginComputePass' in native)) return record();
+    const own = this.recordingOf(native);
+    return this.recording(own, () => (own.scope === undefined ? record() : own.scope(record)));
   }
 
   takeConsole(encoder: RhiCommandEncoder): (() => Promise<SubmitResult['console']>) | undefined {
