@@ -5,7 +5,7 @@ import { boolT, u32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { authorTypeText, type LoweringScope } from '../../context.js';
 import { irNameOf } from '../../context.js';
-import type { CountedLoop } from '../../loop-bound.js';
+import type { CountedLoop } from '../../loop-bound/counted-for.js';
 import { withSpan } from '../../span.js';
 import { TS_CODES } from '../../codes.js';
 import { pushDiag } from '../push-diag.js';

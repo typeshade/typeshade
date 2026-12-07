@@ -18,7 +18,8 @@ import { removedCallSentence, removedConstantSentence } from '../removed-names.j
 import { isAtomicIntrinsic, isBarrierIntrinsic } from '../../../core/intrinsics.js';
 import { isConsoleMethod } from '../../../core/console.js';
 import { isMixinApplication } from '../mixins.js';
-import { isCallerClassThis, isStaticMember, staticThisClass } from '../class-names.js';
+import { isCallerClassThis, staticThisClass } from '../class-names/static-this.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
 import { namespaceMember, qualifiedParts } from '../namespaces.js';
 import { namesInScope, unknownNameSentence } from '../unknown-names.js';
 import { arrayNewVerdict } from './array-constructor/form.js';
@@ -29,7 +30,6 @@ import {
   namespaceStaticSentence,
 } from './new-target/statics.js';
 import { unparen, namePath, scopedDeclaration, typeNamed } from './new-target/scope.js';
-export { scopedDeclaration } from './new-target/scope.js';
 
 export type NewTarget =
   | {

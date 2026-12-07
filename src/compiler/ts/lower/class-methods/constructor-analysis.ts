@@ -4,7 +4,7 @@ import type { CollectedStruct } from '../../struct-model.js';
 import type { SuperCtor } from '../../context.js';
 import { newInstanceName } from '../../generic-structs.js';
 import { newTargetOf } from '../new-target.js';
-import { staticThisClass } from '../../class-names.js';
+import { staticThisClass } from '../../class-names/static-this.js';
 import type { MemberFunction } from './model.js';
 import { ctorFnName, MISSING_HALF, unparen } from './model.js';
 import { ancestorsOf, superKey, eachSuperRef, superTargetOf } from './super-refs.js';

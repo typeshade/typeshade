@@ -75,7 +75,11 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     covers: ['GPURenderPassLayout.colorFormats'],
     evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
     webgpu: raw('Runtime.device', 'render bundles only'),
-    webgl2: na('a render bundle has no WebGL2 form'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',
@@ -84,7 +88,11 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     covers: ['GPURenderPassLayout.depthStencilFormat'],
     evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
     webgpu: raw('Runtime.device', 'render bundles only'),
-    webgl2: na('a render bundle has no WebGL2 form'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',
@@ -93,7 +101,11 @@ export const RENDER_PASS_DESCRIPTOR_AND_LAYOUT_ROWS: readonly Row[] = [
     covers: ['GPURenderPassLayout.sampleCount'],
     evidence: 'src/runtime/runtime.ts#SubmitResult|Runtime.info',
     webgpu: raw('Runtime.device', 'render bundles only'),
-    webgl2: na('a render bundle has no WebGL2 form'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',

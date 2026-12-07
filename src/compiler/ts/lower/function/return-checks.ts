@@ -2,8 +2,8 @@ import ts from 'typescript';
 import type { Expr, FuncDecl, Stmt } from '../../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../../core/ir/span.js';
 import { authorTypeText } from '../../context.js';
-import { type FunctionNode } from '../function-signature.js';
-import { type CaptureBinding } from '../local-functions.js';
+import type { FunctionNode } from '../function-signature/workgroup.js';
+import type { CaptureBinding } from '../local-functions/captures.js';
 
 export function decidedResultMismatch(
   node: FunctionNode,

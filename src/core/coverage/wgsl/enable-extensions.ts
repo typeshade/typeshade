@@ -1,4 +1,4 @@
-import { gap, na, refused, type Row, typed } from '../model.js';
+import { gap, refused, type Row, typed } from '../model.js';
 
 export const ENABLE_EXTENSIONS_ROWS: readonly Row[] = [
   {
@@ -8,7 +8,7 @@ export const ENABLE_EXTENSIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:enableExtensions:atomic_vec2u_min_max'],
     evidence: 'docs/roadmap.md:304',
     webgpu: gap(9, 'roadmap After 1.0, docs/roadmap.md:304; no proposal names it', 640),
-    webgl2: na('a vector atomic is not supported yet on any tier; the WebGPU row is the open work'),
+    webgl2: gap(9, 'not supported yet on any tier; the WebGPU row is the open work', 640),
   },
   {
     table: 'B',
@@ -46,7 +46,11 @@ export const ENABLE_EXTENSIONS_ROWS: readonly Row[] = [
     covers: ['wgsl:enableExtensions:primitive_index'],
     evidence: 'docs/use-typeshade-surface.md:5838',
     webgpu: typed('src/compiler/ts/builtin-values.test.ts', 'derived'),
-    webgl2: na('GLSL ES 3.00 has no gl_PrimitiveID'),
+    webgl2: gap(
+      10,
+      'not supported yet on the WebGL2 tier: GLSL ES 3.00 has no gl_PrimitiveID, so the writer must give each primitive its index',
+      641,
+    ),
   },
   {
     table: 'B',
@@ -59,7 +63,11 @@ export const ENABLE_EXTENSIONS_ROWS: readonly Row[] = [
       'refused today with no rule number: src/compiler/ts/builtin-check.ts:226-228 (the attribute @subgroup_size is not applied); §14 row, docs/language-design.md:1506; roadmap After 1.0, docs/roadmap.md:306',
       536,
     ),
-    webgl2: na('not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21)'),
+    webgl2: gap(
+      13,
+      'not supported yet; on WebGL2 a subgroup is one invocation (Rule 11.21), so the value to give is the one-lane value',
+      536,
+    ),
   },
   {
     table: 'B',

@@ -13,7 +13,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'no typed spelling makes a layered or mip view',
       637,
     ),
-    webgl2: na('a GPUTextureView; WebGL2 has no texture view object'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -21,14 +25,14 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTexture.destroy()`',
     covers: ['GPUTexture.destroy'],
     evidence:
-      'src/runtime/resources.ts#Texture.destroy; src/runtime/gl-draw.ts#GlTextureImpl.destroy; examples/hosts/host-program/host.ts:25',
+      'src/runtime/resources.ts#Texture.destroy; src/runtime/gl-draw/texture.ts#GlTextureImpl.destroy; examples/hosts/host-program/host.ts:25',
     webgpu: typed(
       'scripts/user-journey.ts',
       'Texture.destroy(): the host-program example destroys its target (examples/hosts/host-program/host.ts:25)',
     ),
     webgl2: typed(
       'scripts/user-journey.ts',
-      'Texture.destroy(): the same example on WebGL2 queues deleteTexture (`GlTextureImpl.destroy` of `src/runtime/gl-draw.ts`); the journey shows the call runs, not that the texture is deleted',
+      'Texture.destroy(): the same example on WebGL2 queues deleteTexture (`GlTextureImpl.destroy` of `src/runtime/gl-draw/texture.ts`); the journey shows the call runs, not that the texture is deleted',
     ),
   },
   {
@@ -36,7 +40,8 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface member',
     name: '`GPUTexture.width`',
     covers: ['GPUTexture.width'],
-    evidence: 'src/runtime/resources.ts#Texture.width; src/runtime/gl-draw.ts#GlTextureImpl.width',
+    evidence:
+      'src/runtime/resources.ts#Texture.width; src/runtime/gl-draw/texture.ts#GlTextureImpl.width',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'Texture.width; also: Texture.texture is the GPUTexture (raw)',
@@ -52,7 +57,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTexture.height`',
     covers: ['GPUTexture.height'],
     evidence:
-      'src/runtime/resources.ts#Texture.height; src/runtime/gl-draw.ts#GlTextureImpl.height',
+      'src/runtime/resources.ts#Texture.height; src/runtime/gl-draw/texture.ts#GlTextureImpl.height',
     webgpu: typed(
       'src/runtime/runtime.test.ts',
       'Texture.height; also: Texture.texture is the GPUTexture (raw)',
@@ -68,7 +73,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTexture.depthOrArrayLayers`',
     covers: ['GPUTexture.depthOrArrayLayers'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
+      'src/runtime/resources.ts#TextureOptions; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test passes a three-value size to rt.texture on WebGPU; the typed surface is TextureOptions.size[2]',
@@ -76,7 +81,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     ),
     webgl2: typed(
       'src/runtime/runtime.test.ts',
-      'one layer, size: [width, height]; also: refused (Rule 11.11) for more than one layer or a 3d texture (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`); the input key GPUExtent3DDict.depthOrArrayLayers takes the same refusal (Rule 11.11)',
+      'one layer, size: [width, height]; also: refused (Rule 11.11) for more than one layer or a 3d texture (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); the input key GPUExtent3DDict.depthOrArrayLayers takes the same refusal (Rule 11.11)',
     ),
   },
   {
@@ -99,7 +104,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTexture.sampleCount`',
     covers: ['GPUTexture.sampleCount'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
+      'src/runtime/resources.ts#TextureOptions; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test passes sampleCount to rt.texture on WebGPU; the typed surface is TextureOptions.sampleCount (src/runtime/resources.ts:25, 220); roadmap 13 names the multisampled texture type texture_2d_ms (docs/roadmap.md:226)',
@@ -117,7 +122,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTexture.dimension`',
     covers: ['GPUTexture.dimension'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/resources.ts#TextureImpl~"o.dimension"; src/runtime/gl-draw.ts#GlTextureImpl.constructor',
+      'src/runtime/resources.ts#TextureOptions.dimension; src/runtime/resources.ts#TextureImpl~"o.dimension"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test passes dimension to rt.texture; TextureOptions.dimension (src/runtime/resources.ts:23, 227): the typed Texture creates a texture of this dimension; the runtime makes no 1d texture (src/runtime/resources.ts:23); texture_1d is shipped as a WGSL spelling (roadmap 12, docs/roadmap.md:225); roadmap 13c names storage 1d textures (docs/roadmap.md:229)',
@@ -125,7 +130,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     ),
     webgl2: typed(
       'src/runtime/runtime.test.ts',
-      '2d textures of one layer; also: refused (Rule 10.5) for 1d; refused (Rule 11.11) for 3d and for more than one layer (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`)',
+      '2d textures of one layer; also: refused (Rule 10.5) for 1d; refused (Rule 11.11) for 3d and for more than one layer (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`)',
     ),
   },
   {
@@ -134,7 +139,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     name: '`GPUTexture.format`',
     covers: ['GPUTexture.format'],
     evidence:
-      'src/runtime/resources.ts#TextureOptions.format; src/runtime/gl-draw.ts#GlTextureImpl.constructor; src/runtime/resources.ts#layoutOf; changes/0050-texture-write.md:387',
+      'src/runtime/resources.ts#TextureOptions.format; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; src/runtime/resources.ts#layoutOf; changes/0050-texture-write.md:387',
     webgpu: andGap(
       typed(
         'src/runtime/runtime.test.ts',
@@ -150,7 +155,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
         'Texture: format, width, height, resize, read, readFloats, destroy',
       ),
       6,
-      'stencil8, depth24plus-stencil8 and depth32float-stencil8 have no stencil state, and texture() refuses stencil8 (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`); depth16unorm cannot be copied by read() (src/runtime/resources.ts:153-155); BC, ETC2, EAC and ASTC (52 names) have no upload path (changes/0050-texture-write.md:387); r16, rg16 and rgba16 in unorm and snorm (6 names) and rgb9e5ufloat are refused by texture() (`GlTextureImpl` constructor of `src/runtime/gl-draw.ts`) and are not measured; roadmap row 13b names the tier-1 formats (docs/roadmap.md:228), and the surface text lists the 16-bit snorm names among them (docs/use-typeshade-surface.md:5377-5381)',
+      'stencil8, depth24plus-stencil8 and depth32float-stencil8 have no stencil state, and texture() refuses stencil8 (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`); depth16unorm cannot be copied by read() (src/runtime/resources.ts:153-155); BC, ETC2, EAC and ASTC (52 names) have no upload path (changes/0050-texture-write.md:387); r16, rg16 and rgba16 in unorm and snorm (6 names) and rgb9e5ufloat are refused by texture() (`GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts`) and are not measured; roadmap row 13b names the tier-1 formats (docs/roadmap.md:228), and the surface text lists the 16-bit snorm names among them (docs/use-typeshade-surface.md:5377-5381)',
       637,
     ),
   },
@@ -164,7 +169,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'journeys/engine/engine.mjs',
       'fixed by the runtime; storage adds STORAGE_BINDING',
     ),
-    webgl2: na('WebGPU-only concept: WebGL2 has no texture usage flags'),
+    webgl2: na('a WebGPU API object, not a capability: WebGL2 has no texture usage flags'),
   },
   {
     table: 'A',
@@ -182,7 +187,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'not in TextureOptions; a typed texture takes no binding view dimension',
       637,
     ),
-    webgl2: na('WebGL2 has no texture view object'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -197,7 +206,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'no typed view with this member',
       637,
     ),
-    webgl2: na('WebGL2 has no texture view object'),
+    webgl2: gap(
+      6,
+      "not supported yet on the WebGL2 tier: a view of a mip or layer range can be given by the texture's base and max level and the layer index",
+      637,
+    ),
   },
   {
     table: 'A',
@@ -211,7 +224,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'no typed surface reports an uncaptured error',
       639,
     ),
-    webgl2: na('a WebGPU device event; the WebGL2 tier has no uncapturederror event'),
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime raises no event for a GL error',
+      639,
+    ),
   },
   {
     table: 'A',
@@ -225,7 +242,11 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
       'typed in code; no test reads it on this target (Rule 11.18): no test provokes a validation error through Frame.submit(); the name GPUValidationError appears in no test; the runtime rejects with a plain Error (src/runtime/runtime.ts:511)',
       645,
     ),
-    webgl2: na('the WebGPU validation error; WebGL2 has no error scope'),
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime reads no GL error into an error value',
+      639,
+    ),
   },
   {
     table: 'A',

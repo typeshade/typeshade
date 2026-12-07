@@ -1,0 +1,37 @@
+<!-- Parent: ../AGENTS.md -->
+<!-- Generated: 2026-12-06 -->
+
+# src/language-service
+
+Editor service over the compiler. Score 19: 193 files, 7 subdirectories, barrel at `index.ts`. `src/AGENTS.md` describes the subpath; this file holds the local rules.
+
+## Structure
+
+- `index.ts`: public barrel (the `./language-service` export). `service.ts`: `createTypeshadeLanguageService`. `types.ts`: shared `Typeshade*` types.
+- `ambient.ts`, `docs.ts`: thin barrels over `ambient/` and `docs/`. `service/` holds the implementation behind `service.ts`.
+- `diagnostics/` (31 files) is the largest part. `hover/`, `completions/`, `projection/`: one part each.
+- `ambient/generated-builtins.ts` is generated. Do not edit it by hand.
+
+## Where to look
+
+| Task                     | Location                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| A diagnostic             | `diagnostics/` (`diagnostics/refused-uses.ts`, `diagnostics/gpu-arithmetic.ts`) |
+| Hover text               | `hover.ts`, `docs/function-docs.ts`, `docs/type-docs.ts`                        |
+| Projection to TypeScript | `projection.ts`, `projection/`                                                  |
+| Built-in signatures      | `builtin-signatures.ts`                                                         |
+| Navigation and tokens    | `navigation.ts`, `semantic-tokens.ts`                                           |
+
+## Conventions
+
+- A test sits beside its source. The name of a fixture file ends in -fixtures (for example `src/language-service/ambient-fixtures.ts`).
+- A test suffix names the concern: `-invariants`, `-parity`, `-refusals`, `-repeats`, `.backend-throw`.
+- `ambient.ts` and `docs.ts` keep import paths stable. Add parts in the subdirectory, not in the barrel.
+- Diagnostic files use a prefix: `refused-`, `same-mistake-`, `gpu-`.
+
+## Anti-patterns
+
+- `src/code-shape-core.test.ts` lets this directory import `core` only, among the layers it models.
+- `src/both-halves-policy.test.ts` skips this directory by design.
+- `src/api-surface.test.ts` pins the export count of `./language-service`, and `src/author-names.test.ts` pins `SHADE_DTS`. A new public export needs a re-bake: `bake:api-surface`, `bake:author-names`.
+- Hotspots: `projection.ts` (389), `service.ts` (382), `hover.ts` (367). Do not grow them.

@@ -1,7 +1,8 @@
 import { kernelQueue, type ResidentArrayState } from '../../core/resident.js';
 import type { ComputePipeline } from '../program.js';
 import type { Frame, PassTargets, RenderPass } from '../runtime.js';
-import { GlDrawing, recordPass } from '../gl-draw.js';
+import { GlDrawing } from '../gl-draw/drawing.js';
+import { recordPass } from '../gl-draw/record-pass.js';
 
 export class GlFrameImpl implements Frame {
   readonly #runs: (() => Promise<void> | void)[] = [];

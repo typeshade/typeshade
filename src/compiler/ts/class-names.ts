@@ -7,32 +7,6 @@ import {
 } from './class-names/member-modifiers.js';
 import { enclosingClasses } from './class-names/private-owner.js';
 import { staticThisClass } from './class-names/static-this.js';
-export {
-  privateStaticFields,
-  shadowedStaticFields,
-  staticFieldDeclarations,
-} from './class-names/static-fields.js';
-export {
-  staticThisMember,
-  staticThisClass,
-  callerClassForm,
-  isCallerClassThis,
-  buildsCallerClass,
-} from './class-names/static-this.js';
-export { enclosingClasses, privateMemberOf, privateOwner } from './class-names/private-owner.js';
-export { returnsThis, holdsFunction } from './class-names/method-shape.js';
-export {
-  isStaticMember,
-  isReadonlyMember,
-  keywordAccessOf,
-} from './class-names/member-modifiers.js';
-export type { KeywordAccess } from './class-names/member-modifiers.js';
-export {
-  writtenMemberName,
-  isPrivateName,
-  emittedMemberName,
-  accessorFnName,
-} from './class-names/member-names.js';
 
 function namesSuper(node: ts.Node, member: string): boolean {
   if (

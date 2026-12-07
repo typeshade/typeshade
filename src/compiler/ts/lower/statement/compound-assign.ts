@@ -19,12 +19,8 @@ import { isF64, isVec, isVec64, type ShaderType } from '../../../../core/ir/type
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import { LoweringScope, authorTypeText } from '../../context.js';
 import { refuseOperatorKind } from '../operator-kinds.js';
-import {
-  finishAccessorWrite,
-  lowerAccessorTarget,
-  refuseReadonlyWrite,
-  type AccessorTarget,
-} from '../class-access.js';
+import { finishAccessorWrite, lowerAccessorTarget, refuseReadonlyWrite } from '../class-access.js';
+import type { AccessorTarget } from '../class-access/accessor-target.js';
 import { isOptional } from '../../optional.js';
 import { refuseOptionalUse } from '../optional-values.js';
 import {

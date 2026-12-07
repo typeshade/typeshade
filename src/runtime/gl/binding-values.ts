@@ -2,7 +2,8 @@ import { describe, byteSize, pack, type Layout } from '../../core/host-entry.js'
 import type { Pack, PackBinding } from '../../core/manifest-types.js';
 import type { RhiDevice, RhiSampler } from '../../rhi/rhi.js';
 import type { ResidentArrayState } from '../../core/resident.js';
-import { GlTextureImpl, type GlDrawing } from '../gl-draw.js';
+import { GlTextureImpl } from '../gl-draw/texture.js';
+import type { GlDrawing } from '../gl-draw/drawing.js';
 
 export type Given =
   | { readonly kind: 'words'; readonly words: Uint32Array; readonly inPlace?: true }

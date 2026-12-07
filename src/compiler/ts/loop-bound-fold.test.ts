@@ -2,12 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Expr } from '../../core/ir/nodes.js';
 import { f32T, i32T, u32T, vec2fT, vec3fT, type ShaderType } from '../../core/ir/types.js';
 import type { Binding, LoweringScope } from './context.js';
-import {
-  constShiftAmountOutOfRange,
-  crossedClampBounds,
-  foldConstComponents,
-  foldConstNumber,
-} from './loop-bound.js';
+import { constShiftAmountOutOfRange, crossedClampBounds } from './loop-bound/const-proofs.js';
+import { foldConstComponents } from './loop-bound/const-components.js';
+import { foldConstNumber } from './loop-bound/fold-const.js';
 
 const lit = (value: number | boolean, type: ShaderType = i32T): Expr => ({
   op: 'lit',

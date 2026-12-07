@@ -93,7 +93,11 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
       'the runtime creates its pipelines with createComputePipelineAsync and createRenderPipelineAsync (src/runtime/program.ts:1578, 1649) and rejects with a new Error that carries the text of the pipeline error (src/runtime/program.ts:1579-1586, 1675-1682); no typed surface reads the reason',
       639,
     ),
-    webgl2: na('WebGL2 has no async pipeline creation and no GPUPipelineError'),
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime does not turn a failed link into a reason',
+      639,
+    ),
   },
   {
     table: 'A',
@@ -122,6 +126,10 @@ export const ORIGIN_AND_PIPELINE_BASES_ROWS: readonly Row[] = [
       'the layout names no immediate data (src/runtime/program.ts:1550); immediates have no spelling',
       536,
     ),
-    webgl2: na('WebGL2 has no immediate data; a uniform is set by its program'),
+    webgl2: gap(
+      7,
+      'not supported yet on the WebGL2 tier: a uniform of the program can carry the immediate data',
+      536,
+    ),
   },
 ];

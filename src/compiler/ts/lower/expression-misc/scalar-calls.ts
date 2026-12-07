@@ -15,7 +15,7 @@ import {
   refuseTwoReadings,
   twoReadingsOf,
 } from '../../abstract-const.js';
-import { foldConstNumber } from '../../loop-bound.js';
+import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { foldF64ModuleConst } from '../../module-const-f64.js';
 import { pendingKindlessRefusal, readingsOf } from '../../lit-coerce.js';
 import { convertedQuotientArg } from '../integer-quotient.js';

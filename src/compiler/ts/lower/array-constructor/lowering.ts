@@ -2,7 +2,7 @@ import ts from 'typescript';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { TS_CODES } from '../../codes.js';
-import { foldConstNumber } from '../../loop-bound.js';
+import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { push } from '../array-methods/push.js';
 import { shortText } from './form.js';
 

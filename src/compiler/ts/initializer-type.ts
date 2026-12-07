@@ -2,7 +2,8 @@ import ts from 'typescript';
 import { boolT, f32T, structT } from '../../core/ir/types.js';
 import { lookupTypeName } from './type-map.js';
 import { newInstanceName } from './generic-structs.js';
-import { constructedArrayType, isArrayConstructor } from './lower/array-constructor/field-type.js';
+import { constructedArrayType } from './lower/array-constructor/field-type.js';
+import { isArrayConstructorExpression as isArrayConstructor } from './lower/array-constructor/form.js';
 
 export function initializerType(init: ts.Expression, sourceFile: ts.SourceFile) {
   let e = init;

@@ -2,7 +2,7 @@ import ts from 'typescript';
 import type { TsCompilerDiagnostic } from '../../compiler/ts/source-file.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import { cycleMembersOf } from '../../compiler/ts/diagnostic.js';
-import { STRICT_MODE_NAMES } from '../../compiler/ts/semantic.js';
+import { STRICT_MODE_NAMES } from '../../compiler/ts/semantic/strict-mode.js';
 import { nodeAtPosition } from '../positions.js';
 import { ERASING_OPERATORS, ERASING_UNARY_OPERATORS } from '../projection.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';

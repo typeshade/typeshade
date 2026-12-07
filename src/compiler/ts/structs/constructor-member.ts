@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { isReadonlyMember, keywordAccessOf } from '../class-names.js';
+import { isReadonlyMember, keywordAccessOf } from '../class-names/member-modifiers.js';
 import { recordDeclaration } from '../symbols.js';
 import type { ClassBuild } from './class-build.js';
 import { parameterPropertyField } from './field-shapes.js';

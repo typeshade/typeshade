@@ -2,17 +2,16 @@
 import ts from 'typescript';
 import type { FuncDecl, StructDecl, StructField } from '../../core/ir/nodes.js';
 import { structT, type ShaderType } from '../../core/ir/types.js';
-import { checkLocationType } from './builtin-check.js';
+import { checkLocationType } from './builtin-check/location-type.js';
 import { TS_CODES } from './codes.js';
 import { authorTypeText } from './context.js';
 import { makeDiagnostic, noteUse } from './diagnostic.js';
-import { refuseF64EntryIo, type F64IoPlace } from './lower/function-signature.js';
+import { refuseF64EntryIo, type F64IoPlace } from './lower/function-signature/entry-refusals.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
-import { hasRefusedIoAttribute } from './structs.js';
+import { hasRefusedIoAttribute } from './structs/entry-io.js';
 import { isAttributed, take, type Param, type Demand } from './entry-locations/numbering.js';
 import { entryNode } from './entry-locations/entry-node.js';
 import type { CollectedStruct } from './struct-model.js';
-export { entryNode } from './entry-locations/entry-node.js';
 
 function fieldNode(sourceFile: ts.SourceFile, struct: string, field: string): ts.Node | undefined {
   let found: ts.Node | undefined;

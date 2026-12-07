@@ -7,12 +7,9 @@ import type { StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { writtenName } from './private-keys.js';
 import { layoutOf } from '../../../core/manifest.js';
-import {
-  isPrivateName,
-  isReadonlyMember,
-  keywordAccessOf,
-  memberDeclarationInChain,
-} from '../class-names.js';
+import { memberDeclarationInChain } from '../class-names.js';
+import { isPrivateName } from '../class-names/member-names.js';
+import { isReadonlyMember, keywordAccessOf } from '../class-names/member-modifiers.js';
 import { authorTypeText } from '../context.js';
 import type { ClassExport, ClassField, FaceExport } from '../host-face-contracts.js';
 import { hostTypeOf } from '../host-types.js';

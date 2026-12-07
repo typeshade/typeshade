@@ -1,4 +1,4 @@
-import { andGap, na, raw, refused, type Row, typed } from '../model.js';
+import { andGap, gap, raw, refused, type Row, typed } from '../model.js';
 
 export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
   {
@@ -13,7 +13,11 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
       'read-only depth on a bundle has no typed spelling',
       632,
     ),
-    webgl2: na('a render bundle has no WebGL2 form'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',
@@ -27,7 +31,11 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
       'read-only stencil on a bundle has no typed spelling',
       632,
     ),
-    webgl2: na('a render bundle has no WebGL2 form'),
+    webgl2: gap(
+      1,
+      'not supported yet on the WebGL2 tier: the runtime can record the draws of a bundle and replay them in each pass',
+      2032,
+    ),
   },
   {
     table: 'A',
@@ -45,7 +53,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassColorAttachment.depthSlice`',
     covers: ['GPURenderPassColorAttachment.depthSlice'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"colorAttachments"; src/runtime/gl-draw.ts#GlTextureImpl.constructor; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment',
+      'src/runtime/runtime.ts#FrameImpl.pass~"colorAttachments"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment',
     webgpu: andGap(
       raw('RenderPipeline.draw(pass, …)', 'the host records its own pass with a slice'),
       6,
@@ -55,7 +63,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     webgl2: refused(
       'Rule 11.11',
       'use a 2D texture; omit depthSlice',
-      'a slice of a 3D texture; the `GlTextureImpl` constructor of `src/runtime/gl-draw.ts` refuses a dimension other than 2d',
+      'a slice of a 3D texture; the `GlTextureImpl` constructor of `src/runtime/gl-draw/texture.ts` refuses a dimension other than 2d',
     ),
   },
   {
@@ -64,7 +72,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassColorAttachment.resolveTarget`',
     covers: ['GPURenderPassColorAttachment.resolveTarget'],
     evidence:
-      'src/runtime/runtime.ts#FrameImpl.pass~"colorAttachments"; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment; src/runtime/gl-draw.ts#GlRenderPrograms~"a multisampled target is not supported"|GlTextureImpl.constructor~"sampleCount"',
+      'src/runtime/runtime.ts#FrameImpl.pass~"colorAttachments"; src/runtime/program.ts#ComputePipeline.dispatch|RenderPipeline.vertex|RenderPipeline.fragment; src/runtime/gl-draw/render-programs.ts#GlRenderPrograms~"a multisampled target is not supported"; src/runtime/gl-draw/texture.ts#GlTextureImpl.constructor~"sampleCount"',
     webgpu: andGap(
       raw('RenderPipeline.draw(pass, …)', 'the host records its own pass with a resolve target'),
       3,
@@ -74,7 +82,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     webgl2: refused(
       'Rule 11.11',
       'none: a multisampled target is not supported yet on the WebGL2 tier',
-      'the WebGL2 tier draws with one sample for now; a multisampled target is not supported yet (`GlRenderPrograms` of `src/runtime/gl-draw.ts`); one sample is the default: omit resolveTarget',
+      'the WebGL2 tier draws with one sample for now; a multisampled target is not supported yet (`GlRenderPrograms` of `src/runtime/gl-draw/render-programs.ts`); one sample is the default: omit resolveTarget',
     ),
   },
   {
@@ -83,7 +91,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassColorAttachment.clearValue`',
     covers: ['GPURenderPassColorAttachment.clearValue'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color|FrameImpl.pass~"clearValue: c.clear"; src/runtime/gl-draw.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
+      'src/runtime/runtime.ts#PassTargets.color|FrameImpl.pass~"clearValue: c.clear"; src/runtime/gl-draw/record-pass.ts#recordPass~"clearValue"; src/rhi/webgl2.ts#GlRenderPass.constructor~"clearBufferfv"',
     webgpu: typed('journeys/hdr-target/journey.mjs', 'view, clear, load'),
     webgl2: typed('journeys/hdr-target/journey.mjs', 'view, clear, load'),
   },
@@ -93,7 +101,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassColorAttachment.loadOp`',
     covers: ['GPURenderPassColorAttachment.loadOp'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.color|FrameImpl.pass~"loadOp: c.load"; src/runtime/gl-draw.ts#recordPass~"loadOp"; src/rhi/webgl2.ts#GlRenderPass.constructor~"loadOp"|blitScreen',
+      'src/runtime/runtime.ts#PassTargets.color|FrameImpl.pass~"loadOp: c.load"; src/runtime/gl-draw/record-pass.ts#recordPass~"loadOp"; src/rhi/webgl2.ts#GlRenderPass.constructor~"loadOp"|blitScreen',
     webgpu: typed('scripts/compile-gate.ts', 'view, clear, load'),
     webgl2: typed('scripts/compile-gate.ts', 'view, clear, load'),
   },
@@ -119,7 +127,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.view`',
     covers: ['GPURenderPassDepthStencilAttachment.view'],
     evidence:
-      'src/runtime/runtime.ts#PassTargets.depth|DepthAttachment; src/runtime/program.ts#depthStencilAttachmentOf; src/rhi/webgl2.ts#GlRenderPass.constructor~"depthTex.native"; src/rhi/webgl2.ts#GlRenderPass.constructor~"DEPTH_ATTACHMENT"; src/runtime/gl-draw.ts#recordPass~"depthStencilAttachmentOf"',
+      'src/runtime/runtime.ts#PassTargets.depth|DepthAttachment; src/runtime/program.ts#depthStencilAttachmentOf; src/rhi/webgl2.ts#GlRenderPass.constructor~"depthTex.native"; src/rhi/webgl2.ts#GlRenderPass.constructor~"DEPTH_ATTACHMENT"; src/runtime/gl-draw/record-pass.ts#recordPass~"depthStencilAttachmentOf"',
     webgpu: typed('scripts/compile-gate.ts', 'depth target, clear, load'),
     webgl2: typed('scripts/compile-gate.ts', 'depth target, clear, load'),
   },
@@ -129,7 +137,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.depthClearValue`',
     covers: ['GPURenderPassDepthStencilAttachment.depthClearValue'],
     evidence:
-      'src/runtime/runtime.ts#DepthAspect~"depthClearValue"; src/runtime/program.ts#depthStencilAttachmentOf; src/rhi/webgl2.ts#GlRenderPass.constructor~"depthClearValue"; src/runtime/gl-draw.ts#recordPass~"depthStencilAttachmentOf"',
+      'src/runtime/runtime.ts#DepthAspect~"depthClearValue"; src/runtime/program.ts#depthStencilAttachmentOf; src/rhi/webgl2.ts#GlRenderPass.constructor~"depthClearValue"; src/runtime/gl-draw/record-pass.ts#recordPass~"depthStencilAttachmentOf"',
     webgpu: typed('scripts/compile-gate.ts', 'depth target, clear, load'),
     webgl2: typed('scripts/compile-gate.ts', 'depth target, clear, load'),
   },
@@ -165,7 +173,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.depthReadOnly`',
     covers: ['GPURenderPassDepthStencilAttachment.depthReadOnly'],
     evidence:
-      'src/runtime/program.ts#depthStencilAttachmentOf~"depthReadOnly: true" (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"const readOnly = spec.readOnly === true" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/gl-draw.ts#GlPass.depthReadOnly|GlPass.readsOwnDepth; src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#DepthAspect~"depthReadOnly" (DepthAspect)',
+      'src/runtime/program.ts#depthStencilAttachmentOf~"depthReadOnly: true" (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"const readOnly = spec.readOnly === true" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/gl-draw/pass.ts#GlPass.depthReadOnly|GlPass.readsOwnDepth; src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#DepthAspect~"depthReadOnly" (DepthAspect)',
     webgpu: typed(
       'journeys/pass-attachments',
       'DepthAttachment.readOnly; also src/runtime/runtime.test.ts',
@@ -234,7 +242,7 @@ export const RENDER_PASS_ATTACHMENTS_ROWS: readonly Row[] = [
     name: '`GPURenderPassDepthStencilAttachment.stencilReadOnly`',
     covers: ['GPURenderPassDepthStencilAttachment.stencilReadOnly'],
     evidence:
-      'src/runtime/program.ts#depthStencilAttachmentOf~"stencilReadOnly: true" (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"const stencilReadOnly = (s.readOnly" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/gl-draw.ts#GlPass.stencilReadOnly|GlPass.readsOwnDepth; src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#StencilAspect~"stencilReadOnly" (StencilAspect)',
+      'src/runtime/program.ts#depthStencilAttachmentOf~"stencilReadOnly: true" (depthStencilAttachmentOf); src/runtime/program.ts#passOf~"const stencilReadOnly = (s.readOnly" (passOf); src/runtime/program.ts#checkPassFit (checkPassFit); src/runtime/gl-draw/pass.ts#GlPass.stencilReadOnly|GlPass.readsOwnDepth; src/runtime/runtime.ts#PassTargets.depth (PassTargets); src/runtime/runtime.ts#StencilAspect~"stencilReadOnly" (StencilAspect)',
     webgpu: typed(
       'journeys/pass-attachments',
       'DepthAttachment.stencil.readOnly; also src/runtime/runtime.test.ts',

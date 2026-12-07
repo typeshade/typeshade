@@ -19,7 +19,6 @@ import {
   array,
   dirtyRange,
   dirtyRanges,
-  DIRTY_RANGE_LIMIT,
   makeBuffer,
   makeUniform,
   markClean,
@@ -31,6 +30,7 @@ import {
   type Buffer,
   type Uniform,
 } from './resource.js';
+import { DIRTY_RANGE_LIMIT } from './resource-state.js';
 import { configure, residentState } from '../core/resident.js';
 import { hasWarned } from '../core/deprecation.js';
 import { createDevice } from './device.js';

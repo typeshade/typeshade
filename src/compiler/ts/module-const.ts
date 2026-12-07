@@ -24,10 +24,10 @@ import {
 } from './context.js';
 import type { DeclaredSymbolSink } from './symbols.js';
 import { captureExpressionRecords } from './symbols.js';
-import { captureValueTypes } from './lower/optional-values.js';
+import { captureValueTypes } from './lower/optional-values/value-types.js';
 import { mapTsTypeToShaderType } from './type-map.js';
 import { refuseOptionalAt } from './optional.js';
-import { foldConstValue } from './loop-bound.js';
+import { foldConstValue } from './loop-bound/fold-const.js';
 import { foldF64ModuleConst } from './module-const-f64.js';
 import {
   kindlessOrigin,
@@ -47,18 +47,15 @@ import { isOverrideType } from './overrides.js';
 import { moduleVarSpace } from './module-vars.js';
 import { TS_CODES } from './codes.js';
 import { makeDiagnostic } from './diagnostic.js';
-import { localFunctionOf } from './lower/local-functions.js';
+import { localFunctionOf } from './lower/local-functions/model.js';
 import { declarationOf, importsName } from './lower/closures.js';
 import { isMixinApplication } from './mixins.js';
 import { mathDeclarationOf } from './math-binding.js';
-import {
-  emittedMemberName,
-  holdsFunction,
-  isStaticMember,
-  shadowedStaticFields,
-  writtenMemberName,
-  writtenStaticFields,
-} from './class-names.js';
+import { writtenStaticFields } from './class-names.js';
+import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
+import { holdsFunction } from './class-names/method-shape.js';
+import { isStaticMember } from './class-names/member-modifiers.js';
+import { shadowedStaticFields } from './class-names/static-fields.js';
 import {
   declaredCallIn,
   writtenModuleName,

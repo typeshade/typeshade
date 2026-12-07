@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { typeEq, type ShaderType } from '../../../core/ir/types.js';
-import { isStaticMember } from '../class-names.js';
+import { isStaticMember } from '../class-names/member-modifiers.js';
 import { pushTypeArguments } from '../generics.js';
 import type { CollectedStruct, ContractMethod } from '../struct-model.js';
 import { typeOf } from './contract-signature.js';

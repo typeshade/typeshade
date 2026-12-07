@@ -2,19 +2,19 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
   accessorFnName,
+  emittedMemberName,
+  isPrivateName,
+  writtenMemberName,
+} from './class-names/member-names.js';
+import {
   buildsCallerClass,
   callerClassForm,
-  emittedMemberName,
-  enclosingClasses,
-  holdsFunction,
   isCallerClassThis,
-  isPrivateName,
-  privateOwner,
-  returnsThis,
   staticThisClass,
   staticThisMember,
-  writtenMemberName,
-} from './class-names.js';
+} from './class-names/static-this.js';
+import { enclosingClasses, privateOwner } from './class-names/private-owner.js';
+import { holdsFunction, returnsThis } from './class-names/method-shape.js';
 
 function parse(text: string): ts.SourceFile {
   return ts.createSourceFile('a.ts', text, ts.ScriptTarget.ES2022, true);

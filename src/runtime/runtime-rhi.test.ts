@@ -89,7 +89,7 @@ const glDrawCode = (): string => {
         .sort()
         .map((name) => code(`./gl-draw/${name}`))
     : [];
-  return [code('./gl-draw.ts'), ...parts].join('\n');
+  return parts.join('\n');
 };
 
 describe('the program runtime on the RHI', () => {
@@ -105,9 +105,9 @@ describe('the program runtime on the RHI', () => {
     expect(named(code('../rhi/webgpu.ts'))).toEqual(NATIVE);
   });
 
-  for (const file of ['gl.ts', 'gl-draw.ts'])
+  for (const file of ['gl.ts', 'gl-draw/'])
     it(`src/runtime/${file} names no native WebGL2 member`, () => {
-      const source = file === 'gl-draw.ts' ? glDrawCode() : code(`./${file}`);
+      const source = file === 'gl-draw/' ? glDrawCode() : code(`./${file}`);
       expect(source).toContain('rhi');
       expect(named(source, NATIVE_GL)).toEqual([]);
     });

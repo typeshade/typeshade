@@ -21,7 +21,7 @@ export const COMMAND_ENCODER_ROWS: readonly Row[] = [
     name: '`GPUCommandEncoder.beginRenderPass()`',
     covers: ['GPUCommandEncoder.beginRenderPass'],
     evidence:
-      'src/runtime/runtime.ts#Frame.pass; src/runtime/gl.ts#GlFrameImpl.pass; src/runtime/gl-draw.ts#recordPass~"beginRenderPass"',
+      'src/runtime/runtime.ts#Frame.pass; src/runtime/gl.ts#GlFrameImpl.pass; src/runtime/gl-draw/record-pass.ts#recordPass~"beginRenderPass"',
     webgpu: typed('src/runtime/runtime.test.ts', 'Frame.pass()'),
     webgl2: typed('scripts/compile-gate.ts', 'Frame.pass()'),
   },

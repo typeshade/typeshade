@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { RhiBindLayoutEntry, RhiDevice, RhiRenderPipeline } from './rhi.js';
-import { DATA_WIDTH, glReadBindings, webgl2Device } from './webgl2.js';
+import { webgl2Device } from './webgl2.js';
+import { DATA_WIDTH } from './webgl2/data-texture.js';
+import { glReadBindings } from './webgl2/pipeline.js';
 import { colourPass, fakeGl, pipelineOf, type FakeGlOptions } from './webgl2-fake-gl.js';
 
 const block = (binding: number, name: string, label?: string): RhiBindLayoutEntry => ({

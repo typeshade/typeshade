@@ -6,13 +6,12 @@ import { attributeDecoratorsOf } from '../attribute-types.js';
 import { hasNoWrittenType } from '../abstract-const.js';
 import { checkAttributeName } from '../builtin-check.js';
 import { isUntypedBuiltin } from '../builtin-type-form.js';
+import { emittedMemberName, isPrivateName } from '../class-names/member-names.js';
 import {
-  emittedMemberName,
-  isPrivateName,
   isReadonlyMember,
   isStaticMember,
   keywordAccessOf,
-} from '../class-names.js';
+} from '../class-names/member-modifiers.js';
 import { writtenText } from '../context.js';
 import { initializerType } from '../initializer-type.js';
 import { isIntegerLiteralTree } from '../lit-coerce.js';

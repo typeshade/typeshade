@@ -1,3 +1,4 @@
+// Implements: Rule 7.4 (docs/language-design.md; traced in reqs/).
 import type { Expr } from '../../../core/ir/nodes.js';
 import { i32T, u32T } from '../../../core/ir/types.js';
 import type { LoweringScope } from '../context.js';

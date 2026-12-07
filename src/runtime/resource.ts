@@ -16,7 +16,6 @@ import {
   RegionState,
 } from './resource-state.js';
 import type { Texture } from './resources.js';
-export { DIRTY_RANGE_LIMIT } from './resource-state.js';
 // Why: the `declare module` below augments `ScratchBuffers`, and TypeScript resolves an augmentation only for a module this file imports.
 import type {} from '../core/fuse-plan.js';
 import { resources, type RecordedBuffer as Recorded } from '../core/host-record.js';
@@ -24,8 +23,6 @@ import { type CallOwner } from '../core/owner.js';
 import { noteFailure, throwFailure } from '../core/submission.js';
 
 export const LAYOUT_KEY: unique symbol = Symbol.for('typeshade.layout') as never;
-
-export type { ClassLayouts } from '../core/class-layouts.js';
 
 type ShaderClass<T> = abstract new (...args: never) => T;
 

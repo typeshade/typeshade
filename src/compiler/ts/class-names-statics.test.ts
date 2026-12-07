@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { privateStaticFields, shadowedStaticFields, writtenStaticFields } from './class-names.js';
+import { writtenStaticFields } from './class-names.js';
+import { privateStaticFields, shadowedStaticFields } from './class-names/static-fields.js';
 
 function parse(text: string): ts.SourceFile {
   return ts.createSourceFile('a.ts', text, ts.ScriptTarget.ES2022, true);

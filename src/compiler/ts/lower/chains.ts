@@ -5,7 +5,7 @@ import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import type { LoweringScope } from '../context.js';
 import { lowerCall } from './expression-call.js';
 import { lowerMutatingCall } from './class-methods/mutating.js';
-import { memberFunctionOf } from './class-access.js';
+import { memberFunctionOf } from './class-access/checks.js';
 
 const unparen = (e: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(e) ? unparen(e.expression) : e;

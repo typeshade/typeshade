@@ -24,7 +24,7 @@ import {
   writesRefusedType,
 } from './type-map.js';
 import { recordDeclaration, type DeclaredSymbolSink } from './symbols.js';
-import { foldConstComponents } from './loop-bound.js';
+import { foldConstComponents } from './loop-bound/const-components.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetDeclaredIntLit } from './lit-coerce.js';
 import { hasNoWrittenType, moduleAbstractConst } from './abstract-const.js';
 import { useInferenceActive, type InferredValue } from './use-inference.js';
@@ -37,15 +37,12 @@ import { listValueOf } from './lower/expression-array/list-values.js';
 import { declaredCallIn, isFoldableConstExpr, writtenModuleName } from './module-names.js';
 import { staticConstName } from './static-const-name.js';
 import { eachNamespaceStatement } from './namespaces.js';
-import {
-  emittedMemberName,
-  holdsFunction,
-  isStaticMember,
-  shadowedStaticFields,
-  writtenMemberName,
-  writtenStaticFields,
-} from './class-names.js';
-import type { ScopedConst } from './lower/function-signature.js';
+import { writtenStaticFields } from './class-names.js';
+import { emittedMemberName, writtenMemberName } from './class-names/member-names.js';
+import { holdsFunction } from './class-names/method-shape.js';
+import { isStaticMember } from './class-names/member-modifiers.js';
+import { shadowedStaticFields } from './class-names/static-fields.js';
+import type { ScopedConst } from './lower/function-signature/workgroup.js';
 import { refuseOptionalAt, type StructLookup } from './optional.js';
 import type { VarSite } from './module-vars/var-site.js';
 

@@ -41,7 +41,7 @@ import { lowerAtomicCall } from './atomics.js';
 import { lowerCollectionCall } from './collections.js';
 import { lowerWorkgroupUniformLoad } from './barriers.js';
 import { lowerSubgroupCall } from './subgroups.js';
-import { lowerClassCall } from './class-methods.js';
+import { lowerClassCall } from './class-methods/call.js';
 import { MAT_CTOR, VEC_CTOR, isValueConstructor, type VecCtorElem } from './constructors.js';
 import { isArrayMethod, lowerArrayMethod, otherArrayMethod } from './array-methods.js';
 import { refusesReadonlyMutatorCall } from './readonly-promise.js';
@@ -51,21 +51,21 @@ import {
   SUBGROUP_INTRINSICS,
 } from '../../../core/intrinsics.js';
 import { divergentIntegerId } from '../../../core/ir/divergent-int.js';
-import { lowerArrayCtor, lowerArrayFold, lowerFill } from './expression-array.js';
+import { lowerArrayCtor } from './expression-array.js';
+import { lowerArrayFold, lowerFill } from './expression-array/fold.js';
+import { lowerGenericCall, lowerUserCall, mathResultType } from './expression-misc.js';
 import {
   lowerExpandCall,
   lowerRandomCall,
   lowerScalarCastCall,
-  lowerGenericCall,
-  lowerUserCall,
-  mathResultType,
-} from './expression-misc.js';
-import { captureArguments, declaresFunction } from './local-functions.js';
+} from './expression-misc/scalar-calls.js';
+import { captureArguments } from './local-functions/captures.js';
+import { declaresFunction } from './local-functions/model.js';
 import { declarationOf, functionAround } from './closures.js';
 import { TS_CODES } from '../codes.js';
 import { unknownNameSentence } from '../unknown-names.js';
 import { checkMathArgs } from './math-args.js';
-import { crossedClampBounds } from '../loop-bound.js';
+import { crossedClampBounds } from '../loop-bound/const-proofs.js';
 import { crossedClampAsMinMax } from './expression-call/crossed-clamp.js';
 import { stageCallRefusalAt } from '../stage-call.js';
 import { unknownNameAlreadyReported } from '../refused-names.js';
@@ -94,7 +94,6 @@ import {
 import { vectorMethodMessage } from './expression-call/vector-method-message.js';
 import { lowerUnionCall } from '../union/call.js';
 import { retargetIntrinsicLiterals } from './expression-call/intrinsic-literals.js';
-export { isConvertibleVector } from './expression-call/vector-ctor.js';
 
 const TYPE_ARG_ELEM: Readonly<Record<string, VecCtorElem>> = {
   f32: 'f32',

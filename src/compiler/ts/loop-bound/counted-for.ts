@@ -1,3 +1,4 @@
+// Implements: Rule 7.5 (docs/language-design.md; traced in reqs/).
 import { logicalTypeKey as typeKey } from '../optional.js';
 import type { CmpOp, Expr, Stmt } from '../../../core/ir/nodes.js';
 import { eachOperand } from '../../../core/passes/access.js';

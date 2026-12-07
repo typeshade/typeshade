@@ -1,7 +1,8 @@
 import type ts from 'typescript';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
-import { isPrivateName, privateOwner } from '../../class-names.js';
+import { isPrivateName } from '../../class-names/member-names.js';
+import { privateOwner } from '../../class-names/private-owner.js';
 import { inheritedPrivateStatic } from '../static-field-access.js';
 import type { ClassFunction } from '../class-methods/model.js';
 import { declaringClass, pushDiag } from './checks.js';

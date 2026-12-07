@@ -1,7 +1,7 @@
 // Implements: Rule 6.6, Rule 7.10 (docs/language-design.md; traced in reqs/).
 
 import ts from 'typescript';
-import { entryNode } from '../compiler/ts/entry-locations.js';
+import { entryNode } from '../compiler/ts/entry-locations/entry-node.js';
 import { linkedCompileOf, type CompileTsSourceResult } from '../compiler/ts/source-file.js';
 import {
   abstractConstTableOf,

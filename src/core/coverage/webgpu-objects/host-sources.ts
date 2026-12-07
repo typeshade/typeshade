@@ -1,4 +1,4 @@
-import { andGap, gap, na, raw, type Row, typed } from '../model.js';
+import { andGap, gap, raw, type Row, typed } from '../model.js';
 
 export const HOST_SOURCES_ROWS: readonly Row[] = [
   {
@@ -65,6 +65,10 @@ export const HOST_SOURCES_ROWS: readonly Row[] = [
       'no typed surface reports an uncaptured error',
       639,
     ),
-    webgl2: na('a WebGPU device event; the WebGL2 tier has no uncapturederror event'),
+    webgl2: gap(
+      8,
+      'not supported yet on the WebGL2 tier: the runtime raises no event for a GL error',
+      639,
+    ),
   },
 ];

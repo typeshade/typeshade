@@ -21,11 +21,7 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
       'src/core/intrinsics.ts#ATOMIC_INTRINSICS; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
     note: 'INTRINSICS row with a GLSL spelling; on WebGL2 inside a compute entry through the pass program (Rule 10.5 lifted for #137-#139); also: in a draw it fails closed (Rule 10.3)',
     webgpu: typed('src/compiler/ts/host-kernel.test.ts'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test or gate case calls atomicAnd; roadmap 4, docs/roadmap.md:180; compute entry only, change 0054',
-      645,
-    ),
+    webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
   },
   {
     table: 'B',
@@ -51,11 +47,7 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
       'also: typed in code; no test reads it on this target (Rule 11.18): no test emits a WGSL module with atomicExchange; roadmap 4, docs/roadmap.md:180',
       645,
     ),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test or gate case calls atomicExchange; roadmap 4, docs/roadmap.md:180; compute entry only, change 0054',
-      645,
-    ),
+    webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
   },
   {
     table: 'B',
@@ -66,11 +58,7 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
       'src/core/intrinsics.ts#ATOMIC_INTRINSICS.atomicLoad; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
     note: 'INTRINSICS row with a GLSL spelling; on WebGL2 inside a compute entry through the pass program (Rule 10.5 lifted for #137-#139); also: in a draw it fails closed (Rule 10.3)',
     webgpu: typed('src/compiler/ts/atomics.test.ts'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test or gate case calls atomicLoad; roadmap 4, docs/roadmap.md:180; compute entry only, change 0054',
-      645,
-    ),
+    webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
   },
   {
     table: 'B',
@@ -96,11 +84,7 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
       'also: typed in code; no test reads it on this target (Rule 11.18): no WGSL assertion or Tint run reaches atomicMin; roadmap 4, docs/roadmap.md:180',
       645,
     ),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test or gate case calls atomicMin; roadmap 4, docs/roadmap.md:180; compute entry only, change 0054',
-      645,
-    ),
+    webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
   },
   {
     table: 'B',
@@ -111,11 +95,7 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
       'src/core/intrinsics.ts#ATOMIC_INTRINSICS; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
     note: 'INTRINSICS row with a GLSL spelling; on WebGL2 inside a compute entry through the pass program (Rule 10.5 lifted for #137-#139); also: in a draw it fails closed (Rule 10.3)',
     webgpu: typed('src/compiler/ts/host-kernel.test.ts'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test or gate case calls atomicOr; roadmap 4, docs/roadmap.md:180; compute entry only, change 0054',
-      645,
-    ),
+    webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
   },
   {
     table: 'B',
@@ -167,11 +147,7 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
       'src/core/intrinsics.ts#ATOMIC_INTRINSICS.atomicSub; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
     note: 'INTRINSICS row with a GLSL spelling; on WebGL2 inside a compute entry through the pass program (Rule 10.5 lifted for #137-#139); also: in a draw it fails closed (Rule 10.3)',
     webgpu: typed('src/compiler/ts/atomics.test.ts'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test or gate case calls atomicSub; roadmap 4, docs/roadmap.md:180; compute entry only, change 0054',
-      645,
-    ),
+    webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
   },
   {
     table: 'B',
@@ -182,10 +158,6 @@ export const ATOMIC_FUNCTIONS_ROWS: readonly Row[] = [
       'src/core/intrinsics.ts#ATOMIC_INTRINSICS.atomicLoad; src/core/builtins/overlay.ts#ATOMICS_BARRIERS',
     note: 'INTRINSICS row with a GLSL spelling; on WebGL2 inside a compute entry through the pass program (Rule 10.5 lifted for #137-#139); also: in a draw it fails closed (Rule 10.3)',
     webgpu: typed('src/compiler/ts/atomics.test.ts'),
-    webgl2: gap(
-      15,
-      'also: typed in code; no test reads it on this target (Rule 11.18): no WebGL2 test or gate case calls atomicXor; roadmap 4, docs/roadmap.md:180; compute entry only, change 0054',
-      645,
-    ),
+    webgl2: typed('scripts/gpu-differential.ts', 'compute entry only, change 0054'),
   },
 ];

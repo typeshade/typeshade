@@ -4,7 +4,8 @@ import ts from 'typescript';
 import type { Expr } from '../../../../core/ir/nodes.js';
 import { i32T } from '../../../../core/ir/types.js';
 import type { LoweringScope } from '../../context.js';
-import { foldConstComponents, foldConstNumber } from '../../loop-bound.js';
+import { foldConstComponents } from '../../loop-bound/const-components.js';
+import { foldConstNumber } from '../../loop-bound/fold-const.js';
 import { retargetLit } from '../../numeric.js';
 import {
   foldNumericLit,
