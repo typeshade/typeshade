@@ -4,6 +4,7 @@ import type { DiagnosticFilterContext } from './types.js';
 import { gpuShapeKeysOfType, gpuArithmeticShape, gpuValueShape } from './gpu-shape.js';
 import {
   assignedExpressionAt,
+  unwrapped,
   argumentAt,
   calleeCallAt,
   type ArgumentPosition,
@@ -18,7 +19,24 @@ export function isGpuArithmeticAssignment(
   const value = assignedExpressionAt(context, diagnostic);
   if (value === undefined) return false;
   const target = checker.getContextualType(value);
-  if (target === undefined || !isGpuBrandedType(target)) return false;
+  if (target === undefined) return false;
+  if (isGpuBrandedType(target)) return isGpuValue(context, value);
+  const list = unwrapped(value);
+  return (
+    ts.isArrayLiteralExpression(list) &&
+    list.elements.some((element) => hasGpuArithmetic(context, element)) &&
+    list.elements.every((element) => {
+      const elementTarget = checker.getContextualType(element);
+      return (
+        elementTarget !== undefined &&
+        isGpuBrandedType(elementTarget) &&
+        isGpuValue(context, element)
+      );
+    })
+  );
+}
+
+function isGpuValue(context: DiagnosticFilterContext, value: ts.Expression): boolean {
   return isGpuExpression(context, value) || hasGpuArithmetic(context, value);
 }
 
