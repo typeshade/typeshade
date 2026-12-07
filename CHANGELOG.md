@@ -71,6 +71,13 @@ OD-6).
 
 ### Fixed
 
+- **A list assignment that writes a `readonly` field is refused, in both halves** (bug fix, Rule
+  12.7; audit finding OUT-D9). Before, with `class S { a: f32; readonly r: f32; }`,
+  `[s.r] = [5.]` compiled with no diagnostic and wrote the field, while the editor showed
+  TypeScript's 2540. Now both halves give the `TS8005` of `s.r = 5.`: _Cannot assign to "s.r" — "r"
+  is readonly, so only the constructor of "S" may assign it._ A constructor still writes its own
+  `readonly` field through a list (`[this.r] = [x]`), and a list assignment to other places keeps
+  its emit.
 - **`a op= literal` refuses a literal outside the target's range in the front end, in both halves**
   (bug fix, Rules 12.6 and 5.1; audit finding CMP-005). Before, `a += 4294967295` with an `i32`
   `a` gave `TS8015` (_Backend emit failed: typeshade [SD0017]: literal cannot be spelled by the
