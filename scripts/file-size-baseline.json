@@ -82,7 +82,7 @@
   "src/core/compute/runner.test.ts": 597,
   "src/core/cpu-codegen.test.ts": 1947,
   "src/core/cpu-codegen.ts": 2047,
-  "src/core/debug/interp.ts": 658,
+  "src/core/debug/interp.ts": 650,
   "src/core/debug/step.test.ts": 891,
   "src/core/dx-sweep.test.ts": 539,
   "src/core/emit.ts": 910,

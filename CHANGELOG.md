@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **`compileModule(m).dispatch` reads and writes a bound CPU texture** (bug fix, finding D-4 of the audit of
+  `src/core/` of 2026-12). With a `CpuTexture` bound to a storage texture, `textureLoad`, `textureStore` and
+  `textureDimensions` ran in `fns` and in `compileModuleJs`, and `dispatch` of the oracle threw
+  "'textureLoad' is GPU-only and not computable here". The stepping walk now takes the bound texture first,
+  as the other two walks do. A call with no CPU texture bound keeps its error text, and `gpuStubs: true`
+  keeps its placeholder values.
 - **`compileModule(m).dispatch` gives each invocation its own copy of a private variable** (bug fix,
   finding D-3 of the audit of `src/core/` of 2026-12). A module variable whose initializer is a vector, a
   matrix, a struct or an array (`let p: vec2 = C`) was one shared value in the stepping walk, so a write of

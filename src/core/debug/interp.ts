@@ -34,6 +34,7 @@ import {
   isAggregateType,
 } from '../cpu-runtime.js';
 import { barrierOutsideDispatch, isAtomicIntrinsic, isBarrierIntrinsic } from '../intrinsics.js';
+import { gpuStubCall } from './gpu-stub-call.js';
 import { kernelTree, reductionIdentity, ScatterRun } from '../kernel-tree.js';
 import { fnWrites } from '../passes/effects.js';
 import { treeCombine, type LoopReduction, type TreeLoop } from '../passes/parallel-loop.js';
@@ -189,16 +190,7 @@ export function* evalExpr(e: Expr, env: Map<string, CpuValue>, ctx: StepCtx): St
       const b = declared === undefined ? BUILTINS[e.fn] : undefined;
       if (b) return wrapValue(b(...args), numKindOf(e.type));
       const stub = declared === undefined ? GPU_STUBS[e.fn] : undefined;
-      if (stub) {
-        if (!ctx.gpuStubs) {
-          throw new Error(
-            `typeshade/debug: '${e.fn}' is GPU-only and not computable here; start the session with gpuStubs: true to accept placeholder values`,
-          );
-        }
-        ctx.stubbed.add(e.fn);
-        ctx.stubHits++;
-        return stub(...args);
-      }
+      if (stub) return gpuStubCall(e.fn, args, stub, ctx);
       const decl = declared ?? ctx.decls.get(e.fn);
       if (decl) {
         if (!decl.params.some((p) => p.mode === 'inout')) {
