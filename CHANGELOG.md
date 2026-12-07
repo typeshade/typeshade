@@ -115,6 +115,15 @@ OD-6).
   a static method follow. The sentence of a plain function is unchanged. A local function and a
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
+- **A GLSL entry input, output or field named like a module name is respelled** (bug fix, Rules 3.2
+  and 3.4, closes #2025). Before, `let v: f32 = 2.;` with `@fragment export function fs(v: location<0, f32>)`
+  gave a GLSL fragment shader with `float v = 2.0;` and `in float v;` at one scope, and WebGL2 refused
+  it (_'v' : redefinition_). The same held for a field of an entry struct, a vertex output, a vertex input
+  whose `a_` spelling is a module variable (`a_v`), a module const, binding, override, struct or helper of
+  the name, and a module name `_ret` beside the fragment output. Now the GLSL plan respells the member
+  in both stages of a varying (`in float v_;`, `out float v_;`), the body reads it, and a helper reads the
+  module variable. The module name `_ret` is respelled. The WGSL, the CPU value and every program with no
+  such name are unchanged.
 - **A built-in or a location that one entry uses twice is refused, in both halves** (bug fix, Rules
   12.6 and 6.6; audit finding CMP-006). Before, `fs(a: builtin<"position">, b: builtin<"position">)`
   compiled with two `@builtin(position)` parameters, and `class FIn { a: location<0, f32>; }` with
