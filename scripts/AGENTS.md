@@ -32,7 +32,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 | Re-bake a generated file   | `bake-*.ts`; run the matching `bake:*` script                                                                                                                               |
 | Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                        |
 | Commit policy              | `precommit.ts`, `hook-target.ts`, `install-hooks.ts`                                                                                                                        |
-| Move and comment policy    | `move-purity.ts`, `comment-policy.ts`, `file-size-policy.ts`                                                                                                                |
+| Move and comment policy    | `move-purity.ts`, `comment-policy.ts`, `file-size-policy.ts`, `test-location-policy.ts`                                                                                     |
 | Test selection             | `affected-tests.ts`, `typescript-tests.ts`, `doc-tests.ts`, `doc-test-selection.ts`, `run-sharded-tests.ts`                                                                 |
 | Packaging                  | `publish-manifest.ts`, `package-smoke.mjs`, `build-info.ts`                                                                                                                 |
 | Bug-origin analysis        | `szz.ts`                                                                                                                                                                    |
@@ -43,7 +43,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 - Each CLI is a Bun-run file. `package.json` names it as `bun scripts/<file>`. Nothing imports these files as library modules, except the tests and the sibling modules listed above.
 - A test sits beside its subject (`ifchange.ts`, `ifchange.test.ts`). The root `vitest.config.ts` includes `scripts/**/*.test.ts`.
 - A policy script splits the rule from the entry. The rule is in a `*-policy.ts` file or a subdirectory. The entry exports `runCli` so that tests call it in process.
-- A baseline is a JSON file beside the script: `comment-baseline.json`, `file-size-baseline.json`, `gap-register-baseline.json`, `bundle-budget.json`, `bundle-ceiling.json`. Re-bake with the matching `bake:*` script. Never edit a baseline by hand.
+- A baseline is a JSON file beside the script: `comment-baseline.json`, `file-size-baseline.json`, `test-location-baseline.json`, `gap-register-baseline.json`, `bundle-budget.json`, `bundle-ceiling.json`. Re-bake with the matching `bake:*` script. Never edit a baseline by hand.
 - `bench-*.mjs` and `package-smoke.mjs` are plain ESM JavaScript. All other code is TypeScript.
 - Git and other tools run with an argument array and throw on a non-zero exit (`../AGENTS.md#gate-discipline`).
 - The files `entry-calls-page.ts`, `gl-compute-page.ts`, `gl-kernel-page.ts` and `rhi-conformance-page.ts` are bundled for the browser. Keep Node-only imports out of them.

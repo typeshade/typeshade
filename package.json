@@ -100,6 +100,7 @@
     "comments:remove": "bun scripts/remove-comments.ts",
     "evidence:convert": "bun scripts/convert-evidence.ts",
     "bake:file-size-baseline": "bun scripts/bake-file-size-baseline.ts",
+    "bake:test-location-baseline": "bun scripts/bake-test-location-baseline.ts",
     "bake:author-names": "bun scripts/bake-author-names.ts",
     "bake:libm": "bun scripts/bake-libm.ts",
     "bake:coredef": "bun scripts/bake-coredef-textures.ts",
