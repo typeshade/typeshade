@@ -1,6 +1,6 @@
 // Verifies: Rule 4.2, Rule 6.6, Rule 12.7
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake, type BothHalves } from '../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake, type BothHalves } from '../../testing/both-halves.js';
 
 const USE = '"use typeshade"\n';
 
@@ -264,4 +264,50 @@ interface Out extends Base { c: location<2, vec4> }
 @vertex export function vs(v: V): vec4 { return v }`);
     expect(named.result.wgsl).toContain('@location(0) v: vec4<f32>');
   });
+});
+
+describe('an alias form that no entry place stands for is refused as the written form is', () => {
+  const NOT_ENTRY = (name: string): string =>
+    `"@${name}" does not apply to a parameter of a function that is not an entry: it marks ` +
+    `an entry's input or output. Remove it.`;
+  const FS = '@fragment export function fs(): vec4 { return vec4(0.) }';
+  const KERNEL =
+    '"p" is at a location<…> on a compute entry, which has no user IO: a compute shader ' +
+    'reads its work from resources and the builtin<…> invocation ids.';
+
+  it.each([
+    ['builtin<"position">', 'builtin'],
+    ['location<3, vec4>', 'location'],
+  ])('refuses %s as the parameter of a helper, as in place', (written, name) => {
+    const helper = (type: string): string => `function h(p: ${type}): vec4 { return p }\n${FS}`;
+    const named = bothRefuse(
+      `${USE}type A = ${written}\n${helper('A')}`,
+      'TS8028',
+      NOT_ENTRY(name),
+    );
+    const inPlace = bothRefuse(`${USE}${helper(written)}`, 'TS8028', NOT_ENTRY(name));
+    expect(named.result.wgsl).toBeUndefined();
+    expect(inPlace.result.wgsl).toBeUndefined();
+  });
+
+  it('refuses a location alias as the parameter of a compute entry, as in place', () => {
+    const entry = (type: string): string => `@compute([1]) export function k(p: ${type}): void { }`;
+    bothRefuse(`${USE}type A = location<3, vec4>\n${entry('A')}`, 'TS8029', KERNEL);
+    bothRefuse(`${USE}${entry('location<3, vec4>')}`, 'TS8029', KERNEL);
+  });
+});
+
+describe('an alias that names itself, or an attribute chain that repeats, is one refusal', () => {
+  const CYCLE = 'Type alias "A" is defined in terms of itself (A -> B -> A), so it names no type.';
+  const entry = '@fragment export function fs(a: A): vec4 { return vec4(0.) }';
+
+  it.each(['type A = B\ntype B = A', 'type A = location<0, B>\ntype B = location<1, A>'])(
+    'reads %s at an entry input and refuses the cycle once',
+    (aliases) => {
+      const halves = bothHalves(`${USE}${aliases}\n${entry}`);
+      expect(halves.compiler).toEqual([`typeshade TS8002: ${CYCLE}`]);
+      expect(halves.editor).toContain(`typeshade TS8002: ${CYCLE}`);
+      expect(halves.result.wgsl).toBeUndefined();
+    },
+  );
 });

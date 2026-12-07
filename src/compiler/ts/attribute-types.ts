@@ -94,11 +94,9 @@ function attributeTypeBehind(
   )
     return undefined;
   const name = node.typeName.text;
-  if (followed.has(name) || standsShadowed(node, name)) return undefined;
-  return attributeTypeBehind(
-    aliasTargetsOf(node.getSourceFile()).get(name),
-    new Set([...followed, name]),
-  );
+  const target = aliasTargetsOf(node.getSourceFile()).get(name);
+  if (target === undefined || followed.has(name) || standsShadowed(node, name)) return undefined;
+  return attributeTypeBehind(target, new Set([...followed, name]));
 }
 
 export function attributeTypeOf(node: ts.TypeNode | undefined): ts.TypeReferenceNode | undefined {
