@@ -12,7 +12,7 @@ The opening prompt of the session lists them. Do them one at a time, smallest fi
 
 ## Goal for each file
 
-`CLAUDE.md`, File size: a file of `src/` has at most 400 lines; 200 lines is a goal, not a limit; a file holds one responsibility — one class per file with the types and helpers only it uses, a type that several files use in a types file of the module, functions grouped by responsibility. Split the file into `<dir>/<name>/<part>.ts`, each part named for what it holds (never `part-1`). The original path stays and re-exports what it exported, so no importer changes. Do not cut one class or one function to reach a number, and say in the pull request which parts stay above 200 and why.
+`CLAUDE.md`, File size: a file of `src/` that is not a test has at most 400 lines, and a test file is outside the limit; 200 lines is a goal, not a limit; a file holds one responsibility — one class per file with the types and helpers only it uses, a type that several files use in a types file of the module, functions grouped by responsibility. Split the file into `<dir>/<name>/<part>.ts`, each part named for what it holds (never `part-1`). The original path stays and re-exports what it exported, so no importer changes. Do not cut one class or one function to reach a number, and say in the pull request which parts stay above 200 and why.
 
 ## Local first, few pull requests
 
