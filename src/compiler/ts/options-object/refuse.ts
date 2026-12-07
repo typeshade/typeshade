@@ -1,3 +1,4 @@
+// Implements: Rule 6.6 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
 import { attributeArgumentsOf, isAttributeType } from '../attribute-types.js';
 import { TS_CODES } from '../codes.js';
