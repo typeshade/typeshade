@@ -101,15 +101,77 @@ OD-6).
 
 ### Fixed
 
+- **The bundle budgets rise by what the fixes of findings D-1, D-2, D-6 and D-7 add** (the audit of
+  `src/core/` of 2026-12; `CLAUDE.md`, Merging, The bundle budget and its ceiling). Each number is the
+  measured one. `typeshade/runtime`: `bytes` 183170 to 183395 (+225), `split.total` 184690 to 184904
+  (+214). `typeshade/emit`: `bytes`, `split.initial` and `split.total` 127025 to 127317 (+292).
+  `typeshade/fuse`: `bytes` 126005 to 126273 (+268), `split.total` 126457 to 126649 (+192). Each new
+  number is under its ceiling of `scripts/bundle-ceiling.json` (188665, 190230, 130835, 129785 and 130250),
+  and no ceiling changes. The other numbers do not change.
+- **`compileModule(m).dispatch` reads and writes a bound CPU texture** (bug fix, finding D-4 of the audit of
+  `src/core/` of 2026-12). With a `CpuTexture` bound to a storage texture, `textureLoad`, `textureStore` and
+  `textureDimensions` ran in `fns` and in `compileModuleJs`, and `dispatch` of the oracle threw
+  "'textureLoad' is GPU-only and not computable here". The stepping walk now takes the bound texture first,
+  as the other two walks do. A call with no CPU texture bound keeps its error text, and `gpuStubs: true`
+  keeps its placeholder values.
+- **`compileModule(m).dispatch` gives each invocation its own copy of a private variable** (bug fix,
+  finding D-3 of the audit of `src/core/` of 2026-12). A module variable whose initializer is a vector, a
+  matrix, a struct or an array (`let p: vec2 = C`) was one shared value in the stepping walk, so a write of
+  one invocation was read by the next: `out[gid.x] = p.x; p.x = p.x + 10.` gave `[1, 11, 21, 31]` from
+  `dispatch` of the oracle and `[1, 1, 1, 1]` from `fns` and from `compileModuleJs`. The stepping walk, its
+  lockstep scheduler and its phased run now copy the initializer for each invocation, and `dispatch` gives
+  `[1, 1, 1, 1]`.
+- **A `let` or a `var` that inlining or unrolling renames keeps its source span** (bug fix, finding D-8 of
+  the audit of `src/core/` of 2026-12). `renameStmt` of `inline-linear.ts` and `renameLocals` of
+  `opt/unroll/copies.ts` built the statement again from its name, type and value, and lost the `span`.
+  Both now keep every field of the statement. The emitted text does not change (the goldens are equal). The
+  stepped debugger skips a statement with no span, so such a declaration can now be a stop and take a
+  breakpoint, and a diagnostic that reads the span of such a statement now gives its position.
+- **`lowerComputeToFragment` refuses a compound write of the output** (bug fix, finding D-6 of the audit of
+  `src/core/` of 2026-12; the path of the IR, which no `"use typeshade"` source reaches through `compile()`).
+  The lowering read a plain assignment as the output write and not a compound one. `out[gid.x] += 1` was
+  refused with a wrong count ("expected exactly ONE output write to 'out', found 0"), and
+  `out[gid.x] = 1; out[gid.x] += 1` gave a module whose body wrote a binding that it no longer declared. Both
+  are now refused, also through a member (`out[gid.x].x += 1`), with one sentence: "glsl-es300 compute-emul: output write 'out[…]' is a compound
+  assignment, which reads the output; a read of the output is not supported yet in the fragment form of a
+  compute entry". A kernel with one plain write lowers as before.
+- **A forward-mode derivative keeps the qualifiers of the parameters that it copies** (bug fix, OD-5,
+  finding D-5 of the audit of `src/core/` of 2026-12). `grad(m, 'f', 'k')` of a function that writes a
+  parameter (`p.a = p.a + 1`) copied each parameter as its name and type only, so the derivative lost
+  `mode: 'inout'`: its WGSL took the struct by value and wrote it, and the caller's object did not change.
+  `grad` and the tangent of a callee (`<name>_jvp`) now copy the name, the type and the `mode`. The
+  derivative takes `ptr<function, P>` and writes the caller's object, as the function does. An attribute of
+  an entry parameter (`builtin`, `location`) is not copied, as before: the derivative is no entry.
+- **`lowerModule` refuses a `matchExpr` in a compound `for` update, and its slot avoids the declared names**
+  (bug fix, Rule 3.2, finding D-7 of the audit of `src/core/` of 2026-12; `matchExpr` is a form of the IR
+  builder, not of a `"use typeshade"` source). The guard of the `for` header read a plain assignment only,
+  so `i += matchExpr(…)` passed `lowerModule` and failed later in the emit with another sentence. The guard
+  now reads every expression of the update. The slot `_mr_<n>` took no test against other names, so a
+  module variable `_mr_0` was hidden by the slot. The slot now avoids the parameters and the locals of its
+  function and every name that the module declares.
+- **A conditional between two objects compiles beside a local named `_sel0`** (bug fix, Rule 3.2, finding
+  D-2 of the audit of `src/core/` of 2026-12). `const r = c ? r1 : r2` between two class instances takes a
+  slot `_sel<n>`. The slot took no test against other names, so a program that declares a local or a module
+  variable `_sel0` was refused with `TS8015` (`SD0112`, "a local name is declared twice in one function"),
+  or emitted a local that hid the module variable. The slot now avoids the parameters and the locals of its
+  function and every name that the module declares. A program with no such name emits the same text.
+- **A temporary of `if-convert` no longer hides a module variable of its name** (bug fix, Rule 3.2,
+  finding D-1 of the audit of `src/core/` of 2026-12). A module variable named `_ifc0` beside an `if` that
+  the compiler turns into `select` gave `let _ifc0 = …` inside the function, which hid the variable: the
+  WGSL was invalid and `compile()` reported nothing. The temporary now avoids every name that the module
+  declares (a function, also one that is not the function being optimized, a binding, a constant, a struct,
+  a module variable, an extern and its spellings, an override), so it
+  is `_ifc1` there. A program with no such name emits the same text as before.
 - **The budget of `typeshade/runtime` rises for the fixes of the RHI audit defects** (OUT-D17,
   OUT-D18, OUT-S5, OUT-RHI-1 of `docs/audits/2026-12-outer-duplication.md`; `CLAUDE.md`, Merging,
   The bundle budget and its ceiling). The fixes below add code to the WebGL2 RHI, which is in
-  `typeshade/runtime` only. The budget rises to the measured numbers (before, after, ceiling, gzip
-  bytes): bytes 183170, 184319, 188665 and split total 184690, 185854, 190230. Split initial
-  measures 52436 and its budget stays 52437. The other four bundles measure what they measured
-  before. By finding (bytes, split total): OUT-D17 14, 16; OUT-D18 511, 535; OUT-S5 216, 191;
-  OUT-RHI-1 387, 383; the move of the buffer methods out of `src/rhi/webgl2.ts` that the file size
-  rule asks for 21, 39. The sum is 1149 and 1164 bytes.
+  `typeshade/runtime` only. The budget rises to the measured numbers (before on `main` at
+  `0234e7b8`, after, ceiling, gzip bytes): bytes 183395, 184572, 188665 and split total 184904,
+  186069, 190230. Split initial measures 52434 and its budget stays 52437. The other four bundles
+  measure what they measure on `main`. By finding, measured commit by commit on `b65e6a27` (bytes,
+  split total): OUT-D17 14, 16; OUT-D18 511, 535; OUT-S5 216, 191; OUT-RHI-1 387, 383; the move of
+  the buffer methods out of `src/rhi/webgl2.ts` that the file size rule asks for 21, 39. The sum
+  there is 1149 and 1164 bytes; on `main` at `0234e7b8` it measures 1177 and 1165.
 - **A storage buffer bound twice with two sizes in one draw keeps both data textures on WebGL2** (bug
   fix, OUT-D18). Before, the data texture of a buffer was keyed by one size, so the second binding
   deleted the texture that the first binding had just bound. Now `GlBuffer.textures` holds one data

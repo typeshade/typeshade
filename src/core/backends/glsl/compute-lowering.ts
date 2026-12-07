@@ -4,6 +4,7 @@ import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
 import { ioAttrOf } from '../../ir/entry-io.js';
 import { UnsupportedFeatureError } from '../../backend.js';
 import { analyzePortableKernel, isPortableComputeEntry } from '../../passes/portable-kernel.js';
+import { rootVarref } from '../../passes/uniformity/places.js';
 import { dslError } from '../../diagnostics/error.js';
 
 /** Rewrite a gather-only `@compute` module into a `@fragment` one that WebGL2 runs as a
@@ -104,6 +105,10 @@ export function lowerComputeToFragment(m: ModuleDecl): ModuleDecl {
 
   let writes = 0;
   const rS = (s: Stmt): Stmt => {
+    if (s.s === 'assignOp' && rootVarref(s.target) === outBinding.name)
+      throw new UnsupportedFeatureError(
+        `glsl-es300 compute-emul: output write '${outBinding.name}[…]' is a compound assignment, which reads the output; a read of the output is not supported yet in the fragment form of a compute entry`,
+      );
     if (
       s.s === 'assign' &&
       s.target.op === 'index' &&
