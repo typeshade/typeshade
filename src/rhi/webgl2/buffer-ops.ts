@@ -30,6 +30,7 @@ export function writeGlBuffer(
 
 export function readGlBuffer(buffer: RhiBuffer): Promise<ArrayBuffer> {
   const b = buffer as GlBuffer;
+  if (b.destroyed) return Promise.reject(new TypeError('readBuffer: the buffer was destroyed.'));
   if (b.bytes === undefined)
     return Promise.reject(new TypeError('readBuffer on WebGL2 reads a buffer the device made.'));
   return Promise.resolve(b.bytes.slice().buffer);
@@ -37,6 +38,7 @@ export function readGlBuffer(buffer: RhiBuffer): Promise<ArrayBuffer> {
 
 export function destroyGlBuffer(gl: GL, buffer: RhiBuffer): void {
   const b = buffer as GlBuffer;
+  b.destroyed = true;
   if (b.owned && b.native !== undefined) gl.deleteBuffer(b.native);
   if (b.texture !== undefined) gl.deleteTexture(b.texture);
   b.texture = undefined;

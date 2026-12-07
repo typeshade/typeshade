@@ -71,6 +71,10 @@ OD-6).
 
 ### Fixed
 
+- **A buffer read after `destroyBuffer` rejects on WebGL2 and on the CPU RHI** (bug fix, OUT-RHI-1,
+  row G). Before, both returned the bytes of the destroyed buffer, where WebGPU rejects the `mapAsync`
+  of a destroyed buffer. Now `readBuffer` rejects with `readBuffer: the buffer was destroyed.` (a
+  `TypeError`) on both. `GlBuffer` carries the flag that `CpuBuffer.destroyed` already had.
 - **The WebGL2 RHI rejects a texture read whose bytes per texel are not the bytes of the format**
   (bug fix, OUT-RHI-1, row E). Before, `readTexture(texture, 2)` of an `rgba8unorm` texture returned
   half the bytes of each texel, and `readTexture(texture, 8)` returned zero-filled texels. Now the

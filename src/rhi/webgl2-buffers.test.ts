@@ -29,6 +29,19 @@ describe('the buffers of the WebGL2 backend', () => {
     expect(calls.filter((c) => c === 'createBuffer()')).toHaveLength(3);
   });
 
+  it('rejects a read of a buffer that was destroyed, for a vertex buffer and for a storage buffer', async () => {
+    const { device } = setup();
+    for (const usage of ['vertex', 'storage'] as const) {
+      const buffer = device.createBuffer({ size: 4, usage: [usage, 'copy-dst'] });
+      device.writeBuffer(buffer, 0, new Uint8Array([1, 2, 3, 4]));
+      expect(Array.from(new Uint8Array(await device.readBuffer(buffer)))).toEqual([1, 2, 3, 4]);
+      device.destroyBuffer(buffer);
+      await expect(device.readBuffer(buffer)).rejects.toThrow(
+        new TypeError('readBuffer: the buffer was destroyed.'),
+      );
+    }
+  });
+
   it('keeps the bytes on the host and reads them back from there', async () => {
     const { device } = setup();
     const buffer = device.createBuffer({ size: 4, usage: ['storage'] });

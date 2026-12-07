@@ -15,6 +15,7 @@ import type { GlFormat } from './format.js';
 
 export class GlBuffer implements RhiBuffer {
   readonly __rhi = 'buffer' as const;
+  destroyed = false;
   staleBuffer = true;
   staleTexture = true;
   padded = -1;
