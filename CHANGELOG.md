@@ -69,19 +69,47 @@ OD-6).
   case and refuses the sampled ones. Ten WebGL2 cells of tables A and D (`GPUColorWrite`,
   `writeMask`, `colorMask`, `magFilter`, `minFilter`, `GPUFilterMode`) are `typed` now.
 
+### Changed
+
+- **The bundle ceiling is set for each milestone, not raised in each pull request.** The owner decided
+  this on 2026-12-07 (`CLAUDE.md`, Merging). Each ceiling of `scripts/bundle-ceiling.json` is
+  `floor(measured * 1.03)`, where `bun scripts/bundle-boundary.ts` measured the number on
+  `2f68890e066b13b3079de35a67062286b27d4a9a`, the reference commit of the current milestone. The
+  earlier ceilings were 1% above the numbers at `c4a12d3fa2d4847809eeba52a1278dbedee2346c`, plus the
+  rises of `OWNER_RAISED`, which `src/bundle-ceiling-policy.test.ts` no longer holds. Inside a ceiling,
+  any pull request sets a budget of `scripts/bundle-budget.json` to the measured number.
+  `bun run bake:bundle-ceiling` sets the ceilings again at the end of a milestone. No budget and no
+  floor changes. Each ceiling before, measured, and after:
+
+  | Bundle                 | Number          | Ceiling before | Measured | Ceiling after |
+  | ---------------------- | --------------- | -------------: | -------: | ------------: |
+  | `typeshade/runtime`    | `bytes`         |         183170 |   183170 |        188665 |
+  | `typeshade/runtime`    | `split.initial` |          52563 |    52437 |         54010 |
+  | `typeshade/runtime`    | `split.total`   |         184690 |   184690 |        190230 |
+  | `typeshade/emit`       | `bytes`         |         127025 |   127025 |        130835 |
+  | `typeshade/emit`       | `split.initial` |         127025 |   127025 |        130835 |
+  | `typeshade/emit`       | `split.total`   |         127025 |   127025 |        130835 |
+  | `typeshade/fuse`       | `bytes`         |         126005 |   126005 |        129785 |
+  | `typeshade/fuse`       | `split.initial` |          17780 |    17767 |         18300 |
+  | `typeshade/fuse`       | `split.total`   |         126457 |   126457 |        130250 |
+  | `typeshade/algorithms` | `bytes`         |          71875 |    71834 |         73989 |
+  | `typeshade/algorithms` | `split.initial` |          70844 |    70781 |         72904 |
+  | `typeshade/algorithms` | `split.total`   |          70844 |    70781 |         72904 |
+  | `typeshade/random`     | `bytes`         |          53268 |    53252 |         54849 |
+  | `typeshade/random`     | `split.initial` |          52353 |    52252 |         53819 |
+  | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
+
 ### Fixed
 
-- **The budget and the ceiling of `typeshade/runtime` rise for the fixes of the RHI audit defects**
-  (OUT-D17, OUT-D18, OUT-S5, OUT-RHI-1 of `docs/audits/2026-12-outer-duplication.md`; `CLAUDE.md`,
-  Merging). The fixes below add code to the WebGL2 RHI, which is in `typeshade/runtime` only. The
-  budget and the ceiling rise to the measured numbers (before, after, gzip bytes): bytes 183170,
-  184319 and split total 184690, 185854. Split initial measures 52436 and its budget stays 52437.
-  The other four bundles measure what they measured on `b65e6a27`. By finding (bytes, split total):
-  OUT-D17 14, 16; OUT-D18 511, 535; OUT-S5 216, 191; OUT-RHI-1 387, 383; the move of the buffer
-  methods out of `src/rhi/webgl2.ts` that the file size rule asks for 21, 39. The cumulative rise
-  of the two ceilings since `b65e6a27d911267c0d6793707554523097d9dcb8` is 1149 bytes (0.63%) and
-  1164 bytes (0.63%) in this pull request, of the 1% that the rule allows for all such pull
-  requests together.
+- **The budget of `typeshade/runtime` rises for the fixes of the RHI audit defects** (OUT-D17,
+  OUT-D18, OUT-S5, OUT-RHI-1 of `docs/audits/2026-12-outer-duplication.md`; `CLAUDE.md`, Merging,
+  The bundle budget and its ceiling). The fixes below add code to the WebGL2 RHI, which is in
+  `typeshade/runtime` only. The budget rises to the measured numbers (before, after, ceiling, gzip
+  bytes): bytes 183170, 184319, 188665 and split total 184690, 185854, 190230. Split initial
+  measures 52436 and its budget stays 52437. The other four bundles measure what they measured
+  before. By finding (bytes, split total): OUT-D17 14, 16; OUT-D18 511, 535; OUT-S5 216, 191;
+  OUT-RHI-1 387, 383; the move of the buffer methods out of `src/rhi/webgl2.ts` that the file size
+  rule asks for 21, 39. The sum is 1149 and 1164 bytes.
 - **A storage buffer bound twice with two sizes in one draw keeps both data textures on WebGL2** (bug
   fix, OUT-D18). Before, the data texture of a buffer was keyed by one size, so the second binding
   deleted the texture that the first binding had just bound. Now `GlBuffer.textures` holds one data
