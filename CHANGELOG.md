@@ -71,6 +71,14 @@ OD-6).
 
 ### Fixed
 
+- **A `for` counter written `1.0` or `1e1` no longer becomes a `u32` counter with no word** (bug
+  fix, Rules 7.5 and 5.1; audit finding CMP-002). Before, `for (let i = 1.0; i < n; i++)` with a
+  `u32` `n` compiled to `for (var i: u32 = 1u; …)` with no diagnostic in either half: the test of
+  "written as an integer" read the literal's normalised text. Now it reads the written form, as the
+  rest of the header does, and both halves give `TS8003` _Type mismatch: cannot compare i32 and u32
+  — WGSL has no implicit integer conversion. Cast one side: i32(…) or u32(…), e.g. a + i32(b)._
+  `1.5` keeps its `TS8003` (_cannot compare f32 and u32 …_). `let i = 1` beside a `u32` bound is
+  still a `u32` counter, and `let i = 1.0` beside an `f32` bound is still an `f32`.
 - **A list assignment that writes a `readonly` field is refused, in both halves** (bug fix, Rule
   12.7; audit finding OUT-D9). Before, with `class S { a: f32; readonly r: f32; }`,
   `[s.r] = [5.]` compiled with no diagnostic and wrote the field, while the editor showed
