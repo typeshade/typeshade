@@ -9,7 +9,7 @@
   "src/compiler/ts/bindings.ts": 611,
   "src/compiler/ts/broadcast.test.ts": 411,
   "src/compiler/ts/builtin-breadth.test.ts": 555,
-  "src/compiler/ts/builtin-check.ts": 497,
+  "src/compiler/ts/builtin-check.ts": 481,
   "src/compiler/ts/builtins.test.ts": 743,
   "src/compiler/ts/class-methods.test.ts": 703,
   "src/compiler/ts/class-syntax.test.ts": 1948,
