@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **A conditional between two objects compiles beside a local named `_sel0`** (bug fix, Rule 3.2, finding
+  D-2 of the audit of `src/core/` of 2026-12). `const r = c ? r1 : r2` between two class instances takes a
+  slot `_sel<n>`. The slot took no test against other names, so a program that declares a local or a module
+  variable `_sel0` was refused with `TS8015` (`SD0112`, "a local name is declared twice in one function"),
+  or emitted a local that hid the module variable. The slot now avoids the parameters and the locals of its
+  function and every name that the module declares. A program with no such name emits the same text.
 - **A temporary of `if-convert` no longer hides a module variable of its name** (bug fix, Rule 3.2,
   finding D-1 of the audit of `src/core/` of 2026-12). A module variable named `_ifc0` beside an `if` that
   the compiler turns into `select` gave `let _ifc0 = …` inside the function, which hid the variable: the
