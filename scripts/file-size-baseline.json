@@ -94,7 +94,7 @@
   "src/core/fuse-plan.ts": 526,
   "src/core/fuse-record.ts": 584,
   "src/core/gl-compute.test.ts": 514,
-  "src/core/host-entry.ts": 1689,
+  "src/core/host-entry.ts": 1680,
   "src/core/host-kernel.ts": 2392,
   "src/core/host-values.test.ts": 401,
   "src/core/host-values.ts": 452,

@@ -10,7 +10,6 @@ import {
   isBuffer,
   isGuard,
   packed,
-  pendingClears,
   readInto,
   toCpu,
   type Checked,
@@ -20,6 +19,11 @@ import {
   type GpuDevice,
   type Workgroups,
 } from '../../core/host-entry.js';
+import {
+  restorePendingClears,
+  takePendingClears,
+  type TakenClears,
+} from '../../core/host-entry/pending-clears.js';
 import { readMapped, type MappableBuffer } from '../../core/gpu-readback.js';
 import { type Pack } from '../../core/manifest-types.js';
 import type { CpuValue } from '../../core/cpu-runtime.js';
@@ -151,6 +155,7 @@ async function onGpuProgram(
   let printed: (() => Promise<unknown>) | undefined;
   let raised: RhiBuffer | undefined;
   let pendingRecord: RhiBuffer | undefined;
+  const clears: TakenClears = [];
   let done: Promise<void>;
   let error: Promise<string | null>;
   const encoder = rhi.createCommandEncoder();
@@ -189,17 +194,14 @@ async function onGpuProgram(
       pendingRecord = record;
     }
     const native = rhi.toNative(encoder) as { clearBuffer?(b: object): void };
-    for (const buffer of [
-      ...(checked.onDevice?.values() ?? []),
-      ...('buffer' in wg ? [wg.buffer] : []),
-    ]) {
-      const pending = pendingClears.get(buffer);
-      if (pending === undefined) continue;
-      pendingClears.delete(buffer);
-      pending.clearPending = false;
-      if (native.clearBuffer !== undefined) native.clearBuffer(buffer);
-      else rhi.writeBuffer(buffer as never, 0, new ArrayBuffer(pending.gpu?.size ?? 0));
-    }
+    takePendingClears(
+      [...(checked.onDevice?.values() ?? []), ...('buffer' in wg ? [wg.buffer] : [])],
+      clears,
+      (buffer, size) =>
+        native.clearBuffer !== undefined
+          ? native.clearBuffer(buffer)
+          : rhi.writeBuffer(buffer as never, 0, new ArrayBuffer(size)),
+    );
     const pass = encoder.beginComputePass();
     pipeline.record(
       pass,
@@ -215,12 +217,14 @@ async function onGpuProgram(
     });
     printed = rt.takeConsole(encoder);
     done = rhi.submit([encoder]);
+    clears.length = 0;
     error = rhi.popValidationScope();
   } catch (err) {
     rt.takeConsole(encoder);
     void rhi.popValidationScope().catch(() => undefined);
     rt.pool.release(Promise.resolve());
     for (const o of owned) o.destroy();
+    restorePendingClears(clears);
     throw err;
   }
   const read = (async () => {
