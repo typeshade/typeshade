@@ -290,6 +290,10 @@ A test file of a `.ts` file lives in the same directory as that `.ts` file: a so
 - A test that drives several files, such as a feature test, may stay in the directory of its
   feature.
 - When a source file moves, its test moves with it, in the same commit.
+- `scripts/test-location-policy.test.ts` fails a test file that carries the name of a source file of
+  another directory, unless `scripts/test-location-baseline.json` lists it. Never add a line there.
+  Move the test beside its source, or name a feature test for its feature.
+  Run `bun run bake:test-location-baseline` after you move a listed test.
 
 ## Before pushing
 
