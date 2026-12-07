@@ -27,6 +27,7 @@ import { writeMask } from './rhi-conformance/cases/write-mask.js';
 import { linearMagnification } from './rhi-conformance/cases/linear-magnification.js';
 import { linearMinification } from './rhi-conformance/cases/linear-minification.js';
 import { unknownTopology } from './rhi-conformance/cases/unknown-topology.js';
+import { twoTargetsAgree } from './rhi-conformance/cases/two-targets-agree.js';
 import type { CaseResult, ConformanceCase } from './rhi-conformance/types.js';
 
 export const CONFORMANCE: readonly ConformanceCase[] = [
@@ -58,6 +59,7 @@ export const CONFORMANCE: readonly ConformanceCase[] = [
   linearMagnification,
   linearMinification,
   unknownTopology,
+  twoTargetsAgree,
 ];
 
 export const NOT_REACHED: Readonly<Record<string, string>> = {

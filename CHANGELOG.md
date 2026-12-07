@@ -71,6 +71,12 @@ OD-6).
 
 ### Fixed
 
+- **The WebGL2 RHI refuses a render pipeline whose targets blend or mask apart** (bug fix, OUT-D18,
+  Rule 11.11). Before, `createRenderPipeline` took two targets with different `blend` or `writeMask` and
+  applied the state of the first target to both. Now the promise rejects with a `TypeError`: `targets
+  that blend or mask apart are not supported yet on the WebGL2 tier`. Targets that agree draw as before.
+  Per-target state needs `OES_draw_buffers_indexed` (OD-15) and is not part of this fix.
+
 - **The WebGL2 RHI refuses a render pipeline with `multisample.count` other than 1** (bug fix,
   OUT-D18, Rule 10.5, Rule 11.11). Before, `createRenderPipeline` took `multisample: { count: 4 }`
   and drew it as a single-sample pipeline, where `createTexture` of the same RHI refuses a
