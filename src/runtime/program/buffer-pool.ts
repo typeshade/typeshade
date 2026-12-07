@@ -7,7 +7,8 @@ export class BufferPool {
   readonly #free = new FreePool<RhiBuffer>(DEFAULT_POOL_BYTES, (b) => this.device.destroyBuffer(b));
   #taken: Taken[] = [];
   readonly #pending = new Set<Taken[]>();
-  readonly #open = new Set<Taken[]>();
+  readonly #open = new Set<WeakRef<Taken[]>>();
+  readonly #refs = new WeakMap<Taken[], WeakRef<Taken[]>>();
   #destroyed = false;
   constructor(private readonly device: RhiDevice) {}
 
@@ -16,7 +17,11 @@ export class BufferPool {
     const key = `${[...usage].sort().join('|')}:${rounded}`;
     const b = this.#free.takeNewest(key) ?? this.device.createBuffer({ size: rounded, usage });
     this.#taken.push([key, b, rounded]);
-    this.#open.add(this.#taken);
+    if (!this.#refs.has(this.#taken)) {
+      const ref = new WeakRef(this.#taken);
+      this.#refs.set(this.#taken, ref);
+      this.#open.add(ref);
+    }
     return b;
   }
 
@@ -31,7 +36,10 @@ export class BufferPool {
   }
 
   release(done: Promise<unknown>, taken: Taken[] = this.#taken): void {
-    this.#open.delete(taken);
+    const ref = this.#refs.get(taken);
+    if (ref !== undefined) this.#open.delete(ref);
+    this.#refs.delete(taken);
+    for (const r of this.#open) if (r.deref() === undefined) this.#open.delete(r);
     const back = taken.splice(0).reverse();
     this.#pending.add(back);
     const put = (): void => {
@@ -45,9 +53,10 @@ export class BufferPool {
 
   destroy(): void {
     for (const b of this.#free.drain()) this.device.destroyBuffer(b);
-    for (const group of [...this.#open, ...this.#pending])
+    const open = [...this.#open].map((r) => r.deref()).filter((g) => g !== undefined);
+    for (const group of [...open, ...this.#pending])
       for (const [, b] of group) this.device.destroyBuffer(b);
-    for (const group of this.#open) group.splice(0);
+    for (const group of open) group.splice(0);
     this.#open.clear();
     this.#pending.clear();
     this.#destroyed = true;

@@ -287,3 +287,28 @@ describe('destroy of the runtime with an open frame or encoder', () => {
     expect(fake.made.filter((b) => !b.destroyed)).toEqual([]);
   });
 });
+
+describe('the open lists of the pool over many recorders', () => {
+  it('reuses released buffers and destroys each buffer once', async () => {
+    const { device, made, destroyed } = countingDevice();
+    const pool = new BufferPool(device);
+    for (let round = 0; round < 50; round++) {
+      const own: Taken[] = [];
+      pool.within(own, () => pool.take(16, ['storage']));
+      const done = Promise.resolve();
+      pool.release(done, own);
+      await done;
+      await settle();
+    }
+    expect(made).toHaveLength(1);
+    const left: Taken[] = [];
+    pool.within(left, () => pool.take(32, ['map-read']));
+    const dropped: Taken[] = [];
+    pool.within(dropped, () => pool.take(48, ['uniform']));
+    pool.destroy();
+    pool.destroy();
+    await settle();
+    expect(made).toHaveLength(3);
+    expect([...destroyed].sort()).toEqual([...made].sort());
+  });
+});
