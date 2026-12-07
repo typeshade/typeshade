@@ -4321,11 +4321,15 @@ compiler cannot keep the identity yet (§70).
 ### A field that holds a function
 
 `focus = (d: f32): f32 => d * this.gain` is how TypeScript code often writes a method, to keep
-`this` bound. A shader has no function value to hand anywhere, so such a field is the method it
-is written as (Rule 8.16): the function's parameters, return type and body are the method's, an
-expression body is what it returns, and `this` is the object, as in TypeScript. `lens.focus(x)`
-is `Lens_focus(lens, x)`. A `function` expression is taken the same way, its `this` parameter
-dropped.
+`this` bound. Such a field is the method it is written as (Rule 8.16): the function's
+parameters, return type and body are the method's, an expression body is what it returns, and
+`this` is the object, as in TypeScript. `lens.focus(x)` is `Lens_focus(lens, x)`. A `function`
+expression is taken the same way, its `this` parameter dropped.
+
+A field that holds a function is also a function value (change 0162). Read as a value, `lens.focus`
+may be held in a variable, chosen with `?:`, stored, returned and handed to a parameter of function
+type, as §14 says of any function value. It holds its object, as a method value does (Rule 8.10).
+A call of a held value is a switch on its tag.
 
 ```ts
 "use typeshade";
@@ -4611,9 +4615,10 @@ _ret = vec4(c, float(any(equal(m, bvec3(false, false, false)))));
   targets. A scalar bool passes through. The array folds `any(xs, pred)` and `all(xs, pred)` were
   removed (change 0112): a second argument is `TS8019` with the fix, `any expects 1 argument, got 2;
   the array fold was removed: write xs.some(p).`, and `xs.every(p)` for `all` (§63). A numeric
-  vector is TS8003, and an array is TS8003 with the same fix. The callback of `xs.some(p)` is a
-  function the file declares, a local one included, which hands each call what it captures
-  (Rule 8.17), or an arrow function written in the call (Rule 8.18, §14).
+  vector is TS8003, and an array is TS8003 with the same fix. The callback of `xs.some(p)` is any
+  function value (Rule 8.18, §14): a function the file declares, a local one included, which hands
+  each call what it captures (Rule 8.17), an arrow function written in the call, or a function held
+  in a variable, a field or an element.
 - **`select(f, t, m)`** with a vector-of-bools condition picks per component, and the arms are
   vectors of the mask's size (TS8003 otherwise). The three arguments are evaluated in the order `f`,
   `t`, `m` (Rule 7.9). WGSL's `select` takes the mask as is; GLSL ES
@@ -8141,7 +8146,9 @@ export function main(gid: builtin<"global_invocation_id">) {
 ```
 
 **The function.** A method takes its function the way a function that takes a function does
-(§14): by its name, or as an arrow function or a function expression written in the call. It is
+(§14): it takes any function value. That is a function by its name, an arrow function or a
+function expression written in the call, or a function held in a variable, a field or an element,
+the result of a call, or a choice (`c ? sq : cube`). It is
 handed the element (`value`), the element's `index`, an `i32`, which is the type an unannotated
 counter has (Rule 7.5), and the `array` itself, and for `reduce` the running value first. It
 may leave parameters off at the end, as TypeScript allows, and a function the file declares may
@@ -8209,7 +8216,7 @@ TypeScript, and an array of objects follows rules 3 and 4 of §70.
 - a second argument to `map`, `forEach`, `some` or `every` (`thisArg`), since an arrow function
   reads the `this` around it already;
 - every refusal Rule 8.18 makes of a function handed over: one that does not fit, a builtin or a
-  generic function by its name, and a choice at run time; and a `map` whose function returns
+  generic function by its name; and a `map` whose function returns
   nothing, and a `forEach` whose value is used.
 
 `sum(xs)`, `any(xs, p)`, `all(xs, p)` and `none(xs, p)`, the folds §27 once named, were removed
