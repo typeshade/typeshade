@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { ShaderType } from '../../../../core/ir/types.js';
-import { attributeArgumentsOf, builtinNameOf, isAttributeType } from '../../attribute-types.js';
+import { attributeArgumentsOf, attributeChainOf, builtinNameOf } from '../../attribute-types.js';
 import { checkBuiltinStage, checkBuiltinType } from '../../builtin-check.js';
 import { TS_CODES } from '../../codes.js';
 import { authorTypeText } from '../../context.js';
@@ -16,13 +16,10 @@ import { optionsOf } from '../../options-object/read.js';
 import { pushDiag } from '../push-diag.js';
 
 function firstWrittenAttribute(resultType: ts.TypeNode): ts.TypeReferenceNode | undefined {
-  let at: ts.TypeNode | undefined = resultType;
-  while (isAttributeType(at)) {
+  return attributeChainOf(resultType).find((at) => {
     const name = (at.typeName as ts.Identifier).text;
-    if (name === 'location' || name === 'builtin') return at;
-    at = attributeArgumentsOf(at).value;
-  }
-  return undefined;
+    return name === 'location' || name === 'builtin';
+  });
 }
 
 const BUILTIN_OPTION_SENTENCES: Readonly<Record<string, string>> = {
@@ -63,12 +60,15 @@ export function refuseBareResultAttribute(
   const number = written.typeArguments?.[0];
   if (stage === 'vertex' && kind === 'location' && number !== undefined) {
     const shown = number.getText(sourceFile);
+    const inPlace = `location<${shown}, …>`;
+    const writtenAs =
+      resultType === written ? inPlace : `${resultType.getText(sourceFile)}, which is ${inPlace}`;
     pushDiag(
       diagnostics,
       sourceFile,
       resultType,
       `"${entryName}" is a vertex entry, so it returns the position, and a value is the ` +
-        `position or a location, never both. The result is written location<${shown}, …>. ` +
+        `position or a location, never both. The result is written ${writtenAs}. ` +
         `Return a vec4 for the position, or a struct with a field typed builtin<"position"> ` +
         `and a field typed location<${shown}, ${authorTypeText(ret)}>.`,
       TS_CODES.FUNCTION_SHAPE,

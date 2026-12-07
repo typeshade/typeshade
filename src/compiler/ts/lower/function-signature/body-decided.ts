@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import type { FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
+import { attributeTypeOf } from '../../attribute-types.js';
 import { boundTypeArgument } from '../../generics.js';
 import {
   implicitParameterName,
@@ -41,12 +42,14 @@ export function bodyDecidedValue(
   };
 }
 
-export const writesLocationNumber = (p: ts.ParameterDeclaration): boolean =>
-  p.type !== undefined &&
-  ts.isTypeReferenceNode(p.type) &&
-  ts.isIdentifier(p.type.typeName) &&
-  p.type.typeName.text === 'location' &&
-  p.type.typeArguments?.[p.type.typeArguments.length - 1]?.kind === ts.SyntaxKind.NumberKeyword;
+export function writesLocationNumber(p: ts.ParameterDeclaration): boolean {
+  const written = attributeTypeOf(p.type);
+  return (
+    written !== undefined &&
+    (written.typeName as ts.Identifier).text === 'location' &&
+    written.typeArguments?.[written.typeArguments.length - 1]?.kind === ts.SyntaxKind.NumberKeyword
+  );
+}
 
 export function implicitWidthOf(
   p: ts.ParameterDeclaration,
