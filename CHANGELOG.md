@@ -292,7 +292,7 @@ supported yet on the WebGL2 tier`.
   declaration binds is not read as the alias. Programs that compiled before and are refused now: an
   alias of `builtin<…>` or `location<…>` as the parameter of a helper function or of a compute entry
   (`function h(p: P): vec4`) was accepted and its attribute dropped with no word; it is `TS8028`
-  (`TS8029` on a compute entry) now, as the written form is. Write the plain type, `p: vec4`. Left as
+  (on a compute entry, `TS8029` for a location alias and `TS8025` for a builtin alias that the stage does not have) now, as the written form is. Write the plain type, `p: vec4`. Left as
   it is: a generic alias (`type B<N> = builtin<N>`, `TS8002`), an alias inside a union, an
   intersection or an array, and `typeof`, an indexed access and `Pick` (issue #2090).
 

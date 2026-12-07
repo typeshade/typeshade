@@ -290,6 +290,14 @@ describe('an alias form that no entry place stands for is refused as the written
     expect(inPlace.result.wgsl).toBeUndefined();
   });
 
+  it('refuses a position alias as the parameter of a compute entry, as in place', () => {
+    const text =
+      'Builtin "position" is not a valid compute input; it is a vertex output or fragment input.';
+    const entry = (type: string): string => `@compute([1]) export function k(p: ${type}): void { }`;
+    bothRefuse(`${USE}type A = builtin<"position">\n${entry('A')}`, 'TS8025', text);
+    bothRefuse(`${USE}${entry('builtin<"position">')}`, 'TS8025', text);
+  });
+
   it('refuses a location alias as the parameter of a compute entry, as in place', () => {
     const entry = (type: string): string => `@compute([1]) export function k(p: ${type}): void { }`;
     bothRefuse(`${USE}type A = location<3, vec4>\n${entry('A')}`, 'TS8029', KERNEL);

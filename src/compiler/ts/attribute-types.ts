@@ -84,8 +84,14 @@ function standsShadowed(node: ts.TypeReferenceNode, name: string): boolean {
 function attributeTypeBehind(
   node: ts.TypeNode | undefined,
   followed: ReadonlySet<string>,
+  via: readonly ts.TypeReferenceNode[],
 ): ts.TypeReferenceNode | undefined {
-  if (isAttributeType(node)) return node;
+  if (isAttributeType(node))
+    return via.some((reference) =>
+      standsShadowed(reference, (reference.typeName as ts.Identifier).text),
+    )
+      ? undefined
+      : node;
   if (
     node === undefined ||
     !ts.isTypeReferenceNode(node) ||
@@ -95,12 +101,12 @@ function attributeTypeBehind(
     return undefined;
   const name = node.typeName.text;
   const target = aliasTargetsOf(node.getSourceFile()).get(name);
-  if (target === undefined || followed.has(name) || standsShadowed(node, name)) return undefined;
-  return attributeTypeBehind(target, new Set([...followed, name]));
+  if (target === undefined || followed.has(name)) return undefined;
+  return attributeTypeBehind(target, new Set([...followed, name]), [...via, node]);
 }
 
 export function attributeTypeOf(node: ts.TypeNode | undefined): ts.TypeReferenceNode | undefined {
-  return attributeTypeBehind(node, new Set());
+  return attributeTypeBehind(node, new Set(), []);
 }
 
 export function attributeChainOf(type: ts.TypeNode | undefined): readonly ts.TypeReferenceNode[] {
