@@ -412,6 +412,26 @@
     "compiler": ["typeshade TS8028"],
     "editor": ["typeshade TS8028"]
   },
+  "G-62": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-63": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-64": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
+  "G-65": {
+    "status": "open",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
   "A-12": {
     "status": "stands",
     "compiler": ["typeshade TS8028"],
