@@ -69,6 +69,76 @@ describe('a pipeline that the WebGL2 tier cannot draw', () => {
     ).resolves.toBeDefined();
   });
 
+  it('takes the same blend written in another key order, and with the defaults written out', async () => {
+    const device = webgl2Device(fakeGl().gl);
+    const one = { srcFactor: 'one', dstFactor: 'one' };
+    const written = { srcFactor: 'one', dstFactor: 'one', operation: 'add' };
+    await expect(
+      pipelineOf(device, {
+        targets: [
+          target({ blend: { color: one, alpha: one } }),
+          target({ blend: { alpha: one, color: one } }),
+        ],
+      }),
+    ).resolves.toBeDefined();
+    await expect(
+      pipelineOf(device, {
+        targets: [
+          target({ blend: { color: one, alpha: one } }),
+          target({ blend: { color: written, alpha: written } }),
+        ],
+      }),
+    ).resolves.toBeDefined();
+    await expect(
+      pipelineOf(device, {
+        targets: [target({ blend: {} }), target({ blend: { color: { srcFactor: 'one' } } })],
+      }),
+    ).resolves.toBeDefined();
+  });
+
+  it('refuses a blend operation that differs from the default', async () => {
+    const error = await pipelineOf(webgl2Device(fakeGl().gl), {
+      targets: [
+        target({ blend: { color: { operation: 'add' } } }),
+        target({ blend: { color: { operation: 'max' } } }),
+      ],
+    }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toEqual(new TypeError(APART));
+  });
+
+  it('takes an integer target with no blend beside a first target that blends', async () => {
+    const blend = { color: { srcFactor: 'one', dstFactor: 'one' } };
+    await expect(
+      pipelineOf(webgl2Device(fakeGl().gl), {
+        targets: [target({ blend }), target({ format: 'r32uint' }), target({ format: 'rg32sint' })],
+      }),
+    ).resolves.toBeDefined();
+  });
+
+  it.each([
+    [
+      'an integer target with a write mask apart',
+      [target({ blend: {} }), target({ format: 'r32uint', writeMask: 3 })],
+    ],
+    [
+      'an integer first target and a later target that blends',
+      [target({ format: 'r32uint' }), target({ blend: {} })],
+    ],
+    [
+      'a later target of a float format with no blend',
+      [target({ blend: {} }), target({ format: 'rgba16float' })],
+    ],
+  ])('still refuses %s', async (_name, targets) => {
+    const error = await pipelineOf(webgl2Device(fakeGl().gl), { targets }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toEqual(new TypeError(APART));
+  });
+
   describe('a depth bias clamp', () => {
     const biased = (clamp: number) => ({
       depthStencil: {

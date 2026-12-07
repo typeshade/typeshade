@@ -8,11 +8,29 @@ export function refuseMultisample(desc: RhiRenderPipelineDesc): void {
     );
 }
 
+interface BlendComponent {
+  readonly srcFactor?: string;
+  readonly dstFactor?: string;
+  readonly operation?: string;
+}
+
+type Blend = { readonly color?: BlendComponent; readonly alpha?: BlendComponent };
+
+const blendKey = (blend: object | undefined): string => {
+  if (blend === undefined) return 'none';
+  const b = blend as Blend;
+  return [b.color, b.alpha]
+    .map((c) => `${c?.srcFactor ?? 'one'}/${c?.dstFactor ?? 'zero'}/${c?.operation ?? 'add'}`)
+    .join('|');
+};
+
+const isIntegerFormat = (format: string): boolean => /(?:uint|sint)$/.test(format);
+
 export function refuseTargetsApart(desc: RhiRenderPipelineDesc): void {
   const [first, ...others] = desc.fragment?.targets ?? [];
   for (const t of others)
     if (
-      JSON.stringify(t.blend) !== JSON.stringify(first?.blend) ||
+      (!isIntegerFormat(t.format) && blendKey(t.blend) !== blendKey(first?.blend)) ||
       (t.writeMask ?? 15) !== (first?.writeMask ?? 15)
     )
       throw new TypeError(
