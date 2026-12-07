@@ -19,6 +19,21 @@ OD-6).
 
 ### Added
 
+- **An options object written as a named type is read as the options** (change 0171, closes #2015).
+  `builtin<"position", Pos>` with `type Pos = { invariant: true }` and `location<0, vec4, Flat>` with
+  `interface Flat { interpolate: "flat" }` give the options that the same object gives in place. An alias,
+  a chain of aliases, an interface (with `extends`), a class of option fields, a generic alias with its
+  constraint and default, an intersection and an imported type are read, in a vertex position result,
+  a struct field, a fragment parameter and a location. The module holds no struct for a type that stands
+  only where options stand. A name in the second argument of `builtin<…>` that resolves to an object
+  type is the options on every builtin. A member that is not an option name, in a named type or in
+  place, a union of option types, an intersection that gives one option two different values and a form
+  not supported yet (`Readonly<O>`, `Partial<O>`, `Required`, `Pick`, `NonNullable`, `Map`, a `typeof`
+  query, a conditional type, a class with a method) are refused with one `TS8028` each. A type that is
+  no object type where `location<n, T, O>` takes options (`true`, `null`, an enum, a vector, an array)
+  is refused with one `TS8028` of its own text. No form is dropped with no word. `{ interpolate: "flat", color: 1 }` compiled before and
+  is refused now. The gap register has rows G-57 to G-61. No bundle number rises: the reader is in the
+  compiler only (`bun scripts/bundle-boundary.ts` passes with the budgets of `main`).
 - **A module constant or a module variable whose initializer holds a call outside the domain of its
   builtin, a float division or remainder by a constant zero, or an operation past the range of
   f32 compiles** (change 0169). The constant is computed in each function that reads it, and the

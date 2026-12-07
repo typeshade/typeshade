@@ -1,7 +1,9 @@
 // Implements: Rule 6.6, Rule 6.7, Rule 8.25 (docs/language-design.md; traced in reqs/).
 import ts from 'typescript';
-import { optionNameOf } from './option-member.js';
 import { optionLiteralOf, optionValueOf } from './option-value.js';
+import { isOptionsArgument } from './options-object/is-options-argument.js';
+import { optionsOf } from './options-object/read.js';
+import type { Bindings } from './options-object/types.js';
 
 export const ATTRIBUTE_TYPES: Readonly<Record<string, number>> = {
   builtin: 1,
@@ -30,7 +32,7 @@ export function attributeArgumentsOf(ref: ts.TypeReferenceNode): {
   const name = (ref.typeName as ts.Identifier).text;
   if (name === 'inout' || name === 'out') return args[0] === undefined ? {} : { value: args[0] };
   const second = args[1];
-  if (name === 'builtin' && second !== undefined && ts.isTypeLiteralNode(second))
+  if (name === 'builtin' && second !== undefined && isOptionsArgument(second))
     return { options: second };
   return {
     ...(second === undefined ? {} : { value: second }),
@@ -99,32 +101,35 @@ function literalOf(node: ts.TypeNode | undefined): ts.Expression | undefined {
   return node.literal as ts.Expression;
 }
 
-function resolvedLiteralOf(type: ts.TypeNode): ts.Expression | undefined {
-  const read = optionLiteralOf(type);
+function resolvedLiteralOf(type: ts.TypeNode, bindings: Bindings): ts.Expression | undefined {
+  const read = optionLiteralOf(type, bindings);
   return read.kind === 'literal' ? (read.node.literal as ts.Expression) : undefined;
 }
 
 function optionArgumentsOf(
   name: string,
   value: ts.TypeNode | undefined,
+  bindings: Bindings,
 ): readonly ts.Expression[] | undefined {
   if (value === undefined) return [];
-  const read = optionLiteralOf(value);
+  const read = optionLiteralOf(value, bindings);
   if (read.kind === 'unsupported') return undefined;
   if (name !== 'interpolate' || read.kind !== 'tuple') {
-    const literal = resolvedLiteralOf(value);
+    const literal = resolvedLiteralOf(value, bindings);
     return literal === undefined ? [] : [literal];
   }
-  if (read.elements.some((element) => optionLiteralOf(element).kind === 'unsupported'))
+  if (read.elements.some((element) => optionLiteralOf(element, bindings).kind === 'unsupported'))
     return undefined;
-  const literals = read.elements.map(resolvedLiteralOf);
+  const literals = read.elements.map((element) => resolvedLiteralOf(element, bindings));
   return literals.every((literal) => literal !== undefined)
     ? (literals as readonly ts.Expression[])
     : [];
 }
 
-function calleeOf(member: ts.PropertySignature, name: string): ts.Identifier {
-  return ts.isIdentifier(member.name) ? member.name : ts.factory.createIdentifier(name);
+function calleeOf(member: ts.TypeElement | ts.ClassElement, name: string): ts.Identifier {
+  return member.name !== undefined && ts.isIdentifier(member.name)
+    ? member.name
+    : ts.factory.createIdentifier(name);
 }
 
 export function typeDecoratorsOf(node: ts.Node): readonly ts.Decorator[] {
@@ -169,21 +174,17 @@ export function typeDecoratorsOfType(
       const literal = literalOf(args[0]);
       decorator(name, literal === undefined ? [] : [literal], ref);
       const options = attributeArgumentsOf(ref).options;
-      if (options !== undefined && ts.isTypeLiteralNode(options)) {
-        for (const member of options.members) {
-          const optionName = optionNameOf(member);
-          if (optionName === undefined) continue;
-          const property = member as ts.PropertySignature;
-          const value = property.type;
-          if (optionName === 'invariant') {
-            if (value !== undefined && optionValueOf(value) === 'true')
-              decorator(calleeOf(property, optionName), undefined, member);
-            continue;
-          }
-          const optionArgs = optionArgumentsOf(optionName, value);
-          if (optionArgs !== undefined)
-            decorator(calleeOf(property, optionName), optionArgs, member);
+      const read = options === undefined ? undefined : optionsOf(options);
+      for (const { name: optionName, member, type: value, bindings } of read?.kind === 'members'
+        ? read.members
+        : []) {
+        if (optionName === 'invariant') {
+          if (value !== undefined && optionValueOf(value, bindings) === 'true')
+            decorator(calleeOf(member, optionName), undefined, member);
+          continue;
         }
+        const optionArgs = optionArgumentsOf(optionName, value, bindings);
+        if (optionArgs !== undefined) decorator(calleeOf(member, optionName), optionArgs, member);
       }
     }
     at = attributeArgumentsOf(ref).value;

@@ -135,29 +135,26 @@ describe('an invariant option on a location is one refusal in both halves (Rule 
     expect(halves.editor).toHaveLength(1);
   });
 
-  it('keeps the TypeScript 2559 of a second, different option mistake beside the TS8010', () => {
+  it('shows the TS8010 and the text K of a second, different option mistake', () => {
     const halves = bothHalves(
       struct(
         'a: location<0, vec4, { invariant: true }>; b: location<1, vec4, { interpolat: "flat" }>',
       ).replace('a: vec4(1.) }', 'a: vec4(1.), b: vec4(1.) }'),
     );
-    expect(halves.compiler).toEqual([`typeshade TS8010: ${INVARIANT}`]);
-    expect(halves.editor.map((line) => line.slice(0, 15))).toEqual([
-      'typeshade TS801',
-      'typescript 2559',
-    ]);
-    expect(halves.editor[1]).toContain('Type \'{ interpolat: "flat"; }\'');
+    const want = [
+      `typeshade TS8010: ${INVARIANT}`,
+      'typeshade TS8028: "{ interpolat: "flat" }" stands where options stand, and "interpolat" is not an option. ' +
+        'The options are interpolate, invariant and blend_src. Remove "interpolat".',
+    ];
+    expect(halves.compiler).toEqual(want);
+    expect(halves.editor).toEqual(want);
   });
 });
 
-describe('a TypeScript 2559 that the compiler does not repeat stays in the editor', () => {
-  const option = (written: string): string =>
-    `Type '{ ${written}; }' has no properties in common with type`;
-  const editorLines = (source: string): string[] => {
-    const halves = bothHalves(source);
-    expect(halves.compiler).toEqual([]);
-    return halves.editor.map((line) => line.slice(0, line.indexOf(' with type ') + 10));
-  };
+describe('a misspelled option is refused with the text K in both halves (Rule 6.6, change 0171)', () => {
+  const K =
+    '"{ interpolat: "flat" }" stands where options stand, and "interpolat" is not an option. ' +
+    'The options are interpolate, invariant and blend_src. Remove "interpolat".';
 
   it.each([
     [
@@ -172,8 +169,8 @@ describe('a TypeScript 2559 that the compiler does not repeat stays in the edito
       'a struct field of a fragment result',
       `${USE}interface O { a: location<0, vec4, { interpolat: "flat" }> }\n@fragment export function fs(): O { return { a: vec4(1.) }; }`,
     ],
-  ])('keeps it for a misspelled option on %s', (_name, source) => {
-    expect(editorLines(source)).toEqual([`typescript 2559: ${option('interpolat: "flat"')}`]);
+  ])('refuses it for a misspelled option on %s', (_name, source) => {
+    bothRefuse(source, 'TS8028', K);
   });
 });
 

@@ -16,6 +16,7 @@ import { collectStatements } from './structs/collect-statements.js';
 import type { CollectionState } from './structs/collection-state.js';
 import { finaliseStructs } from './structs/finalise-structs.js';
 import { reachableCandidates } from './structs/inheritance.js';
+import { isOnlyAtOptions } from './options-object/only-at-options.js';
 import { collectLiteralStructs } from './object-classes/literal-struct.js';
 
 export const emittedStructDecls = (structs: readonly CollectedStruct[]): StructDecl[] =>
@@ -70,6 +71,7 @@ function classStructs(
   const out: StructOrigin[] = [];
   eachNamespaceStatement(sourceFile.statements, sourceFile, [], (stmt, prefix) => {
     if (!ts.isClassDeclaration(stmt) || !stmt.name) return;
+    if (prefix === '' && isOnlyAtOptions(sourceFile, stmt.name.text)) return;
     const written = prefix === '' ? stmt.name.text : namespaceMemberName(prefix, stmt.name.text);
     const cases: readonly StructInstance[] = genericParams.has(written)
       ? (instances.get(written) ?? [])

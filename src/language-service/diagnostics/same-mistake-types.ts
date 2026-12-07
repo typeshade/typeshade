@@ -86,8 +86,15 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
       'is none of its members, or a member over a number (change 0081).',
   },
   {
+    typescript: 2344,
+    typeshade: new Set(['TS8028']),
+    reason:
+      'A type at an options place that is no object type, or is an object type of options ' +
+      'that no reader takes, where the compiler gives the one refusal at the same span (change 0171).',
+  },
+  {
     typescript: 2559,
-    typeshade: new Set(['TS8010', 'TS8020']),
+    typeshade: new Set(['TS8010', 'TS8020', 'TS8028']),
     reason:
       'An option object that the attribute type does not take, where the compiler names the ' +
       'option: the invariant option belongs on builtin<"position">.',
