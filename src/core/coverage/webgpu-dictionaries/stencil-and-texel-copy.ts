@@ -103,7 +103,7 @@ export const STENCIL_AND_TEXEL_COPY_ROWS: readonly Row[] = [
     evidence: 'src/runtime/program.ts#layoutEntry~"storageTexture: {"',
     webgpu: gap(
       15,
-      "typed in code; no test reads it on this target (Rule 11.18): no test reads a storageTexture entry; the entry's viewDimension comes from the manifest's textureDim (src/runtime/program.ts:1351); from the binding's format and access; refused today with no rule number: storage 1d and 3d are not spelled (docs/language-design.md:1539; roadmap 0.4 item 13c, docs/roadmap.md:229)",
+      "typed in code; no test reads it on this target (Rule 11.18): no test reads a storageTexture entry; the entry's viewDimension comes from the manifest's textureDim (src/runtime/program.ts:1353); from the binding's format and access; refused today with no rule number: storage 1d and 3d are not spelled (docs/language-design.md:1539; roadmap 0.4 item 13c, docs/roadmap.md:229)",
       645,
     ),
     webgl2: na(

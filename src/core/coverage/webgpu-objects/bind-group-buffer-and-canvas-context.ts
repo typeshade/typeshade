@@ -119,7 +119,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
       'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime/frame.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
     webgpu: raw(
       'createRuntime({ device })',
-      'the host holds the canvas of its own context; PassTargets.color reads only getCurrentTexture (src/runtime/runtime/frame.ts:99)',
+      'the host holds the canvas of its own context; PassTargets.color reads only getCurrentTexture (`viewOf` of `src/runtime/runtime/frame.ts`)',
     ),
     webgl2: na(
       'a WebGPU API object, not a capability: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',
@@ -179,7 +179,7 @@ export const BIND_GROUP_BUFFER_AND_CANVAS_CONTEXT_ROWS: readonly Row[] = [
       'src/runtime/runtime.ts#RuntimeOptions; src/runtime/runtime.ts#PassTargets.color; src/runtime/runtime/frame.ts#viewOf; src/rhi/webgpu.ts#WebGpuDevice.currentTexture',
     webgpu: raw(
       'createRuntime({ device })',
-      'a context the host configured, as a PassTargets.color entry (src/runtime/runtime/frame.ts:99)',
+      'a context the host configured, as a PassTargets.color entry (`viewOf` of `src/runtime/runtime/frame.ts`)',
     ),
     webgl2: na(
       'a WebGPU API object, not a capability: WebGL2 has no GPUCanvasContext; a WebGL2 context is made with its attributes (WebGLContextAttributes)',

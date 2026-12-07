@@ -3,13 +3,13 @@
 
 # src/runtime
 
-Program runtime and the WebGL2 tier. Score 18: about 130 files, `program.ts` is 2164 lines, high reference count. `src/AGENTS.md` lists the entry; this file holds the local rules.
+Program runtime and the WebGL2 tier. Score 18: about 130 files, `program.ts` is 2150 lines, high reference count. `src/AGENTS.md` lists the entry; this file holds the local rules.
 
 ## Structure
 
-- `runtime.ts`: `createRuntime`, `Runtime`, `RuntimeImpl`. `runtime/frame.ts`: `FrameImpl`.
+- `runtime.ts`: `createRuntime`, `Runtime`, `RuntimeImpl`. `runtime/frame.ts`: `FrameImpl` and `viewOf`. `runtime/recording.ts`: `Recording` and `PendingConsole`. `runtime/console-reader.ts`: `consoleReader`.
 - `device.ts`: `createDevice`. `cpu.ts`: `cpuRuntime`. `cpu-program.ts`: `cpuProgramOf`.
-- `program.ts`: pipelines and layouts. `resource.ts`, `resource-state.ts`, `resources.ts`: buffers, textures, samplers.
+- `program.ts`: pipelines and layouts. `program/call-values.ts`: `CallWords` and `CallBuffer`. `program/dispatch-size.ts`: `checkDispatchSize`. `program/rejection-free-cache.ts`: `cacheUnlessRejected`. `resource.ts`, `resource-state.ts`, `resources.ts`: buffers, textures, samplers.
 - `gl.ts`: the WebGL2 tier, with its parts in `gl/`. The drawing parts are in `gl-draw/`.
 - `host/`: host calls. `host/runtime.ts` is the one aggregating module. `host/draw.ts` holds `callDraw`. `host/entry-program.ts` holds the `@compute` call.
 - `program/buffer-pool.ts`: `BufferPool`. `testing/` and `program/testing/`: fixtures, not tests.
