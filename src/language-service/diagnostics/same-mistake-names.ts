@@ -3,10 +3,12 @@ import type { SameMistake } from './same-mistake-type.js';
 export const NAME_MISTAKES: readonly SameMistake[] = [
   {
     typescript: 2304,
-    typeshade: new Set(['TS8022', 'TS8004', 'TS8002', 'TS8033']),
+    typeshade: new Set(['TS8022', 'TS8004', 'TS8002', 'TS8033', 'TS8028']),
     reason:
       'An unknown name: a value, a function or a type, `Date` among them; the retired ' +
-      '`perInvocation` wrapper has its own module-variable remedy.',
+      '`perInvocation` wrapper has its own module-variable remedy. A utility type where ' +
+      'options stand (`Readonly<O>`) is refused as not supported yet, and the library does ' +
+      'not declare it.',
   },
   {
     typescript: 2583,

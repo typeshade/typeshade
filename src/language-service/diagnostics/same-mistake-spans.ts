@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { attributeArgumentsOf, isAttributeType } from '../../compiler/ts/attribute-types.js';
 import { TS_CODES } from '../../compiler/ts/codes.js';
 import { nodeAtPosition } from '../positions.js';
 import type { TypeshadeDiagnostic, TypeshadeTextSpan } from '../types.js';
@@ -131,7 +132,17 @@ export function sameMistakeSpans(
       name.length === diagnostic.span.length
     );
   }
+  if (code === 2304 && error.code === TS_CODES.ATTRIBUTE_NAME) {
+    return sameUtilityOptionsMistake(context, diagnostic, error);
+  }
   if (code === 2559) {
+    if (error.code === TS_CODES.ATTRIBUTE_NAME) {
+      return (
+        diagnostic.uri === error.uri &&
+        diagnostic.span.start === error.span.start &&
+        diagnostic.span.length === error.span.length
+      );
+    }
     return sameInvariantOptionMistake(context, diagnostic, error);
   }
   if (code === 2558) {
@@ -239,4 +250,26 @@ function sameInvariantOptionMistake(
     actual.length === diagnostic.span.length &&
     options.members.some((member) => member.name?.getText(context.sourceFile) === 'invariant')
   );
+}
+
+function sameUtilityOptionsMistake(
+  context: DiagnosticFilterContext,
+  diagnostic: TypeshadeDiagnostic,
+  error: TypeshadeDiagnostic,
+): boolean {
+  if (diagnostic.uri !== error.uri) return false;
+  const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+  const reference = name.parent;
+  if (!ts.isIdentifier(name) || !ts.isTypeReferenceNode(reference)) return false;
+  for (let at: ts.Node = reference; at.parent !== undefined; at = at.parent) {
+    const outer = at.parent;
+    if (
+      isAttributeType(outer as ts.TypeNode) &&
+      attributeArgumentsOf(outer as ts.TypeReferenceNode).options === at
+    ) {
+      const options = spanOfNode(at, context.sourceFile);
+      return options.start === error.span.start && options.length === error.span.length;
+    }
+  }
+  return false;
 }

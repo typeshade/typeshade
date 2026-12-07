@@ -3,24 +3,25 @@ import { attributeArgumentsOf, isAttributeType } from './attribute-types.js';
 import { TS_CODES } from './codes.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { pushDiag } from './lower/push-diag.js';
-import { optionMemberTypeOf } from './option-member.js';
 import { optionValueOf } from './option-value.js';
+import { optionMemberOf } from './options-object/read.js';
+import type { OptionMember } from './options-object/types.js';
 import { writtenText } from './written-context.js';
 
-export function invariantValueOf(options: ts.TypeNode | undefined): ts.TypeNode | undefined {
-  return optionMemberTypeOf(options, 'invariant');
+export function invariantValueOf(options: ts.TypeNode | undefined): OptionMember | undefined {
+  return optionMemberOf(options, 'invariant');
 }
 
 export function isInvariantTrue(options: ts.TypeNode | undefined): boolean {
-  const value = invariantValueOf(options);
-  return value !== undefined && optionValueOf(value) === 'true';
+  const member = invariantValueOf(options);
+  return member?.type !== undefined && optionValueOf(member.type, member.bindings) === 'true';
 }
 
 const TAIL =
   'It reads the literal true or false, or an alias of one: write { invariant: true }, or write no option.';
 
-function refusalOf(value: ts.TypeNode): string | undefined {
-  const kind = optionValueOf(value);
+function refusalOf(value: ts.TypeNode, member: OptionMember): string | undefined {
+  const kind = optionValueOf(value, member.bindings);
   if (kind === 'true' || kind === 'false' || kind === 'foreign') return undefined;
   const written = writtenText(value);
   if (kind === 'boolean') {
@@ -48,8 +49,10 @@ export function refuseInvariantValue(
   let at = type;
   while (isAttributeType(at)) {
     const { value, options } = attributeArgumentsOf(at);
-    const written = invariantValueOf(options);
-    const message = written === undefined ? undefined : refusalOf(written);
+    const member = invariantValueOf(options);
+    const written = member?.type;
+    const message =
+      member === undefined || written === undefined ? undefined : refusalOf(written, member);
     if (written !== undefined && message !== undefined) {
       pushDiag(diagnostics, sourceFile, written, message, TS_CODES.ATTRIBUTE_NAME);
       return true;

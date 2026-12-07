@@ -87,7 +87,7 @@ export const TYPE_MISTAKES: readonly SameMistake[] = [
   },
   {
     typescript: 2559,
-    typeshade: new Set(['TS8010', 'TS8020']),
+    typeshade: new Set(['TS8010', 'TS8020', 'TS8028']),
     reason:
       'An option object that the attribute type does not take, where the compiler names the ' +
       'option: the invariant option belongs on builtin<"position">.',
