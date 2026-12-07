@@ -71,6 +71,11 @@ OD-6).
 
 ### Fixed
 
+- **A bare `return` in a method names the method as the author wrote it** (bug fix, Rule 12.5; audit
+  finding CMP-007). Before, `class P { m(x: f32): f32 { if (x > 0) { return; } return x; } }` gave
+  `TS8021` _Function "P_m" returns f32 but has a bare "return"._, which names the emitted symbol. Now
+  the sentence says _Function "P.m" …_, as the other return sentences of a method do. The sentence
+  of a plain function is unchanged.
 - **A built-in or a location that one entry uses twice is refused, in both halves** (bug fix, Rules
   12.6 and 6.6; audit finding CMP-006). Before, `fs(a: builtin<"position">, b: builtin<"position">)`
   compiled with two `@builtin(position)` parameters, and `class FIn { a: location<0, f32>; }` with
