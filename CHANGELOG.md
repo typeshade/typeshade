@@ -80,6 +80,30 @@ OD-6).
   `blend_src` holds for every built-in, and the bare-result refusal of `interpolate` and `blend_src`
   holds for `builtin<"position">` only; a bare `builtin<"frag_depth", { interpolate: "flat" }>` result is
   still accepted and the option is not emitted.
+- **The editor follows `compile()` in six places that the audit of the outer directories found**
+  (bug fix, Rule 12.7, Rule 12.4 and OD-13; findings OUT-D8, OUT-D22, OUT-D11, OUT-D27, OUT-D25 and OUT-S11 of
+  `docs/audits/2026-12-outer-duplication.md`). The compiler is unchanged, and no diagnostic text changes.
+  - OUT-D8: an operation on a vector in `as`, `satisfies`, `!`, parentheses, an arrow body, a parameter
+    default, a field initializer, an array element, an argument, `===`, `!==` and a numeric index draws no
+    `typescript` error where `compile()` takes it. Before, `const f = (): vec3 => (v * 2.);` drew `TS2322`.
+    A wrong type in the same places is still refused by both halves.
+  - OUT-D22: the ambient library takes `mod(vecN, f32)`, `min` and `max` of an f64 vector with a vector or a
+    scalar, and the copy form `vecNf64(v)`, as the compiler does. The overloads of `min`, `max` and `mod` are
+    read from the compiler's `MATH_ARG_SPECS`.
+  - OUT-D11: the editor shows the refusal alone for `a++` on a vector, `xs.reverse()`, `ys.sort()`,
+    `frame.time ||= 3`, `frame.size!.x = 3`, `for (n of xs)` on a `const`, `delete o.a`, a comma expression
+    and `with`. Before, each also drew a `typescript` report (`TS2356`, `TS2339`, `TS2540`, `TS2588`, `TS2790`,
+    `TS2695`, `TS1101`, `TS2410`).
+  - OUT-D27: a wrong options type on `builtin<…>` or `location<…>` reads as the one `TS8028` of the
+    compiler, with no `TS2741`, `TS2739`, `TS2322` or `TS2344` beside it. `builtin<"position", Foo>` with a
+    named options type draws no `typescript` error.
+  - OUT-D25: the completion after `@` offers `@workgroup_size`. The completion and the hover read one list,
+    which comes from `STAGE_DECORATORS` and `ATTRIBUTE_DECORATORS` of the compiler.
+  - OUT-S11: the editor takes `select(f, t, c)` over a matrix, a struct or an array with a `bool` `c`, which
+    `compile()` lowers to an `if` (OD-13: the form has one meaning, so it is read). Before, the editor
+    refused it with `TS2769`.
+    The text of `SHADE_DTS` changes (327515 to 332096 characters). No bundle number rises: no module of the
+    language service is in a budgeted bundle (`bun scripts/bundle-boundary.ts` passes with the budgets of `main`).
 
 ## [0.1.0] - 2026-12-06
 
