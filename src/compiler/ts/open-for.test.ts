@@ -172,6 +172,7 @@ describe('a for that is not counted is an open loop (Rule 7.5, change 0136)', ()
     const float = module('let a = 0.; for (let i = 0.; i < 10; i++) { a += f32(i); } return a;');
     expect(loopsOf(float)[0]!.counted).toBeUndefined();
     expect(compile(float).eval('f', [0])).toBe(45);
+    expect(editorErrorsOf(float)).toEqual([]);
   });
 
   it('keeps one header in the shape of WGSL when it fits, and runs the rest at the end of the body', () => {

@@ -178,7 +178,15 @@ export function lowerHeaderCounter(
       ? undefined
       : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
   const boundType = boundExpr?.type;
-  const floatWritten = ts.isNumericLiteral(start) && !isIntegerWritten(start);
+  let startLiteral: ts.Expression = start;
+  while (
+    ts.isPrefixUnaryExpression(startLiteral) &&
+    startLiteral.operator === ts.SyntaxKind.PlusToken
+  ) {
+    startLiteral = startLiteral.operand;
+    while (ts.isParenthesizedExpression(startLiteral)) startLiteral = startLiteral.expression;
+  }
+  const floatWritten = ts.isNumericLiteral(startLiteral) && !isIntegerWritten(startLiteral);
   const builtin = (callee: string): boolean =>
     scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
   const origin = decl.type === undefined ? originOf(written, builtin) : undefined;

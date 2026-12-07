@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const counter = (start: string, bound = 'n: u32'): string =>
   `"use typeshade";
@@ -75,5 +75,50 @@ describe('a for counter written as a float is an f32 (Rule 7.5, OD-13)', () => {
 
   it('takes an explicit conversion of the float counter', () => {
     bothTake(loopOver('1.0', '10', 's += f32(u32(i));'));
+  });
+});
+
+const sumOf = (header: string): string => `"use typeshade";
+export function t(): f32 {
+  let s = 0.0;
+  for (${header}) { s += i; }
+  return s;
+}`;
+
+describe('a for counter written as a float, in each header shape (Rule 7.5, OD-13)', () => {
+  it.each([
+    ['+1.0', 'let i = +1.0; i < 3; i++', 'var i: f32 = 1.0', 3],
+    ['(1.0) under a plus', 'let i = +(1.0); i < 3; i++', 'var i: f32 = 1.0', 3],
+    ['<=', 'let i = 1.0; i <= 3; i++', 'var i: f32 = 1.0', 6],
+    ['a decrement', 'let i = 3.0; i > 0; i--', 'var i: f32 = 3.0', 6],
+    ['a step of 2', 'let i = 0.0; i < 5; i += 2', 'var i: f32 = 0.0', 6],
+  ])('reads %s as an f32 counter in both halves', (_label, header, wgsl, value) => {
+    const { result } = bothTake(sumOf(header));
+    expect(result.wgsl).toContain(wgsl);
+    expect(result.eval('t', [])).toBe(value);
+  });
+
+  it('emits the same f32 counter in GLSL', () => {
+    const { result } = bothTake(sumOf('let i = 1.0; i < 3; i++'));
+    expect(result.glsl?.fragment).toContain('for (float i = 1.0; (i < 3.0); i = (i + 1.0)) {');
+  });
+
+  it('keeps an integer-written start under a plus an integer', () => {
+    expect(bothTake(loopOver('+1', '10', 's += x;')).result.wgsl).toContain('var i: i32 = 1;');
+  });
+
+  it('runs a kernel loop with a float counter on the CPU, and says so in both halves', () => {
+    const kernel = (header: string): string => `"use typeshade";
+export function twice(xs: array<f32>, out: array<f32>) {
+  for (${header}) { out[u32(i)] = xs[u32(i)] * 2.0; }
+}`;
+    const open = bothHalves(kernel('let i = 0.; i < 64; i++'));
+    const warning = open.result.diagnostics.filter((d) => d.code === 'TS8070');
+    expect(warning).toHaveLength(1);
+    expect(warning[0]).toMatchObject({ category: 'warning' });
+    expect(open.editor).toContain(`typeshade TS8070: ${warning[0]!.message}`);
+    const counted = bothHalves(kernel('let i = 0; i < 64; i++'));
+    expect(counted.result.diagnostics).toEqual([]);
+    expect(counted.editor).toEqual([]);
   });
 });

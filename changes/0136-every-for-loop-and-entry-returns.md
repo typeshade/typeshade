@@ -551,6 +551,14 @@ session. The owner accepted deviation D1 on 2026-11-09, and `scripts/changes.ts`
   annotation, or `i32`/`u32` for an integer-written value; a float literal against a non-integer
   bound, or another value, takes its own type. A float literal against an integer bound keeps the
   `i32` it had, so `for (let i = 0.; i < 10; i++)` stays counted and keeps its emit.
+
+  > Deviation, 2026-12-07. This sentence was delivered, and pull request #2100 reverses it. Rule
+  > 7.5's text and OD-13 hold: a counter written as a float is an `f32`, so
+  > `for (let i = 0.; i < 10; i++)` is an open loop, not a counted one, and its emit is
+  > `for (var i: f32 = 0.0; …)`. The orchestrating session decided this under the owner's
+  > delegation ("제 답변 말고요, 당신이 결정하세요"). Disposition: closed by #2100. The sentence
+  > above stays as written, as the record of what 0136 delivered.
+
 - F2.1. Two declarations and comma updates are accepted. See D1 for the mechanism.
 - Item 2 (R1). An entry with no return type is lowered with Rule 8.19's inference
   (`fillFunctionBody`), and `settleInferredEntryResult` (`src/compiler/ts/lower/function.ts`)
