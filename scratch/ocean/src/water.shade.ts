@@ -2,6 +2,7 @@
 
 import { V, viewDir, unproject, gridCorner } from "./frame.shade.ts";
 import { terrainSample } from "./terrain.shade.ts";
+import { cellHash, hash32, unitOf, gnoise } from "./noise.shade.ts";
 import { skyRadiance, aerial } from "./sky.shade.ts";
 import { shoreLevel, waveFactor, surfBreaking } from "./shore.shade.ts";
 import { O, fresnel, glint, inScatter, deepReflectance, transmittance, display } from "./optics.shade.ts";
@@ -70,6 +71,50 @@ export function blitFs(p: builtin<"position">): vec4 {
   return vec4(display(textureLoad(sceneColor, vec2i(p.xy), 0).rgb, V.exposure), 1);
 }
 
+function cellular(p: vec2): vec2 {
+  const base = floor(p);
+  const f = p - base;
+  let nearest = 8.0;
+  let second = 8.0;
+  for (let j = -1; j <= 1; j++) {
+    for (let i = -1; i <= 1; i++) {
+      const h = cellHash(vec2i(base) + vec2i(i, j));
+      const site = vec2(f32(i), f32(j)) + vec2(unitOf(h), unitOf(hash32(h ^ 0x68bc21eb)));
+      const d = distance(site, f);
+      second = select(second, select(d, nearest, d < nearest), d < second);
+      nearest = min(nearest, d);
+    }
+  }
+  return vec2(nearest, second);
+}
+
+function foamCover(label: vec2, active: f32, residual: f32, footprint: f32): f32 {
+  const age = clamp(1 - active / max(residual, 1e-3), 0, 1);
+  const wind = vec2(cos(V.windAngle), sin(V.windAngle));
+  const straight = vec2(dot(label, wind) / (1 + 2.5 * age), dot(label, vec2(-wind.y, wind.x)));
+  const q = straight + 0.35 * vec2(gnoise(straight / 0.9), gnoise(straight / 0.9 + vec2(5.3, 1.9))) + 1.2 * vec2(gnoise(straight / 4.1 + vec2(2.2, 7.7)), gnoise(straight / 4.1));
+  const large = cellular(q / 0.42);
+  const small = cellular(q / 0.11 + vec2(7.3, 2.9));
+  const fine = cellular(q / 0.03 + vec2(1.7, 5.1));
+  const seeLarge = 1 - smoothstep(0.2, 0.8, footprint / 0.42);
+  const seeSmall = 1 - smoothstep(0.2, 0.8, footprint / 0.11);
+  const seeFine = 1 - smoothstep(0.2, 0.8, footprint / 0.03);
+  const wallLarge = mix(0.45, 1 - smoothstep(0.01, 0.13, large.y - large.x), seeLarge);
+  const wallSmall = mix(0.45, 1 - smoothstep(0.02, 0.22, small.y - small.x), seeSmall);
+  const bubbles = mix(0.85, 0.7 + 0.3 * (1 - smoothstep(0.1, 0.5, fine.x)), seeFine);
+  const lace = max(wallLarge, 0.75 * wallSmall);
+  const clump = cellular(q / 1.7 + vec2(3.3, 8.1));
+  const drift = cellular(q / 6.5 + vec2(9.2, 4.4));
+  const seeClump = 1 - smoothstep(0.3, 1.2, footprint / 1.7);
+  const seeDrift = 1 - smoothstep(0.3, 1.2, footprint / 6.5);
+  const ragged = mix(0.5, clump.x, seeClump) * 0.6 + mix(0.5, drift.x, seeDrift) * 0.5;
+  const body = smoothstep(ragged * 0.9, ragged * 0.9 + 0.25, residual * 1.4);
+  const dense = body * bubbles * (0.7 + 0.3 * wallSmall) * (0.75 + 0.25 * mix(1, 1 - clump.x, seeClump));
+  const near = smoothstep(1 - residual, 1.3 - residual, lace) * clamp(residual * 4, 0, 1);
+  const lacy = mix(0.7 * residual * residual, near, seeLarge) * smoothstep(ragged * 0.2, ragged * 0.2 + 0.3, residual * 1.6);
+  return mix(dense, lacy, age);
+}
+
 function pixelOf(world: vec3): vec2i {
   const clip = V.viewProj * vec4(world, 1);
   const uv = (clip.xy / clip.w) * vec2(0.5, -0.5) + 0.5;
@@ -131,6 +176,22 @@ export function fs(w: WaterVarying): vec4 {
   const leaving = (through + sunScatter + skyScatter) * ((1 - reflectance) / (O.index * O.index));
 
   let color = leaving + sky * reflectance + sparkle;
+
+  const still = terrainSample(w.ground);
+  const level = shoreLevel(w.ground, max(-still.z, 0));
+  const crest = smoothstep(0.22, 0.5, (w.world.y - level) / max(V.hs * w.amplitude, 0.3)) * smoothstep(0.03, 0.12, w.amplitude);
+  const patches = smoothstep(0.05, 0.45, gnoise(w.ground / 11 + vec2(V.time * 0.05, 0)));
+  const surf = surfBreaking(-still.x);
+  const thickness = w.world.y - terrainSample(w.world.xz).x;
+  const lip = (1 - smoothstep(0.015, 0.07, thickness)) * step(-0.5, still.z);
+  const heading = vec2(cos(V.windAngle), sin(V.windAngle));
+  const front = smoothstep(0.02, 0.14, -dot(slopes, heading));
+  const active = max(foamAt.x, max(surf * crest * front, lip));
+  const residual = max(foamAt.y, max(surf * max(crest * max(front, 0.55), 0.3 * patches), lip * 0.8));
+  const cover = foamCover(w.ground, active, residual, footprint);
+  const foamNormal = normalize(n + vec3(0, 1, 0));
+  const foamLight = V.sunIrradiance * max(dot(foamNormal, sun), 0) + V.skyIrradiance;
+  color = mix(color, (foamLight * O.foamAlbedo) / PI, cover);
   if (V.debug == 4) {
     color = through;
   }
@@ -144,7 +205,10 @@ export function fs(w: WaterVarying): vec4 {
     color = sky * reflectance + sparkle;
   }
   if (V.debug == 3) {
-    color = V.sunIrradiance * vec3(foamAt.w, clamp(0.5 - 0.5 * foamAt.z, 0, 1), foamAt.y) * 0.2;
+    color = V.sunIrradiance * vec3(foamAt.w, clamp(1 - foamAt.z, 0, 1) * 0.5, foamAt.y) * 0.2;
+  }
+  if (V.debug == 8) {
+    color = V.sunIrradiance * vec3(cover, cover, cover) * 0.2;
   }
   color = aerial(color, -toEye, range);
   const edge = smoothstep(0.0, 0.03, path);

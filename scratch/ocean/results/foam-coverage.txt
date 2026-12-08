@@ -1,0 +1,2 @@
+{"wind":12,"foamThreshold":0.607,"coverage":0.018219952858430588,"instantBelow":0.004208564758300781,"folded":0,"minJ":0.376708984375,"monahan":0.018379736183957524}
+{"wind":18,"foamThreshold":0.607,"coverage":0.04371916796031883,"instantBelow":0.009404182434082031,"folded":0,"minJ":0.310302734375,"monahan":0.07325047862777606}

@@ -1,96 +1,142 @@
-## 0. Part 2, interim: generated terrain (A)
+# Scratch ocean: report
 
-Status on 2026-12-08: A1 to A4 run. B and C are not started. Sections 1 to 5 below are the hand-off of the first session; their file names are updated, their content is not.
+Scratch measurement. Nothing outside `scratch/ocean/` changed. The pull request stays a draft and is not for merge.
+Configuration: `main` at 77143843 plus this branch; Chromium of `/opt/pw-browsers/chromium`; adapter `google / swiftshader`; WebGPU tier; 2026-12-08.
+Part 1 is the first session (layers 1 to 8). Part 2 is this session: generated terrain, physically based ocean, validation, foam.
 
-- A1. `src/terragen.shade.ts`, 11 compute entries, typed code only. Ridged multifractal and fBm, then 1200 iterations of virtual-pipes hydraulic erosion (the equations of Jako and Toth 2011, with the scale-down factor K of Stava et al. 2008) and thermal erosion. Grid 512 x 512, cell 4 m, domain 2048 m. Time: 100 to 107 s on SwiftShader (about 85 ms for one iteration of 6 dispatches).
-- A2. A jump-flood pass gives each cell its distance to the sea-level contour. Below the waterline the bed is blended to the Dean profile h = A x^(2/3), A = 0.125 m^(1/3) (CEM Table III-3-3, D50 = 0.3 mm), out to the depth of closure 7 m (Hallermeier). Above it the foreshore has the slope 1:25 up to a berm.
-- A3. `src/scene.shade.ts`: normals from the height texture, sun shadow by a march over the height texture, sand, rock, grass and soil by height, slope and the coast weight. `src/shore.shade.ts` keeps the highest water level of the last swashes in a ping-pong texture; the sand is damp where its height is under that level.
-- A4. The terrain texture (height, sand weight, signed distance to the shore, flow) is the bathymetry. The water vertex and fragment entries read it. The analytic terrain function is gone.
-- Pictures: `terrain-map.png` (height map and masks), `shot-terrain.png` (terrain alone), `shot-beach.png` (old water shading on the new bathymetry).
-- Sources of the constants: `sources/terrain.md`, `sources/waves.md`, `sources/optics.md`, with a status for each value.
-- Not sourced, tuned by eye: rain rate, the lower bound of sin(alpha), the base shape of the island, the RGB split of the albedos, the shape of the swash oscillation, the drying rate of sand.
+## 1. What runs (part 2)
 
-Findings of part A:
+All shader code is typed TypeShade. No `raw` WebGPU is used anywhere.
 
-1. `terragen.shade.ts` (360 lines, 11 entries, integer hashes, `f32(bool)`, `u32(i32)` of a negative value, loops with negative counters) compiled in both halves at the first run. No finding.
-2. A module can export a binding: `export declare const V: uniform<View>`, and `import { V }` elsewhere. Both halves take it. A second `declare const V` in the importer is refused by `compile()` (TS8023, clear text) and accepted by the editor. Kind: the two halves differ. Not found in `docs/capability-coverage.md`.
-3. A dispatch with a missing binding fails at run time with a clear text (`"bake" (terragen.shade.ts:337), binding "G" (struct:Gen) is not given`). The host wrote `as never`, so the type check could not see it. The scratch build runs no type check of the host: Vite strips types.
-4. `Texture.read()` and `readFloats()` give the first layer of an array texture only. A reading of cascade 1 or 2 needs another way. Kind: gap (the doc comment of `Texture.read` says so).
-5. The commit hooks read `scratch/`: `docs:impact` matched `scratch/ocean/run.ts` to `src/cli/run.ts` and `terrain.shade.ts` to an example of `docs/use-typeshade-surface.md` by base name. Three commit attempts failed on it. Kind: ergonomics of the repository checks, not of TypeShade.
-6. No host API writes a texture from data, so a baked terrain cannot be cached between page loads; each run erodes again (100 s). Kind: to check against the runtime surface before the final report.
-
-## 1. What works
-
-Scratch measurement. No change to `src/`, `docs/`, `scripts/` or any baseline. Not for merge.
-Target: WebGPU on headless Chromium, SwiftShader (`google / swiftshader`). Typed TypeShade code only: no `raw` access anywhere.
-
-| Layer | Status | Where |
+| Item | Status | Where |
 | --- | --- | --- |
-| 1. JONSWAP spectrum, per-frame evolve, radix-2 FFT 256x256, 3 cascades (400 m, 100 m, 15 m) | works, verified | `src/sim.shade.ts` |
-| 2. Jacobian of the displacement, foam accumulated and faded in a ping-pong texture | works | `src/sim.shade.ts` (`resolve`, `foam`) |
-| 3. Projected-grid mesh, vertex stage samples the displacement, normals from FFT slopes | works | `src/water.shade.ts` (`vs`, `fs`) |
-| 4. Analytic sky with sun disc, Fresnel, GGX sun specular, depth colour, crest scattering | works | `src/sky.shade.ts`, `src/water.shade.ts` |
-| 6. Seabed and see-through water: scene pass into colour and depth, screen-space refraction with fallback, thickness, per-channel absorption, in-scatter, Fresnel, soft edge | works (visual check only) | `src/terrain.shade.ts`, `src/scene.shade.ts`, `src/water.shade.ts` |
-| 7. Caustics on the bed from the surface slopes, faded with depth | works (visual check only) | `causticAt` |
-| 8. Shore: FFT waves attenuated by water depth, waterline foam, a wave train that runs up the beach | works (visual check only); wet sand is a static darkening by height, not a record of where the water was | `waveScale`, `swashLevel`, `fs` |
-| 5. Orbit camera, wind and sun controls | written (`index.html`, `main.ts` `interactive`), NOT run: canvas presentation is unusable in this Chromium (see finding 1) | `main.ts` |
+| A1 heightfield in compute passes: ridged multifractal and fBm, virtual-pipes hydraulic erosion, thermal erosion | runs; 512 x 512, cell 4 m, 1200 iterations, 100 to 107 s | `src/terragen.shade.ts`, `terragen.ts` |
+| A2 coast: jump-flood distance to the sea-level contour, Dean profile below the waterline, foreshore and berm above | runs | `coast`, `shoreSeed`, `shoreJump` |
+| A3 normals from the heightfield, sun shadow marched over it, sand / rock / grass / soil, damp sand and a water film that follow the run-up | runs | `src/scene.shade.ts`, `src/shore.shade.ts` (`wetStep`) |
+| A4 baked terrain texture (height, sand weight, signed shore distance, flow) read by the ocean; the analytic terrain is gone | runs | `bake`, `src/terrain.shade.ts` |
+| B1 JONSWAP with Donelan-Banner spreading, omega^2 = g k tanh(k h), TMA depth factor, shoaling and a breaking limit near the shore | runs, validated (C1 to C3) | `src/sim.shade.ts`, `physics.ts` (`shoalTables`) |
+| B2 exact Fresnel (n = 1.33), Snell refraction, Beer-Lambert with Kd of Morel and Maritorena 2001, single scattering with a phase function | runs, validated (C4, C5) | `src/optics.shade.ts`, `src/water.shade.ts` |
+| B3 Rayleigh and Mie single scattering baked in a compute pass; sun and sky irradiance from the same model; linear HDR, ACES fit, sRGB curve | runs | `src/sky.shade.ts`, `scene.ts` (`lightFor`) |
+| B4 foam from the Jacobian of the summed displacement, persistence 3.53 s, cellular pattern at five scales, diffuse shading | runs; still stylised (section 6) | `foam` of `src/sim.shade.ts`, `foamCover` of `src/water.shade.ts` |
+| B5 caustics from the refracted sun rays of the simulated surface | runs | `caustic` of `src/scene.shade.ts` |
+| B6 moire and swirls | moire fixed, cause confirmed; swirls not isolated (section 5) | `keep` and the `seen` weight of `src/water.shade.ts` |
+| C1 to C5 | numbers in section 4 | `validate.ts`, `results/validate.txt` |
 
-Screenshots of the first session: replaced by the pictures of part 2 (the first set is in the history of the branch, commit 3ea460e).
-Run: `bun scratch/ocean/run.ts render t=6 wind=12 shot=x.png`, `bun scratch/ocean/run.ts bench`, `bun scratch/ocean/run.ts validate`.
+Pictures (1920 x 1080 pixels, deviceScaleFactor 2): `shot-open-sea.png`, `shot-shallow.png` (bed and caustics), `shot-beach.png` (breaking front, lace, damp sand), `shot-terrain.png` (terrain alone), `shot-foam-wide.png` and `shot-foam-close.png` (U10 = 16 m/s), `shot-jacobian-mask.png` (red and white: J under the threshold; green: 1 - J; blue: residual foam), `terrain-map.png` (height map and masks), `evidence-moire-before.png` (fades off).
 
-## 2. Findings, most painful first
+Run: `bun scratch/ocean/run.ts render t=10 wind=12 beach=1 shot=x.png`, `bun scratch/ocean/run.ts validate`, `bun scratch/ocean/run.ts foamscan wind=12 th=0.607`, `bun scratch/ocean/run.ts terrain shot=x.png`, `bun scratch/ocean/run.ts bench iterations=10`.
 
-1. **Canvas presentation could not be tested** (environment, not decided as a TypeShade fault). A raw WebGPU clear into a canvas ("raw" mode of `main.ts`) also loses the device in this headless Chromium (`Instance dropped in popErrorScope`). A runtime frame with a canvas target and a validation error showed the same, so the message of the error (a pipeline with no depth state in a pass with a depth attachment) was lost; with a texture target the runtime gave a full message. The screenshots read a texture back. Kind: ergonomics, undetermined. Interactive mode is unverified.
-2. **No GPU time in the program runtime.** `frame.dispatch` and `pass.draw` accept no timestamp writes. Per-pass numbers below are wall time of one `await frame.submit()` each. Kind: gap already registered (gap register group 4, #542).
-3. **No mip chain.** `rt.texture` has no mip level count and no mip generation. Distant waves shimmer; the workaround is a distance fade of the small cascades and of their slopes. Kind: gap already registered (group 6, #637, `GPUTextureDescriptor.mipLevelCount`).
-4. **The CPU oracle is far too slow for a barrier entry, and has no texture memory.** One 256x256, 4-field FFT row pass plus column pass: 148 s in `compileModule` and 148 s in `compileModuleJs`; barrier-free entries take 0.2 to 18 s. `resolve` and `foam` write textures, which the oracle drops, so they have no oracle check (documented in surface section 33). Kind: gap already registered for the texture part (surface section 33); the speed of barrier entries on the CPU is a gap not registered.
-5. **A host file cannot load a `.shade.ts` without the Vite plugin, and the repository has no package self-link.** `bun` and `node` fail on `export function` inside the shader, so constants shared with a plain-TypeScript reference had to move to `settings.ts`. In a checkout, `typeshade/runtime` needs an alias in `vite.config.mjs`; a prefix alias also captured `typeshade/runtime/internal` (`ENOTDIR`) and needed a regex alias. Kind: documentation hole.
-6. **`rt.sampler({ addressMode: 'repeat' })` is accepted and ignored** (the option is `address`). The sampler clamps, and the first image was garbage. `RenderState` refuses WebGPU-spelled keys; `SamplerOptions` does not (`src/runtime/resources.ts` reads only `filter`, `address`, `compare`). Kind: bug (inconsistent with the key check of `RenderState`).
-7. **`vec ** scalar` and `1 << s` for a `u32` are refused** (TS8003, both halves agree, texts are clear): `v ** vec3(2)`, `u32(1) << s`. `pow` is removed (TS8004, says `a ** b`). Cost: about ten edits in `sim.shade.ts`. Kind: ergonomics (the rules are deliberate; the cost is recorded).
-8. **TS8015 warning for a WebGPU-only module with two vertex entries** (`vs` and the full-screen triangle entry): the GLSL emit cannot pick one `main()`. `compile()` warns; the editor is silent. Kind: ergonomics.
-9. **Oracle bindings are shaped differently from GPU buffers**: an `array<vec4>` binding takes an array of tuples on the oracle and a flat scalar `Buffer` on the GPU. A flat zero array gave NaN with no message. Kind: documentation hole (surface section 64 / Rule 8.21).
-10. **Repository checks on a new directory**: `eslint scratch` fails with `Decorators are not valid here` on `@vertex` in `*.shade.ts`; `prettier --check scratch` flags 15 files. `docs:refs` passes (0 dead references). The checks were not edited. Kind: ergonomics (a shader outside `examples/` needs lint and format rules).
-11. **No complex type.** The FFT carries `vec2` and a hand-written `cmul`. Cost: small. Kind: ergonomics.
-12. **A plain read of a depth texture is refused** (`textureLoad` on `texture_depth_2d`, TS8099, both halves; the editor adds a TypeScript 2769). Layer 6 needs the scene depth in the water fragment. Workaround, typed: the scene pass has a second colour target, `r32float`, and each scene fragment returns `{ color, depth: pos.z }`; the water reads it with `textureLoad` on a `texture_2d<f32>`. Cost: one more target, and every pipeline of the scene pass must declare both targets. Kind: gap already registered (`docs/capability-coverage.md` line 614, `textureLoad`, group 9, #133).
-13. **TS8052 on a texture sample under a branch on a varying** (the caustics call inside `if (depth > 0)`). The text is clear and names the fix; the workaround is to sample first and multiply by a `select`. Kind: ergonomics (the WGSL rule).
-14. **`void x;` is refused** (TS8099, both halves). Kind: ergonomics, trivial.
-15. **An import needs `readDocument` in `compile()`** (TS8072 says so). With a relative file name the editor half of `bothHalves` reported TypeScript 2307 for `./terrain.shade.ts` while `compile()` took it; with an absolute name both took it. Not investigated further. Kind: documentation hole, or a difference of the two halves.
-16. The host casts its draw bindings (`as never`) where it spreads textures, so the typed bindings of the manifest were not exercised in `scene.ts`. This is the host's choice, not a fault.
-17. The editor and the compiler agreed on every other program in this work (`check.ts` and a probe script of the first session; `results/probe.txt`).
+## 2. Models, constants and their sources
 
-Row numbers: findings 2 and 3 are in `docs/capability-coverage.md` (groups 4 and 6). Findings 1, 4 (speed), 5, 6, 7, 8, 9, 10, 11 are not listed there.
+`sources/terrain.md`, `sources/waves.md` and `sources/optics.md` hold each citation, the page that was read and the status of each value. "Read" below means a sub-agent saw the value in the text of a fetched page on 2026-12-08. No constant was taken from memory.
 
-## 3. Layers by kind
+| Model or constant | Value | Source | Status |
+| --- | --- | --- | --- |
+| Hydraulic erosion equations | water, flux, velocity, capacity C = Kc sin(alpha) v, semi-Lagrangian transport, evaporation | Jako and Toth 2011 (an improved Mei, Decaudin, Hu 2007); scale-down factor K as Stava et al. 2008 print it | read; the Mei 2007 paper itself was not reachable |
+| Kc, Ks, Kd, Ke | 0.15, 0.5, 0.5, 0.02 | inside the ranges of Jako and Toth, Table 2 | read (ranges); the values are tuned |
+| dt, pipe area, rain | 0.2 s, 8 m^2, 0.004 m/s | none | tuned: the cell is 4 m, and the run compresses geological time |
+| Lower bound of sin(alpha), erosion depth limit | 0.05, 10 m | Jako and Toth state the bound, give no number; Kdmax 10 is their value | tuned / read |
+| Ridged multifractal | H 0.9, offset 1, gain 2, lacunarity 2 | Musgrave, `fractal.c` and course notes | read |
+| Talus | tan 40 deg rock, tan 34 deg sand | lecture notes (35 to 40 deg); Wikipedia table (dry sand 34 deg) | read, secondary |
+| Dean profile h = A x^(2/3) | A = 0.125 m^(1/3) for D50 = 0.3 mm | Coastal Engineering Manual, Table III-3-3 | read |
+| Depth of closure | 7 m (2.28 He - 68.5 He^2/(g Te^2), He 3.5 m, Te 9 s) | Hallermeier, as the CEM prints it | read, secondary |
+| Foreshore slope | 1:25 | Hong Kong CEDD table, D50 0.3 mm: 1:25 to 1:50 | read, secondary |
+| Setup and swash | 0.35 beta sqrt(H0 L0); sqrt(H0 L0 (0.563 beta^2 + 0.004)) | Stockdon et al. 2006 | read on a secondary page |
+| Bore travel time over the Dean profile | 1.5 x^(2/3) / sqrt(g A) | derived here from c = sqrt(g h) | derived |
+| JONSWAP | alpha = 0.076 x^-0.22, f_m = 3.5 (g/U10) x^-0.33, gamma 3.3, sigma 0.07 / 0.09 | Hasselmann et al. 1973 | read (0.07 from secondary texts) |
+| Spreading | sech^2(beta theta), beta of Donelan et al. 1985 and Banner 1990 | Arc Blanc, arXiv:2503.03326 | read, secondary only |
+| Dispersion and group speed | omega^2 = g k tanh(k h) | Wikipedia | read |
+| TMA depth factor | tanh^2(kh) / (1 + 2kh / sinh 2kh) | Kitaigorodskii et al. 1975, Bouws et al. 1985 | seen in the code of `wavespectra` only |
+| Shoaling | Ks = sqrt(cg0 / cg) at the peak | derived from energy flux | derived |
+| Breaking limit | Hs = sqrt(2) 0.42 h | Thornton and Guza 1983 | gamma 0.42 read as a model parameter; the saturated form was not read |
+| Horizontal orbit | a / tanh(kh) | linear theory | not checked on the web |
+| Cox-Munk slopes | 0.003 + 0.00512 W, upwind 0.00316 W, crosswind 0.003 + 0.00192 W, W at 12.5 m | Cox and Munk 1954 | read in the original |
+| Whitecap coverage | W = 3.84e-6 U10^3.41; 4.82e-4 (U10 + 1.98)^3 percent | Monahan and O'Muircheartaigh 1980; Callaghan et al. 2008, both in Albert et al. 2016 | read, secondary |
+| Foam persistence | 3.53 s | Monahan and O'Muircheartaigh 1980, in Albert et al. 2016 | read, secondary |
+| Foam reflectance | 0.55 | Whitlock et al. 1982 not read; Moore et al. 1998 report 50% to 100% in earlier work | inside the read range |
+| Refractive index | 1.33 | the brief; the Ocean Optics Web Book fit gives 1.334 at 550 nm | read |
+| Attenuation | Kd = Kw + chi Chl^e at 680, 550, 440 nm; Chl 0.2 mg/m^3 gives 0.482, 0.0719, 0.0460 1/m | Morel and Maritorena 2001, Table 2 | read |
+| Scattering | pure sea water 0.00288 (500/lambda)^4.32; particles 0.416 Chl^0.766 (lambda/550)^nu | Morel 1974 in IOCCG Report 3; Morel et al. 2002 in the Web Book | read |
+| Phase function | Henyey-Greenstein g 0.924, backscatter fraction 0.0183; molecular 3/(16 pi)(1 + cos^2) | Mobley, Sundman, Boss 2002; Web Book | read |
+| Diffuse reflectance of deep water | R = 0.33 bb / a | Morel and Maritorena 2001, Eq. 7 | read |
+| Atmosphere | Rayleigh 5.8e-6, 1.36e-5, 3.31e-5 1/m, 8 km; Mie 4.0e-6 scattering, 4.44e-6 extinction, 1.2 km, g 0.8; ozone; radii 6360 and 6420 km; sun radius 4.675 mrad | Bruneton 2017, `demo.cc` | read |
+| Solar irradiance | 1.474, 1.8504, 1.91198 W m^-2 nm^-1 | ASTM G173 ETR as binned in `demo.cc` | read there; the NREL table was blocked |
+| Tone map | x(2.51x + 0.03) / (x(2.43x + 0.59) + 0.14), then the sRGB curve | Narkowicz 2016; IEC 61966-2-1 through Wikipedia | read |
 
-- Typed code, no `raw`: layers 1 to 4 and 6 to 8 completely. Layers 6 to 8 add a shader module import (`terrain.shade.ts`, used by a vertex and two fragment entries), two colour targets in one pass, a second pass that reads both as textures, and `textureLoad` by pixel. Layers 1 to 4 use (compute with workgroup memory, `texture_storage_2d_array`, `textureSampleLevel` in the vertex stage, vertex-less grid from `vertex_index`, uniform with an array of structs, render pipelines, depth).
-- Needed `raw`: none.
-- Refused: a plain read of a depth texture (finding 12), worked around with typed code.
-- Not done as asked: the shore depth is the analytic terrain function, evaluated in the shader; no depth field was baked. Wet sand does not follow the water.
-- Blocked: layer 5 could not be verified (finding 1); GPU timing (finding 2); mip filtering (finding 3); WebGL2 was not tried.
-- What WebGL2 would lack (from the documents, not measured): `texture_storage_2d_array` and workgroup barriers in compute run as pass programs; the runtime refuses a 2D-array storage texture on that tier, so the cascade array would need one texture per cascade.
+Artistic approximations, each chosen by eye and not sourced:
+- the base shape of the island, the rain field, the split of each broadband albedo into three bands (sand 0.46 / 0.40 / 0.30 from the table value 0.40; grass and rock);
+- the wave shape of the swash oscillation and its alongshore phase; the drying rates of sand (no published time scale was found);
+- the foam pattern: Voronoi cells at 0.03, 0.11, 0.42, 1.7 and 6.5 m, the warp, the elongation along the wind, the time scale 0.6 s of the dense stage;
+- the Jacobian threshold 0.607 (calibrated, section 4), the surf-zone foam on the front face of a crest, the foam line at the swash tip;
+- the fade of caustic contrast with depth and with distance; the clamp of the focus factor to 5;
+- the effective Fresnel angle for unresolved slopes; the display of three spectral bands as the three sRGB primaries, normalised by the solar irradiance.
 
-## 4. Measured numbers
+Not modelled: refraction and diffraction of waves around the island, sheltering, the shortening of wavelength in shallow water, plunging breakers, wave-wave interaction, capillary waves (k above 44 rad/m), multiple scattering in the sky and in the water, polarisation, bubbles under the surface, underwater views, shadows of the terrain on the water. The wave field has one depth; the shore only scales its amplitude.
 
-Configuration: `main` at 77143843 plus this branch; Chromium from `/opt/pw-browsers/chromium`; adapter `google / swiftshader`; WebGPU tier; 640x360, grid 320x180 (345,600 vertices), 3 cascades of 256x256; mean of 5 runs after a warm-up; every figure is wall time of `await frame.submit()` for one frame, so each includes submit overhead (`empty.frame` 0.3 to 2 ms). The numbers compare passes with each other only.
+## 3. Findings about TypeShade, most painful first
 
-| Pass | ms |
-| --- | --- |
-| evolve (3 cascades) | 7 |
-| fftRows | 304 |
-| fftColumns | 313 |
-| resolve | 8 |
-| foam | 7 |
-| whole sim step | 639 |
-| draw frame, open sea only (before layers 6 to 8) | 166 |
-| draw frame, two passes with terrain, caustics and refraction | 358 |
+1. **No host call fills a texture with data.** I wrote a 100 s terrain bake and could not keep its result between page loads; every picture with terrain eroded again. Both halves are not involved: this is the runtime. Registered: `docs/capability-coverage.md` line 145, `GPUQueue.writeTexture()`, planned (change 0050).
+2. **No mip chain** (#637, registered, `GPUTextureDescriptor.mipLevelCount`). Cost in part 2: a per-cascade fade by pixel footprint with the lost slope variance moved into a roughness term, a fade of the vertex displacement by grid spacing, and footprint tests in the foam pattern at five scales. A hand-made chain of box-filtered textures would need one binding for each level.
+3. **`Texture.read()` and `readFloats()` give layer 0 of an array texture only.** The validation of cascades 1 and 2 reads the `spec` storage buffer in place of the displacement texture. Registered in part: `GPUTextureViewDescriptor.baseArrayLayer`, #637; the doc comment of `Texture.read` states the limit.
+4. **The two halves differ on a binding declared twice.** I wrote `export declare const V: uniform<View>` in one module and `declare const V: uniform<View>` again in the importer. `compile()` refuses it (TS8023: "Binding "V" is declared in both ... rename one"). The editor reports nothing. Not found in `docs/capability-coverage.md`.
+5. **A draw refuses a binding that its entry does not reach.** I passed one object of shared bindings to each draw. The runtime threw `"skyFs" (scene.shade.ts:45) reaches no binding "O"; it binds "V", "A", "skyTex", "skySmp"`. The text is clear. The host must keep an exact list for each pipeline, and the list changes when a shader function starts to read one more binding. The host wrote `as never`, so the type check did not help. Not found as a row; the behaviour has tests (`src/runtime/gl-draw.test.ts`).
+6. **TS8015 for two vertex entries in one module** stays (part 1, finding 8): `scene.shade.ts` and `water.shade.ts` both warn; the editor is silent.
+7. **Repository hooks read `scratch/`.** `docs:impact` matched `scratch/ocean/run.ts` to `src/cli/run.ts` and `terrain.shade.ts` to an example in `docs/use-typeshade-surface.md` by base name. Four commit attempts failed until the report named no removed file and the message carried a `Docs-Impact:` trailer. A hook also ran on a command that only wrote a script holding the words `git commit`. This is the repository's check, not TypeShade.
+8. **No GPU time** (#542) and **the slow CPU oracle** (part 1, findings 2 and 4) still hold. Part 2 validated with f64 TypeScript on read-backs and did not run the oracle.
+9. **Positive: shared modules work.** `export declare const` of a binding, `export class` of a uniform struct, exported functions that read bindings, and `import` of all three compiled in both halves at the first try (`frame`, `terrain`, `shore`, `noise`, `optics`, `sky`). A pipeline binds only what its entry reaches.
+10. **Positive: `array<f32, 32>` inside a uniform class** compiled and ran, and the host passed a plain number array. WGSL alone would need a wrapped element.
+11. **Positive: first-try compiles.** `terragen.shade.ts` (11 entries), `sky.shade.ts`, `optics.shade.ts` and the rewritten water shader compiled in both halves at the first run. They use `tanh`, `sinh`, `cosh`, `refract`, `dpdx`, `textureDimensions`, `f32(bool)`, `u32(i32)`, vector `select`, and loops with negative counters. Part 2 met no new TS8xxx refusal.
 
-Correctness of the first build (`results/verify.txt`, cascade 0, time 1.7 s; the script and its f64 reference are removed, since part 2 changed the spectrum and `validate.ts` replaces them): GPU h0 vs f64 TypeScript reference, relRMS 2.9e-4; GPU FFT of four fields vs reference, relRMS 6.0e-4; CPU oracle FFT vs reference, relRMS 7.0e-7; oracle vs GPU, 6.0e-4. Realised height RMS 0.528 m against the analytic 0.534 m from the integral of the spectrum (1 percent). One bug was found this way: the first amplitude formula had a factor of 2 too large in the standard deviation; the check found it and the formula was fixed in `sim.shade.ts` and `reference.ts`.
+Part 1's findings 1 to 17 are in the history of this file (commit 3ea460e). Those that still cost time in part 2 are named above.
 
-Layers 6 to 8 have no numeric check: the result was compared by eye in the screenshots.
+## 4. Numbers
 
-## 5. Judgement
+Validation (`results/validate.txt`; fetch 100 km, depth 200 m, wave direction 0.6 rad; mean of four times):
 
-Three changes that would have saved the most time:
-1. Timestamp queries in the program runtime (#542): without them, no per-pass GPU time.
-2. A fast CPU oracle for barrier entries, with texture memory: it took 5 minutes per check and left two passes unchecked.
-3. A host story outside `examples/`: a Vite plugin entry that resolves `typeshade/runtime` in a checkout, and lint and format rules for `*.shade.ts` in any directory.
+| U10 (m/s) | Hs measured (m) | 4 sqrt(m0) of the spectrum (m) | difference | mss measured | mss of the band (k up to 44 rad/m) | Cox-Munk total | measured / Cox-Munk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 8 | 1.650 | 1.755 | -6.0% | 0.02544 | 0.02613 | 0.04480 | 57% |
+| 12 | 2.663 | 2.514 | +5.9% | 0.03263 | 0.03271 | 0.06569 | 50% |
+| 18 | 3.674 | 3.601 | +2.0% | 0.04040 | 0.04085 | 0.09704 | 42% |
+
+- C1. The height agrees with the spectrum inside 6%. One realisation holds about six spectral bins at the peak, so this scatter is expected. Pierson-Moskowitz (0.22 U10^2 / g) gives 1.44, 3.23 and 7.27 m: the sea of this fetch is young at 12 and 18 m/s.
+- C2. The slope variance agrees with the integral of the modelled band inside 3%. It is 42% to 57% of Cox-Munk, because the band ends at a wavelength of 14 cm. The shader gives the rest to the glitter term (`subgridSlope`). Upwind to crosswind ratio at 12 m/s: 1.32 measured, 1.46 Cox-Munk.
+- C3. Phase speed of one component, wavelength 49.6 m: deep (kh 25.3) 8.80241 m/s measured, 8.80227 expected; shallow (h 2 m, kh 0.253) 4.38311 measured, 4.38305 expected. Relative error 1.6e-5 and 1.4e-5.
+- C4. Fresnel reflectance, n 1.33, GPU against f64: 0 deg 0.0200593 / 0.0200593; 45 deg 0.0275214 / 0.0275214; 80 deg 0.3469161 / 0.3469161. Schlick gives 0.02006, 0.02217 and 0.39765: 19% low at 45 deg and 15% high at 80 deg.
+- C5. Transmittance (680, 550, 440 nm), Chl 0.2, GPU against f64: 1 m 0.6176, 0.9306, 0.9550; 5 m 0.0898, 0.6980, 0.7944; 20 m 0.000065, 0.2373, 0.3982. The GPU values equal the f64 values to six digits. Pure water alone gives 0.3169 and 0.8378 at 20 m for 550 and 440 nm. The check covers the coefficients and the exponential. It does not measure a rendered pixel.
+
+Foam coverage (`results/foam-coverage.txt`, 20 s of simulation, mean of the residual field): the threshold was set at 12 m/s; 18 m/s is a prediction.
+
+| U10 (m/s) | simulated | Monahan and O'Muircheartaigh 1980 | Callaghan et al. 2008 |
+| --- | --- | --- | --- |
+| 12 | 0.0182 | 0.0184 | 0.0132 |
+| 18 | 0.0437 | 0.0733 | 0.0384 |
+
+The linear surface never folds: the lowest Jacobian is 0.38 at 12 m/s and 0.31 at 18 m/s. The threshold 0.607 is therefore a calibrated proxy for breaking, not the folding criterion J < 0.
+
+Sky at sun elevation 0.7 rad: sun transmittance 0.924, 0.839, 0.659; direct normal irradiance 1.361, 1.552, 1.260 W m^-2 nm^-1; sky irradiance on the horizontal 0.035, 0.082, 0.145.
+
+Timing, wall time of `await frame.submit()`, 640 x 360, SwiftShader (`results/bench.txt`): evolve 6 ms, fftRows 249, fftColumns 298, resolve 12, foam (1024 x 1024) 239, whole step 759, draw frame 632 (it was 358 before the terrain mesh, the shadow march, the caustics and the foam pattern). Terrain bake 100 to 107 s. No GPU time exists (#542).
+
+## 5. The two defects of the first build
+
+- Moire toward the horizon. Cause confirmed. With the fades off the moire is back (`evidence-moire-before.png`); with each cascade's slope faded where its texel falls under 0.6 to 1.6 pixel footprints it is gone (`shot-open-sea.png`). The lost variance goes to the roughness term, so the far sea keeps its glitter.
+- Swirls in the middle distance. Not isolated. The displacement of a cascade now fades between half its shortest and half its dominant wavelength of grid spacing, and the patch lengths are 397, 97 and 17 m. No swirl shows in the new pictures with the fades on or off, so the change of the patch lengths alone may have removed it. The inferred cause is plausible, and this work does not prove it.
+
+## 6. What typed code carried, and what remains
+
+- Typed code carried everything: 22 compute entries and 4 render pipelines in 11 shader modules.
+- `raw` was needed nowhere.
+- Blocked or worked around: texture upload (finding 1), mips (finding 2), array-layer read (finding 3), canvas presentation and GPU timing (part 1).
+- Remaining against the brief:
+  - The foam is better placed and structured, and it is still stylised: the lace reads as drawn lines at close range, and `shot-foam-close.png` shows only small whitecaps.
+  - The surf-zone foam has no history: it follows the crest and does not trail it. The open-sea foam does trail, because the field is stored at particle labels.
+  - C5 has no check of a rendered pixel.
+  - The interactive mode was not run (part 1, finding 1) and its host code was not kept up with the new scene.
+  - WebGL2 was not tried.
+
+## 7. Judgement: three changes that would have saved the most time
+
+1. `Texture.write` (change 0050): a baked terrain and sky could be cached, and each picture would cost 20 s in place of 150 s.
+2. Mip levels and their generation (#637): the three footprint fades and the roughness transfer exist only because a texture has one level.
+3. One answer for shared bindings in both halves and in the runtime: the editor should refuse what `compile()` refuses (TS8023), and a draw should be able to take a superset of bindings or the host should get a typed list per pipeline that survives `as never`-free code.

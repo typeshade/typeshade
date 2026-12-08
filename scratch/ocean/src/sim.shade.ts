@@ -253,7 +253,15 @@ export function foam(gid: builtin<"global_invocation_id">): void {
     dxz += textureSampleLevel(dispIn, wrap, uv, c, 0).w;
   }
   const jacobian = (1 + dxx) * (1 + dzz) - dxz * dxz;
-  const prev = textureLoad(foamPrev, at, 0);
+  const here = (vec2(f32(gid.x), f32(gid.y)) + 0.5) / size;
+  const h = 0.75 / size;
+  const spread =
+    (textureSampleLevel(foamPrev, wrap, here + vec2(h, h), 0) +
+      textureSampleLevel(foamPrev, wrap, here + vec2(-h, h), 0) +
+      textureSampleLevel(foamPrev, wrap, here + vec2(h, -h), 0) +
+      textureSampleLevel(foamPrev, wrap, here + vec2(-h, -h), 0)) *
+    0.25;
+  const prev = mix(textureLoad(foamPrev, at, 0), spread, 0.12);
   const breaking = clamp((P.foamThreshold - jacobian) * P.foamGain, 0, 1);
   const active = max(prev.x * exp(-P.dt / P.activeDecay), breaking);
   const residual = max(prev.y * exp(-P.dt / P.residualDecay), breaking);

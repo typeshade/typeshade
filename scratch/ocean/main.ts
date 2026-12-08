@@ -191,6 +191,34 @@ async function terrainMap() {
   out.done = true;
 }
 
+async function foamScan() {
+  const rt = await createRuntime();
+  const sim = await createSim(rt);
+  const rows: unknown[] = [];
+  const thresholds = (params.get('th') ?? '0.2,0.35,0.5,0.65').split(',').map(Number);
+  for (const foamThreshold of thresholds) {
+    const s = { ...settingsFromQuery(), foamThreshold };
+    await sim.bake(s);
+    const steps = num('steps', 40), DT = 0.5;
+    for (let i = 1; i <= steps; i++) await sim.step(s, i * DT, DT);
+    const px = await sim.foamTexture.readFloats();
+    let residual = 0, folded = 0, below = 0, minJ = 1e9;
+    const n = px.length / 4;
+    for (let i = 0; i < n; i++) {
+      residual += px[i * 4 + 1]!;
+      const j = px[i * 4 + 2]!;
+      if (j < 0) folded++;
+      if (j < foamThreshold) below++;
+      minJ = Math.min(minJ, j);
+    }
+    const row = { wind: s.wind, foamThreshold, coverage: residual / n, instantBelow: below / n, folded: folded / n, minJ, monahan: 3.84e-6 * s.wind ** 3.41 };
+    rows.push(row);
+    console.log(JSON.stringify(row));
+  }
+  out.foamScan = rows;
+  out.done = true;
+}
+
 async function interactive() {
   const W = 1280, H = 720;
   const { sim, scene } = await setup(true, W, H);
@@ -228,6 +256,7 @@ async function interactive() {
     else if (mode === 'render') await render();
     else if (mode === 'bench') await bench();
     else if (mode === 'terrain') await terrainMap();
+    else if (mode === 'foamscan') await foamScan();
     else if (mode === 'validate') { out.validation = await validate((l) => console.log(l)); out.done = true; }
     else await interactive();
   } catch (e) {

@@ -23,8 +23,8 @@ export const DEFAULTS: OceanSettings = {
   fetch: 100000,
   depth: 200,
   choppy: 1,
-  foamThreshold: 0.3,
-  foamGain: 4,
+  foamThreshold: 0.607,
+  foamGain: 20,
 };
 
 export const GRAVITY = 9.81;

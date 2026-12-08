@@ -129,9 +129,9 @@ export function terrainFs(t: TerrainVarying): SceneOut {
 
   const wet = textureSampleLevel(wetTex, clampSmp, terrainUv(p), 0);
   const level = shoreLevel(p, max(-s.z, 0));
-  const under = h < level;
+  const under = h < level && V.waterOff == 0;
   const damp = max(smoothstep(-0.02, 0.1, wet.x - h), f32(under));
-  const film = max(smoothstep(0.0, 0.05, wet.y - h), 0) * f32(!under) * sandW;
+  const film = max(smoothstep(0.0, 0.05, wet.y - h), 0) * (1 - smoothstep(0.02, 0.3, h - level)) * f32(!under) * sandW;
   albedo *= mix(1, M.wetFactor, damp * (1 - grassW));
 
   const sun = V.sunDir;
@@ -144,7 +144,7 @@ export function terrainFs(t: TerrainVarying): SceneOut {
     const inWater = refract(-sun, vec3(0, 1, 0), 1 / O.index);
     const down = max(-inWater.y, 0.05);
     const enter = (1 - fresnel(sun.y, O.index)) * max(sun.y, 0) / down;
-    const focus = caustic(p, depth, waveFactor(-s.x));
+    const focus = mix(1, caustic(p, depth, waveFactor(-s.x)), exp(-distance(V.camera, t.world) / 180));
     sunLight = V.sunIrradiance * enter * clamp(dot(n, -inWater), 0, 1) * shadow * focus * transmittance(depth / down);
     skyLight = V.skyIrradiance * skyVis * (1 - fresnel(0.5, O.index)) * transmittance(depth);
   }
