@@ -6,7 +6,7 @@ export function cpuTextureOf(v: unknown): CpuTexture | undefined {
 }
 
 export function cpuReads(v: unknown): boolean {
-  if (isCpuTexture(v)) return true;
+  if (isCpuMemory(v)) return true;
   const g = globalThis as { ImageData?: abstract new (...a: never[]) => unknown };
   return g.ImageData !== undefined && v instanceof g.ImageData;
 }

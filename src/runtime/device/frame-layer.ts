@@ -86,7 +86,7 @@ export class FrameLayer {
     if (guarded.has(target)) return;
     guarded.add(target);
     const slot = target as unknown as Record<string, (...args: unknown[]) => unknown>;
-    for (const name of names) {
+    for (const name of names.filter((n) => typeof slot[n] === 'function')) {
       const original = slot[name]!.bind(target);
       slot[name] = (...args) => {
         if (this.#disposed) throw this.#refusal(what);

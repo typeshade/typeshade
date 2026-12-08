@@ -1,3 +1,4 @@
+// Implements: Rule 11.23
 import { runScope, type FuseScope } from '../core/fuse-record.js';
 import type { FuseReport } from '../core/fuse-report.js';
 import { glContext } from '../core/gl-context.js';
