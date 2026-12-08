@@ -23,6 +23,7 @@ import { GLSL_FRAGMENT_OUTPUT, respellEntryInterface } from './spelling-entry-io
 import { UnsupportedFeatureError } from './backend.js';
 import {
   GLSL_ES300_BUILTIN_FUNCTIONS,
+  GLSL_WRITER_GLOBALS,
   glslCannotSpell,
   WGSL_PREDECLARED,
   WGSL_RESERVED,
@@ -183,7 +184,8 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const taken = collisionSet(m, t);
   const predeclared = predeclaredFunctionNames(t);
   const unspell = (name: string): boolean => unspellable(t, name);
-  const writerOwned = (name: string): boolean => t === 'glsl' && name === GLSL_FRAGMENT_OUTPUT;
+  const writerOwned = (name: string): boolean =>
+    t === 'glsl' && (name === GLSL_FRAGMENT_OUTPUT || GLSL_WRITER_GLOBALS.has(name));
   const hidesPredeclared = (name: string): boolean =>
     unspell(name) || predeclared.has(name) || writerOwned(name);
   const hostStructs = hostStructNames(m);
@@ -209,11 +211,12 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
 
   // Helper functions: a name the target cannot spell or predeclares.
   const funcs = allocate(helpers, hidesPredeclared, hidesPredeclared);
-  // A WGSL module-scope name that WGSL predeclares hides the predeclared name for the whole
-  // module (Proposal 0070, Q1b, measured on Tint: `const max` refuses `max(...)`, `var<storage>`
-  // `length` the same, and `const vec4` refuses `vec4<f32>`). Such a name takes a fresh spelling.
+  // A module-scope name that the target predeclares hides the predeclared name for the whole
+  // module (Proposal 0070, Q1b, Tint: `const max` refuses `max(...)`; ANGLE: `uniform sampler2D
+  // sqrt` refuses `sqrt(...)`, #2052). Such a name takes a fresh spelling.
+  const predeclaredHere = t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS;
   const shadowed = (name: string): boolean =>
-    unspell(name) || writerOwned(name) || (t === 'wgsl' && WGSL_PREDECLARED.has(name));
+    unspell(name) || writerOwned(name) || predeclaredHere.has(name);
   // Constants and module variables: a name the target cannot spell, or WGSL predeclares.
   const consts = allocate(
     m.consts.map((c) => c.name),
@@ -232,9 +235,16 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // Bindings, overrides and structs: a name the target cannot spell, or WGSL predeclares. A
   // host-owned binding and a host struct keep their names (Q3: an unspellable one is refused by
   // `assertHostOwnedSpellable`).
+  const otherModuleNames = new Set([
+    ...m.consts.map((c) => c.name),
+    ...(m.vars ?? []).map((v) => v.name),
+    ...(m.overrides ?? []).map((o) => o.name),
+    ...m.structs.map((st) => st.name),
+    ...m.funcs.filter((f) => t === 'wgsl' || stageOf(f) === undefined).map((f) => f.name),
+  ]);
   const bindings = allocate(
     m.bindings.filter((b) => b.owner !== 'host').map((b) => b.name),
-    shadowed,
+    (name) => shadowed(name) || otherModuleNames.has(name),
     unspell,
   );
   const overrides = allocate(

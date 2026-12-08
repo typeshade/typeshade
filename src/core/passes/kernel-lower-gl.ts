@@ -4,13 +4,21 @@ import type { BindingDecl, Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.
 import type { ShaderType } from '../ir/types.js';
 import { u32T } from '../ir/types.js';
 import { mapStmtExpr } from '../ir/visit.js';
+import { freshSpelling } from './variable-names.js';
 import { KERNEL_WORKGROUP } from '../kernel-tree.js';
+import {
+  GLSL_ES300_BUILTIN_FUNCTIONS,
+  GLSL_WRITER_GLOBALS,
+  glslCannotSpell,
+} from '../reserved-words.js';
 import {
   boolT,
   declaredNames,
   forEachChild,
   isRuntimeArray,
   iterationOf,
+  KERNEL_WRITER_NAMES,
+  moduleScopeNames,
   kRef,
   mapStmt,
   rangeOf,
@@ -40,6 +48,7 @@ export interface KernelGlLoopPlan {
     readonly type: ShaderType;
     /** The authored array parameter whose checked element count supplies this uniform. */
     readonly lengthOf?: string;
+    readonly glsl?: string;
   }[];
 }
 
@@ -79,8 +88,24 @@ export function lowerKernelGl(
   const glNames = spellArrayBindings(
     arrays.map((p) => p.name),
     declaredNames(m),
-    isGlslReserved,
+    (name) =>
+      isGlslReserved(name) || KERNEL_WRITER_NAMES.has(name) || GLSL_WRITER_GLOBALS.has(name),
   );
+  const moduleScope = moduleScopeNames(m);
+  const glScalarTaken = new Set([...declaredNames(m), ...glNames.values()]);
+  const glScalars = new Map<string, string>();
+  const unfit = (name: string): boolean =>
+    glslCannotSpell(name) ||
+    KERNEL_WRITER_NAMES.has(name) ||
+    GLSL_ES300_BUILTIN_FUNCTIONS.has(name) ||
+    GLSL_WRITER_GLOBALS.has(name) ||
+    moduleScope.has(name);
+  for (const p of scalars) {
+    if (!unfit(p.name)) continue;
+    const fresh = freshSpelling(p.name, (c) => glScalarTaken.has(c), unfit);
+    glScalarTaken.add(fresh);
+    glScalars.set(p.name, fresh);
+  }
   for (const p of scalars) {
     const t = p.type;
     const s = t.kind === 'scalar' ? t.scalar : t.kind === 'vec' ? t.elem : undefined;
@@ -134,7 +159,11 @@ export function lowerKernelGl(
     const header = rangeOf(st);
     if (header === undefined) return { noWebgl2: `loop ${loopNo} compares its counter oddly` };
     const uniforms: KernelGlLoopPlan['uniforms'][number][] = [
-      ...scalars.map((p) => ({ name: p.name, type: p.type })),
+      ...scalars.map((p) => ({
+        name: p.name,
+        type: p.type,
+        ...(glScalars.has(p.name) ? { glsl: glScalars.get(p.name)! } : {}),
+      })),
       { name: '_start', type: header.type },
     ];
     const c: LoopCtx = {
@@ -160,6 +189,7 @@ export function lowerKernelGl(
       // The program keeps its early return (change 0096, decision D3): no lane is masked.
       skip: false,
       bindingNames: glNames,
+      scalarFields: glScalars,
     };
     const vec3uT: ShaderType = { kind: 'vec', n: 3, elem: 'u32' };
     const gidParam: Expr = { op: 'param', type: vec3uT, name: '_gid' };
@@ -295,7 +325,13 @@ export function lowerKernelGl(
     };
     const module: ModuleDecl = {
       consts: m.consts,
-      structs: [...m.structs, { name: argsStruct, fields: uniforms }],
+      structs: [
+        ...m.structs,
+        {
+          name: argsStruct,
+          fields: uniforms.map((u) => ({ name: u.glsl ?? u.name, type: u.type })),
+        },
+      ],
       bindings: [
         { group: 0, binding: 0, name: GL_DISPATCH, space: 'uniform', type: dispatchT },
         {

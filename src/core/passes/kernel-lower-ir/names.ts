@@ -1,5 +1,23 @@
 import type { ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { mapStmtExpr } from '../../ir/visit.js';
+import { WGSL_RESERVED } from '../../reserved-words.js';
+
+export const KERNEL_WRITER_NAMES: ReadonlySet<string> = new Set(
+  '_k _kc _live _gid _nwg _wid _start _n _dispatch _out'.split(' '),
+);
+
+export const kernelReservedWgsl = (name: string): boolean =>
+  WGSL_RESERVED.has(name) || KERNEL_WRITER_NAMES.has(name);
+
+export function moduleScopeNames(m: ModuleDecl): Set<string> {
+  return new Set([
+    ...m.consts.map((c) => c.name),
+    ...(m.overrides ?? []).map((o) => o.name),
+    ...(m.vars ?? []).map((v) => v.name),
+    ...m.structs.map((s) => s.name),
+    ...m.funcs.map((x) => x.name),
+  ]);
+}
 
 export function declaredNames(m: ModuleDecl): Set<string> {
   const names = new Set<string>([

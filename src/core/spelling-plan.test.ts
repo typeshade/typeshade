@@ -132,8 +132,8 @@ describe('planSpellings: a clean module and the literal pins', () => {
     // too: Tint refuses `const max` as a call target (Proposal 0070, Q1b, measured in C10).
     expect(planAll('fract', 'helper').wgsl.funcs.get('fract')).toBe('fract_');
     expect(planAll('fract', 'const').wgsl.consts.get('fract')).toBe('fract_');
-    // The GLSL spelling of a WGSL builtin name is not renamed: ANGLE accepts it as a variable.
-    expect(planAll('fract', 'const').glsl.consts.size).toBe(0);
+    expect(planAll('fract', 'const').glsl.consts.get('fract')).toBe('fract_');
+    expect(planAll('notABuiltin', 'const').glsl.consts.size).toBe(0);
   });
 });
 

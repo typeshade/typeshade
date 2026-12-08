@@ -38,7 +38,7 @@ export function kernelGl(
       uniforms: l.uniforms.map((u) => {
         return {
           name: u.name,
-          glsl: emittedName(spellingsOf(l.module).glsl.bindings, u.name),
+          glsl: u.glsl ?? emittedName(spellingsOf(l.module).glsl.bindings, u.name),
           scalar: (u.type.kind === 'vec'
             ? u.type.elem
             : (u.type as { scalar: string }).scalar) as 'f32',

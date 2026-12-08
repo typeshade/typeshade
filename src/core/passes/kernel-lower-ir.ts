@@ -17,7 +17,13 @@ import {
   type DeferredScatter,
 } from './kernel-lower-ir/scatter.js';
 export { rangeOf } from './kernel-lower-ir/loop-range.js';
-export { declaredNames, spellArrayBindings } from './kernel-lower-ir/names.js';
+export {
+  declaredNames,
+  KERNEL_WRITER_NAMES,
+  kernelReservedWgsl,
+  moduleScopeNames,
+  spellArrayBindings,
+} from './kernel-lower-ir/names.js';
 export { ATOMIC_OF, atomicArray } from './kernel-lower-ir/scatter.js';
 export {
   mapStmt,
@@ -107,7 +113,12 @@ export function argsOf(c: LoopCtx): (name: string, type: ShaderType) => Expr {
     type: { kind: 'struct', name: c.argsStruct },
     name: c.argsBinding,
   };
-  return (name, type) => ({ op: 'member', type, base: args, field: name });
+  return (name, type) => ({
+    op: 'member',
+    type,
+    base: args,
+    field: c.scalarFields?.get(name) ?? name,
+  });
 }
 
 export function iterationOf(

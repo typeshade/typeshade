@@ -43,6 +43,7 @@ import {
   boolT,
   declaredNames,
   isRuntimeArray,
+  kernelReservedWgsl,
   mapStmt,
   rangeOf,
   spellArrayBindings,
@@ -70,7 +71,6 @@ export {
   type PushWord,
 } from './kernel-lower-ir.js';
 
-import { WGSL_RESERVED } from '../reserved-words.js';
 import {
   pushGap,
   earlyPushCount,
@@ -228,7 +228,7 @@ export function lowerKernel(
       ...words.map((w) => w.binding),
       ...(trips !== undefined ? [trips.write, trips.read] : []),
     ]),
-    (name) => WGSL_RESERVED.has(name),
+    kernelReservedWgsl,
   );
   const plans: KernelLoopPlan[] = [];
   const entries: FuncDecl[] = [];

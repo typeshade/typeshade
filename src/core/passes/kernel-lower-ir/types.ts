@@ -104,6 +104,7 @@ export interface LoopCtx {
   readonly argsStruct: string;
   readonly scatter: ReadonlySet<string>;
   readonly bindingNames: ReadonlyMap<string, string>;
+  readonly scalarFields?: ReadonlyMap<string, string>;
   readonly skip: boolean;
   readonly words?: ReadonlyMap<string, PushWord>;
   readonly trips?: { readonly binding: string; readonly at: number };
