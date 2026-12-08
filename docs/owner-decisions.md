@@ -532,3 +532,20 @@ and every person reads this file before any other document of this repository.
   - 2026-12-08, #2116. `typeshade/runtime` rose by 216 bytes (`split.initial` by 236). Its
     `split.initial` is 54004 against the ceiling 54010, so 6 bytes of room remain in this
     milestone. The next change that adds to that bundle stops at the ceiling.
+- Amended, 2026-12-08: inside this milestone, a ceiling with no room is raised in the pull
+  request that meets it.
+  - The owner's words: "이번에는 여유를 무조건 올리면서 진행해줘요 어차피 한번은 해야하는 작업이고
+    저번처럼 여유없다고 이상하게 구현하면 오히려 복잡해져요". The owner said this for the
+    implementation of proposal 0174.
+  - Pull request #2153 then passed the ceiling of `typeshade/runtime` (`split.initial` 54135
+    against 54010). The agent asked whether the words hold for the whole milestone, and
+    recommended that they do. The owner answered "추천대로".
+  - What it means: until this milestone ends, a pull request whose number would pass its ceiling
+    runs `bun run bake:bundle-ceiling` itself. It sets each budget to the measured number, and no
+    more. Its body and its `CHANGELOG.md` entry give each budget and each ceiling before and
+    after. The change is written in its plain form.
+  - The rule of `CLAUDE.md` (Merging) that a pull request never edits
+    `scripts/bundle-ceiling.json` does not hold for this milestone. The reset at the end of the
+    milestone stands.
+  - Cost recorded: inside this milestone a bundle can grow by more than 3%, and nobody asks. The
+    review of the milestone (OD-16) reports the cumulative rise and its causes.
