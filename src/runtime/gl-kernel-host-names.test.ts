@@ -18,6 +18,12 @@ const SHAPES: Record<string, (name: string) => string> = {
     `interface ${n} { v: f32; }\nfunction f(e: ${n}): f32 { return e.v + 1.; }\n${kernel(`f({ v: a[i] * 2. })`)}`,
   local: (n) =>
     `export function k(a: f32[], out: f32[]): void {\n  for (let i = 0; i < out.length; i++) { let ${n} = a[i] * 2.; out[i] = ${n} + 1.; }\n}`,
+  var: (n) => `let ${n}: vec4<u32> = vec4<u32>(1, 2, 3, 4);\n${kernel('a[i] * 3.')}`,
+  'var-f32': (n) => `let ${n}: f32 = 3.;\n${kernel('a[i] * 3.')}`,
+  'array-parameter': (n) =>
+    `export function k(${n}: f32[], out: f32[]): void {\n  for (let i = 0; i < out.length; i++) { out[i] = ${n}[i] * 2.; }\n}`,
+  'scalar-parameter': (n) =>
+    `export function k(a: f32[], out: f32[], ${n}: f32): void {\n  for (let i = 0; i < out.length; i++) { out[i] = a[i] * ${n}; }\n}`,
   none: () => kernel('a[i] * 3.'),
 };
 
@@ -44,17 +50,21 @@ describe('the host-addressed names of a WebGL2 kernel are one list (Rule 3.2)', 
   for (const [shape, write] of Object.entries(SHAPES)) {
     for (const name of [GL_DISPATCH, GL_START]) {
       if (shape === 'none' && name === GL_START) continue;
+      if (shape === 'scalar-parameter' && name === GL_START) continue;
       it(`a module ${shape} named ${name}: the program declares the names the host sets`, () => {
         const loop = loopOf(write(shape === 'none' ? 'unused' : name));
         expect(loop.glsl).toContain(`uniform uvec4 ${GL_DISPATCH};`);
         expect(loop.glsl).toContain(`uniform uint ${GL_START};`);
+        expect(loop.glsl).toContain(`${GL_DISPATCH}.x`);
+        expect(loop.glsl).not.toContain(`${GL_DISPATCH}_.x`);
         if (shape === 'const') expect(loop.glsl).toContain(`${name}_`);
         const { gl, calls } = recordingGl();
         const arrays = new Map<string, unknown>([
           ['a', new Float32Array([1, 2, 3])],
           ['out', new Float32Array(3)],
+          [name, new Float32Array(3)],
         ]);
-        onWebgl2(gl, loop, arrays, new Map(), 0, 1, 3);
+        onWebgl2(gl, loop, arrays, new Map([[name, 2]]), 0, 1, 3);
         expect(calls).toContainEqual(['getUniformLocation', [expect.anything(), GL_DISPATCH]]);
         expect(calls).toContainEqual(['getUniformLocation', [expect.anything(), GL_START]]);
         expect(calls).toContainEqual(['uniform4uiv', [{ at: GL_DISPATCH }, [3, 3, 0, 0]]]);

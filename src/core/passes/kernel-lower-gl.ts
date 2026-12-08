@@ -53,7 +53,6 @@ export interface KernelGlLoopPlan {
   }[];
 }
 
-/** The binding that carries the dispatch: `.x` the iteration count, `.y` the grid's width. */
 export { GL_DISPATCH };
 
 /** The `R32UI` target the loop's writes land in. */
