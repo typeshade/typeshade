@@ -35,6 +35,7 @@ export function allocateInputNames(
     key: inputSlotKey(slot),
     wanted: vertex ? glslVertexInputName(slot.name) : slot.name,
   }));
+  if (!vertex) return new Map(slots.map(({ key, wanted }) => [key, wanted]));
   const taken = new Set(unavailable);
   const out = new Map<string, string>();
   for (const { key, wanted } of slots) {

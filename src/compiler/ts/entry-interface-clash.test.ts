@@ -1,7 +1,7 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
 // Verifies: Rule 3.4 (docs/language-design.md; traced in reqs/).
 import { describe, expect, it } from 'vitest';
-import { bothTake } from '../../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const HEADER = '"use typeshade";\n';
 const FRAGMENT = `@fragment export function fs(a_x: location<0, f32>): vec4 { return vec4(a_x, 0., 0., 1.); }\n`;
@@ -106,15 +106,54 @@ interface VO { pos: builtin<"position">; v: location<0, f32>; }
     expect(vertex).toContain('layout(location = 1) in float a_x0;');
     expect(vertex).toContain('(a_x + a_x0)');
   });
+});
 
-  it('a fragment parameter and a field of a struct parameter', () => {
-    const { result } = bothTake(`${HEADER}interface S { x: location<1, f32>; }
-@fragment export function fs(x: location<0, f32>, s: S): vec4 { return vec4(x + s.x, 0., 0., 1.); }
+const VS1 = `interface O { p: builtin<"position">; x: location<0, f32>; x0: location<1, f32>; }
+@vertex export function va(i: builtin<"vertex_index">): O { return { p: vec4(0.), x: 0.25, x0: 0.75 }; }
+`;
+const VS2 = `${VS1}@vertex export function vb(i: builtin<"vertex_index">): builtin<"position"> { return vec4(0.); }
+`;
+const TWICE = (at: string, other: string): string =>
+  `"x" names two inputs of "fs", at locations ${at} and ${other}: a value between stages is linked by its name, so one fragment entry has one input of a name. Rename one of them.`;
+
+describe('two fragment inputs of one authored name (#2103, Rule 6.6)', () => {
+  it('refuses a parameter and a field of a struct parameter', () => {
+    bothRefuse(
+      `${HEADER}${VS2}interface S { x: location<0, f32>; }
+@fragment export function fs(x: location<1, f32>, s: S): vec4 { return vec4(x, s.x, 0., 1.); }
+`,
+      'TS8010',
+      TWICE('1', '0'),
+    );
+  });
+
+  it('refuses the fields of two struct parameters, in a module with no vertex entry', () => {
+    bothRefuse(
+      `${HEADER}interface S1 { x: location<1, f32>; }
+interface S2 { x: location<0, f32>; }
+@fragment export function fs(a: S1, b: S2): vec4 { return vec4(a.x, b.x, 0., 1.); }
+`,
+      'TS8010',
+      TWICE('1', '0'),
+    );
+  });
+
+  it('takes two inputs of two names', () => {
+    const { result } = bothTake(`${HEADER}${VS1}interface S { x: location<0, f32>; }
+@fragment export function fs(x0: location<1, f32>, s: S): vec4 { return vec4(x0, s.x, 0., 1.); }
 `);
-    const { fragment } = result.glsl!;
-    expect(fragment).toContain('in float x;');
-    expect(fragment).toContain('in float x0;');
-    expect(fragment).toContain('(x + x0)');
-    expect(new Set(names(fragment)).size).toBe(names(fragment).length);
+    expect(result.glsl!.fragment).toContain('in float x0;');
+  });
+
+  it('takes one name used once', () => {
+    bothTake(`${HEADER}${VS1}@fragment export function fs(x: location<0, f32>): vec4 { return vec4(x, 0., 0., 1.); }
+`);
+  });
+
+  it('takes a builtin parameter beside a location field of the same name', () => {
+    const { result } = bothTake(`${HEADER}${VS1}interface S { x: location<0, f32>; }
+@fragment export function fs(x: builtin<"position">, s: S): vec4 { return vec4(x.x, s.x, 0., 1.); }
+`);
+    expect(result.glsl!.fragment).toContain('in float x;');
   });
 });

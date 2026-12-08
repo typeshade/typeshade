@@ -501,6 +501,11 @@ export function fs(v: VsOut): Color {
   `"FsIn.n" has no location and the vertex results give "n" 1 in "A" and 0 in "C": write location<n, T> on it.`
   A fragment entry in a file with no vertex entry therefore writes `location<n, T>` on each
   user-defined input.
+- One fragment entry has one input of a name. Two inputs of one name at two locations are refused
+  (`TS8010`), a parameter and a field, or the fields of two struct parameters:
+  `"x" names two inputs of "fs", at locations 1 and 0: a value between stages is linked by its name, so one fragment entry has one input of a name. Rename one of them.`
+  WGSL takes that program. WebGL2 would link each input to the wrong value, so the refusal keeps
+  the two targets alike (Rule 6.6).
 - A struct has one set of locations. A field that two places of its struct would give two
   numbers is refused (`TS8010`):
   `"S.a" has no location and its uses give it 1 as an input of "v1" and 0 as an input of "v2": write location<n, T> on it.`
@@ -699,6 +704,7 @@ Do not start Execution Graph or class methods before 2–4 are green. (Class met
 | a written type that WGSL fixes on a built-in value: `builtin<"vertex_index", u32>`, `builtin<"position", vec4, { invariant: true }>` | a `TS8028` warning, once, on the written type, in the compiler and in the editor (Rule 6.6, change 0135, the migration release): `"vertex_index" has the type WGSL gives it, u32: write builtin<"vertex_index">, or run "tshc migrate".` The release after it refuses the written type. A written type that is not WGSL's keeps `TS8003` alone (§53) |
 | `builtin<"clip_distances">`, with no type | `TS8003`, in the compiler and in the editor, which shows it alone: `Builtin "clip_distances" has no single type: write builtin<"clip_distances", array<f32, N>> with N from 1 to 8.` (§3) |
 | a fragment input that writes no location, a field or a bare parameter, whose name no vertex result has, or to which two give different locations | `TS8010`: `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`; `… give "n" 1 in "A" and 0 in "C": …` (§3) |
+| a fragment entry with two inputs of one name at two locations | `TS8010`: `"x" names two inputs of "fs", at locations 1 and 0: a value between stages is linked by its name, so one fragment entry has one input of a name. Rename one of them.` (§3) |
 | a field with no location that two places of its struct would give two numbers | `TS8010`: `"S.a" has no location and its uses give it 1 as an input of "v1" and 0 as an input of "v2": write location<n, T> on it.` (§3) |
 | a user-defined input of a compute entry: a bare parameter, or a field of its struct, with a `location<…>` or with no attribute | `TS8029`: `"x" is a user-defined input of a compute entry, which has no user IO: a compute shader reads its work from resources and the builtin<…> invocation ids.`; with a location, `"x" is at a location<…> on a compute entry, …`. A bare parameter with no attribute compiled before, to WGSL that Tint refuses (§3) |
 | `@compute` method on a class | an entry is declared at the top level, not on a class (Rule 8.1) |
@@ -8037,9 +8043,12 @@ take a fresh spelling, since a GLSL stage declares them at one scope; the WGSL k
 A fragment output field named like a fragment input, a module value, an emitted helper function, a struct or a uniform block type of the same stage also takes a fresh spelling of its own (`v` gives `v_out`); the vertex-to-fragment link stays by name, and an entry function's name does not count.
 An entry parameter named like a struct of the module takes a fresh spelling on both targets: `P` gives `P_`. The parameter would otherwise hide the type and the constructor of the struct in its entry. `emitted` in the reflection says `P_`.
 GLSL also reserves a name that starts with `gl_`, `webgl_` or `_webgl_` and a name that holds two consecutive underscores. An authored name of that shape is spelled `ts_webgl_x_` (`ts_gl_x_`, `x_y_`). A name the writer makes itself never has that shape: the vertex input of `_x` is `a0_x`, and the output of a field `gl` is `ts_gl_out`. A host-owned binding or struct field of that shape is refused, since the host names it. A host-owned binding named `_ret` keeps its name, and the fragment output takes `_ret0`.
-A GLSL vertex input is spelled `a_` and its name. It takes a fresh spelling when a vertex output, a module name or another input of the stage has that name: the input `x` beside an output field `a_x` is `a_x0`. The output keeps its name, since the fragment input links to it by name.
-Two inputs of one stage that share an authored name take two names. A parameter `x` and a field `x` of a struct parameter are `a_x` and `a_x0` in a vertex entry. The host binds a vertex input by its location and a fragment output by its index.
-A bare uniform of a WebGL2 pass program has a block type named `_PhU_` and its name. A name with a leading underscore gives a block name that GLSL can spell (`_x` gives `ts_PhU_x`), and the host reads that name from the program.
+A GLSL vertex input is spelled `a_` and its name. It takes a fresh spelling when a vertex output, a module name or another input has that name.
+The input `x` beside an output field `a_x` is `a_x0`. The output keeps its name, since the fragment input links to it by name.
+Two vertex inputs that share an authored name take two names. A parameter `x` and a field `x` of a struct parameter are `a_x` and `a_x0`.
+A fragment entry has one input of a name (`TS8010`), since a value between stages is linked by its name. The host binds a vertex input by its location and a fragment output by its index.
+A bare uniform of a WebGL2 pass program has a block type named `_PhU_` and its name. A name with a leading underscore gives a block name that GLSL can spell: `_x` gives `ts_PhU_x`.
+The host reads that name from the program.
 
 ```ts
 "use typeshade";

@@ -1,3 +1,4 @@
+// Implements: Rule 6.6, Rule 12.4 (docs/language-design.md; traced in reqs/).
 import type ts from 'typescript';
 import type { FuncDecl, StructDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
@@ -6,6 +7,7 @@ import { structT } from '../../../core/ir/types.js';
 
 interface IoPlace {
   readonly name: string;
+  readonly plain: string;
   readonly owner: string;
   readonly builtin: string | undefined;
   readonly slot: string | undefined;
@@ -28,6 +30,7 @@ function inputPlaces(fn: FuncDecl, context: RepeatedIoContext): IoPlace[] {
       return [
         {
           name: p.name,
+          plain: p.name,
           owner: p.name,
           builtin: p.builtin,
           slot: p.location === undefined ? undefined : `${String(p.location)}:-1`,
@@ -38,6 +41,7 @@ function inputPlaces(fn: FuncDecl, context: RepeatedIoContext): IoPlace[] {
     }
     return decl.fields.map((f) => ({
       name: `${p.name}.${f.name}`,
+      plain: f.name,
       owner: p.name,
       builtin: f.builtin,
       slot:
@@ -53,6 +57,7 @@ function outputPlaces(fn: FuncDecl, context: RepeatedIoContext): IoPlace[] {
   if (decl === undefined) return [];
   return decl.fields.map((f) => ({
     name: f.name,
+    plain: f.name,
     owner: decl.name,
     builtin: f.builtin,
     slot: undefined,
@@ -66,14 +71,26 @@ export function refuseRepeatedIo(funcs: readonly FuncDecl[], context: RepeatedIo
   for (const fn of funcs) {
     if (fn.stage === undefined) continue;
     const sets = [
-      { places: inputPlaces(fn, context), anchor: context.paramAnchor.bind(null, fn) },
-      { places: outputPlaces(fn, context), anchor: () => context.resultAnchor(fn) },
+      { places: inputPlaces(fn, context), anchor: context.paramAnchor.bind(null, fn), in: true },
+      { places: outputPlaces(fn, context), anchor: () => context.resultAnchor(fn), in: false },
     ];
-    for (const { places, anchor } of sets) {
+    for (const { places, anchor, in: input } of sets) {
       const builtins = new Map<string, IoPlace>();
       const slots = new Map<string, IoPlace>();
+      const named = new Map<string, IoPlace>();
       for (const place of places) {
         const where = anchor(place.owner);
+        if (input && fn.stage === 'fragment' && place.slot !== undefined) {
+          const same = named.get(place.plain);
+          if (same === undefined) named.set(place.plain, place);
+          else if (same.slot !== place.slot)
+            context.say(
+              where,
+              `"${place.plain}" names two inputs of "${fn.name}", at locations ` +
+                `${same.slot!.split(':')[0]!} and ${place.slot.split(':')[0]!}: a value between stages ` +
+                `is linked by its name, so one fragment entry has one input of a name. Rename one of them.`,
+            );
+        }
         if (place.builtin !== undefined) {
           const prior = builtins.get(place.builtin);
           if (prior === undefined) builtins.set(place.builtin, place);
