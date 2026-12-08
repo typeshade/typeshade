@@ -227,4 +227,10 @@ export const GAP_PROBES: readonly GapProbeSpec[] = [
   })),
   { id: 'A-12', decls: blendProbe('type Slot = 0 | 1;'), body: '' },
   { id: 'A-13', decls: interpolateProbe('type Mode = "flat" | "linear";'), body: '' },
+  {
+    id: 'A-14',
+    decls:
+      'enum E { A, B }\n@vertex export function vs(): builtin<"position", { invariant: E.A }> { return vec4(0., 0., 0., 1.); }',
+    body: '',
+  },
 ];
