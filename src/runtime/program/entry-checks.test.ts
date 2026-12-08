@@ -1,15 +1,25 @@
 // Verifies: Rule 6.6
 
 import { describe, expect, it } from 'vitest';
+import { compile } from '../../compiler/ts/compile.js';
+import { packModule } from '../../compiler/ts/pack.js';
 import type { Pack, PackEntry } from '../../core/manifest-types.js';
 import { checkDrawnPair } from './entry-checks.js';
-import { ISSUE, LEGIT, POSITION, SECOND, TYPED, manifestOf } from './testing/two-vertex-modules.js';
+import { ISSUE, LEGIT, POSITION, SECOND, TYPED } from './testing/two-vertex-modules.js';
+
+const manifestOf = (source: string): Pack => {
+  const r = compile(source, { fileName: 'pair.shade.ts' });
+  expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+  return packModule(r.module, { console: false });
+};
+
+const PREFIX = 'The render pipeline of "fs"';
 
 const entryOf = (m: Pack, name: string): PackEntry => m.entries.find((e) => e.name === name)!;
 
 const refusal = (m: Pack, vs: string, fs: string): string => {
   try {
-    checkDrawnPair(entryOf(m, vs), entryOf(m, fs));
+    checkDrawnPair(entryOf(m, vs), entryOf(m, fs), PREFIX);
   } catch (e) {
     return e instanceof TypeError ? e.message : `not a TypeError: ${String(e)}`;
   }
@@ -19,9 +29,9 @@ const refusal = (m: Pack, vs: string, fs: string): string => {
 describe('the pair of entries that a host draws (Rule 6.6)', () => {
   it('refuses a fragment input that reads a location the vertex entry names otherwise', () => {
     expect(refusal(manifestOf(ISSUE), 'va', 'fs')).toBe(
-      'The render pipeline of "fs" (pair.shade.ts:5): @location(0) leaves "va" as "z" and enters "fs" as "y"; ' +
+      'The render pipeline of "fs": @location(0) leaves "va" as "z" and enters "fs" as "y"; ' +
         'GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. ' +
-        'Give the slot one name in both entries, or draw another pair.',
+        'Rename one of them, or draw another pair.',
     );
   });
 
@@ -33,16 +43,13 @@ describe('the pair of entries that a host draws (Rule 6.6)', () => {
 
   it('refuses a fragment input at a location that the vertex entry does not produce', () => {
     expect(refusal(manifestOf(ISSUE), 'vb', 'fs')).toBe(
-      'The render pipeline of "fs" (pair.shade.ts:5): "fs" reads @location(0) as "y", which "vb" does not produce. ' +
-        'Add an output at @location(0) to "vb", or draw a vertex entry that has one.',
+      'The render pipeline of "fs": "fs" reads @location(0), which "vb" does not produce. ' +
+        'Give it an output there, or draw another pair.',
     );
   });
 
-  it('refuses a slot that is one type on one side and another on the other', () => {
-    expect(refusal(manifestOf(TYPED), 'vb', 'fa')).toBe(
-      'The render pipeline of "fa" (pair.shade.ts:6): @location(0) leaves "vb" as vec2<f32> ("a") and enters "fa" as f32 ("a"); ' +
-        'an interstage slot is one type on both sides. Give the two sides one type, or draw another pair.',
-    );
+  it('leaves a slot of one name and two types to the backends', () => {
+    expect(refusal(manifestOf(TYPED), 'vb', 'fa')).toBe('no refusal');
   });
 
   it('takes the two matching pairs of a module and refuses its two cross pairs', () => {
@@ -54,7 +61,7 @@ describe('the pair of entries that a host draws (Rule 6.6)', () => {
   });
 
   it('takes a vertex entry with no fragment entry', () => {
-    expect(() => checkDrawnPair(entryOf(manifestOf(LEGIT), 'va'), undefined)).not.toThrow();
+    expect(() => checkDrawnPair(entryOf(manifestOf(LEGIT), 'va'), undefined, PREFIX)).not.toThrow();
   });
 
   it('does not read a builtin as a varying', () => {
@@ -64,7 +71,7 @@ describe('the pair of entries that a host draws (Rule 6.6)', () => {
       ...fragment,
       inputs: [{ name: 'q', type: 'vec4<f32>', builtin: 'position' }],
     };
-    expect(() => checkDrawnPair(entryOf(m, 'vb'), builtinOnly)).not.toThrow();
+    expect(() => checkDrawnPair(entryOf(m, 'vb'), builtinOnly, PREFIX)).not.toThrow();
   });
 
   it.each([

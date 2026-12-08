@@ -497,8 +497,8 @@ export function fs(v: VsOut): Color {
   compiler refuses two names at one location (§53).
 - With several vertex or fragment entries, the compiler cannot read the pair that a host draws. The runtime
   reads it on the WebGPU and the WebGL2 tier and throws a `TypeError` before any program is built, for a
-  slot with another name or type:
-  `@location(0) leaves "va" as "a" and enters "fb" as "b"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Give the slot one name in both entries, or draw another pair.`
+  slot with another name or no vertex output:
+  `@location(0) leaves "va" as "a" and enters "fb" as "b"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Rename one of them, or draw another pair.`
 - A fragment input that writes no location and whose name no vertex result has, or to which two
   vertex results give different locations, is refused (`TS8010`):
   `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`

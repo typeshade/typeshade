@@ -723,8 +723,8 @@ export function planOf(
   fs: PackEntry | undefined,
   state: RenderState,
 ): RenderPlan {
-  checkDrawnPair(vs, fs);
   const prefix = `The render pipeline of "${(fs ?? vs).name}"${at(fs ?? vs)}`;
+  checkDrawnPair(vs, fs, prefix);
   const top = Object.keys(state).find((k) => !(STATE_KEYS.state as readonly string[]).includes(k));
   // The row of changes/0064-render-state.md for an unknown key on RenderState: no key list.
   if (top === 'stencil' || top === 'bias')

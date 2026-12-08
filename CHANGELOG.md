@@ -146,16 +146,19 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
 - **A host that draws a vertex entry and a fragment entry of a module with several entries is told when a slot
-  has another name or type** (bug fix, Rule 6.6, closes #2111). GLSL ES 3.00 links a varying by name, and WGSL
+  has another name** (bug fix, Rule 6.6, closes #2111). GLSL ES 3.00 links a varying by name, and WGSL
   and the CPU oracle link it by location. `compile()` reads the pair only when a module has one vertex entry and
   one fragment entry, so with two vertex entries the pair `va` and `fs` drew 191 on WebGL2 and 64 on WebGPU, with
-  no diagnostic. `planOf` now reads the pair that `render()` is given, on both tiers, once for each pair, and
+  no diagnostic. `planOf` now reads the pair that `render()` is given, on both tiers, at each `render()` call and not at each draw, and
   throws a `TypeError` before any program is built:
-  `@location(0) leaves "va" as "z" and enters "fs" as "y"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Give the slot one name in both entries, or draw another pair.`
-  A fragment input with no vertex output at its location, and a slot with two types, have their own
-  sentences. A builtin is not read. A pair that matches changes nothing, and no emit changes. A cross pair
+  `@location(0) leaves "va" as "z" and enters "fs" as "y"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Rename one of them, or draw another pair.`
+  A fragment input with no vertex output at its location has its own sentence:
+  `"fs" reads @location(0), which "vb" does not produce. Give it an output there, or draw another pair.`
+  A builtin is not read. A slot of one name and two types is left to the backends, which refuse it. A pair that matches changes nothing, and no emit changes. A cross pair
   that WebGPU drew by location now throws on WebGPU too. WebGL2 refused it at link time before. WebGPU
-  `render()` rejects and WebGL2 `render()` throws, as for their other pair errors.
+  `render()` rejects and WebGL2 `render()` throws, as for their other pair errors. The runtime budget rises
+  (OD-18): `bytes` 186841 to 187057, `split.initial` 53768 to 54004 and `split.total` 188600 to 188837. Each
+  number stays under its ceiling in `scripts/bundle-ceiling.json`.
 - **A GLSL input and an output of one name in one stage are given two names** (bug fix, Rule 3.2,
   Rule 3.4, Rule 6.6 and Rule 13.1; part of #2103). The reflected GLSL spelling of an entry output
   stays open: it needs a new public field of `EntryIoField`, so it needs a proposal.

@@ -1,8 +1,3 @@
-import { expect } from 'vitest';
-import { compile } from '../../../compiler/ts/compile.js';
-import { packModule } from '../../../compiler/ts/pack.js';
-import type { Pack } from '../../../core/manifest-types.js';
-
 export const POSITION = 'vec4(f32(i % 2) * 4. - 1., f32(i / 2) * 4. - 1., 0, 1)';
 const HEAD = `"use typeshade";
 @vertex export function vb(i: builtin<"vertex_index">): builtin<"position"> { return ${POSITION}; }
@@ -35,9 +30,3 @@ interface B { p: builtin<"position">; a: location<0, vec2>; }
 @vertex export function vb(i: builtin<"vertex_index">): B { return { p: ${POSITION}, a: vec2(0.5) }; }
 @fragment export function fa(a: location<0, f32>): vec4 { return vec4(a, 0., 0., 1.); }
 `;
-
-export const manifestOf = (source: string): Pack => {
-  const r = compile(source, { fileName: 'pair.shade.ts' });
-  expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-  return packModule(r.module, { console: false });
-};

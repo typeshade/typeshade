@@ -1,12 +1,21 @@
 // Verifies: Rule 6.6
 
 import { describe, expect, it } from 'vitest';
+import type { Pack } from '../core/manifest-types.js';
+import { compile } from '../compiler/ts/compile.js';
+import { packModule } from '../compiler/ts/pack.js';
 import { recordingRhi } from '../rhi/recording-rhi.js';
 import { GlDrawing } from './gl-draw/drawing.js';
 import { GlRenderPrograms } from './gl-draw/render-programs.js';
 import { poolDevice } from './program/testing/pool-device.js';
-import { ISSUE, LEGIT, manifestOf } from './program/testing/two-vertex-modules.js';
+import { ISSUE, LEGIT } from './program/testing/two-vertex-modules.js';
 import { createRuntime } from './runtime.js';
+
+const manifestOf = (source: string): Pack => {
+  const r = compile(source, { fileName: 'pair.shade.ts' });
+  expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+  return packModule(r.module, { console: false });
+};
 
 const NAME_SENTENCE =
   'GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name.';
@@ -36,7 +45,7 @@ describe('the pair that a host draws, on the WebGPU tier', () => {
   it('rejects render() for a fragment input that the vertex entry does not produce', async () => {
     const { program } = await webgpu(ISSUE);
     await expect(program.render({ vertex: 'vb', fragment: 'fs' })).rejects.toThrow(
-      '"fs" reads @location(0) as "y", which "vb" does not produce.',
+      '"fs" reads @location(0), which "vb" does not produce.',
     );
   });
 
@@ -59,7 +68,7 @@ describe('the pair that a host draws, on the WebGL2 tier', () => {
   it('throws from render() for a fragment input that the vertex entry does not produce', () => {
     const { programs } = webgl2(ISSUE);
     expect(() => programs.render({ vertex: 'vb', fragment: 'fs' })).toThrow(
-      '"fs" reads @location(0) as "y", which "vb" does not produce.',
+      '"fs" reads @location(0), which "vb" does not produce.',
     );
   });
 
