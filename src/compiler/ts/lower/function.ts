@@ -10,7 +10,7 @@ import type {
   Stmt,
 } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
-import { f32T, structT, voidT, type ShaderType } from '../../../core/ir/types.js';
+import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import { alwaysReturns } from '../../../core/passes/lint/rules/all-paths-return.js';
 import {
@@ -20,7 +20,6 @@ import {
   noteCarriedReturn,
   unpeekedReads,
 } from '../abstract-const.js';
-import { buildsCallerClass } from '../class-names/static-this.js';
 import { emittedMemberName } from '../class-names/member-names.js';
 import { holdsFunction } from '../class-names/method-shape.js';
 import { staticFieldDeclarations } from '../class-names/static-fields.js';
@@ -43,8 +42,7 @@ import {
   withheldTableOf,
 } from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import { diagnosticAtSpan, keepUses, makeDiagnostic, noteUse } from '../diagnostic.js';
-import { calleeNamesOf } from '../function-call-graph.js';
+import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
@@ -138,6 +136,7 @@ import {
 } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
 import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
+import { sayInherited } from './function/say-inherited.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
@@ -1737,86 +1736,6 @@ export function lowerSourceFunctions(
     diagnostics,
   );
   return funcs;
-}
-
-function sayInherited(
-  inherited: readonly { cf: ClassFunction; said: readonly TsCompilerDiagnostic[] }[],
-  funcs: FuncDecl[],
-  classStubs: ReadonlySet<FuncDecl>,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  const onlyLowering = (cf: ClassFunction): boolean =>
-    (cf.kind !== 'static' || (cf.node !== undefined && buildsCallerClass(cf.node))) &&
-    cf.node !== undefined &&
-    ts.isClassLike(cf.node.parent) &&
-    (cf.node.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false);
-  const byName = new Map(funcs.map((f) => [f.name, f]));
-  const live = new Set<string>();
-  const visit = (names: Iterable<string>): void => {
-    for (const name of names) {
-      if (live.has(name)) continue;
-      live.add(name);
-      const f = byName.get(name);
-      if (f !== undefined) visit(calleeNamesOf(f.body));
-    }
-  };
-  for (const f of funcs) if (!classStubs.has(f)) visit([f.name]);
-  const dropped = new Set(
-    inherited
-      .filter(
-        ({ cf, said }) =>
-          !onlyLowering(cf) && !live.has(cf.stub.name) && said.some((d) => d.category === 'error'),
-      )
-      .map(({ cf }) => cf.stub.name),
-  );
-  for (let grew = dropped.size > 0; grew;) {
-    grew = false;
-    for (const f of funcs) {
-      if (dropped.has(f.name) || live.has(f.name)) continue;
-      if ([...calleeNamesOf(f.body)].some((n) => dropped.has(n))) {
-        dropped.add(f.name);
-        grew = true;
-      }
-    }
-  }
-  for (let i = funcs.length - 1; i >= 0; i--) if (dropped.has(funcs[i]!.name)) funcs.splice(i, 1);
-  const key = (d: TsCompilerDiagnostic, message = d.message): string =>
-    JSON.stringify([d.fileName, d.start, d.length, d.category, d.code, message]);
-  const said = new Set(diagnostics.map((d) => key(d)));
-  const fields = new Map<string, { index: number; classes: string[] }>();
-  for (const { cf, said: own } of inherited) {
-    if (dropped.has(cf.stub.name)) continue;
-    for (const d of own) {
-      if (said.has(key(d))) continue;
-      said.add(key(d));
-      const prefix = d.message.match(/^Unknown field "[^"]+" on /)?.[0];
-      const name = authorTypeText(structT(cf.struct.decl.name));
-      if (
-        onlyLowering(cf) &&
-        d.code === TS_CODES.UNKNOWN_NAME &&
-        prefix !== undefined &&
-        d.message.startsWith(`${prefix}${name}.`)
-      ) {
-        const suffix = d.message.slice(prefix.length + name.length);
-        const id = key(d, `${prefix}${suffix}`);
-        const group = fields.get(id);
-        if (group !== undefined) {
-          if (!group.classes.includes(name)) group.classes.push(name);
-          const names = group.classes;
-          const together =
-            names.length === 1
-              ? names[0]!
-              : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
-          const joined = { ...d, message: `${prefix}${together}${suffix}` };
-          keepUses(joined, diagnostics[group.index]!);
-          diagnostics[group.index] = joined;
-          continue;
-        }
-        fields.set(id, { index: diagnostics.length, classes: [name] });
-      }
-      diagnostics.push(d);
-    }
-  }
 }
 
 export function lowerFunctionDeclaration(
