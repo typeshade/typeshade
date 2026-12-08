@@ -8035,6 +8035,7 @@ debugger keep the source name.
 On GLSL, an entry input or output whose name equals a module-scope name, and a module name `_ret`, also
 take a fresh spelling, since a GLSL stage declares them at one scope; the WGSL keeps the authored name.
 A fragment output field named like a fragment input, a module value, an emitted helper function, a struct or a uniform block type of the same stage also takes a fresh spelling of its own (`v` gives `v_out`); the vertex-to-fragment link stays by name, and an entry function's name does not count.
+An entry parameter named like a struct of the module takes a fresh spelling on both targets: `P` gives `P_`. The parameter would otherwise hide the type and the constructor of the struct in its entry. `emitted` in the reflection says `P_`.
 GLSL also reserves a name that starts with `gl_`, `webgl_` or `_webgl_` and a name that holds two consecutive underscores. An authored name of that shape is spelled `ts_webgl_x_` (`ts_gl_x_`, `x_y_`). A name the writer makes itself never has that shape: the vertex input of `_x` is `a0_x`, and the output of a field `gl` is `ts_gl_out`. A host-owned binding or struct field of that shape is refused, since the host names it. A host-owned binding named `_ret` keeps its name, and the fragment output takes `_ret0`.
 
 ```ts
