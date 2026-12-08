@@ -8105,9 +8105,12 @@ fresh spelling when it is named like another module name. A kernel array paramet
 binding. The same holds for a binding named like a name the GLSL writer declares (`_sfetch`).
 An entry parameter or an entry struct field of such a name takes a fresh GLSL spelling too, the same
 on both sides of a varying.
-A local or a helper parameter of such a name takes one too, in an entry and in a helper.
+An entry struct field named like a GLSL built-in function (`sqrt`, `mix`, `texelFetch`) takes one as
+an entry parameter does. Otherwise `in float sqrt;` hides the function where the stage calls it.
 `emitted` in the reflection says the spelling. A local or a helper parameter named like a builtin
-its function calls takes a fresh spelling for the same reason. A kernel scalar parameter named like
+its function calls takes a fresh spelling for the same reason.
+So does a local or a helper parameter named like a name the GLSL writer declares (`_sfetch`).
+A kernel scalar parameter named like
 a field that the call's WGSL args struct holds loses the WebGPU tier. `_start` loses WebGL2 too.
 The other tiers run it. GLSL ES 3.00 spells every entry
 `main`.

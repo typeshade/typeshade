@@ -19,7 +19,11 @@ import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
-import { GLSL_FRAGMENT_OUTPUT, respellEntryInterface } from './spelling-entry-io.js';
+import {
+  entryInterfaceGlobals,
+  GLSL_FRAGMENT_OUTPUT,
+  respellEntryInterface,
+} from './spelling-entry-io.js';
 import { UnsupportedFeatureError } from './backend.js';
 import {
   GLSL_ES300_BUILTIN_FUNCTIONS,
@@ -269,6 +273,8 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // fresh spelling whether the entry calls the function or not.
   const helperNames = new Set(helpers);
   const structNames = new Set(m.structs.map((st) => structs.get(st.name) ?? st.name));
+  const glslInterfaceNames: ReadonlySet<string> =
+    t === 'glsl' ? new Set(entryInterfaceGlobals(m, hostStructs).keys()) : new Set();
   const members = allocate(
     memberNames,
     (name) =>
@@ -276,7 +282,8 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
       (entryParams.has(name) &&
         (t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS).has(name)) ||
       (entryParams.has(name) && helperNames.has(name)) ||
-      (entryParams.has(name) && structNames.has(name)),
+      (entryParams.has(name) && structNames.has(name)) ||
+      (glslInterfaceNames.has(name) && GLSL_ES300_BUILTIN_FUNCTIONS.has(name)),
     unspell,
   );
 
