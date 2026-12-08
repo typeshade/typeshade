@@ -5,6 +5,7 @@ import { adoptTemp } from './inline-small-rename.js';
 import { exprHasEffect, fnWrites, type FnWrites } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
+import { familyIndices, nextFamilyIndex, type IndexCounter } from './fresh-names.js';
 import {
   settledPlan,
   isEntry,
@@ -149,7 +150,7 @@ function ownExprsHaveEffect(s: Stmt, writes: FnWrites): boolean {
 interface Rewriter {
   readonly plan: Plan;
   readonly writes: FnWrites;
-  readonly counter: { n: number };
+  readonly counter: IndexCounter;
   changed: boolean;
 }
 
@@ -188,7 +189,7 @@ function rewriteExpr(r: Rewriter, e: Expr, cond: boolean, lifted: Stmt[] | undef
     return substitute(plan.ret, subst);
   }
   if (cond || lifted === undefined || !liftable(plan)) return out;
-  const res = liftCall(plan, out, `_i${r.counter.n++}`);
+  const res = liftCall(plan, out, `_i${nextFamilyIndex(r.counter)}`);
   if (res.lifted.length === 0 && plan.ret === undefined) return out;
   lifted.push(...res.lifted);
   r.changed = true;
@@ -245,12 +246,7 @@ function rewriteBlock(r: Rewriter, body: readonly Stmt[]): Stmt[] {
   return out;
 }
 
-function inlineOne(
-  m: ModuleDecl,
-  plan: Plan,
-  writes: FnWrites,
-  counter: { n: number },
-): ModuleDecl {
+function inlineOne(m: ModuleDecl, plan: Plan, writes: FnWrites, counter: IndexCounter): ModuleDecl {
   const r: Rewriter = { plan, writes, counter, changed: false };
   const funcs = m.funcs.map((f) =>
     f === plan.fn || shadows(plan, f) ? f : { ...f, body: rewriteBlock(r, f.body) },
@@ -263,20 +259,24 @@ function inlineOne(
   return { ...m, funcs: stillCalled > 0 ? funcs : funcs.filter((f) => f.name !== plan.fn.name) };
 }
 
-function nextTempIndex(m: ModuleDecl): number {
+const INLINE_FAMILY = /^_i(\d+)(?:_|[adr])/;
+
+function tempCounterOf(m: ModuleDecl): IndexCounter {
   let next = 0;
-  for (const name of declaredNames(m)) {
-    const hit = /^_i(\d+)(?:_|[adr])/.exec(name);
-    if (hit !== null) next = Math.max(next, Number(hit[1]) + 1);
-  }
-  return next;
+  for (const f of m.funcs)
+    eachBodyStmt(f.body, (s) => {
+      if (s.s !== 'let' && s.s !== 'var') return;
+      const hit = INLINE_FAMILY.exec(s.name);
+      if (hit !== null) next = Math.max(next, Number(hit[1]) + 1);
+    });
+  return { n: next, used: familyIndices(INLINE_FAMILY, declaredNames(m)) };
 }
 
 export function inlineSmall(m: ModuleDecl): ModuleDecl {
   if (!m.funcs.some(isEntry) || m.funcs.some((f) => bodyHasRaw(f.body))) return m;
   let cur = m;
   const tried = new Set<string>();
-  const counter = { n: nextTempIndex(m) };
+  const counter = tempCounterOf(m);
   for (let i = 0; i < m.funcs.length; i++) {
     const writes = fnWrites(cur);
     const sensitive = sensitiveFns(cur);

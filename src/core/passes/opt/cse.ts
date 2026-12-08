@@ -42,7 +42,6 @@
 // temp stays above the statement.
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
-import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { eachStmtExpr, mapStmtExpr } from '../../ir/visit.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import {
@@ -329,7 +328,6 @@ function cseFn(
 export function cse(m: ModuleDecl): ModuleDecl {
   const writes = fnWrites(m);
   const reads = fnReads(m);
-  const scope = moduleDeclaredNames(m);
-  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f, scope);
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
   return { ...m, funcs: m.funcs.map((f) => cseFn(f, writes, reads, visibleIn)) };
 }

@@ -44,7 +44,6 @@
 // is needed; pinned by oracle value-equality like the sibling fn-top `cse`.
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
-import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { freshTemp, namesVisibleIn, tempCounter, type TempCounter } from '../fresh-names.js';
 import {
   keyOf,
@@ -394,7 +393,6 @@ export function cseLocal(m: ModuleDecl): ModuleDecl {
   const loadRoots = new Set(m.bindings.map((b) => b.name));
   const writes = fnWrites(m);
   const reads = fnReads(m);
-  const scope = moduleDeclaredNames(m);
-  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f, scope);
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
   return { ...m, funcs: m.funcs.map((f) => cseLocalFn(f, loadRoots, writes, reads, visibleIn)) };
 }

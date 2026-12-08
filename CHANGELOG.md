@@ -134,14 +134,19 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
-- **A compiler temporary no longer takes an authored name** (bug fix, Rule 3.2; closes #2140). Before, the
+- **An optimizer temporary no longer takes an authored name** (bug fix, Rule 3.2; closes #2140). Before, the
   passes that bind a repeated value seeded their counter past the locals of the function only. A temporary
   `_cse0` (GLSL), `_lc0` (WGSL), `_licm0` or `_gv0` took the name of an authored parameter, entry parameter,
-  vertex input, uniform, module constant or module variable of that spelling. WebGL2 drew 191 for an entry
-  parameter `_cse0`, and WebGPU drew 191 for a module constant `_lc0`, where the CPU oracle and the right
-  value are 159. A helper parameter of such a name made ANGLE or Tint refuse the shader. Now one allocator,
-  `namesVisibleIn` and `freshTemp` of `src/core/passes/fresh-names.ts`, gives each temporary a name that no
-  name visible in its function has. A program with no clashing name emits the same bytes.
+  vertex input, uniform, module constant or module variable of that spelling. A kernel scalar parameter of
+  such a name was a host uniform on WebGL2, and a temporary hid it. WebGL2 drew 191 for an entry parameter
+  `_cse0`, and WebGPU drew 191 for a module constant `_lc0`, where the CPU oracle and the right value are 159. The CPU oracle never had the bug, so the tests read the emitted names. A helper parameter of such a
+  name made ANGLE or Tint refuse the shader. Now `namesVisibleIn` and `freshTemp` of
+  `src/core/passes/fresh-names.ts` give each temporary a name that no name visible in its function has.
+  `unroll`, `scalarize-locals`, `inline-small` and `inline-linear` keep their own index and skip each index
+  of their family that a visible name uses. A program with no clashing name emits the same bytes, a name
+  that only looks like a temporary (`_u5_t`, `_i5a0`) included. Not covered, and tracked apart: `_st`,
+  `_dst` (#2148), the `_spec` and `_flow` entry fields, `_k` and `_gid` (#2139), helper names (#2141) and
+  the copy name of an unrolled `t` and `_t` (#2149).
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a

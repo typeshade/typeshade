@@ -171,7 +171,7 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
 }
 
 function withLocals(cx: Cx, m: ModuleDecl, f: FuncDecl): Cx {
-  return { ...cx, taken: namesVisibleIn(m, f, cx.taken) };
+  return { ...cx, taken: namesVisibleIn(m, f) };
 }
 
 function freshSlotName(cx: Cx): string {

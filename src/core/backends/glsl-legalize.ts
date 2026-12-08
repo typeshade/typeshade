@@ -82,7 +82,6 @@
 
 import type { ModuleDecl, FuncDecl, Expr, Stmt } from '../ir/index.js';
 import { collectFnRefs } from '../ir/collect-refs.js';
-import { moduleDeclaredNames } from '../ir/declared-names.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../passes/fresh-names.js';
 import { bodyHasRaw, collectLocals } from '../passes/opt/expr-utils.js';
 
@@ -346,7 +345,6 @@ function hoistFn(
 export function hoistDiscardingCtorArgs(m: ModuleDecl): ModuleDecl {
   const discarding = transitivelyDiscardingFns(m);
   if (discarding.size === 0) return m;
-  const scope = moduleDeclaredNames(m);
-  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f, scope);
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
   return { ...m, funcs: m.funcs.map((f) => hoistFn(f, discarding, visibleIn)) };
 }

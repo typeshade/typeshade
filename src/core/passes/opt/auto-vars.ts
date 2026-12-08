@@ -12,7 +12,6 @@
 // Runs BEFORE lower/cse (which clone exprs and would break identity).
 
 import type { Expr, Stmt, FuncDecl, ModuleDecl, ShaderType } from '../../ir/index.js';
-import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { freshTemp, namesVisibleIn, type TempCounter } from '../fresh-names.js';
 import { eachExpr, mapChildren } from './expr-utils.js';
@@ -188,7 +187,6 @@ function autoVarsFn(f: FuncDecl, visibleIn: (f: FuncDecl) => Set<string>): FuncD
  *  @returns A new module with the rewritten functions; `m` itself is unchanged.
  */
 export function autoVars(m: ModuleDecl): ModuleDecl {
-  const scope = moduleDeclaredNames(m);
-  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f, scope);
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
   return { ...m, funcs: m.funcs.map((f) => autoVarsFn(f, visibleIn)) };
 }

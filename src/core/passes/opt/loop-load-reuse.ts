@@ -3,8 +3,7 @@
 // No storage access declaration changes: even different bindings may alias, so
 // any write to a non-local root, barrier or effectful call rejects the loop.
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../../ir/index.js';
-import { moduleDeclaredNames } from '../../ir/declared-names.js';
-import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
+import { familyIndices, freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import { eachExpr, eachStmtExpr, mapChildren } from '../../ir/visit.js';
 import {
   bodyHasEffectfulCall,
@@ -23,7 +22,7 @@ import {
   rootName,
 } from './expr-utils.js';
 import { mapExpr } from './ir-transform.js';
-import { analyzeLoop, seedSuffix, tryUnroll } from './unroll.js';
+import { analyzeLoop, seedSuffix, tryUnroll, UNROLL_NAME } from './unroll.js';
 
 type Loop = Extract<Stmt, { s: 'for' }>;
 
@@ -37,7 +36,7 @@ function reuseInFunction(
   if (bodyHasRaw(f.body)) return f;
   const locals = new Set<string>();
   collectLocals(f.body, locals);
-  const counter = { n: seedSuffix(visibleIn(f)) };
+  const counter = { n: seedSuffix(f.body), used: familyIndices(UNROLL_NAME, visibleIn(f)) };
   const taken = new Set([...locals, ...f.params.map((p) => p.name)]);
   for (const s of f.body)
     eachStmtExpr(s, (e) =>
@@ -160,7 +159,6 @@ export function loopLoadReuse(m: ModuleDecl): ModuleDecl {
   const storage = new Set(m.bindings.filter((b) => b.space === 'storage').map((b) => b.name));
   const writes = fnWrites(m),
     reads = fnReads(m);
-  const scope = moduleDeclaredNames(m);
-  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f, scope);
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
   return { ...m, funcs: m.funcs.map((f) => reuseInFunction(f, storage, writes, reads, visibleIn)) };
 }

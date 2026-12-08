@@ -1,5 +1,6 @@
 import type { Expr, Stmt } from '../../../ir/index.js';
 import { collectLocals } from '../expr-utils.js';
+import { nextFamilyIndex, type IndexCounter } from '../../fresh-names.js';
 import { mapExpr, mapStmt } from '../ir-transform.js';
 import { copiesCanReplaceTheLoop, exprNodeCount } from './body.js';
 import { analyzeLoop, MAX_TRIP, NO_CONSTS, type ForStmt, type IntConsts } from './trip-count.js';
@@ -61,7 +62,7 @@ function withCounterReplaced(s: Stmt, counter: string, value: Expr): Stmt {
 
 export function tryUnroll(
   s: ForStmt,
-  nextSuffix: { n: number },
+  nextSuffix: IndexCounter,
   maxNodes = MAX_UNROLLED_NODES,
   maxTrip = MAX_TRIP,
   consts: IntConsts = NO_CONSTS,
@@ -76,7 +77,7 @@ export function tryUnroll(
   collectLocals(s.body, locals);
   const out: Stmt[] = [];
   for (const v of loop.seq) {
-    const suffix = nextSuffix.n++;
+    const suffix = nextFamilyIndex(nextSuffix);
     const newNames = new Map<string, string>();
     // Why: GLSL ES reserves a name that holds `__`, and `_u0_` + `_cse0` would hold one.
     for (const local of locals) newNames.set(local, `_u${suffix}_${local.replace(/^_/, '')}`);
@@ -89,10 +90,14 @@ export function tryUnroll(
   return out;
 }
 
-export function seedSuffix(names: Iterable<string>): number {
+export const UNROLL_NAME = /^_u(\d+)_/;
+
+export function seedSuffix(body: readonly Stmt[]): number {
+  const names = new Set<string>();
+  collectLocals(body, names);
   let next = 0;
   for (const name of names) {
-    const match = /^_u(\d+)_/.exec(name);
+    const match = UNROLL_NAME.exec(name);
     if (match) next = Math.max(next, Number(match[1]) + 1);
   }
   return next;

@@ -8084,10 +8084,10 @@ with a clear error.
 namespace's member is `Ns_K`, an inherited field is `Cls_super_Base_member`: the flattening is
 what a backend sees, so that is the name a target is asked to spell.
 
-**A name the compiler makes is never an author's name.** The compiler binds a repeated value to a name of its
-own: `_cse0`, `_lc0`, `_licm0` or `_gv0`. That name differs from every author name its function sees. These are
-locals, parameters, entry fields, module constants, module variables, uniforms and helper functions.
-So `_cse0 + st[2] * st[3]` reads the author's `_cse0` on both targets, and the program draws the CPU's value.
+**The optimizer's temporaries never take an author's name.** The optimizer binds a repeated value to a name of
+its own: `_cse0`, `_lc0`, `_licm0` or `_gv0`. That name differs from each author name its function sees. These
+are locals, parameters, entry fields, module constants, module variables and uniforms. So
+`_cse0 + st[2] * st[3]` reads the author's `_cse0` on both targets, and the program draws the CPU's value.
 
 **A target the module never reaches is not asked.** A compute entry has no GLSL vertex or
 fragment text of its own (Rule 10.3). On WebGL2 the program runtime runs it as its pass program

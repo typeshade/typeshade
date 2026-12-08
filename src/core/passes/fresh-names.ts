@@ -18,12 +18,29 @@ export function entryFieldNames(m: ModuleDecl, f: FuncDecl): string[] {
   return m.structs.filter((s) => reached.has(s.name)).flatMap((s) => s.fields.map((x) => x.name));
 }
 
-export function namesVisibleIn(
-  m: ModuleDecl,
-  f: FuncDecl,
-  moduleScope: ReadonlySet<string> = moduleDeclaredNames(m),
-): Set<string> {
-  const names = new Set(moduleScope);
+const moduleScopes = new WeakMap<ModuleDecl, ReadonlySet<string>>();
+
+function moduleScopeNames(m: ModuleDecl): ReadonlySet<string> {
+  let names = moduleScopes.get(m);
+  if (names === undefined) {
+    const looseStructs = new Set(
+      m.bindings.flatMap((b) =>
+        b.glsl === 'loose' && b.type.kind === 'struct' ? [b.type.name] : [],
+      ),
+    );
+    names = new Set([
+      ...moduleDeclaredNames(m),
+      ...m.structs
+        .filter((s) => looseStructs.has(s.name))
+        .flatMap((s) => s.fields.map((x) => x.name)),
+    ]);
+    moduleScopes.set(m, names);
+  }
+  return names;
+}
+
+export function namesVisibleIn(m: ModuleDecl, f: FuncDecl): Set<string> {
+  const names = new Set(moduleScopeNames(m));
   for (const p of f.params) names.add(p.name);
   for (const field of entryFieldNames(m, f)) names.add(field);
   collectLocals(f.body, names);
@@ -57,4 +74,23 @@ export function freshTemp(prefix: string, counter: TempCounter): string {
   let name = `${prefix}${counter.n++}`;
   while (counter.taken.has(name)) name = `${prefix}${counter.n++}`;
   return name;
+}
+
+export interface IndexCounter {
+  n: number;
+  readonly used?: ReadonlySet<number>;
+}
+
+export function familyIndices(family: RegExp, names: Iterable<string>): Set<number> {
+  const found = new Set<number>();
+  for (const name of names) {
+    const hit = family.exec(name);
+    if (hit !== null) found.add(Number(hit[1]));
+  }
+  return found;
+}
+
+export function nextFamilyIndex(counter: IndexCounter): number {
+  while (counter.used?.has(counter.n)) counter.n++;
+  return counter.n++;
 }

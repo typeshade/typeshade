@@ -1,5 +1,4 @@
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
-import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { eachStmtExpr } from '../../ir/visit.js';
 import { namesVisibleIn, tempCounter } from '../fresh-names.js';
 import {
@@ -71,7 +70,6 @@ export function gvn(m: ModuleDecl): ModuleDecl {
   const loadRoots = new Set(m.bindings.map((b) => b.name));
   const writes = fnWrites(m);
   const reads = fnReads(m);
-  const scope = moduleDeclaredNames(m);
-  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f, scope);
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
   return { ...m, funcs: m.funcs.map((f) => numberFn(f, loadRoots, writes, reads, visibleIn)) };
 }

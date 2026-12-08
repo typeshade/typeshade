@@ -6,6 +6,7 @@ import { bodyHasRaw } from './opt/dce.js';
 import { fixpoint, LEVEL_PASSES, type OptPass } from './opt/optimize.js';
 import { inlineFn } from './inline.js';
 import { declaredNames } from './kernel-lower-ir/names.js';
+import { familyIndices } from './fresh-names.js';
 
 const isEntry = (f: FuncDecl): boolean => stageOf(f) !== undefined;
 
@@ -175,10 +176,7 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
   const target = m.funcs.find((f) => f.name === name);
   const lb = target && liftableBody(target);
   if (!target || !lb) return m;
-  for (const taken of declaredNames(m)) {
-    const hit = /^_inl(\d+)_/.exec(taken);
-    if (hit !== null) counter.n = Math.max(counter.n, Number(hit[1]) + 1);
-  }
+  const used = familyIndices(/^_inl(\d+)_/, declaredNames(m));
 
   const usedParams = new Set<string>();
   const probeParam = (e: Expr): void => {
@@ -194,6 +192,7 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
   const liftCalls = (e: Expr, lifted: Stmt[]): Expr =>
     mapExpr(e, (x) => {
       if (x.op !== 'call' || x.fn !== name) return x;
+      while (used.has(counter.n)) counter.n++;
       const p = `_inl${counter.n++}_`;
       const subst = new Map<string, Expr>();
       target.params.forEach((param, i) => {

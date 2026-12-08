@@ -13,7 +13,6 @@
 // before a provably entered loop; see hoistLocalInputs for its narrower safety rules.
 
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
-import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { freshTemp, namesVisibleIn, tempCounter } from '../fresh-names.js';
 import {
@@ -313,7 +312,6 @@ export function licm(m: ModuleDecl): ModuleDecl {
       bounds.set(c.name, c.wgslValue);
     }
   }
-  const scope = moduleDeclaredNames(m);
-  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f, scope);
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f);
   return { ...m, funcs: m.funcs.map((f) => licmFn(f, writes, reads, bounds, visibleIn)) };
 }

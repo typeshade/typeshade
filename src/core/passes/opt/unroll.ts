@@ -1,18 +1,17 @@
 import type { Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
-import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { eachStmtExpr } from '../../ir/visit.js';
-import { namesVisibleIn } from '../fresh-names.js';
+import { familyIndices, namesVisibleIn, type IndexCounter } from '../fresh-names.js';
 import { fnWrites, type FnWrites } from '../effects.js';
 import { promoteWrites } from './promote-vars.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
-import { seedSuffix, tryUnroll } from './unroll/copies.js';
+import { seedSuffix, tryUnroll, UNROLL_NAME } from './unroll/copies.js';
 import { intConsts, type ForStmt, type IntConsts } from './unroll/trip-count.js';
 
-export { seedSuffix, tryUnroll } from './unroll/copies.js';
+export { seedSuffix, tryUnroll, UNROLL_NAME } from './unroll/copies.js';
 export { analyzeLoop, intConsts, type IntConsts } from './unroll/trip-count.js';
 
 interface FnScope {
-  readonly counter: { n: number };
+  readonly counter: IndexCounter;
   readonly writes: FnWrites;
   readonly taken: Set<string>;
   readonly consts: IntConsts;
@@ -65,7 +64,6 @@ function namesTheFunctionDeclares(f: FuncDecl): Set<string> {
 
 export function unrollLoops(m: ModuleDecl): ModuleDecl {
   const consts = intConsts(m);
-  const scope = moduleDeclaredNames(m);
   return {
     ...m,
     funcs: m.funcs.map((f): FuncDecl =>
@@ -74,7 +72,10 @@ export function unrollLoops(m: ModuleDecl): ModuleDecl {
         : {
             ...f,
             body: unrollInnerLoopsFirst(f.body, {
-              counter: { n: seedSuffix(namesVisibleIn(m, f, scope)) },
+              counter: {
+                n: seedSuffix(f.body),
+                used: familyIndices(UNROLL_NAME, namesVisibleIn(m, f)),
+              },
               writes: fnWrites(m),
               taken: namesTheFunctionDeclares(f),
               consts,
