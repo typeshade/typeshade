@@ -39,6 +39,7 @@ import { kernelWorkgroups, u } from '../kernel-workgroup.js';
 import { fnReads, fnWrites } from './effects.js';
 import {
   ATOMIC_OF,
+  argsRefusal,
   atomicArray,
   boolT,
   declaredNames,
@@ -182,10 +183,8 @@ export function lowerKernel(
     ...m.structs.map((s) => s.name),
     ...m.bindings.map((b) => b.name),
   ]);
-  if (taken.has(argsStruct) || taken.has(argsBinding))
-    return {
-      noGpu: `the module already declares "${argsBinding}", the name the call's uniform takes`,
-    };
+  const refused = argsRefusal(f, taken, argsStruct, argsBinding);
+  if (refused !== undefined) return { noGpu: refused };
   const afterLoops = f.body.slice(lastLoop + 1).filter((st) => st.s !== 'return');
   const lengthsRead = new Set([
     ...(stores.length > 0 ? pushCountsIn(afterLoops) : []),

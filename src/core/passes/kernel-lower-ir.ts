@@ -19,6 +19,7 @@ import {
 export { rangeOf } from './kernel-lower-ir/loop-range.js';
 export {
   declaredNames,
+  argsRefusal,
   KERNEL_WRITER_NAMES,
   kernelReservedWgsl,
   moduleScopeNames,
@@ -54,7 +55,8 @@ export function entryRewrite(
   const scalarSet = new Set(c.scalars);
   const arraySet = new Set(c.arrays);
   const rewrite = (e: Expr): Expr => {
-    if (e.op === 'param' && scalarSet.has(e.name)) return field(e.name, e.type);
+    if (e.op === 'param' && scalarSet.has(e.name))
+      return field(c.scalarFields?.get(e.name) ?? e.name, e.type);
     if (e.op === 'param' && arraySet.has(e.name))
       return { op: 'varref', type: e.type, name: c.bindingNames.get(e.name) ?? e.name };
     const pushed = e.op === 'call' && e.fn === 'pushCount' ? e.args[0] : undefined;
@@ -117,7 +119,7 @@ export function argsOf(c: LoopCtx): (name: string, type: ShaderType) => Expr {
     op: 'member',
     type,
     base: args,
-    field: c.scalarFields?.get(name) ?? name,
+    field: name,
   });
 }
 

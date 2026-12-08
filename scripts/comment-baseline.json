@@ -414,7 +414,7 @@
   "src/core/spec-conformance/stage-rules.test.ts": 76,
   "src/core/spec-conformance/surface-names.test.ts": 198,
   "src/core/spelling-plan.test.ts": 17,
-  "src/core/spelling-plan.ts": 76,
+  "src/core/spelling-plan.ts": 73,
   "src/core/stage-propagation.test.ts": 14,
   "src/core/std140.ts": 14,
   "src/core/subgroup-probe.test.ts": 5,

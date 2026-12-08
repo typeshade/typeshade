@@ -146,33 +146,39 @@ use parameter 'P' as type`). A vertex parameter `P` gave `float P = a_P;` beside
 - **A kernel parameter or a module name that hides a GLSL built-in function is respelled, so the
   call of the builtin stays valid** (bug fix, Rule 3.2 and Rule 13.1, closes #2052). Before,
   `const K: f32 = sqrt(-1.)` and a kernel `addK(out: array<f32>, sqrt: array<f32>)` gave the GLSL
-  `uniform sampler2D sqrt;` with `float _k_K = sqrt(_c5);`, and ANGLE refused it (`'sqrt' : function
-name expected`). Now the plan gives the name a fresh spelling on GLSL, as it does on WGSL (`sqrt_`):
-  `uniform sampler2D sqrt_;` and `float _k_K = sqrt(_c5);`. `reads[].glsl` of the face and `emittedGlsl`
-  of the reflection say `sqrt_`, and the runtime binds the sampler by that name. The same rule holds
-  for a scalar parameter (`mix` gives the uniform `mix_`; the face's `uniforms[].glsl` says so), for a
-  storage binding, a module constant, a module variable and a struct. The family was measured on Tint
-  and on ANGLE: 360 kernel programs (array, written array, scalar and length parameters named like a
-  built-in function, a helper, a struct, a module constant or variable, a reserved word, or a name the
-  writer makes), on the device path and the fuse path, with and without a lifted constant, and 96
-  entry-module programs. A kernel array parameter named like a module constant, a struct or a helper
-  that the module keeps (`MC`, `S`) gave `redeclaration` on Tint and `redefinition` on ANGLE; the
-  binding takes `MC_` now. A kernel array named `_sfetch`, `typeshade_frag_pos`, `_k`, `_dispatch`,
-  `_out` or `_start`, and a scalar named `gl_x`, `a__b` or `texture`, were refused or hid a name of
-  the program; the scalar of a reserved name no longer drops the WebGL2 face. Every valid program whose
-  emitted GLSL changes: a module constant, module variable, struct or non-host binding named like one
-  of the 89 GLSL ES 3.00 built-in functions (`step`, `length`, `sign`, `mix`, …) takes the suffix
-  (`const float step = 0.5;` gives `const float step_ = 0.5;`, `uniform sampler2D length;` gives
-  `length_`), whether or not the module calls the builtin (the plan reads the authored module); a
-  kernel scalar parameter of such a name takes it in the face's uniform; a non-host binding named
-  like another module-scope name or like `_sfetch`, `_sfetchU`, `_sfetchI`, `_f2u`, `_f2i`, `_start`
-  or `typeshade_frag_pos` takes it on both targets (only a program that Tint or ANGLE refused has
-  such a pair). WGSL text is unchanged except for those pairs. No name or diagnostic is added.
-  `typeshade/emit` rises from 128437 to 128578 bytes gzipped (`bytes`, `split.initial`,
-  `split.total`) and `typeshade/fuse` from 127433 to 127456 (`bytes`); `typeshade/runtime` falls to
-  186539; each stays under its ceiling. A kernel scalar parameter named `_n` or `_start` still
-  clashes with the args struct on WGSL, and the other locals of the kernel lowering (`_lo`, `_hi`,
-  `_sg…`) are not kept apart from array parameters; both stay open.
+  `uniform sampler2D sqrt;` with `float _k_K = sqrt(_c5);`, and ANGLE refused it with
+  `'sqrt' : function name expected`. Now the plan gives the name a fresh spelling on GLSL, as it
+  does on WGSL: `uniform sampler2D sqrt_;` and `float _k_K = sqrt(_c5);`. `reads[].glsl` of the face
+  and `emittedGlsl` of the reflection say `sqrt_`, and the runtime binds the sampler by that name.
+  The same rule holds for a scalar parameter (`mix` gives the uniform `mix_`, and `uniforms[].glsl`
+  of the face says so), for a storage binding, a module constant, a module variable and a struct.
+  The family was measured on Tint and on ANGLE: 360 kernel programs (array, written array, scalar
+  and length parameters named like a built-in function, a helper, a struct, a module constant or
+  variable, a reserved word, or a name the writer makes), on the device path and the fuse path,
+  with and without a lifted constant, and 96 entry-module programs. A kernel array parameter named
+  like a module constant, a struct or a helper that the module keeps (`MC`, `S`) gave
+  `redeclaration` on Tint and `redefinition` on ANGLE; the binding takes `MC_` now. A kernel array
+  named `_sfetch`, `typeshade_frag_pos`, `_k`, `_dispatch`, `_out` or `_start`, and a scalar named
+  `gl_x`, `a__b` or `texture`, were refused or hid a name of the program; the scalar of a reserved
+  name no longer drops the WebGL2 face. A kernel scalar parameter `_k` was silently wrong on
+  WebGL2 (the loop's own local hid the uniform) and is right now. A kernel scalar parameter named
+  like a field of the call's own uniform (`_start`, `_n`, `_in`, `_out`, `_at0`, `_off0`) gave
+  WGSL that Tint refused and, on WebGL2, a refusal or a wrong value; the call now has no GPU tier
+  (`noGpu` says why) and runs on the CPU tier, which gives the value. Every valid program whose
+  emitted GLSL changes: a module constant, module variable, struct or non-host binding named like
+  one of the 89 GLSL ES 3.00 built-in functions (`step`, `length`, `sign`, `mix`, …) takes the
+  suffix (`const float step = 0.5;` gives `const float step_ = 0.5;`, `uniform sampler2D length;`
+  gives `length_`), whether or not the module calls the builtin (the plan reads the authored
+  module); a kernel scalar parameter of such a name takes it in the face's uniform; a non-host
+  binding named like another module-scope name or like `_sfetch`, `_sfetchU`, `_sfetchI`, `_f2u`,
+  `_f2i`, `_start` or `typeshade_frag_pos` takes it on both targets (only a program that Tint or
+  ANGLE refused has such a pair). WGSL text is unchanged except for those pairs and for a kernel
+  array named `_n`, `_start`, `_out` or `_dispatch`. No name or diagnostic is added.
+  `typeshade/emit` rises from 128437 to 128579 bytes gzipped (`bytes`, `split.initial`,
+  `split.total`) and `typeshade/fuse` from 127433 to 127456 (`bytes`); `typeshade/runtime` measures
+  186538, under its budget. Each stays under its ceiling.
+  The other locals of the kernel lowering (`_lo`, `_hi`, `_sg…`) are not kept apart from array
+  parameters; that stays open.
 - **A refused `blend_src` or `interpolate` value gives one diagnostic, and says why**
   (bug fix, Rule 12.4 and Rule 6.6, closes #2061). Before, `{ blend_src: N.Z }` (a namespace
   member) gave the `TS8014` of the namespace and the `TS8010` slot sentence of its struct, and

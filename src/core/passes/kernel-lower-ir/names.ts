@@ -1,10 +1,28 @@
-import type { ModuleDecl, Stmt } from '../../ir/nodes.js';
+import type { FuncDecl, ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { mapStmtExpr } from '../../ir/visit.js';
 import { WGSL_RESERVED } from '../../reserved-words.js';
+import { isRuntimeArray } from './walk.js';
 
 export const KERNEL_WRITER_NAMES: ReadonlySet<string> = new Set(
   '_k _kc _live _gid _nwg _wid _start _n _dispatch _out'.split(' '),
 );
+
+const isKernelArgsField = (name: string): boolean =>
+  /^(?:_start|_n|_in|_out|_at\d+|_off\d+)$/u.test(name);
+
+export function argsRefusal(
+  f: FuncDecl,
+  taken: ReadonlySet<string>,
+  argsStruct: string,
+  argsBinding: string,
+): string | undefined {
+  const clash = f.params.find((p) => !isRuntimeArray(p.type) && isKernelArgsField(p.name));
+  if (clash !== undefined)
+    return `the parameter "${clash.name}" has the name of a field that the call's own uniform holds`;
+  if (taken.has(argsStruct) || taken.has(argsBinding))
+    return `the module already declares "${argsBinding}", the name the call's uniform takes`;
+  return undefined;
+}
 
 export const kernelReservedWgsl = (name: string): boolean =>
   WGSL_RESERVED.has(name) || KERNEL_WRITER_NAMES.has(name);

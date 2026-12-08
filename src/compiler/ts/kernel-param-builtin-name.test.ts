@@ -1,6 +1,9 @@
 // Verifies: Rule 3.2 (docs/language-design.md; traced in reqs/).
-import { describe, expect, it } from 'vitest';
-import { resolve } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { bothTake } from '../../testing/both-halves.js';
 import { reflect } from '../../core/reflect.js';
 import { WGSL_PREDECLARED } from '../../core/reserved-words.js';
@@ -125,5 +128,59 @@ declare const st: storage<f32[]>;
     const fragment = result.glsl!.fragment;
     expect(fragment).toContain('texelFetch_');
     expect(fragment).toMatch(/return texelFetch\(t, /u);
+  });
+});
+
+const dirs: string[] = [];
+afterAll(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+
+describe("a kernel scalar parameter named like a field of the call's own uniform", () => {
+  const program = (
+    name: string,
+    type: string,
+  ): string => `export function f(out: array<f32>, src: array<f32>, ${name}: ${type}): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = src[i] + ${type === 'f32' ? name : `f32(${name})`}; }
+}
+`;
+
+  for (const name of ['_start', '_n', '_in', '_out', '_off0', '_at0']) {
+    for (const type of ['u32', 'i32', 'f32']) {
+      it(`${name}: ${type} runs on no GPU tier and the CPU tier gives the value`, async () => {
+        const source = HEADER + program(name, type);
+        bothTake(source);
+        const face = hostFace(source, { fileName: '/app/m.shade.ts', runtime: RUNTIME });
+        expect(face.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+        const kernel = face.exports?.find((e) => e.kind === 'kernel')?.face as unknown as {
+          gpu?: unknown;
+          gl?: unknown;
+          noGpu?: string;
+        };
+        expect(kernel.gpu).toBeUndefined();
+        expect(kernel.gl).toBeUndefined();
+        expect(kernel.noGpu).toContain(`the parameter "${name}"`);
+        const dir = mkdtempSync(join(tmpdir(), 'typeshade-kernel-args-'));
+        dirs.push(dir);
+        writeFileSync(join(dir, 'm.shade.mjs'), face.code!);
+        const loaded = (await import(pathToFileURL(join(dir, 'm.shade.mjs')).href)) as {
+          f: (out: Float32Array, src: Float32Array, n: number) => Promise<void>;
+        };
+        const src = Float32Array.from([0.25, 1.75, 3.25]);
+        const out = new Float32Array(3);
+        await loaded.f(out, src, 100);
+        expect([...out]).toEqual([100.25, 101.75, 103.25]);
+      });
+    }
+  }
+
+  it('_k: the uniform has one entry for the scalar, and the loop reads its own start', () => {
+    const { loop } = kernelOf(program('_k', 'u32'), false);
+    expect(loop.uniforms.map((u) => [u.name, u.glsl])).toEqual([
+      ['_k', '_k_'],
+      ['_start', '_start'],
+    ]);
+    expect(loop.glsl).toContain('uint i = (_start + uint(_k));');
+    expect(declares(loop.glsl, 'uint', '_k_')).toBe(true);
   });
 });

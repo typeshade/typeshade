@@ -82,6 +82,9 @@ export function lowerKernelGl(
       noWebgl2: `it takes the Map or Set "${collection.name}", which is not supported yet on the WebGL2 tier (Rule 11.8, change 0080)`,
     };
   const scalars = f.params.filter((p) => !isRuntimeArray(p.type));
+  const clash = scalars.find((p) => p.name === '_start');
+  if (clash !== undefined)
+    return { noWebgl2: `the parameter "_start" has the name of the loop's own start uniform` };
   const arrays = f.params.filter((p) => isRuntimeArray(p.type));
   // Rule 3.4: the WebGL2 program names each array's sampler, so a GLSL reserved word gets a
   // fresh spelling here, and the host keeps the authored name.

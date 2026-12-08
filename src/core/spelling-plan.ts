@@ -211,9 +211,6 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
 
   // Helper functions: a name the target cannot spell or predeclares.
   const funcs = allocate(helpers, hidesPredeclared, hidesPredeclared);
-  // A module-scope name that the target predeclares hides the predeclared name for the whole
-  // module (Proposal 0070, Q1b, Tint: `const max` refuses `max(...)`; ANGLE: `uniform sampler2D
-  // sqrt` refuses `sqrt(...)`, #2052). Such a name takes a fresh spelling.
   const predeclaredHere = t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS;
   const shadowed = (name: string): boolean =>
     unspell(name) || writerOwned(name) || predeclaredHere.has(name);
