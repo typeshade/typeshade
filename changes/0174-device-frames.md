@@ -1,7 +1,7 @@
 ---
 id: '0174'
 title: A host records frames, passes and draws on the Device, and createRuntime() and runtime() go
-status: draft
+status: accepted
 rules:
   - '8.24'
   - '11.8'
@@ -42,13 +42,13 @@ downstream:
 
 **Document control**
 
-| Field                         | Record                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0174, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                      |
-| Date and attribution          | 2026-12-08, UTC (the drafting date). A Claude Code session drafted it for the orchestrating session. On 2026-12-08 the owner said, about the split of runtime and device: "제 결정이 잘못된 걸 수도 있어요. 이전 결정에 연연하지 말고 결정해봐요". The orchestrating session made the decision that this text records (decisions 1 to 5). This is no approval. |
-| Applicability / Effectivity   | `typeshade/runtime`: `src/runtime/device.ts`, `src/runtime/runtime.ts`, `src/runtime/gl.ts`, `src/runtime/program.ts`, `src/runtime/resources.ts`, `src/core/host-entry.ts` (`configure({ runtime })`, `src/core/owner.ts`). The WebGPU, WebGL2 and CPU tiers. No release version is assigned (OD-6).                                                          |
-| Review baseline               | `origin/main` at `41018902` (2026-12-08).                                                                                                                                                                                                                                                                                                                      |
-| Review and revision authority | The pull request is #2151. The first commit of this text (`d9322fad`) had no pull request assigned. Git records revisions. PR review and merge records establish decisions.                                                                                                                                                                                    |
+| Field                         | Record                                                                                                                                                                                                                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity and status           | Proposal 0174, `status: accepted`. The front matter is the identity and lifecycle authority. The status becomes `accepted` when this pull request merges.                                                                                                                                             |
+| Date and attribution          | 2026-12-08, UTC (the drafting date and the date of the owner's answers). A Claude Code session drafted it for the orchestrating session. The orchestrating session relayed the owner's answers to this session in a message on 2026-12-08. The owner's words are quoted in "Decisions of the owner".  |
+| Applicability / Effectivity   | `typeshade/runtime`: `src/runtime/device.ts`, `src/runtime/runtime.ts`, `src/runtime/gl.ts`, `src/runtime/program.ts`, `src/runtime/resources.ts`, `src/core/host-entry.ts` (`configure({ runtime })`, `src/core/owner.ts`). The WebGPU, WebGL2 and CPU tiers. No release version is assigned (OD-6). |
+| Review baseline               | `origin/main` at `41018902` (2026-12-08).                                                                                                                                                                                                                                                             |
+| Review and revision authority | The pull request is #2151. The first commit of this text (`d9322fad`) had no pull request assigned. Git records revisions. PR review and merge records establish decisions.                                                                                                                           |
 
 Each statement is labelled where the difference matters: **Fact** (read in the tree at the baseline), **Proposal**, **Decision** (made by the orchestrating session, for the owner's acceptance), **Estimate**, **Unknown**.
 
@@ -182,7 +182,7 @@ Amendment A2 of change 0120 withdrew item 3 on 2026-11-09. **Fact.** The owner j
 **Costs.**
 
 - Two ways to draw remain, as today: the entry call `fs(canvas, bindings)` and the frame forms. This proposal does not join them. 0138's milestone 5 may.
-- 0120 Amendment A2 withdrew `load`, `frame` and `submit` on `Device`. This proposal makes that withdrawal wrong for those members. Question 0 of the section "Decisions for the owner" asks the owner to confirm it.
+- 0120 Amendment A2 withdrew `load`, `frame` and `submit` on `Device`. This proposal makes that withdrawal wrong for those members. The owner accepted this change on 2026-12-08 (question 0, "Decisions of the owner").
 - `Device` gets larger. `src/runtime/device.ts` is 927 lines and is in `scripts/file-size-baseline.json`. The change first moves one responsibility out (CLAUDE.md, File size).
 - A host that cast `rt.device` with the type parameter, `createRuntime<GPUDevice>()`, writes `device.native as GPUDevice`. `Device.native` is `object | null`, since the CPU tier has none.
 - The bundle. OD-18 records, for 2026-12-08 (#2116), 6 bytes of room in `split.initial` of `typeshade/runtime` against its ceiling. Milestone 1 adds code to that bundle (a lazy import of the frame layer is one way to keep it out of the initial download). **Estimate**: unknown. The implementing pull request measures it with `bun scripts/bundle-boundary.ts`. A number that would pass its ceiling stops the work and goes to the owner (CLAUDE.md, Merging; OD-18).
@@ -321,45 +321,35 @@ Not applicable: this proposal adds no author-facing name, no rule construct, no 
 - **Estimate, bundle.** The change adds code to `typeshade/runtime`, and milestone 4 removes `createRuntime` and `runtime()`. **Unknown** until measured. The room is 6 bytes in `split.initial` (OD-18, #2116). A number that would pass its ceiling stops the pull request and goes to the owner.
 - **Compatibility.** A host that calls `createRuntime`, `runtime()` or `configure({ runtime })` changes its code before milestone 4. OD-6 owes no warning release. The in-tree call sites are counted above.
 - **Dependencies.** Milestone 2 depends on the count of `glContext()` call sites (C1). Milestone 4 depends on milestone 2 and on the migration of every in-tree call site.
-- **Decisions to resolve before acceptance.** The questions below.
+- **Decisions to resolve before acceptance.** None open. The owner answered questions 0 to 4 ("Decisions of the owner"); the open items have their next actions there.
 
-## Decisions for the owner
+## Decisions of the owner
 
-Question 0 and questions 1 to 4. The recommendation comes first in each.
+**Fact.** On 2026-12-08 the orchestrating session showed the owner the example before and after and the questions 0 to 4, with the recommendation first in each. The owner answered: "모두 추천대로" (all as recommended). Earlier that day, about the split of runtime and device, the owner said: "제 결정이 잘못된 걸 수도 있어요. 이전 결정에 연연하지 말고 결정해봐요". This session did not hear the answer. It received the answer from the orchestrating session by message, and it records it as relayed.
 
-0. **Confirm that this proposal replaces the withdrawal of 0120 Amendment A2 for `load`, `frame`, `sampler`, `submit` and `native` on `Device`.**
-   - Action: accept the proposal, so that `Device` gets the members of `Runtime` as they are and no `draw`.
-   - Reason: the owner said on 2026-12-08 to decide without being bound by the earlier decisions. A2 is a decision of 2026-11-09 and is not an entry.
-   - Risk: the host code that the owner judged scattered on 2026-11-09 comes back in part. The difference is that no new call form is added (table above).
-   - Undone: yes, until milestone 4 removes `createRuntime`. After that, only by a new proposal.
-   - Example: `device.load(scene)`, `device.frame()`. No `device.draw(…)`.
-1. **`runtime()` has no successor. A host keeps the `Device` that `createDevice()` returns.** (Recommended.)
-   - Action: remove `runtime()` with no function in its place. The default owner of the call layer stays and has no name for a host.
-   - Reason: 0138 Q8 ("createDevice 하나") withdrew `device()` from the exports. A function that returns a shared default would be a second way to open a device.
-   - Risk: a host that mixed bare kernel calls with `runtime()`'s frames had one `GPUDevice`. After, it has two unless it writes `using _ = device.use()` or passes `device.array` buffers. A texture of one owner in a call of another owner is refused with both names.
-   - Undone: yes, before milestone 4.
-   - Example, before: `const rt = await runtime();`. After: `const device = await createDevice();`.
-   - Other options: (b) export a function that returns the default device; (c) make `createDevice()` with no option return one shared device. Both change `createDevice()` or add a name, and are not recommended.
-2. **A `cpu` Device runs frames on the CPU backend of the RHI.** (Recommended.)
-   - Action: `device.frame()` on a Device that opened on the `cpu` tier records into the RHI CPU backend and its rasterizer (0120 item 5, delivered). `createDevice()` keeps its default of `['webgpu', 'webgl2', 'cpu']`. The sentence "not supported yet on the cpu tier" refuses what the backend does not run (OD-11, OD-13).
-   - Reason: Rule 11.8 gives one tier policy per owner. `RuntimeImpl` already runs on the CPU backend in its tests.
-   - Risk: a host that wanted a GPU gets the CPU rasterizer where no GPU opens. `device.tier` and `device.skipped` show it. To keep the old behaviour, write `prefer: ['webgpu', 'webgl2']`. **Unknown:** how many forms the CPU backend refuses. Milestone 1 lists them.
-   - Undone: yes.
-   - Example: `createDevice({ prefer: ['webgpu', 'webgl2'] })` is what `createRuntime()` did.
-   - Other option: refuse `device.frame()` on a `cpu` Device with a sentence, until the owner asks for it.
-3. **`console` and `consoleBytes` govern the frames and the `submit` of the Device, as they do for the runtime.** (Recommended.)
-   - Action: `DeviceOptions.console` and `consoleBytes` take the meaning of `RuntimeOptions.console` and `consoleBytes`. Entry calls and kernel calls keep their own print path.
-   - Reason: "No new call form": the option moves as it is.
-   - Risk: a Device has two routes of console lines. A host that gives a sink still sees the lines of an entry call printed.
-   - Undone: yes. Widening the option later is additive.
-   - Example: `createDevice({ console: (lines) => sink(lines) })` catches the lines of `frame.submit()`.
-   - Other option: the option governs every console line of the owner, which needs a change of the call layer.
-4. **The hatch is named `Device.native`.** (Recommended.)
-   - Action: `Runtime.device` becomes `Device.native`, type `object | null`.
-   - Reason: `Device` has no member called `device` and `device.device` reads badly. `RhiDevice.native` and 0120 item 3 use `native`.
-   - Risk: a new host name, shown here as OD-14 asks. No author writes it.
-   - Undone: yes, before milestone 4.
-   - Example, before: `context.configure({ device: rt.device as GPUDevice })`. After: `context.configure({ device: device.native as GPUDevice })`.
+| #   | Question                                    | Decision (owner, 2026-12-08, "모두 추천대로")                                                                                                                                                                                                               |
+| --- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0   | Replace the withdrawal of 0120 Amendment A2 | Accepted. `Device` gets the members of `Runtime` as they are: `load`, `texture`, `sampler`, `frame()`, `submit`, and `native`. No `draw`. 0120 A2's withdrawal of `load`, `frame` and `submit` on `Device` no longer holds for these members.               |
+| 1   | A successor of `runtime()`                  | `runtime()` has no successor. A host keeps the `Device` that `createDevice()` returns. The default owner of the call layer stays and has no name for a host.                                                                                                |
+| 2   | Frames on a `cpu` Device                    | `device.frame()` on a `cpu` Device records into the RHI CPU backend. `createDevice()` keeps its default of `['webgpu', 'webgl2', 'cpu']`. What the backend does not run is refused with "not supported yet" (OD-11, OD-13). Milestone 1 lists the refusals. |
+| 3   | The scope of `console` and `consoleBytes`   | They govern the frames and the `submit` of the Device. Entry calls and kernel calls keep their own print path.                                                                                                                                              |
+| 4   | The name of the escape hatch                | `Device.native`, type `object \| null`.                                                                                                                                                                                                                     |
+
+The question texts, with their actions, reasons, risks and examples, are in the revision `3376b733` of this file (Git history).
+
+**Scope of the acceptance.** The acceptance covers the direction (decisions 1 to 5 of "Why") and the names `native`, `device.load`, `device.frame`, `device.sampler` and `device.submit`. They are host names, and no author writes them. Each implementing pull request that adds an author-facing name still shows its example before and after to the owner before its merge (OD-14, "What stays with the owner"; `CLAUDE.md`, Merging).
+
+**Open items that stay open.** Each has its next action.
+
+| Open item                                                                                                      | Next action                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| The room of `typeshade/runtime` `split.initial` is 6 bytes (OD-18, #2116). The rise of milestone 1 is unknown. | Milestone 1 measures with `bun scripts/bundle-boundary.ts`. A number that would pass its ceiling stops the work and goes to the owner. |
+| The count of `glContext()` call sites (C1) is unknown.                                                         | Milestone 2 starts with the count. It may need its own amendment.                                                                      |
+| Two `CpuTexture` classes exist (C6).                                                                           | Milestone 1 reconciles them and holds the result with a test of a kernel call and a frame on one texture.                              |
+| The site and the four libraries are not searched.                                                              | The implementing pull requests search them (`changes/README.md`, A need from a downstream repository).                                 |
+| Whether `wait()` covers a frame that `device.submit` submitted is unverified.                                  | Milestone 1 holds it with a test.                                                                                                      |
+| The CPU backend's list of refusals for frames is unknown.                                                      | Milestone 1 lists it (decision 2).                                                                                                     |
+| The amendment of 0138 (two statements) is owed.                                                                | A pull request of its own, after this one merges.                                                                                      |
 
 ## Plan
 
@@ -380,11 +370,16 @@ Texture write (0050) and mip levels (#637) are out of scope. They land on the sh
 
 ### Independent review record
 
-This record does not yet apply. The drafting session wrote this text and cannot review it. The review runs before the owner decides (`README.md`, Independent review). It has no reviewer, no date and no findings yet.
+The drafting session wrote this text and cannot review it. **Status: not yet run.** The orchestrating session runs one independent review before the merge. This record has no reviewer, no date and no findings. The review's findings and the author's answers go in this section when it has run. `README.md` says a proposal with no review record is not ready for the owner's decision. The owner answered before the review ran, so the review is open as a deviation: disposition open, next action the review.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the owner's answer to questions 0 to 4, a merge of this pull request with `status: accepted`, an independent review record, and the amendment of 0138. No approver, no responsibility and no date are assigned.
+- Decision: the owner answered questions 0 to 4 on 2026-12-08 with "모두 추천대로". The orchestrating session relayed the answer by message. The owner's words are in "Decisions of the owner".
+- Evidence: this pull request, #2151. The merge with `status: accepted` records the acceptance. The merge record is not yet written, since the pull request has not merged.
+- Approved revision: the text of this pull request at its merge, with the head recorded in the merge. The orchestrating session reads the final head.
+- Scope: the direction, the five decisions of "Why", the decisions 0 to 4 of the owner and the plan below. The scope excludes every open item above.
+- Responsibilities and dates: unassigned. No milestone date is agreed.
+- Plan: milestones 1 to 5 of "Plan". The amendment of 0138 follows this merge.
 
 ### Configuration and validation record
 
