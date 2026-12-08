@@ -100,12 +100,13 @@ describe('an entry parameter named like a name the GLSL writer declares (#2121)'
     expect(fragment).toContain('_ret = vec4((_sfetch_ + _sfetch(st, int(0))), 0.0, 0.0, 1.0);');
   });
 
-  it('vertex input: the attribute keeps the spelling that its prefix gives', () => {
+  it('vertex input: the local of main takes a fresh spelling, so the helper stays callable', () => {
     const { pack } = packOf(vertexInput('_sfetch'));
     const vertex = vertexOf(pack, 'vs');
-    expect(vertex).toContain('layout(location = 0) in float a0_sfetch;');
+    expect(vertex).toContain('layout(location = 0) in float a0_sfetch_;');
     expect(vertex).toContain('float _sfetch(sampler2D t, int i) {');
-    expect(vertex).not.toContain('_sfetch_');
+    expect(vertex).toContain('float _sfetch_ = a0_sfetch_;');
+    expect(vertex).toContain('_sfetch(st, int(0))');
   });
 
   it('two vertex entries and one fragment entry: every stage names the varying alike', () => {

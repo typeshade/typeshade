@@ -8102,14 +8102,15 @@ predeclared name in the whole module. On GLSL these names are the built-in funct
 `sqrt_`. An entry named like a WGSL predeclared name does the same: `fn fract` as an entry would
 hide the builtin `fract` that `random(p)` expands to. A binding that the host does not own takes a
 fresh spelling when it is named like another module name. A kernel array parameter is such a
-binding. The same holds for a binding named like a name the GLSL writer declares (`_sfetch`).
+binding. The same holds for a binding named like a name the GLSL writer declares (`_sfetch`, `_idiv`, `_popcnt`).
 An entry parameter or an entry struct field of such a name takes a fresh GLSL spelling too, the same
 on both sides of a varying.
 An entry struct field named like a GLSL built-in function (`sqrt`, `mix`, `texelFetch`) takes one as
 an entry parameter does. Otherwise `in float sqrt;` hides the function where the stage calls it.
 `emitted` in the reflection says the spelling. A local or a helper parameter named like a builtin
 its function calls takes a fresh spelling for the same reason.
-So does a local or a helper parameter named like a name the GLSL writer declares (`_sfetch`).
+So does a local or a helper parameter named like a name the GLSL writer declares (`_sfetch`, `_idiv`).
+So does a vertex input parameter of such a name.
 A kernel scalar parameter named like
 a field that the call's WGSL args struct holds loses the WebGPU tier. `_start` loses WebGL2 too.
 The other tiers run it. GLSL ES 3.00 spells every entry

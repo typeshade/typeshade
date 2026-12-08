@@ -90,7 +90,11 @@ export function respellEntryInterface(
   ]);
   for (const [name, kinds] of entryInterfaceGlobals(m, hostStructs)) {
     const clashes = (c: string): boolean =>
-      [...kinds].some((vertexInput) => scope.has(vertexInput ? glslVertexInputName(c) : c));
+      [...kinds].some((vertexInput) =>
+        vertexInput
+          ? scope.has(glslVertexInputName(c)) || GLSL_WRITER_GLOBALS.has(c)
+          : scope.has(c),
+      );
     if (!clashes(members.get(name) ?? name)) continue;
     const fresh = freshSpelling(name, (c) => taken.has(c) || clashes(c), unspell);
     taken.add(fresh);
