@@ -128,6 +128,12 @@ export class TypeshadeHost implements ts.LanguageServiceHost {
     uri = normalizeSourcePath(uri);
     this.docs.delete(uri);
     this.imported.delete(uri);
+    if (!isAbsolutePath(uri)) {
+      this.workingDirectoryFiles.delete(`/${uri}`);
+      for (const file of [...this.workingDirectoryFiles]) {
+        if (this.imported.delete(file)) this.workingDirectoryFiles.delete(file);
+      }
+    }
     this.manifests.clear();
   }
 

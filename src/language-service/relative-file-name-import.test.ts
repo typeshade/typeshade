@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bothTake } from '../testing/both-halves.js';
+import { createTypeshadeLanguageService } from './service.js';
 
 const LIB = `"use typeshade";
 export function h(): f32 { return 1.0; }
@@ -30,5 +31,24 @@ describe('a file named relative to the working directory, importing a neighbour'
     const { asked, readDocument } = reading({ '/w/sub/lib.shade.ts': LIB });
     bothTake(USER, { fileName: '/w/sub/user.shade.ts', compile: { readDocument } });
     expect(asked).toEqual(['/w/sub/lib.shade.ts', '/w/sub/lib.shade.ts']);
+  });
+});
+
+describe('a relative document that is closed', () => {
+  it('leaves an absolute document of the same path reading absolute names', () => {
+    const asked: string[] = [];
+    const readDocument = (name: string): string | undefined => {
+      asked.push(name);
+      return name.endsWith('sub/lib.shade.ts') ? LIB : undefined;
+    };
+    const service = createTypeshadeLanguageService({ readDocument });
+    service.openDocument('sub/user.shade.ts', USER);
+    expect(service.getDiagnostics('sub/user.shade.ts')).toEqual([]);
+    expect(asked).toEqual(['sub/lib.shade.ts']);
+    service.closeDocument('sub/user.shade.ts');
+    asked.length = 0;
+    service.openDocument('/sub/user.shade.ts', USER);
+    expect(service.getDiagnostics('/sub/user.shade.ts')).toEqual([]);
+    expect(asked).toEqual(['/sub/lib.shade.ts']);
   });
 });

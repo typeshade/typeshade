@@ -144,7 +144,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   (a binding, an override, an entry point), so both halves report one diagnostic with one text. Also, a file named
   relative to the working directory (`sub/b.shade.ts`) imported `./a.shade.js` through the editor as TypeScript 2307,
   because the host asked `readDocument` for `/sub/a.shade.ts`. Now it asks for `sub/a.shade.ts`, as `compile()` does.
-  An absolute file name reads absolute names, as before. Open: two modules that the entry imports and that clash with
+  An absolute file name reads absolute names, as before; closing a relative document makes the host read absolute names again. Open: two modules that the entry imports and that clash with
   each other are still located in the later one, and the editor of the entry does not show them.
 
 - **A function that ends in a loop that never exits needs no `return` after it** (bug fix, OD-13, Rule 12.6, left by
