@@ -1,3 +1,5 @@
+// Verifies: Rule 11.11.
+
 import { describe, expect, it } from 'vitest';
 import { recordingRhi } from '../rhi/recording-rhi.js';
 import { fakeGl } from '../rhi/webgl2-fake-gl.js';
