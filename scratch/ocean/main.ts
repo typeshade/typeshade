@@ -1,5 +1,7 @@
 import { createRuntime, createSim, DEFAULTS, N, type OceanSettings } from './sim.ts';
 import { createScene, type CameraState, type SceneState } from './scene.ts';
+import { createTerrain } from './terragen.ts';
+import { TERRAIN, TERRAIN_N } from './settings.ts';
 
 const params = new URLSearchParams(location.search);
 const mode = params.get('mode') ?? 'interactive';
@@ -47,8 +49,12 @@ async function setup(withCanvas: boolean, W: number, H: number) {
     ctx = g;
   }
   const sim = await createSim(rt);
-  const scene = await createScene(rt, ctx, W, H, fmt);
-  return { rt, sim, scene };
+  const terrain = await createTerrain(rt);
+  const t0 = performance.now();
+  await terrain.generate(terrainFromQuery());
+  out.terrainMs = performance.now() - t0;
+  const scene = await createScene(rt, ctx, W, H, fmt, terrain.texture);
+  return { rt, sim, scene, terrain };
 }
 
 async function warmUp(sim: Awaited<ReturnType<typeof setup>>['sim'], s: OceanSettings, T: number, DT: number) {
@@ -67,16 +73,20 @@ async function render() {
   const W = num('w', 960), H = num('h', 540);
   const { sim, scene } = await setup(false, W, H);
   const s = settingsFromQuery();
-  const time = await warmUp(sim, s, num('t', 6), num('dt', 0.25));
-  const cam: CameraState = { azimuth: num('az', 2.5), elevation: num('el', 0.08), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0) };
-  const st: SceneState = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), turbidity: num('turb', 3), exposure: num('exp', 1) };
+  const T = num('t', 6), DT = num('dt', 0.25);
+  const time = await warmUp(sim, s, T, DT);
+  await scene.wetInit(s);
+  for (let t = Math.max(0, time - num('wetT', 12)); t < time; t += DT) await scene.wetStep(s, t + DT, DT);
+  const cam: CameraState = { azimuth: num('az', 2.5), elevation: num('el', 0.08), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
+  const st: SceneState = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 1), debug: num('debug', 0), waterOff: num('nowater', 0) };
   const t0 = performance.now();
-  await scene.draw(cam, st, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
+  await scene.draw(cam, st, s, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
   out.drawMs = performance.now() - t0;
   const px = await scene.read();
   const c = document.getElementById('p') as HTMLCanvasElement;
   c.width = W; c.height = H;
   c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), W, H), 0, 0);
+  if (params.has('png')) out.png = c.toDataURL('image/png');
   out.rendered = true;
   out.done = true;
 }
@@ -87,7 +97,7 @@ async function bench() {
   const s = settingsFromQuery();
   const time = await warmUp(sim, s, 1, 0.25);
   const cam: CameraState = { azimuth: 2.5, elevation: 0.08, radius: 20, height: 6 };
-  const st: SceneState = { sunElevation: 0.5, sunAzimuth: 2.9, turbidity: 3, exposure: 1 };
+  const st: SceneState = { sunElevation: 0.5, sunAzimuth: 2.9, exposure: 1 };
   const reps = num('reps', 5);
   const time1 = async (name: string, f: () => Promise<unknown>) => {
     await f();
@@ -98,12 +108,56 @@ async function bench() {
   const passes = await sim.passes(s);
   for (const [name, f] of Object.entries(passes)) await time1(`pass.${name}`, f);
   await time1('sim.step.all', () => sim.step(s, time, 0.25));
-  await time1('draw.frame', () => scene.draw(cam, st, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture }));
+  await time1('draw.frame', () => scene.draw(cam, st, s, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture }));
   await time1('empty.frame', () => rt.frame().submit());
   const ai = (rt as any).device.adapterInfo;
   out.adapter = ai ? `${ai.vendor} / ${ai.architecture} / ${ai.description}` : 'n/a';
   out.size = [W, H];
   out.grid = [params.get('gx') ?? 320, params.get('gy') ?? 180];
+  out.done = true;
+}
+
+function terrainFromQuery() {
+  const s: Record<string, number> = { ...TERRAIN };
+  for (const k of Object.keys(s)) if (params.has(k)) s[k] = Number(params.get(k));
+  return s as never as typeof TERRAIN;
+}
+
+async function terrainMap() {
+  const rt = await createRuntime();
+  const terrain = await createTerrain(rt);
+  const s = terrainFromQuery();
+  const t0 = performance.now();
+  await terrain.generate(s, (m) => console.log(m));
+  out.generateMs = performance.now() - t0;
+  out.timings = terrain.timings;
+  const px = await terrain.texture.readFloats();
+  const n = TERRAIN_N;
+  const c = document.getElementById('p') as HTMLCanvasElement;
+  c.width = n * 2; c.height = n;
+  const img = new ImageData(n * 2, n);
+  let lo = 1e9, hi = -1e9, land = 0, nan = 0;
+  for (let i = 0; i < n * n; i++) {
+    const h = px[i * 4]!, sand = px[i * 4 + 1]!, d = px[i * 4 + 2]!;
+    if (!Number.isFinite(h)) nan++;
+    lo = Math.min(lo, h); hi = Math.max(hi, h); if (h > 0) land++;
+    const x = i % n, y = (i / n) | 0;
+    const hx = (px[(y * n + Math.min(x + 1, n - 1)) * 4]! - px[(y * n + Math.max(x - 1, 0)) * 4]!) / 8;
+    const hy = (px[(Math.min(y + 1, n - 1) * n + x) * 4]! - px[(Math.max(y - 1, 0) * n + x) * 4]!) / 8;
+    const shade = Math.max(0.15, (1 - hx * 1.2 - hy * 0.8) / Math.hypot(1, hx, hy) * 0.8);
+    let r, g, b;
+    if (h < 0) { const t = Math.min(1, -h / 40); r = 190 - 170 * t; g = 215 - 140 * t; b = 225 - 80 * t; if (Math.abs(((-h) % 2) - 1) > 0.93) { r *= 0.8; g *= 0.8; b *= 0.8; } }
+    else { const t = Math.min(1, h / 120); r = (110 + 120 * t) * shade; g = (150 + 60 * t) * shade; b = (90 + 110 * t) * shade; }
+    img.data.set([r, g, b, 255], (y * n * 2 + x) * 4);
+    const j = (y * n * 2 + n + x) * 4;
+    img.data.set([sand * 255, Math.min(255, Math.abs(d) * 1.2), h > 0 ? 80 : 0, 255], j);
+  }
+  c.getContext('2d')!.putImageData(img, 0, 0);
+  out.png = c.toDataURL('image/png');
+  out.heightRange = [lo, hi]; out.landFraction = land / (n * n); out.nan = nan;
+  const row = (n / 2) | 0; const prof: number[] = [];
+  for (let x = 0; x < n; x += 4) prof.push(Math.round(px[(row * n + x) * 4]! * 10) / 10);
+  out.profile = prof.join(' ');
   out.done = true;
 }
 
@@ -113,7 +167,7 @@ async function interactive() {
   let s = { ...DEFAULTS };
   await sim.bake(s);
   const cam: CameraState = { azimuth: 2.5, elevation: 0.08, radius: 20, height: 6 };
-  const st: SceneState = { sunElevation: 0.5, sunAzimuth: 2.9, turbidity: 3, exposure: 1 };
+  const st: SceneState = { sunElevation: 0.5, sunAzimuth: 2.9, exposure: 1 };
   const canvas = document.getElementById('c') as HTMLCanvasElement;
   let drag = false;
   canvas.addEventListener('pointerdown', () => (drag = true));
@@ -132,7 +186,7 @@ async function interactive() {
     const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
     last = now; time += dt;
     await sim.step(s, time, dt);
-    await scene.draw(cam, st, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
+    await scene.draw(cam, st, s, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -143,6 +197,7 @@ async function interactive() {
     if (mode === 'layer1') await layer1();
     else if (mode === 'render') await render();
     else if (mode === 'bench') await bench();
+    else if (mode === 'terrain') await terrainMap();
     else await interactive();
   } catch (e) {
     out.error = String((e as Error)?.stack ?? e);

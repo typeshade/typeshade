@@ -30,11 +30,12 @@ try {
   page.on('pageerror', (e) => console.log('[pageerror]', e.message));
   await page.goto(`http://localhost:${port}/?mode=${mode}&${qs.join('&')}`);
   await page.waitForFunction(() => (window as any).__out?.done, null, { timeout: 280000 });
-  if (shot) await page.screenshot({ path: join(here, shot) });
   const out = await page.evaluate(() => (window as any).__out);
+  if (shot && out.png) { writeFileSync(join(here, shot), Buffer.from(String(out.png).split(',')[1]!, 'base64')); delete out.png; }
+  else if (shot) await page.screenshot({ path: join(here, shot) });
   mkdirSync(join(here, 'out'), { recursive: true });
   writeFileSync(join(here, 'out', `${mode}.json`), JSON.stringify(out));
-  console.log(JSON.stringify(out, (k, v) => (typeof v === 'string' && v.length > 200 ? `<${v.length} chars>` : v)).slice(0, 2000));
+  console.log(JSON.stringify(out, (k, v) => (typeof v === 'string' && v.length > 1500 ? `<${v.length} chars>` : v)).slice(0, 4000));
 } finally {
   await browser.close();
   server.close();

@@ -7,9 +7,9 @@ Target: WebGPU on headless Chromium, SwiftShader (`google / swiftshader`). Typed
 | --- | --- | --- |
 | 1. JONSWAP spectrum, per-frame evolve, radix-2 FFT 256x256, 3 cascades (400 m, 100 m, 15 m) | works, verified | `src/sim.shade.ts` |
 | 2. Jacobian of the displacement, foam accumulated and faded in a ping-pong texture | works | `src/sim.shade.ts` (`resolve`, `foam`) |
-| 3. Projected-grid mesh, vertex stage samples the displacement, normals from FFT slopes | works | `src/surface.shade.ts` (`vs`, `fs`) |
-| 4. Analytic sky with sun disc, Fresnel, GGX sun specular, depth colour, crest scattering | works | `src/surface.shade.ts` (`skyFs`, `fs`) |
-| 6. Seabed and see-through water: scene pass into colour and depth, screen-space refraction with fallback, thickness, per-channel absorption, in-scatter, Fresnel, soft edge | works (visual check only) | `src/terrain.shade.ts`, `src/surface.shade.ts` (`terrainVs`, `terrainFs`, `fs`) |
+| 3. Projected-grid mesh, vertex stage samples the displacement, normals from FFT slopes | works | `src/water.shade.ts` (`vs`, `fs`) |
+| 4. Analytic sky with sun disc, Fresnel, GGX sun specular, depth colour, crest scattering | works | `src/sky.shade.ts`, `src/water.shade.ts` |
+| 6. Seabed and see-through water: scene pass into colour and depth, screen-space refraction with fallback, thickness, per-channel absorption, in-scatter, Fresnel, soft edge | works (visual check only) | `src/terrain.shade.ts`, `src/scene.shade.ts`, `src/water.shade.ts` |
 | 7. Caustics on the bed from the surface slopes, faded with depth | works (visual check only) | `causticAt` |
 | 8. Shore: FFT waves attenuated by water depth, waterline foam, a wave train that runs up the beach | works (visual check only); wet sand is a static darkening by height, not a record of where the water was | `waveScale`, `swashLevel`, `fs` |
 | 5. Orbit camera, wind and sun controls | written (`index.html`, `main.ts` `interactive`), NOT run: canvas presentation is unusable in this Chromium (see finding 1) | `main.ts` |
@@ -26,7 +26,7 @@ Run: `bun scratch/ocean/run.ts render t=6 wind=16 az=6.0 sun=0.22 shot=x.png`, `
 5. **A host file cannot load a `.shade.ts` without the Vite plugin, and the repository has no package self-link.** `bun` and `node` fail on `export function` inside the shader, so constants shared with a plain-TypeScript reference had to move to `settings.ts`. In a checkout, `typeshade/runtime` needs an alias in `vite.config.mjs`; a prefix alias also captured `typeshade/runtime/internal` (`ENOTDIR`) and needed a regex alias. Kind: documentation hole.
 6. **`rt.sampler({ addressMode: 'repeat' })` is accepted and ignored** (the option is `address`). The sampler clamps, and the first image was garbage. `RenderState` refuses WebGPU-spelled keys; `SamplerOptions` does not (`src/runtime/resources.ts` reads only `filter`, `address`, `compare`). Kind: bug (inconsistent with the key check of `RenderState`).
 7. **`vec ** scalar` and `1 << s` for a `u32` are refused** (TS8003, both halves agree, texts are clear): `v ** vec3(2)`, `u32(1) << s`. `pow` is removed (TS8004, says `a ** b`). Cost: about ten edits in `sim.shade.ts`. Kind: ergonomics (the rules are deliberate; the cost is recorded).
-8. **TS8015 warning for a WebGPU-only module with two vertex entries** (`vs`, `skyVs`): the GLSL emit cannot pick one `main()`. `compile()` warns; the editor is silent. Kind: ergonomics.
+8. **TS8015 warning for a WebGPU-only module with two vertex entries** (`vs` and the full-screen triangle entry): the GLSL emit cannot pick one `main()`. `compile()` warns; the editor is silent. Kind: ergonomics.
 9. **Oracle bindings are shaped differently from GPU buffers**: an `array<vec4>` binding takes an array of tuples on the oracle and a flat scalar `Buffer` on the GPU. A flat zero array gave NaN with no message. Kind: documentation hole (surface section 64 / Rule 8.21).
 10. **Repository checks on a new directory**: `eslint scratch` fails with `Decorators are not valid here` on `@vertex` in `*.shade.ts`; `prettier --check scratch` flags 15 files. `docs:refs` passes (0 dead references). The checks were not edited. Kind: ergonomics (a shader outside `examples/` needs lint and format rules).
 11. **No complex type.** The FFT carries `vec2` and a hand-written `cmul`. Cost: small. Kind: ergonomics.
