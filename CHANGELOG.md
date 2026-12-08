@@ -135,6 +135,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **The default of a local function that reads a local is checked against its parameter's type** (bug fix, Rule 12.4,
+  OD-13, left by #2115 and #2124). Before, `const n: i32 = 1; const f = (a: f32 = n): f32 => a; return f(3.);`
+  compiled in both halves, because the compiler reads such a default only where a call omits the argument, and no call
+  did. A module-level function and a local function whose default reads a module constant gave `TS8003` for the same
+  mismatch. Now the compiler lowers the default inside the local function, where `n` is visible, and gives `TS8003`,
+  `The default for "a" is i32, and the parameter is f32.`, at the default, in both halves. A call that omits the
+  argument still gets the `TS8099` "not supported yet" sentence beside it. A default of the right type is unchanged.
+
 - **The editor takes a list of vector operations passed to an optional array parameter** (bug fix, Rule 12.7, left
   by #2123). Before, `function h(a?: array<vec3, 2>): vec3 { … }` with `const w = h([v * 2., q]);` compiled while the
   editor said `TS2322` ("Type 'number' is not assignable to type 'vec3'") on `v * 2.`, because TypeScript reports an

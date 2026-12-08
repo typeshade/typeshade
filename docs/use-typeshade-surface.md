@@ -1852,6 +1852,10 @@ default for "b" of "f" is "k", and a default of a local function is read in the 
 cannot read a local of the enclosing function: not supported yet. Pass the argument at each call that
 omits "b".`
 
+The type of that default is still checked, with or without a call that omits it. The compiler lowers the default
+inside the local function, where the locals it reads are visible, and a default whose type is not its parameter's is
+`TS8003` with the sentence of a module-level function: `The default for "a" is i32, and the parameter is f32.`
+
 A default may not read another parameter of the same function, or `this`. At the call site that
 parameter is an expression rather than a value, so `b: f32 = a * 2.` would emit the argument for
 `a` a second time and run whatever it calls twice. Compute from the other parameter in the body

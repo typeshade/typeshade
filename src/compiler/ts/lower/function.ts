@@ -112,7 +112,7 @@ import { functionParams, functionTypeOf, shapeOf, type FunctionShape } from './f
 import { inlineKernelMethods, type KernelInlineGap } from './kernel-methods.js';
 import { countPushedLengths, pushedParams } from './kernel-push.js';
 import { collectLocalFunctions, declarationsIn } from './local-functions.js';
-import { bindCaptures } from './local-functions/bind-captures.js';
+import { enterLocalFunctionScope } from './local-functions/enter-scope.js';
 import {
   captureBindings,
   capturedName,
@@ -1973,7 +1973,7 @@ function fillFunctionBodyNow(
     scope.bindDeclaration(THIS_CAPTURE, self);
     for (const k of receiverKeys ?? []) scope.bindDeclaration(k, self);
   }
-  bindCaptures(captures ?? [], scope);
+  enterLocalFunctionScope(captures ?? [], scope, stub, sourceFile, diagnostics);
   locals.push(...literalCapturePrologue(stub, scope, sourceFile));
   const recordName = (): void => {
     if (node.name === undefined || !ts.isIdentifier(node.name)) return;
