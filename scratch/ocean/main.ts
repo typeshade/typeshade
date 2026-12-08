@@ -68,7 +68,7 @@ async function render() {
   const { sim, scene } = await setup(false, W, H);
   const s = settingsFromQuery();
   const time = await warmUp(sim, s, num('t', 6), num('dt', 0.25));
-  const cam: CameraState = { azimuth: num('az', 2.5), elevation: num('el', 0.08), radius: num('r', 20), height: num('hgt', 6) };
+  const cam: CameraState = { azimuth: num('az', 2.5), elevation: num('el', 0.08), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0) };
   const st: SceneState = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), turbidity: num('turb', 3), exposure: num('exp', 1) };
   const t0 = performance.now();
   await scene.draw(cam, st, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });

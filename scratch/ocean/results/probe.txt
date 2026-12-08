@@ -33,3 +33,8 @@
   compile: ok
   warnings: -
   editor : ok
+## textureLoad on texture_depth_2d
+  compile: typeshade TS8099: "texture_depth_2d" is read by comparison: textureSampleCompare(tex, smp, uv, ref) with a sampler_comparison yields how much of the footprint passed. A plain read of a depth texture — textureLoad — is not supported yet (Rule 10.5): the lowering of a depth texture read both ways to GLSL ES 3.00 is deferred.
+  editor : typeshade TS8099: "texture_depth_2d" is read by comparison: textureSampleCompare(tex, smp, uv, ref) with a sampler_comparison yields how much of the footprint passed. A plain read of a depth texture — textureLoad — is not supported yet (Rule 10.5): the lowering of a depth texture read both ways to GLSL ES 3.00 is deferred. | typescript 2769: No overload matches this call.
+  The last overload gave the following error.
+    Argument of type 'texture_depth_2d' is not assignable to parameter of type '{ readonly [storageTextureTag]: readonly ["r32uint", "read_write", true]; } | { readonly [storageTe

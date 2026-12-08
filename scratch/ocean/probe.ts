@@ -30,3 +30,10 @@ for (const [name, src] of Object.entries(probes)) {
   const r = bothHalves(src);
   console.log(`## ${name}\n  compile: ${r.compiler.join(' | ') || 'ok'}\n  warnings: ${r.result.diagnostics.filter((d) => d.category !== 'error').map((d) => d.code).join(',') || '-'}\n  editor : ${r.editor.join(' | ') || 'ok'}`);
 }
+{
+  const src = `"use typeshade";
+declare const d: texture_depth_2d;
+@fragment export function f(p: builtin<"position">): vec4 { return vec4(textureLoad(d, vec2i(p.xy), 0)); }`;
+  const r = bothHalves(src);
+  console.log(`## textureLoad on texture_depth_2d\n  compile: ${r.compiler.join(' | ')}\n  editor : ${r.editor.join(' | ').slice(0, 600)}`);
+}
