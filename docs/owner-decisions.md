@@ -327,6 +327,12 @@ and every person reads this file before any other document of this repository.
   - 2026-12-08, #2107 (change 0173). The entry was applied by analogy to a host call: a dispatch
     or a draw into a host pass with no `{ encoder }` is refused, where it ran before. Each host
     that records into its own pass writes the argument.
+  - 2026-12-08, #2110. A fragment entry with two location inputs of one name is refused
+    (`TS8010`), where WGSL takes the program and WebGPU drew it. GLSL ES 3.00 cannot link it. One
+    fixture of `src/debug/config.test.ts` had that form and was renamed.
+  - 2026-12-08, #2116. A drawn pair whose slot carries two names throws at `render()` on both
+    tiers, where WebGPU drew it by location before. The refusal comes at run time, not at compile
+    time, since `compile()` cannot read the pair that a host draws.
 
 ### OD-14. The agent decides what the owner's entries already decide, and reports after
 
@@ -498,3 +504,6 @@ and every person reads this file before any other document of this repository.
   - 2026-12-08, #2107 (change 0173). `typeshade/runtime` rose by 657 bytes where the proposal
     estimated 150 to 350. Its `split.initial` is 53768 against the ceiling 54010, so 242 bytes of
     room remain in this milestone.
+  - 2026-12-08, #2116. `typeshade/runtime` rose by 216 bytes (`split.initial` by 236). Its
+    `split.initial` is 54004 against the ceiling 54010, so 6 bytes of room remain in this
+    milestone. The next change that adds to that bundle stops at the ceiling.
