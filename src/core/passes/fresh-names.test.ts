@@ -1,3 +1,5 @@
+// Verifies: Rule 3.2.
+
 import { describe, expect, it } from 'vitest';
 import { compile } from '../../compiler/ts/compile.js';
 import { bothTake } from '../../testing/both-halves.js';

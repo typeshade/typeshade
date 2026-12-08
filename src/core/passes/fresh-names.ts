@@ -1,3 +1,4 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import { moduleDeclaredNames } from '../ir/declared-names.js';
 import { stageOf } from '../ir/index.js';
 import type { FuncDecl, ModuleDecl } from '../ir/nodes.js';

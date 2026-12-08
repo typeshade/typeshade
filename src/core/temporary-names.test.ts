@@ -1,3 +1,5 @@
+// Verifies: Rule 3.2.
+
 import { describe, expect, it } from 'vitest';
 import { packModule } from '../compiler/ts/pack.js';
 import { bothTake } from '../testing/both-halves.js';
