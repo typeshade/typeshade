@@ -1822,7 +1822,8 @@ vignette(uv)            // vignette(uv, 0.8, 1.35)
 vignette(uv, 0.5)       // vignette(uv, 0.5, 1.35)
 ```
 
-A default works on a function, a method, a static function and a constructor. It is lowered
+A default works on a function, a local function (a declaration or a `const` arrow), a method, a static
+function and a constructor. It is lowered
 once, at the declaration, in the module's scope, so it may read a module const, a binding, a
 module variable or an `override`, build a struct, and call another function, including one
 declared later or one with a default of its own. An integer default takes its parameter's kind

@@ -123,7 +123,7 @@ const cases = [
     'defaulted parameter',
     functionOf('function local(x: f32, y: f32 = 1.): f32 { return x + y; }'),
     'local()',
-    '"local" expects 2 argument(s), got 0.',
+    '"local" takes 1 to 2 argument(s), got 0.',
   ],
   [
     'argument type mismatch',

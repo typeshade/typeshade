@@ -873,7 +873,10 @@ export function lowerSourceFunctions(
     }
   };
   holdLifted(lifted, sourceFile, diagnostics);
-  const defaulted = [...ready, ...classFns.map((cf) => ({ stub: cf.stub, prefix: '' }))];
+  const defaulted = [
+    ...ready,
+    ...[...classFns, ...lifted.map((l) => l.fn)].map(({ stub }) => ({ stub, prefix: '' })),
+  ];
   const lowerAll = (into: TsCompilerDiagnostic[], final: boolean): boolean => {
     let progressed = false;
     for (const { stub, prefix } of defaulted) {

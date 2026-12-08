@@ -120,7 +120,7 @@ export function collectLocalFunctions(
     (stub as { nameSpan?: unknown }).nameSpan = spanOf(sourceFile, decl.name);
     if (declaredInFunction(decl)) recordLocalFunction(stub, local);
     else recordNamespaceFunction(stub, decl);
-    if (fnAt.size === 0) recordParamDefaults(stub, node.parameters, 0, !takesWidthCopies(node));
+    if (fnAt.size === 0) recordParamDefaults(stub, node.parameters, 0, takesWidthCopies(node));
     out.push({
       node,
       stub,

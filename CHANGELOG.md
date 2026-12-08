@@ -131,6 +131,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **The default of a parameter of a local function is filled in at the call** (bug fix, OD-13).
+  Before, `function f(a: f32, b: f32 = 2.)` or `const f = (a: f32, b: f32 = 2.) => a + b` inside a
+  function was read with the default dropped: `f(x)` was refused with `TS8019` (_"f" expects 2
+  argument(s), got 1._), and a default of the wrong type was not checked. Now `f(x)` is `f(x, 2.0)`, as
+  for a top-level function, and a default of the wrong type is refused with `TS8003`. A call with too few
+  arguments says `"f" takes 1 to 2 argument(s), got 0.` The change adds 0 bytes to each bundle.
 - **A module variable with a declared integer array type takes an untyped module list constant**
   (bug fix, Rule 5.1; audit finding CMP-003). Before, `const xs = [1, 2, 3];` with
   `let ys: array<u32, 3> = xs;` at module scope was refused with `TS8033` (_"ys" is declared
