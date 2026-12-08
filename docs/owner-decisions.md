@@ -342,6 +342,17 @@ and every person reads this file before any other document of this repository.
   - 2026-12-08, #2123. `mix(d, f, f)` with a `vec2f64` and two `f32` scalars is refused
     (`TS8036`), where it compiled before and Tint took the emit. The editor had refused it
     (`TS2769`). `mix(vec2, f32, f32)` was refused in the same way already (Rule 9.2).
+  - 2026-12-08, #2143. A write to a `readonly` field of an interface or of a type alias
+    (`t.r = 3.`, `t.r += 1.`) is refused (`TS8005`), where it compiled before with no word. A
+    default of a local function whose type differs from its parameter's (`(a: f32 = n) => a` with
+    an `i32` local `n`) is refused (`TS8003`), where it compiled before. The editor had refused
+    the first (`TS2540`) and taken the second.
+  - 2026-12-08, #2143 and #2147. A function whose last path is `discard`, or whose body ends in a
+    loop that never exits, is taken, and its emit ends in a `return` of a zero value that the
+    author did not write. Tint refuses the emit without it. WebGL2 (ANGLE) refuses the emit of a
+    loop that a constant leaves with no exit ("Infinite loop detected"), and `compile()` takes
+    the program: the front end cannot see the fold. Three such forms are new with #2147
+    (`while (true) { if (false) { return x; } }`), and four were taken before it.
 - Reviews (OD-16):
   - 2026-12-08. The list held five lines. The agent showed the five costs and three choices
     (keep, amend, withdraw), and it recommended to keep the entry. OD-16 lets the agent recommend
