@@ -164,12 +164,13 @@ const DECLARED_HATCHES: readonly {
   {
     hatch: 'RenderPipeline.draw(pass, …)',
     file: 'src/runtime/program.ts',
-    anchor: 'draw(pass: object, bindings: B, geometry: Geometry): void;',
+    anchor:
+      'draw(pass: object, bindings: B, geometry: Geometry, host?: { readonly encoder: object }): void;',
   },
   {
     hatch: 'ComputePipeline.dispatch(target, …)',
     file: 'src/runtime/program.ts',
-    anchor: 'dispatch(target: object, bindings: B, workgroups: number | readonly number[]): void;',
+    anchor: 'dispatch(\n    target: object,\n    bindings: B,\n',
   },
 ];
 

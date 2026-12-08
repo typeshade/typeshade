@@ -51,6 +51,15 @@ const report = { passes: 1, barrierPhases: 0 };
 beforeEach(() => dispatched.mockClear());
 
 describe('a compute dispatch on the WebGL2 tier hands the executor what it was given', () => {
+  it('refuses { encoder }, since WebGL2 has no host pass', async () => {
+    const { rt, pipeline } = await setup(SCALE);
+    const f = rt.frame();
+    const bindings = { cfg: { k: 2 }, xs: new Float32Array(4), out: new Float32Array(4) };
+    expect(() => pipeline.dispatch(f, bindings, 1, { encoder: {} })).toThrow(
+      'dispatch() takes { encoder } only when it records into a GPUComputePassEncoder.',
+    );
+  });
+
   it('runs the executor on the runtime context with the entry pass program and the workgroups', async () => {
     const { gl, rt, pipeline } = await setup(SCALE);
     const f = rt.frame();

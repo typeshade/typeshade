@@ -10,7 +10,8 @@ import { cpuProgramOf } from '../testing/cpu-program.js';
 import { CPU_PROGRAM } from '../rhi/cpu-program.js';
 import type { RhiBuffer } from '../rhi/rhi.js';
 import { cpuRuntime } from './cpu.js';
-import { NO_CPU_PROGRAM, type RuntimeImpl } from './runtime.js';
+import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
+import type { RuntimeImpl } from './runtime.js';
 
 /** `source`'s manifest with its CPU program under `CPU_PROGRAM`, as a module's default export
  *  carries it. */

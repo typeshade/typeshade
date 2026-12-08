@@ -5,6 +5,7 @@
 import type { ConsoleLog, ConsoleSink } from '../core/console.js';
 import { LiveSet } from './runtime/live-set.js';
 import { onGl } from './runtime/gl-tier.js';
+import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
 import { consoleReader } from './runtime/console-reader.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
 import { glContext, makeGlContext } from '../core/gl-context.js';
@@ -31,6 +32,7 @@ import {
   type PendingConsole,
   type Recording,
 } from './runtime/recording.js';
+import { recordsVia, submittedEncoders, type PassCall } from './program/host-pass-encoder.js';
 import {
   checkManifest,
   ProgramImpl,
@@ -264,10 +266,6 @@ export interface Runtime<D extends object = object> {
 
 const CONSOLE_BYTES = 1 << 20;
 
-/** The refusal of a manifest with no CPU program on the CPU tier (change 0120, O2 (a)). */
-export const NO_CPU_PROGRAM =
-  "load(): the CPU tier runs a module's CPU program, which this manifest does not carry; a manifest read from JSON or made by packModule() has none. Load the default export of the module's host import (change 0120, O2 (a)).";
-
 export class RuntimeImpl implements Runtime {
   readonly info: DeviceInfo;
   readonly limits: Readonly<Record<string, number>>;
@@ -423,9 +421,9 @@ export class RuntimeImpl implements Runtime {
     return own;
   }
 
-  recordingInto<T>(target: object, record: () => T): T {
-    const native = this.rhi.toNative((Object(target) as { encoder?: object }).encoder ?? target);
-    const rolled = (): T => rolledBack(this.#pending, record);
+  recordingInto<T>(target: object, record: () => T, call: PassCall): T {
+    const { via: native, record: hosted } = recordsVia(this.rhi, target, call, record);
+    const rolled = (): T => rolledBack(this.#pending, hosted);
     const frame = frameScopes.get(native);
     if (frame !== undefined && frame.owner !== this) return frame.scope(rolled);
     if (!('beginComputePass' in native)) return rolled();
@@ -456,6 +454,7 @@ export class RuntimeImpl implements Runtime {
       return encoder;
     });
     const owners = encoders.map((e) => this.recordingOf(e));
+    for (const e of encoders) submittedEncoders.add(e);
     const last = owners[owners.length - 1]!;
     last.pending.unshift(
       ...[this.#pending, ...owners.slice(0, -1).map((o) => o.pending)].flatMap((p) => p.splice(0)),

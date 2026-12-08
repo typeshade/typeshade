@@ -14,7 +14,9 @@ import {
   type ResidentArrayState,
 } from '../../core/resident.js';
 import { hostSite } from '../../core/submission.js';
-import { at, CallWords, workgroupsOf, type Bindings, type ComputePipeline } from '../program.js';
+import { at, CallWords, type Bindings, type ComputePipeline } from '../program.js';
+import { workgroupsOf } from '../program/entry-checks.js';
+import { notPassRefusal } from '../program/host-pass-encoder.js';
 import { GlTextureImpl } from '../gl-draw/texture.js';
 import { samplerOf, textureOf } from '../gl-draw/draw-handles.js';
 import { storageOf, packWords, type Given, type GlPipelineOwner } from './binding-values.js';
@@ -32,7 +34,13 @@ export class GlComputePipelineImpl implements ComputePipeline {
     return this.e.name;
   }
 
-  dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
+  dispatch(
+    target: object,
+    bindings: Bindings,
+    workgroups: number | readonly number[],
+    host?: object,
+  ): void {
+    if (host !== undefined) throw notPassRefusal('dispatch');
     if (!(target instanceof GlFrameImpl))
       throw new TypeError(
         `dispatch() on WebGL2 records into a frame of the runtime, rt.frame(); got ${describe(target)}.`,

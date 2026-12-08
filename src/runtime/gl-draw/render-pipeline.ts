@@ -18,6 +18,7 @@ import {
 } from '../program.js';
 import type { RhiBindResource, RhiBuffer, RhiRenderPass } from '../../rhi/rhi.js';
 import type { GlDrawing } from './drawing.js';
+import { notPassRefusal } from '../program/host-pass-encoder.js';
 import type { Built, DrawRun } from './pipeline-types.js';
 import { textureOf, samplerOf } from './draw-handles.js';
 import { GlPass } from './pass.js';
@@ -52,7 +53,8 @@ export class GlRenderPipelineImpl implements RenderPipeline {
     return this.fs?.name ?? null;
   }
 
-  draw(target: object, bindings: Bindings, geometry: Geometry): void {
+  draw(target: object, bindings: Bindings, geometry: Geometry, host?: object): void {
+    if (host !== undefined) throw notPassRefusal('draw');
     tentatively(() => this.#draw(target, bindings, geometry));
   }
 
