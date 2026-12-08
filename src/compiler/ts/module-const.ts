@@ -524,6 +524,7 @@ function lowerOne(
     }
     return undefined;
   }
+  if (annotated?.kind === 'array') init = retargetIntLitCtx(init, decl.initializer, annotated);
   const exportedQuotient =
     pendingKindlessRefusal(init) === 'quotient' &&
     annotated === undefined &&

@@ -131,6 +131,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A module `const` with a declared integer array type takes an untyped module list constant** (bug fix,
+  Rule 5.1; audit finding CMP-003, sibling). Before, `const xs = [1, 2, 3]; const ys: array<u32, 3> = xs;` at
+  module scope was refused with `TS8003` (_Module const "ys" is declared array<u32, 3> but its value is
+  array<f32, 3>._), while the same copy into a module `let` or inside a function compiled. Now the copy
+  compiles, and `xs` is `array<u32, 3>`. The change adds 0 bytes to each bundle. It closes the gap that the
+  entry of CMP-003 above leaves open.
 - **`b += -1` on an integer takes the literal as the integer** (bug fix, Rule 5.1, OD-12; audit finding
   CMP-005, sibling). Before, `let b = a; b += -1;` with `a: i32` was refused with `TS8003` (_cannot += i32 and
   f32_), while `b = b + -1` compiled. Now `+=`, `-=` and `*=` take a negated integer literal as the type of the
