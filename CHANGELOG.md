@@ -136,6 +136,16 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`rt.sampler()` and `rt.texture()` refuse a key they do not take** (bug fix, OD-13; `Change: none`). Before,
+  `rt.sampler({ addressMode: 'repeat' })` was taken and the key was dropped with no word: the option is `address`, and
+  the sampler clamped. `RenderState` refused an unknown key and the sampler did not. Now both tiers throw
+  `TypeError: rt.sampler() sets addressMode, which SamplerOptions does not take; SamplerOptions takes the keys filter, address and compare.`,
+  and `rt.texture({ size, format, usage })` throws the same sentence for `usage` (`TextureOptions`). The TypeScript
+  type of `rt.sampler()` refuses the key in an object literal at compile time, where `SamplerOptions | object` took it.
+  A host's own `GPUSampler` or `WebGLSampler` is still taken. Two tests passed `minFilter` and `magFilter`, which were
+  dropped, so their two samplers were one; they now pass `filter`. Bytes: `typeshade/runtime` +183, split initial +131,
+  split total +138 gzip (measured with `bun scripts/bundle-boundary.ts`).
+
 - **A function that ends in a loop that never exits needs no `return` after it** (bug fix, OD-13, Rule 12.6, left by
   #2124). Before, `export function f(x: f32): f32 { while (true) { return x; } }` and `for (;;) { return x; }` were
   refused in both halves with `TS8021`, whose sentence says the body holds a loop that never exits and asks for a `return` after it,
