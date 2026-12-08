@@ -77,19 +77,26 @@ export function refuseRepeatedIo(funcs: readonly FuncDecl[], context: RepeatedIo
     for (const { places, anchor, in: input } of sets) {
       const builtins = new Map<string, IoPlace>();
       const slots = new Map<string, IoPlace>();
-      const named = new Map<string, IoPlace>();
+      const sameName = new Map<string, IoPlace[]>();
+      for (const place of places) {
+        if (place.slot === undefined) continue;
+        const group = sameName.get(place.plain) ?? [];
+        if (!group.some((x) => x.slot === place.slot)) group.push(place);
+        sameName.set(place.plain, group);
+      }
+      for (const [name, group] of sameName) if (group.length < 2) sameName.delete(name);
       for (const place of places) {
         const where = anchor(place.owner);
-        if (input && fn.stage === 'fragment' && place.slot !== undefined) {
-          const same = named.get(place.plain);
-          if (same === undefined) named.set(place.plain, place);
-          else if (same.slot !== place.slot)
-            context.say(
-              where,
-              `"${place.plain}" names two inputs of "${fn.name}", at locations ` +
-                `${same.slot!.split(':')[0]!} and ${place.slot.split(':')[0]!}: a value between stages ` +
-                `is linked by its name, so one fragment entry has one input of a name. Rename one of them.`,
-            );
+        const same = input && fn.stage === 'fragment' ? sameName.get(place.plain) : undefined;
+        if (same !== undefined && same[1] === place) {
+          const at = same.map((x) => x.slot!.split(':')[0]!);
+          context.say(
+            where,
+            `"${place.plain}" names inputs of "${fn.name}" at locations ` +
+              `${at.slice(0, -1).join(', ')} and ${at[at.length - 1]!}: a value between stages is ` +
+              `linked by its name, so a fragment entry has one location input of a name. ` +
+              `Rename all but one of them.`,
+          );
         }
         if (place.builtin !== undefined) {
           const prior = builtins.get(place.builtin);

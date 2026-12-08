@@ -170,10 +170,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   never takes the default spelling of another input. The host binds a vertex input by its
   `location`, so no host reads these names.
 
-  A fragment entry with two inputs of one name at two locations is refused (`TS8010`, Rule 6.6):
-  `"x" names two inputs of "fs", at locations 1 and 0: a value between stages is linked by its name, so one fragment entry has one input of a name. Rename one of them.`
-  WGSL takes that program. WebGL2 links a varying by name, so it would read each input from the
-  other location. A fresh name cannot link, so the compiler refuses the program. On `main`
+  A fragment entry with two user-defined (location) inputs of one name at two locations is refused
+  once for the name (`TS8010`, Rule 6.6), and the interstage sentences of that entry are not given
+  as well:
+  `"x" names inputs of "fs" at locations 1 and 0: a value between stages is linked by its name, so a fragment entry has one location input of a name. Rename all but one of them.`
+  WGSL takes that program. GLSL ES 3.00 would declare the name twice, which it refuses, and a
+  second spelling could not link by name, so the compiler refuses the program. On `main`
   ANGLE refused it with `redefinition`. A program with two inputs of two names is taken as before.
 
   A bare uniform of a WebGL2 pass program whose name starts with `_` had the block type `_PhU__x`.

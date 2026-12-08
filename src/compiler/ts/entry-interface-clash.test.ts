@@ -113,8 +113,9 @@ const VS1 = `interface O { p: builtin<"position">; x: location<0, f32>; x0: loca
 `;
 const VS2 = `${VS1}@vertex export function vb(i: builtin<"vertex_index">): builtin<"position"> { return vec4(0.); }
 `;
-const TWICE = (at: string, other: string): string =>
-  `"x" names two inputs of "fs", at locations ${at} and ${other}: a value between stages is linked by its name, so one fragment entry has one input of a name. Rename one of them.`;
+const NAMES = (...at: string[]): string =>
+  `"x" names inputs of "fs" at locations ${at.slice(0, -1).join(', ')} and ${at[at.length - 1]!}: a value between stages is linked by its name, so a fragment entry has one location input of a name. Rename all but one of them.`;
+const TWICE = (at: string, other: string): string => NAMES(at, other);
 
 describe('two fragment inputs of one authored name (#2103, Rule 6.6)', () => {
   it('refuses a parameter and a field of a struct parameter', () => {
@@ -155,5 +156,45 @@ interface S2 { x: location<0, f32>; }
 @fragment export function fs(x: builtin<"position">, s: S): vec4 { return vec4(x.x, s.x, 0., 1.); }
 `);
     expect(result.glsl!.fragment).toContain('in float x;');
+  });
+});
+
+describe('one diagnostic for one mistake of two inputs of a name (#2103, Rule 12.4)', () => {
+  const FS = `interface S { x: location<0, f32>; }
+@fragment export function fs(x: location<1, f32>, s: S): vec4 { return vec4(x, s.x, 0., 1.); }
+`;
+
+  it('one vertex entry and one fragment entry, the vertex names differ', () => {
+    bothRefuse(`${HEADER}${VS1}${FS}`, 'TS8010', TWICE('1', '0'));
+  });
+
+  it('one vertex entry that does not produce a location', () => {
+    bothRefuse(
+      `${HEADER}interface O { p: builtin<"position">; y: location<5, f32>; }
+@vertex export function va(i: builtin<"vertex_index">): O { return { p: vec4(0.), y: 0.25 }; }
+${FS}`,
+      'TS8010',
+      TWICE('1', '0'),
+    );
+  });
+
+  it('one vertex entry with a bare result', () => {
+    bothRefuse(
+      `${HEADER}@vertex export function va(i: builtin<"vertex_index">): builtin<"position"> { return vec4(0.); }
+${FS}`,
+      'TS8010',
+      TWICE('1', '0'),
+    );
+  });
+
+  it('three inputs of one name give one diagnostic that lists the three locations', () => {
+    bothRefuse(
+      `${HEADER}${VS1}interface S { x: location<0, f32>; }
+interface T { x: location<1, f32>; }
+@fragment export function fs(x: location<2, f32>, s: S, t: T): vec4 { return vec4(x, s.x, t.x, 1.); }
+`,
+      'TS8010',
+      NAMES('2', '0', '1'),
+    );
   });
 });
