@@ -1,3 +1,4 @@
+// Implements: Rule 3.2 (docs/language-design.md; traced in reqs/).
 import type { ModuleDecl, FuncDecl, Expr, Stmt } from '../../ir/index.js';
 import { u32T, f32T, vec4fT } from '../../ir/index.js';
 import { mapChildren, mapStmtExpr } from '../../ir/visit.js';
