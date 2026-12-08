@@ -106,8 +106,9 @@ describe('a name the GLSL writer declares is not the name of a local (Rule 3.2)'
         LOOPED(name, `${name}: f32`) +
         `@compute([1]) export function k(gid: builtin<"global_invocation_id">) { xs[gid.x] = h(1.0) + h(2.0); }\n`;
       const both = bothTake(source);
-      const kernel =
-        packModule(both.result.module!, { console: false }).gl?.computes.k?.vertex ?? '';
+      const entry = packModule(both.result.module!, { console: false }).gl?.computes?.['k'];
+      const kernel = entry !== undefined && 'vertex' in entry ? entry.vertex : '';
+      expect(kernel).not.toBe('');
       expect(kernel).not.toMatch(new RegExp(`\\b(float|int|uint) ${name}\\b(?!\\()`, 'u'));
       expect(kernel).toMatch(new RegExp(`\\b(float|int|uint) ${name}_\\b`, 'u'));
       expect(both.result.wgsl).toContain(name);

@@ -19,7 +19,7 @@
 // Split out of glsl.ts (which exceeded the 500-LOC ratchet) — emit is unchanged;
 // emitGlslModule imports sanitizeReservedIdents from here.
 //
-// Implements: Rule 3.4 (docs/language-design.md; traced in reqs/).
+// Implements: Rule 3.2, Rule 3.4 (docs/language-design.md; traced in reqs/).
 
 import type { ModuleDecl } from '../ir/index.js';
 import {
