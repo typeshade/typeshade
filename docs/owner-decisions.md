@@ -319,6 +319,14 @@ and every person reads this file before any other document of this repository.
     the pull request and reports it to the owner after the merge. The agent does not ask first.
   - A question that this entry does not answer still goes to the owner (OD-14, "What stays with
     the owner").
+- Costs observed (OD-16):
+  - 2026-12-08, #2100. `for (let i = 1.0; i < 10; i++)` was read as an `i32` counter with no
+    word (change 0136 had delivered that). It is now an `f32` counter and an open loop. A kernel
+    loop with such a counter runs on the CPU with `TS8070`, and a program that used the counter
+    as an index (`xs[i]`) is refused where it compiled before.
+  - 2026-12-08, #2107 (change 0173). The entry was applied by analogy to a host call: a dispatch
+    or a draw into a host pass with no `{ encoder }` is refused, where it ran before. Each host
+    that records into its own pass writes the argument.
 
 ### OD-14. The agent decides what the owner's entries already decide, and reports after
 
@@ -486,3 +494,7 @@ and every person reads this file before any other document of this repository.
 - Cost recorded:
   - Inside a milestone, a bundle can grow by 3% and nobody asks.
   - The history of each rise is in `git` and in `CHANGELOG.md`, and no longer in one table.
+- Costs observed (OD-16):
+  - 2026-12-08, #2107 (change 0173). `typeshade/runtime` rose by 657 bytes where the proposal
+    estimated 150 to 350. Its `split.initial` is 53768 against the ceiling 54010, so 242 bytes of
+    room remain in this milestone.
