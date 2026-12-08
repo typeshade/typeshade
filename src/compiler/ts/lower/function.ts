@@ -137,6 +137,7 @@ import {
 import { bodyReturnsAbsence } from './optional-values.js';
 import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
+import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
@@ -1750,28 +1751,6 @@ export function lowerFunctionDeclaration(
   if (!table.has(stub.name)) table.set(stub.name, stub);
   fillFunctionBody(node, stub, sourceFile, diagnostics, table);
   return stub;
-}
-
-function isNamespaceConst(stmt: ts.Statement): boolean {
-  return ts.isVariableStatement(stmt) && (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0;
-}
-
-function namespaceNamesOf(sourceFile: ts.SourceFile): string[] {
-  const out: string[] = [];
-  const walk = (statements: readonly ts.Statement[], prefix: string): void => {
-    for (const stmt of statements) {
-      if (!ts.isModuleDeclaration(stmt) || !ts.isIdentifier(stmt.name)) continue;
-      if (stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) continue;
-      const name = prefix === '' ? stmt.name.text : namespaceMemberName(prefix, stmt.name.text);
-      out.push(name);
-      const body = stmt.body;
-      if (body === undefined) continue;
-      if (ts.isModuleBlock(body)) walk(body.statements, name);
-      else if (ts.isModuleDeclaration(body)) walk([body], name);
-    }
-  };
-  walk(sourceFile.statements, '');
-  return out;
 }
 
 export function functionScope(
