@@ -136,6 +136,27 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`rt.sampler()` and `rt.texture()` refuse a key they do not take** (bug fix, OD-13; `Change: none`). Before,
+  `rt.sampler({ addressMode: 'repeat' })` was taken and the key was dropped with no word: the option is `address`, and
+  the sampler clamped. `RenderState` refused an unknown key and the sampler did not. Now both tiers throw
+  `TypeError: rt.sampler() sets addressMode, which SamplerOptions does not take; SamplerOptions takes the keys filter, address and compare.`,
+  and `rt.texture({ size, format, usage })` throws the same sentence for `usage` (`TextureOptions`). The TypeScript
+  type of `rt.sampler()` refuses the key in an object literal at compile time, where `SamplerOptions | object` took it.
+  A host's own `GPUSampler` or `WebGLSampler` is still taken. Two tests passed `minFilter` and `magFilter`, which were
+  dropped, so their two samplers were one; they now pass `filter`. Bytes (gzip, `bun scripts/bundle-boundary.ts`): `typeshade/runtime` +183, split initial +131,
+  split total +138. Budgets of `typeshade/runtime` set to the measured numbers: bytes 187174 to 187357, `split.initial` 54004 to 54135,
+  `split.total` 188982 to 189120. The ceilings are baked again on the head (`scripts/bundle-ceiling.json`, reference
+  `5e5b12ec402ae2b608c6cfefb7925eeaac35ed3a`, 2026-12-08; ceiling before to after): `typeshade/runtime` bytes 188665 to 192977,
+  `split.initial` 54010 to 55759, `split.total` 190230 to 194793; `typeshade/emit` 130835 to 133016 (each of the three);
+  `typeshade/fuse` bytes 129785 to 131456, `split.initial` 18300 to 18374, `split.total` 130250 to 131814;
+  `typeshade/algorithms` bytes 73989 to 71234, `split.initial` and `split.total` 72904 to 70343; `typeshade/random` bytes
+  54849 to 52166, `split.initial` and `split.total` 53819 to 51101. A budget above its new ceiling is set to the ceiling:
+  `typeshade/algorithms` bytes 71973 to 71234, `split.initial` and `split.total` 70872 to 70343; `typeshade/random` bytes
+  53395 to 52166, `split.initial` and `split.total` 52359 to 51101. The owner's words of 2026-12-08 are the authority for
+  editing the ceiling in this pull request, a departure from CLAUDE.md ("a pull request never edits
+  `scripts/bundle-ceiling.json`"): "이번에는 여유를 무조건 올리면서 진행해줘요 어차피 한번은 해야하는 작업이고 저번처럼
+  여유없다고 이상하게 구현하면 오히려 복잡해져요", then "추천대로", then "#2153에서 번들 예산과 천장을 다시 구우세요".
+
 - **The editor reports a binding that two modules declare, and a relative file name reads its imports** (bug fix,
   Rule 12.7, Rule 3.9; `Change: none`). Before, with `export declare const V: uniform<View>` in module A and
   `declare const V: uniform<View>` in the module B that imports A, `compile()` reported `TS8023` and the editor

@@ -68,7 +68,7 @@ describe('a texture of a dispatch on the WebGL2 tier', () => {
   it('is read through the sampler its call passes, else through the nearest clamped one', async () => {
     const sampled = await setup(SAMPLED);
     const photo = sampled.rt.texture({ size: [2, 2], format: 'rgba8unorm' });
-    const linear = sampled.rt.sampler({ minFilter: 'linear', magFilter: 'linear' });
+    const linear = sampled.rt.sampler({ filter: 'linear' });
     const out = new Float32Array(1);
     const f = sampled.rt.frame();
     f.dispatch(sampled.pipeline, { photo, smp: linear, out }, 1);
