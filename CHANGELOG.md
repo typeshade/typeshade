@@ -71,6 +71,8 @@ OD-6).
 
 ### Changed
 
+- **Three bundle budgets follow the merged tree of `main` at `aff222b9`** (`Change: none`, bundle budget, OD-18). #2114, #2115 and #2116 each passed its own measurement, and the tree that holds all three is a few bytes larger. Budget before, after and ceiling: `typeshade/runtime` `bytes` 187057, 187060, 188665; `typeshade/fuse` `split.initial` 17837, 17839, 18300; `typeshade/fuse` `split.total` 127823, 127830, 130250. No ceiling changes.
+
 - **`barrierOutsideDispatch` moved to `src/core/barrier-error.ts`** (`Change: none`, internal cleanup). `src/core/cpu-codegen-runtime.ts` imported it from `src/core/intrinsics.ts`, which builds its tables at module scope, so every host bundle carried the whole module for one function. The name, the type and the import path `typeshade` do not change. Bundle bytes before on `main` at `847792a5`, after: `typeshade/algorithms` 71973, 69160; `typeshade/random` 53395, 50647; `typeshade/emit` 128578, 128579 (budget 128579); `typeshade/runtime` 186798, 186798; `typeshade/fuse` 127495, 127495. No budget or ceiling changes.
 
 - **A host that dispatches or draws into its own pass names the encoder that began the pass**
