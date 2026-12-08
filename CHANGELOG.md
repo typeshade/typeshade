@@ -73,7 +73,7 @@ OD-6).
 
 - **`barrierOutsideDispatch` moved to `src/core/barrier-error.ts`** (`Change: none`, internal cleanup). `src/core/cpu-codegen-runtime.ts` imported it from `src/core/intrinsics.ts`, which builds its tables at module scope, so every host bundle carried the whole module for one function. The name, the type and the import path `typeshade` do not change. Bundle bytes before on `main` at `847792a5`, after: `typeshade/algorithms` 71973, 69160; `typeshade/random` 53395, 50647; `typeshade/emit` 128578, 128579 (budget 128579); `typeshade/runtime` 186798, 186798; `typeshade/fuse` 127495, 127495. No budget or ceiling changes.
 - **Three budgets of `scripts/bundle-budget.json` are set to the measured size of `main`** (`Change: none`). `bun scripts/bundle-boundary.ts` failed on `main` at `aff222b9`. Pull requests #2116, #2114 and #2115 each passed alone and measure more together. Before, after: `typeshade/runtime` `bytes` 187057, 187060; `typeshade/fuse` `split.initial` 17837, 17839 and `split.total` 127823, 127830. Each number is under its ceiling (188665, 18300, 130250). No ceiling changes.
-- **The budget of `typeshade/fuse` `bytes` rises by one byte** (`Change: none, Rule 12.4`). The check of a missing return now reads every statement of a body, and a body that ends in a loop that never exits has its own sentence. Before on `f33689f3`, after: `typeshade/fuse` `bytes` 127541, 127542 (budget 127542, ceiling 129785). No ceiling changes.
+- **The budget of `typeshade/fuse` `bytes` rises by two bytes** (`Change: none, Rule 12.4`). The check of a missing return now reads every statement of a body, and a body that ends in a loop that never exits has its own sentence. Before on `main` at `7f32d285` merged into this branch, after: `typeshade/fuse` `bytes` 127565, 127567 (budget 127567, ceiling 129785). No ceiling changes.
 
 - **A host that dispatches or draws into its own pass names the encoder that began the pass**
   (change 0173, closes OUT-D19 for host passes). `ComputePipeline.dispatch(pass, bindings,
@@ -187,6 +187,17 @@ read-only resource.` or `Cannot assign to "t" — it is declared with const.` A 
   to fit: -1 is outside u32, which holds 0 to 4294967295 (§13)._; `b += -2147483649` on an `i32`) in place of
   the mismatch sentence. The plain form `b = b + -2147483649` keeps its sentence: that gap stays open. The
   change adds 0 bytes to each bundle.
+- **An entry struct field named like a GLSL built-in function takes a fresh GLSL spelling** (bug fix, Rule
+  3.2; closes #2128). Before, a field `sqrt`, `abs`, `mix` or `texelFetch` of an entry struct emitted `in float
+sqrt;` and `out float sqrt;`, as a bare entry parameter of that name was already respelled (`sqrt_`). When
+  the stage called that built-in (directly, through a helper, or `texelFetch` through `textureLoad`), ANGLE
+  refused the shader with _function name expected_, and `compile()` said nothing. Now the field follows the
+  parameter: the vertex `out` and the fragment `in` of the slot are `sqrt_` in every module shape, since GLSL
+  links a varying by name. WGSL, the manifest, the reflection and the CPU oracle keep `sqrt`. A program with
+  no such field emits the same bytes. The change adds 26 bytes to `typeshade/runtime`, 7 to `typeshade/emit`
+  and 24 to `typeshade/fuse`. The budgets rise from 187076 to 187102 (`typeshade/runtime`), from 188847 to
+  188889 (its split total), from 129026 to 129033 (`typeshade/emit`, three numbers) and from 127541 to
+  127565 (`typeshade/fuse`), and from 127830 to 127867 (its split total).
 - **An entry parameter named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix,
   Rule 3.2; closes #2121). Before, `fs(_sfetch: location<0, f32>)` in a module that reads a `storage<f32[]>`
   emitted `float _sfetch(sampler2D t, int i) {` and `in float _sfetch;`. GLSL ES 3.00 refused it as a
