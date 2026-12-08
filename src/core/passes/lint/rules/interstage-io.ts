@@ -105,6 +105,12 @@ export function interstageMismatches(
   }
   const found: InterstageMismatch[] = [];
   const say = (message: string): void => void found.push({ fragment: fragment.name, message });
+  const placeOf = new Map<string, number>();
+  for (const p of fragment.params)
+    for (const want of varyings(structs, p.type, p, '', spell))
+      if (placeOf.get(want.name) !== undefined && placeOf.get(want.name) !== want.location)
+        return [];
+      else placeOf.set(want.name, want.location);
   for (const p of fragment.params) {
     const where = `${fragment.name}'s parameter "${p.name}"`;
     for (const want of varyings(structs, p.type, p, where, spell)) {

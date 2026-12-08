@@ -3,7 +3,7 @@ import type { ShaderType } from '../../ir/types.js';
 import { isGlslReserved } from '../../backends/glsl-sanitize.js';
 import { CAS_RESULT_STRUCTS } from '../../ir/types.js';
 import { member } from './expr.js';
-import { isHandle } from './textures.js';
+import { wrapsBareUniform } from './uniform-blocks.js';
 
 export function deepMap(x: unknown, f: (o: Record<string, unknown>) => unknown): unknown {
   if (x === null || typeof x !== 'object') return x;
@@ -28,12 +28,12 @@ export function renameSamplers(m: ModuleDecl, names: ReadonlyMap<string, string>
   }) as ModuleDecl;
 }
 
-export function legalize(m: ModuleDecl): ModuleDecl {
+export function legalize(m: ModuleDecl, blockNames: ReadonlyMap<string, string>): ModuleDecl {
   const wrapped = new Map<string, ShaderType>();
   const structs: StructDecl[] = [...m.structs];
   const bindings = m.bindings.map((b) => {
-    if (b.space !== 'uniform' || b.type.kind === 'struct' || isHandle(b.type)) return b;
-    const name = `_PhU_${b.name}`;
+    if (!wrapsBareUniform(b)) return b;
+    const name = blockNames.get(b.name)!;
     wrapped.set(b.name, b.type);
     structs.push({ name, fields: [{ name: 'v', type: b.type }] });
     return { ...b, type: { kind: 'struct' as const, name } };
@@ -61,7 +61,11 @@ export function legalize(m: ModuleDecl): ModuleDecl {
     if ((o['op'] === 'varref' || o['op'] === 'param') && wrapped.has(o['name'] as string)) {
       const name = o['name'] as string;
       const t = wrapped.get(name)!;
-      return member({ op: 'varref', type: { kind: 'struct', name: `_PhU_${name}` }, name }, 'v', t);
+      return member(
+        { op: 'varref', type: { kind: 'struct', name: blockNames.get(name)! }, name },
+        'v',
+        t,
+      );
     }
     return o;
   }) as ModuleDecl;

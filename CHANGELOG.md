@@ -145,6 +145,54 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   a static method follow. The sentence of a plain function is unchanged. A local function and a
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
+- **A GLSL input and an output of one name in one stage are given two names** (bug fix, Rule 3.2,
+  Rule 3.4, Rule 6.6 and Rule 13.1; part of #2103). The reflected GLSL spelling of an entry output
+  stays open: it needs a new public field of `EntryIoField`, so it needs a proposal.
+  Before, a vertex entry `vs(x: location<0, f32>)` that returned a struct with a field
+  `a_x: location<0, f32>` declared one name twice, and ANGLE refused it (`redefinition`):
+
+  ```glsl
+  layout(location = 0) in float a_x;
+  out float a_x;
+  ```
+
+  The same held for a parameter `_x` beside a field `a0_x`. It held for a parameter `x` beside a
+  field `x` of a struct parameter. Now `emitGlslEntry` spells the vertex inputs together
+  (`glsl/entry-input-names.ts`). It checks them against the module names, the outputs and each
+  other. The output keeps `a_x`, because the fragment input links to it by name:
+
+  ```glsl
+  layout(location = 0) in float a_x0;
+  out float a_x;
+  ```
+
+  A second vertex input of one name takes the next free spelling (`a_x`, `a_x0`). A fresh spelling
+  never takes the default spelling of another input. The host binds a vertex input by its
+  `location`, so no host reads these names.
+
+  A fragment entry with two user-defined (location) inputs of one name at two locations is refused
+  once for the name (`TS8010`, Rule 6.6), and the interstage sentences of that entry are not given
+  as well:
+  `"x" names inputs of "fs" at locations 1 and 0: a value between stages is linked by its name, so a fragment entry has one location input of a name. Rename all but one of them.`
+  WGSL takes that program. GLSL ES 3.00 would declare the name twice, which it refuses, and a
+  second spelling could not link by name, so the compiler refuses the program. On `main`
+  ANGLE refused it with `redefinition`. A program with two inputs of two names is taken as before.
+
+  A bare uniform of a WebGL2 pass program whose name starts with `_` had the block type `_PhU__x`.
+  ANGLE refused it, since GLSL reserves two consecutive underscores. Now the block is `ts_PhU_x`,
+  or the next free spelling. The host reads it from `uniforms[].block`, as before.
+
+  Measured with ANGLE and Tint (Chromium 1243 headless shell on SwiftShader), 3745 of 3785
+  generated programs reach GLSL. The 3671 that ANGLE took before keep every byte of GLSL and WGSL. The
+  73 that it refused now link. One program, the fragment form above, is now refused by the front
+  end. The other names of the issue's second list reach no GLSL text with two underscores. The
+  `_phx_len_` names are built from the planned spelling (`_x` is `x_` there). The `_t…_`, `_v_`
+  and `_…_keys` names belong to the WGSL kernel lowering, and Tint takes a parameter `_x` there.
+  A WebGL2 kernel with a reduction or a collection is refused by the tier. `typeshade/emit`
+  rises from 128579 to 129016 bytes gzipped (`bytes`, `split.initial`, `split.total`), its ceiling
+  is 130835. `typeshade/runtime` rises from 186798 to 186841 (`bytes`; ceiling 188665) and
+  `typeshade/fuse` from 127495 to 127526 (`bytes`) and from 127785 to 127823 (`split.total`).
+
 - **An enum member as the value of `invariant` is refused, and says why** (bug fix, Rule 6.6 and
   OD-13, pull request #2106). Before, `builtin<"position", { invariant: E.A }>` at a vertex result
   compiled with the `invariant` promise dropped and no diagnostic in either half, with
