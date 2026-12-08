@@ -167,8 +167,8 @@ Each directory below has its own `AGENTS.md`. Read the nearest one before you ch
   The ceiling of each number in `scripts/bundle-ceiling.json` is its size at the start of a
   milestone plus 3%. Only `bun run bake:bundle-ceiling` writes that file, at the end of a
   milestone. Inside the ceiling, any pull request raises a budget to the measured number and no
-  more, and its `CHANGELOG.md` entry gives the bytes. When a number would pass its ceiling, stop and
-  report (OD-18; `CLAUDE.md`, Merging).
+  more, and its `CHANGELOG.md` entry gives the bytes. A budget over its ceiling goes to the owner,
+  or waits for the reset (`CLAUDE.md`, Merging).
 - `bun run gate:compile`: every registered example emitted and compiled, a function declared
   under every name a writer renames (change 0029), and a divisor or shift amount that is a float
   constant converted to an integer, which Tint refuses unless the writer settles it (#578), and an
