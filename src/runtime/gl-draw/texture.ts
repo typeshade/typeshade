@@ -1,3 +1,4 @@
+import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.js';
 import { describe } from '../../core/host-entry.js';
 import { kernelQueue } from '../../core/resident.js';
 import { layoutOf, type Texture, type TextureOptions } from '../resources.js';
@@ -129,6 +130,23 @@ export class GlTextureImpl implements Texture {
       );
     const tex = this.#tex;
     return kernelQueue.run(() => this.d.rhi.readTexture(tex, layout.bytes));
+  }
+
+  async [CPU_MEMORY](): Promise<CpuMemory> {
+    const layout = layoutOf(this.format);
+    const tex = this.#tex;
+    const [w, h] = [this.#w, this.#h];
+    const texture = new CpuTexture(w, h, this.format);
+    if (layout !== undefined) {
+      const bytes = await this.d.rhi.readTexture(tex, layout.bytes);
+      new Uint8Array(texture.texels.buffer).set(bytes);
+    }
+    const flush = (): Promise<void> => {
+      const texels = new Uint8Array(texture.texels.buffer);
+      this.d.rhi.writeTexture(tex, texels, w * (layout?.bytes ?? 4), w, h);
+      return Promise.resolve();
+    };
+    return { texture, flush };
   }
 
   destroy(): void {

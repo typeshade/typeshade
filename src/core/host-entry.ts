@@ -454,6 +454,9 @@ export function uploadTo(d: GpuDevice, buffer: GpuBuffer, bytes: ArrayBuffer): v
 export interface CallRequest {
   readonly limits: Readonly<Record<string, number>>;
   readonly features: readonly string[];
+  /** Limits the programs of a device need (change 0174): each is capped at the adapter's, and the
+   *  larger of it and the same name in `limits` is requested. */
+  readonly derived?: Readonly<Record<string, number>>;
 }
 
 /** What `callDevice()` reports of the device the calls run on (change 0051, Rule 11.13 F5): its
@@ -620,7 +623,12 @@ export async function requestCallDevice(
     features.push(SUBGROUPS);
   const descriptor: { requiredFeatures?: string[]; requiredLimits?: Record<string, number> } = {};
   if (features.length > 0) descriptor.requiredFeatures = features;
-  if (Object.keys(want.limits).length > 0) descriptor.requiredLimits = { ...want.limits };
+  const limits: Record<string, number> = {};
+  for (const [name, need] of Object.entries(want.derived ?? {}))
+    if (typeof supported[name] === 'number') limits[name] = Math.min(need, supported[name]);
+  for (const [name, value] of Object.entries(want.limits))
+    limits[name] = isMinimumLimit(name) ? value : Math.max(limits[name] ?? 0, value);
+  if (Object.keys(limits).length > 0) descriptor.requiredLimits = limits;
   const d = await adapter.requestDevice(
     Object.keys(descriptor).length > 0 ? descriptor : undefined,
   );

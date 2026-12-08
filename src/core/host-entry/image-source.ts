@@ -1,14 +1,11 @@
 import { describe } from './layout.js';
 import { DEVICE_VIEW } from './device-view.js';
 
-/** An image source a `texture_2d<f32>` takes, with its size. */
 export interface Image {
   readonly source: object;
   readonly width: number;
   readonly height: number;
-  /** An `ImageData`'s pixels, which WebGPU uploads with `writeTexture`. */
   readonly data?: Uint8ClampedArray;
-  /** A program runtime's `Texture`'s view (change 0025): bound as it is, uploaded never. */
   readonly view?: object;
 }
 
@@ -46,7 +43,6 @@ export function imageOf(v: unknown): Image | string {
   };
 }
 
-/** A `sampler`'s host value, with its defaults. */
 export interface Sampling {
   readonly filter: 'nearest' | 'linear';
   readonly address: 'clamp' | 'repeat' | 'mirror';

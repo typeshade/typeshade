@@ -3,7 +3,11 @@ import type { FuseReport } from '../../core/fuse-report.js';
 import type { DeviceInfo } from '../../core/device-info.js';
 import type { Fp64Flavor } from '../../core/passes/fp64-lower.js';
 import type { Tier } from '../../core/tiers.js';
-import type { Texture } from '../resources.js';
+import type { ConsoleSink } from '../../core/console.js';
+import type { Pack, PackBindings } from '../../core/manifest-types.js';
+import type { Frame, LoadOptions } from '../runtime.js';
+import type { Program } from '../program.js';
+import type { Sampler, SamplerOptions, Texture, TextureOptions } from '../resources.js';
 import type {
   AnyBuffer,
   Buffer,
@@ -48,6 +52,18 @@ export type DeviceOptions = {
    *  `device.chunkSize()` sizes each chunk of a key to fit eight tenths of it. A value that is not
    *  a finite number from 1 to 60000 is a `RangeError`. */
   readonly timeBudgetMs?: number;
+  /** The programs the requested device must be able to run (change 0174): their features and
+   *  the limits they need join `features` and `limits`, the larger limit winning where both name
+   *  one. A supplied `device` is not checked at open; `load()` refuses a missing feature. */
+  readonly programs?: readonly Pack[];
+  /** Where the events of an entry's `console.*` calls go in the frames and the `submit()` of this
+   *  device: printed (`'print'`, the default), or handed to a sink (change 0174). Entry calls and
+   *  kernel calls keep their own print path. */
+  readonly console?: 'print' | ConsoleSink;
+  /** The console buffer of each dispatch and draw that a frame records, in bytes. 1 MiB. */
+  readonly consoleBytes?: number;
+  /** The load-time emitter, `repack` from `typeshade/emit`, for `load(m, { console: true })`. */
+  readonly emit?: (manifest: Pack, options: { readonly console?: boolean }) => Pack;
 } & (
   | {
       /** The tiers to try, in order, `['webgpu', 'webgl2', 'cpu']` by default. One tier makes it
@@ -57,7 +73,8 @@ export type DeviceOptions = {
       readonly runtime?: never;
     }
   | {
-      /** A `GPUDevice` the host already has. The device uses it and never destroys it. */
+      /** A `GPUDevice` the host already has. The device uses it and never destroys it. A WebGL2
+       * context is not supported yet (change 0174, milestone 2). */
       readonly device: object;
       readonly prefer?: never;
       readonly runtime?: never;
@@ -137,19 +154,32 @@ export interface Device {
    *  (change 0065), owned by this device: taken from the pool and zeroed on the device when a
    *  released array of the same element and length is there, and made new otherwise. */
   array<E extends ZeroedElement>(length: number, element: E): Buffer<ZeroedBufferElement<E>>;
-  /** A 2D texture of `size` and `format`, owned by this device (change 0077): a sampled texture,
-   *  a copy source and destination and a render target, as a program runtime's texture is, and a
-   *  storage texture a kernel function writes when `storage` is true. A call takes it as a
-   *  texture parameter, and a call of another owner refuses it. `dispose()` destroys it. On a
-   *  device with no WebGPU device it is a texture of the CPU tier's memory, of a format that
-   *  tier holds.
-   *  @throws `TypeError` for options that do not fit, and for a format the CPU tier does not hold
-   *    there. */
-  texture(options: {
-    readonly size: readonly [number, number];
-    readonly format: string;
-    readonly storage?: boolean;
-  }): Texture;
+  /** A texture of `options`, owned by this device (change 0174): a sampled texture, a copy source
+   *  and destination and a render target, as a program runtime's texture is; `size` takes two
+   *  numbers or three, and `dimension`, `sampleCount` and `storage` are those of `TextureOptions`.
+   *  A call takes it as a texture parameter and a frame binds it; a call of another owner refuses
+   *  it. An object that is not an options object is a host texture, which the device wraps and
+   *  never destroys. `dispose()` destroys what the device made. On the CPU tier the texture is
+   *  the CPU backend's, of a format that tier holds.
+   *  @throws `TypeError` for options that do not fit, and for a format the tier does not hold. */
+  texture(options: TextureOptions | object): Texture;
+  /** A sampler of `options`, or one that wraps the host's `GPUSampler` (change 0174). */
+  sampler(options?: SamplerOptions | object): Sampler;
+  /** Load a program from its manifest, as a program runtime does (change 0174). A manifest with
+   *  no CPU program is refused on the CPU tier.
+   *  @throws `TypeError` after `dispose()`. */
+  load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E>;
+  /** A frame of this device: the dispatches and passes it records are submitted together
+   *  (change 0174). The frame layer is transitional (0174, decision 6).
+   *  @throws `TypeError` after `dispose()`, and on the CPU tier for a form its backend does not
+   *    run yet. */
+  frame(): Frame;
+  /** Submit the host's own command encoders. Rejects on a WebGL2 device, which has none.
+   *  Escape hatch (Rule 11.17). */
+  submit(...encoders: readonly object[]): ReturnType<Frame['submit']>;
+  /** The `GPUDevice`, the `WebGL2RenderingContext`, or `null` on the CPU tier.
+   *  Escape hatch (Rule 11.17): the device itself, for the host's own calls on it. */
+  readonly native: object | null;
   /** Give an array back. The device keeps it for a later `array()` of the same element and
    *  length while the pool has room, and frees it otherwise. The handle is not used after.
    *  @throws `TypeError` for an array another owner made. */
@@ -199,8 +229,10 @@ export interface Device {
   /** Wait for the plans in flight. Land what a call of this device wrote into each exported storage
    *  array, and drop this device's copy of it (change 0138, R3). Then destroy
    *  every array the device holds, pooled or not, each once, and destroy the WebGPU device the
-   *  owner requested. A `GPUDevice` or a runtime the host handed in is left as it is. A use after
-   *  `dispose()` is a `TypeError`. */
+   *  owner requested. A `GPUDevice` or a runtime the host handed in is left as it is. It also
+   *  waits for each frame whose `submit()` has not settled, then releases the frame layer (change
+   *  0174); a frame recorded and never submitted is dropped. A use after `dispose()` is a
+   *  `TypeError`, a `Program`, a pipeline and a `Frame` that the device made among the uses. */
   dispose(): Promise<void>;
   /** Make this device the device in use until the returned handle is disposed (the default
    *  device of change 0138, Amendment A2): `using _ = device.use()`. Uses nest, and the innermost

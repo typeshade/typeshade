@@ -45,8 +45,8 @@ import type { KernelErrors } from './check-sites.js';
 import { pushedLength, startPushesAt } from './push-count.js';
 import { dispatchPush } from './host-kernel-push.js';
 import { identityValue } from './host-kernel-identity.js';
-import { CpuTexture, isCpuTexture } from './cpu-texture.js';
-import { cpuReads, cpuTextureOf } from './kernel-texture.js';
+import { CpuTexture, hasCpuMemory, isCpuTexture } from './cpu-texture.js';
+import { cpuMemories, cpuReads, isCpuMemory } from './kernel-texture.js';
 import { fuseSlot } from './fuse-scope.js';
 import { checkIncoming, type IncomingReads } from './host-failure.js';
 import {
@@ -1288,7 +1288,7 @@ export async function tierFit(
     if (k.gpu.noWebgpu !== undefined)
       return { why: `it does not run on WebGPU, ${k.gpu.noWebgpu}` };
     // A texture of the CPU tier's memory binds on no GPU tier (change 0077).
-    const cpuOnly = k.params.find((p, i) => p.k === 'texture' && isCpuTexture(hosts[i]));
+    const cpuOnly = k.params.find((p, i) => p.k === 'texture' && isCpuMemory(hosts[i]));
     if (cpuOnly !== undefined)
       return { why: `parameter "${cpuOnly.name}" is a texture of the CPU tier's memory` };
     // The array a held length is passed for that the WGSL a call runs gives no length word: the
@@ -1484,15 +1484,13 @@ export async function runChecked(
     }
     // Each texture as the CPU tier's memory: its own, or an ImageData's copy (change 0077).
     // `tierFit` has checked that the CPU tier reads each one.
-    const memory = new Map<string, CpuTexture>();
-    k.params.forEach((p, i) => {
-      if (p.k === 'texture') memory.set(p.name, cpuTextureOf(hosts[i])!);
-    });
+    const { memory, stored } = await cpuMemories(k.params, hosts);
     await run?.flush();
     // The words of the held lengths too: the CPU tier reads the length and writes the new one.
     await syncAll([...states, ...words], run);
     run?.tiers.add(tier);
     const out = onCpu(cpu, k, heldBy(states, hosts), values, memory, held);
+    for (const flush of stored) await flush();
     return result(async () => out);
   }
   throw new Error(`${k.name}(): no tier it may use can run it (${why.join('; ')}).`);
@@ -1539,7 +1537,7 @@ export function tailResult(
 function checkTexture(k: KernelFace, p: KernelParam & { k: 'texture' }, v: unknown): Image {
   const at = `${k.name}(): parameter "${p.name}" (${p.s})`;
   // A texture of the CPU tier's memory, which a device on that tier made (change 0077).
-  if (isCpuTexture(v)) {
+  if (isCpuTexture(v) || hasCpuMemory(v)) {
     if (p.storage !== undefined && v.format !== p.storage.format)
       throw new TypeError(`${at}: got a ${v.format} texture; it stores ${p.storage.format}.`);
     return { source: v, width: v.width, height: v.height };

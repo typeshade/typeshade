@@ -24,6 +24,7 @@ import type {
 import { gpuOf, webgpuDevice } from '../rhi/webgpu.js';
 import { cpuProgramOf } from './cpu-program.js';
 import { FrameImpl } from './runtime/frame.js';
+import { textureOf } from './runtime/cpu-memory-texture.js';
 import { checkDeviceLimits, namedAndDerived, requestLimits } from './runtime/device-limits.js';
 import { BufferPool } from './program/buffer-pool.js';
 import {
@@ -265,7 +266,6 @@ export interface Runtime<D extends object = object> {
 }
 
 const CONSOLE_BYTES = 1 << 20;
-
 export class RuntimeImpl implements Runtime {
   readonly info: DeviceInfo;
   readonly limits: Readonly<Record<string, number>>;
@@ -349,7 +349,7 @@ export class RuntimeImpl implements Runtime {
   }
 
   texture(options: TextureOptions | object): Texture {
-    return new TextureImpl(this.rhi, options, this.#textures.track);
+    return textureOf(this.rhi, options, this.#textures.track);
   }
 
   sampler(options?: SamplerOptions | object): Sampler {

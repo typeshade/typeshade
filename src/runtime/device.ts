@@ -33,7 +33,20 @@ import {
 import { CpuTexture, cpuFormatGap } from '../core/cpu-texture.js';
 import { ownerInUse, textureOwners } from '../core/owner.js';
 import { TIERS, tierNames, type Tier } from '../core/tiers.js';
-import { TextureImpl, type Texture } from './resources.js';
+import type { Sampler, SamplerOptions, Texture, TextureOptions } from './resources.js';
+import type { Pack, PackBindings } from '../core/manifest-types.js';
+import type { Frame, LoadOptions, Runtime } from './runtime.js';
+import type { Program } from './program.js';
+import { FrameLayer } from './device/frame-layer.js';
+import {
+  type FrameOptions,
+  cpuRuntime,
+  derivedLimits,
+  frameOptionsOf,
+  webgl2Runtime,
+  webgpuRuntime,
+} from './device/runtimes.js';
+import { checkTextureOptions, framesHold } from './device/texture-options.js';
 import {
   forgetOwner,
   type AnyBuffer,
@@ -42,7 +55,6 @@ import {
   type ScalarArray,
   type ZeroedBufferElement,
 } from './resource.js';
-import { webgpuDevice } from '../rhi/webgpu.js';
 import { fitChunk, learnRate, type ChunkRate } from './chunk.js';
 import { DEFAULT_POOL_BYTES, FreePool } from './free-pool.js';
 import { defaultDevice, endUse, pushUse } from './default-device.js';
@@ -107,7 +119,7 @@ class DeviceImpl implements Device {
   readonly #rates = new Map<string, ChunkRate>();
   readonly #variants = new Map<string, 'tree' | 'subgroup'>();
   #disposing: Promise<void> | undefined;
-  readonly #textures = new Set<TextureImpl>();
+  readonly #frames: FrameLayer;
 
   constructor(
     tier: Tier,
@@ -118,6 +130,7 @@ class DeviceImpl implements Device {
     poolBytes: number,
     fp64Flavor: 'auto' | Fp64Flavor,
     timeBudgetMs: number,
+    makeRuntime: () => Runtime,
     subgroups: SubgroupObservation | null = null,
   ) {
     this.tier = tier;
@@ -131,6 +144,7 @@ class DeviceImpl implements Device {
     this.#own = own;
     this.#free = new FreePool(poolBytes, (slot) => this.#drop(slot));
     this.label = `Device #${++count}`;
+    this.#frames = new FrameLayer(this.label, makeRuntime);
     this.limits = gpu === null ? Object.freeze({}) : reportOf(gpu).limits;
     this.lost =
       gpu === null
@@ -222,41 +236,48 @@ class DeviceImpl implements Device {
     return this.#handleOf(slot);
   }
 
-  texture(options: {
-    readonly size: readonly [number, number];
-    readonly format: string;
-    readonly storage?: boolean;
-  }): Texture {
+  texture(options: TextureOptions | object): Texture {
     this.#usable('texture()');
     const at = `${this.label}.texture()`;
-    if (typeof options !== 'object' || options === null)
-      throw new TypeError(`${at}: takes an options object, { size: [width, height], format }.`);
-    const { size, format, storage } = options;
-    if (
-      !Array.isArray(size) ||
-      size.length !== 2 ||
-      !size.every((n) => Number.isSafeInteger(n) && n >= 1)
-    )
-      throw new TypeError(`${at}: size takes [width, height], two whole numbers of 1 or more.`);
-    if (typeof format !== 'string' || format === '')
-      throw new TypeError(`${at}: format takes a WebGPU texture format, such as "rgba8unorm".`);
-    if (storage !== undefined && typeof storage !== 'boolean')
-      throw new TypeError(`${at}: storage takes true or false.`);
-    if (this.#gpu === null) {
-      const gap = cpuFormatGap(format);
+    const plain = checkTextureOptions(at, options);
+    const made = plain ? (options as TextureOptions) : undefined;
+    if (made !== undefined && !framesHold(this.tier, made.format)) {
+      const gap = cpuFormatGap(made.format);
       if (gap !== undefined) throw new TypeError(`${at}: ${gap}.`);
-      const memory = new CpuTexture(size[0]!, size[1]!, format);
+      if (made.size.length === 3 || made.dimension === '3d' || (made.sampleCount ?? 1) !== 1)
+        throw new TypeError(
+          `${at}: a layered, 3D or multisampled texture is not supported yet on the ${this.tier} tier.`,
+        );
+      const memory = new CpuTexture(made.size[0], made.size[1], made.format);
       textureOwners.set(memory, this.owner);
       return memory as unknown as Texture;
     }
-    const texture = new TextureImpl(webgpuDevice(this.#gpu), {
-      size: [size[0]!, size[1]!],
-      format,
-      ...(storage === true ? { storage: true } : {}),
-    });
+    const texture = this.#frames.texture(options);
     textureOwners.set(texture, this.owner);
-    this.#textures.add(texture);
     return texture;
+  }
+
+  sampler(options?: SamplerOptions | object): Sampler {
+    this.#usable('sampler()');
+    return this.#frames.sampler(options);
+  }
+
+  load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E> {
+    this.#usable('load()');
+    return this.#frames.load(program, options);
+  }
+
+  frame(): Frame {
+    this.#usable('frame()');
+    return this.#frames.frame();
+  }
+
+  submit(...encoders: readonly object[]): ReturnType<Frame['submit']> {
+    return this.#frames.submit(...encoders);
+  }
+
+  get native(): object | null {
+    return this.#gpu ?? (this.tier === 'webgl2' ? glContext() : null);
   }
 
   release(array: AnyBuffer): void {
@@ -350,14 +371,14 @@ class DeviceImpl implements Device {
   dispose(): Promise<void> {
     if (this.#disposing !== undefined) return this.#disposing;
     this.#disposing = (async () => {
+      const framesDone = this.#frames.dispose();
       await kernelQueue.idle();
+      await framesDone;
       await forgetOwner(this.owner);
       for (const slot of this.#live.values()) disposeState(slot.state);
       this.#live.clear();
       this.#free.drain();
       this.#liveBytes = 0;
-      for (const t of this.#textures) t.destroy();
-      this.#textures.clear();
       if (this.#own && this.#gpu !== null) {
         const d = this.#gpu as GpuDevice & { destroy?: () => void };
         kernelQueue.whenIdle(() => d.destroy?.());
@@ -557,6 +578,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
     throw new TypeError(
       `createDevice(): ${given.map((o) => `"${o}"`).join(' and ')} are exclusive; pass one of prefer, device and runtime.`,
     );
+  const frames = frameOptionsOf(options);
   const request = instanceRequest(options);
   const poolBytes = options.poolBytes ?? DEFAULT_POOL_BYTES;
   if (!Number.isSafeInteger(poolBytes) || poolBytes < 0)
@@ -586,8 +608,12 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
   const probe = (d: GpuDevice): Promise<SubgroupObservation | null> =>
     options.subgroups === 'off' ? Promise.resolve(null) : probeSubgroups(d);
   if (options.device !== undefined) {
-    if (typeof options.device !== 'object' || options.device === null || isWebGl2(options.device))
+    if (typeof options.device !== 'object' || options.device === null)
       throw new TypeError('createDevice({ device }): device takes a GPUDevice.');
+    if (isWebGl2(options.device))
+      throw new TypeError(
+        'createDevice({ device }): a WebGL2 context is not supported yet (change 0174, milestone 2); pass a GPUDevice, or omit device.',
+      );
     checkCapabilities(options.device as GpuDevice, request);
     return new DeviceImpl(
       'webgpu',
@@ -598,6 +624,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
       poolBytes,
       fp64Flavor,
       timeBudgetMs,
+      webgpuRuntime(options.device, frames),
       await probe(options.device as GpuDevice),
     );
   }
@@ -626,6 +653,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
       poolBytes,
       fp64Flavor,
       timeBudgetMs,
+      webgpuRuntime(rt.device, frames),
       await probe(rt.device as GpuDevice),
     );
   }
@@ -645,7 +673,7 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
     if (tier === 'webgpu') {
       let d: GpuDevice | null;
       try {
-        d = await requestCallDevice(request, 'createDevice');
+        d = await requestCallDevice(requestFor(request, frames), 'createDevice');
       } catch (error) {
         skipped.push({ tier, reason: error instanceof Error ? error.message : String(error) });
         continue;
@@ -660,11 +688,13 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
           poolBytes,
           fp64Flavor,
           timeBudgetMs,
+          webgpuRuntime(d, frames),
           await probe(d),
         );
       skipped.push({ tier, reason: 'there is no WebGPU device' });
     } else if (tier === 'webgl2') {
-      if (glContext() !== null)
+      const gl = glContext();
+      if (gl !== null)
         return new DeviceImpl(
           tier,
           tiers,
@@ -674,14 +704,34 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
           poolBytes,
           fp64Flavor,
           timeBudgetMs,
+          await webgl2Runtime(gl),
         );
       skipped.push({ tier, reason: 'there is no WebGL2 context' });
     } else
-      return new DeviceImpl(tier, tiers, skipped, null, false, poolBytes, fp64Flavor, timeBudgetMs);
+      return new DeviceImpl(
+        tier,
+        tiers,
+        skipped,
+        null,
+        false,
+        poolBytes,
+        fp64Flavor,
+        timeBudgetMs,
+        cpuRuntime(frames),
+      );
   }
   throw new Error(
     `createDevice(): no tier of prefer opened (${skipped.map((s) => `${s.tier}: ${s.reason}`).join('; ')}).`,
   );
+}
+
+function requestFor(request: CallRequest, frames: FrameOptions): CallRequest {
+  const wanted = (frames.programs ?? []).flatMap((p) => p.features);
+  return {
+    ...request,
+    features: Object.freeze([...new Set([...request.features, ...wanted])]),
+    derived: Object.freeze(derivedLimits(frames)),
+  };
 }
 
 function instanceRequest(options: DeviceOptions): CallRequest {
