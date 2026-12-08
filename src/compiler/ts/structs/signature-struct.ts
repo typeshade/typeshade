@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { structT } from '../../../core/ir/types.js';
-import type { ContractMethod } from '../struct-model.js';
+import type { ContractMethod, ReadonlyOwner } from '../struct-model.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { noteUse } from '../diagnostic.js';
 import type { StructInstance } from '../generic-structs.js';
@@ -83,6 +83,7 @@ export function collectSignatureStruct(
     });
     const withheld = new Set<string>();
     const contract: ContractMethod[] = [];
+    const readonlyFields = new Map<string, ReadonlyOwner>();
     addStruct(state, {
       name,
       node: candidate.nameNode,
@@ -94,8 +95,10 @@ export function collectSignatureStruct(
         symbols,
         withheld,
         contract,
+        readonlyFields,
       ),
       contract,
+      readonlyFields,
       spelling: candidate.spelling,
       before,
       bases: heritage.bases,

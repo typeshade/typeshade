@@ -135,6 +135,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A write to a readonly field of an interface or a type alias is refused, and so is `??=` on a readonly field** (bug fix,
+  Rule 12.4, OD-13). Before, `interface S { readonly r: f32 }` with `let t = s; t.r = 3.;` (or `+=`) and
+  `class S { readonly r: f32 | undefined; … }` with `t.r ??= 3.;` compiled with no word while the editor said
+  `TS2540`, and `||=` or `&&=` on an interface field gave `TS8099`. Now both halves give `TS8005` naming the field, with
+  no `TS2540` beside it: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may assign
+it.` for an interface or a type alias, and the sentence of a class field for a class. A `readonly` field is still
+  written where the value is created.
+
 - **A function whose last path is `discard` is taken by the editor, and the emit returns after it** (bug fix,
   Rule 7.10, Rule 12.7, OD-13). Before, `@fragment export function fs(p: builtin<"position">): vec4 { if (p.x > 1.) { discard; } else { return vec4(1.); } }`
   compiled while the editor said `TS2366` (and `TS2355` for a body that is only `discard;`). Tint refuses the

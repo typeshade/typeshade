@@ -3936,6 +3936,11 @@ A `readonly` field may be assigned in a constructor of the class that declares i
 else (TS8005), which is TypeScript's rule; `readonly` is shallow, as TypeScript's is, so
 `p.pos.x = 1.` on a `readonly pos` writes into what the field holds and stands.
 
+A `readonly` field of an interface or of a type alias has no constructor to assign it, so every write to
+it is TS8005: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may
+assign it.` That holds for `=`, a compound assignment, `||=`, `&&=` and `??=`, and the editor shows no
+TS2540 beside it. A class field gives the sentence that names the constructor, for the same operators.
+
 Field initializers run in TypeScript's order (Rule 8.14): a base's in its constructor, then, when
 `super(...)` returns, the derived class's parameter properties and its own initializers, then the
 rest of its body. So `class B extends A { limit = 5. }` builds a `B` whose `limit` is 5 whatever

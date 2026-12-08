@@ -8,7 +8,12 @@ import { applyMixins, isMixinHeritage, type MixinApplication } from '../mixins.j
 import { authorTypeText } from '../context.js';
 import { genericStructName } from '../generic-structs.js';
 import { namespaceClassAround } from '../namespaces.js';
-import type { CollectedStruct, RestrictedField, PrivateField } from '../struct-model.js';
+import type {
+  CollectedStruct,
+  RestrictedField,
+  PrivateField,
+  ReadonlyOwner,
+} from '../struct-model.js';
 import type { Candidate } from './candidate.js';
 import { diag } from './diagnostics.js';
 import { eachTypeName } from './type-names.js';
@@ -187,7 +192,7 @@ export function applyInheritance(
     readonly fields: readonly StructField[];
     readonly privates: ReadonlyMap<string, PrivateField>;
     readonly withheld: ReadonlySet<string>;
-    readonly readonlyFields: ReadonlyMap<string, ts.ClassLikeDeclaration>;
+    readonly readonlyFields: ReadonlyMap<string, ReadonlyOwner>;
     readonly restrictedFields: ReadonlyMap<string, RestrictedField>;
   }
   const done = new Map<string, Resolved>();
@@ -250,7 +255,7 @@ export function applyInheritance(
     const fields: StructField[] = [];
     const privates = new Map<string, PrivateField>();
     const withheld = new Set<string>(struct.withheld ?? []);
-    const readonlyFields = new Map<string, ts.ClassLikeDeclaration>();
+    const readonlyFields = new Map<string, ReadonlyOwner>();
     const restrictedFields = new Map<string, RestrictedField>();
     const seen = new Map<
       string,
