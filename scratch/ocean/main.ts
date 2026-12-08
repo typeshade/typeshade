@@ -71,13 +71,21 @@ async function warmUp(sim: Awaited<ReturnType<typeof setup>>['sim'], s: OceanSet
 
 async function render() {
   const W = num('w', 960), H = num('h', 540);
-  const { sim, scene } = await setup(false, W, H);
+  const { sim, scene, terrain } = await setup(false, W, H);
   const s = settingsFromQuery();
   const T = num('t', 6), DT = num('dt', 0.25);
   const time = await warmUp(sim, s, T, DT);
   await scene.wetInit(s);
   for (let t = Math.max(0, time - num('wetT', 12)); t < time; t += DT) await scene.wetStep(s, t + DT, DT);
   const cam: CameraState = { azimuth: num('az', 2.5), elevation: num('el', 0.08), radius: num('r', 20), height: num('hgt', 6), tx: num('tx', -300), tz: num('tz', 0), fov: num('fov', 0.9) };
+  if (params.has('beach')) {
+    const b = await findBeach(terrain, s.windAngle);
+    out.beach = b;
+    const off = num('off', 0), along = num('along', 0);
+    cam.tx = b.at[0]! + b.sea[0]! * off - b.sea[1]! * along;
+    cam.tz = b.at[1]! + b.sea[1]! * off + b.sea[0]! * along;
+    cam.azimuth = Math.atan2(b.sea[0]!, b.sea[1]!) + num('az', 0);
+  }
   const st: SceneState = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 1), debug: num('debug', 0), waterOff: num('nowater', 0) };
   const t0 = performance.now();
   await scene.draw(cam, st, s, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
@@ -121,6 +129,24 @@ function terrainFromQuery() {
   const s: Record<string, number> = { ...TERRAIN };
   for (const k of Object.keys(s)) if (params.has(k)) s[k] = Number(params.get(k));
   return s as never as typeof TERRAIN;
+}
+
+async function findBeach(terrain: { texture: { readFloats(): Promise<Float32Array> } }, windAngle: number) {
+  const px = await terrain.texture.readFloats();
+  const n = TERRAIN_N, cell = TERRAIN.cell;
+  let best = -1e9, at = [0, 0], sea = [1, 0];
+  const d = (x: number, y: number) => px[(y * n + x) * 4 + 2]!;
+  for (let y = 8; y < n - 8; y += 2) for (let x = 8; x < n - 8; x += 2) {
+    const i = (y * n + x) * 4;
+    if (Math.abs(px[i]!) > 0.4 || px[i + 1]! < 0.9) continue;
+    const gx = d(x - 6, y) - d(x + 6, y), gy = d(x, y - 6) - d(x, y + 6);
+    const gl = Math.hypot(gx, gy);
+    if (gl < 30) continue;
+    const landBehind = px[((y - Math.round((gy / gl) * 20)) * n + (x - Math.round((gx / gl) * 20))) * 4]!;
+    const score = -(gx * Math.cos(windAngle) + gy * Math.sin(windAngle)) / gl + (landBehind < 12 ? 0.3 : 0) + (gl > 44 ? 0.3 : 0);
+    if (score > best) { best = score; at = [(x + 0.5 - n / 2) * cell, (y + 0.5 - n / 2) * cell]; sea = [gx / gl, gy / gl]; }
+  }
+  return { at, sea, score: best };
 }
 
 async function terrainMap() {

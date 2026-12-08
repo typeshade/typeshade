@@ -82,19 +82,20 @@ export function terrainFs(t: TerrainVarying): SceneOut {
   const coarse = terrainNormal(p, M.cell);
   const tangent = sqrt(max(1 - coarse.y * coarse.y, 0)) / max(coarse.y, 0.05);
   const patch = fbm(p / 23, 4);
-  const grain = fbm(p / 1.7, 3);
+  const grain = fbm(p / 1.7, 3) * (1 - smoothstep(60, 300, distance(V.camera, t.world)));
   const rockW = smoothstep(M.rockSlope * 0.72, M.rockSlope, tangent + 0.25 * patch);
   const sandW = clamp(max(s.y, f32(h < 0.3)) * (1 - rockW), 0, 1);
   const grassW = (1 - sandW) * (1 - rockW) * smoothstep(M.grassLine, M.grassLine + 3, h + 3 * patch);
   const soilW = max(1 - sandW - rockW - grassW, 0);
-  const strata = 0.85 + 0.3 * gnoise(vec2(h * 0.35 + patch * 2, 0.5));
+  const near = 1 - smoothstep(150, 600, distance(V.camera, t.world));
+  const strata = 0.9 + 0.25 * near * gnoise(vec2(h * 0.11 + patch * 1.5, 0.5));
   let albedo =
     M.sand * (1 + 0.12 * grain) * sandW +
     M.rock * strata * (1 + 0.3 * grain) * rockW +
     M.grass * (1 + 0.5 * patch + 0.2 * grain) * grassW +
     M.soil * (1 + 0.3 * grain) * soilW;
 
-  const bumpiness = 0.5 * rockW + 0.08 * sandW + 0.25 * grassW + 0.2 * soilW;
+  const bumpiness = (1 - smoothstep(60, 300, distance(V.camera, t.world))) * 0.5 * rockW + 0.08 * sandW + 0.25 * grassW + 0.2 * soilW;
   const e = 0.35;
   const bump = vec2(fbm((p + vec2(e, 0)) / 1.3, 3) - fbm((p - vec2(e, 0)) / 1.3, 3), fbm((p + vec2(0, e)) / 1.3, 3) - fbm((p - vec2(0, e)) / 1.3, 3));
   const n = normalize(coarse + vec3(-bump.x, 0, -bump.y) * (bumpiness / (2 * e)) * 1.3);

@@ -1,3 +1,24 @@
+## 0. Part 2, interim: generated terrain (A)
+
+Status on 2026-12-08: A1 to A4 run. B and C are not started. Sections 1 to 5 below are the hand-off of the first session; their file names are updated, their content is not.
+
+- A1. `src/terragen.shade.ts`, 11 compute entries, typed code only. Ridged multifractal and fBm, then 1200 iterations of virtual-pipes hydraulic erosion (the equations of Jako and Toth 2011, with the scale-down factor K of Stava et al. 2008) and thermal erosion. Grid 512 x 512, cell 4 m, domain 2048 m. Time: 100 to 107 s on SwiftShader (about 85 ms for one iteration of 6 dispatches).
+- A2. A jump-flood pass gives each cell its distance to the sea-level contour. Below the waterline the bed is blended to the Dean profile h = A x^(2/3), A = 0.125 m^(1/3) (CEM Table III-3-3, D50 = 0.3 mm), out to the depth of closure 7 m (Hallermeier). Above it the foreshore has the slope 1:25 up to a berm.
+- A3. `src/scene.shade.ts`: normals from the height texture, sun shadow by a march over the height texture, sand, rock, grass and soil by height, slope and the coast weight. `src/shore.shade.ts` keeps the highest water level of the last swashes in a ping-pong texture; the sand is damp where its height is under that level.
+- A4. The terrain texture (height, sand weight, signed distance to the shore, flow) is the bathymetry. The water vertex and fragment entries read it. The analytic terrain function is gone.
+- Pictures: `terrain-map.png` (height map and masks), `shot-terrain.png` (terrain alone), `shot-beach.png` (old water shading on the new bathymetry).
+- Sources of the constants: `sources/terrain.md`, `sources/waves.md`, `sources/optics.md`, with a status for each value.
+- Not sourced, tuned by eye: rain rate, the lower bound of sin(alpha), the base shape of the island, the RGB split of the albedos, the shape of the swash oscillation, the drying rate of sand.
+
+Findings of part A:
+
+1. `terragen.shade.ts` (360 lines, 11 entries, integer hashes, `f32(bool)`, `u32(i32)` of a negative value, loops with negative counters) compiled in both halves at the first run. No finding.
+2. A module can export a binding: `export declare const V: uniform<View>`, and `import { V }` elsewhere. Both halves take it. A second `declare const V` in the importer is refused by `compile()` (TS8023, clear text) and accepted by the editor. Kind: the two halves differ. Not found in `docs/capability-coverage.md`.
+3. A dispatch with a missing binding fails at run time with a clear text (`"bake" (terragen.shade.ts:337), binding "G" (struct:Gen) is not given`). The host wrote `as never`, so the type check could not see it. The scratch build runs no type check of the host: Vite strips types.
+4. `Texture.read()` and `readFloats()` give the first layer of an array texture only. A reading of cascade 1 or 2 needs another way. Kind: gap (the doc comment of `Texture.read` says so).
+5. The commit hooks read `scratch/`: `docs:impact` matched `scratch/ocean/run.ts` to `src/cli/run.ts` and `terrain.shade.ts` to an example of `docs/use-typeshade-surface.md` by base name. Three commit attempts failed on it. Kind: ergonomics of the repository checks, not of TypeShade.
+6. No host API writes a texture from data, so a baked terrain cannot be cached between page loads; each run erodes again (100 s). Kind: to check against the runtime surface before the final report.
+
 ## 1. What works
 
 Scratch measurement. No change to `src/`, `docs/`, `scripts/` or any baseline. Not for merge.
