@@ -43,6 +43,7 @@ import { Lanes } from './gl-compute/lanes.js';
 import { liftConstants } from './const-expr.js';
 import { isHandle, glslSamplerOf, sampledTextures } from './gl-compute/textures.js';
 import { renameSamplers, legalize } from './gl-compute/legalize.js';
+import { uniformBlockNames } from './gl-compute/uniform-blocks.js';
 import { storageTexturesAsRoots } from './gl-compute/storage-textures.js';
 import { KEY_ROOTS, logAccessFunctions } from './gl-compute/log-access.js';
 export { Lanes } from './gl-compute/lanes.js';
@@ -445,8 +446,9 @@ export function buildGlCompute(
   };
   const samplerNames = new Map(sampled.map((t, k) => [t.name, `_phx_tex${String(k)}`] as const));
   const names = spellingsOf(module).glsl;
+  const blockNames = uniformBlockNames(module);
   const { vertex } = emitGlslStages(
-    inheritSpellings(legalize(renameSamplers(module, samplerNames)), module),
+    inheritSpellings(legalize(renameSamplers(module, samplerNames), blockNames), module),
     { vertexEntry: '_phx_pass' },
   );
   for (const t of sampled) {
@@ -465,7 +467,7 @@ export function buildGlCompute(
         block:
           b.type.kind === 'struct'
             ? (names.structs.get(b.type.name) ?? b.type.name)
-            : `_PhU_${b.name}`,
+            : blockNames.get(b.name)!,
         layout: packLayout(layout),
       };
     });

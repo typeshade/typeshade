@@ -8037,6 +8037,9 @@ take a fresh spelling, since a GLSL stage declares them at one scope; the WGSL k
 A fragment output field named like a fragment input, a module value, an emitted helper function, a struct or a uniform block type of the same stage also takes a fresh spelling of its own (`v` gives `v_out`); the vertex-to-fragment link stays by name, and an entry function's name does not count.
 An entry parameter named like a struct of the module takes a fresh spelling on both targets: `P` gives `P_`. The parameter would otherwise hide the type and the constructor of the struct in its entry. `emitted` in the reflection says `P_`.
 GLSL also reserves a name that starts with `gl_`, `webgl_` or `_webgl_` and a name that holds two consecutive underscores. An authored name of that shape is spelled `ts_webgl_x_` (`ts_gl_x_`, `x_y_`). A name the writer makes itself never has that shape: the vertex input of `_x` is `a0_x`, and the output of a field `gl` is `ts_gl_out`. A host-owned binding or struct field of that shape is refused, since the host names it. A host-owned binding named `_ret` keeps its name, and the fragment output takes `_ret0`.
+A GLSL vertex input is spelled `a_` and its name. It takes a fresh spelling when a vertex output, a module name or another input of the stage has that name: the input `x` beside an output field `a_x` is `a_x0`. The output keeps its name, since the fragment input links to it by name.
+Two inputs of one stage that share an authored name take two names. A parameter `x` and a field `x` of a struct parameter are `a_x` and `a_x0` in a vertex entry. The host binds a vertex input by its location and a fragment output by its index.
+A bare uniform of a WebGL2 pass program has a block type named `_PhU_` and its name. A name with a leading underscore gives a block name that GLSL can spell (`_x` gives `ts_PhU_x`), and the host reads that name from the program.
 
 ```ts
 "use typeshade";

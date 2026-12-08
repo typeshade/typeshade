@@ -9,8 +9,9 @@ import { emitBody, emitExpr as emitExprNeutral, type ParenMode } from '../../emi
 import { glslType, isIntType } from './spelling.js';
 import { builtinOut, builtinInRead, structByName, glslInterpolation } from './entry-builtins.js';
 import { glslEs300Backend } from './backend.js';
-import { GLSL_FRAGMENT_OUTPUT, glslVertexInputName } from '../../spelling-entry-io.js';
+import { GLSL_FRAGMENT_OUTPUT } from '../../spelling-entry-io.js';
 import { freshLocal } from './fresh-local.js';
+import { allocateInputNames, inputSlotKey } from './entry-input-names.js';
 
 function scatterTargets(
   f: FuncDecl,
@@ -32,21 +33,29 @@ function scatterTargets(
   return out;
 }
 
-function bareParamSource(p: FuncDecl['params'][number], inName: (n: string) => string): string {
+function bareParamSource(
+  p: FuncDecl['params'][number],
+  inputs: ReadonlyMap<string, string>,
+): string {
   const bi = ioAttrOf(p).builtin;
-  return bi ? builtinInRead(bi, p.type) : inName(p.name);
+  return bi ? builtinInRead(bi, p.type) : inputs.get(inputSlotKey({ param: p.name }))!;
 }
 
 function structFieldSources(
   p: FuncDecl['params'][number],
   structs: ReadonlyMap<string, StructDecl>,
-  inName: (n: string) => string,
+  inputs: ReadonlyMap<string, string>,
 ): Map<string, string> {
   const out = new Map<string, string>();
   if (p.type.kind !== 'struct') return out;
   for (const sf of structByName(structs, p.type.name).fields) {
     const { builtin } = ioAttrOf(sf);
-    out.set(sf.name, builtin ? builtinInRead(builtin, sf.type) : inName(sf.name));
+    out.set(
+      sf.name,
+      builtin
+        ? builtinInRead(builtin, sf.type)
+        : inputs.get(inputSlotKey({ param: p.name, field: sf.name }))!,
+    );
   }
   return out;
 }
@@ -140,10 +149,20 @@ export function emitGlslEntry(
   const stage: 'vertex' | 'fragment' = stageOf(f) === 'fragment' ? 'fragment' : 'vertex';
   const lines: string[] = [];
 
-  const inName = (n: string) => (stage === 'vertex' ? glslVertexInputName(n) : n);
-
+  const vertexOutputs =
+    stage === 'vertex' && f.ret.kind === 'struct'
+      ? structByName(structs, f.ret.name)
+          .fields.filter((sf) => !ioAttrOf(sf).builtin && ioAttrOf(sf).location !== undefined)
+          .map((sf) => sf.name)
+      : [];
+  const inputs = allocateInputNames(
+    f,
+    structs,
+    stage === 'vertex',
+    stage === 'vertex' ? [...globals, ...vertexOutputs] : [],
+  );
   const inNames = new Set<string>();
-  const retName = freshLocal(GLSL_FRAGMENT_OUTPUT, [...globals]);
+  const retName = freshLocal(GLSL_FRAGMENT_OUTPUT, [...globals, ...inputs.values()]);
   for (const p of f.params) {
     const fields =
       p.type.kind === 'struct'
@@ -161,8 +180,13 @@ export function emitGlslEntry(
         );
       const qual = stage === 'vertex' ? `layout(location = ${s.location}) ` : '';
       const flat = stage === 'fragment' ? glslInterpolation(s.interpolate, isIntType(s.type)) : '';
-      lines.push(`${qual}${flat}in ${glslType(s.type)} ${inName(s.name)};`);
-      inNames.add(inName(s.name));
+      const spelled = inputs.get(
+        inputSlotKey(
+          p.type.kind === 'struct' ? { param: p.name, field: s.name } : { param: p.name },
+        ),
+      )!;
+      lines.push(`${qual}${flat}in ${glslType(s.type)} ${spelled};`);
+      inNames.add(spelled);
     }
   }
   if (stage === 'vertex') {
@@ -237,7 +261,7 @@ export function emitGlslEntry(
   if (usable && shape !== undefined)
     for (const prm of f.params) {
       if (prm.type.kind !== 'struct') continue;
-      const src = structFieldSources(prm, structs, inName);
+      const src = structFieldSources(prm, structs, inputs);
       if ([...src.values()].some((t) => bodyLocals.has(t))) continue;
       if (!onlyFieldReads(shape, prm.name)) continue;
       inlinedFields.set(prm.name, src);
@@ -247,7 +271,7 @@ export function emitGlslEntry(
   if (usable)
     for (const prm of f.params) {
       if (inlinedFields.has(prm.name)) continue;
-      if (prm.type.kind !== 'struct' && bareParamSource(prm, inName) === prm.name) continue;
+      if (prm.type.kind !== 'struct' && bareParamSource(prm, inputs) === prm.name) continue;
       const local = taken.has(prm.name) ? freshLocal(`${prm.name}_in`, unavailable) : prm.name;
       taken.add(local);
       unavailable.push(local);
@@ -282,12 +306,12 @@ export function emitGlslEntry(
       for (const sf of s.fields) {
         const { builtin } = ioAttrOf(sf);
         body.push(
-          `  ${local}.${sf.name} = ${builtin ? builtinInRead(builtin, sf.type) : inName(sf.name)};`,
+          `  ${local}.${sf.name} = ${builtin ? builtinInRead(builtin, sf.type) : inputs.get(inputSlotKey({ param: p.name, field: sf.name }))!};`,
         );
       }
       args.push(local);
     } else {
-      const src = bareParamSource(p, inName);
+      const src = bareParamSource(p, inputs);
       args.push(src);
       if (direct !== undefined && src !== p.name)
         body.push(`  ${glslType(p.type)} ${local} = ${src};`);

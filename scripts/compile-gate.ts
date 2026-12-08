@@ -178,6 +178,7 @@ import { shadeExamples } from '../examples/_shade.js';
 import { renderPairOf, type PipelineSpec } from './gate-render-pipeline.js';
 import { proveKernels } from '../src/core/passes/parallel-loop.js';
 import { lowerKernel, lowerKernelGl } from '../src/core/passes/kernel-lower.js';
+import { buildGlCompute } from '../src/core/passes/gl-compute.js';
 import { consoleBuffer, hasConsoleCall } from '../src/core/passes/console-buffer.js';
 import { entryBundle } from './entry-calls.js';
 import { ON_WEBGL2, PROGRAM_CASES } from './compute-case.js';
@@ -539,6 +540,12 @@ export function constArray(out: array<f32>, MC: array<f32>): void {
 export function writerArray(out: array<f32>, _sfetch: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) { out[i] = _sfetch[i] + K; }
 }
+export function underscoreArray(out: array<f32>, _x: array<f32>): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = _x[i] + K; }
+}
+export function underscoreScalar(out: array<f32>, _k: f32): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = _k + K; }
+}
 `;
 
 /** The WGSL of each function of {@link KERNEL_NAMES_SOURCE} and the WebGL2 program of its loop. */
@@ -563,6 +570,46 @@ function kernelNamesJobs(): Job[] {
     };
   });
 }
+
+const PASS_PROGRAM_SOURCES: readonly { readonly id: string; readonly source: string }[] = [
+  {
+    id: 'pass-program/bare uniform with a leading underscore',
+    source: `"use typeshade";
+declare const _scale: uniform<f32>;
+declare const __bias: uniform<f32>;
+declare const out: storage<array<f32>, "read_write">;
+@compute([8, 1, 1]) export function cs(gid: builtin<"global_invocation_id">): void {
+  out[gid.x] = f32(gid.x) * _scale + __bias;
+}
+`,
+  },
+];
+
+/** The WGSL of each compute entry of {@link PASS_PROGRAM_SOURCES} and the vertex stage of its
+ *  WebGL2 pass program (#2103). Its block names are what the host passes to
+ *  `getUniformBlockIndex`, so ANGLE judges each one. */
+function passProgramJobs(): Job[] {
+  return PASS_PROGRAM_SOURCES.map(({ id, source }): Job => {
+    const c = compile(source, { fileName: 'pass-program.shade.ts' });
+    const errors = c.diagnostics.filter((d) => d.category === 'error');
+    if (errors.length > 0)
+      throw new Error(`compile-gate: ${id} does not compile: ${errors[0]!.message}`);
+    const program = buildGlCompute(c.module, 'cs');
+    return {
+      id,
+      wgsl: emitModule(c.module),
+      glsl: { vertex: program.vertex, fragment: PASS_PROGRAM_FS },
+      pipeline: null,
+      pipelineSkip: "a compute entry's WebGL2 pass program",
+    };
+  });
+}
+
+const PASS_PROGRAM_FS = `#version 300 es
+precision highp float;
+out vec4 c;
+void main() { c = vec4(0.0); }
+`;
 
 /** Every pass of an example drawn in several (change 0026), as an example of its own under
  *  `<example>.<pass>`. A pass is drawn, so it has a GLSL ES 3.00 form. */
@@ -1107,6 +1154,31 @@ interface VO { pos: builtin<"position">; uv: location<0, f32>; }
 }
 @fragment export function fs(uv: location<0, f32>): vec4 {
   return vec4(uv, 0., 0., 1.);
+}
+`,
+  },
+  {
+    id: 'interface-names/vertex input beside an output field',
+    source: `"use typeshade";
+interface VO { pos: builtin<"position">; a_x: location<0, f32>; a0_y: location<1, f32>; }
+@vertex export function vs(x: location<0, f32>, _y: location<1, f32>): VO {
+  return { pos: vec4(x, _y, 0., 1.), a_x: x, a0_y: _y };
+}
+@fragment export function fs(a_x: location<0, f32>, a0_y: location<1, f32>): vec4 {
+  return vec4(a_x, a0_y, 0., 1.);
+}
+`,
+  },
+  {
+    id: 'interface-names/two vertex inputs of one name',
+    source: `"use typeshade";
+interface S { x: location<1, f32>; }
+interface VO { pos: builtin<"position">; a_x: location<0, f32>; }
+@vertex export function vs(x: location<0, f32>, s: S): VO {
+  return { pos: vec4(x + s.x, 0., 0., 1.), a_x: x };
+}
+@fragment export function fs(a_x: location<0, f32>): vec4 {
+  return vec4(a_x, 0., 0., 1.);
 }
 `,
   },
@@ -2157,6 +2229,7 @@ function jobs(): Job[] {
       kernelJobs(),
       deviceRangeJobs(),
       kernelNamesJobs(),
+      passProgramJobs(),
       declaredNamesJobs(),
       refusedSpellingJobs(),
       wrapperSpellingJobs(),
