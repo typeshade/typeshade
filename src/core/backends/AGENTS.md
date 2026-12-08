@@ -9,13 +9,13 @@ The WGSL and GLSL ES 3.00 writers. Score 16: about 86 files and a distinct domai
 
 ## Structure
 
-| Path                   | What it holds                                                                                                                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wgsl.ts`, `wgsl-*.ts` | WGSL writer and its workarounds (`wgsl-mod.ts`, `wgsl-ptr.ts`, `wgsl-return-into.ts`, `wgsl-let-places.ts`)                                                                |
-| `wgsl/`                | `wgsl/spelling.ts`, `wgsl/capability-profile.ts`                                                                                                                           |
-| `glsl.ts`, `glsl-*.ts` | GLSL writer and its legalizing passes (`glsl-legalize.ts`, `glsl-sanitize.ts`, `glsl-int.ts`, `glsl-switch-continue.ts`)                                                   |
-| `glsl/`                | `glsl/backend.ts`, `glsl/assembly.ts`, `glsl/lowering.ts`, `glsl/compute-lowering.ts`, `glsl/entry.ts`, `glsl/storage-emulation.ts`, `glsl/spelling.ts`, `glsl/options.ts` |
-| `smoothstep-helper.ts` | helper shared by both writers                                                                                                                                              |
+| Path                   | What it holds                                                                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wgsl.ts`, `wgsl-*.ts` | WGSL writer and its workarounds (`wgsl-mod.ts`, `wgsl-ptr.ts`, `wgsl-return-into.ts`, `wgsl-let-places.ts`)                                                                                       |
+| `wgsl/`                | `wgsl/spelling.ts`, `wgsl/capability-profile.ts`                                                                                                                                                  |
+| `glsl.ts`, `glsl-*.ts` | GLSL writer and its legalizing passes (`glsl-legalize.ts`, `glsl-sanitize.ts`, `glsl-int.ts`, `glsl-switch-continue.ts`)                                                                          |
+| `glsl/`                | `glsl/backend.ts`, `glsl/assembly.ts`, `glsl/lowering.ts`, `glsl/compute-lowering.ts`, `glsl/entry.ts`, `glsl/fresh-local.ts`, `glsl/storage-emulation.ts`, `glsl/spelling.ts`, `glsl/options.ts` |
+| `smoothstep-helper.ts` | helper shared by both writers                                                                                                                                                                     |
 
 ## Where to look
 

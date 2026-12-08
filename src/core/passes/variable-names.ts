@@ -3,6 +3,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
 import { mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { stageOf } from '../ir/index.js';
+import { GLSL_RESERVED_PREFIXES } from '../reserved-words.js';
 
 /** The fresh emitted spelling of `name`: `$` becomes `_`, a non-ASCII character becomes `u<hex>`,
  *  runs of `_` collapse, a `gl_` prefix becomes `ts_gl_`, and a bare `_` becomes `value`. The
@@ -19,7 +20,9 @@ export function freshSpelling(
     .replace(/_+/g, '_');
   if (base.startsWith('gl_')) base = `ts_${base}`;
   if (base === '_') base = 'value';
-  const stem = base.endsWith('_') ? base.slice(0, -1) : base;
+  let stem = base.endsWith('_') ? base.slice(0, -1) : base;
+  if (bad(`${stem}_`) && GLSL_RESERVED_PREFIXES.some((prefix) => `${stem}_`.startsWith(prefix)))
+    stem = `${stem.startsWith('_') ? 'ts' : 'ts_'}${stem}`;
   for (let i = 0; ; i++) {
     const candidate = i === 0 ? `${stem}_` : `${stem}_${i}`;
     if (!bad(candidate) && !taken(candidate)) return candidate;

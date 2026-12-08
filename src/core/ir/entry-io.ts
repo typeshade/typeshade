@@ -83,7 +83,7 @@ export function retIoAttrOf(f: Pick<FuncDecl, 'retAttr' | 'retBuiltin'>): IoAttr
 /** One field of a stage interface, still carrying its `ShaderType` (a caller that wants
  *  a type KEY maps it — `reflect()` does). `name` is the field's own identifier: a
  *  param's name, a flattened struct field's name, or `_ret` for a bare non-struct
- *  return (the name the GLSL backend gives that same output). */
+ *  return (the GLSL backend spells it `_ret`, or `_ret0` where a name of the stage is `_ret`). */
 export interface IoField extends IoAttr {
   name: string;
   type: ShaderType;

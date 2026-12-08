@@ -154,6 +154,18 @@ literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` No fo
   stage's entry is named `fs_impl`. The varying link between the vertex `out` and the fragment `in` stays by name, and the WGSL
   is unchanged. `typeshade/emit` rises from 128110 to 128215 bytes gzipped (budget `bytes`,
   `split.initial` and `split.total`; the ceiling is 130835).
+- **GLSL no longer gets a name that WebGL reserves** (bug fix, Rule 3.2 and Rule 3.4, closes #2094).
+  Before, ANGLE refused `let webgl_x: f32 = 2.;` (`'webgl_x' : reserved built-in name`), a vertex
+  parameter `_x` (spelled `a__x`: `identifiers containing two consecutive underscores (__) are
+reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its input (spelled
+  `gl_out`, `webgl_out`, `_webgl_out`), an entry named `gl` (`gl_impl`), and a host-owned binding
+  `_ret` beside a fragment that returns a `vec4` (`'_ret' : redefinition`). The WGSL was valid each
+  time. Now one predicate, `glslCannotSpell` (`src/core/reserved-words.ts`), decides what GLSL cannot
+  spell: the reserved words as before, the prefixes `gl_`, `webgl_` and `_webgl_`, and any `__`. The
+  spelling plan and every fresh GLSL name use it. Example: `let webgl_x` is `float ts_webgl_x_` on
+  GLSL and `webgl_x` on WGSL; `_x` is `a0_x`; the output `gl` is `ts_gl_out`; a host `_ret` keeps its
+  name and the fragment output is `_ret0`. A host-owned name of that shape (`webgl_h`) is refused with
+  the sentence that `gl_h` had. Spellings of programs that linked before change in these cases only: a vertex input struct field named `webgl_…` (`interface VI { webgl_x: location<0, f32> }`: `in float a_webgl_x;` becomes `in float a_ts_webgl_x_;`, since one table spells a field in both stages); an extern named like a writer temporary (`_out`: `FO _out = fs_impl(v)` becomes `FO _out0 = …`). A host-owned binding `webgl_h` or `_webgl_h` is refused now even when no entry reads it, as `gl_h` and `h__x` already were. A host `_ret` that the stage reads moves the output to `_ret0`; one the stage does not declare leaves it `_ret`. Also fixed: `interface FO { gl: location<0, vec4> }` beside a module `let gl` made `compile()` loop forever (`gl_`, `gl_1`, … were all refused); it ends now. The example goldens are unchanged. Budgets rise to the measured numbers (before on `main` at `089087661`, after): `typeshade/runtime` bytes 186454, 186559 and split total 187838, 187903; `typeshade/emit` bytes, split initial and split total 128215, 128419; `typeshade/fuse` bytes 127338, 127410, split initial 17832, 17836 and split total 127642, 127751; each is under its ceiling.
 - **Rule 6.6 and surface §53 name an options type that `extends` another** (documentation, change 0171,
   deviation 3). `interface A { interpolate: "flat" } interface B extends A {}` with
   `location<0, vec4, B>` has always given the options of the whole chain, and a derived type that
@@ -212,10 +224,22 @@ literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` No fo
   fix, Rules 7.5 and 5.1; audit finding CMP-002). Before, `for (let i = 1.0; i < n; i++)` with a
   `u32` `n` compiled to `for (var i: u32 = 1u; …)` with no diagnostic in either half: the test of
   "written as an integer" read the literal's normalised text. Now it reads the written form, as the
-  rest of the header does, and both halves give `TS8003` _Type mismatch: cannot compare i32 and u32
-  — WGSL has no implicit integer conversion. Cast one side: i32(…) or u32(…), e.g. a + i32(b)._
-  `1.5` keeps its `TS8003` (_cannot compare f32 and u32 …_). `let i = 1` beside a `u32` bound is
-  still a `u32` counter, and `let i = 1.0` beside an `f32` bound is still an `f32`.
+  rest of the header does, and both halves give `TS8003` _Type mismatch: cannot compare f32 and u32
+  — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal)._
+  (This entry first gave the sentence _cannot compare i32 and u32_, because the counter was still an
+  `i32`; the next entry corrects it.) `1.5` keeps the same `TS8003`. `let i = 1` beside a `u32` bound
+  is still a `u32` counter, and `let i = 1.0` beside an `f32` bound is still an `f32`.
+- **A `for` counter written as a float is an `f32`, also beside an integer bound** (bug fix, Rule 7.5
+  and OD-13). Before, `for (let i = 1.0; i < 10; i++)` emitted `for (var i: i32 = 1; (i < 10); …)`
+  with no word in either half: an integer bound made the compiler read the float start as an
+  integer. Now it emits `for (var i: f32 = 1.0; (i < 10.0); i = (i + 1.0))` and the editor shows
+  `let i: f32`. `+1.0` and `+(1.0)` are floats too. An integer-written start (`1`, `+1`) keeps its
+  `i32`. Rule 7.5 makes a counter that is not an `i32` or a `u32` an open loop, so:
+  - A kernel loop with such a counter (`for (let i = 0.; i < 64; i++) { out[u32(i)] = … }`) runs on
+    the CPU, and both halves warn with `TS8070`. With `let i = 0` it stays counted, on the GPU.
+  - `xs[i]` (_Index must be i32 or u32._), `i & 3`, and `i + n` or `i < m` with a `u32` or `i32`
+    value now refuse with `TS8003`. They compiled before, with an integer counter.
+  - The remedy is an integer-written start (`let i = 0`) or an explicit conversion (`u32(i)`).
 - **A list assignment that writes a `readonly` field is refused, in both halves** (bug fix, Rule
   12.7; audit finding OUT-D9). Before, with `class S { a: f32; readonly r: f32; }`,
   `[s.r] = [5.]` compiled with no diagnostic and wrote the field, while the editor showed
