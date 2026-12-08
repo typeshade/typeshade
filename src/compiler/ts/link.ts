@@ -29,6 +29,7 @@ import type {
   Piece,
 } from './link/types.js';
 import { stemOf, shownPath } from './link/generated-names.js';
+import { suggestedFile } from './link/suggested-file.js';
 import {
   topStatementOf,
   isTopLevelDeclaration,
@@ -50,15 +51,6 @@ export type {
 } from './link/types.js';
 
 const isRefused = (d: TsCompilerDiagnostic): boolean => d.code === TS_CODES.IMPORT;
-
-function suggestedFile(specifier: string): string {
-  const last = specifier.split('/').filter(Boolean).pop() ?? specifier;
-  const stem = last
-    .replace(/^[@#]/, '')
-    .replace(/\.[mc]?[jt]sx?$/, '')
-    .replace(/\.shade$/, '');
-  return `./${stem}.shade.ts`;
-}
 
 export function linkProgram(roots: readonly LinkRoot[], hooks: ImportHooks): LinkedProgram {
   const diagnostics: TsCompilerDiagnostic[] = [];
