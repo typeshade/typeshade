@@ -46,6 +46,7 @@ import { pushedLength, startPushesAt } from './push-count.js';
 import { dispatchPush } from './host-kernel-push.js';
 import { identityValue } from './host-kernel-identity.js';
 import { CpuTexture, isCpuTexture } from './cpu-texture.js';
+import { cpuReads, cpuTextureOf } from './kernel-texture.js';
 import { fuseSlot } from './fuse-scope.js';
 import { checkIncoming, type IncomingReads } from './host-failure.js';
 import {
@@ -1558,21 +1559,6 @@ function checkTexture(k: KernelFace, p: KernelParam & { k: 'texture' }, v: unkno
   if (typeof usage === 'number' && (usage & 0x08) === 0)
     throw new TypeError(`${at}: the texture was made without storage: true.`);
   return img;
-}
-
-/** A texture argument as the CPU tier's memory: a `CpuTexture` as it is, an `ImageData` copied;
- *  undefined for one the CPU tier cannot read (a WebGPU texture, a canvas, a bitmap). */
-function cpuTextureOf(v: unknown): CpuTexture | undefined {
-  if (isCpuTexture(v)) return v;
-  return cpuReads(v) ? CpuTexture.fromImageData(v as ImageData) : undefined;
-}
-
-/** Whether the CPU tier reads a texture argument: a `CpuTexture`, or an `ImageData`, which
- *  `cpuTextureOf` copies. Nothing is copied here. */
-function cpuReads(v: unknown): boolean {
-  if (isCpuTexture(v)) return true;
-  const g = globalThis as { ImageData?: abstract new (...a: never[]) => unknown };
-  return g.ImageData !== undefined && v instanceof g.ImageData;
 }
 
 /** Whether `k` is a key of the type `key`: an integer in its range, or a number an f32 holds
