@@ -22,8 +22,7 @@ const TAIL =
 
 function refusalOf(value: ts.TypeNode, member: OptionMember): string | undefined {
   const kind = optionValueOf(value, member.bindings);
-  if (kind === 'true' || kind === 'false' || kind === 'namespaced' || kind === 'enum')
-    return undefined;
+  if (kind === 'true' || kind === 'false' || kind === 'namespaced') return undefined;
   const written = writtenText(value);
   if (kind === 'boolean') {
     const resolved = written === 'boolean' ? '' : ', which is boolean';
