@@ -131,6 +131,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A return sentence names a local function and a namespace function as the author wrote them** (bug fix,
+  Rule 12.5; audit finding CMP-007). Before, `function t(a: f32): f32 { return true; }` inside `g` gave `TS8003`
+  _Function "g_t" return type mismatch: declared f32, got bool._, and a function `t` of `namespace N` gave
+  _Function "N_t" …_, which name the emitted symbols. Now the sentences say `"t"` and `"N.t"`, as the sentences
+  of a method say `"P.m"`. The change adds 0 bytes to each bundle. It closes the gap that the entry of
+  CMP-007 above leaves open.
 - **The sentence of an unknown attribute lists `@workgroup_size`** (bug fix, Rule 12.5, OD-13). The
   sentence of `TS8028` listed `@vertex, @fragment, @compute, @builtin, ...` and left out `@workgroup_size`,
   which the compiler reads. It now lists `@vertex, @fragment, @compute, @workgroup_size, @builtin, @location,
