@@ -276,6 +276,16 @@ The owner's rule, given on 2026-11-17: "한 파일당 주석 포흠 400줄이 �
   `scripts/file-size-baseline.json` that grew. Never raise a number there.
 - To add code to a file of the baseline, first move one responsibility out of it, into a file
   of its own in a directory named for the module. Then run `bun run bake:file-size-baseline`.
+  The move and the added code go in one pull request, the move in a commit of its own. The
+  baseline holds the exact size of the file, so an earlier pull request cannot keep room for a
+  later one.
+- Costs observed (OD-16):
+  - 2026-12-08, #2109 and #2107. #2109 moved 112 lines out of `src/runtime/program.ts` to make
+    room for change 0173. Its bake set the baseline to the new size, so #2107 was over again by
+    23 lines and needed a second move (`54e2d11c`). The cost was one pull request and one CI run.
+  - 2026-12-08, #2107. `bun scripts/move-declarations.ts` refuses `src/runtime/program.ts`
+    (`_stateKeys` is not evaluation-free), so the move for room was a `Change: none` cleanup and
+    not a `Move: pure` commit.
 - 200 lines is a goal, not a limit, and no check enforces it. The owner said on 2026-11-24:
   "강제가 아닙니다. 200줄 안에 들어갈 수 있는 구조가 가능하고, 그 방향이 적절한 방향이고 앞으로의
   구조 및 안티 패턴이 없어지는 경우 처리하는걸 목표로하는게 좋아보입니다." Aim for a file of 200
@@ -359,8 +369,12 @@ through the owner's account can too, so the rule is written here:
       a commit of its own, and it passes before the cleanup and after it.
     - It changes no rule, surface section, diagnostic code or example. Each public export keeps
       its name, its type and its import path.
-    - It raises no number of `scripts/bundle-budget.json`, `scripts/file-size-baseline.json` or
-      `scripts/comment-baseline.json`, and it adds no `KNOWN` edge.
+    - It raises no number of `scripts/file-size-baseline.json` or
+      `scripts/comment-baseline.json`, and it adds no `KNOWN` edge. A rise of a number of
+      `scripts/bundle-budget.json` follows the rule of the bundle budget below: a move changes
+      the module boundaries, and that alone changes a gzip size (#2109: `split.initial` +51,
+      `split.total` +95, `bytes` -461). The orchestrating session found the conflict of the two
+      rules on 2026-12-08, and the owner answered: "네".
     - Its commits say `Change: none, <reason>`. Its body names each design problem that it
       removes, and each one that it found and left.
     - The session that orchestrates the structure refactoring reads the diff and merges it. It
