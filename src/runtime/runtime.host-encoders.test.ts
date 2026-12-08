@@ -62,6 +62,37 @@ describe('two host encoders on one runtime', () => {
   });
 });
 
+describe('two host passes on one runtime', () => {
+  it('keep their own uniform when another encoder is submitted between', async () => {
+    const rt = cpuRuntime() as unknown as RuntimeImpl;
+    const pipeline = await rt.load(manifestWithCpu(SCALE)).compute('scale');
+    const outOf = () => rt.rhi.createBuffer({ size: 16, usage: ['storage', 'copy-src'] });
+    const record = (scale: number, out: RhiBuffer) => {
+      const encoder = rt.rhi.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pipeline.dispatch(pass, { params: { scale }, xs: XS, out }, 1, { encoder });
+      pass.end();
+      return encoder;
+    };
+    const read = async (out: RhiBuffer) => {
+      const back = rt.rhi.createBuffer({ size: 16, usage: ['map-read', 'copy-dst'] });
+      const encoder = rt.rhi.createCommandEncoder();
+      encoder.copyBufferToBuffer(out, 0, back, 0, 16);
+      await rt.rhi.submit([encoder]);
+      return [...new Float32Array(await rt.rhi.readBuffer(back))];
+    };
+    const [outA, outB, outC] = [outOf(), outOf(), outOf()];
+    const b = record(10, outB);
+    const a = record(1, outA);
+    await rt.submit(a);
+    const c = record(100, outC);
+    await rt.submit(b, c);
+    expect(await read(outB)).toEqual([10, 10, 10, 10]);
+    expect(await read(outC)).toEqual([100, 100, 100, 100]);
+    rt.destroy();
+  });
+});
+
 const COMPUTE = `"use typeshade";
 declare const xs: storage<array<f32>, "read_write">;
 @compute([1]) export function main(gid: builtin<"global_invocation_id">) {
