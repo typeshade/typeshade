@@ -1,0 +1,87 @@
+// Verifies: Rule 6.6
+
+import { describe, expect, it } from 'vitest';
+import type { Pack, PackEntry } from '../../core/manifest-types.js';
+import { checkDrawnPair } from './entry-checks.js';
+import { ISSUE, LEGIT, POSITION, SECOND, TYPED, manifestOf } from './testing/two-vertex-modules.js';
+
+const entryOf = (m: Pack, name: string): PackEntry => m.entries.find((e) => e.name === name)!;
+
+const refusal = (m: Pack, vs: string, fs: string): string => {
+  try {
+    checkDrawnPair(entryOf(m, vs), entryOf(m, fs));
+  } catch (e) {
+    return e instanceof TypeError ? e.message : `not a TypeError: ${String(e)}`;
+  }
+  return 'no refusal';
+};
+
+describe('the pair of entries that a host draws (Rule 6.6)', () => {
+  it('refuses a fragment input that reads a location the vertex entry names otherwise', () => {
+    expect(refusal(manifestOf(ISSUE), 'va', 'fs')).toBe(
+      'The render pipeline of "fs" (pair.shade.ts:5): @location(0) leaves "va" as "z" and enters "fs" as "y"; ' +
+        'GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. ' +
+        'Give the slot one name in both entries, or draw another pair.',
+    );
+  });
+
+  it('refuses a fragment location that only a builtin of the same name shares with the vertex entry', () => {
+    expect(refusal(manifestOf(SECOND), 'va', 'fs')).toContain(
+      '@location(1) leaves "va" as "x0" and enters "fs" as "x"; GLSL ES 3.00 links a varying by name',
+    );
+  });
+
+  it('refuses a fragment input at a location that the vertex entry does not produce', () => {
+    expect(refusal(manifestOf(ISSUE), 'vb', 'fs')).toBe(
+      'The render pipeline of "fs" (pair.shade.ts:5): "fs" reads @location(0) as "y", which "vb" does not produce. ' +
+        'Add an output at @location(0) to "vb", or draw a vertex entry that has one.',
+    );
+  });
+
+  it('refuses a slot that is one type on one side and another on the other', () => {
+    expect(refusal(manifestOf(TYPED), 'vb', 'fa')).toBe(
+      'The render pipeline of "fa" (pair.shade.ts:6): @location(0) leaves "vb" as vec2<f32> ("a") and enters "fa" as f32 ("a"); ' +
+        'an interstage slot is one type on both sides. Give the two sides one type, or draw another pair.',
+    );
+  });
+
+  it('takes the two matching pairs of a module and refuses its two cross pairs', () => {
+    const m = manifestOf(LEGIT);
+    expect(refusal(m, 'va', 'fa')).toBe('no refusal');
+    expect(refusal(m, 'vb', 'fb')).toBe('no refusal');
+    expect(refusal(m, 'va', 'fb')).toContain('leaves "va" as "a" and enters "fb" as "b"');
+    expect(refusal(m, 'vb', 'fa')).toContain('leaves "vb" as "b" and enters "fa" as "a"');
+  });
+
+  it('takes a vertex entry with no fragment entry', () => {
+    expect(() => checkDrawnPair(entryOf(manifestOf(LEGIT), 'va'), undefined)).not.toThrow();
+  });
+
+  it('does not read a builtin as a varying', () => {
+    const m = manifestOf(ISSUE);
+    const fragment = entryOf(m, 'fs');
+    const builtinOnly = {
+      ...fragment,
+      inputs: [{ name: 'q', type: 'vec4<f32>', builtin: 'position' }],
+    };
+    expect(() => checkDrawnPair(entryOf(m, 'vb'), builtinOnly)).not.toThrow();
+  });
+
+  it.each([
+    ['a struct field', 'interface S { NAME: location<0, f32>; }', 's: S', 's.NAME'],
+    ['a bare parameter', '', 'NAME: location<0, f32>', 'NAME'],
+  ])(
+    'takes a matching pair whose name is %s, in a reserved word too',
+    (_form, decl, params, use) => {
+      for (const name of ['y', 'input', 'texture', 'varying', 'type', 'sample', 'gl_x']) {
+        const source = `"use typeshade";
+interface O { p: builtin<"position">; ${name}: location<0, f32>; }
+@vertex export function va(i: builtin<"vertex_index">): O { return { p: ${POSITION}, ${name}: 0.5 }; }
+${decl.replaceAll('NAME', name)}
+@fragment export function fs(${params.replaceAll('NAME', name)}): vec4 { return vec4(${use.replaceAll('NAME', name)}, 0., 0., 1.); }
+`;
+        expect(refusal(manifestOf(source), 'va', 'fs')).toBe('no refusal');
+      }
+    },
+  );
+});

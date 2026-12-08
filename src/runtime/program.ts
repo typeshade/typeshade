@@ -5,7 +5,7 @@
 
 import { checkDispatchSize } from './program/dispatch-size.js';
 import { shown } from './program/pass-calls.js';
-import { targetsOf, workgroupsOf } from './program/entry-checks.js';
+import { checkDrawnPair, targetsOf, workgroupsOf } from './program/entry-checks.js';
 import {
   at,
   constantsOf,
@@ -493,7 +493,6 @@ export function entryOf(manifest: Pack, name: string | undefined, stage: string)
   return e;
 }
 
-/** A value for a sentence: a number as itself, anything else as `describe` says it. */
 /** `a, b and c`; `a`; `a and b`. */
 const and = (xs: readonly string[]): string =>
   xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
@@ -724,6 +723,7 @@ export function planOf(
   fs: PackEntry | undefined,
   state: RenderState,
 ): RenderPlan {
+  checkDrawnPair(vs, fs);
   const prefix = `The render pipeline of "${(fs ?? vs).name}"${at(fs ?? vs)}`;
   const top = Object.keys(state).find((k) => !(STATE_KEYS.state as readonly string[]).includes(k));
   // The row of changes/0064-render-state.md for an unknown key on RenderState: no key list.
