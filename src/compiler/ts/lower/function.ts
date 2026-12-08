@@ -15,7 +15,6 @@ import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import { alwaysReturns } from '../../../core/passes/lint/rules/all-paths-return.js';
 import {
   hasNoWrittenResult,
-  isIntegerWrittenRead,
   moduleAbstractConst,
   noteCarriedReturn,
   unpeekedReads,
@@ -49,7 +48,7 @@ import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
 import { kernelSourceNames } from '../kernel-loops.js';
-import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
+import { retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
 import { moduleVarSourceName } from '../module-var-names.js';
 import { inferredModuleVar } from '../module-vars.js';
@@ -65,7 +64,7 @@ import {
 import { absentOf, isOptional, optionalInner, logicalTypeKey as typeKey } from '../optional.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { spanOf, withSpan } from '../span.js';
+import { spanOf } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
 import { isInferredStorageAccess } from '../storage-access.js';
@@ -83,8 +82,6 @@ import {
   homeTagOf,
   inCopy,
   isCallerDecided,
-  noteCallerDecided,
-  readsUndecided,
   registerCallerDecided,
   setHomeTag,
   useInferenceActive,
@@ -134,6 +131,7 @@ import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param
 import { sayInherited } from './function/say-inherited.js';
 import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
+import { inferredArrowValue, lowerArrowValue } from './function/arrow-values.js';
 import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
@@ -145,12 +143,10 @@ import {
   decidedResultMismatch,
   newlineReturnRemedy,
   collectReturns,
-  skipParens,
 } from './function/return-checks.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
-import { callsVoidFunction } from './calls-void-function.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
 import { registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
@@ -1814,55 +1810,6 @@ export function functionScope(
   }
   scope.push();
   return scope;
-}
-
-function inferredArrowValue(
-  expr: ts.Expression,
-  stub: FuncDecl,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] {
-  const bare = skipParens(expr);
-  const statement = ts.isPrefixUnaryExpression(bare)
-    ? bare.operator === ts.SyntaxKind.PlusPlusToken ||
-      bare.operator === ts.SyntaxKind.MinusMinusToken
-    : ts.isPostfixUnaryExpression(bare) ||
-      (ts.isBinaryExpression(bare) &&
-        bare.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        bare.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
-      (ts.isCallExpression(bare) && callsVoidFunction(bare, sourceFile, scope, diagnostics));
-  if (statement) {
-    (stub as { ret: ShaderType }).ret = voidT;
-    return lowerVoidArrowBody(expr, sourceFile, scope, diagnostics);
-  }
-  const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics);
-  if (!lowered) return [];
-  if (
-    ts.isArrowFunction(expr.parent) &&
-    (isIntegerLiteralTree(expr) || isIntegerWrittenRead(expr) || readsUndecided(lowered))
-  ) {
-    noteCallerDecided(sourceFile, expr.parent);
-  }
-  (stub as { ret: ShaderType }).ret = lowered.type;
-  if (typeKey(lowered.type) === 'void') {
-    return lowered.op === 'call' ? [withSpan({ s: 'call', expr: lowered }, sourceFile, expr)] : [];
-  }
-  return [withSpan({ s: 'return', expr: lowered }, sourceFile, expr)];
-}
-
-function lowerArrowValue(
-  expr: ts.Expression,
-  stub: FuncDecl,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] {
-  const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics, stub.ret);
-  if (!lowered) return [];
-  const retargeted = retargetIntLitCtx(lowered, expr, stub.ret);
-  const ret = reportIntLitRange(retargeted, expr, stub.ret, sourceFile, diagnostics) ?? retargeted;
-  return [withSpan({ s: 'return', expr: ret }, sourceFile, expr)];
 }
 
 export function lowerParamDefaults(
