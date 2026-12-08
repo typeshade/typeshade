@@ -29,15 +29,19 @@ export const PLACES: Readonly<Record<string, Place>> = {
   'an arrow body': { source: (w, t) => MODULE('', `  const f = (): ${t} => ${w};`) },
   'a parameter default of a local arrow': {
     source: (w, t) => MODULE('', `  const f = (x: ${t} = ${w}) => x;`),
+    operand: 'vec3(1., 2., 3.) * 2.',
   },
   'a parameter default of a nested function declaration': {
     source: (w, t) => MODULE('', `  function inner(x: ${t} = ${w}): ${t} {\n    return x;\n  }`),
+    operand: 'vec3(1., 2., 3.) * 2.',
   },
   'a parameter default of a function expression': {
     source: (w, t) => MODULE('', `  const f = function (x: ${t} = ${w}) {\n    return x;\n  };`),
+    operand: 'vec3(1., 2., 3.) * 2.',
   },
   'an array default of a local arrow': {
     source: (w, t) => MODULE('', `  const f = (x: array<${t}, 1> = [${w}]) => x;`),
+    operand: 'vec3(1., 2., 3.) * 2.',
   },
   'a parameter default of a top-level function': {
     source: (w, t) => MODULE(`function h(x: ${t} = ${w}): ${t} {\n  return x;\n}`, ''),

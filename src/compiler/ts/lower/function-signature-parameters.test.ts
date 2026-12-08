@@ -185,7 +185,7 @@ const REFUSALS: readonly Row[] = [
     'an unknown attribute on a parameter',
     '@fragment export function fs(@nope a: f32): vec4 { return vec4(0.) }',
     'TS8028',
-    'Unknown attribute "@nope". Supported attributes: @vertex, @fragment, @compute, @builtin, @location, @interpolate, @invariant, @blend_src.',
+    'Unknown attribute "@nope". Supported attributes: @vertex, @fragment, @compute, @workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.',
   ],
   [
     'an f64 at a location of a fragment entry',

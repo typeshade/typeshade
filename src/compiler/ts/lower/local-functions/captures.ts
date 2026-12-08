@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { shiftParamDefaults } from '../param-defaults.js';
 import type { Expr, FuncDecl } from '../../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../../core/ir/types.js';
 import { voidT } from '../../../../core/ir/types.js';
@@ -125,6 +126,7 @@ export function liftCaptures(
       return { name, type: voidT };
     });
     (stub as { params: FuncDecl['params'] }).params = [...hidden, ...stub.params];
+    shiftParamDefaults(stub, hidden.length);
     file.captures.set(stub.name, mine);
   }
 }

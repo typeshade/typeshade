@@ -10,20 +10,15 @@ import type {
   Stmt,
 } from '../../../core/ir/nodes.js';
 import type { SourceSpan } from '../../../core/ir/span.js';
-import { f32T, structT, voidT, type ShaderType } from '../../../core/ir/types.js';
+import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
 import { alwaysReturns } from '../../../core/passes/lint/rules/all-paths-return.js';
 import {
   hasNoWrittenResult,
-  isIntegerWrittenRead,
   moduleAbstractConst,
   noteCarriedReturn,
   unpeekedReads,
 } from '../abstract-const.js';
-import { buildsCallerClass } from '../class-names/static-this.js';
-import { emittedMemberName } from '../class-names/member-names.js';
-import { holdsFunction } from '../class-names/method-shape.js';
-import { staticFieldDeclarations } from '../class-names/static-fields.js';
 import { TS_CODES } from '../codes.js';
 import {
   LoweringScope,
@@ -43,8 +38,7 @@ import {
   withheldTableOf,
 } from '../context/field-tables.js';
 import { checkDefiniteAssignment } from '../definite.js';
-import { diagnosticAtSpan, keepUses, makeDiagnostic, noteUse } from '../diagnostic.js';
-import { calleeNamesOf } from '../function-call-graph.js';
+import { diagnosticAtSpan, makeDiagnostic, noteUse } from '../diagnostic.js';
 import { instanceUsesOf } from '../generic-structs.js';
 import { currentTypeArguments, instanceName, withTypeArguments } from '../generics.js';
 import { copyTagOf, takesWidthCopies } from '../implicit-parameters.js';
@@ -53,11 +47,9 @@ import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
-import { kernelSourceNames, type KernelNames } from '../kernel-loops.js';
-import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
+import { kernelSourceNames } from '../kernel-loops.js';
+import { retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
-import { writtenConstNames } from '../module-names.js';
-import { staticConstName } from '../static-const-name.js';
 import { moduleVarSourceName } from '../module-var-names.js';
 import { inferredModuleVar } from '../module-vars.js';
 import {
@@ -72,7 +64,7 @@ import {
 import { absentOf, isOptional, optionalInner, logicalTypeKey as typeKey } from '../optional.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
-import { spanOf, withSpan } from '../span.js';
+import { spanOf } from '../span.js';
 import { stageCallOf, stageCallOfDeclaration, stageDeclarationOf } from '../stage-call.js';
 import { checkEntryStageUses } from '../stage-restrictions.js';
 import { isInferredStorageAccess } from '../storage-access.js';
@@ -90,8 +82,6 @@ import {
   homeTagOf,
   inCopy,
   isCallerDecided,
-  noteCallerDecided,
-  readsUndecided,
   registerCallerDecided,
   setHomeTag,
   useInferenceActive,
@@ -137,7 +127,18 @@ import {
   type LocalFunctionDecl,
 } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
-import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
+import {
+  paramDefaultNodes,
+  recordParamDefaults,
+  setParamDefault,
+  unsupportedDefaultOf,
+} from './param-defaults.js';
+import { sayInherited } from './function/say-inherited.js';
+import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
+import { errorsOf } from './function/errors-of.js';
+import { lowerLocalDefault } from './local-default-reads.js';
+import { inferredArrowValue, lowerArrowValue } from './function/arrow-values.js';
+import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
@@ -148,36 +149,13 @@ import {
   decidedResultMismatch,
   newlineReturnRemedy,
   collectReturns,
-  skipParens,
 } from './function/return-checks.js';
 import { arrayLengthParameters, typeArgumentsFor } from './function/type-arguments.js';
 import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
-import { callsVoidFunction } from './calls-void-function.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
-import { classFunctionOf, registerClassCopy } from './class-methods/model.js';
+import { registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
-
-function writtenModuleNames(
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-): Pick<KernelNames, 'values' | 'functions'> {
-  const functions = new Map<string, string>();
-  const values = new Map<string, string>();
-  for (const [emitted, decl] of scope.calleeTable()) {
-    const written = classFunctionOf(decl)?.shown ?? writtenFunctionOf(decl);
-    if (written !== undefined && written !== emitted) functions.set(emitted, written);
-  }
-  for (const [field, decl] of staticFieldDeclarations(sourceFile)) {
-    if (holdsFunction(decl)) continue;
-    const dot = field.indexOf('.');
-    const member = emittedMemberName(field.slice(dot + 1));
-    const name = staticConstName(field.slice(0, dot), member);
-    values.set(scope.resolveModuleValue(name)?.irName ?? name, field);
-  }
-  for (const [emitted, written] of writtenConstNames(sourceFile)) values.set(emitted, written);
-  return { values, functions };
-}
 
 export function lowerSourceFunctions(
   sourceFile: ts.SourceFile,
@@ -563,7 +541,7 @@ export function lowerSourceFunctions(
         overrides,
         vars,
         undefined,
-        undefined,
+        writtenFunctionOf(r.stub),
         r.prefix === '' ? undefined : r.prefix,
         aliasesOf.get(r.stub.name),
         undefined,
@@ -844,7 +822,7 @@ export function lowerSourceFunctions(
         overrides,
         vars,
         bound.receiver,
-        undefined,
+        writtenFunctionOf(fn.stub),
         undefined,
         aliasesOf.get(fn.stub.name),
         l.self?.bindsThis === true ? l.self.staticOwner : undefined,
@@ -897,7 +875,10 @@ export function lowerSourceFunctions(
     }
   };
   holdLifted(lifted, sourceFile, diagnostics);
-  const defaulted = [...ready, ...classFns.map((cf) => ({ stub: cf.stub, prefix: '' }))];
+  const defaulted = [
+    ...ready,
+    ...[...classFns, ...lifted.map((l) => l.fn)].map(({ stub }) => ({ stub, prefix: '' })),
+  ];
   const lowerAll = (into: TsCompilerDiagnostic[], final: boolean): boolean => {
     let progressed = false;
     for (const { stub, prefix } of defaulted) {
@@ -1739,86 +1720,6 @@ export function lowerSourceFunctions(
   return funcs;
 }
 
-function sayInherited(
-  inherited: readonly { cf: ClassFunction; said: readonly TsCompilerDiagnostic[] }[],
-  funcs: FuncDecl[],
-  classStubs: ReadonlySet<FuncDecl>,
-  diagnostics: TsCompilerDiagnostic[],
-): void {
-  const onlyLowering = (cf: ClassFunction): boolean =>
-    (cf.kind !== 'static' || (cf.node !== undefined && buildsCallerClass(cf.node))) &&
-    cf.node !== undefined &&
-    ts.isClassLike(cf.node.parent) &&
-    (cf.node.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.AbstractKeyword) ?? false);
-  const byName = new Map(funcs.map((f) => [f.name, f]));
-  const live = new Set<string>();
-  const visit = (names: Iterable<string>): void => {
-    for (const name of names) {
-      if (live.has(name)) continue;
-      live.add(name);
-      const f = byName.get(name);
-      if (f !== undefined) visit(calleeNamesOf(f.body));
-    }
-  };
-  for (const f of funcs) if (!classStubs.has(f)) visit([f.name]);
-  const dropped = new Set(
-    inherited
-      .filter(
-        ({ cf, said }) =>
-          !onlyLowering(cf) && !live.has(cf.stub.name) && said.some((d) => d.category === 'error'),
-      )
-      .map(({ cf }) => cf.stub.name),
-  );
-  for (let grew = dropped.size > 0; grew;) {
-    grew = false;
-    for (const f of funcs) {
-      if (dropped.has(f.name) || live.has(f.name)) continue;
-      if ([...calleeNamesOf(f.body)].some((n) => dropped.has(n))) {
-        dropped.add(f.name);
-        grew = true;
-      }
-    }
-  }
-  for (let i = funcs.length - 1; i >= 0; i--) if (dropped.has(funcs[i]!.name)) funcs.splice(i, 1);
-  const key = (d: TsCompilerDiagnostic, message = d.message): string =>
-    JSON.stringify([d.fileName, d.start, d.length, d.category, d.code, message]);
-  const said = new Set(diagnostics.map((d) => key(d)));
-  const fields = new Map<string, { index: number; classes: string[] }>();
-  for (const { cf, said: own } of inherited) {
-    if (dropped.has(cf.stub.name)) continue;
-    for (const d of own) {
-      if (said.has(key(d))) continue;
-      said.add(key(d));
-      const prefix = d.message.match(/^Unknown field "[^"]+" on /)?.[0];
-      const name = authorTypeText(structT(cf.struct.decl.name));
-      if (
-        onlyLowering(cf) &&
-        d.code === TS_CODES.UNKNOWN_NAME &&
-        prefix !== undefined &&
-        d.message.startsWith(`${prefix}${name}.`)
-      ) {
-        const suffix = d.message.slice(prefix.length + name.length);
-        const id = key(d, `${prefix}${suffix}`);
-        const group = fields.get(id);
-        if (group !== undefined) {
-          if (!group.classes.includes(name)) group.classes.push(name);
-          const names = group.classes;
-          const together =
-            names.length === 1
-              ? names[0]!
-              : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`;
-          const joined = { ...d, message: `${prefix}${together}${suffix}` };
-          keepUses(joined, diagnostics[group.index]!);
-          diagnostics[group.index] = joined;
-          continue;
-        }
-        fields.set(id, { index: diagnostics.length, classes: [name] });
-      }
-      diagnostics.push(d);
-    }
-  }
-}
-
 export function lowerFunctionDeclaration(
   node: ts.FunctionDeclaration,
   sourceFile: ts.SourceFile,
@@ -1831,28 +1732,6 @@ export function lowerFunctionDeclaration(
   if (!table.has(stub.name)) table.set(stub.name, stub);
   fillFunctionBody(node, stub, sourceFile, diagnostics, table);
   return stub;
-}
-
-function isNamespaceConst(stmt: ts.Statement): boolean {
-  return ts.isVariableStatement(stmt) && (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0;
-}
-
-function namespaceNamesOf(sourceFile: ts.SourceFile): string[] {
-  const out: string[] = [];
-  const walk = (statements: readonly ts.Statement[], prefix: string): void => {
-    for (const stmt of statements) {
-      if (!ts.isModuleDeclaration(stmt) || !ts.isIdentifier(stmt.name)) continue;
-      if (stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)) continue;
-      const name = prefix === '' ? stmt.name.text : namespaceMemberName(prefix, stmt.name.text);
-      out.push(name);
-      const body = stmt.body;
-      if (body === undefined) continue;
-      if (ts.isModuleBlock(body)) walk(body.statements, name);
-      else if (ts.isModuleDeclaration(body)) walk([body], name);
-    }
-  };
-  walk(sourceFile.statements, '');
-  return out;
 }
 
 export function functionScope(
@@ -1939,55 +1818,6 @@ export function functionScope(
   return scope;
 }
 
-function inferredArrowValue(
-  expr: ts.Expression,
-  stub: FuncDecl,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] {
-  const bare = skipParens(expr);
-  const statement = ts.isPrefixUnaryExpression(bare)
-    ? bare.operator === ts.SyntaxKind.PlusPlusToken ||
-      bare.operator === ts.SyntaxKind.MinusMinusToken
-    : ts.isPostfixUnaryExpression(bare) ||
-      (ts.isBinaryExpression(bare) &&
-        bare.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        bare.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
-      (ts.isCallExpression(bare) && callsVoidFunction(bare, sourceFile, scope, diagnostics));
-  if (statement) {
-    (stub as { ret: ShaderType }).ret = voidT;
-    return lowerVoidArrowBody(expr, sourceFile, scope, diagnostics);
-  }
-  const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics);
-  if (!lowered) return [];
-  if (
-    ts.isArrowFunction(expr.parent) &&
-    (isIntegerLiteralTree(expr) || isIntegerWrittenRead(expr) || readsUndecided(lowered))
-  ) {
-    noteCallerDecided(sourceFile, expr.parent);
-  }
-  (stub as { ret: ShaderType }).ret = lowered.type;
-  if (typeKey(lowered.type) === 'void') {
-    return lowered.op === 'call' ? [withSpan({ s: 'call', expr: lowered }, sourceFile, expr)] : [];
-  }
-  return [withSpan({ s: 'return', expr: lowered }, sourceFile, expr)];
-}
-
-function lowerArrowValue(
-  expr: ts.Expression,
-  stub: FuncDecl,
-  sourceFile: ts.SourceFile,
-  scope: LoweringScope,
-  diagnostics: TsCompilerDiagnostic[],
-): Stmt[] {
-  const lowered = scope.lower.expression(expr, sourceFile, scope, diagnostics, stub.ret);
-  if (!lowered) return [];
-  const retargeted = retargetIntLitCtx(lowered, expr, stub.ret);
-  const ret = reportIntLitRange(retargeted, expr, stub.ret, sourceFile, diagnostics) ?? retargeted;
-  return [withSpan({ s: 'return', expr: ret }, sourceFile, expr)];
-}
-
 export function lowerParamDefaults(
   stub: FuncDecl,
   sourceFile: ts.SourceFile,
@@ -2020,9 +1850,16 @@ export function lowerParamDefaults(
   for (const [i, node] of nodes) {
     const want = stub.params[i]!.type;
     const before = diagnostics.length;
-    const lowered = scope.lower.expression(node, sourceFile, scope, diagnostics, want);
+    const lowered = lowerLocalDefault(stub, i, final, diagnostics, (into) =>
+      scope.lower.expression(node, sourceFile, scope, into, want),
+    );
     if (!lowered) {
-      if (final && diagnostics.length === before && !refusalWithin(node)) {
+      if (
+        final &&
+        diagnostics.length === before &&
+        !refusalWithin(node) &&
+        unsupportedDefaultOf(stub, i) === undefined
+      ) {
         pushDiag(
           diagnostics,
           sourceFile,
@@ -2324,10 +2161,6 @@ function fillFunctionBodyNow(
       );
     }
   }
-}
-
-function errorsOf(diagnostics: readonly TsCompilerDiagnostic[]): number {
-  return diagnostics.filter((d) => d.category === 'error').length;
 }
 
 function resourceStructsOf(

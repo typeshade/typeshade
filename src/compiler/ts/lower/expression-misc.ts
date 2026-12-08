@@ -21,6 +21,7 @@ import {
   paramDefault,
   requiredParamCount,
 } from './param-defaults.js';
+import { refuseUnsupportedDefault } from './local-default-reads.js';
 import { eachExpr } from '../../../core/ir/visit.js';
 import { absentLiteral, absentOf, isOptional, optionalInner, presentOf } from '../optional.js';
 import { convertOptional, lowerOptionalInitializer, refuseOptionalUse } from './optional-values.js';
@@ -135,7 +136,11 @@ export function lowerUserCall(
       });
     }
   }
-  if (broken) return undefined;
+  if (broken) {
+    for (let i = args.length; i < decl.params.length; i++)
+      if (refuseUnsupportedDefault(decl, i, shown, sourceFile, diagnostics)) break;
+    return undefined;
+  }
   if (args.length !== decl.params.length) {
     const total = decl.params.length - leading.length;
     const required = requiredParamCount(decl, leading.length);

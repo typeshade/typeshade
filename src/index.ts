@@ -53,6 +53,7 @@ export {
   lowerComputeToFragment,
   type GlslEmitOptions,
 } from './core/backends/glsl.js';
+export * from './core/barrier-error.js';
 export * from './core/intrinsics.js';
 export {
   CONSOLE_METHODS,

@@ -9,6 +9,7 @@ import {
 } from './abstract-const.js';
 import { logicalTypeKey as typeKey } from './optional.js';
 import ts from 'typescript';
+import { isValueExprType } from './module-const/value-expr-type.js';
 import { isStageCall } from './stage-call.js';
 import type { ConstDecl, Expr, StructDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
@@ -322,12 +323,6 @@ export function collectModuleConsts(
   return out;
 }
 
-function isValueExprType(t: ShaderType): boolean {
-  // Why: ANGLE does not accept the nested array type that the GLSL ES 3.00 writer spells inline.
-  if (t.kind === 'array') return t.elem.kind !== 'array';
-  return t.kind === 'scalar' || t.kind === 'vec' || t.kind === 'struct' || t.kind === 'mat';
-}
-
 function valueExprConst(
   name: string,
   decl: ConstSite,
@@ -529,6 +524,7 @@ function lowerOne(
     }
     return undefined;
   }
+  if (annotated?.kind === 'array') init = retargetIntLitCtx(init, decl.initializer, annotated);
   const exportedQuotient =
     pendingKindlessRefusal(init) === 'quotient' &&
     annotated === undefined &&
