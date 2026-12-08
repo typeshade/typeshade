@@ -333,6 +333,11 @@ and every person reads this file before any other document of this repository.
   - 2026-12-08, #2116. A drawn pair whose slot carries two names throws at `render()` on both
     tiers, where WebGPU drew it by location before. The refusal comes at run time, not at compile
     time, since `compile()` cannot read the pair that a host draws.
+  - 2026-12-08, #2115. A default of a local function that reads a local of the enclosing
+    function (`(a: f32 = k) => a`) has one meaning, and a call that omits the argument is still
+    refused (`TS8099`, "not supported yet"). The reading needs the capture machinery for a value
+    read at the call. A default that no call uses is not checked: `(a: f32 = nope) => a` compiles
+    when every call passes the argument, and the editor reports `TS2304`.
 
 ### OD-14. The agent decides what the owner's entries already decide, and reports after
 
