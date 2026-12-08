@@ -29,7 +29,7 @@
   "src/core/fuse-plan.ts": 526,
   "src/core/fuse-record.ts": 584,
   "src/core/host-entry.ts": 1680,
-  "src/core/host-kernel.ts": 2392,
+  "src/core/host-kernel.ts": 2381,
   "src/core/host-values.ts": 452,
   "src/core/intrinsics.ts": 1295,
   "src/core/ir/builder.ts": 1842,

@@ -38,6 +38,7 @@
 // Like the rest of `typeshade/runtime` it imports no compiler: the plugin writes everything the
 // call needs into the generated module at build time.
 
+import { sameKeys, valueKind } from './host-kernel/value-kind.js';
 import { arityError, heldArgument } from './host-arity.js';
 import type { CpuValue } from './cpu-runtime.js';
 import type { KernelErrors } from './check-sites.js';
@@ -342,6 +343,7 @@ export interface KernelFace {
   /** What the WebGPU tier dispatches; absent when the function runs on the CPU. */
   readonly gpu?: {
     readonly wgsl: string;
+    readonly noWebgpu?: string;
     readonly errors?: KernelErrors;
     /** The WGSL under the `'integer'` flavor of the emulated double, present when the module
      *  emulates `f64` (change 0073): a call of an owner whose flavor is `'integer'` dispatches
@@ -704,17 +706,6 @@ function recordKernel(
   return results?.value;
 }
 
-/** The element a value parameter of type `t` fixes on an open `Buffer` (change 0138, Amendment
- *  A12, decision 3): the scalar of a number or a vector, `f32` for a matrix of `f32` (Q3);
- *  undefined for any other type, a matrix of `f64` among them, which takes no `Buffer` (the
- *  owner's answer to Q12, Amendment A13). */
-function valueKind(t: HostType): string | undefined {
-  if (t.k === 'num') return t.t;
-  if (t.k === 'vec') return t.e === 'bool' ? undefined : t.e;
-  if (t.k === 'mat') return t.e === 'f32' ? 'f32' : undefined;
-  return undefined;
-}
-
 /** How a `Buffer`'s element reads in a refusal: `3 f32 numbers`, `1 bool`, `2 vec3<bool>`,
  *  `1 mat4x4`, and `2 numbers whose element is not fixed` for a `Buffer<number>` whose element no
  *  use has fixed, the refused call included (Amendment A12, D2). */
@@ -731,10 +722,6 @@ function heldText(state: ResidentArrayState): string {
   if (isOpenHere(state)) return `${plural('number', scalars)} whose element is not fixed`;
   return `${plural(`${kindName(state)} number`, scalars)}`;
 }
-
-/** Whether two key types have the same members in the same order. */
-const sameKeys = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((m, i) => m === b[i]);
 
 /** A placeholder of a value parameter given a `Buffer` of one element, which the check at the call
  *  reads; the call reads the element when it runs ({@link boundValue}). A number or a vector takes
@@ -1297,6 +1284,8 @@ export async function tierFit(
   if (tier === 'webgpu') {
     if (k.gpu === undefined || ranges === undefined)
       return { why: `it runs on the CPU, ${k.noGpu ?? 'unknown'}` };
+    if (k.gpu.noWebgpu !== undefined)
+      return { why: `it does not run on WebGPU, ${k.gpu.noWebgpu}` };
     // A texture of the CPU tier's memory binds on no GPU tier (change 0077).
     const cpuOnly = k.params.find((p, i) => p.k === 'texture' && isCpuTexture(hosts[i]));
     if (cpuOnly !== undefined)

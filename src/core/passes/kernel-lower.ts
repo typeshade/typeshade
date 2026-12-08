@@ -183,7 +183,7 @@ export function lowerKernel(
     ...m.structs.map((s) => s.name),
     ...m.bindings.map((b) => b.name),
   ]);
-  const refused = argsRefusal(f, taken, argsStruct, argsBinding);
+  const refused = argsRefusal(taken, argsStruct, argsBinding);
   if (refused !== undefined) return { noGpu: refused };
   const afterLoops = f.body.slice(lastLoop + 1).filter((st) => st.s !== 'return');
   const lengthsRead = new Set([

@@ -162,9 +162,12 @@ use parameter 'P' as type`). A vertex parameter `P` gave `float P = a_P;` beside
   `gl_x`, `a__b` or `texture`, were refused or hid a name of the program; the scalar of a reserved
   name no longer drops the WebGL2 face. A kernel scalar parameter `_k` was silently wrong on
   WebGL2 (the loop's own local hid the uniform) and is right now. A kernel scalar parameter named
-  like a field of the call's own uniform (`_start`, `_n`, `_in`, `_out`, `_at0`, `_off0`) gave
-  WGSL that Tint refused and, on WebGL2, a refusal or a wrong value; the call now has no GPU tier
-  (`noGpu` says why) and runs on the CPU tier, which gives the value. Every valid program whose
+  like a field that the call's WGSL args struct really holds (`_n` always; `_in`, `_out`, `_at<j>`
+  and `_off<k>` only in a kernel that holds that field) gave WGSL that Tint refused. That call has
+  no WebGPU tier now (`noWebgpu` names the parameter), and WebGL2 and the CPU tier give the
+  value. A scalar named `_start` has neither GPU tier, because the loop's own start uniform
+  holds the name on WebGL2 (`noWebgl2` says why); it was a wrong value there. Any other
+  such name keeps both tiers. Every valid program whose
   emitted GLSL changes: a module constant, module variable, struct or non-host binding named like
   one of the 89 GLSL ES 3.00 built-in functions (`step`, `length`, `sign`, `mix`, …) takes the
   suffix (`const float step = 0.5;` gives `const float step_ = 0.5;`, `uniform sampler2D length;`
@@ -175,8 +178,10 @@ use parameter 'P' as type`). A vertex parameter `P` gave `float P = a_P;` beside
   ANGLE refused has such a pair). WGSL text is unchanged except for those pairs and for a kernel
   array named `_n`, `_start`, `_out` or `_dispatch`. No name or diagnostic is added.
   `typeshade/emit` rises from 128437 to 128579 bytes gzipped (`bytes`, `split.initial`,
-  `split.total`) and `typeshade/fuse` from 127433 to 127456 (`bytes`); `typeshade/runtime` measures
-  186538, under its budget. Each stays under its ceiling.
+  `split.total`) and `typeshade/fuse` from 127433 to 127495 (`bytes`), `typeshade/algorithms` from 71934 to 71971
+  (`bytes`; `split.initial` and `split.total` 70846 to 70869) and `typeshade/random` from 53362 to
+  53395 (`bytes`; `split.initial` and `split.total` 52318 to 52359); `typeshade/runtime` measures
+  186560, under its budget. Each stays under its ceiling.
   The other locals of the kernel lowering (`_lo`, `_hi`, `_sg…`) are not kept apart from array
   parameters; that stays open.
 - **A refused `blend_src` or `interpolate` value gives one diagnostic, and says why**

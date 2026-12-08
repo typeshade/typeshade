@@ -8080,8 +8080,8 @@ fresh spelling when it is named like another module name. A kernel array paramet
 binding. The same holds for a binding named like a name the GLSL writer declares (`_sfetch`).
 `emitted` in the reflection says the spelling. A local or a helper parameter named like a builtin
 its function calls takes a fresh spelling for the same reason. A kernel scalar parameter named like
-a field of the call's own uniform (`_start`, `_n`) leaves the call no GPU tier.
-The CPU tier runs it. GLSL ES 3.00 spells every entry
+a field that the call's WGSL args struct holds loses the WebGPU tier. `_start` loses WebGL2 too.
+The other tiers run it. GLSL ES 3.00 spells every entry
 `main`.
 
 All three spellings of a struct are read — a `class`, an `interface` and a `type` alias are one

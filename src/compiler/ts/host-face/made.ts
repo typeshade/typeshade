@@ -3,6 +3,7 @@ import { UnsupportedFeatureError } from '../../../core/backend.js';
 import type { KernelErrors } from '../../../core/check-sites.js';
 import { errorRecord } from '../../../core/passes/error-record.js';
 import { hasCheck } from '../../../core/passes/error-record/rewrite.js';
+import { webgpuClash } from '../../../core/passes/kernel-lower-ir/names.js';
 import type { KernelPlan } from '../../../core/passes/kernel-lower-ir/types.js';
 import type { FuncDecl, ModuleDecl, StructDecl } from '../../../core/ir/nodes.js';
 import { lowerKernelPruned } from '../../../core/passes/kernel-prune.js';
@@ -104,13 +105,25 @@ export function lowerKernelFor(
     ...options,
     ...(madeArrayOf(f)?.counted === true ? { exactTotal: true } : {}),
   });
-  if ('noGpu' in plan || !plan.module.funcs.some((g) => hasCheck(g.body))) return plan;
+  if ('noGpu' in plan) return plan;
+  const clash = webgpuClash(plan.module.structs, plan.argsStruct);
+  if (!plan.module.funcs.some((g) => hasCheck(g.body))) return { ...plan, ...clash };
   try {
-    return recorded(plan);
+    return { ...recorded(plan), ...clash };
   } catch (e) {
     if (e instanceof UnsupportedFeatureError) return { noGpu: e.message };
     throw e;
   }
+}
+
+export function planFlags(plan: CheckedKernelPlan): {
+  readonly errors?: KernelErrors;
+  readonly noWebgpu?: string;
+} {
+  return {
+    ...(plan.errors !== undefined ? { errors: plan.errors } : {}),
+    ...(plan.noWebgpu !== undefined ? { noWebgpu: plan.noWebgpu } : {}),
+  };
 }
 
 export function madeFace(

@@ -136,43 +136,117 @@ afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-describe("a kernel scalar parameter named like a field of the call's own uniform", () => {
-  const program = (
-    name: string,
-    type: string,
-  ): string => `export function f(out: array<f32>, src: array<f32>, ${name}: ${type}): void {
+interface Faces {
+  gpu?: { noWebgpu?: string };
+  gl?: unknown;
+  noGpu?: string;
+  noWebgl2?: string;
+}
+
+const facesOf = (source: string): Faces => {
+  bothTake(HEADER + source);
+  const face = hostFace(HEADER + source, { fileName: '/app/m.shade.ts', runtime: RUNTIME });
+  expect(face.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
+  return face.exports?.find((e) => e.kind === 'kernel')?.face as unknown as Faces;
+};
+
+async function loaded(source: string): Promise<Record<string, (...a: unknown[]) => unknown>> {
+  const face = hostFace(HEADER + source, { fileName: '/app/m.shade.ts', runtime: RUNTIME });
+  const dir = mkdtempSync(join(tmpdir(), 'typeshade-kernel-args-'));
+  dirs.push(dir);
+  writeFileSync(join(dir, 'm.shade.mjs'), face.code!);
+  return (await import(pathToFileURL(join(dir, 'm.shade.mjs')).href)) as Record<
+    string,
+    (...a: unknown[]) => unknown
+  >;
+}
+
+const withScalar = (name: string, type: string): string =>
+  `export function f(out: array<f32>, src: array<f32>, ${name}: ${type}): void {
   for (let i: u32 = 0; i < out.length; i++) { out[i] = src[i] + ${type === 'f32' ? name : `f32(${name})`}; }
 }
 `;
 
-  for (const name of ['_start', '_n', '_in', '_out', '_off0', '_at0']) {
+const reducing = (
+  name: string,
+): string => `export function f(xs: array<f32>, sums: array<f32>, ${name}: u32) {
+  let s = 0.;
+  for (let i: u32 = 0; i < xs.length; i++) { s += xs[i]; }
+  sums[0] = s + f32(${name});
+}
+`;
+
+const pushing = (
+  name: string,
+): string => `export function f(xs: array<f32>, list: array<u32>, out: array<f32>, ${name}: u32): void {
+  for (let i: u32 = 0; i < xs.length; i++) { if (xs[i] > 0.) { list.push(i); } }
+  for (let j: u32 = 0; j < list.length; j++) { out[j] = xs[list[j]] + f32(${name}); }
+}
+`;
+
+describe("a kernel scalar parameter named like a field of the call's own uniform", () => {
+  const program = withScalar;
+
+  for (const name of ['_in', '_out', '_at0', '_off0']) {
     for (const type of ['u32', 'i32', 'f32']) {
-      it(`${name}: ${type} runs on no GPU tier and the CPU tier gives the value`, async () => {
-        const source = HEADER + program(name, type);
-        bothTake(source);
-        const face = hostFace(source, { fileName: '/app/m.shade.ts', runtime: RUNTIME });
-        expect(face.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
-        const kernel = face.exports?.find((e) => e.kind === 'kernel')?.face as unknown as {
-          gpu?: unknown;
-          gl?: unknown;
-          noGpu?: string;
-        };
-        expect(kernel.gpu).toBeUndefined();
-        expect(kernel.gl).toBeUndefined();
-        expect(kernel.noGpu).toContain(`the parameter "${name}"`);
-        const dir = mkdtempSync(join(tmpdir(), 'typeshade-kernel-args-'));
-        dirs.push(dir);
-        writeFileSync(join(dir, 'm.shade.mjs'), face.code!);
-        const loaded = (await import(pathToFileURL(join(dir, 'm.shade.mjs')).href)) as {
-          f: (out: Float32Array, src: Float32Array, n: number) => Promise<void>;
-        };
-        const src = Float32Array.from([0.25, 1.75, 3.25]);
+      it(`${name}: ${type} in a kernel with no such field keeps both GPU tiers and the CPU value`, async () => {
+        const faces = facesOf(program(name, type));
+        expect(faces.gpu).toBeDefined();
+        expect(faces.gpu!.noWebgpu).toBeUndefined();
+        expect(faces.gl).toBeDefined();
+        expect(faces.noGpu).toBeUndefined();
+        const f = (await loaded(program(name, type))).f!;
         const out = new Float32Array(3);
-        await loaded.f(out, src, 100);
+        await f(out, Float32Array.of(0.25, 1.75, 3.25), 100);
         expect([...out]).toEqual([100.25, 101.75, 103.25]);
       });
     }
   }
+
+  for (const type of ['u32', 'i32', 'f32']) {
+    it(`_n: ${type} loses only the WebGPU tier, and WebGL2 and the CPU tier give the value`, async () => {
+      const faces = facesOf(program('_n', type));
+      expect(faces.gpu!.noWebgpu).toContain('the parameter "_n"');
+      expect(faces.gl).toBeDefined();
+      const f = (await loaded(program('_n', type))).f!;
+      const out = new Float32Array(3);
+      await f(out, Float32Array.of(0.25, 1.75, 3.25), 100);
+      expect([...out]).toEqual([100.25, 101.75, 103.25]);
+    });
+
+    it(`_start: ${type} loses WebGPU and WebGL2 and the CPU tier gives the value`, async () => {
+      const faces = facesOf(program('_start', type));
+      expect(faces.gpu!.noWebgpu).toContain('the parameter "_start"');
+      expect(faces.gl).toBeUndefined();
+      expect(faces.noWebgl2).toContain('the parameter "_start"');
+      const f = (await loaded(program('_start', type))).f!;
+      const out = new Float32Array(3);
+      await f(out, Float32Array.of(0.25, 1.75, 3.25), 100);
+      expect([...out]).toEqual([100.25, 101.75, 103.25]);
+    });
+  }
+
+  for (const name of ['_in', '_out', '_at0']) {
+    it(`${name}: u32 in a kernel that holds the field loses WebGPU and says why`, async () => {
+      const faces = facesOf(reducing(name));
+      expect(faces.noGpu).toBeUndefined();
+      expect(faces.gpu!.noWebgpu).toContain(`the parameter "${name}"`);
+      const f = (await loaded(reducing(name))).f!;
+      const sums = new Float32Array(1);
+      await f(Float32Array.of(1, 2, 3), sums, 100);
+      expect([...sums]).toEqual([106]);
+    });
+  }
+
+  it('_off0: u32 in a kernel that holds the field loses WebGPU and says why', async () => {
+    const faces = facesOf(pushing('_off0'));
+    expect(faces.noGpu).toBeUndefined();
+    expect(faces.gpu!.noWebgpu).toContain('the parameter "_off0"');
+    const f = (await loaded(pushing('_off0'))).f!;
+    const out = new Float32Array(4);
+    await f(Float32Array.of(1, -1, 3, 0), new Uint32Array(4), out, 100);
+    expect([...out]).toEqual([101, 103, 0, 0]);
+  });
 
   it('_k: the uniform has one entry for the scalar, and the loop reads its own start', () => {
     const { loop } = kernelOf(program('_k', 'u32'), false);
