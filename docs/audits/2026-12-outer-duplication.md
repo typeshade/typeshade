@@ -105,7 +105,7 @@ defects are in the order in which the audit would act on them.
 | OUT-D23   | C    | `compile()` takes a `textureSample` call with no sampler and emits it (site in `src/compiler/`)                             | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D9    | C    | `compile()` takes a list assignment to a `readonly` field (site in `src/compiler/`)                                         | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D8    | C    | The editor reports a TypeScript error for a wrapped vector expression that `compile()` takes                                | Defect                                                              | M      | BF             | Fixed, 2026-12-08                                                             |
-| OUT-D22   | B, C | The ambient library lacks `mod(vec, f32)`, `min`/`max` of an f64 vector, `vec2f64(v)`                                       | Defect                                                              | S      | BF             | Proposed                                                                      |
+| OUT-D22   | B, C | The ambient library lacks `mod(vec, f32)`, `min`/`max` of an f64 vector, `vec2f64(v)`                                       | Defect                                                              | S      | BF             | Fixed, 2026-12-08                                                             |
 | OUT-D1    | C    | `BufferPool.destroy()` does not reach the buffers of an open frame                                                          | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D20   | C    | A frame that is not submitted leaves its validation scope open                                                              | Defect                                                              | S to M | BF             | Proposed                                                                      |
 | OUT-D21   | A, C | A pending clear is lost when the call fails before the submit (2 copies)                                                    | Defect                                                              | S      | BF             | Proposed                                                                      |
@@ -671,6 +671,13 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
 
 - Not settled: `mix(d2, f, f)` passes `compile()` with an `f32` for an f64 vector. That can be a
   loose check of the compiler and not a gap of the editor.
+- Status (2026-12-08): the other rows were fixed before this date (`CHANGELOG.md`, Fixed). The
+  open question is settled: `mix(d2, f, f)` was a loose check of `checkF64Args`
+  (`src/compiler/ts/lower/math-args.ts`), which took any scalar beside a vector of doubles. The
+  compiler refuses it now with `TS8036`, as it refuses `mix(v2, f, f)` on f32 vectors. Tint accepts
+  the WGSL that the old form emitted (run 2026-12-08, Chrome 158 with SwiftShader), so the
+  refusal is a language rule (Rule 5.3, surface section 10). The pin is
+  `src/language-service/ambient-mix-f64-scalar.test.ts`.
 - Canonical owner: the overloads come from `MATH_ARG_SPECS` and `VEC_CTOR`, which the language
   service may import.
 - Pins: the hash of `SHADE_DTS` in `src/language-service/ambient-text.test.ts`;

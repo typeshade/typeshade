@@ -133,6 +133,15 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`mix` of a vector of doubles refuses a scalar as its second argument** (bug fix, Rule 5.3, Rule 12.7
+  and surface section 10; finding OUT-D22 of `docs/audits/2026-12-outer-duplication.md`). Before,
+  `mix(d2, f, f)` with a `vec2f64` `d2` and an `f32` `f` compiled, and the editor drew `typescript 2769`.
+  Now both halves give the one `TS8036`: _mix takes arguments of one type; the first is vec2f64, this one
+  f32. Splat the scalar to the vector's size as doubles: vec2f64(f64(x))._ An `f64` scalar names
+  `vec2f64(x)`. `mix` of an `f32` vector with a scalar had this refusal already, and `mix(d2, d2, f)` is
+  still taken. Tint accepted the WGSL that the old form emitted, so the refusal rests on the language rule
+  and not on Tint. The change adds 0 bytes to each bundle.
+
 - **The editor takes an array literal argument that holds an operation on a vector** (bug fix, Rule 12.7,
   OD-12 and OD-13; finding OUT-D8 of `docs/audits/2026-12-outer-duplication.md`). Before,
   `h([v * 2., q])` with `h(a: array<vec3, 2>)` compiled, and the editor drew `typescript 2345` on the list
