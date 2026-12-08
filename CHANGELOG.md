@@ -134,8 +134,9 @@ literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` No fo
   only `typescript 2503`. The same value in a pair of fields gave the `TS8010` slot sentence. The
   same hole was open for `N.Z` where `N` declares no `Z`, for `globalThis.X`, for a class of a namespace
   (`N.B`), and for `{ invariant: Q.Z }` on `builtin<"position">`. Now each gives one `TS8028` in both halves, in one field and in a
-  pair: `blend_src is written "Q.Z", which the compiler does not read as 0 or 1. It reads the literal
-  0 or 1, or an alias of one: write { blend_src: 0 } or { blend_src: 1 }.` (the slot sentence is
+  pair:
+  `blend_src is written "Q.Z", which the compiler does not read as 0 or 1. It reads the literal 0 or 1, or an alias of one: write { blend_src: 0 } or { blend_src: 1 }.`
+  (the slot sentence is
   hidden, as for every refused value), or the `invariant` sentence for a value that is not read as
   true or false. A namespace member inside a union (`interpolate: N.Z | "flat"`, `blend_src: N.B | 0`,
   `invariant: N.Z | true`, and a type at any depth, `N.I.B`) now gives the `TS8014` alone, and `interpolate: [N.Z, string]` gives the
