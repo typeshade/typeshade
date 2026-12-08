@@ -163,7 +163,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   `class S { readonly r: f32 | undefined; … }` with `t.r ??= 3.;` compiled with no word while the editor said
   `TS2540`, and `||=` or `&&=` on an interface field gave `TS8099`. Now both halves give `TS8005` naming the field, with
   no `TS2540` beside it: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may assign
-it.` for an interface or a type alias, and the sentence of a class field for a class. A `readonly` field is still
+it.` for an interface, `… and an object type has no constructor that may assign it.` for a type alias, and the sentence of a class field for a class. A `readonly` field is still
   written where the value is created.
 
 - **A function whose last path is `discard` is taken by the editor, and the emit returns after it** (bug fix,

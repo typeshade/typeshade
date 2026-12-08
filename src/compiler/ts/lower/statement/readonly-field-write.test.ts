@@ -3,6 +3,8 @@ import { bothRefuse, bothTake } from '../../../../testing/both-halves.js';
 
 const CLASS_SENTENCE =
   'Cannot assign to "t.r" — "r" is readonly, so only the constructor of "S" may assign it.';
+const ALIAS_SENTENCE =
+  'Cannot assign to "t.r" — "r" is readonly, and an object type has no constructor that may assign it.';
 const INTERFACE_SENTENCE =
   'Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may assign it.';
 
@@ -21,7 +23,7 @@ describe('a write to a readonly field is refused once, in both halves (Rules 12.
       bothRefuse(onInterface(op), 'TS8005', INTERFACE_SENTENCE);
     });
     it(`${op} on a readonly field of a type alias`, () => {
-      bothRefuse(onAlias(op), 'TS8005', INTERFACE_SENTENCE);
+      bothRefuse(onAlias(op), 'TS8005', ALIAS_SENTENCE);
     });
   }
 
