@@ -24,6 +24,8 @@ const ARRAY_METHOD = (name: string): string =>
 const UNSUPPORTED_STATEMENT = (text: string): string =>
   `Unsupported expression statement "${text}".`;
 
+const READ_ONLY_RESOURCE = 'Cannot assign to "frame" — it is a read-only resource.';
+
 const codesOf = (lines: readonly string[]): string[] => lines.map((line) => line.split(':')[0]!);
 
 describe('one mistake is one sentence beside a refusal that the table did not list (Rules 7.10, 12.7)', () => {
@@ -63,12 +65,8 @@ describe('one mistake is one sentence beside a refusal that the table did not li
   });
 
   it('drops TS2540 beside the refusal of a write that TS8005 does not name', () => {
-    bothRefuse(FRAME('  frame.time ||= 3;'), 'TS8099', UNSUPPORTED_STATEMENT('frame.time ||= 3;'));
-    bothRefuse(
-      FRAME('  frame.size.x &&= 3.;'),
-      'TS8099',
-      UNSUPPORTED_STATEMENT('frame.size.x &&= 3.;'),
-    );
+    bothRefuse(FRAME('  frame.time ||= 3;'), 'TS8005', READ_ONLY_RESOURCE);
+    bothRefuse(FRAME('  frame.size.x &&= 3.;'), 'TS8005', READ_ONLY_RESOURCE);
     bothRefuse(
       FRAME('  frame.size!.x = 3;'),
       'TS8018',

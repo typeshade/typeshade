@@ -118,7 +118,7 @@ defects are in the order in which the audit would act on them.
 | OUT-D17   | C    | WebGL2 `copyBufferToBuffer` into an index buffer leaves a stale index list                                                  | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D18   | C    | The WebGL2 RHI takes a pipeline that it cannot draw (5 edges)                                                               | Defect                                                              | S each | BF             | Proposed                                                                      |
 | OUT-D10   | B, C | `tshc check` computes line and column by hand and differs on `\r`                                                           | Defect                                                              | S      | BF             | Proposed                                                                      |
-| OUT-D11   | C    | The editor shows a second TypeScript report beside a refusal, for unlisted codes                                            | Defect                                                              | M      | BF             | Proposed                                                                      |
+| OUT-D11   | C    | The editor shows a second TypeScript report beside a refusal, for unlisted codes                                            | Defect                                                              | M      | BF             | Partly fixed                                                                  |
 | OUT-D24   | B, C | `getCompiledOutput` lacks a warning that `compile()` gives                                                                  | Defect                                                              | M      | BF             | Proposed                                                                      |
 | OUT-D25   | B, C | The completion after `@` does not offer `@workgroup_size`                                                                   | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D26   | C    | `getDocumentSymbols` leaves out a `namespace` and an `enum`                                                                 | Defect                                                              | M      | BF             | Proposed                                                                      |
@@ -627,6 +627,10 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
 - Pins: `diagnostics-class-literal.test.ts:32-47` keeps TS2739 beside TS8010 on purpose; that row
   is not a defect.
 - Public export touched: no. Effort: M. Route: a bug fix that needs no proposal.
+- Status, 2026-12-08, branch `claude/halves-compiler-refusals`: the `||=` and `&&=` rows are fixed
+  (`Change: none, Rule 12.5, OD-13`). A write to a read-only field, a read-only resource or a `const` with
+  `||=` or `&&=` gives the `TS8005` sentence of `=` in both halves, and no TS2540 or TS2588 beside it.
+  Open: the other rows of the table, and `??=` on a read-only field (the editor adds TS2540 beside TS8003).
 
 #### OUT-S1. After `closeDocument`, the host keeps the old text of an imported file
 

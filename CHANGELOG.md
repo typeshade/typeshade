@@ -133,6 +133,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`||=` and `&&=` on a read-only target give the sentence of `=`** (bug fix, Rule 12.5, OD-13, closes
+  the `||=` row of OUT-D11). Before, `t.r ||= 3.` on a `readonly` field, `frame.time ||= 3.` on a uniform
+  and `t ||= true` on a `const` gave `TS8099`, `Unsupported expression statement "t.r ||= 3.;".`, which does
+  not name the field. Now both halves give the sentence that `=` gives: `TS8005`, `Cannot assign to "t.r" —
+"r" is readonly, so only the constructor of "S" may assign it.`, `Cannot assign to "frame" — it is a
+read-only resource.` or `Cannot assign to "t" — it is declared with const.` A writable target keeps
+  `TS8099`. The change adds 0 bytes to each bundle.
 - **A module `const` with a declared integer array type takes an untyped module list constant** (bug fix,
   Rule 5.1; audit finding CMP-003, sibling). Before, `const xs = [1, 2, 3]; const ys: array<u32, 3> = xs;` at
   module scope was refused with `TS8003` (_Module const "ys" is declared array<u32, 3> but its value is
