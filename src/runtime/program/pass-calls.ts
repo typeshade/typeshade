@@ -2,8 +2,6 @@ import { describe } from '../../core/host-entry.js';
 
 export const shown = (v: unknown): string => (typeof v === 'number' ? String(v) : describe(v));
 
-/** The viewport of `setViewport`, checked against the tier's viewport limit `limit` (L). A `TypeError`
- *  names the first argument out of its range. Depths default to 0 and 1. */
 export function viewportOf(
   x: unknown,
   y: unknown,
@@ -63,8 +61,6 @@ export function viewportOf(
   return { rect: [xn!, yn!, wn!, hn!], minDepth: near, maxDepth: far };
 }
 
-/** The scissor rectangle of `setScissorRect`: whole numbers from 0 up, clipped to the attachment
- *  `size` when the runtime knows it (R19). A rectangle wholly outside keeps a zero size. */
 export function scissorOf(
   x: unknown,
   y: unknown,
@@ -96,7 +92,6 @@ export function scissorOf(
   ];
 }
 
-/** The blend constant of `setBlendConstant`: four numbers, each from 0 to 1. */
 export function blendConstantOf(color: unknown): readonly [number, number, number, number] {
   if (typeof color !== 'object' || color === null || !('length' in color))
     throw new TypeError(`pass.setBlendConstant takes four numbers; color is ${describe(color)}.`);
