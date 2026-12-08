@@ -338,6 +338,11 @@ and every person reads this file before any other document of this repository.
     refused (`TS8099`, "not supported yet"). The reading needs the capture machinery for a value
     read at the call. A default that no call uses is not checked: `(a: f32 = nope) => a` compiles
     when every call passes the argument, and the editor reports `TS2304`.
+- Reviews (OD-16):
+  - 2026-12-08. The list held five lines. The agent showed the five costs and three choices
+    (keep, amend, withdraw), and it recommended to keep the entry. OD-16 lets the agent recommend
+    only when the owner asks, and the owner had not asked. The owner answered: "추천으로". The
+    entry stays as it is.
 
 ### OD-14. The agent decides what the owner's entries already decide, and reports after
 
