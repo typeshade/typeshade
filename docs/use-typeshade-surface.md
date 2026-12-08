@@ -979,6 +979,11 @@ vertex entry calls is rejected too, naming the helper and the entry. The three s
 derivatives (`fwidth`, `dpdx`, `dpdy`) are fragment-only by the same rule. `discard()` is refused
 with the remedy: `discard` is a statement, written without the parentheses.
 
+A function whose result is not `void` may end in `discard` on a path where another path returns: both
+halves read `if (p.x > 1.) { discard; } else { return vec4(1.); }` as returning on every path. The emit
+adds a `return` of the zero value of the result after it, because WGSL reads `discard` as a statement
+that falls through. A path that reaches the end with no `return` and no `discard` is still `TS8021`.
+
 `**` is float-only, as WGSL's `pow` is on both targets: `i32 ** i32` is rejected rather than emitted
 as `pow(i32, i32)`, which neither compiler accepts.
 
@@ -1846,6 +1851,10 @@ call passes that argument. A call that omits it is refused once, at the default,
 default for "b" of "f" is "k", and a default of a local function is read in the module's scope, where it
 cannot read a local of the enclosing function: not supported yet. Pass the argument at each call that
 omits "b".`
+
+The type of that default is still checked, with or without a call that omits it. The compiler lowers the default
+inside the local function, where the locals it reads are visible, and a default whose type is not its parameter's is
+`TS8003` with the sentence of a module-level function: `The default for "a" is i32, and the parameter is f32.`
 
 A default may not read another parameter of the same function, or `this`. At the call site that
 parameter is an expression rather than a value, so `b: f32 = a * 2.` would emit the argument for
@@ -3930,6 +3939,11 @@ export function fs(uv: location<0, vec2>): vec4 {
 A `readonly` field may be assigned in a constructor of the class that declares it and nowhere
 else (TS8005), which is TypeScript's rule; `readonly` is shallow, as TypeScript's is, so
 `p.pos.x = 1.` on a `readonly pos` writes into what the field holds and stands.
+
+A `readonly` field of an interface or of a type alias has no constructor to assign it, so every write to
+it is TS8005: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may
+assign it.`, or `… and an object type has no constructor that may assign it.` for a type alias. That holds for `=`, a compound assignment, `||=`, `&&=` and `??=`, and the editor shows no
+TS2540 beside it. A class field gives the sentence that names the constructor, for the same operators.
 
 Field initializers run in TypeScript's order (Rule 8.14): a base's in its constructor, then, when
 `super(...)` returns, the derived class's parameter properties and its own initializers, then the

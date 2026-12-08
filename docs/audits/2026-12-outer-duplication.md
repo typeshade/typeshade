@@ -636,6 +636,10 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
   (`Change: none, Rule 12.5, OD-13`). A write to a read-only field, a read-only resource or a `const` with
   `||=` or `&&=` gives the `TS8005` sentence of `=` in both halves, and no TS2540 or TS2588 beside it.
   Open: the other rows of the table, and `??=` on a read-only field (the editor adds TS2540 beside TS8003).
+  Status, 2026-12-08, branch `claude/halves-editor-compiler-2`: the read-only field rows are fixed
+  (`Change: none, Rule 12.4, OD-13`). A write to a read-only field of an interface or a type alias, and
+  `??=` on a read-only class field, gives `TS8005` in both halves with no TS2540 beside it. A write to a
+  `readonly` interface field with `=` and `+=` compiled with no word before. Open: the other rows of the table.
 
 #### OUT-S1. After `closeDocument`, the host keeps the old text of an imported file
 

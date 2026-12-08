@@ -6,8 +6,13 @@ import type { LintRule } from '../engine.js';
 /** Whether every path through `body` ends in a `return`. The front end reads it for a
  *  function whose result is optional (Rule 7.10), before any backend runs. */
 export function alwaysReturns(body: readonly Stmt[]): boolean {
+  return exitsOnEveryPath(body, true);
+}
+export const reachesEndOnlyThroughDiscard = (body: readonly Stmt[]): boolean =>
+  exitsOnEveryPath(body, true) && !exitsOnEveryPath(body, false);
+function exitsOnEveryPath(body: readonly Stmt[], discardExits: boolean): boolean {
   if (body.some((s) => s.s === 'raw' || s.s === 'placeholder')) return true;
-  return body.some(stmtTerminates);
+  return body.some((s) => stmtTerminates(s, discardExits));
 }
 const isTrue = (e: Expr): boolean => e.op === 'lit' && e.value === true;
 export const endsInEndlessLoop = (body: readonly Stmt[]): boolean =>
@@ -22,23 +27,23 @@ function breaksOut(body: readonly Stmt[]): boolean {
         : false,
   );
 }
-function stmtTerminates(s: Stmt): boolean {
+function stmtTerminates(s: Stmt, discardExits: boolean): boolean {
   switch (s.s) {
     case 'return':
       return true;
     case 'discard':
-      return true;
+      return discardExits;
     case 'if':
       return (
         s.elseBody !== undefined &&
-        s.arms.every((arm) => alwaysReturns(arm.body)) &&
-        alwaysReturns(s.elseBody)
+        s.arms.every((arm) => exitsOnEveryPath(arm.body, discardExits)) &&
+        exitsOnEveryPath(s.elseBody, discardExits)
       );
     case 'switch':
       return (
         s.defaultBody !== undefined &&
-        s.cases.every((c) => alwaysReturns(c.body)) &&
-        alwaysReturns(s.defaultBody)
+        s.cases.every((c) => exitsOnEveryPath(c.body, discardExits)) &&
+        exitsOnEveryPath(s.defaultBody, discardExits)
       );
     default:
       return false;
