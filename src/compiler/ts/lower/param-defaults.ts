@@ -28,6 +28,11 @@ export function recordParamDefaults(
   if (slots) DEFAULTS.set(stub, slots);
 }
 
+export function shiftParamDefaults(stub: FuncDecl, by: number): void {
+  const slots = DEFAULTS.get(stub);
+  if (slots) DEFAULTS.set(stub, [...new Array<Slot | undefined>(by).fill(undefined), ...slots]);
+}
+
 export function hasParamDefaults(stub: FuncDecl): boolean {
   return DEFAULTS.has(stub);
 }
