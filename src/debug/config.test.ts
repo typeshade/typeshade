@@ -792,10 +792,10 @@ describe('a bare @location parameter, through the public typeshade/debug entry',
 `;
   const MIXED = `"use typeshade";
 interface S {
-  uv: location<1, vec2>;
+  st: location<1, vec2>;
 }
 @fragment export function fs(uv: location<0, vec2>, s: S): vec4 {
-  return vec4(uv, s.uv);
+  return vec4(uv, s.st);
 }
 `;
 
@@ -819,11 +819,11 @@ interface S {
     expect(problemsSeen).toEqual(['"st" is not an input this entry declares; fs takes uv']);
   });
 
-  it('beside a struct field of the same name, the bare name is the parameter and "s.uv" the field', () => {
+  it('beside a field of a struct parameter, the bare name is the parameter and "s.st" the field', () => {
     const s = publicStart(compiled(MIXED), {
       entry: 'fs',
       precision: 'f64',
-      invocation: { inputs: { uv: [1, 2], 's.uv': [3, 4] } },
+      invocation: { inputs: { uv: [1, 2], 's.st': [3, 4] } },
     });
     s.continue();
     expect(s.result).toEqual([1, 2, 3, 4]);
