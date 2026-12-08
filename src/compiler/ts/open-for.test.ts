@@ -159,7 +159,7 @@ describe('a for that is not counted is an open loop (Rule 7.5, change 0136)', ()
     });
   }
 
-  it('keeps a counted header counted, with the emit it had', () => {
+  it('keeps a counted header counted, with the emit it had, and a float counter open', () => {
     const src = module('let a = 0.; for (let i = 0; i < 10; i++) { a += 1.; } return a;');
     expect(loopsOf(src)[0]!.counted).toEqual({
       name: 'i',
@@ -170,8 +170,9 @@ describe('a for that is not counted is an open loop (Rule 7.5, change 0136)', ()
       trips: 10,
     });
     const float = module('let a = 0.; for (let i = 0.; i < 10; i++) { a += f32(i); } return a;');
-    expect(loopsOf(float)[0]!.counted?.trips).toBe(10);
+    expect(loopsOf(float)[0]!.counted).toBeUndefined();
     expect(compile(float).eval('f', [0])).toBe(45);
+    expect(editorErrorsOf(float)).toEqual([]);
   });
 
   it('keeps one header in the shape of WGSL when it fits, and runs the rest at the end of the body', () => {

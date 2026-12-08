@@ -211,10 +211,22 @@ reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its inp
   fix, Rules 7.5 and 5.1; audit finding CMP-002). Before, `for (let i = 1.0; i < n; i++)` with a
   `u32` `n` compiled to `for (var i: u32 = 1u; …)` with no diagnostic in either half: the test of
   "written as an integer" read the literal's normalised text. Now it reads the written form, as the
-  rest of the header does, and both halves give `TS8003` _Type mismatch: cannot compare i32 and u32
-  — WGSL has no implicit integer conversion. Cast one side: i32(…) or u32(…), e.g. a + i32(b)._
-  `1.5` keeps its `TS8003` (_cannot compare f32 and u32 …_). `let i = 1` beside a `u32` bound is
-  still a `u32` counter, and `let i = 1.0` beside an `f32` bound is still an `f32`.
+  rest of the header does, and both halves give `TS8003` _Type mismatch: cannot compare f32 and u32
+  — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal)._
+  (This entry first gave the sentence _cannot compare i32 and u32_, because the counter was still an
+  `i32`; the next entry corrects it.) `1.5` keeps the same `TS8003`. `let i = 1` beside a `u32` bound
+  is still a `u32` counter, and `let i = 1.0` beside an `f32` bound is still an `f32`.
+- **A `for` counter written as a float is an `f32`, also beside an integer bound** (bug fix, Rule 7.5
+  and OD-13). Before, `for (let i = 1.0; i < 10; i++)` emitted `for (var i: i32 = 1; (i < 10); …)`
+  with no word in either half: an integer bound made the compiler read the float start as an
+  integer. Now it emits `for (var i: f32 = 1.0; (i < 10.0); i = (i + 1.0))` and the editor shows
+  `let i: f32`. `+1.0` and `+(1.0)` are floats too. An integer-written start (`1`, `+1`) keeps its
+  `i32`. Rule 7.5 makes a counter that is not an `i32` or a `u32` an open loop, so:
+  - A kernel loop with such a counter (`for (let i = 0.; i < 64; i++) { out[u32(i)] = … }`) runs on
+    the CPU, and both halves warn with `TS8070`. With `let i = 0` it stays counted, on the GPU.
+  - `xs[i]` (_Index must be i32 or u32._), `i & 3`, and `i + n` or `i < m` with a `u32` or `i32`
+    value now refuse with `TS8003`. They compiled before, with an integer counter.
+  - The remedy is an integer-written start (`let i = 0`) or an explicit conversion (`u32(i)`).
 - **A list assignment that writes a `readonly` field is refused, in both halves** (bug fix, Rule
   12.7; audit finding OUT-D9). Before, with `class S { a: f32; readonly r: f32; }`,
   `[s.r] = [5.]` compiled with no diagnostic and wrote the field, while the editor showed

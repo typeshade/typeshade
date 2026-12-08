@@ -1,5 +1,5 @@
 import { counterDefaultI32, inferredReadAt, readsUndecided } from '../../use-inference.js';
-import { abstractTreeOf, originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
+import { originOf, withReadTypes, peekingReads } from '../../abstract-const.js';
 import type { AbstractConst } from '../../abstract-const/types.js';
 import { localNumericInference } from '../../local-numeric-inference.js';
 import ts from 'typescript';
@@ -9,7 +9,7 @@ import { i32T, type ShaderType } from '../../../../core/ir/types.js';
 import type { TsCompilerDiagnostic } from '../../diagnostic.js';
 import type { LoweringScope } from '../../context.js';
 import { cloneIr, irNameOf } from '../../context.js';
-import { isIntegerLiteralTree, isIntScalar } from '../../lit-coerce.js';
+import { isIntScalar } from '../../lit-coerce.js';
 import { mapTsTypeToShaderType } from '../../type-map.js';
 import { numericMismatch } from '../../numeric.js';
 import { withSpan } from '../../span.js';
@@ -178,11 +178,15 @@ export function lowerHeaderCounter(
       ? undefined
       : peekingReads(() => scope.lower.expression(bound, sourceFile, scope, []));
   const boundType = boundExpr?.type;
-  const intBound =
-    bound !== undefined &&
-    ((isIntegerLiteralTree(bound) && (abstractTreeOf(bound)?.reads.length ?? 0) === 0) ||
-      (boundType !== undefined && isIntScalar(boundType)));
-  const floatWritten = ts.isNumericLiteral(start) && !isIntegerWritten(start);
+  let startLiteral: ts.Expression = start;
+  while (
+    ts.isPrefixUnaryExpression(startLiteral) &&
+    startLiteral.operator === ts.SyntaxKind.PlusToken
+  ) {
+    startLiteral = startLiteral.operand;
+    while (ts.isParenthesizedExpression(startLiteral)) startLiteral = startLiteral.expression;
+  }
+  const floatWritten = ts.isNumericLiteral(startLiteral) && !isIntegerWritten(startLiteral);
   const builtin = (callee: string): boolean =>
     scope.resolveCallee(callee) === undefined && scope.resolve(callee) === undefined;
   const origin = decl.type === undefined ? originOf(written, builtin) : undefined;
@@ -201,7 +205,7 @@ export function lowerHeaderCounter(
     ts.isIdentifier(start.expression) &&
     ['i32', 'u32'].includes(start.expression.text) &&
     scope.resolveCallee(start.expression.text) === undefined;
-  if (!fromConstant && !conversion && (annotated !== undefined || !floatWritten || intBound)) {
+  if (!fromConstant && !conversion && (annotated !== undefined || !floatWritten)) {
     const hint =
       decl.type === undefined &&
       ts.isNumericLiteral(start) &&
