@@ -115,6 +115,26 @@ OD-6).
   a static method follow. The sentence of a plain function is unchanged. A local function and a
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
+- **An entry parameter named like a struct of the module is respelled, so its entry can build the
+  struct** (bug fix, Rule 3.2 and Rule 13.1, closes #2053). Before, `interface P { a: f32; b: f32 }`,
+  `const O: P = { a: sqrt(-1.), b: 3. }` and `@fragment function fs(P: location<0, f32>)` gave
+  `fn fs(@location(0) P: f32)` with `var _k_O: P = P(sqrt(_c2), 3.0);`, and Tint refused it (`cannot
+use parameter 'P' as type`). A vertex parameter `P` gave `float P = a_P;` beside `P _k_O = P(...)`,
+  and ANGLE refused that (`'_k_O' : syntax error`). Now the plan gives the parameter a fresh spelling
+  on both targets (`P_`), as it does for a parameter named like a helper function. The WGSL parameter
+  is `@location(0) P_: f32`, the GLSL fragment input stays `in float P_;` and the vertex output of the
+  link stays `out float P_;`. Reflection keeps `name` `P` and says `emitted` `P_`. Every valid program whose entry parameter is named like a struct of the module
+  changes that spelling, and so does each struct field of that name, whether or not the entry builds
+  the struct (the plan reads the authored module, so it cannot tell); a review measured 46 of 72
+  programs of a corpus built for this: on WGSL the entry
+  parameter and each struct field of that name take `P_` (`fn fs(@location(0) P_: f32)`,
+  `@location(0) P_: f32,` in `VO`, and `P_` in the body), for a fragment, a vertex, a compute and a
+  struct-typed parameter alike; on GLSL a vertex input `a_P` is `a_P_` and its local `P` is `P_`, and a
+  fragment input is `P_` as before. Every other program keeps its text. No name or diagnostic is added.
+  `typeshade/runtime` rises from 186559 to 186588 bytes gzipped (`split.total` 187903 to 187912),
+  `typeshade/emit` from 128419 to 128437 (`bytes`, `split.initial`, `split.total`), and `typeshade/fuse`
+  from 127410 to 127433 (`split.initial` 17836 to 17837, `split.total` 127751 to 127785); each stays
+  under its ceiling.
 - **A refused `blend_src` or `interpolate` value gives one diagnostic, and says why**
   (bug fix, Rule 12.4 and Rule 6.6, closes #2061). Before, `{ blend_src: N.Z }` (a namespace
   member) gave the `TS8014` of the namespace and the `TS8010` slot sentence of its struct, and
