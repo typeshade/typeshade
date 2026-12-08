@@ -4,7 +4,6 @@
 // blocks. No new loop/switch changes the owner of an existing break.
 import { boolT, type Expr, type FuncDecl, type ModuleDecl, type Stmt } from '../ir/index.js';
 import { eachStmtExpr } from '../ir/visit.js';
-import { moduleIdentifiers } from '../passes/module-identifiers.js';
 
 interface Loop {
   flag?: string;
@@ -18,7 +17,17 @@ interface Body {
 export function lowerSwitchContinues(m: ModuleDecl): ModuleDecl {
   // The final spelling/plugin stages have run. Include every identifier, even in
   // raw text and module declarations, before minting deterministic private locals.
-  const taken = moduleIdentifiers(m);
+  const taken = new Set<string>();
+  const seen = new WeakSet<object>();
+  const names = (value: unknown): void => {
+    if (typeof value === 'string') {
+      for (const word of value.matchAll(/[A-Za-z_][A-Za-z_0-9]*/g)) taken.add(word[0]);
+    } else if (value !== null && typeof value === 'object' && !seen.has(value)) {
+      seen.add(value);
+      for (const child of Object.values(value)) names(child);
+    }
+  };
+  names(m);
   let next = 0;
   const fresh = (): string => {
     let name: string;

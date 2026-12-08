@@ -8,6 +8,10 @@ import {
   GLSL_STORAGE_FETCH_HELPERS,
   GLSL_WRITER_DECLARED,
 } from './glsl-writer-names.js';
+import { floatToIntHelper, intDivHelper } from './backends/glsl-int.js';
+import { BIT_HELPER_OF } from './backends/glsl-bits.js';
+import { f32T, i32T, u32T, type Expr } from './ir/index.js';
+import { INTRINSIC_HELPERS } from './intrinsics.js';
 import { GLSL_WRITER_GLOBALS } from './reserved-words.js';
 
 const HEADER = `"use typeshade";
@@ -117,14 +121,6 @@ const POSITIONS: readonly { where: string; source: (n: string, use: string) => s
       `interface S { ${n}: location<0, f32>; }\n` +
       fragmentOf('s: S', `return vec4(s.${n} + (${use}), 0, 0, 1);`),
   },
-  {
-    where: 'a vertex input parameter',
-    source: (n, use) =>
-      HEADER +
-      `interface O { p: builtin<"position">; }
-@vertex export function vs(${INDEX}, ${n}: location<0, f32>): O { return { p: ${POSITION} * (${n} + (${use})) }; }\n` +
-      fragment('return vec4(0.5);'),
-  },
 ];
 
 const stagesOf = (source: string): string[] => {
@@ -160,53 +156,45 @@ describe('a name that the GLSL writer declares as a helper is not the name of a 
   });
 });
 
-describe('the helper `_smoothstep_f32` of a pass is not hidden by a name of the author (#2134)', () => {
-  const source = (n: string): string =>
-    HEADER +
-    vertexPair +
-    fragment(`let ${n} = 0.25; return vec4(smoothstep(st[0], st[1], ${n}), 0, 0, 1);`);
-
-  it('takes a fresh spelling on both targets and keeps the author name', () => {
-    const both = bothTake(source('_smoothstep_f32'));
-    const [, text] = stagesOf(source('_smoothstep_f32'));
-    expect(text).toMatch(/^float _smoothstep_f32_\(/mu);
-    expect(text).toContain('float _smoothstep_f32 = 0.25;');
-    expect(both.result.wgsl).toContain('fn _smoothstep_f32_(');
-    expect(both.result.wgsl).toContain('var _smoothstep_f32: f32 = 0.25;');
-  });
-
-  it('keeps the plain spelling when no author name clashes', () => {
-    const [, text] = stagesOf(source('a'));
-    expect(text).toMatch(/^float _smoothstep_f32\(/mu);
-  });
-});
-
 describe('the list of the names that the GLSL writer declares (#2134)', () => {
-  const corpus = `${HEADER}
-function h(x: f32, e: f32): f32 { return smoothstep(x, e, 0.5); }
-${vertexPair}
-${fragment(`return vec4(${Object.values(USES).join(' + ')} + h(st[2], st[3]), 0, 0, 1);`)}`;
+  const sorted = (names: Iterable<string>): string[] => [...new Set(names)].sort();
 
-  const declared = (): ReadonlySet<string> => {
-    const names = new Set<string>();
+  it('lists the bit helpers that the table of glsl-bits.ts names', () => {
+    expect(sorted(GLSL_BIT_HELPERS)).toEqual(sorted(Object.values(BIT_HELPER_OF)));
+  });
+
+  it('lists the integer helpers that glsl-int.ts can choose', () => {
+    const chosen: string[] = [];
+    const zero: Expr = { op: 'lit', type: i32T, value: 0 };
+    for (const type of [i32T, u32T]) {
+      for (const bop of ['/', '%'] as const) {
+        const helper = intDivHelper(bop, zero, type);
+        if (helper !== undefined) chosen.push(helper);
+      }
+      const converted = floatToIntHelper(type, f32T);
+      if (converted !== undefined) chosen.push(converted);
+    }
+    expect(sorted(GLSL_INT_HELPERS)).toEqual(sorted(chosen));
+  });
+
+  it('lists the storage fetch helpers that the intrinsics declare', () => {
+    expect(sorted(GLSL_STORAGE_FETCH_HELPERS)).toEqual(
+      sorted(Object.values(INTRINSIC_HELPERS).map((h) => h.fn)),
+    );
+  });
+
+  it('holds every function that a stage of one program using each helper declares', () => {
+    const corpus = `${HEADER}${vertexPair}${fragment(`return vec4(${Object.values(USES).join(' + ')}, 0, 0, 1);`)}`;
+    const declared = new Set<string>();
     for (const text of stagesOf(corpus))
-      for (const m of text.matchAll(/^[a-z0-9]+ (_[A-Za-z0-9]+)\(/gmu)) names.add(m[1]!);
-    return names;
-  };
-
-  it('holds every function that an emitted stage declares under a name of its own', () => {
-    for (const name of declared())
-      expect(GLSL_WRITER_GLOBALS.has(name) || name.startsWith('_smoothstep_'), name).toBe(true);
+      for (const m of text.matchAll(/^[a-z0-9]+ (_[A-Za-z0-9]+)\(/gmu)) declared.add(m[1]!);
+    expect(sorted(declared)).toEqual(
+      sorted([...GLSL_INT_HELPERS, ...GLSL_BIT_HELPERS, ...GLSL_STORAGE_FETCH_HELPERS]),
+    );
   });
 
-  it('is emitted whole by a program that uses every helper', () => {
-    const names = declared();
-    for (const name of [...GLSL_INT_HELPERS, ...GLSL_BIT_HELPERS, ...GLSL_STORAGE_FETCH_HELPERS])
-      expect(names.has(name), name).toBe(true);
-  });
-
-  it('is the one list that the set of reserved globals reads', () => {
-    expect([...GLSL_WRITER_GLOBALS].sort()).toEqual([...GLSL_WRITER_DECLARED].sort());
+  it('is what the set of reserved globals reads', () => {
+    expect(sorted(GLSL_WRITER_GLOBALS)).toEqual(sorted(GLSL_WRITER_DECLARED));
     expect(GLSL_KERNEL_AND_STAGE_GLOBALS.every((n) => GLSL_WRITER_GLOBALS.has(n))).toBe(true);
   });
 });

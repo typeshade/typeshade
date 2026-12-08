@@ -5,7 +5,6 @@ import { mapStmtExpr } from '../ir/visit.js';
 import { mapExpr } from '../passes/opt/ir-transform.js';
 import { constTable } from '../passes/const-expr.js';
 import { constValue, type Components } from '../passes/const-value.js';
-import { moduleIdentifiers } from '../passes/module-identifiers.js';
 
 const isF32 = (t: ShaderType): boolean =>
   (t.kind === 'scalar' && t.scalar === 'f32') || (t.kind === 'vec' && t.elem === 'f32');
@@ -44,7 +43,9 @@ const settled = (t: ShaderType, lo: Expr, x: Expr): Expr => ({
 
 export function smoothstepEqualEdges(m: ModuleDecl): ModuleDecl {
   const consts = constTable(m);
-  const taken = moduleIdentifiers(m);
+  const taken = new Set(
+    [...m.funcs, ...m.consts, ...m.structs, ...m.bindings, ...(m.vars ?? [])].map((d) => d.name),
+  );
   const helpers = new Map<string, FuncDecl>();
   const helperFor = (t: ShaderType): FuncDecl => {
     const tag = t.kind === 'vec' ? `vec${String(t.n)}` : 'f32';

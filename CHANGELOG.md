@@ -134,17 +134,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
-- **A name of the integer, bit and smoothstep helpers is not hidden by an author name** (bug fix, Rule 3.2;
+- **A name of the integer and bit helpers is not hidden by an author name** (bug fix, Rule 3.2;
   closes #2134). Before, a local, a helper parameter, a module `const`, an entry parameter or an entry
   struct field named `_idiv`, `_irem`, `_udiv`, `_urem`, `_popcnt`, `_brev`, `_msb`, `_lsb`, `_clz`, `_ctz`,
   `_xbits`, `_ibits` or `_idot`, in a program that calls that helper, failed on WebGL2 (ANGLE:
-  `function name expected` or `redefinition`). WebGPU drew the right value. The same held for a vertex input
-  parameter of any name the writer declares, `_sfetch` and `_f2i` included, and for `_smoothstep_f32` and
-  `_smoothstep_vec2`, the helpers of `smoothstep` with run-time edges (measured on WebGL2 only). Now each takes a
-  fresh GLSL spelling (`_idiv_`), and the helper of `smoothstep` takes a name that nothing of the module
-  has (`_smoothstep_f32_`). `GLSL_WRITER_DECLARED` of `src/core/glsl-writer-names.ts` is the one list that
-  `glsl-int.ts`, `glsl-bits.ts` and `GLSL_WRITER_GLOBALS` read. WGSL, the CPU oracle, the diagnostics and the
-  debugger keep the authored name.
+  `function name expected` or `redefinition`). WebGPU drew the right value. Now each takes a fresh GLSL
+  spelling (`_idiv_`). `GLSL_WRITER_DECLARED` of `src/core/glsl-writer-names.ts` lists these names, and
+  `glsl-int.ts`, `glsl-bits.ts` and `GLSL_WRITER_GLOBALS` read it. WGSL, the CPU oracle, the diagnostics and
+  the debugger keep the authored name.
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a
