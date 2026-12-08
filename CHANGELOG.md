@@ -131,6 +131,15 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`select` over a texture, a sampler or a runtime-sized array is refused** (bug fix, Rule 12.6, Rule 12.7,
+  OD-13). Before, `compile()` took `select(a, b, c)` over two textures, two samplers or two runtime-sized
+  arrays and emitted a `var` of that type, which Tint refuses (`function-scope 'var' must have a constructible
+type`, `runtime-sized arrays cannot be used in the <function> address space`). Now both halves refuse it with
+  `TS8003`, `select cannot take texture_2d<f32> arms: a resource handle is not a value, and no variable can
+hold one. Read each resource where it is used, and select between the results.` A struct or an array that
+  holds a runtime-sized array has its own sentence. A matrix, a struct and a fixed-size array still lower to an
+  `if`. The editor showed `TS2769` for these forms since #2081; it now shows the sentence of the compiler alone.
+  The change adds 0 bytes to each bundle.
 - **The default of a parameter of a local function is filled in at the call** (bug fix, OD-13).
   Before, `function f(a: f32, b: f32 = 2.)` or `const f = (a: f32, b: f32 = 2.) => a + b` inside a
   function was read with the default dropped: `f(x)` was refused with `TS8019` (_"f" expects 2
