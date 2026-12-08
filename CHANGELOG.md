@@ -149,8 +149,8 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   has another name** (bug fix, Rule 6.6, closes #2111). GLSL ES 3.00 links a varying by name, and WGSL
   and the CPU oracle link it by location. `compile()` reads the pair only when a module has one vertex entry and
   one fragment entry, so with two vertex entries the pair `va` and `fs` drew 191 on WebGL2 and 64 on WebGPU, with
-  no diagnostic. `planOf` now reads the pair that `render()` is given, on both tiers, at each `render()` call and not at each draw, and
-  throws a `TypeError` before any program is built:
+  no diagnostic. `planOf` now reads the pair that `render()` is given, on both tiers. It runs at each `render()` call and not at
+  each draw. It throws a `TypeError` before any program is built:
   `@location(0) leaves "va" as "z" and enters "fs" as "y"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Rename one of them, or draw another pair.`
   A fragment input with no vertex output at its location has its own sentence:
   `"fs" reads @location(0), which "vb" does not produce. Give it an output there, or draw another pair.`
