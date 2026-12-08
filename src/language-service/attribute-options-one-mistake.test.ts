@@ -109,7 +109,9 @@ describe('a wrong options type on builtin<...> or location<...>', () => {
       `${PRELUDE}type Opt<T extends "flat"> = { interpolate: T };\n${PLACES[3]![1]('Opt<"linear">')}\n`,
     );
     expect(halves.compiler).toEqual([]);
-    expect(typescriptLinesOf(halves.editor)).toHaveLength(1);
+    expect(typescriptLinesOf(halves.editor)).toEqual([
+      `typescript 2344: Type '"linear"' does not satisfy the constraint '"flat"'.`,
+    ]);
   });
 
   it('takes the valid options in the places the compiler takes them', () => {

@@ -64,7 +64,7 @@ describe('one mistake is one sentence beside a refusal that the table did not li
     expect(codesOf(halves.editor)).toEqual(['typeshade TS8099', 'typescript 2339']);
   });
 
-  it('drops TS2540 beside the refusal of a write that TS8005 does not name', () => {
+  it('drops TS2540 beside the refusal of a logical assignment to a resource and of a non-null target', () => {
     bothRefuse(FRAME('  frame.time ||= 3;'), 'TS8005', READ_ONLY_RESOURCE);
     bothRefuse(FRAME('  frame.size.x &&= 3.;'), 'TS8005', READ_ONLY_RESOURCE);
     bothRefuse(
