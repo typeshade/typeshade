@@ -71,6 +71,14 @@ OD-6).
 
 ### Changed
 
+- **The pass-call checks and the WebGL2 loader leave `program.ts` and `runtime.ts`** (internal
+  cleanup, no author or host change). `viewportOf`, `scissorOf`, `blendConstantOf` and `shown` move to
+  `src/runtime/program/pass-calls.ts`, and `onGl` to `src/runtime/runtime/gl-tier.ts`. The file-size
+  baseline of `program.ts` falls from 2150 to 2038 and of `runtime.ts` from 596 to 590. The new module
+  boundary changes the gzip size of `typeshade/runtime`: `bytes` 186588 to 186127 (under its budget),
+  `split.initial` 53177 to 53228 and `split.total` 187912 to 188007 (budgets set to these numbers, under
+  the ceilings 54010 and 190230).
+
 - **The bundle ceiling is set for each milestone, not raised in each pull request.** The owner decided
   this on 2026-12-07 (`CLAUDE.md`, Merging). Each ceiling of `scripts/bundle-ceiling.json` is
   `floor(measured * 1.03)`, where `bun scripts/bundle-boundary.ts` measured the number on
