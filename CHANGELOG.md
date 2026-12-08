@@ -135,6 +135,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **The editor takes a list of vector operations passed to an optional array parameter** (bug fix, Rule 12.7, left
+  by #2123). Before, `function h(a?: array<vec3, 2>): vec3 { … }` with `const w = h([v * 2., q]);` compiled while the
+  editor said `TS2322` ("Type 'number' is not assignable to type 'vec3'") on `v * 2.`, because TypeScript reports an
+  optional parameter at the element and #2123 read a report at the whole argument. Now the editor drops the report on an
+  element of a list argument whose own shape is the shape of its slot. A wrong sibling keeps its own sentence:
+  `h([v * 2., 1.])` gives one `TS8003` for element 1, and `h([v * 2.])` gives one `TS8019`, where each had a
+  `TS2322` beside it.
+
 - **A write to a readonly field of an interface or a type alias is refused, and so is `??=` on a readonly field** (bug fix,
   Rule 12.4, OD-13). Before, `interface S { readonly r: f32 }` with `let t = s; t.r = 3.;` (or `+=`) and
   `class S { readonly r: f32 | undefined; … }` with `t.r ??= 3.;` compiled with no word while the editor said

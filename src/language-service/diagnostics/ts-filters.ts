@@ -10,6 +10,7 @@ import type { DiagnosticFilterRule, DiagnosticFilterContext } from './types.js';
 import {
   isGpuArithmeticAssignment,
   isGpuArithmeticArgument,
+  isGpuArithmeticListElement,
   isGpuArithmeticOverloadCall,
 } from './gpu-arithmetic.js';
 import {
@@ -184,6 +185,15 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
       'still report. Still hidden, because TypeScript stopped at the argument this rule ' +
       'dropped: a later argument wrong in a way that is not a vector shape. Issue #43.',
     when: isGpuArithmeticArgument,
+  },
+  {
+    code: 2322,
+    reason:
+      'An element of a list passed as an argument that applies a vector operation to a vector is ' +
+      "that vector for the compiler, so TypeScript's `number` does not stand. Only the element whose " +
+      'own shape is the shape of its slot is dropped, so a wrong sibling keeps its own sentence ' +
+      '(Rules 12.4, 12.7).',
+    when: isGpuArithmeticListElement,
   },
   {
     code: 2769,
