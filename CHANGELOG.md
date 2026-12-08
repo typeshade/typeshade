@@ -150,6 +150,15 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   size, `h([w * 2., q])` with a `vec2` `w`, is still refused by both halves with the one `TS8003`. The compiler
   is unchanged, and no diagnostic text changes. The change adds 0 bytes to each bundle.
 
+- **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
+  closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
+  that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a
+  `storage` read. ANGLE refused the shader (`'_sfetch' : function name expected`), and `compile()` and the
+  editor said nothing. The same held for `_sfetchU`, `_sfetchI`, `_f2u` and `_f2i`. Now such a local or
+  parameter is `_sfetch_` on GLSL, and WGSL, the CPU oracle, the diagnostics and the debugger keep
+  `_sfetch`. A program with no such local emits the same bytes. The change adds 9 bytes to `typeshade/emit`:
+  `bytes`, `split.initial` and `split.total` of `scripts/bundle-budget.json` rise from 129033 to 129042, and
+  the ceiling is 130835. No other bundle changes.
 - **A module `const` with a declared integer array type takes an untyped module list constant** (bug fix,
   Rule 5.1; audit finding CMP-003, sibling). Before, `const xs = [1, 2, 3]; const ys: array<u32, 3> = xs;` at
   module scope was refused with `TS8003` (_Module const "ys" is declared array<u32, 3> but its value is
