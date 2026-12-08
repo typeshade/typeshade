@@ -8071,9 +8071,13 @@ name containing `__`, and a non-ASCII name. The allocator avoids authored names 
 names, so `target` cannot land on an existing `target_` or `target_1`. A helper function whose
 name a target predeclares, a built-in function such as `fract` or a type such as `f32`, is renamed
 by that target's writer as well, to `fract_`, with every call through it (§10). A module-scope
-name that WGSL predeclares takes a fresh WGSL spelling, since it would hide the predeclared name
-in the whole module, and so does an entry named like one: `fn fract` as an entry would hide the
-builtin `fract` that `random(p)` expands to. A local or a helper parameter named like a builtin
+name that a target predeclares takes a fresh spelling on that target, since it would hide the
+predeclared name in the whole module. On GLSL the names are its built-in functions: `uniform sampler2D
+sqrt` would refuse the call `sqrt(x)` of a lifted constant, so a binding `sqrt` is `sqrt_`. An entry
+named like a WGSL predeclared name does the same: `fn fract` as an entry would hide the
+builtin `fract` that `random(p)` expands to. A binding that the host does not own, such as a kernel
+array parameter, also takes a fresh spelling when it is named like another module name or like a
+name the GLSL writer declares (`_sfetch`). `emitted` in the reflection says the spelling. A local or a helper parameter named like a builtin
 its function calls takes a fresh spelling for the same reason. GLSL ES 3.00 spells every entry
 `main`.
 

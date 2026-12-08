@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { bothTake } from '../../testing/both-halves.js';
+import { reflect } from '../../core/reflect.js';
 import { WGSL_PREDECLARED } from '../../core/reserved-words.js';
 import { hostFace } from './host-face.js';
 
@@ -112,6 +113,8 @@ ${decl}
     expect(result.wgsl).toContain('sqrt_');
     expect(declares(result.glsl!.fragment, 'sampler2D', 'sqrt_')).toBe(true);
     expect(result.glsl!.fragment).toContain('= sqrt(_c');
+    const described = reflect(result.module).bindGroups[0]!.entries[0]!;
+    expect(described).toMatchObject({ name: 'sqrt', emitted: 'sqrt_', emittedGlsl: 'sqrt_' });
   });
 
   it('a module constant named like a builtin the writer calls is respelled', () => {
