@@ -115,6 +115,14 @@ OD-6).
   a static method follow. The sentence of a plain function is unchanged. A local function and a
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
+- **An enum member as the value of `invariant` is refused, and says why** (bug fix, Rule 6.6 and
+  OD-13, pull request #2106). Before, `builtin<"position", { invariant: E.A }>` at a vertex result
+  compiled with the `invariant` promise dropped and no diagnostic in either half, with
+  `enum E { A, B }` in the file. Now both halves give `TS8028`:
+  `invariant is written "E.A", which the compiler does not read as true or false. …`
+  The same holds for a `const enum`, a member with a value and an alias of a member, at a vertex
+  result, a struct field and a fragment parameter. A string enum keeps its `TS8003` beside it.
+  `true`, `false` and their aliases are read as before. The same holds at a `location<…>` in `compile()`, for an imported or exported enum and for a computed or mixed enum. No code or name is added.
 - **An entry parameter named like a struct of the module is respelled, so its entry can build the
   struct** (bug fix, Rule 3.2 and Rule 13.1, closes #2053). Before, `interface P { a: f32; b: f32 }`,
   `const O: P = { a: sqrt(-1.), b: 3. }` and `@fragment function fs(P: location<0, f32>)` gave

@@ -15,7 +15,16 @@ type Settled = 'true' | 'false' | 'boolean';
 
 type Leaf =
   | { readonly kind: 'type'; readonly node: ts.TypeNode }
-  | { readonly kind: 'unsupported' | 'enum' | 'foreign' | 'unreadable' | 'notYet' | 'namespaced' };
+  | {
+      readonly kind:
+        | 'unsupported'
+        | 'enum'
+        | 'enumNamespace'
+        | 'foreign'
+        | 'unreadable'
+        | 'notYet'
+        | 'namespaced';
+    };
 
 const isSettled = (value: OptionValue): value is Settled =>
   value === 'true' || value === 'false' || value === 'boolean';
@@ -83,8 +92,9 @@ function leavesOf(
   if (ts.isQualifiedName(type.typeName)) {
     const path = qualifiedPathOf(type.typeName);
     if (path === undefined) return [{ kind: 'foreign' }];
-    if (isEnumName(path[0]!)) return [{ kind: 'enum' }];
-    return [{ kind: declaresNamespacedType(path) ? 'namespaced' : 'foreign' }];
+    const namespaced = declaresNamespacedType(path);
+    if (isEnumName(path[0]!)) return [{ kind: namespaced ? 'enumNamespace' : 'enum' }];
+    return [{ kind: namespaced ? 'namespaced' : 'foreign' }];
   }
   const name = type.typeName.text;
   if (type.typeArguments !== undefined)
@@ -102,6 +112,7 @@ function leavesOfOption(type: ts.TypeNode, bindings: Bindings): readonly Leaf[] 
 
 function settledOf(leaf: Leaf): OptionValue {
   if (leaf.kind === 'notYet') return 'unreadable';
+  if (leaf.kind === 'enumNamespace') return 'namespaced';
   if (leaf.kind !== 'type') return leaf.kind;
   const { node } = leaf;
   if (node.kind === ts.SyntaxKind.BooleanKeyword) return 'boolean';
@@ -141,7 +152,7 @@ export function optionLiteralOf(
   bindings: Bindings = NO_BINDINGS,
 ): OptionLiteral {
   const leaves = leavesOfOption(type, bindings);
-  if (leaves.some((leaf) => ['unsupported', 'enum', 'notYet'].includes(leaf.kind)))
+  if (leaves.some((leaf) => ['unsupported', 'enum', 'enumNamespace', 'notYet'].includes(leaf.kind)))
     return { kind: 'unsupported' };
   if (leaves.some((leaf) => leaf.kind === 'namespaced')) return { kind: 'namespaced' };
   const only = leaves[0]!;
