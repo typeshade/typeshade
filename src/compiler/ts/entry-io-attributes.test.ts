@@ -55,7 +55,7 @@ describe('an integer varying is flat, because neither target can interpolate one
     expect(c.wgsl).toContain('@location(0) @interpolate(flat) cell: vec2<u32>,');
     expect(c.wgsl).toContain('@location(1) @interpolate(flat) sign: i32,');
     expect(c.glsl!.fragment).toContain('flat in uvec2 cell;');
-    expect(c.glsl!.fragment).toContain('flat in int sign;');
+    expect(c.glsl!.fragment).toContain('flat in int sign_;');
   });
 });
 
