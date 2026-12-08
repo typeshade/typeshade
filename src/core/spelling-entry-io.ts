@@ -1,7 +1,9 @@
+// Implements: Rule 3.2, Rule 6.6 (docs/language-design.md; traced in reqs/).
 import type { ModuleDecl } from './ir/index.js';
 import { freshSpelling } from './passes/variable-names.js';
 import { stageOf } from './ir/index.js';
 import { ioAttrOf } from './ir/entry-io.js';
+import { GLSL_WRITER_GLOBALS } from './reserved-words.js';
 
 export const GLSL_FRAGMENT_OUTPUT = '_ret';
 export const glslVertexInputName = (name: string): string =>
@@ -59,6 +61,7 @@ export function respellEntryInterface(
     names.map((n) => map.get(n) ?? n);
   const scope = new Set([
     GLSL_FRAGMENT_OUTPUT,
+    ...GLSL_WRITER_GLOBALS,
     ...emitted(
       spelled.consts,
       m.consts.map((c) => c.name),
