@@ -284,7 +284,7 @@ export function refuseReadonlyWrite(
   if (cf?.kind === 'ctor' && cf.node !== undefined && cf.node.parent === cls) return false;
   const reason = ts.isClassLike(cls)
     ? `so only the constructor of "${classLabel(cls, target.base.type.name)}" may assign it`
-    : 'and an interface has no constructor that may assign it';
+    : `and ${ts.isInterfaceDeclaration(cls) ? 'an interface' : 'an object type'} has no constructor that may assign it`;
   pushDiag(
     diagnostics,
     sourceFile,

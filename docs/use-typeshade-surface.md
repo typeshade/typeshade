@@ -3942,7 +3942,7 @@ else (TS8005), which is TypeScript's rule; `readonly` is shallow, as TypeScript'
 
 A `readonly` field of an interface or of a type alias has no constructor to assign it, so every write to
 it is TS8005: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may
-assign it.` That holds for `=`, a compound assignment, `||=`, `&&=` and `??=`, and the editor shows no
+assign it.`, or `… and an object type has no constructor that may assign it.` for a type alias. That holds for `=`, a compound assignment, `||=`, `&&=` and `??=`, and the editor shows no
 TS2540 beside it. A class field gives the sentence that names the constructor, for the same operators.
 
 Field initializers run in TypeScript's order (Rule 8.14): a base's in its constructor, then, when

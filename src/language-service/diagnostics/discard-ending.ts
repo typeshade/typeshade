@@ -26,6 +26,17 @@ function exitsOnEveryPath(statements: readonly ts.Statement[]): boolean {
         exitsOnEveryPath(listOf(statement.elseStatement))
       );
     }
+    if (ts.isSwitchStatement(statement)) {
+      const clauses = statement.caseBlock.clauses;
+      return (
+        clauses.some(ts.isDefaultClause) &&
+        clauses.every(
+          (clause, i) =>
+            exitsOnEveryPath(clause.statements) ||
+            (clause.statements.length === 0 && i < clauses.length - 1),
+        )
+      );
+    }
     return false;
   });
 }

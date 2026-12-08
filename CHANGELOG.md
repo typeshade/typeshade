@@ -143,8 +143,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 such a loop.`, because Tint refused the emitted `for (…; true; …)` with "missing return at end of function". Now the
   emit omits the condition when it is the literal `true`, `for (var _w: i32 = 0; ; _w = (_w + 1))` in WGSL and in GLSL,
   and both halves take the program. A loop with a `break` that leaves it still needs a `return` after it, with the
-  `TS8021` fall-through sentence. Measured 2026-12-09 in Chromium: Tint takes the new emit of six programs, and ANGLE
+  `TS8021` fall-through sentence. Measured 2026-12-08 in Chromium: Tint takes the new emit of six programs, and ANGLE
   takes the GLSL. The budgets of `scripts/bundle-budget.json` rise to the measured size: see the next entry.
+
+- **A field that a derived type declares again without `readonly` is writable** (bug fix, Rule 12.4, OD-13). Before,
+  `interface B { readonly r: f32 }` with `interface S extends B { r: f32 }` and a write to `t.r` was refused with `TS8005`,
+  and so was the same shape with classes on `main`, where TypeScript takes both. Now the struct table drops the base's
+  readonly mark for a field the derived type declares without `readonly`, as it already did for a restricted field. A
+  derived type that keeps `readonly`, and a base field it does not declare again, stay refused.
 
 - **The default of a local function that reads a local is checked against its parameter's type** (bug fix, Rule 12.4,
   OD-13, left by #2115 and #2124). Before, `const n: i32 = 1; const f = (a: f32 = n): f32 => a; return f(3.);`
@@ -167,7 +173,7 @@ such a loop.`, because Tint refused the emitted `for (…; true; …)` with "mis
   `class S { readonly r: f32 | undefined; … }` with `t.r ??= 3.;` compiled with no word while the editor said
   `TS2540`, and `||=` or `&&=` on an interface field gave `TS8099`. Now both halves give `TS8005` naming the field, with
   no `TS2540` beside it: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may assign
-it.` for an interface or a type alias, and the sentence of a class field for a class. A `readonly` field is still
+it.` for an interface, `… and an object type has no constructor that may assign it.` for a type alias, and the sentence of a class field for a class. A `readonly` field is still
   written where the value is created.
 
 - **A function whose last path is `discard` is taken by the editor, and the emit returns after it** (bug fix,
@@ -176,7 +182,8 @@ it.` for an interface or a type alias, and the sentence of a class field for a c
   old emit with "missing return at end of function", because WGSL reads `discard` as a statement that falls
   through. Now the editor takes the form, and WGSL and GLSL end the function with `return` of the zero value of
   the result when every path ends in a `return` or a `discard` and one of them is a `discard`. A path that
-  reaches the end with neither is still `TS8021`.
+  reaches the end with neither is still `TS8021`. The editor reads a `switch` with a `default` as the compiler does:
+  every clause ends in a return, a throw or a discard.
 
 - **A default of a local function that reads a name nothing declares is refused where it is written** (bug fix,
   OD-13, left by #2115). Before, `const f = (a: f32 = nope): f32 => a; return f(3.);` inside a function
