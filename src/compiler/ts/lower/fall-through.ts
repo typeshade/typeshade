@@ -1,9 +1,12 @@
 import ts from 'typescript';
 import type { Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
-import { alwaysReturns } from '../../../core/passes/lint/rules/all-paths-return.js';
+import {
+  alwaysReturns,
+  endsInEndlessLoop,
+} from '../../../core/passes/lint/rules/all-paths-return.js';
 import { TS_CODES } from '../codes.js';
-import { FALL_THROUGH_TAIL, leavesBodyShort } from '../fall-through-refusal.js';
+import { ENDLESS_LOOP_TAIL, FALL_THROUGH_TAIL, leavesBodyShort } from '../fall-through-refusal.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { absentOf, isOptional, optionalInner, logicalTypeKey as typeKey } from '../optional.js';
@@ -30,7 +33,7 @@ export function closeFallThrough(
       diagnostics,
       sourceFile,
       node.type ?? node.name ?? node,
-      `Function "${name}" returns ${authorTypeText(result)} ${FALL_THROUGH_TAIL}`,
+      `Function "${name}" returns ${authorTypeText(result)} ${endsInEndlessLoop(body) ? ENDLESS_LOOP_TAIL : FALL_THROUGH_TAIL}`,
       TS_CODES.RETURN_SHAPE,
     );
   }

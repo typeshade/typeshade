@@ -41,6 +41,33 @@ describe('a function whose result type is not void reaches the end of its body',
     bothTake(program(body));
   });
 
+  it('takes a statement after a return, since every path returns', () => {
+    bothTake(program('return x; const z = 1.;'));
+    bothTake(program('if (x > 0.) { return 1.; } else { return 2.; } const z = 1.;'));
+  });
+
+  it.each([
+    ['an infinite for that returns', 'for (;;) { return x; }'],
+    ['an infinite while that returns', 'while (true) { return x; }'],
+  ])('refuses %s with the sentence about the loop, not about a path', (_name, body) => {
+    bothRefuse(
+      program(body),
+      'TS8021',
+      `Function "f" returns f32 but its body holds a loop that never exits, and a function needs a "return" after such a loop. Write a "return" after the loop.`,
+    );
+  });
+
+  it('takes the infinite loop once a return follows it', () => {
+    bothTake(program('for (;;) { return x; } return x;'));
+  });
+
+  it.each([
+    ['an infinite for with a break', 'for (;;) { if (x > 1.) { break; } return x; }'],
+    ['an infinite while with a break', 'while (true) { if (x > 1.) { break; } return x; }'],
+  ])('refuses %s, since a path leaves the loop', (_name, body) => {
+    bothRefuse(program(body), 'TS8021', SENTENCE('f', 'f32'));
+  });
+
   it('takes an optional result that falls through, and a void function', () => {
     bothTake(program('if (x > 0.) return 1.;', 'f32 | undefined'));
     bothTake(`"use typeshade";\nexport function f(x: f32): void { if (x > 0.) return; }\n`);
