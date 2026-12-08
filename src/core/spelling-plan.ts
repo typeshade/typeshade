@@ -261,13 +261,15 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   // is a second definition of it in GLSL, where the parameter is a global `in` (#1010). It takes a
   // fresh spelling whether the entry calls the function or not.
   const helperNames = new Set(helpers);
+  const structNames = new Set(m.structs.map((st) => structs.get(st.name) ?? st.name));
   const members = allocate(
     memberNames,
     (name) =>
       unspell(name) ||
       (entryParams.has(name) &&
         (t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS).has(name)) ||
-      (entryParams.has(name) && helperNames.has(name)),
+      (entryParams.has(name) && helperNames.has(name)) ||
+      (entryParams.has(name) && structNames.has(name)),
     unspell,
   );
 
