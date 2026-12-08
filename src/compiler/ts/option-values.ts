@@ -40,9 +40,7 @@ function blendRefusal(value: ts.TypeNode, bindings: Bindings): string | undefine
   if (read.kind === 'union') return blendUnionText(written);
   if (read.kind === 'unsupported') return blendUnsupportedText(written);
   const numeric = read.kind === 'literal' && ts.isNumericLiteral(read.node.literal);
-  return read.kind === 'foreign' || read.kind === 'namespaced' || numeric
-    ? undefined
-    : blendOtherText(written);
+  return read.kind === 'namespaced' || numeric ? undefined : blendOtherText(written);
 }
 
 export function refuseOptionValues(
