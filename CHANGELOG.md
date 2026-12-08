@@ -136,6 +136,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A field that a derived type declares again without `readonly` is writable** (bug fix, Rule 12.4, OD-13). Before,
+  `interface B { readonly r: f32 }` with `interface S extends B { r: f32 }` and a write to `t.r` was refused with `TS8005`,
+  and so was the same shape with classes on `main`, where TypeScript takes both. Now the struct table drops the base's
+  readonly mark for a field the derived type declares without `readonly`, as it already did for a restricted field. A
+  derived type that keeps `readonly`, and a base field it does not declare again, stay refused.
+
 - **The default of a local function that reads a local is checked against its parameter's type** (bug fix, Rule 12.4,
   OD-13, left by #2115 and #2124). Before, `const n: i32 = 1; const f = (a: f32 = n): f32 => a; return f(3.);`
   compiled in both halves, because the compiler reads such a default only where a call omits the argument, and no call

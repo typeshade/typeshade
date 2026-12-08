@@ -318,6 +318,9 @@ export function applyInheritance(
       for (const f of above.fields) put(f, base, above.privates.get(f.name));
     }
     for (const f of struct.decl.fields) put(f, name, struct.privateFields?.get(f.name));
+    for (const f of struct.decl.fields) {
+      if (!(struct.readonlyFields?.has(f.name) ?? false)) readonlyFields.delete(f.name);
+    }
     for (const [f, cls] of struct.readonlyFields ?? []) readonlyFields.set(f, cls);
     for (const f of struct.decl.fields) {
       if (!(struct.restrictedFields?.has(f.name) ?? false)) restrictedFields.delete(f.name);
