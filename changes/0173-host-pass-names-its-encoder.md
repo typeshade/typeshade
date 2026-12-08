@@ -1,7 +1,7 @@
 ---
 id: '0173'
 title: A host that dispatches or draws into its own pass names the encoder that began the pass
-status: draft
+status: accepted
 rules:
   - '11.17'
 surface:
@@ -22,11 +22,11 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0173, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                      |
+| Identity and status           | Proposal 0173, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                   |
 | Date and attribution          | 2026-12-08, UTC (the drafting date). A Claude Code session drafted it for the orchestrating session. On 2026-12-07 the owner delegated the decision to draft it ("제 답변 말고요, 당신이 결정하세요"). This is no approval.                    |
 | Applicability / Effectivity   | `src/runtime/program.ts` (`ComputePipelineImpl.dispatch`, `RenderPipelineImpl.draw`), `src/runtime/runtime.ts` (`recordingInto`), `src/runtime/runtime/recording.ts`. The WebGPU tier and the CPU tier. No release version is assigned (OD-6). |
 | Review baseline               | `origin/main` at `e42ab4e5` (2026-12-08).                                                                                                                                                                                                      |
-| Review and revision authority | No pull request is assigned yet. Git records revisions. PR review and merge records establish decisions.                                                                                                                                       |
+| Review and revision authority | The pull request is #2105. Git records revisions. PR review and merge records establish decisions.                                                                                                                                             |
 
 Each statement is labelled where the difference matters: **Fact** (read in the tree at the baseline), **Proposal**, **Estimate**.
 
@@ -106,7 +106,7 @@ The refusal of `pipeline.dispatch(passB, bindings, 1)` reads, as the agent propo
 
 The words are the agent's choice (OD-14, change 3), and a test pins each. They catch a host that is inconsistent, and a host that records after the submit. They do not catch a host that names one wrong encoder every time.
 
-**Weighing against Option 2.** Option 2 closes the wrong-encoder case, and Option 1 does not. Option 2 costs two methods, a rewrite of every pass-begin call of each host, and more bytes. Option 1 keeps the host's `beginComputePass` and its descriptor as they are, and its refusals catch the usual mistakes. Option 1 still wins on that cost. The owner can choose Option 2 for the stronger guarantee.
+**Weighing against Option 2.** Option 2 closes the wrong-encoder case, and Option 1 does not. Option 2 costs two methods, a rewrite of every pass-begin call of each host, and more bytes. Option 1 keeps the host's `beginComputePass` and its descriptor as they are, and its refusals catch the usual mistakes. Option 1 still wins on that cost. Option 2 is a rejected alternative: the decision below takes Option 1.
 
 ### The submit of a host
 
@@ -190,7 +190,16 @@ The text of the full review is not reproduced here. The findings above are the o
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance will require the evidence in `changes/README.md`: the decision on the three questions above (recorded under "Owner's decisions" as the orchestrating session's decision), the merge as `accepted`, and the review record.
+- Decision: the orchestrating session accepted proposal 0173 on 2026-12-08, under OD-17 and the owner's delegation of 2026-12-07 ("제 답변 말고요, 당신이 결정하세요").
+- Evidence: PR #2105, head `b2385540`. `typecheck + unit` and `traceability (Doorstop)` were green on that head, and no review thread was open. The name `encoder` was shown to the owner in the conversation on 2026-12-08 with the example before and after. It is a host name, not an author-facing name.
+- Approved revision: the text at `b2385540`, with this amendment of the status and records only.
+- Scope: Option 1 only. A required `{ encoder }` for a host pass; the two refusals of "The wrong encoder"; the refusal for a missing `{ encoder }` only outside a recording scope. Options 2 and 3 and variants 1b and 1c are rejected.
+- Responsibilities and dates: unassigned. No milestone date is agreed.
+- Implementation plan:
+  1. If `bun run bake:file-size-baseline` needs it, a `Move: pure` split of `src/runtime/program.ts` and `src/runtime/runtime.ts`, one responsibility out of each.
+  2. The failing reproduction test, in a commit of its own.
+  3. The change, with `bun run bake:api-surface` and a `CHANGELOG.md` entry that gives the measured bytes.
+- Not yet applicable: any implementation result.
 
 ### Configuration and validation record
 
