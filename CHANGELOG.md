@@ -128,17 +128,17 @@ OD-6).
 or 1. …` and now gives `blend_src is written "Id<0>", which is not supported yet. Write the
 literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` No form is newly
   read, and no code or name is added.
-- **A `blend_src` or `invariant` value that names no type is refused, and says why** (bug fix, Rule 6.6
+- **A `blend_src` or `invariant` value that is no readable value is refused, and says why** (bug fix, Rule 6.6
   and Rule 12.4, closes #2098). Before, `class P { a: location<0, vec4, { blend_src: Q.Z }>; }` where
   the file declares no namespace `Q` compiled with no `@blend_src` in the output, and the editor gave
   only `typescript 2503`. The same value in a pair of fields gave the `TS8010` slot sentence. The
-  same hole was open for `N.Z` where `N` declares no `Z`, for `globalThis.X`, and for `{ invariant:
-  Q.Z }` on `builtin<"position">`. Now each gives one `TS8028` in both halves, in one field and in a
+  same hole was open for `N.Z` where `N` declares no `Z`, for `globalThis.X`, for a class of a namespace
+  (`N.B`), and for `{ invariant: Q.Z }` on `builtin<"position">`. Now each gives one `TS8028` in both halves, in one field and in a
   pair: `blend_src is written "Q.Z", which the compiler does not read as 0 or 1. It reads the literal
   0 or 1, or an alias of one: write { blend_src: 0 } or { blend_src: 1 }.` (the slot sentence is
   hidden, as for every refused value), or the `invariant` sentence for a value that is not read as
   true or false. A namespace member inside a union (`interpolate: N.Z | "flat"`, `blend_src: N.B | 0`,
-  `invariant: N.Z | true`) now gives the `TS8014` alone, and `interpolate: [N.Z, string]` gives the
+  `invariant: N.Z | true`, and a type at any depth, `N.I.B`) now gives the `TS8014` alone, and `interpolate: [N.Z, string]` gives the
   `TS8014` and the sentence for `string`, as before change 0167. No form is newly read, and no code or
   name is added.
 - **A GLSL fragment output no longer clashes with a fragment input of its name** (bug fix, Rule 3.2 and

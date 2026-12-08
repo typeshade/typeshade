@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import { NO_BINDINGS, type Bindings } from './options-object/types.js';
-import { writtenFile } from './written-context.js';
+import { declaresNamespacedType } from './namespaced-type.js';
 import { aliasTargetsOf } from './type-map/alias-targets.js';
 
 export type OptionValue =
@@ -28,22 +28,10 @@ function joinUnion(members: readonly OptionValue[]): OptionValue {
   return new Set(settled).size === 1 ? settled[0]! : 'boolean';
 }
 
-function declaresNamespacedType(namespace: ts.Identifier, member: string): boolean {
-  return namespace
-    .getSourceFile()
-    .statements.some(
-      (stmt) =>
-        ts.isModuleDeclaration(stmt) &&
-        stmt.name.text === namespace.text &&
-        writtenFile(stmt.name) === writtenFile(namespace) &&
-        stmt.body !== undefined &&
-        ts.isModuleBlock(stmt.body) &&
-        stmt.body.statements.some(
-          (inner) =>
-            (ts.isTypeAliasDeclaration(inner) || ts.isInterfaceDeclaration(inner)) &&
-            inner.name.text === member,
-        ),
-    );
+function qualifiedPathOf(name: ts.EntityName): readonly ts.Identifier[] | undefined {
+  if (ts.isIdentifier(name)) return [name];
+  const left = qualifiedPathOf(name.left);
+  return left === undefined ? undefined : [...left, name.right];
 }
 
 function isEnumName(name: ts.Identifier): boolean {
@@ -93,10 +81,10 @@ function leavesOf(
     return [{ kind: 'notYet' }];
   if (!ts.isTypeReferenceNode(type)) return [{ kind: 'type', node: type }];
   if (ts.isQualifiedName(type.typeName)) {
-    const { left, right } = type.typeName;
-    if (!ts.isIdentifier(left)) return [{ kind: 'foreign' }];
-    if (isEnumName(left)) return [{ kind: 'enum' }];
-    return [{ kind: declaresNamespacedType(left, right.text) ? 'namespaced' : 'foreign' }];
+    const path = qualifiedPathOf(type.typeName);
+    if (path === undefined) return [{ kind: 'foreign' }];
+    if (isEnumName(path[0]!)) return [{ kind: 'enum' }];
+    return [{ kind: declaresNamespacedType(path) ? 'namespaced' : 'foreign' }];
   }
   const name = type.typeName.text;
   if (type.typeArguments !== undefined)
