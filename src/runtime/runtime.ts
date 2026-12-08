@@ -4,6 +4,7 @@
 
 import type { ConsoleLog, ConsoleSink } from '../core/console.js';
 import { LiveSet } from './runtime/live-set.js';
+import { onGl } from './runtime/gl-tier.js';
 import { consoleReader } from './runtime/console-reader.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
 import { glContext, makeGlContext } from '../core/gl-context.js';
@@ -488,13 +489,6 @@ export class RuntimeImpl implements Runtime {
 export function isWebGl2(d: object): d is WebGL2RenderingContext {
   const c = d as { getParameter?: unknown; createTransformFeedback?: unknown };
   return typeof c.getParameter === 'function' && typeof c.createTransformFeedback === 'function';
-}
-
-/** A runtime of the WebGL2 tier on `gl`. The tier and its executor load on first use, so a host
- *  that runs on WebGPU and splits its bundle never fetches them. */
-async function onGl(gl: WebGL2RenderingContext, owned: boolean): Promise<Runtime> {
-  const { GlRuntimeImpl } = await import('./gl.js');
-  return new GlRuntimeImpl(gl, owned);
 }
 
 /** Make a runtime: on the host's device or WebGL2 context, or on the first tier of `prefer` the

@@ -1,12 +1,10 @@
 import {
-  blendConstantOf,
-  scissorOf,
   stencilReferenceOf,
-  viewportOf,
   type Geometry,
   type PassFit,
   type RenderPipeline,
 } from '../program.js';
+import { blendConstantOf, scissorOf, viewportOf } from '../program/pass-calls.js';
 import type { RenderPass } from '../runtime.js';
 import type { RhiDevice, RhiTexture } from '../../rhi/rhi.js';
 import type { DrawRun } from './pipeline-types.js';

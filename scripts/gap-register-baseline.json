@@ -442,6 +442,11 @@
     "compiler": ["typeshade TS8028"],
     "editor": ["typeshade TS8028"]
   },
+  "A-14": {
+    "status": "stands",
+    "compiler": ["typeshade TS8028"],
+    "editor": ["typeshade TS8028"]
+  },
   "G-46": {
     "status": "open",
     "unprobed": "The refusal is an UnsupportedFeatureError thrown by the GLSL backend, not a diagnostic that compile() or the language service gives. A whole-struct read does not survive to the backend from source, and a read_write struct in a fragment entry is TS8015 for every storage binding."
