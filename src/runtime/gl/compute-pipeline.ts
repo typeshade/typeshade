@@ -14,7 +14,8 @@ import {
   type ResidentArrayState,
 } from '../../core/resident.js';
 import { hostSite } from '../../core/submission.js';
-import { at, CallWords, workgroupsOf, type Bindings, type ComputePipeline } from '../program.js';
+import { at, CallWords, type Bindings, type ComputePipeline } from '../program.js';
+import { workgroupsOf } from '../program/entry-checks.js';
 import { GlTextureImpl } from '../gl-draw/texture.js';
 import { samplerOf, textureOf } from '../gl-draw/draw-handles.js';
 import { storageOf, packWords, type Given, type GlPipelineOwner } from './binding-values.js';

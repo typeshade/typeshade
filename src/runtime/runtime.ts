@@ -5,6 +5,7 @@
 import type { ConsoleLog, ConsoleSink } from '../core/console.js';
 import { LiveSet } from './runtime/live-set.js';
 import { onGl } from './runtime/gl-tier.js';
+import { NO_CPU_PROGRAM } from './runtime/no-cpu-program.js';
 import { consoleReader } from './runtime/console-reader.js';
 import type { Pack, PackBindings } from '../core/manifest-types.js';
 import { glContext, makeGlContext } from '../core/gl-context.js';
@@ -264,10 +265,6 @@ export interface Runtime<D extends object = object> {
 }
 
 const CONSOLE_BYTES = 1 << 20;
-
-/** The refusal of a manifest with no CPU program on the CPU tier (change 0120, O2 (a)). */
-export const NO_CPU_PROGRAM =
-  "load(): the CPU tier runs a module's CPU program, which this manifest does not carry; a manifest read from JSON or made by packModule() has none. Load the default export of the module's host import (change 0120, O2 (a)).";
 
 export class RuntimeImpl implements Runtime {
   readonly info: DeviceInfo;
