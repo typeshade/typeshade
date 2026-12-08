@@ -346,7 +346,8 @@ through the owner's account can too, so the rule is written here:
   - a pull request that implements a proposal already `accepted` on `main`, within what the
     proposal declares (`scripts/changes.ts` passes), and that adds or renames no author-facing
     name and does not change how an author writes an example (below);
-  - a bug fix that needs no proposal.
+  - a bug fix that needs no proposal. A rise of a budget inside it needs no approval: OD-18 and the
+    rule of the bundle budget below govern it.
   - a fix that makes the compiler follow an existing rule or an entry of `docs/owner-decisions.md`,
     also when it adds a refusal sentence or a surface row (OD-14, change 2). Its commits say
     `Change: none, <rule or entry>`. All of these conditions hold:
@@ -381,7 +382,7 @@ through the owner's account can too, so the rule is written here:
       reports the merge to the owner.
   - The bundle budget and its ceiling: a rise of a budget of `scripts/bundle-budget.json` inside
     any pull request, at or under the ceiling of `scripts/bundle-ceiling.json`. The rise needs no
-    approval of its own: the pull request merges as this section says for it. The orchestrating
+    approval of its own: the pull request merges as this section says for it (OD-18). The orchestrating
     session recommended this rule on 2026-12-07, and the owner answered: "추천대로". It replaces
     the six rules for a rise that this section held before that day; the commit that added it
     lists them. A number here is `bytes`, `split.initial` or `split.total` of one bundle.

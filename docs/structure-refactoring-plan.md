@@ -1268,7 +1268,7 @@ Kind (a): a pull request that implements a proposal already `accepted` on `main`
 Kind (b): a pull request that sets the budget to the measured size of a `main` that a race put over the budget is approved in advance.
 The limit: the 1% ceiling test of #1597 (`src/bundle-ceiling-policy.test.ts`) held the total for D14 and D15. Past a ceiling of `scripts/bundle-ceiling.json`, the owner decides.
 The owner's decision of 2026-12-07 (`CLAUDE.md`, Merging) superseded this limit: the ceiling is now set per milestone at the measured size plus 3%.
-Any other rise waits for the owner. The conditions are in `CLAUDE.md`, Merging.
+Inside the ceiling, a pull request raises a budget to the measured number with no approval (OD-18, `docs/owner-decisions.md`). The conditions are in `CLAUDE.md`, Merging.
 Authority: the owner's answer of 2026-11-25 ("추천안대로") to the recommendation of the orchestrating session.
 Reason: on 2026-11-24 two pull requests each passed alone (#1590, a feature; #1578, a move) and together put `main` over the budget.
 Every pull request was red until #1599 (`ee00c9f0`) merged on the owner's word.
