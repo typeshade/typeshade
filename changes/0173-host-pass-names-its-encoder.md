@@ -1,7 +1,7 @@
 ---
 id: '0173'
 title: A host that dispatches or draws into its own pass names the encoder that began the pass
-status: accepted
+status: implemented
 rules:
   - '11.17'
 surface:
@@ -22,7 +22,7 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0173, `status: accepted`. The front matter is the identity and lifecycle authority.                                                                                                                                                   |
+| Identity and status           | Proposal 0173, `status: implemented`. The front matter is the identity and lifecycle authority.                                                                                                                                                |
 | Date and attribution          | 2026-12-08, UTC (the drafting date). A Claude Code session drafted it for the orchestrating session. On 2026-12-07 the owner delegated the decision to draft it ("제 답변 말고요, 당신이 결정하세요"). This is no approval.                    |
 | Applicability / Effectivity   | `src/runtime/program.ts` (`ComputePipelineImpl.dispatch`, `RenderPipelineImpl.draw`), `src/runtime/runtime.ts` (`recordingInto`), `src/runtime/runtime/recording.ts`. The WebGPU tier and the CPU tier. No release version is assigned (OD-6). |
 | Review baseline               | `origin/main` at `e42ab4e5` (2026-12-08).                                                                                                                                                                                                      |
@@ -199,11 +199,31 @@ The text of the full review is not reproduced here. The findings above are the o
   1. If `bun run bake:file-size-baseline` needs it, a `Move: pure` split of `src/runtime/program.ts` and `src/runtime/runtime.ts`, one responsibility out of each.
   2. The failing reproduction test, in a commit of its own.
   3. The change, with `bun run bake:api-surface` and a `CHANGELOG.md` entry that gives the measured bytes.
-- Not yet applicable: any implementation result.
+- Implementation result: see "Implementation record" below.
 
-### Configuration and validation record
+### Implementation record
 
-This record does not yet apply. Delivery will require: the implementing pull requests with `Change: 0173`, `bun run docs:impact`, `bun run docs:refs`, `bun scripts/changes.ts`, `bun run bake:api-surface`, the policy tests, `bun scripts/bundle-boundary.ts`, and the tests of the reproduction on the CPU RHI and the fake device.
+- Accepted revision: the text at `68348b81` (`main`). Implementing pull requests: #2107 (the change) and #2109 (a prerequisite internal cleanup, merged as `main` at `08e49a86`, `Change: none`). Commits of #2107: `b0588493` (the failing reproduction), `e90c9980` (the change), `ebfcd166` (the logic moved to `src/runtime/program/host-pass-encoder.ts`), `54e2d11c` (a second move for room), `578b5b20` (budgets), and the commits of the review round. The head of #2107 at merge is the delivered configuration.
+- Delivered: Option 1 only. `ComputePipeline.dispatch(pass, bindings, workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { encoder })`. The logic is in `src/runtime/program/host-pass-encoder.ts` (`recordsVia`, `passEncoders`, `submittedEncoders`, `activeFramePasses`). `RuntimeImpl.recordingInto` and `submit` of `src/runtime/runtime.ts`, `FrameImpl` of `src/runtime/runtime/frame.ts` and the two WebGL2 pipelines call it. `src/runtime/runtime/recording.ts` is not touched.
+- Observed results: on `cpuRuntime()`, B reads `[10, 10, 10, 10]` where the baseline gave `[100, 100, 100, 100]`. On a scratch worktree at the test commit `b0588493` with the final tests, 8 of the 12 tests of `src/runtime/runtime.host-encoders.test.ts` of that time failed, the reproduction and the console-rows test among them. The console rows of a pass are reported at the submit of its own encoder.
+- Bytes (`bun scripts/bundle-boundary.ts`, gzip, `typeshade/runtime`): `bytes` 186127 to 186784 (+657), `split.initial` 53228 to 53768 (+540), `split.total` 188007 to 188600 (+593). Ceilings 188665, 54010, 190230 are not passed. The six refusal sentences are about 230 bytes of it.
+- Validation: the policy tests, `src/runtime`, `src/core/spec-conformance`, the build, the lint, the format check, `bun run docs:refs`, `bun scripts/changes.ts`, `bun run reqs:sync`, `python scripts/doorstop-check.py -C` (after `doorstop review RULE-1117`), `bun scripts/bundle-boundary.ts`. CI runs the compile gate, the journeys and the unit shards on the pull request.
+- Document audit: Rule 11.17, surface section 69, `src/__api__/surface.md`, the JSDoc of the two methods, `CHANGELOG.md`, `src/AGENTS.md` and `src/runtime/AGENTS.md` follow the delivered code.
+
+Deviations and their dispositions:
+
+| #   | Deviation                                                                                                                                                                                                                                                            | Disposition                                                                                                                                       |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | The measured bytes are above the estimate of 150 to 350.                                                                                                                                                                                                             | Closed: accepted by the orchestrating session on 2026-12-08, each number under its ceiling.                                                       |
+| D2  | A `{ encoder }` that is no `GPUCommandEncoder` or `Frame` is refused with the sentence of the missing encoder. The proposal does not list this case.                                                                                                                 | Closed: accepted on 2026-12-08, pinned by `src/runtime/program/host-pass-encoder.test.ts`.                                                        |
+| D3  | Rule 11.17 got its sentence after the list of hatches, not inside it, because `ESCAPE_HATCHES` parses the list.                                                                                                                                                      | Closed: accepted on 2026-12-08.                                                                                                                   |
+| D4  | The test fake `poolDevice` returns a new pass for each `beginComputePass` and `beginRenderPass`.                                                                                                                                                                     | Closed: accepted on 2026-12-08.                                                                                                                   |
+| D5  | The room in `program.ts` and `runtime.ts` came from `Change: none` internal cleanups, not a `Move: pure`. `move-declarations.ts` refuses `program.ts`. A prerequisite pull request cannot reserve room, since the baseline holds the exact size.                     | Closed: accepted on 2026-12-08.                                                                                                                   |
+| D6  | Amendment A1. Inside `frame.pass`, a host pass with no `{ encoder }` is accepted only when it is the raw pass of the active frame pass. The text "only when no recording scope is active" was wider: a pass of the host's own encoder inside a scope had the defect. | Closed: made part of the approved text by this amendment. The reason of the proposal (`p.raw` records correctly) holds; the sentence is narrowed. |
+| D7  | WebGL2 refuses `{ encoder }` with the sentence of a target that is no host pass (no argument is ignored in silence). The proposal names the refusal only for WebGPU.                                                                                                 | Closed: made part of the approved text by this amendment.                                                                                         |
+| D8  | A pass is bound to its encoder only after the record succeeds, and the encoder of a frame is marked submitted at `Frame.submit()`.                                                                                                                                   | Closed: made part of the approved text by this amendment.                                                                                         |
+
+Open items: TypeScript cannot require the argument (the target is `object`; overloads would need the WebGPU types in the `.d.ts`). An encoder that is collected without a submit loses its buffers (inherited from #2074). A host that submits with `device.queue.submit` keeps the buffers of its encoder until `rt.destroy()`; the JSDoc says so.
 
 ## What it owes downstream
 

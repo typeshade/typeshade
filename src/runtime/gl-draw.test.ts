@@ -284,6 +284,24 @@ declare const linear: sampler;
     }
   });
 
+  it('refuses { encoder } on a draw, since WebGL2 has no host pass', async () => {
+    const { gl } = fakeGl(4);
+    const rt = await createRuntime({ device: gl });
+    try {
+      const pipe = await rt.load(manifest(source(load, load))).render({});
+      const photo = rt.texture({ size: [1, 1], format: 'rgba8unorm' });
+      const target = rt.texture({ size: [1, 1], format: 'rgba8unorm' });
+      const frame = rt.frame();
+      frame.pass({ color: [target] }, (pass) =>
+        expect(() => pipe.draw(pass, { photo }, { count: 3 }, { encoder: {} })).toThrow(
+          'draw() takes { encoder } only when it records into a GPURenderPassEncoder.',
+        ),
+      );
+    } finally {
+      rt.destroy();
+    }
+  });
+
   it('keeps the vertex sampler when the pipeline has no fragment', async () => {
     const { gl, calls } = fakeGl(4);
     const rt = await createRuntime({ device: gl });

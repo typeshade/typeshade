@@ -3,6 +3,7 @@ import { depthStencilAttachmentOf, passOf, type ComputePipeline } from '../progr
 import { TextureImpl } from '../resources.js';
 import type { Frame, PassTargets, RenderPass, RuntimeImpl } from '../runtime.js';
 import { frameScopes, type Recording } from './recording.js';
+import { activeFramePasses, submittedEncoders } from '../program/host-pass-encoder.js';
 import { FramePass, passHost } from './frame-pass.js';
 
 type SubmitResult = Awaited<ReturnType<Frame['submit']>>;
@@ -74,9 +75,11 @@ export class FrameImpl implements Frame {
         depthReadOnly: d?.depth.readOnly ?? false,
         stencilReadOnly: d?.stencil?.readOnly ?? false,
       });
+      activeFramePasses.add(pass.raw);
       try {
         this.rt.recording(this.#own, () => record(pass));
       } finally {
+        activeFramePasses.delete(pass.raw);
         raw.end();
       }
     });
@@ -89,6 +92,7 @@ export class FrameImpl implements Frame {
     const read = this.rt.recording(this.#own, () => this.rt.takeConsole(this.#enc));
     const done = this.scoped(() => this.rt.rhi.submit([this.#enc]), false);
     frameScopes.delete(this.encoder);
+    submittedEncoders.add(this.encoder);
     this.#own.scope = undefined;
     let readSettled!: () => void;
     const read$ = new Promise<void>((resolve) => (readSettled = resolve));

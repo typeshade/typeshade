@@ -71,6 +71,28 @@ OD-6).
 
 ### Changed
 
+- **A host that dispatches or draws into its own pass names the encoder that began the pass**
+  (change 0173, closes OUT-D19 for host passes). `ComputePipeline.dispatch(pass, bindings,
+workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { encoder })` take
+  the `GPUCommandEncoder` of the pass as a fourth argument, and the runtime holds the buffers of the
+  record until that encoder is submitted. Before, a submit of any encoder released the buffers of
+  every host pass that was not submitted yet, and another encoder could write over a uniform that
+  the first still read (the output of B was `[100, 100, 100, 100]`, not `[10, 10, 10, 10]`). A call
+  into a host pass with no `{ encoder }` is refused outside `frame.pass`; `{ encoder }` with a
+  target that is not a host pass, a pass given another encoder than before and an encoder that
+  `rt.submit` took already are refused. This narrows an escape hatch of Rule 11.17 (OD-6: no
+  warning release is owed). `typeshade/runtime` rises by 657 gzip bytes (`bytes` 186127 to 186784), 540
+  (`split.initial` 53228 to 53768) and 593 (`split.total` 188007 to 188600), measured with
+  `bun scripts/bundle-boundary.ts` on the merge of `main` at the cleanup of PR #2109 and this change;
+  the budgets are set to these numbers, at or under the ceilings 188665, 54010 and 190230. The
+  proposal estimated 150 to 350 bytes; the measured rise is above that estimate. The six refusal
+  sentences are about 230 of the bytes (their gzip size alone); the rest is the code of the encoder
+  option, the check of a frame's pass and the WebGL2 refusals. A pass that a frame did not begin needs
+  `{ encoder }` inside `frame.pass` too, and WebGL2 refuses `{ encoder }`. To keep `program.ts` and
+  `runtime.ts` at their file-size baselines, this change also moves `workgroupsOf` and `targetsOf` to
+  `src/runtime/program/entry-checks.ts` and `NO_CPU_PROGRAM` to
+  `src/runtime/runtime/no-cpu-program.ts`.
+
 - **The pass-call checks and the WebGL2 loader leave `program.ts` and `runtime.ts`** (internal
   cleanup, no author or host change). `viewportOf`, `scissorOf`, `blendConstantOf` and `shown` move to
   `src/runtime/program/pass-calls.ts`, and `onGl` to `src/runtime/runtime/gl-tier.ts`. The file-size
