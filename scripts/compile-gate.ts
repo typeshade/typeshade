@@ -1038,18 +1038,13 @@ function h(): f32 {
   },
   {
     id: 'shadowed-call/fragment parameter named like a struct the entry builds',
-    source: `"use typeshade";
-interface P { a: f32; b: f32; }
-const O: P = { a: sqrt(-1.), b: 3. };
-interface VO { pos: builtin<"position">; P: location<0, f32>; }
-@vertex export function vs(i: builtin<"vertex_index">): VO {
-  const x = f32(i) * 0.5;
-  return { pos: vec4(x, x, 0., 1.), P: x };
-}
-@fragment export function fs(P: location<0, f32>): vec4 {
-  return vec4(P + O.a, O.b, 0., 1.);
-}
-`,
+    source: shadowedCallSource({
+      declarations: `interface uv { a: f32; b: f32; }
+const O: uv = { a: sqrt(-1.), b: 3. };`,
+      fragment: `@fragment export function fs(uv: location<0, vec2>): vec4 {
+  return vec4(uv.x + O.a, O.b, 0., 1.);
+}`,
+    }),
   },
   {
     id: 'shadowed-call/vertex parameter named like a struct the entry builds',

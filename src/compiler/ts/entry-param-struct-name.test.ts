@@ -124,7 +124,6 @@ ${VERTEX('P')}@fragment export function fs(P: location<0, f32>): vec4 { return v
 
   it('a parameter named like a helper function the entry does not call', () => {
     const { result } = bothTake(`${HEADER}function Q(x: f32): f32 { return x * 2.; }
-interface Q2 { a: f32; }
 ${VERTEX('Q')}@fragment export function fs(Q: location<0, f32>): vec4 { return vec4(Q, 0., 0., 1.); }
 `);
     expect(result.wgsl).toContain('fn fs(@location(0) Q_: f32) -> @location(0) vec4<f32> {');
