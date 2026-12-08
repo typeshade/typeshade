@@ -38,6 +38,7 @@ import {
   statesType,
   markReadingsWith,
   readingsOf,
+  retargetIntLit,
   retargetIntLitCtx,
   reportIntLitRange,
 } from '../../lit-coerce.js';
@@ -204,6 +205,9 @@ function lowerAssignOpTo(
     }
   } else if (abstractLiteralOf(value) !== undefined && isNumericScalar(target.type)) {
     value = retargetLit(value, right, target.type);
+  } else if (value.op === 'unop' && isIntScalar(target.type) && !statesType(right)) {
+    value = retargetIntLit(value, right, target.type);
+    value = reportIntLitRange(value, right, target.type, sourceFile, diagnostics) ?? value;
   } else if (
     value.op === 'lit' &&
     typeof value.value === 'number' &&

@@ -131,6 +131,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **`b += -1` on an integer takes the literal as the integer** (bug fix, Rule 5.1, OD-12; audit finding
+  CMP-005, sibling). Before, `let b = a; b += -1;` with `a: i32` was refused with `TS8003` (_cannot += i32 and
+  f32_), while `b = b + -1` compiled. Now `+=`, `-=` and `*=` take a negated integer literal as the type of the
+  target. A literal that the target does not hold says the range sentence (`b += -1` on a `u32`: _The value has
+  to fit: -1 is outside u32, which holds 0 to 4294967295 (§13)._; `b += -2147483649` on an `i32`) in place of
+  the mismatch sentence. The plain form `b = b + -2147483649` keeps its sentence: that gap stays open. The
+  change adds 0 bytes to each bundle.
 - **A return sentence names a local function and a namespace function as the author wrote them** (bug fix,
   Rule 12.5; audit finding CMP-007). Before, `function t(a: f32): f32 { return true; }` inside `g` gave `TS8003`
   _Function "g_t" return type mismatch: declared f32, got bool._, and a function `t` of `namespace N` gave
