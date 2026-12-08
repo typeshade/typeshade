@@ -78,10 +78,13 @@ interface ImportedDocument {
   revision: number;
 }
 
+const isAbsolutePath = (uri: string): boolean => uri.startsWith('/') || /^[A-Za-z]:\//.test(uri);
+
 export class TypeshadeHost implements ts.LanguageServiceHost {
   private readonly docs = new Map<string, StoredDocument>();
   private readonly imported = new Map<string, ImportedDocument>();
   private readonly manifests = new Map<string, string | undefined>();
+  private readonly workingDirectoryFiles = new Set<string>();
   private nextVersion = 1;
   private revision = 0;
   private readonly ambientLib: string;
@@ -116,6 +119,7 @@ export class TypeshadeHost implements ts.LanguageServiceHost {
     const revision =
       current !== undefined && current.text === text ? current.revision : ++this.revision;
     this.docs.set(uri, { text, version: version ?? this.nextVersion++, revision });
+    if (!isAbsolutePath(uri)) this.workingDirectoryFiles.add(`/${uri}`);
     this.imported.delete(uri);
     this.manifests.clear();
   }
@@ -279,10 +283,14 @@ export class TypeshadeHost implements ts.LanguageServiceHost {
       if (resolvedUri === undefined || !/\.[mc]?tsx?$/.test(resolvedUri)) {
         return { resolvedModule: undefined };
       }
+      const fromWorkingDirectory = this.workingDirectoryFiles.has(
+        normalizeSourcePath(containingFile),
+      );
       if (!this.docs.has(resolvedUri) && !this.imported.has(resolvedUri)) {
-        const text = this.readDocument(resolvedUri);
+        const text = this.readDocument(fromWorkingDirectory ? resolvedUri.slice(1) : resolvedUri);
         if (text === undefined) return { resolvedModule: undefined };
         this.imported.set(resolvedUri, { text, revision: ++this.revision });
+        if (fromWorkingDirectory) this.workingDirectoryFiles.add(resolvedUri);
       }
       const pkg = packageOf(resolvedUri, this.readPackageJson);
       const packageId =
