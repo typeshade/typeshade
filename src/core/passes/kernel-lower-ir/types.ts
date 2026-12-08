@@ -42,6 +42,7 @@ export interface KernelPlan {
   readonly subgroupModule?: ModuleDecl;
   readonly argsBinding: string;
   readonly argsStruct: string;
+  readonly noWebgpu?: string;
   readonly loops: readonly KernelLoopPlan[];
   readonly ranges: readonly FuncDecl[];
   readonly bindingNames: ReadonlyMap<string, string>;
@@ -104,6 +105,7 @@ export interface LoopCtx {
   readonly argsStruct: string;
   readonly scatter: ReadonlySet<string>;
   readonly bindingNames: ReadonlyMap<string, string>;
+  readonly scalarFields?: ReadonlyMap<string, string>;
   readonly skip: boolean;
   readonly words?: ReadonlyMap<string, PushWord>;
   readonly trips?: { readonly binding: string; readonly at: number };

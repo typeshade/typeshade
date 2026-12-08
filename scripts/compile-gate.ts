@@ -514,6 +514,56 @@ function deviceRangeJobs(): Job[] {
   });
 }
 
+/** Kernel functions whose parameters are named like what the emitted text uses (#2052): a GLSL
+ *  built-in function that a lifted constant or the data-texture reader calls, a constant of the
+ *  module, and a helper of the writer. Each is a kernel of its own, so the leg judges its WGSL and
+ *  the WebGL2 program of its loop, under `kernel-names/<function>`. */
+const KERNEL_NAMES_SOURCE = `"use typeshade";
+const K: f32 = sqrt(-1.);
+const MC: f32 = 2.;
+export function sqrtArray(out: array<f32>, sqrt: array<f32>): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = sqrt[i] + K; }
+}
+export function mixArray(out: array<f32>, mix: array<f32>): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = mix[i] + K; }
+}
+export function fetchArray(out: array<f32>, texelFetch: array<f32>): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = texelFetch[i] + K; }
+}
+export function mixScalar(out: array<f32>, mix: f32): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = mix + K; }
+}
+export function constArray(out: array<f32>, MC: array<f32>): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = MC[i] + K; }
+}
+export function writerArray(out: array<f32>, _sfetch: array<f32>): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = _sfetch[i] + K; }
+}
+`;
+
+/** The WGSL of each function of {@link KERNEL_NAMES_SOURCE} and the WebGL2 program of its loop. */
+function kernelNamesJobs(): Job[] {
+  const r = compile(KERNEL_NAMES_SOURCE, { fileName: 'kernel-names.shade.ts' });
+  if (r.diagnostics.some((d) => d.category === 'error'))
+    throw new Error(
+      `compile-gate: the kernel-names source does not compile: ${r.diagnostics[0]!.message}`,
+    );
+  return proveKernels(r.module).map((proof): Job => {
+    const f = r.module.funcs.find((x) => x.name === proof.fn)!;
+    const plan = lowerKernel(f, r.module, proof);
+    const gl = lowerKernelGl(f, r.module, proof);
+    if ('noGpu' in plan || 'noWebgl2' in gl)
+      throw new Error(`compile-gate: kernel-names/${proof.fn} has no GPU or WebGL2 text`);
+    return {
+      id: `kernel-names/${proof.fn}`,
+      wgsl: emitModule(plan.module),
+      glsl: { vertex: KERNEL_VS, fragment: emitGlslModule(gl.loops[0]!.module, 'fragment') },
+      pipeline: null,
+      pipelineSkip: "a kernel function's loops, dispatched as compute",
+    };
+  });
+}
+
 /** Every pass of an example drawn in several (change 0026), as an example of its own under
  *  `<example>.<pass>`. A pass is drawn, so it has a GLSL ES 3.00 form. */
 const PASS_EXAMPLES = ALL_EXAMPLES.flatMap((ex) =>
@@ -2106,6 +2156,7 @@ function jobs(): Job[] {
     .concat(
       kernelJobs(),
       deviceRangeJobs(),
+      kernelNamesJobs(),
       declaredNamesJobs(),
       refusedSpellingJobs(),
       wrapperSpellingJobs(),

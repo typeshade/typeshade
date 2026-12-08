@@ -17,7 +17,14 @@ import {
   type DeferredScatter,
 } from './kernel-lower-ir/scatter.js';
 export { rangeOf } from './kernel-lower-ir/loop-range.js';
-export { declaredNames, spellArrayBindings } from './kernel-lower-ir/names.js';
+export {
+  declaredNames,
+  argsRefusal,
+  KERNEL_WRITER_NAMES,
+  kernelReservedWgsl,
+  moduleScopeNames,
+  spellArrayBindings,
+} from './kernel-lower-ir/names.js';
 export { ATOMIC_OF, atomicArray } from './kernel-lower-ir/scatter.js';
 export {
   mapStmt,
@@ -48,7 +55,8 @@ export function entryRewrite(
   const scalarSet = new Set(c.scalars);
   const arraySet = new Set(c.arrays);
   const rewrite = (e: Expr): Expr => {
-    if (e.op === 'param' && scalarSet.has(e.name)) return field(e.name, e.type);
+    if (e.op === 'param' && scalarSet.has(e.name))
+      return field(c.scalarFields?.get(e.name) ?? e.name, e.type);
     if (e.op === 'param' && arraySet.has(e.name))
       return { op: 'varref', type: e.type, name: c.bindingNames.get(e.name) ?? e.name };
     const pushed = e.op === 'call' && e.fn === 'pushCount' ? e.args[0] : undefined;
@@ -107,7 +115,12 @@ export function argsOf(c: LoopCtx): (name: string, type: ShaderType) => Expr {
     type: { kind: 'struct', name: c.argsStruct },
     name: c.argsBinding,
   };
-  return (name, type) => ({ op: 'member', type, base: args, field: name });
+  return (name, type) => ({
+    op: 'member',
+    type,
+    base: args,
+    field: name,
+  });
 }
 
 export function iterationOf(

@@ -1,6 +1,6 @@
 {
   "typeshade/runtime": {
-    "bytes": 186784,
+    "bytes": 186798,
     "floor": 17600,
     "split": {
       "initial": 53768,
@@ -9,16 +9,16 @@
     }
   },
   "typeshade/emit": {
-    "bytes": 128437,
+    "bytes": 128579,
     "floor": 44200,
     "split": {
-      "initial": 128437,
+      "initial": 128579,
       "floor": 47500,
-      "total": 128437
+      "total": 128579
     }
   },
   "typeshade/fuse": {
-    "bytes": 127433,
+    "bytes": 127495,
     "floor": 35700,
     "split": {
       "initial": 17837,
@@ -27,21 +27,21 @@
     }
   },
   "typeshade/algorithms": {
-    "bytes": 71934,
+    "bytes": 71973,
     "floor": 19000,
     "split": {
-      "initial": 70846,
+      "initial": 70872,
       "floor": 21700,
-      "total": 70846
+      "total": 70872
     }
   },
   "typeshade/random": {
-    "bytes": 53362,
+    "bytes": 53395,
     "floor": 11500,
     "split": {
-      "initial": 52318,
+      "initial": 52359,
       "floor": 14300,
-      "total": 52318
+      "total": 52359
     }
   }
 }

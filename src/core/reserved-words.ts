@@ -89,6 +89,10 @@ export const GLSL_WRITER_RESERVED: ReadonlySet<string> = new Set(
   `buffer shared packed texture sampler main`.split(/\s+/),
 );
 
+export const GLSL_WRITER_GLOBALS: ReadonlySet<string> = new Set(
+  `_start _sfetch _sfetchU _sfetchI _f2u _f2i typeshade_frag_pos`.split(/\s+/),
+);
+
 export const GLSL_RESERVED_PREFIXES: readonly string[] = ['gl_', 'webgl_', '_webgl_'];
 
 const GLSL_SPELLING_RESERVED: ReadonlySet<string> = new Set([

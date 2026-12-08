@@ -16,7 +16,7 @@ import type { ConstDecl, FuncDecl, ModuleDecl } from '../../core/ir/nodes.js';
 import type { ShaderType } from '../../core/ir/types.js';
 import { addsTo } from './host-face/entry-shapes.js';
 import { keyedStructsOf } from './host-face/private-keys.js';
-import { grownChecked, lowerKernelFor, madeFace } from './host-face/made.js';
+import { grownChecked, lowerKernelFor, madeFace, planFlags } from './host-face/made.js';
 import { recordedEntries } from './host-face/recorded-entries.js';
 import { exportsOf, type ExportRef } from './host-face/exports.js';
 import { wgslLoweredOf } from './source-file/wgsl-lowered.js';
@@ -616,7 +616,7 @@ function kernelFace(name: string, f: FuncDecl, c: FaceCtx): HostExport {
         : {}),
       gpu: {
         wgsl,
-        ...(plan.errors !== undefined ? { errors: plan.errors } : {}),
+        ...planFlags(plan),
         ...(projected !== undefined ? { projected } : {}),
         ...(wgslInteger !== undefined ? { wgslInteger } : {}),
         ...(wgslSubgroup !== undefined ? { wgslSubgroup } : {}),

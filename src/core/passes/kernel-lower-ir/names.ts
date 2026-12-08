@@ -1,5 +1,33 @@
 import type { ModuleDecl, Stmt } from '../../ir/nodes.js';
 import { mapStmtExpr } from '../../ir/visit.js';
+import { WGSL_RESERVED } from '../../reserved-words.js';
+
+export const KERNEL_WRITER_NAMES: ReadonlySet<string> = new Set(
+  '_k _kc _live _gid _nwg _wid _start _n _dispatch _out'.split(' '),
+);
+
+export function argsRefusal(
+  taken: ReadonlySet<string>,
+  argsStruct: string,
+  argsBinding: string,
+): string | undefined {
+  if (taken.has(argsStruct) || taken.has(argsBinding))
+    return `the module already declares "${argsBinding}", the name the call's uniform takes`;
+  return undefined;
+}
+
+export const kernelReservedWgsl = (name: string): boolean =>
+  WGSL_RESERVED.has(name) || KERNEL_WRITER_NAMES.has(name);
+
+export function moduleScopeNames(m: ModuleDecl): Set<string> {
+  return new Set([
+    ...m.consts.map((c) => c.name),
+    ...(m.overrides ?? []).map((o) => o.name),
+    ...(m.vars ?? []).map((v) => v.name),
+    ...m.structs.map((s) => s.name),
+    ...m.funcs.map((x) => x.name),
+  ]);
+}
 
 export function declaredNames(m: ModuleDecl): Set<string> {
   const names = new Set<string>([
@@ -49,4 +77,22 @@ export function spellArrayBindings(
     }
   }
   return out;
+}
+
+export function webgpuClash(
+  structs: readonly {
+    readonly name: string;
+    readonly fields: readonly { readonly name: string }[];
+  }[],
+  argsStruct: string,
+): { readonly noWebgpu: string } | Record<string, never> {
+  const seen = new Set<string>();
+  for (const field of structs.find((s) => s.name === argsStruct)?.fields ?? []) {
+    if (seen.has(field.name))
+      return {
+        noWebgpu: `the parameter "${field.name}" has the name of a field that the call's args struct holds itself`,
+      };
+    seen.add(field.name);
+  }
+  return {};
 }
