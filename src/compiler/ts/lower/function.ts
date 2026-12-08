@@ -12,7 +12,6 @@ import type {
 import type { SourceSpan } from '../../../core/ir/span.js';
 import { f32T, voidT, type ShaderType } from '../../../core/ir/types.js';
 import { guardKernelBody } from '../../../core/passes/kernel-stores.js';
-import { alwaysReturns } from '../../../core/passes/lint/rules/all-paths-return.js';
 import {
   hasNoWrittenResult,
   moduleAbstractConst,
@@ -20,6 +19,7 @@ import {
   unpeekedReads,
 } from '../abstract-const.js';
 import { TS_CODES } from '../codes.js';
+import { closeFallThrough } from './fall-through.js';
 import {
   LoweringScope,
   THIS_CAPTURE,
@@ -61,7 +61,7 @@ import {
   refuseNamespaceStatement,
   writtenFunctionOf,
 } from '../namespaces.js';
-import { absentOf, isOptional, optionalInner, logicalTypeKey as typeKey } from '../optional.js';
+import { logicalTypeKey as typeKey } from '../optional.js';
 import { isAsyncOrGenerator, isVarStatement, refusalWithin } from '../semantic.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { spanOf } from '../span.js';
@@ -1850,7 +1850,7 @@ export function lowerParamDefaults(
   for (const [i, node] of nodes) {
     const want = stub.params[i]!.type;
     const before = diagnostics.length;
-    const lowered = lowerLocalDefault(stub, i, final, diagnostics, (into) =>
+    const lowered = lowerLocalDefault(stub, i, final, node, diagnostics, (into) =>
       scope.lower.expression(node, sourceFile, scope, into, want),
     );
     if (!lowered) {
@@ -2015,19 +2015,16 @@ function fillFunctionBodyNow(
     );
   }
   // Implements: Rule 7.10
-  if (
-    isOptional(stub.ret) &&
-    node.body !== undefined &&
-    ts.isBlock(node.body) &&
-    receiver?.mode !== 'ctor' &&
-    !alwaysReturns(body)
-  ) {
-    const inner = optionalInner(stub.ret)!;
-    body = [
-      ...body,
-      { s: 'return', expr: absentOf(stub.ret, inner, (n) => scope.structByName(n)) },
-    ];
-  }
+  body = closeFallThrough(
+    body,
+    stub.ret,
+    shown ?? stub.name,
+    node,
+    receiver?.mode === 'ctor',
+    sourceFile,
+    scope,
+    diagnostics,
+  );
   if (scope.pendingAbsentReturns() > 0) {
     pushDiag(
       diagnostics,

@@ -86,7 +86,9 @@ writes through its receiver keeps its bare returns, since neither has an optiona
 **A path that ends the body.** In a function whose result is an optional and whose body a path
 can leave without a `return`, the end of the body is the absent value, as TypeScript reads it: the
 lowering appends `return undefined;` to the body where today it refuses. A function whose result
-is a plain `T` keeps the IR lint's `all-paths-return` refusal.
+is a plain `T` keeps the IR lint's `all-paths-return` refusal. (Amended 2026-12-08, Rule 12.6: the
+front end refuses that fall-through first, with `TS8021` at the result type, and the editor's TS2366 merges
+into it.)
 
 **Inference** (Rule 8.19). A function that writes no result type takes the type of its first
 `return` with a value, as today; a bare `return;` before or after it, and a path that ends the
@@ -252,7 +254,7 @@ Ubuntu, Bun as locked, TypeScript 5.6.3, 5.9.3 and 6.0.3):
   `return undefined;`, byte for byte on WGSL and GLSL ES 3.00 and value for value on the CPU
   oracle, in both halves; the hovers `f32 | undefined` and `void`; an `if` with both arms
   returning and a `switch` with a `default`; the plain-`T` refusal (D4, with the IR lint's
-  `TS8015` for its fall-through) and the D5 refusal. `return-inference.test.ts` keeps the plain-`T`
+  `TS8015` for its fall-through, now `TS8021`) and the D5 refusal. `return-inference.test.ts` keeps the plain-`T`
   refusal; `remedy-lines.test.ts` counts seven remedy sites in `function.ts`.
 - Locally: `bunx vitest run src/compiler/ts examples src/language-service src/reqs.test.ts
 src/docs-impact.test.ts`, 222 files, 6495 passed; `bun run bake:goldens`, no golden changed;

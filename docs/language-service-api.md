@@ -426,11 +426,15 @@ by an eighth (the last item):
   the `TypedPropertyDescriptor` TypeScript checks a method's decorator against, which carries no
   span. A malformed `builtin` argument is `TS8024` on the whole decorator; a malformed
   `location` argument is `TS8028` there. These refusals absorb TypeScript's reports inside
-  that decorator too. In the attribute-type spelling, only TS2344 on the first type argument
+  that decorator too. In the attribute-type spelling, TS2344 on the first type argument
   merges into the compiler's argument-shape refusal, or its `TS8024` on the exact unknown
-  builtin-name span. That name-span merge applies only to the attribute type, so a user-defined
-  type named `builtin` retains its own constraint error. Independent value-type and option
-  errors remain visible.
+  builtin-name span, and TS2344 on the options argument of `location<…>` merges into the
+  `TS8028`, `TS8010` or `TS8020` that the compiler gives for an option inside it. For a wrong
+  option value, the editor shows the compiler's sentence and no TS2344. TS2344 stays only where
+  the compiler takes the form, such as an options type of the author's own with a narrower
+  constraint (`type Opt<T extends "flat">` written as `Opt<"linear">`). That name-span merge
+  applies only to the attribute type, so a user-defined type named `builtin` retains its own
+  constraint error. Independent value-type and option errors remain visible.
 - **What the compiler refused whole.** A TypeScript error about something the compiler refused
   together with what it holds (proposal 0008) goes: one inside a refused `throw`, `await`,
   `yield`, template string or spread, inside an async function or a generator, or inside a

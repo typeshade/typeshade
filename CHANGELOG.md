@@ -73,6 +73,7 @@ OD-6).
 
 - **`barrierOutsideDispatch` moved to `src/core/barrier-error.ts`** (`Change: none`, internal cleanup). `src/core/cpu-codegen-runtime.ts` imported it from `src/core/intrinsics.ts`, which builds its tables at module scope, so every host bundle carried the whole module for one function. The name, the type and the import path `typeshade` do not change. Bundle bytes before on `main` at `847792a5`, after: `typeshade/algorithms` 71973, 69160; `typeshade/random` 53395, 50647; `typeshade/emit` 128578, 128579 (budget 128579); `typeshade/runtime` 186798, 186798; `typeshade/fuse` 127495, 127495. No budget or ceiling changes.
 - **Three budgets of `scripts/bundle-budget.json` are set to the measured size of `main`** (`Change: none`). `bun scripts/bundle-boundary.ts` failed on `main` at `aff222b9`. Pull requests #2116, #2114 and #2115 each passed alone and measure more together. Before, after: `typeshade/runtime` `bytes` 187057, 187060; `typeshade/fuse` `split.initial` 17837, 17839 and `split.total` 127823, 127830. Each number is under its ceiling (188665, 18300, 130250). No ceiling changes.
+- **The budget of `typeshade/fuse` `bytes` rises by two bytes** (`Change: none, Rule 12.4`). The check of a missing return now reads every statement of a body, and a body that ends in a loop that never exits has its own sentence. Before on `main` at `7f32d285` merged into this branch, after: `typeshade/fuse` `bytes` 127565, 127567 (budget 127567, ceiling 129785). No ceiling changes.
 
 - **A host that dispatches or draws into its own pass names the encoder that began the pass**
   (change 0173, closes OUT-D19 for host passes). `ComputePipeline.dispatch(pass, bindings,
@@ -133,6 +134,46 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   | `typeshade/random`     | `split.total`   |          52353 |    52252 |         53819 |
 
 ### Fixed
+
+- **A default of a local function that reads a name nothing declares is refused where it is written** (bug fix,
+  OD-13, left by #2115). Before, `const f = (a: f32 = nope): f32 => a; return f(3.);` inside a function
+  compiled, because the default of a local function is read where a call omits it and a name it could not find
+  was taken for a local of the enclosing function, while the editor said `TS2304`. Now both halves give `TS8022`,
+  `Unknown identifier "nope".` (or `TS8004` for a call), at the default. A name that the enclosing function does
+  declare (a local, a later local, a local function) still waits for a call that omits the default, which is
+  refused as `not supported yet`. A default that reads a declared local and an unknown name gives the sentence
+  for the unknown name only. The change adds 0 bytes to each bundle.
+- **A ternary over a texture, a sampler or a runtime-sized array is refused** (bug fix, Rule 12.6, Rule 12.7, OD-13,
+  the ternary half of #2115). Before, `compile()` took `c ? a : b` over two textures, two samplers or two
+  runtime-sized arrays, as `textureLoad(c ? a : b, …)` or `(c ? a : b)[0]`, and emitted a `var` of that type, which
+  Tint refuses (`function-scope 'var' must have a constructible type`, `runtime-sized arrays cannot be used in
+the <function> address space`). Now both halves refuse it with `TS8003`, `A ternary cannot take texture_2d<f32>
+arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and
+select between the results.` A struct that holds a runtime-sized array has its own sentence, as for `select`.
+  A vector, a matrix, a fixed-size array and a struct still lower to an `if`. Measured on Tint (Chromium,
+  SwiftShader, 2026-12-08): the three refused forms fail, and their neighbours pass. The change adds 0 bytes to
+  each bundle.
+- **A function that reaches the end of its body with no `return` is refused by the front end** (bug fix, Rule 12.6,
+  OD-13). Before, `function f(x: f32): f32 { if (x > 0.) return 1.; }` gave `TS8015` from the backend, `Backend emit
+failed: … all-paths-return (fn f): fn 'f' returns non-void but a code path falls through without return`, in
+  `compile()`, and `typescript 2366` in the editor. Now both halves give `TS8021`, `Function "f" returns f32 but a
+path reaches the end of its body without a "return". Return a value on every path.`, at the result type.
+  A function with an optional result, a `void` function and a body that ends in a `return` or a `discard` are
+  unchanged. The change adds 0 bytes to each bundle.
+- **A wrong option of `location<…>` reads as one sentence in the editor** (bug fix, Rule 12.4, OD-13, closes
+  OUT-D27). Before, `location<0, vec4, { invariant: 1 }>` showed the `TS8028` sentence of the compiler and, beside it,
+  `TS2344`, `Type '{ invariant: 1; }' does not satisfy the constraint …`. The same held for `interpolate: "bad"`,
+  `blend_src: 2` and an enum member. Now the editor shows the sentence alone, as `compile()` gives it. A
+  `TS2344` stays where the compiler takes the form (a generic alias whose constraint the argument breaks).
+  This reverses the line of the OUT-D27 entry below that says the `TS2344` of `location<…>` stays. The change
+  adds 0 bytes to each bundle.
+- **`||=` and `&&=` on a read-only target give the sentence of `=`** (bug fix, Rule 12.5, OD-13, closes
+  the `||=` row of OUT-D11). Before, `t.r ||= 3.` on a `readonly` field, `frame.time ||= 3.` on a uniform
+  and `t ||= true` on a `const` gave `TS8099`, `Unsupported expression statement "t.r ||= 3.;".`, which does
+  not name the field. Now both halves give the sentence that `=` gives: `TS8005`, `Cannot assign to "t.r" —
+"r" is readonly, so only the constructor of "S" may assign it.`, `Cannot assign to "frame" — it is a
+read-only resource.` or `Cannot assign to "t" — it is declared with const.` A writable target keeps
+  `TS8099`. The change adds 0 bytes to each bundle.
 
 - **`mix` of a vector of doubles refuses a scalar as its second argument** (bug fix, Rule 5.3, Rule 12.7
   and surface section 10; finding OUT-D22 of `docs/audits/2026-12-outer-duplication.md`). Before,

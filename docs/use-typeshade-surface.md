@@ -12512,7 +12512,14 @@ A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, 
 positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
 read by a narrowing test. A union of an optional member takes one more tag value for the absent
 state. A union in a binding, a module variable, an override or an entry's or a kernel function's
-parameter or result is refused as not supported yet.
+parameter or result is refused as not supported yet. A function whose result type does not
+include `undefined` and that has a path to the end of its body without a `return` is refused with
+`TS8021` in the compiler and in the editor. A statement after a statement that returns on every
+path is unreachable, so it does not make such a path. A body that holds a loop that never exits
+(`for (;;)` or `while (true)` with no `break` that leaves it) is refused with its own sentence,
+`Function "f" returns f32 but its body holds a loop that never exits, and a function needs a
+"return" after such a loop. Write a "return" after the loop.`, since Tint reads a function that
+ends in such a loop as one with no return.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable
