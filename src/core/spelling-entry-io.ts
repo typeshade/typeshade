@@ -1,3 +1,4 @@
+// Implements: Rule 3.2, Rule 6.6 (docs/language-design.md; traced in reqs/).
 import type { ModuleDecl } from './ir/index.js';
 import { freshSpelling } from './passes/variable-names.js';
 import { stageOf } from './ir/index.js';
