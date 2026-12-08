@@ -1,5 +1,5 @@
 import { describe, it } from 'vitest';
-import { bothTake } from '../testing/both-halves.js';
+import { bothRefuse, bothTake } from '../testing/both-halves.js';
 import { MODULE, OPERAND, PLACES, WRAPPINGS } from './diagnostics-wrapped-fixtures.js';
 
 describe('an operation on a vector is taken in each place of a value, however it is wrapped (Rule 12.7)', () => {
@@ -12,6 +12,17 @@ describe('an operation on a vector is taken in each place of a value, however it
       }
     });
   }
+
+  it('still refuses an array literal argument whose element has the wrong size', () => {
+    bothRefuse(
+      MODULE(
+        'function h(a: array<vec3, 2>): f32 {\n  return a[0].x;\n}',
+        '  const w = vec2(1., 2.);\n  const r = h([w * 2., q]);',
+      ),
+      'TS8003',
+      'array<vec3, 2> element 0 must be vec3, got vec2. There is no implicit conversion; cast it.',
+    );
+  });
 
   it('takes an index of a parenthesized operation on a vector', () => {
     bothTake(MODULE('', '  const c = (v * 2.)[0];'));

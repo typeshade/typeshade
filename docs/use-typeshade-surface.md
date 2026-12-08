@@ -913,7 +913,7 @@ rules are WGSL's, one per signature shape. The componentwise builtins (`min`, `m
 `step`, `smoothstep`, `atan(y, x)`, `fma`, `distance`, `dot`, `reflect`, `faceForward`
 and the rest) take arguments of one type. `min` and `max` also accept a scalar beside a vector
 and lower it to a vector splat (`vec3(x)`); the other builtins refuse that shape with the same
-fix. Two kinds of one shape still need the cast: `f32(x)` or `i32(x)` for a builtin that takes
+fix, `mix(a, b, t)` on a vector of `f64` among them (`mix(d, x, t)` with a scalar `x` names `vec2f64(f64(x))`). Two kinds of one shape still need the cast: `f32(x)` or `i32(x)` for a builtin that takes
 both, and the float cast alone for one with no integer form, so `x ** n` with an `i32` `n`
 names `f32(n)` (#616). Two vector sizes are refused as such. `mix(a, b, t)` alone takes `t` as the vectors' type or a scalar of their element kind,
 and `mod(x, y)` a scalar `y` against a vector `x`. `refract` takes a scalar eta, `ldexp` an `i32`
@@ -8108,7 +8108,9 @@ on both sides of a varying.
 An entry struct field named like a GLSL built-in function (`sqrt`, `mix`, `texelFetch`) takes one as
 an entry parameter does. Otherwise `in float sqrt;` hides the function where the stage calls it.
 `emitted` in the reflection says the spelling. A local or a helper parameter named like a builtin
-its function calls takes a fresh spelling for the same reason. A kernel scalar parameter named like
+its function calls takes a fresh spelling for the same reason.
+So does a local or a helper parameter named like a name the GLSL writer declares (`_sfetch`).
+A kernel scalar parameter named like
 a field that the call's WGSL args struct holds loses the WebGPU tier. `_start` loses WebGL2 too.
 The other tiers run it. GLSL ES 3.00 spells every entry
 `main`.
