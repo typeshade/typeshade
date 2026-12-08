@@ -20,9 +20,6 @@ import {
   noteCarriedReturn,
   unpeekedReads,
 } from '../abstract-const.js';
-import { emittedMemberName } from '../class-names/member-names.js';
-import { holdsFunction } from '../class-names/method-shape.js';
-import { staticFieldDeclarations } from '../class-names/static-fields.js';
 import { TS_CODES } from '../codes.js';
 import {
   LoweringScope,
@@ -51,11 +48,9 @@ import { widthCopyFor, type WidthCopy } from './function/implicit-copies.js';
 import { takesTypeArguments, typeParameterOrder } from './inferred-widths.js';
 import { hostExportedDeclarations } from '../host-exports.js';
 import { moduleIndexConst, moduleScalarValue } from '../index-bound.js';
-import { kernelSourceNames, type KernelNames } from '../kernel-loops.js';
+import { kernelSourceNames } from '../kernel-loops.js';
 import { isIntegerLiteralTree, reportIntLitRange, retargetIntLitCtx } from '../lit-coerce.js';
 import { isMixinDeclaration } from '../mixins.js';
-import { writtenConstNames } from '../module-names.js';
-import { staticConstName } from '../static-const-name.js';
 import { moduleVarSourceName } from '../module-var-names.js';
 import { inferredModuleVar } from '../module-vars.js';
 import {
@@ -138,6 +133,7 @@ import { bodyReturnsAbsence } from './optional-values.js';
 import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
 import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
+import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
 import { reportSharedObjects } from './function/shared-objects-report.js';
@@ -155,29 +151,8 @@ import { settleMadeArray } from './made-array/settle.js';
 import { pushDiag } from './push-diag.js';
 import { callsVoidFunction } from './calls-void-function.js';
 import type { ClassFunction, Receiver } from './class-methods/model.js';
-import { classFunctionOf, registerClassCopy } from './class-methods/model.js';
+import { registerClassCopy } from './class-methods/model.js';
 export { pushDiag };
-
-function writtenModuleNames(
-  scope: LoweringScope,
-  sourceFile: ts.SourceFile,
-): Pick<KernelNames, 'values' | 'functions'> {
-  const functions = new Map<string, string>();
-  const values = new Map<string, string>();
-  for (const [emitted, decl] of scope.calleeTable()) {
-    const written = classFunctionOf(decl)?.shown ?? writtenFunctionOf(decl);
-    if (written !== undefined && written !== emitted) functions.set(emitted, written);
-  }
-  for (const [field, decl] of staticFieldDeclarations(sourceFile)) {
-    if (holdsFunction(decl)) continue;
-    const dot = field.indexOf('.');
-    const member = emittedMemberName(field.slice(dot + 1));
-    const name = staticConstName(field.slice(0, dot), member);
-    values.set(scope.resolveModuleValue(name)?.irName ?? name, field);
-  }
-  for (const [emitted, written] of writtenConstNames(sourceFile)) values.set(emitted, written);
-  return { values, functions };
-}
 
 export function lowerSourceFunctions(
   sourceFile: ts.SourceFile,
