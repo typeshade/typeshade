@@ -90,6 +90,33 @@ export function isRemovedQualifierTypeName(
   );
 }
 
+const OPTION_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  TS_CODES.ATTRIBUTE_NAME,
+  TS_CODES.STRUCT_FIELD,
+  TS_CODES.FUNCTION_SHAPE,
+]);
+
+function refusesLocationOptions(
+  context: DiagnosticFilterContext,
+  node: ts.TypeReferenceNode,
+  diagnostic: TypeshadeDiagnostic,
+  compilerErrors: readonly TypeshadeDiagnostic[],
+): boolean {
+  if (!ts.isIdentifier(node.typeName) || node.typeName.text !== 'location') return false;
+  const options = node.typeArguments?.[2];
+  if (options === undefined || fileDeclaresType(node, 'location', context.sourceFile)) return false;
+  const optionsSpan = spanOfNode(options, context.sourceFile);
+  if (!within(diagnostic.span, optionsSpan)) return false;
+  const declaration = spanOfNode(node.parent, context.sourceFile);
+  return compilerErrors.some(
+    (error) =>
+      OPTION_REFUSAL_CODES.has(String(error.code)) &&
+      error.uri === diagnostic.uri &&
+      (within(error.span, optionsSpan) ||
+        (error.span.start === declaration.start && error.span.length === declaration.length)),
+  );
+}
+
 export function isAboutRefusedIoArgument(
   context: DiagnosticFilterContext,
   diagnostic: TypeshadeDiagnostic,
@@ -98,6 +125,11 @@ export function isAboutRefusedIoArgument(
   if (diagnostic.code !== 2344) return false;
   let node: ts.Node | undefined = nodeAtPosition(context.sourceFile, diagnostic.span.start);
   while (node !== undefined) {
+    if (
+      ts.isTypeReferenceNode(node) &&
+      refusesLocationOptions(context, node, diagnostic, compilerErrors)
+    )
+      return true;
     if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
       const code =
         node.typeName.text === 'builtin'

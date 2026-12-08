@@ -61,24 +61,14 @@ const OPTION_FORMS = [
   '{}',
 ] as const;
 
-const LOCATION_PLACES = new Set([
-  'a location parameter',
-  'a bare location result',
-  'a location struct field',
-  'a location field beside the position',
-]);
-
-const WRONG_VALUE_ON_LOCATION = new Set([
+const WRONG_VALUES = [
   '{ invariant: 1 }',
   '{ invariant: "yes" }',
   '{ interpolate: "bad" }',
   '{ interpolate: 1 }',
   '{ blend_src: 2 }',
   '{ blend_src: "a" }',
-]);
-
-const withoutTypescript = (lines: readonly string[], code: string): string[] =>
-  lines.filter((line) => !line.startsWith(`typescript ${code}:`));
+] as const;
 
 const typescriptLinesOf = (lines: readonly string[]): string[] =>
   lines.filter((line) => line.startsWith('typescript '));
@@ -89,14 +79,7 @@ describe('a wrong options type on builtin<...> or location<...>', () => {
       for (const form of OPTION_FORMS) {
         const halves = bothHalves(`${PRELUDE}${source(form)}\n`);
         const label = `${place}: ${form}`;
-        if (LOCATION_PLACES.has(place)) {
-          expect(withoutTypescript(halves.editor, '2344'), label).toEqual(halves.compiler);
-          expect(typescriptLinesOf(halves.editor).length, label).toBe(
-            WRONG_VALUE_ON_LOCATION.has(form) ? 1 : 0,
-          );
-        } else {
-          expect(halves.editor, label).toEqual(halves.compiler);
-        }
+        expect(halves.editor, label).toEqual(halves.compiler);
       }
     });
   }
@@ -109,14 +92,24 @@ describe('a wrong options type on builtin<...> or location<...>', () => {
     );
   });
 
-  it("shows the sentence of the compiler and TypeScript's own line for a wrong option value on a location", () => {
-    const halves = bothHalves(`${PRELUDE}${PLACES[3]![1]('{ invariant: 1 }')}\n`);
-    expect(halves.compiler).toHaveLength(1);
-    expect(halves.compiler[0]).toMatch(/^typeshade TS8028: invariant is written "1"/);
-    expect(halves.editor).toHaveLength(2);
-    expect(halves.editor).toContain(halves.compiler[0]);
+  it('shows one sentence for a wrong option value on a location, and no TS2344 beside it', () => {
+    for (const form of WRONG_VALUES) {
+      const halves = bothHalves(`${PRELUDE}${PLACES[3]![1](form)}\n`);
+      expect(halves.editor, form).toEqual(halves.compiler);
+    }
+    bothRefuse(
+      `${PRELUDE}${PLACES[3]![1]('{ invariant: 1 }')}\n`,
+      'TS8028',
+      'invariant is written "1", which the compiler does not read as true or false. It reads the literal true or false, or an alias of one: write { invariant: true }, or write no option.',
+    );
+  });
+
+  it('keeps the TS2344 that the compiler does not refuse', () => {
+    const halves = bothHalves(
+      `${PRELUDE}type Opt<T extends "flat"> = { interpolate: T };\n${PLACES[3]![1]('Opt<"linear">')}\n`,
+    );
+    expect(halves.compiler).toEqual([]);
     expect(typescriptLinesOf(halves.editor)).toHaveLength(1);
-    expect(typescriptLinesOf(halves.editor)[0]).toMatch(/^typescript 2344:/);
   });
 
   it('takes the valid options in the places the compiler takes them', () => {

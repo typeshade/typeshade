@@ -101,11 +101,11 @@ describe('an enum that a namespace of the same name extends (Rule 12.4)', () => 
 });
 
 describe('an enum member at a location place', () => {
-  it('compile() gives the sentence and the editor gives it beside typescript 2344', () => {
+  it('compile() and the editor give the sentence alone, with no typescript 2344', () => {
     const halves = bothHalves(fragmentResult('enum E { A, B }', 'invariant: E.A'));
     const lines = typeshadeLines(halves.compiler);
     expect(lines).toEqual([`typeshade TS8028: ${unreadable('E.A')}`]);
     expect(typeshadeLines(halves.editor)).toEqual(lines);
-    expect(halves.editor.some((line) => line.startsWith('typescript 2344: '))).toBe(true);
+    expect(halves.editor).toEqual(halves.compiler);
   });
 });

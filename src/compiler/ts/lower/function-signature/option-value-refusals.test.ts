@@ -57,8 +57,8 @@ describe('a value with no single meaning is refused (Rule 6.6, OD-13)', () => {
 
   it('a type that is not 0 or 1 is TB2, and TypeScript says its own line beside it', () => {
     for (const [, place] of BLEND_PLACES) {
-      bothSay(bothHalves(place('', 'number')), [['TS8028', TB2('number')]], ['typescript 2344']);
-      bothSay(bothHalves(place('', '-1')), [['TS8028', TB2('-1')]], ['typescript 2344']);
+      bothSay(bothHalves(place('', 'number')), [['TS8028', TB2('number')]], []);
+      bothSay(bothHalves(place('', '-1')), [['TS8028', TB2('-1')]], []);
     }
   });
 
@@ -80,7 +80,7 @@ describe('a value with no single meaning is refused (Rule 6.6, OD-13)', () => {
       bothSay(
         bothHalves(structField(`type S = ${written};`, 'interpolate: S')),
         [['TS8028', interpolateSentence]],
-        ['typescript 2344'],
+        [],
       );
     }
   });
@@ -99,13 +99,9 @@ describe('a literal that WGSL does not take keeps the sentence of the literal (R
     bothSay(
       bothHalves(structField('type S = "bogus";', 'interpolate: S')),
       [['TS8028', unknownType]],
-      ['typescript 2344'],
+      [],
     );
-    bothSay(
-      bothHalves(structField('', 'interpolate: "bogus"')),
-      [['TS8028', unknownType]],
-      ['typescript 2344'],
-    );
+    bothSay(bothHalves(structField('', 'interpolate: "bogus"')), [['TS8028', unknownType]], []);
   });
 
   it('an alias of "perspective" on a u32 field is the sentence of the integer', () => {
@@ -126,7 +122,7 @@ describe('a literal that WGSL does not take keeps the sentence of the literal (R
     bothSay(
       bothHalves(pair('type Z = 2;', 'blend_src: Z', 'blend_src: 1')),
       [['TS8010', slotText]],
-      ['typescript 2344'],
+      [],
     );
   });
 });
@@ -212,23 +208,19 @@ describe('a form with one meaning that is not read yet says so (Rule 6.6, OD-9, 
       bothSay(
         bothHalves(build('', 'interpolate: ["linear", "centroid"?]')),
         [['TS8028', TI3('"centroid"?')]],
-        ['typescript 2344'],
+        [],
       );
       bothSay(
         bothHalves(build('', 'interpolate: ["linear", ...string[]]')),
         [['TS8028', TI3('...string[]')]],
-        ['typescript 2344'],
+        [],
       );
     });
   }
 
   it('a type that is not an alias keeps the sentence for another type', () => {
     for (const [, place] of BLEND_PLACES) {
-      bothSay(
-        bothHalves(place('', 'Array<0>')),
-        [['TS8028', TB2('Array<0>')]],
-        ['typescript 2344'],
-      );
+      bothSay(bothHalves(place('', 'Array<0>')), [['TS8028', TB2('Array<0>')]], []);
     }
   });
 });

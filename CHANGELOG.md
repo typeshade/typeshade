@@ -133,6 +133,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A wrong option of `location<…>` reads as one sentence in the editor** (bug fix, Rule 12.4, OD-13, closes
+  OUT-D27). Before, `location<0, vec4, { invariant: 1 }>` showed the `TS8028` sentence of the compiler and, beside it,
+  `TS2344`, `Type '{ invariant: 1; }' does not satisfy the constraint …`. The same held for `interpolate: "bad"`,
+  `blend_src: 2` and an enum member. Now the editor shows the sentence alone, as `compile()` gives it. A
+  `TS2344` stays where the compiler takes the form (a generic alias whose constraint the argument breaks).
+  This reverses the line of the OUT-D27 entry below that says the `TS2344` of `location<…>` stays. The change
+  adds 0 bytes to each bundle.
 - **`||=` and `&&=` on a read-only target give the sentence of `=`** (bug fix, Rule 12.5, OD-13, closes
   the `||=` row of OUT-D11). Before, `t.r ||= 3.` on a `readonly` field, `frame.time ||= 3.` on a uniform
   and `t ||= true` on a `const` gave `TS8099`, `Unsupported expression statement "t.r ||= 3.;".`, which does

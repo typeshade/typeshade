@@ -122,7 +122,7 @@ defects are in the order in which the audit would act on them.
 | OUT-D24   | B, C | `getCompiledOutput` lacks a warning that `compile()` gives                                                                  | Defect                                                              | M      | BF             | Proposed                                                                      |
 | OUT-D25   | B, C | The completion after `@` does not offer `@workgroup_size`                                                                   | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D26   | C    | `getDocumentSymbols` leaves out a `namespace` and an `enum`                                                                 | Defect                                                              | M      | BF             | Proposed                                                                      |
-| OUT-D27   | C    | A wrong options type draws a second TypeScript error                                                                        | Defect                                                              | S to M | BF             | Proposed                                                                      |
+| OUT-D27   | C    | A wrong options type draws a second TypeScript error                                                                        | Defect                                                              | S to M | BF             | Fixed                                                                         |
 | OUT-D12   | C    | `tshc` stops with a stack trace on a cycle of symbolic links                                                                | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D13   | C    | `tshc migrate` cuts the file when two rewrites overlap; mixed line ends                                                     | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D14   | B, C | A watch of a `bool` vector has the type of an unsigned vector                                                               | Defect                                                              | S      | BF             | Proposed                                                                      |
@@ -749,6 +749,11 @@ shade; const AMBIENT }` and `enum Mode`. `compile()` gives the functions `Lighti
   `typescript 2740` from the editor. `location<0, vec4, { invariant: 1 }>` adds TS2344.
 - Pins: `diagnostics-one-mistake.test.ts`. Public export touched: the text of `SHADE_DTS`, if the
   ambient type changes. Effort: S to M. Route: a bug fix that needs no proposal.
+- Status, 2026-12-08, branch `claude/halves-compiler-refusals`: fixed (`Change: none, Rule 12.4, OD-13`).
+  The editor hides the TS2344 on the options argument of `location<…>` when the compiler refuses an option in
+  it, and shows the sentence of the compiler alone. The ambient type is unchanged. The pins of the opposite
+  (`attribute-options-one-mistake.test.ts`, `option-value-refusals.test.ts`,
+  `option-value-namespace.test.ts`, `invariant-enum-member.test.ts`) now assert one line.
 
 #### OUT-S11. `select(a, b, cond)` over a matrix, a struct or an array: `compile()` takes it, the editor refuses it
 
