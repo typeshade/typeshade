@@ -336,7 +336,7 @@ export function emitStmt(s: Stmt, depth: number, be: Backend, parens: ParenMode 
     case 'for': {
       const init = forHeader(s.init, be, parens);
       const update = forHeader(s.update, be, parens);
-      return `${p}for (${init}; ${r(s.cond)}; ${update}) {\n${emitBody(s.body, depth + 1, be, parens)}\n${p}}`;
+      return `${p}for (${init}; ${s.cond.op === 'lit' && s.cond.value === true ? '' : r(s.cond)}; ${update}) {\n${emitBody(s.body, depth + 1, be, parens)}\n${p}}`;
     }
     case 'placeholder':
       return `${p}${be.placeholderStmt(s.tag)}`;

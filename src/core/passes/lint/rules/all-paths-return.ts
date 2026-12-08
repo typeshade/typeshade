@@ -15,8 +15,6 @@ function exitsOnEveryPath(body: readonly Stmt[], discardExits: boolean): boolean
   return body.some((s) => stmtTerminates(s, discardExits));
 }
 const isTrue = (e: Expr): boolean => e.op === 'lit' && e.value === true;
-export const endsInEndlessLoop = (body: readonly Stmt[]): boolean =>
-  body.some((s) => s.s === 'for' && isTrue(s.cond) && !breaksOut(s.body));
 function breaksOut(body: readonly Stmt[]): boolean {
   return body.some((s) =>
     s.s === 'break'
@@ -33,6 +31,8 @@ function stmtTerminates(s: Stmt, discardExits: boolean): boolean {
       return true;
     case 'discard':
       return discardExits;
+    case 'for':
+      return isTrue(s.cond) && !breaksOut(s.body);
     case 'if':
       return (
         s.elseBody !== undefined &&

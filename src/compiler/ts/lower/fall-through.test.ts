@@ -49,12 +49,16 @@ describe('a function whose result type is not void reaches the end of its body',
   it.each([
     ['an infinite for that returns', 'for (;;) { return x; }'],
     ['an infinite while that returns', 'while (true) { return x; }'],
-  ])('refuses %s with the sentence about the loop, not about a path', (_name, body) => {
-    bothRefuse(
-      program(body),
-      'TS8021',
-      `Function "f" returns f32 but its body holds a loop that never exits, and a function needs a "return" after such a loop. Write a "return" after the loop.`,
-    );
+    ['an infinite while that returns on a path', 'while (true) { if (x > 1.) { return x; } }'],
+    [
+      'an infinite while with a break only in an inner loop',
+      'while (true) { for (let i = 0; i < 2; i++) { if (x > 1.) { break; } } return x; }',
+    ],
+  ])('takes %s, and the emit leaves the loop with no condition', (_name, body) => {
+    const halves = bothTake(program(body));
+    expect(halves.result.wgsl).toMatch(/for \(var _w: i32 = 0; ; _w = \(_w \+ 1\)\) \{/);
+    expect(halves.result.wgsl).not.toMatch(/; true;/);
+    expect(halves.result.glsl?.fragment ?? halves.result.glsl?.vertex ?? '').not.toMatch(/; true;/);
   });
 
   it('takes the infinite loop once a return follows it', () => {

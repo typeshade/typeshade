@@ -12530,10 +12530,10 @@ parameter or result is refused as not supported yet. A function whose result typ
 include `undefined` and that has a path to the end of its body without a `return` is refused with
 `TS8021` in the compiler and in the editor. A statement after a statement that returns on every
 path is unreachable, so it does not make such a path. A body that holds a loop that never exits
-(`for (;;)` or `while (true)` with no `break` that leaves it) is refused with its own sentence,
-`Function "f" returns f32 but its body holds a loop that never exits, and a function needs a
-"return" after such a loop. Write a "return" after the loop.`, since Tint reads a function that
-ends in such a loop as one with no return.
+(`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs
+no `return` after it. The emit writes such a loop with no condition, `for (var _w: i32 = 0; ; _w = (_w + 1))`, which
+Tint reads as a loop with no way to the end of the function, where it read the same loop written with the condition
+`true` as one that falls through.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable
