@@ -1,15 +1,13 @@
 import type { RhiDevice, RhiRenderPass } from '../../rhi/rhi.js';
 import {
-  blendConstantOf,
-  scissorOf,
   stencilReferenceOf,
-  viewportOf,
   type Geometry,
   type PassFit,
   type PassHost,
   type PassState,
   type RenderPipeline,
 } from '../program.js';
+import { blendConstantOf, scissorOf, viewportOf } from '../program/pass-calls.js';
 import { TextureImpl } from '../resources.js';
 import type { RenderPass } from '../runtime.js';
 

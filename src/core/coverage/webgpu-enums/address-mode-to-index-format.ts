@@ -29,7 +29,7 @@ export const ADDRESS_MODE_TO_INDEX_FORMAT_ROWS: readonly Row[] = [
     name: '`GPUBlendFactor`',
     covers: ['GPUBlendFactor'],
     evidence:
-      'src/runtime/program.ts#TargetState; src/runtime/program.ts#blendConstantOf; src/runtime/runtime.ts#RenderPass.setBlendConstant',
+      'src/runtime/program.ts#TargetState; src/runtime/program/pass-calls.ts#blendConstantOf; src/runtime/runtime.ts#RenderPass.setBlendConstant',
     note: '17 members. passed through; src1 factors need @blend_src; constant factors read the blend constant, set by RenderPass.setBlendConstant or RenderState.blendConstant',
     webgpu: gap(
       15,
