@@ -1850,7 +1850,7 @@ export function lowerParamDefaults(
   for (const [i, node] of nodes) {
     const want = stub.params[i]!.type;
     const before = diagnostics.length;
-    const lowered = lowerLocalDefault(stub, i, final, diagnostics, (into) =>
+    const lowered = lowerLocalDefault(stub, i, final, node, diagnostics, (into) =>
       scope.lower.expression(node, sourceFile, scope, into, want),
     );
     if (!lowered) {

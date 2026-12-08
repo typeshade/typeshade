@@ -133,6 +133,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A default of a local function that reads a name nothing declares is refused where it is written** (bug fix,
+  OD-13, left by #2115). Before, `const f = (a: f32 = nope): f32 => a; return f(3.);` inside a function
+  compiled, because the default of a local function is read where a call omits it and a name it could not find
+  was taken for a local of the enclosing function, while the editor said `TS2304`. Now both halves give `TS8022`,
+  `Unknown identifier "nope".` (or `TS8004` for a call), at the default. A name that the enclosing function does
+  declare (a local, a later local, a local function) still waits for a call that omits the default, which is
+  refused as `not supported yet`. A default that reads a declared local and an unknown name gives the sentence
+  for the unknown name only. The change adds 0 bytes to each bundle.
 - **A ternary over a texture, a sampler or a runtime-sized array is refused** (bug fix, Rule 12.6, Rule 12.7, OD-13,
   the ternary half of #2115). Before, `compile()` took `c ? a : b` over two textures, two samplers or two
   runtime-sized arrays, as `textureLoad(c ? a : b, …)` or `(c ? a : b)[0]`, and emitted a `var` of that type, which
