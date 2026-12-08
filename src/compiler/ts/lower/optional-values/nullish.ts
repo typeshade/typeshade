@@ -23,6 +23,7 @@ import {
   valueOf,
 } from '../../optional.js';
 import { retargetIntLitCtx } from '../../lit-coerce.js';
+import { refuseReadonlyWrite } from '../class-access.js';
 import { pushDiag } from './diagnostic.js';
 import { anOf } from './sentences.js';
 import { lowerOptionalOperand, once } from './operands.js';
@@ -92,7 +93,11 @@ export function lowerNullishAssign(
     const place = isMemberPath(node.left)
       ? scope.lower.lvalue(node.left, sourceFile, scope, diagnostics)
       : lowerOptionalOperand(node.left, sourceFile, scope, diagnostics);
-    if (place === undefined) return undefined;
+    if (
+      place === undefined ||
+      refuseReadonlyWrite(place, node.left, sourceFile, scope, diagnostics)
+    )
+      return undefined;
     const inner = optionalInner(place.type);
     if (inner === undefined) {
       pushDiag(

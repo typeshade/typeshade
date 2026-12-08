@@ -1,3 +1,4 @@
+import { selectArmRefusal } from './expression-call/select-arm-refusal.js';
 import { refuseUnionUse } from '../union/read.js';
 import { inferredOfExpr, markInferredRead, softDemands } from '../use-inference.js';
 import { markCarriedRead } from '../abstract-const.js';
@@ -256,6 +257,11 @@ export function lowerSelect(
       `Ternary arm type mismatch: ${authorTypeText(ifTrue.type)} vs ${authorTypeText(ifFalse.type)}.`,
       TS_CODES.TYPE_MISMATCH,
     );
+    return undefined;
+  }
+  const refusal = selectArmRefusal(ifTrue.type, scope, 'A ternary');
+  if (refusal !== undefined) {
+    pushDiag(diagnostics, sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
   return scope.selectWithSetup(cond, ifTrue, ifFalse, trueSetup, falseSetup);

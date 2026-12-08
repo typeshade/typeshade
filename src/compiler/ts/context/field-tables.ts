@@ -1,6 +1,5 @@
-import ts from 'typescript';
 import type { StructDecl } from '../../../core/ir/nodes.js';
-import type { PrivateField, RestrictedField } from '../struct-model.js';
+import type { PrivateField, ReadonlyOwner, RestrictedField } from '../struct-model.js';
 import {
   PrivateFieldTable,
   WithheldTable,
@@ -36,10 +35,10 @@ export function restrictedFieldTableOf(
 export function readonlyFieldTableOf(
   structs: readonly {
     readonly decl: StructDecl;
-    readonly readonlyFields?: ReadonlyMap<string, ts.ClassLikeDeclaration>;
+    readonly readonlyFields?: ReadonlyMap<string, ReadonlyOwner>;
   }[],
 ): ReadonlyFieldTable {
-  const out = new Map<string, ReadonlyMap<string, ts.ClassLikeDeclaration>>();
+  const out = new Map<string, ReadonlyMap<string, ReadonlyOwner>>();
   for (const s of structs) {
     if (s.readonlyFields !== undefined && s.readonlyFields.size > 0) {
       out.set(s.decl.name, s.readonlyFields);

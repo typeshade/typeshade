@@ -1,4 +1,4 @@
-import type { Stmt } from '../../../ir/index.js';
+import type { Expr, Stmt } from '../../../ir/index.js';
 import type { LintRule } from '../engine.js';
 
 /** True iff the last reachable Stmt guarantees an exit. A body with a raw/placeholder
@@ -6,27 +6,44 @@ import type { LintRule } from '../engine.js';
 /** Whether every path through `body` ends in a `return`. The front end reads it for a
  *  function whose result is optional (Rule 7.10), before any backend runs. */
 export function alwaysReturns(body: readonly Stmt[]): boolean {
-  if (body.some((s) => s.s === 'raw' || s.s === 'placeholder')) return true;
-  if (body.length === 0) return false;
-  return stmtTerminates(body[body.length - 1]);
+  return exitsOnEveryPath(body, true);
 }
-function stmtTerminates(s: Stmt): boolean {
+export const reachesEndOnlyThroughDiscard = (body: readonly Stmt[]): boolean =>
+  exitsOnEveryPath(body, true) && !exitsOnEveryPath(body, false);
+function exitsOnEveryPath(body: readonly Stmt[], discardExits: boolean): boolean {
+  if (body.some((s) => s.s === 'raw' || s.s === 'placeholder')) return true;
+  return body.some((s) => stmtTerminates(s, discardExits));
+}
+const isTrue = (e: Expr): boolean => e.op === 'lit' && e.value === true;
+export const endsInEndlessLoop = (body: readonly Stmt[]): boolean =>
+  body.some((s) => s.s === 'for' && isTrue(s.cond) && !breaksOut(s.body));
+function breaksOut(body: readonly Stmt[]): boolean {
+  return body.some((s) =>
+    s.s === 'break'
+      ? true
+      : s.s === 'if'
+        ? s.arms.some((arm) => breaksOut(arm.body)) ||
+          (s.elseBody !== undefined && breaksOut(s.elseBody))
+        : false,
+  );
+}
+function stmtTerminates(s: Stmt, discardExits: boolean): boolean {
   switch (s.s) {
     case 'return':
       return true;
     case 'discard':
-      return true;
+      return discardExits;
     case 'if':
       return (
         s.elseBody !== undefined &&
-        s.arms.every((arm) => alwaysReturns(arm.body)) &&
-        alwaysReturns(s.elseBody)
+        s.arms.every((arm) => exitsOnEveryPath(arm.body, discardExits)) &&
+        exitsOnEveryPath(s.elseBody, discardExits)
       );
     case 'switch':
       return (
         s.defaultBody !== undefined &&
-        s.cases.every((c) => alwaysReturns(c.body)) &&
-        alwaysReturns(s.defaultBody)
+        s.cases.every((c) => exitsOnEveryPath(c.body, discardExits)) &&
+        exitsOnEveryPath(s.defaultBody, discardExits)
       );
     default:
       return false;

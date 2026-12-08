@@ -913,7 +913,7 @@ rules are WGSL's, one per signature shape. The componentwise builtins (`min`, `m
 `step`, `smoothstep`, `atan(y, x)`, `fma`, `distance`, `dot`, `reflect`, `faceForward`
 and the rest) take arguments of one type. `min` and `max` also accept a scalar beside a vector
 and lower it to a vector splat (`vec3(x)`); the other builtins refuse that shape with the same
-fix. Two kinds of one shape still need the cast: `f32(x)` or `i32(x)` for a builtin that takes
+fix, `mix(a, b, t)` on a vector of `f64` among them (`mix(d, x, t)` with a scalar `x` names `vec2f64(f64(x))`). Two kinds of one shape still need the cast: `f32(x)` or `i32(x)` for a builtin that takes
 both, and the float cast alone for one with no integer form, so `x ** n` with an `i32` `n`
 names `f32(n)` (#616). Two vector sizes are refused as such. `mix(a, b, t)` alone takes `t` as the vectors' type or a scalar of their element kind,
 and `mod(x, y)` a scalar `y` against a vector `x`. `refract` takes a scalar eta, `ldexp` an `i32`
@@ -978,6 +978,11 @@ entry can reach it: the check closes over the call graph, so `discard` inside a 
 vertex entry calls is rejected too, naming the helper and the entry. The three screen-space
 derivatives (`fwidth`, `dpdx`, `dpdy`) are fragment-only by the same rule. `discard()` is refused
 with the remedy: `discard` is a statement, written without the parentheses.
+
+A function whose result is not `void` may end in `discard` on a path where another path returns: both
+halves read `if (p.x > 1.) { discard; } else { return vec4(1.); }` as returning on every path. The emit
+adds a `return` of the zero value of the result after it, because WGSL reads `discard` as a statement
+that falls through. A path that reaches the end with no `return` and no `discard` is still `TS8021`.
 
 `**` is float-only, as WGSL's `pow` is on both targets: `i32 ** i32` is rejected rather than emitted
 as `pow(i32, i32)`, which neither compiler accepts.
@@ -1846,6 +1851,10 @@ call passes that argument. A call that omits it is refused once, at the default,
 default for "b" of "f" is "k", and a default of a local function is read in the module's scope, where it
 cannot read a local of the enclosing function: not supported yet. Pass the argument at each call that
 omits "b".`
+
+The type of that default is still checked, with or without a call that omits it. The compiler lowers the default
+inside the local function, where the locals it reads are visible, and a default whose type is not its parameter's is
+`TS8003` with the sentence of a module-level function: `The default for "a" is i32, and the parameter is f32.`
 
 A default may not read another parameter of the same function, or `this`. At the call site that
 parameter is an expression rather than a value, so `b: f32 = a * 2.` would emit the argument for
@@ -3930,6 +3939,11 @@ export function fs(uv: location<0, vec2>): vec4 {
 A `readonly` field may be assigned in a constructor of the class that declares it and nowhere
 else (TS8005), which is TypeScript's rule; `readonly` is shallow, as TypeScript's is, so
 `p.pos.x = 1.` on a `readonly pos` writes into what the field holds and stands.
+
+A `readonly` field of an interface or of a type alias has no constructor to assign it, so every write to
+it is TS8005: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may
+assign it.`, or `… and an object type has no constructor that may assign it.` for a type alias. That holds for `=`, a compound assignment, `||=`, `&&=` and `??=`, and the editor shows no
+TS2540 beside it. A class field gives the sentence that names the constructor, for the same operators.
 
 Field initializers run in TypeScript's order (Rule 8.14): a base's in its constructor, then, when
 `super(...)` returns, the derived class's parameter properties and its own initializers, then the
@@ -12512,7 +12526,14 @@ A union of two or more GPU types, `f32 | vec3`, is held as `{ tag: u32, m0, m1, 
 positions an optional has (change 0160, Rule 7.10). The tag is set from the member written and
 read by a narrowing test. A union of an optional member takes one more tag value for the absent
 state. A union in a binding, a module variable, an override or an entry's or a kernel function's
-parameter or result is refused as not supported yet.
+parameter or result is refused as not supported yet. A function whose result type does not
+include `undefined` and that has a path to the end of its body without a `return` is refused with
+`TS8021` in the compiler and in the editor. A statement after a statement that returns on every
+path is unreachable, so it does not make such a path. A body that holds a loop that never exits
+(`for (;;)` or `while (true)` with no `break` that leaves it) is refused with its own sentence,
+`Function "f" returns f32 but its body holds a loop that never exits, and a function needs a
+"return" after such a loop. Write a "return" after the loop.`, since Tint reads a function that
+ends in such a loop as one with no return.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

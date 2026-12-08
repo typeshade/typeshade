@@ -73,6 +73,8 @@ OD-6).
 
 - **`barrierOutsideDispatch` moved to `src/core/barrier-error.ts`** (`Change: none`, internal cleanup). `src/core/cpu-codegen-runtime.ts` imported it from `src/core/intrinsics.ts`, which builds its tables at module scope, so every host bundle carried the whole module for one function. The name, the type and the import path `typeshade` do not change. Bundle bytes before on `main` at `847792a5`, after: `typeshade/algorithms` 71973, 69160; `typeshade/random` 53395, 50647; `typeshade/emit` 128578, 128579 (budget 128579); `typeshade/runtime` 186798, 186798; `typeshade/fuse` 127495, 127495. No budget or ceiling changes.
 - **Three budgets of `scripts/bundle-budget.json` are set to the measured size of `main`** (`Change: none`). `bun scripts/bundle-boundary.ts` failed on `main` at `aff222b9`. Pull requests #2116, #2114 and #2115 each passed alone and measure more together. Before, after: `typeshade/runtime` `bytes` 187057, 187060; `typeshade/fuse` `split.initial` 17837, 17839 and `split.total` 127823, 127830. Each number is under its ceiling (188665, 18300, 130250). No ceiling changes.
+- **Four budgets of `scripts/bundle-budget.json` are set to the measured size of the pull request that closes five gaps of the two halves** (`Change: none, Rule 12.4`, OD-18). The editor filters, the readonly table of an interface, the check of the default of a local function and the return after a `discard` add code to three bundles. Before on `main` at `77143843`, after (all at or under the ceilings of `scripts/bundle-ceiling.json`): `typeshade/runtime` `bytes` 187102, 187108 and split total 188889, 188893 (ceilings 188665 and 190230); `typeshade/emit` `bytes`, split initial and split total 129042, 129072 (ceiling 130835); `typeshade/fuse` `bytes` 127567, 127568 and split total 127867, 127881 (ceilings 129785 and 130250). `typeshade/runtime` split initial stays 54001, under its budget 54004 and ceiling 54010. No ceiling changes.
+- **The budget of `typeshade/fuse` `bytes` rises by two bytes** (`Change: none, Rule 12.4`). The check of a missing return now reads every statement of a body, and a body that ends in a loop that never exits has its own sentence. Before on `main` at `7f32d285` merged into this branch, after: `typeshade/fuse` `bytes` 127565, 127567 (budget 127567, ceiling 129785). No ceiling changes.
 
 - **A host that dispatches or draws into its own pass names the encoder that began the pass**
   (change 0173, closes OUT-D19 for host passes). `ComputePipeline.dispatch(pass, bindings,
@@ -143,6 +145,102 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   diagnostics keep the authored name. A program without such a parameter emits the same bytes. Rule 3.2
   and surface §62 now state the entry parameter and the entry struct field in two sentences: a vertex
   input struct field of such a name keeps its spelling, since its attribute `a0_sfetch` hides nothing.
+
+- **A field that a derived type declares again without `readonly` is writable** (bug fix, Rule 12.4, OD-13). Before,
+  `interface B { readonly r: f32 }` with `interface S extends B { r: f32 }` and a write to `t.r` was refused with `TS8005`,
+  and so was the same shape with classes on `main`, where TypeScript takes both. Now the struct table drops the base's
+  readonly mark for a field the derived type declares without `readonly`, as it already did for a restricted field. A
+  derived type that keeps `readonly`, and a base field it does not declare again, stay refused.
+
+- **The default of a local function that reads a local is checked against its parameter's type** (bug fix, Rule 12.4,
+  OD-13, left by #2115 and #2124). Before, `const n: i32 = 1; const f = (a: f32 = n): f32 => a; return f(3.);`
+  compiled in both halves, because the compiler reads such a default only where a call omits the argument, and no call
+  did. A module-level function and a local function whose default reads a module constant gave `TS8003` for the same
+  mismatch. Now the compiler lowers the default inside the local function, where `n` is visible, and gives `TS8003`,
+  `The default for "a" is i32, and the parameter is f32.`, at the default, in both halves. A call that omits the
+  argument still gets the `TS8099` "not supported yet" sentence beside it. A default of the right type is unchanged.
+
+- **The editor takes a list of vector operations passed to an optional array parameter** (bug fix, Rule 12.7, left
+  by #2123). Before, `function h(a?: array<vec3, 2>): vec3 { … }` with `const w = h([v * 2., q]);` compiled while the
+  editor said `TS2322` ("Type 'number' is not assignable to type 'vec3'") on `v * 2.`, because TypeScript reports an
+  optional parameter at the element and #2123 read a report at the whole argument. Now the editor drops the report on an
+  element of a list argument whose own shape is the shape of its slot. A wrong sibling keeps its own sentence:
+  `h([v * 2., 1.])` gives one `TS8003` for element 1, and `h([v * 2.])` gives one `TS8019`, where each had a
+  `TS2322` beside it.
+
+- **A write to a readonly field of an interface or a type alias is refused, and so is `??=` on a readonly field** (bug fix,
+  Rule 12.4, OD-13). Before, `interface S { readonly r: f32 }` with `let t = s; t.r = 3.;` (or `+=`) and
+  `class S { readonly r: f32 | undefined; … }` with `t.r ??= 3.;` compiled with no word while the editor said
+  `TS2540`, and `||=` or `&&=` on an interface field gave `TS8099`. Now both halves give `TS8005` naming the field, with
+  no `TS2540` beside it: `Cannot assign to "t.r" — "r" is readonly, and an interface has no constructor that may assign
+it.` for an interface, `… and an object type has no constructor that may assign it.` for a type alias, and the sentence of a class field for a class. A `readonly` field is still
+  written where the value is created.
+
+- **A function whose last path is `discard` is taken by the editor, and the emit returns after it** (bug fix,
+  Rule 7.10, Rule 12.7, OD-13). Before, `@fragment export function fs(p: builtin<"position">): vec4 { if (p.x > 1.) { discard; } else { return vec4(1.); } }`
+  compiled while the editor said `TS2366` (and `TS2355` for a body that is only `discard;`). Tint refuses the
+  old emit with "missing return at end of function", because WGSL reads `discard` as a statement that falls
+  through. Now the editor takes the form, and WGSL and GLSL end the function with `return` of the zero value of
+  the result when every path ends in a `return` or a `discard` and one of them is a `discard`. A path that
+  reaches the end with neither is still `TS8021`. The editor reads a `switch` with a `default` as the compiler does:
+  every clause ends in a return, a throw or a discard.
+
+- **A default of a local function that reads a name nothing declares is refused where it is written** (bug fix,
+  OD-13, left by #2115). Before, `const f = (a: f32 = nope): f32 => a; return f(3.);` inside a function
+  compiled, because the default of a local function is read where a call omits it and a name it could not find
+  was taken for a local of the enclosing function, while the editor said `TS2304`. Now both halves give `TS8022`,
+  `Unknown identifier "nope".` (or `TS8004` for a call), at the default. A name that the enclosing function does
+  declare (a local, a later local, a local function) still waits for a call that omits the default, which is
+  refused as `not supported yet`. A default that reads a declared local and an unknown name gives the sentence
+  for the unknown name only. The change adds 0 bytes to each bundle.
+- **A ternary over a texture, a sampler or a runtime-sized array is refused** (bug fix, Rule 12.6, Rule 12.7, OD-13,
+  the ternary half of #2115). Before, `compile()` took `c ? a : b` over two textures, two samplers or two
+  runtime-sized arrays, as `textureLoad(c ? a : b, …)` or `(c ? a : b)[0]`, and emitted a `var` of that type, which
+  Tint refuses (`function-scope 'var' must have a constructible type`, `runtime-sized arrays cannot be used in
+the <function> address space`). Now both halves refuse it with `TS8003`, `A ternary cannot take texture_2d<f32>
+arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and
+select between the results.` A struct that holds a runtime-sized array has its own sentence, as for `select`.
+  A vector, a matrix, a fixed-size array and a struct still lower to an `if`. Measured on Tint (Chromium,
+  SwiftShader, 2026-12-08): the three refused forms fail, and their neighbours pass. The change adds 0 bytes to
+  each bundle.
+- **A function that reaches the end of its body with no `return` is refused by the front end** (bug fix, Rule 12.6,
+  OD-13). Before, `function f(x: f32): f32 { if (x > 0.) return 1.; }` gave `TS8015` from the backend, `Backend emit
+failed: … all-paths-return (fn f): fn 'f' returns non-void but a code path falls through without return`, in
+  `compile()`, and `typescript 2366` in the editor. Now both halves give `TS8021`, `Function "f" returns f32 but a
+path reaches the end of its body without a "return". Return a value on every path.`, at the result type.
+  A function with an optional result, a `void` function and a body that ends in a `return` or a `discard` are
+  unchanged. The change adds 0 bytes to each bundle.
+- **A wrong option of `location<…>` reads as one sentence in the editor** (bug fix, Rule 12.4, OD-13, closes
+  OUT-D27). Before, `location<0, vec4, { invariant: 1 }>` showed the `TS8028` sentence of the compiler and, beside it,
+  `TS2344`, `Type '{ invariant: 1; }' does not satisfy the constraint …`. The same held for `interpolate: "bad"`,
+  `blend_src: 2` and an enum member. Now the editor shows the sentence alone, as `compile()` gives it. A
+  `TS2344` stays where the compiler takes the form (a generic alias whose constraint the argument breaks).
+  This reverses the line of the OUT-D27 entry below that says the `TS2344` of `location<…>` stays. The change
+  adds 0 bytes to each bundle.
+- **`||=` and `&&=` on a read-only target give the sentence of `=`** (bug fix, Rule 12.5, OD-13, closes
+  the `||=` row of OUT-D11). Before, `t.r ||= 3.` on a `readonly` field, `frame.time ||= 3.` on a uniform
+  and `t ||= true` on a `const` gave `TS8099`, `Unsupported expression statement "t.r ||= 3.;".`, which does
+  not name the field. Now both halves give the sentence that `=` gives: `TS8005`, `Cannot assign to "t.r" —
+"r" is readonly, so only the constructor of "S" may assign it.`, `Cannot assign to "frame" — it is a
+read-only resource.` or `Cannot assign to "t" — it is declared with const.` A writable target keeps
+  `TS8099`. The change adds 0 bytes to each bundle.
+
+- **`mix` of a vector of doubles refuses a scalar as its second argument** (bug fix, Rule 5.3, Rule 12.7
+  and surface section 10; finding OUT-D22 of `docs/audits/2026-12-outer-duplication.md`). Before,
+  `mix(d2, f, f)` with a `vec2f64` `d2` and an `f32` `f` compiled, and the editor drew `typescript 2769`.
+  Now both halves give the one `TS8036`: _mix takes arguments of one type; the first is vec2f64, this one
+  f32. Splat the scalar to the vector's size as doubles: vec2f64(f64(x))._ An `f64` scalar names
+  `vec2f64(x)`. `mix` of an `f32` vector with a scalar had this refusal already, and `mix(d2, d2, f)` is
+  still taken. Tint accepted the WGSL that the old form emitted, so the refusal rests on the language rule
+  and not on Tint. The change adds 0 bytes to each bundle.
+
+- **The editor takes an array literal argument that holds an operation on a vector** (bug fix, Rule 12.7,
+  OD-12 and OD-13; finding OUT-D8 of `docs/audits/2026-12-outer-duplication.md`). Before,
+  `h([v * 2., q])` with `h(a: array<vec3, 2>)` compiled, and the editor drew `typescript 2345` on the list
+  (the editor read `v * 2.` as a `number`). Now both halves take it. The same list with an element of the wrong
+  size, `h([w * 2., q])` with a `vec2` `w`, is still refused by both halves with the one `TS8003`. The compiler
+  is unchanged, and no diagnostic text changes. The change adds 0 bytes to each bundle.
+
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a

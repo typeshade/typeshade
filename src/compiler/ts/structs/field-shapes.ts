@@ -28,7 +28,7 @@ import { classDiag, diag } from './diagnostics.js';
 import { setEntryAttributes } from './entry-io.js';
 import { contractMemberOf } from './contract-signature.js';
 import { memberNameDiag } from './member-name-diag.js';
-import type { ContractMethod } from '../struct-model.js';
+import type { ContractMethod, ReadonlyOwner } from '../struct-model.js';
 
 export function promoteClassValues(
   structs: readonly CollectedStruct[],
@@ -209,6 +209,7 @@ export function signatureFields(
   symbols?: DeclaredSymbolSink,
   withheld?: Set<string>,
   contract?: ContractMethod[],
+  readonlyFields?: Map<string, ReadonlyOwner>,
 ): StructField[] {
   const fields: StructField[] = [];
   for (const member of members) {
@@ -279,6 +280,8 @@ export function signatureFields(
     }
     if (member.questionToken !== undefined) markOmittableField(sourceFile, owner, member.name.text);
     const field: StructField = { name: member.name.text, type };
+    if (member.modifiers?.some((m) => m.kind === ts.SyntaxKind.ReadonlyKeyword))
+      readonlyFields?.set(member.name.text, member.parent as ReadonlyOwner);
     let unknownAttribute = false;
     for (const d of typeDecoratorsOf(member))
       if (checkAttributeName(diagnostics, sourceFile, d, 'a struct field')) unknownAttribute = true;

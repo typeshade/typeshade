@@ -970,6 +970,36 @@ ${stage === 'fragment' ? '  if (uv.x > 0.5) {\n    return vec4(1., 0., 0., 1.);\
 `;
 };
 
+/** A render pair whose fragment ends every path in a `return` or a `discard`, the one-sided forms
+ *  that a program has one meaning for: the editor takes them, and the lowering ends each function
+ *  with the return of a zero value, since Tint reads a `discard` as a statement that falls
+ *  through (`missing return at end of function`). */
+const DISCARD_ENDED_BODIES: readonly { readonly id: string; readonly body: string }[] = [
+  {
+    id: 'discard in else',
+    body: 'if (uv.x > 0.5) { discard; } else { return vec4(1., 0., 0., 1.); }',
+  },
+  { id: 'discard last', body: 'if (uv.x > 0.5) { return vec4(1., 0., 0., 1.); } discard;' },
+  {
+    id: 'discard in a switch default',
+    body: 'switch (i32(uv.x * 4.)) { case 0: { return vec4(1., 0., 0., 1.); } default: { discard; } }',
+  },
+];
+
+const discardEndedSource = (body: string): string => `"use typeshade";
+interface VsOut {
+  pos: builtin<"position">;
+  uv: location<0, vec2>;
+}
+@vertex export function vs(i: builtin<"vertex_index">): VsOut {
+  const x = f32(i) * 0.5;
+  return { pos: vec4(x, x, 0., 1.), uv: vec2(x, x) };
+}
+@fragment export function fs(uv: location<0, vec2>): vec4 {
+  ${body}
+}
+`;
+
 /** The programs of #612 and their neighbours: `main` and `fs_` gave `main__impl` and `fs__impl`,
  *  `fs` is the name that always worked, and `fs` beside a helper `fs_impl` gave two definitions. */
 const ENTRY_WRAPPER_SOURCES: readonly { readonly id: string; readonly source: string }[] = [
@@ -981,6 +1011,10 @@ const ENTRY_WRAPPER_SOURCES: readonly { readonly id: string; readonly source: st
     source: wrapperSource('fragment', 'fs', true),
   },
   { id: 'entry-wrapper/vertex main', source: wrapperSource('vertex', 'main') },
+  ...DISCARD_ENDED_BODIES.map(({ id, body }) => ({
+    id: `entry-wrapper/fragment ${id}`,
+    source: discardEndedSource(body),
+  })),
 ];
 
 /** The entry-wrapper programs, judged as examples are. */

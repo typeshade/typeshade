@@ -92,7 +92,7 @@ describe('a namespace member that the file declares is the TS8014 alone (Rule 12
           ['TS8014', namespaceText('N')],
           ['TS8028', interpolateSentence],
         ],
-        ['typescript 2344'],
+        [],
       );
     });
   }
@@ -155,7 +155,7 @@ describe('a pair written with named elements (Rule 12.7)', () => {
       bothSay(
         bothHalves(build('', 'interpolate: [type: "linear", sampling?: "centroid"]')),
         [['TS8028', TI3('sampling?: "centroid"')]],
-        ['typescript 2344'],
+        [],
       );
     });
   }

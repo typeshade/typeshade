@@ -10,6 +10,7 @@ import type { DiagnosticFilterRule, DiagnosticFilterContext } from './types.js';
 import {
   isGpuArithmeticAssignment,
   isGpuArithmeticArgument,
+  isGpuArithmeticListElement,
   isGpuArithmeticOverloadCall,
 } from './gpu-arithmetic.js';
 import {
@@ -17,6 +18,7 @@ import {
   isGpuAssertionOfOneShape,
   isLostBrandElement,
 } from './erased-value.js';
+import { isDiscardEndedBody } from './discard-ending.js';
 import { ruleCodeOf } from './rule-code.js';
 import {
   isAttributeOnTopLevelFunction,
@@ -50,6 +52,17 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
     code: 2366,
     reason: 'Fall-through in a nullable result yields its absent value (0099 D3).',
     when: isNullableImplicitReturn,
+  },
+  {
+    code: 2366,
+    reason:
+      'A path that ends in "discard" leaves the function as a return does (Rules 7.10, 12.7).',
+    when: isDiscardEndedBody,
+  },
+  {
+    code: 2355,
+    reason: 'A body whose every path ends in "discard" has no return to write (Rules 7.10, 12.7).',
+    when: isDiscardEndedBody,
   },
   {
     code: 1206,
@@ -172,6 +185,15 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
       'still report. Still hidden, because TypeScript stopped at the argument this rule ' +
       'dropped: a later argument wrong in a way that is not a vector shape. Issue #43.',
     when: isGpuArithmeticArgument,
+  },
+  {
+    code: 2322,
+    reason:
+      'An element of a list passed as an argument that applies a vector operation to a vector is ' +
+      "that vector for the compiler, so TypeScript's `number` does not stand. Only the element whose " +
+      'own shape is the shape of its slot is dropped, so a wrong sibling keeps its own sentence ' +
+      '(Rules 12.4, 12.7).',
+    when: isGpuArithmeticListElement,
   },
   {
     code: 2769,
