@@ -169,7 +169,11 @@ hold one. Read each resource where it is used, and select between the results.` 
   function was read with the default dropped: `f(x)` was refused with `TS8019` (_"f" expects 2
   argument(s), got 1._), and a default of the wrong type was not checked. Now `f(x)` is `f(x, 2.0)`, as
   for a top-level function, and a default of the wrong type is refused with `TS8003`. A call with too few
-  arguments says `"f" takes 1 to 2 argument(s), got 0.` The change adds 0 bytes to each bundle.
+  arguments says `"f" takes 1 to 2 argument(s), got 0.` A default is lowered in the module's scope (surface
+  §14), so a default that reads a local of the enclosing function is refused with `TS8022` (_Unknown
+  identifier "v"._); before, it was dropped with no word. The editor showed `TS2322` beside the
+  compiler's sentence for a default of the wrong type in a local function; it shows the sentence alone
+  now. The change adds 0 bytes to each bundle.
 - **A module variable with a declared integer array type takes an untyped module list constant**
   (bug fix, Rule 5.1; audit finding CMP-003). Before, `const xs = [1, 2, 3];` with
   `let ys: array<u32, 3> = xs;` at module scope was refused with `TS8033` (_"ys" is declared

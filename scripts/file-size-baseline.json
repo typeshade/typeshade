@@ -10,7 +10,7 @@
   "src/compiler/ts/lower/expression-call.ts": 842,
   "src/compiler/ts/lower/expression.ts": 881,
   "src/compiler/ts/lower/function.ts": 2218,
-  "src/compiler/ts/module-const.ts": 695,
+  "src/compiler/ts/module-const.ts": 691,
   "src/compiler/ts/module-vars.ts": 639,
   "src/compiler/ts/narrowing.ts": 732,
   "src/compiler/ts/semantic.ts": 684,
