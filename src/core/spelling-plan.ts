@@ -19,7 +19,11 @@ import { eachExpr, eachStmtExpr } from './ir/visit.js';
 import { collectLocals } from './passes/opt/expr-utils.js';
 import { predeclaredFunctionNames } from './passes/predeclared-names.js';
 import { freshSpelling } from './passes/variable-names.js';
-import { entryInterfaceGlobals, GLSL_FRAGMENT_OUTPUT, respellEntryInterface } from './spelling-entry-io.js';
+import {
+  entryInterfaceGlobals,
+  GLSL_FRAGMENT_OUTPUT,
+  respellEntryInterface,
+} from './spelling-entry-io.js';
 import { UnsupportedFeatureError } from './backend.js';
 import {
   GLSL_ES300_BUILTIN_FUNCTIONS,
