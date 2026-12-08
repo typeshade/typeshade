@@ -127,10 +127,16 @@ import {
   type LocalFunctionDecl,
 } from './local-functions/model.js';
 import { bodyReturnsAbsence } from './optional-values.js';
-import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
+import {
+  paramDefaultNodes,
+  recordParamDefaults,
+  setParamDefault,
+  unsupportedDefaultOf,
+} from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
 import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
 import { errorsOf } from './function/errors-of.js';
+import { lowerLocalDefault } from './local-default-reads.js';
 import { inferredArrowValue, lowerArrowValue } from './function/arrow-values.js';
 import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
@@ -1844,9 +1850,16 @@ export function lowerParamDefaults(
   for (const [i, node] of nodes) {
     const want = stub.params[i]!.type;
     const before = diagnostics.length;
-    const lowered = scope.lower.expression(node, sourceFile, scope, diagnostics, want);
+    const lowered = lowerLocalDefault(stub, i, final, diagnostics, (into) =>
+      scope.lower.expression(node, sourceFile, scope, into, want),
+    );
     if (!lowered) {
-      if (final && diagnostics.length === before && !refusalWithin(node)) {
+      if (
+        final &&
+        diagnostics.length === before &&
+        !refusalWithin(node) &&
+        unsupportedDefaultOf(stub, i) === undefined
+      ) {
         pushDiag(
           diagnostics,
           sourceFile,

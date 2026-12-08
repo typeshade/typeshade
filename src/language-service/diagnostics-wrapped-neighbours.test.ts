@@ -57,8 +57,14 @@ describe('a wrong size in each place of a value is refused once, however it is w
     }
   });
 
-  it('refuses a default that reads a local of the enclosing function, in both halves', () => {
-    bothRefuse(MODULE('', '  const f = (x: vec3 = v) => x;'), 'TS8022', 'Unknown identifier "v".');
+  it('refuses a default that reads a local of the enclosing function once, where a call needs it', () => {
+    bothRefuse(
+      MODULE('', '  const f = (x: vec3 = v) => x;\n  const r = f();'),
+      'TS8099',
+      'The default for "x" of "f" is "v", and a default of a local function is read in the ' +
+        "module's scope, where it cannot read a local of the enclosing function: not supported yet. " +
+        'Pass the argument at each call that omits "x".',
+    );
   });
 
   it('refuses a cast of a vec3 to a vec2 and pins the editor list', () => {

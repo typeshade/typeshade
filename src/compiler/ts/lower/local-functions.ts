@@ -12,7 +12,7 @@ import { parseReturnType } from './function-signature.js';
 import { parseParams } from './function-signature/parameters.js';
 import { declarationOf, functionAround } from './closures.js';
 import { functionParams } from './function-types.js';
-import { recordParamDefaults } from './param-defaults.js';
+import { markLocalDefaults, recordParamDefaults } from './param-defaults.js';
 import {
   declaresFunction,
   localFunctionOf,
@@ -121,6 +121,7 @@ export function collectLocalFunctions(
     if (declaredInFunction(decl)) recordLocalFunction(stub, local);
     else recordNamespaceFunction(stub, decl);
     if (fnAt.size === 0) recordParamDefaults(stub, node.parameters, 0, takesWidthCopies(node));
+    if (declaredInFunction(decl)) markLocalDefaults(stub);
     out.push({
       node,
       stub,

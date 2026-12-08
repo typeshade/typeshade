@@ -29,6 +29,10 @@ const holdsRuntimeSizedArray = (
   );
 };
 
+// Why: select lowers to an `if` over a function-scope `var`, and Tint (Chromium 1243, 2026-12-08)
+// refuses that `var` for these types: "function-scope 'var' must have a constructible type" for a
+// texture or a sampler, "runtime-sized arrays cannot be used in the <function> address space" for a
+// runtime-sized array or a struct that holds one. It takes a matrix, a fixed array and a vector.
 export function selectArmRefusal(type: ShaderType, scope: LoweringScope): string | undefined {
   const shown = authorTypeText(type);
   const head = `select cannot take ${shown} arms: `;
