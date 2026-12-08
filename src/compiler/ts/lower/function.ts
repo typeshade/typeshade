@@ -133,6 +133,7 @@ import { bodyReturnsAbsence } from './optional-values.js';
 import { paramDefaultNodes, recordParamDefaults, setParamDefault } from './param-defaults.js';
 import { sayInherited } from './function/say-inherited.js';
 import { isNamespaceConst, namespaceNamesOf } from './function/namespace-names.js';
+import { errorsOf } from './function/errors-of.js';
 import { writtenModuleNames } from './function/written-module-names.js';
 import { checkReferenceAliases } from './references.js';
 import { resolvePendingShares } from './pending-shares.js';
@@ -2197,10 +2198,6 @@ function fillFunctionBodyNow(
       );
     }
   }
-}
-
-function errorsOf(diagnostics: readonly TsCompilerDiagnostic[]): number {
-  return diagnostics.filter((d) => d.category === 'error').length;
 }
 
 function resourceStructsOf(
