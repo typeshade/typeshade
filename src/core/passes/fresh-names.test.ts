@@ -6,9 +6,11 @@ import { bothTake } from '../../testing/both-halves.js';
 import type { ModuleDecl } from '../ir/nodes.js';
 import {
   entryFieldNames,
+  familyIndices,
   freshTemp,
   indexPast,
   namesVisibleIn,
+  nextFamilyIndex,
   tempCounter,
 } from './fresh-names.js';
 
@@ -84,5 +86,26 @@ interface O { p: builtin<"position">; }
     expect(compile(source).wgsl).toBe(result.wgsl);
     expect(result.wgsl).toContain('let _lc0 = ');
     expect(result.wgsl).not.toContain('_lc1');
+  });
+});
+
+describe('familyIndices and nextFamilyIndex skip the used indices of a family (Rule 3.2)', () => {
+  const UNROLL = /^_u(\d+)_/;
+
+  it('reads the first group of digits of each name that matches the family', () => {
+    const used = familyIndices(UNROLL, ['_u0_t', '_u12_x', '_u3', 'u4_t', '_ux_t', '_u00_t', 'a']);
+    expect([...used].sort((a, b) => a - b)).toEqual([0, 12]);
+  });
+
+  it('returns each index once, skipping the used ones', () => {
+    const counter = { n: 0, used: new Set([0, 1, 3]) };
+    expect([nextFamilyIndex(counter), nextFamilyIndex(counter), nextFamilyIndex(counter)]).toEqual([
+      2, 4, 5,
+    ]);
+  });
+
+  it('counts from the seed when no index is used', () => {
+    const counter = { n: 7 };
+    expect([nextFamilyIndex(counter), nextFamilyIndex(counter)]).toEqual([7, 8]);
   });
 });

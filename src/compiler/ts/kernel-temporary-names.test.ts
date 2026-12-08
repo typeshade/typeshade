@@ -1,6 +1,7 @@
 // Verifies: Rule 3.2.
 
 import { describe, expect, it } from 'vitest';
+import { bothTake } from '../../testing/both-halves.js';
 import { hostFace } from './host-face.js';
 
 const SHAPES: Readonly<Record<string, (n: string) => string>> = {
@@ -16,7 +17,9 @@ const SHAPES: Readonly<Record<string, (n: string) => string>> = {
 const NAMES = ['_lc0', '_cse0', '_licm0', '_gv0', '_u0_t'];
 
 function loopsOf(source: string): string[] {
-  const face = hostFace(`"use typeshade";\n${source}`, {
+  const program = `"use typeshade";\n${source}`;
+  bothTake(program);
+  const face = hostFace(program, {
     fileName: '/app/kernel.shade.ts',
     runtime: '/app/runtime.ts',
   });

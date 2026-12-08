@@ -162,4 +162,23 @@ describe('loop-load-reuse temporaries avoid an authored name (Rule 3.2)', () => 
     plain.setBinding('input', [1, 2, 3]);
     expect(withNames.fns.f!(6)).toEqual(plain.fns.f!(6));
   });
+
+  it('skips a module constant named like an unrolled copy', () => {
+    const m = loopLoadReuse(
+      fixture(
+        'let t = input[r] * f32(k + r + 1); values[k] += t + _u0_t;',
+        '6',
+        '3',
+        'const _u0_t: f32 = 0.5;',
+      ),
+    );
+    const names: string[] = [];
+    const visit = (s: Stmt): void => {
+      if (s.s === 'let' || s.s === 'var') names.push(s.name);
+      eachStmtExpr(s, () => {}, visit);
+    };
+    for (const f of m.funcs) for (const s of f.body) visit(s);
+    expect(names.filter((n) => /^_u\d+_t$/u.test(n))).toHaveLength(3);
+    expect(names).not.toContain('_u0_t');
+  });
 });

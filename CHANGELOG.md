@@ -143,8 +143,11 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   name made ANGLE or Tint refuse the shader. Now `namesVisibleIn` and `freshTemp` of
   `src/core/passes/fresh-names.ts` give each temporary a name that no name visible in its function has.
   `unroll`, `scalarize-locals`, `inline-small` and `inline-linear` keep their own index and skip each index
-  of their family that a visible name uses. A program with no clashing name emits the same bytes, a name
-  that only looks like a temporary (`_u5_t`, `_i5a0`) included. Not covered, and tracked apart: `_st`,
+  of their family that a name uses. A program emits the same bytes, unless an authored name has the prefix
+  of an unroll or inline copy (`_u0_`, `_i0`) at an index the pass reaches. Then the copies take the next
+  index. A name such as `_u5_t` or `_i5a0` stays harmless when the pass never reaches its index. The
+  programs of `_dh`, `_inlN_`, `_av`, `_pl` and `_mr_` have no test: no source program fires them, so
+  pass tests hold them. Not covered, and tracked apart: `_st`,
   `_dst` (#2148), the `_spec` and `_flow` entry fields, `_k` and `_gid` (#2139), helper names (#2141) and
   the copy name of an unrolled `t` and `_t` (#2149).
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
