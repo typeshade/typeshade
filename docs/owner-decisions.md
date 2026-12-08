@@ -336,8 +336,12 @@ and every person reads this file before any other document of this repository.
   - 2026-12-08, #2115. A default of a local function that reads a local of the enclosing
     function (`(a: f32 = k) => a`) has one meaning, and a call that omits the argument is still
     refused (`TS8099`, "not supported yet"). The reading needs the capture machinery for a value
-    read at the call. A default that no call uses is not checked: `(a: f32 = nope) => a` compiles
-    when every call passes the argument, and the editor reports `TS2304`.
+    read at the call. A default that no call used was not checked: `(a: f32 = nope) => a` compiled
+    when every call passed the argument, and the editor reported `TS2304`. #2124 closed that part
+    on the same day: both halves give `TS8022`.
+  - 2026-12-08, #2123. `mix(d, f, f)` with a `vec2f64` and two `f32` scalars is refused
+    (`TS8036`), where it compiled before and Tint took the emit. The editor had refused it
+    (`TS2769`). `mix(vec2, f32, f32)` was refused in the same way already (Rule 9.2).
 - Reviews (OD-16):
   - 2026-12-08. The list held five lines. The agent showed the five costs and three choices
     (keep, amend, withdraw), and it recommended to keep the entry. OD-16 lets the agent recommend
