@@ -1,5 +1,5 @@
 import type { RhiDevice } from '../../rhi/rhi.js';
-import { frameScopes } from './recording.js';
+import { frameScopes } from '../runtime/recording.js';
 
 export type PassVerb = 'dispatch' | 'draw';
 

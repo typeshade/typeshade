@@ -30,7 +30,7 @@ import {
   type PendingConsole,
   type Recording,
 } from './runtime/recording.js';
-import { recordsVia, submittedEncoders, type PassCall } from './runtime/host-pass.js';
+import { recordsVia, submittedEncoders, type PassCall } from './program/host-pass-encoder.js';
 import {
   checkManifest,
   ProgramImpl,
