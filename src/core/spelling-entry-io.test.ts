@@ -7,7 +7,7 @@ import { checkDrawnPair } from '../runtime/program/entry-checks.js';
 import { GLSL_WRITER_GLOBALS } from './reserved-words.js';
 import { planSpellings } from './spelling-plan.js';
 import type { ModuleDecl } from './ir/index.js';
-import type { Pack } from './manifest-types.js';
+import type { Pack, PackGlDraw, PackGlVertex } from './manifest-types.js';
 
 const HEADER = '"use typeshade";\n';
 const POSITION = 'vec4(f32(i % 2) * 4. - 1., f32(i / 2) * 4. - 1., 0, 1)';
@@ -21,11 +21,17 @@ const packOf = (source: string): { pack: Pack; wgsl: string; module: ModuleDecl 
   expect(halves.editor).toEqual([]);
   expect(halves.compiler.filter((d) => !ONE_MAIN.test(d))).toEqual([]);
   const { module, wgsl } = halves.result;
-  return { pack: packModule(module, { console: false }), wgsl, module };
+  return { pack: packModule(module, { console: false }), wgsl: wgsl ?? '', module };
 };
 
-const vertexOf = (pack: Pack, entry: string): string => pack.gl!.vertices![entry]!.vertex;
-const fragmentOf = (pack: Pack, entry: string): string => pack.gl!.draws![entry]!.fragment;
+const sourceOf = (stage: PackGlVertex | PackGlDraw | { readonly none: string }): string => {
+  if ('vertex' in stage) return stage.vertex;
+  if ('fragment' in stage) return stage.fragment;
+  throw new Error(stage.none);
+};
+
+const vertexOf = (pack: Pack, entry: string): string => sourceOf(pack.gl!.vertices![entry]!);
+const fragmentOf = (pack: Pack, entry: string): string => sourceOf(pack.gl!.draws![entry]!);
 
 const fragmentBare = (
   w: string,
@@ -121,10 +127,11 @@ describe('an entry parameter named like a name the GLSL writer declares (#2121)'
     (w) => {
       for (const source of [fragmentBare(w), fragmentField(w), vertexInput(w), twoVertices(w)]) {
         const { pack } = packOf(source);
-        for (const v of Object.values(pack.gl!.vertices!))
-          expect(declaresAuthored(v.vertex, w)).toBe(false);
-        for (const d of Object.values(pack.gl!.draws!))
-          expect(declaresAuthored(d.fragment, w)).toBe(false);
+        for (const stage of [
+          ...Object.values(pack.gl!.vertices!),
+          ...Object.values(pack.gl!.draws!),
+        ])
+          expect(declaresAuthored(sourceOf(stage), w)).toBe(false);
       }
     },
   );
