@@ -115,6 +115,14 @@ OD-6).
   a static method follow. The sentence of a plain function is unchanged. A local function and a
   function of a namespace still show their emitted names (`t_g`, `N_g`), as every return sentence
   does for them; that gap stays open.
+- **An enum member as the value of `invariant` is refused, and says why** (bug fix, Rule 6.6 and
+  OD-13, pull request #2106). Before, `builtin<"position", { invariant: E.A }>` at a vertex result
+  compiled with the `invariant` promise dropped and no diagnostic in either half, with
+  `enum E { A, B }` in the file. Now both halves give `TS8028`:
+  `invariant is written "E.A", which the compiler does not read as true or false. …`
+  The same holds for a `const enum`, a member with a value and an alias of a member, at a vertex
+  result, a struct field and a fragment parameter. A string enum keeps its `TS8003` beside it.
+  `true`, `false` and their aliases are read as before. No code or name is added.
 - **A refused `blend_src` or `interpolate` value gives one diagnostic, and says why**
   (bug fix, Rule 12.4 and Rule 6.6, closes #2061). Before, `{ blend_src: N.Z }` (a namespace
   member) gave the `TS8014` of the namespace and the `TS8010` slot sentence of its struct, and

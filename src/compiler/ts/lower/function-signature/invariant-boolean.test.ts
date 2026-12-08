@@ -222,14 +222,7 @@ describe('a quoted member name is the same member (Rule 6.6)', () => {
   });
 });
 
-describe('a qualified name is no new refusal (A2.3: not a gap)', () => {
-  it('an enum member gives what the compiler gave before: nothing', () => {
-    const source = withAliases(vertexResult(value('E.On')), 'enum E { On = 1 }\n');
-    const halves = bothHalves(source);
-    expect(halves.compiler).toEqual([]);
-    expect(halves.editor.every((line) => line.startsWith('typescript '))).toBe(true);
-  });
-
+describe('a namespace member is no new refusal (A2.3: not a gap)', () => {
   it('a namespace member gives the TS8014 of the namespace and no TS8028', () => {
     const source = withAliases(
       vertexResult(value('N.Yes')),
