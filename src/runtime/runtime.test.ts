@@ -3025,9 +3025,10 @@ describe('render-state fields and pass calls on WebGPU (proposal 0064, PR-1)', (
     const { fake, program } = await setup();
     const a = await program.render({ blendConstant: [1, 0, 0, 1] });
     const b = await program.render({});
-    const host = fake.device.createCommandEncoder().beginRenderPass({});
-    a.draw(host, { tint: [1, 0, 0, 1] }, geometry);
-    b.draw(host, { tint: [1, 0, 0, 1] }, geometry);
+    const encoder = fake.device.createCommandEncoder();
+    const host = encoder.beginRenderPass({});
+    a.draw(host, { tint: [1, 0, 0, 1] }, geometry, { encoder });
+    b.draw(host, { tint: [1, 0, 0, 1] }, geometry, { encoder });
     expect(fake.commands.filter((c) => /^(setBlendConstant|draw) /.test(c))).toEqual([
       'setBlendConstant 1,0,0,1',
       'draw 3',
@@ -3778,8 +3779,9 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
   });
 
   it('applies the reference of a declared pipeline on a host encoder, and sets nothing for an undeclared one', async () => {
-    const { rt, program } = await setup();
+    const { fake, program } = await setup();
     const calls: string[] = [];
+    const encoder = fake.device.createCommandEncoder();
     const host = {
       setPipeline: () => {},
       setBindGroup: () => {},
@@ -3788,11 +3790,10 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
       setStencilReference: (r: number) => calls.push(`setStencilReference ${r}`),
       draw: (n: number) => calls.push(`draw ${n}`),
     };
-    void rt;
     const st1 = await program.render({ depth: { ...STENCIL, stencil: { reference: 1 } } } as never);
     const st0 = await program.render({ depth: STENCIL } as never);
-    st1.draw(host, tint, geometry);
-    st0.draw(host, tint, geometry);
+    st1.draw(host, tint, geometry, { encoder });
+    st0.draw(host, tint, geometry, { encoder });
     expect(calls).toEqual(['setStencilReference 1', 'draw 3', 'draw 3']);
   });
 
@@ -3848,7 +3849,8 @@ describe('stencil, depth bias and the sample mask on WebGPU (proposal 0064, PR-2
       setStencilReference: (r: number) => calls.push(`setStencilReference ${r}`),
       draw: (n: number) => calls.push(`draw ${n}`),
     };
-    expect(() => st.draw(host, tint, geometry)).not.toThrow();
+    const encoder = fake.device.createCommandEncoder();
+    expect(() => st.draw(host, tint, geometry, { encoder })).not.toThrow();
     expect(calls).toEqual(['draw 3']);
   });
 
@@ -4988,10 +4990,11 @@ ${writes}
   });
 
   it('refuses a render draw whose uniform binding is too large, before the pass is set (R5)', async () => {
-    const { rt: made } = sized({ maxUniformBufferBindingSize: 8 });
+    const { fake, rt: made } = sized({ maxUniformBufferBindingSize: 8 });
     const rt = await made;
     const pipeline = await rt.load(manifest(DRAW)).render();
     const calls: string[] = [];
+    const encoder = fake.device.createCommandEncoder();
     const pass = {
       setPipeline: () => calls.push('setPipeline'),
       setBindGroup: () => calls.push('setBindGroup'),
@@ -4999,7 +5002,7 @@ ${writes}
       draw: () => calls.push('draw'),
     };
     expect(() =>
-      pipeline.draw(pass as never, { tint: new Float32Array(4) }, { count: 3 }),
+      pipeline.draw(pass as never, { tint: new Float32Array(4) }, { count: 3 }, { encoder }),
     ).toThrowError(
       '"fs" (typeshade-input.ts:7), binding "tint" (vec4<f32>) is 16 bytes; this device binds at most 8 bytes in one uniform binding (maxUniformBufferBindingSize).',
     );

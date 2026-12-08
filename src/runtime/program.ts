@@ -433,8 +433,15 @@ export interface ComputePipeline<B = Bindings> {
   readonly workgroupShape: readonly [number, number, number];
   /** Record a dispatch into the host's encoder or compute pass, or a frame's.
    *  Escape hatch (Rule 11.17): the host's `GPUCommandEncoder` or `GPUComputePassEncoder`, which
-   *  the dispatch records into; WebGL2 takes a frame only. */
-  dispatch(target: object, bindings: B, workgroups: number | readonly number[]): void;
+   *  the dispatch records into; WebGL2 takes a frame only. A compute pass needs `{ encoder }`,
+   *  the `GPUCommandEncoder` that began it (change 0173); a host submits that encoder with
+   *  `rt.submit(encoder)`, and the runtime cannot check that it is the right one. */
+  dispatch(
+    target: object,
+    bindings: B,
+    workgroups: number | readonly number[],
+    host?: { readonly encoder: object },
+  ): void;
 }
 
 /** A render pipeline: a vertex entry, a fragment entry and the state, drawn with bindings by
@@ -444,8 +451,10 @@ export interface RenderPipeline<B = Bindings> {
   readonly fragment: string | null;
   /** Record a draw into the host's render pass, or a frame's.
    *  Escape hatch (Rule 11.17): the host's `GPURenderPassEncoder`, which the draw records into;
-   *  WebGL2 takes a frame's pass only. */
-  draw(pass: object, bindings: B, geometry: Geometry): void;
+   *  WebGL2 takes a frame's pass only. A render pass needs `{ encoder }`, the `GPUCommandEncoder`
+   *  that began it (change 0173); a host submits that encoder with `rt.submit(encoder)`, and the
+   *  runtime cannot check that it is the right one. */
+  draw(pass: object, bindings: B, geometry: Geometry, host?: { readonly encoder: object }): void;
 }
 
 const RESOURCE_KINDS = new Set(['uniform-buffer', 'storage-buffer']);
@@ -1935,10 +1944,18 @@ export class ComputePipelineImpl implements ComputePipeline {
     return this.e.name;
   }
 
-  dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
+  dispatch(
+    target: object,
+    bindings: Bindings,
+    workgroups: number | readonly number[],
+    host?: { readonly encoder: object },
+  ): void {
     // A dispatch the checks refuse fixes no open element (change 0138, Amendment A12, D2).
     const rt = this.program.rt;
-    tentatively(() => rt.recordingInto(target, () => this.#dispatch(target, bindings, workgroups)));
+    const call = { verb: 'dispatch', host } as const;
+    tentatively(() =>
+      rt.recordingInto(target, () => this.#dispatch(target, bindings, workgroups), call),
+    );
   }
 
   #dispatch(target: object, bindings: Bindings, workgroups: number | readonly number[]): void {
@@ -2008,11 +2025,17 @@ export class RenderPipelineImpl implements RenderPipeline {
     return this.fs?.name ?? null;
   }
 
-  draw(target: object, bindings: Bindings, geometry: Geometry): void {
+  draw(
+    target: object,
+    bindings: Bindings,
+    geometry: Geometry,
+    host?: { readonly encoder: object },
+  ): void {
     // A draw the checks refuse, its geometry's among them, fixes no open element (change 0138,
     // Amendment A12, D2).
     const rt = this.program.rt;
-    tentatively(() => rt.recordingInto(target, () => this.#draw(target, bindings, geometry)));
+    const call = { verb: 'draw', host } as const;
+    tentatively(() => rt.recordingInto(target, () => this.#draw(target, bindings, geometry), call));
   }
 
   #draw(target: object, bindings: Bindings, geometry: Geometry): void {

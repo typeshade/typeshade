@@ -52,19 +52,19 @@ export function poolDevice(limits: Record<string, number> = {}) {
     return buffer;
   };
   const begun = { render: 0 };
-  const pass = {
+  const newPass = () => ({
     setPipeline() {},
     setBindGroup() {},
     setVertexBuffer() {},
     dispatchWorkgroups() {},
     draw() {},
     end() {},
-  };
+  });
   const createCommandEncoder = () => ({
-    beginComputePass: () => pass,
+    beginComputePass: newPass,
     beginRenderPass: () => {
       begun.render++;
-      return pass;
+      return newPass();
     },
     copyBufferToBuffer: (_from: object, _at: number, to: FakeBuffer) => {
       staged.push(to);

@@ -11098,8 +11098,26 @@ await frame.submit(); // console lines print here
   ```
 - **A frame** is one encoder: `frame.dispatch()` and `frame.pass(targets, record)`, a render pass
   into textures or a canvas context, then `submit()`. A host that owns its encoders records with
-  `pipeline.dispatch(encoder, …)` and `pipeline.draw(pass, …)` and submits with
-  `rt.submit(encoder)`.
+  `pipeline.dispatch(encoder, …)`, or with `pipeline.dispatch(pass, …, { encoder })` and
+  `pipeline.draw(pass, …, { encoder })` into a pass, and submits with `rt.submit(encoder)`. A
+  host pass needs `{ encoder }`, the `GPUCommandEncoder` that began the pass, because WebGPU gives
+  no way from a pass to its encoder and the runtime holds the buffers of a record until that
+  encoder is submitted. A call into a host pass with no `{ encoder }`, outside `frame.pass`, is
+  refused. `{ encoder }` with a target that is not a host pass is refused. A pass that was given
+  another encoder than before is refused, and so is an encoder that `rt.submit` took already. The
+  runtime cannot check that the encoder is the one that began the pass. A host that submits with
+  `device.queue.submit` gives the runtime no event, and the buffers of that encoder stay until
+  `rt.destroy()`.
+
+  ```ts
+  const pass = encoder.beginComputePass();
+  pipeline.dispatch(pass, { params, xs, out }, 1, { encoder });
+  pass.end();
+  await rt.submit(encoder);
+  pipeline.dispatch(pass, { params, xs, out }, 1);
+  //  ^ refused: dispatch() into a GPUComputePassEncoder needs the encoder that began the pass:
+  //    write dispatch(pass, bindings, workgroups, { encoder }).
+  ```
 - **A pass sets its viewport, scissor and blend constant.** `pass.setViewport(x, y, width, height,
   minDepth?, maxDepth?)` sets a sub-viewport, and its depth range, which is 0 to 1 when the depths
   are omitted. `pass.setScissorRect(x, y, width, height)` clips the draws that follow to a

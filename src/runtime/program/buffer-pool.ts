@@ -9,6 +9,7 @@ export class BufferPool {
   readonly #pending = new Set<Taken[]>();
   readonly #open = new Set<WeakRef<Taken[]>>();
   readonly #refs = new WeakMap<Taken[], WeakRef<Taken[]>>();
+  #depth = 0;
   #destroyed = false;
   constructor(private readonly device: RhiDevice) {}
 
@@ -25,13 +26,19 @@ export class BufferPool {
     return b;
   }
 
+  get scoped(): boolean {
+    return this.#depth > 0;
+  }
+
   within<T>(taken: Taken[], record: () => T): T {
     const outer = this.#taken;
     this.#taken = taken;
+    this.#depth++;
     try {
       return record();
     } finally {
       this.#taken = outer;
+      this.#depth--;
     }
   }
 

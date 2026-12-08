@@ -30,6 +30,7 @@ import {
   type PendingConsole,
   type Recording,
 } from './runtime/recording.js';
+import { recordsVia, submittedEncoders, type PassCall } from './runtime/host-pass.js';
 import {
   checkManifest,
   ProgramImpl,
@@ -422,8 +423,8 @@ export class RuntimeImpl implements Runtime {
     return own;
   }
 
-  recordingInto<T>(target: object, record: () => T): T {
-    const native = this.rhi.toNative((Object(target) as { encoder?: object }).encoder ?? target);
+  recordingInto<T>(target: object, record: () => T, call: PassCall): T {
+    const native = this.rhi.toNative(recordsVia(this.rhi, target, call, this.pool.scoped));
     const rolled = (): T => rolledBack(this.#pending, record);
     const frame = frameScopes.get(native);
     if (frame !== undefined && frame.owner !== this) return frame.scope(rolled);
@@ -455,6 +456,7 @@ export class RuntimeImpl implements Runtime {
       return encoder;
     });
     const owners = encoders.map((e) => this.recordingOf(e));
+    for (const e of encoders) submittedEncoders.add(e);
     const last = owners[owners.length - 1]!;
     last.pending.unshift(
       ...[this.#pending, ...owners.slice(0, -1).map((o) => o.pending)].flatMap((p) => p.splice(0)),
