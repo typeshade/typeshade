@@ -108,12 +108,31 @@ function refusesLocationOptions(
   const optionsSpan = spanOfNode(options, context.sourceFile);
   if (!within(diagnostic.span, optionsSpan)) return false;
   const declaration = spanOfNode(node.parent, context.sourceFile);
+  const alias = ts.isTypeAliasDeclaration(node.parent) ? node.parent.name.text : undefined;
   return compilerErrors.some(
     (error) =>
       OPTION_REFUSAL_CODES.has(String(error.code)) &&
       error.uri === diagnostic.uri &&
       (within(error.span, optionsSpan) ||
-        (error.span.start === declaration.start && error.span.length === declaration.length)),
+        (error.span.start === declaration.start && error.span.length === declaration.length) ||
+        (alias !== undefined && isFieldTypedAs(context, error, alias))),
+  );
+}
+
+function isFieldTypedAs(
+  context: DiagnosticFilterContext,
+  error: TypeshadeDiagnostic,
+  alias: string,
+): boolean {
+  const field = nodeAtPosition(context.sourceFile, error.span.start).parent;
+  return (
+    field !== undefined &&
+    ts.isPropertySignature(field) &&
+    field.type !== undefined &&
+    ts.isTypeReferenceNode(field.type) &&
+    ts.isIdentifier(field.type.typeName) &&
+    field.type.typeName.text === alias &&
+    spanOfNode(field, context.sourceFile).start === error.span.start
   );
 }
 
