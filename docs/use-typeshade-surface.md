@@ -495,6 +495,10 @@ export function fs(v: VsOut): Color {
   locations. This is the common case.
 - A value between stages is linked by its name. GLSL ES 3.00 links a varying by name, and the
   compiler refuses two names at one location (§53).
+- With several vertex or fragment entries, the compiler cannot read the pair that a host draws. The runtime
+  reads it on the WebGPU and the WebGL2 tier. It throws a `TypeError` before any program is built. The cause
+  is a slot with another name, or no vertex output at the slot:
+  `@location(0) leaves "va" as "a" and enters "fb" as "b"; GLSL ES 3.00 links a varying by name, so the two sides of a slot carry one name. Rename one of them, or draw another pair.`
 - A fragment input that writes no location and whose name no vertex result has, or to which two
   vertex results give different locations, is refused (`TS8010`):
   `"FsIn.n" has no location and the vertex results give "n" none: write location<n, T> on it.`
