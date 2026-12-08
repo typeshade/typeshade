@@ -23,7 +23,7 @@ export const DEFAULTS: OceanSettings = {
   fetch: 100000,
   depth: 200,
   choppy: 1,
-  foamThreshold: 0.607,
+  foamThreshold: 0.61,
   foamGain: 20,
 };
 
@@ -124,12 +124,18 @@ export const TERRAIN: TerrainSettings = {
   sandTalus: 0.675,
 };
 
+/**
+ * Albedos. Broadband values of a published table (Wikipedia, "Albedo", sample albedos: desert sand
+ * 0.40, green grass 0.25, bare soil 0.17); the wet factor 0.5 is the ratio of the wet and dry sand
+ * of Angstrom as Lekner and Dorf 1988 cite it. Grass reflects mostly in the near infrared, so its
+ * visible bands are set lower than 0.25. The split into three bands and the rock value are artistic.
+ */
 export const MATERIALS = {
   sand: [0.46, 0.40, 0.30],
   wetFactor: 0.5,
-  rock: [0.19, 0.17, 0.15],
+  rock: [0.2, 0.18, 0.16],
   rockSlope: 0.78,
-  grass: [0.13, 0.30, 0.07],
+  grass: [0.075, 0.11, 0.045],
   grassLine: 3.5,
   soil: [0.2, 0.17, 0.12],
 };

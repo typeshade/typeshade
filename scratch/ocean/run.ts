@@ -31,6 +31,8 @@ try {
   await page.goto(`http://localhost:${port}/?mode=${mode}&${qs.join('&')}`);
   await page.waitForFunction(() => (window as any).__out?.done, null, { timeout: 280000 });
   const out = await page.evaluate(() => (window as any).__out);
+  for (const [name, url] of Object.entries(out.pngs ?? {})) writeFileSync(join(here, name), Buffer.from(String(url).split(',')[1]!, 'base64'));
+  delete out.pngs;
   if (shot && out.png) { writeFileSync(join(here, shot), Buffer.from(String(out.png).split(',')[1]!, 'base64')); delete out.png; }
   else if (shot) await page.screenshot({ path: join(here, shot) });
   mkdirSync(join(here, 'out'), { recursive: true });

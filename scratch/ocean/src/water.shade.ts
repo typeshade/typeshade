@@ -124,15 +124,22 @@ function pixelOf(world: vec3): vec2i {
 @fragment
 export function fs(w: WaterVarying): vec4 {
   const footprint = max(length(dpdx(w.ground)), length(dpdy(w.ground)));
-  let slopes = vec2(0, 0);
+  let labelSlope = vec2(0, 0);
+  let stretch = vec3(0, 0, 0);
   let hidden = O.subgridSlope;
   for (let c: u32 = 0; c < 3; c++) {
     const texel = V.cascades[c].length / 256;
     const seen = max(1 - smoothstep(0.6, 1.6, footprint / texel), V.fadeOff);
-    slopes += textureSample(slope, smp, w.ground / V.cascades[c].length, c).xy * seen;
+    const uv = w.ground / V.cascades[c].length;
+    const sl = textureSample(slope, smp, uv, c);
+    labelSlope += sl.xy * seen;
+    stretch += vec3(sl.z, sl.w, textureSample(disp, smp, uv, c).w) * seen;
     hidden += (1 - seen) * V.cascades[c].variance * w.amplitude * w.amplitude;
   }
-  slopes *= w.amplitude;
+  labelSlope *= w.amplitude;
+  stretch *= w.amplitude;
+  const area = max((1 + stretch.x) * (1 + stretch.y) - stretch.z * stretch.z, 0.25);
+  const slopes = vec2((1 + stretch.y) * labelSlope.x - stretch.z * labelSlope.y, (1 + stretch.x) * labelSlope.y - stretch.z * labelSlope.x) / area;
   const foamAt = textureSample(foam, smp, w.ground / V.cascades[0].length);
   const n = normalize(vec3(-slopes.x, 1, -slopes.y));
   const toEye = normalize(V.camera - w.world);

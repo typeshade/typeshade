@@ -111,7 +111,8 @@ export function terrainFs(t: TerrainVarying): SceneOut {
   const patch = fbm(p / 23, 4);
   const grain = fbm(p / 1.7, 3) * (1 - smoothstep(60, 300, distance(V.camera, t.world)));
   const rockW = smoothstep(M.rockSlope * 0.72, M.rockSlope, tangent + 0.25 * patch);
-  const sandW = clamp(max(s.y, f32(h < 0.3)) * (1 - rockW), 0, 1);
+  const coastal = 1 - smoothstep(4, 9, h + 2 * patch);
+  const sandW = clamp(max(s.y * coastal, 1 - smoothstep(0.2, 0.8, h)) * (1 - rockW), 0, 1);
   const grassW = (1 - sandW) * (1 - rockW) * smoothstep(M.grassLine, M.grassLine + 3, h + 3 * patch);
   const soilW = max(1 - sandW - rockW - grassW, 0);
   const near = 1 - smoothstep(150, 600, distance(V.camera, t.world));
@@ -139,7 +140,8 @@ export function terrainFs(t: TerrainVarying): SceneOut {
   const skyVis = 0.5 + 0.5 * n.y;
   const depth = level - h;
   let sunLight = V.sunIrradiance * clamp(dot(n, sun), 0, 1) * shadow;
-  let skyLight = V.skyIrradiance * skyVis;
+  const ground = (V.sunIrradiance * max(sun.y, 0) + V.skyIrradiance) * 0.2 * (1 - skyVis);
+  let skyLight = V.skyIrradiance * skyVis + ground;
   if (under) {
     const inWater = refract(-sun, vec3(0, 1, 0), 1 / O.index);
     const down = max(-inWater.y, 0.05);

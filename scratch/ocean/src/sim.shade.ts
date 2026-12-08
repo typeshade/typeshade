@@ -150,7 +150,7 @@ export function evolve(gid: builtin<"global_invocation_id">): void {
   const idx = (c * N + y) * N + x;
   const k = wavevector(x, y, c);
   const kl = max(length(k), 1e-5);
-  const phase = omegaOf(kl) * P.time;
+  const phase = -omegaOf(kl) * P.time;
   const e = vec2(cos(phase), sin(phase));
   const seed = h0[idx];
   const hk = cmul(seed.xy, e) + cmul(seed.zw, vec2(e.x, -e.y));
@@ -224,7 +224,7 @@ export function resolve(gid: builtin<"global_invocation_id">): void {
   const f2 = spec[(c * 4 + 2) * plane + at];
   const f3 = spec[(c * 4 + 3) * plane + at];
   const sgn = select(1, -1, ((x + y) & 1) == 1);
-  const lam = P.cascades[c].choppy;
+  const lam = -P.cascades[c].choppy;
   const height = f0.x * sgn;
   const dx = f0.y * sgn * lam;
   const dz = f1.x * sgn * lam;
