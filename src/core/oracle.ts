@@ -46,7 +46,8 @@ import {
   vecMatShaped,
   matMulShaped,
 } from './cpu-runtime.js';
-import { barrierOutsideDispatch, isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
+import { barrierOutsideDispatch } from './barrier-error.js';
+import { isAtomicIntrinsic, isBarrierIntrinsic } from './intrinsics.js';
 import { NORMAL, type Signal } from './oracle/signal.js';
 import { fnWrites } from './passes/effects.js';
 import { consoleArgs, consoleTableRows, type ConsoleMethod, type ConsoleSink } from './console.js';
@@ -59,7 +60,6 @@ export type { CpuValue, CpuStruct } from './cpu-runtime.js';
 /** The `workgroups` a {@link CpuModule.dispatch} takes, re-exported so a caller can name it. */
 export type { WorkgroupCount } from './debug/dispatch.js';
 export { ORACLE_BUILTIN_NAMES, ORACLE_GPU_STUB_NAMES } from './cpu-runtime.js';
-
 interface Ctx {
   consts: Map<string, CpuValue>;
   /** Specialization constants (X-GIS #923) → the selected value, or their default. */
