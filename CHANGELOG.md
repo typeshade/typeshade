@@ -180,7 +180,7 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   GLSL with two underscores. The `_phx_len_` names are built from the planned spelling (`_x` is
   `x_` there). The `_t…_`, `_v_` and `_…_keys` names belong to the WGSL kernel lowering, and Tint
   takes a parameter `_x` there. A WebGL2 kernel with a reduction or a collection is refused by the
-  tier. `typeshade/emit` rises from 128579 to 128942 bytes gzipped (`bytes`, `split.initial`,
+  tier. `typeshade/emit` rises from 128579 to 128959 bytes gzipped (`bytes`, `split.initial`,
   `split.total`), under its ceiling of 130835.
 
 - **An enum member as the value of `invariant` is refused, and says why** (bug fix, Rule 6.6 and
