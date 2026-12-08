@@ -140,7 +140,9 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   `_sfetch(...)` in the stage that reads `storage`. ANGLE refused the shader with a "function name expected"
   error. The parameter now joins the GLSL `members` table, as one named like a built-in function does, so
   the attribute reads `a0_sfetch_` and the copy `_sfetch_`. WGSL, the manifest, the CPU oracle and the
-  diagnostics keep the authored name. A program without such a parameter emits the same bytes.
+  diagnostics keep the authored name. A program without such a parameter emits the same bytes. Rule 3.2
+  and surface §62 now state the entry parameter and the entry struct field in two sentences: a vertex
+  input struct field of such a name keeps its spelling, since its attribute `a0_sfetch` hides nothing.
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a
