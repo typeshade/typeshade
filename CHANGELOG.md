@@ -147,6 +147,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   to fit: -1 is outside u32, which holds 0 to 4294967295 (§13)._; `b += -2147483649` on an `i32`) in place of
   the mismatch sentence. The plain form `b = b + -2147483649` keeps its sentence: that gap stays open. The
   change adds 0 bytes to each bundle.
+- **An entry struct field named like a GLSL built-in function takes a fresh GLSL spelling** (bug fix, Rule
+  3.2; closes #2128). Before, a field `sqrt`, `abs`, `mix` or `texelFetch` of an entry struct emitted `in float
+  sqrt;` and `out float sqrt;`, as a bare entry parameter of that name was already respelled (`sqrt_`). When
+  the stage called that built-in (directly, through a helper, or `texelFetch` through `textureLoad`), ANGLE
+  refused the shader with _function name expected_, and `compile()` said nothing. Now the field follows the
+  parameter: the vertex `out` and the fragment `in` of the slot are `sqrt_` in every module shape, since GLSL
+  links a varying by name. WGSL, the manifest, the reflection and the CPU oracle keep `sqrt`. A program with
+  no such field emits the same bytes.
 - **An entry parameter named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix,
   Rule 3.2; closes #2121). Before, `fs(_sfetch: location<0, f32>)` in a module that reads a `storage<f32[]>`
   emitted `float _sfetch(sampler2D t, int i) {` and `in float _sfetch;`. GLSL ES 3.00 refused it as a

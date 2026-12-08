@@ -9,7 +9,7 @@ export const GLSL_FRAGMENT_OUTPUT = '_ret';
 export const glslVertexInputName = (name: string): string =>
   name.startsWith('_') ? `a0${name}` : `a_${name}`;
 
-function entryInterfaceGlobals(
+export function entryInterfaceGlobals(
   m: ModuleDecl,
   hostStructs: ReadonlySet<string>,
 ): ReadonlyMap<string, ReadonlySet<boolean>> {

@@ -191,3 +191,139 @@ ${STORAGE}const s: mix = { a: 1. };
     expect(fragment).toContain('int w = textureSize(t, 0).x;');
   });
 });
+
+describe('an entry struct field named like a GLSL built-in function (#2128)', () => {
+  const BUILTINS = ['sqrt', 'abs', 'mix', 'texelFetch'] as const;
+  const callOf = (name: string, x: string): string =>
+    name === 'mix'
+      ? `mix(0.0, ${x}, 1.0)`
+      : name === 'texelFetch'
+        ? `(${x} + st[0])`
+        : `${name}(${x})`;
+
+  const calledInFragment = (
+    n: string,
+  ): string => `${STORAGE}interface O { p: builtin<"position">; ${n}: location<0, f32>; }
+@vertex export function vs(${INDEX}): O { return { p: ${POSITION}, ${n}: 0.25 }; }
+@fragment export function fs(o: O): vec4 { return vec4(${callOf(n, `o.${n}`)}, 0.5, 0., 1.); }
+`;
+  const calledInVertex = (
+    n: string,
+  ): string => `${STORAGE}interface O { p: builtin<"position">; ${n}: location<0, f32>; }
+@vertex export function vs(${INDEX}): O { return { p: ${POSITION}, ${n}: ${callOf(n, '0.25')} }; }
+@fragment export function fs(o: O): vec4 { return vec4(o.${n}, 0.5, 0., 1.); }
+`;
+  const throughHelper = (
+    n: string,
+  ): string => `${STORAGE}function h(x: f32): f32 { return ${callOf(n, 'x')}; }
+interface O { p: builtin<"position">; ${n}: location<0, f32>; }
+@vertex export function vs(${INDEX}): O { return { p: ${POSITION}, ${n}: 0.25 }; }
+@fragment export function fs(o: O): vec4 { return vec4(h(o.${n}), 0.5, 0., 1.); }
+`;
+  const bareOnOneSide = (
+    n: string,
+  ): string => `${STORAGE}interface O { p: builtin<"position">; ${n}: location<0, f32>; }
+@vertex export function vs(${INDEX}): O { return { p: ${POSITION}, ${n}: 0.25 }; }
+@fragment export function fs(${n}: location<0, f32>): vec4 { return vec4(${callOf(n, n)}, 0.5, 0., 1.); }
+`;
+  const attributeToo = (n: string): string => `${STORAGE}interface A { ${n}: location<0, f32>; }
+interface O { p: builtin<"position">; ${n}: location<0, f32>; }
+@vertex export function vs(${INDEX}, a: A): O { return { p: ${POSITION}, ${n}: a.${n} }; }
+@fragment export function fs(o: O): vec4 { return vec4(${callOf(n, `o.${n}`)}, 0.5, 0., 1.); }
+`;
+  const severalEntries = (
+    n: string,
+  ): string => `${STORAGE}interface O { p: builtin<"position">; ${n}: location<0, f32>; }
+interface Q { p: builtin<"position">; ${n}: location<0, f32>; k: location<1, f32>; }
+@vertex export function va(${INDEX}): O { return { p: ${POSITION}, ${n}: 0.25 }; }
+@vertex export function vb(${INDEX}): Q { return { p: ${POSITION}, ${n}: ${callOf(n, '0.5')}, k: 1. }; }
+@fragment export function fa(o: O): vec4 { return vec4(${callOf(n, `o.${n}`)}, 0.5, 0., 1.); }
+@fragment export function fb(q: Q): vec4 { return vec4(q.${n}, q.k, 0., 1.); }
+`;
+  const shapes = [
+    calledInFragment,
+    calledInVertex,
+    throughHelper,
+    bareOnOneSide,
+    attributeToo,
+    severalEntries,
+  ];
+
+  const glslOf = (pack: Pack): string[] => [
+    ...Object.values(pack.gl!.vertices!).map(sourceOf),
+    ...Object.values(pack.gl!.draws!).map(sourceOf),
+  ];
+  const varyings = (glsl: string, keyword: 'in' | 'out'): string[] =>
+    [...glsl.matchAll(new RegExp(`^(?:flat )?${keyword} \\w+ (\\w+);$`, 'gmu'))].map((m) => m[1]!);
+
+  it.each(BUILTINS)('%s: no stage declares the built-in name as a varying', (n) => {
+    for (const shape of shapes) {
+      const { pack } = packOf(shape(n));
+      for (const glsl of glslOf(pack)) {
+        expect(varyings(glsl, 'out')).not.toContain(n);
+        expect(varyings(glsl, 'in')).not.toContain(n);
+      }
+    }
+  });
+
+  it.each(BUILTINS)('%s: every fragment in has a vertex out of the same spelling', (n) => {
+    for (const shape of shapes) {
+      const { pack } = packOf(shape(n));
+      const outs = new Set(
+        Object.values(pack.gl!.vertices!).flatMap((s) => varyings(sourceOf(s), 'out')),
+      );
+      const ins = Object.values(pack.gl!.draws!).flatMap((s) => varyings(sourceOf(s), 'in'));
+      expect(ins.length).toBeGreaterThan(0);
+      for (const name of ins) expect(outs.has(name)).toBe(true);
+    }
+  });
+
+  it('a field and a bare parameter of one name take one spelling on the two sides', () => {
+    const { pack } = packOf(bareOnOneSide('sqrt'));
+    expect(vertexOf(pack, 'vs')).toContain('out float sqrt_;');
+    expect(fragmentOf(pack, 'fs')).toContain('in float sqrt_;');
+  });
+
+  it('the built-in called in the fragment only still names the varying alike', () => {
+    const { pack } = packOf(calledInFragment('texelFetch'));
+    expect(vertexOf(pack, 'vs')).toContain('out float texelFetch_;');
+    expect(fragmentOf(pack, 'fs')).toContain('in float texelFetch_;');
+    expect(fragmentOf(pack, 'fs')).toContain('texelFetch(t, ivec2(i % w, i / w), 0)');
+  });
+
+  it('texelFetch through textureLoad keeps the call and respells the field', () => {
+    const { pack } = packOf(`declare const tx: texture_2d<f32>;
+interface O { p: builtin<"position">; texelFetch: location<0, f32>; }
+@vertex export function vs(${INDEX}): O { return { p: ${POSITION}, texelFetch: 0.25 }; }
+@fragment export function fs(o: O): vec4 { return vec4(o.texelFetch + textureLoad(tx, vec2i(0, 0), 0).x, 0.5, 0., 1.); }
+`);
+    expect(fragmentOf(pack, 'fs')).toContain('in float texelFetch_;');
+    expect(fragmentOf(pack, 'fs')).toContain('texelFetch(tx, ');
+    expect(vertexOf(pack, 'vs')).toContain('out float texelFetch_;');
+  });
+
+  it('keeps the authored name on WGSL, in the manifest and in the CPU oracle', () => {
+    const { pack, wgsl } = packOf(severalEntries('sqrt'));
+    expect(wgsl).toContain('sqrt: f32');
+    expect(wgsl).not.toContain('sqrt_');
+    const entry = (name: string) => pack.entries.find((e) => e.name === name)!;
+    expect(entry('fa').inputs!.map((io) => io.name)).toContain('sqrt');
+    expect(entry('va').outputs!.map((io) => io.name)).toContain('sqrt');
+    expect(() => checkDrawnPair(entry('va'), entry('fa'), 'P')).not.toThrow();
+    expect(() => checkDrawnPair(entry('vb'), entry('fb'), 'P')).not.toThrow();
+    const { result } = bothTake(HEADER + calledInFragment('sqrt'));
+    expect(result.eval('fs', [{ p: [0, 0, 0, 1], sqrt: 4 }])).toEqual([2, 0.5, 0, 1]);
+  });
+
+  it('plans the field in the one members table, on GLSL only', () => {
+    const plan = planSpellings(packOf(severalEntries('mix')).module);
+    expect(plan.glsl.members.get('mix')).toBe('mix_');
+    expect(plan.wgsl.members.size).toBe(0);
+  });
+
+  it('leaves a field of a name that is no built-in as it was', () => {
+    const { pack } = packOf(calledInFragment('y').replace('y(o.y)', 'o.y'));
+    expect(vertexOf(pack, 'vs')).toContain('out float y;');
+    expect(fragmentOf(pack, 'fs')).toContain('in float y;');
+  });
+});
