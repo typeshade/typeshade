@@ -89,6 +89,19 @@ export const GLSL_WRITER_RESERVED: ReadonlySet<string> = new Set(
   `buffer shared packed texture sampler main`.split(/\s+/),
 );
 
+export const GLSL_RESERVED_PREFIXES: readonly string[] = ['gl_', 'webgl_', '_webgl_'];
+
+const GLSL_SPELLING_RESERVED: ReadonlySet<string> = new Set([
+  ...GLSL_ES300_RESERVED,
+  ...GLSL_WRITER_RESERVED,
+]);
+
+export const glslCannotSpell = (name: string): boolean =>
+  GLSL_SPELLING_RESERVED.has(name) ||
+  /[^A-Za-z0-9_]/u.test(name) ||
+  name.includes('__') ||
+  GLSL_RESERVED_PREFIXES.some((prefix) => name.startsWith(prefix));
+
 // ═══ The two per-target sets: what a DECLARED FUNCTION may not be named (change 0029) ═══
 //
 // A function the file declares wins over a builtin of its name (Rule 9.5), so a module can hold

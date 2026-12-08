@@ -141,6 +141,18 @@ literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` No fo
   stage's entry is named `fs_impl`. The varying link between the vertex `out` and the fragment `in` stays by name, and the WGSL
   is unchanged. `typeshade/emit` rises from 128110 to 128215 bytes gzipped (budget `bytes`,
   `split.initial` and `split.total`; the ceiling is 130835).
+- **GLSL no longer gets a name that WebGL reserves** (bug fix, Rule 3.2 and Rule 3.4, closes #2094).
+  Before, ANGLE refused `let webgl_x: f32 = 2.;` (`'webgl_x' : reserved built-in name`), a vertex
+  parameter `_x` (spelled `a__x`: `identifiers containing two consecutive underscores (__) are
+reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its input (spelled
+  `gl_out`, `webgl_out`, `_webgl_out`), an entry named `gl` (`gl_impl`), and a host-owned binding
+  `_ret` beside a fragment that returns a `vec4` (`'_ret' : redefinition`). The WGSL was valid each
+  time. Now one predicate, `glslCannotSpell` (`src/core/reserved-words.ts`), decides what GLSL cannot
+  spell: the reserved words as before, the prefixes `gl_`, `webgl_` and `_webgl_`, and any `__`. The
+  spelling plan and every fresh GLSL name use it. Example: `let webgl_x` is `float ts_webgl_x_` on
+  GLSL and `webgl_x` on WGSL; `_x` is `a0_x`; the output `gl` is `ts_gl_out`; a host `_ret` keeps its
+  name and the fragment output is `_ret0`. A host-owned name of that shape (`webgl_h`) is refused with
+  the sentence that `gl_h` had. Spellings of programs that linked before change in these cases only: a vertex input struct field named `webgl_…` (`interface VI { webgl_x: location<0, f32> }`: `in float a_webgl_x;` becomes `in float a_ts_webgl_x_;`, since one table spells a field in both stages); an extern named like a writer temporary (`_out`: `FO _out = fs_impl(v)` becomes `FO _out0 = …`). A host-owned binding `webgl_h` or `_webgl_h` is refused now even when no entry reads it, as `gl_h` and `h__x` already were. A host `_ret` that the stage reads moves the output to `_ret0`; one the stage does not declare leaves it `_ret`. Also fixed: `interface FO { gl: location<0, vec4> }` beside a module `let gl` made `compile()` loop forever (`gl_`, `gl_1`, … were all refused); it ends now. The example goldens are unchanged. Budgets rise to the measured numbers (before on `main` at `089087661`, after): `typeshade/runtime` bytes 186454, 186559 and split total 187838, 187903; `typeshade/emit` bytes, split initial and split total 128215, 128419; `typeshade/fuse` bytes 127338, 127410, split initial 17832, 17836 and split total 127642, 127751; each is under its ceiling.
 - **Rule 6.6 and surface §53 name an options type that `extends` another** (documentation, change 0171,
   deviation 3). `interface A { interpolate: "flat" } interface B extends A {}` with
   `location<0, vec4, B>` has always given the options of the whole chain, and a derived type that

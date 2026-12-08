@@ -9,12 +9,14 @@ import { emitBody, emitExpr as emitExprNeutral, type ParenMode } from '../../emi
 import { glslType, isIntType } from './spelling.js';
 import { builtinOut, builtinInRead, structByName, glslInterpolation } from './entry-builtins.js';
 import { glslEs300Backend } from './backend.js';
-import { GLSL_FRAGMENT_OUTPUT, GLSL_VERTEX_INPUT_PREFIX } from '../../spelling-entry-io.js';
+import { GLSL_FRAGMENT_OUTPUT, glslVertexInputName } from '../../spelling-entry-io.js';
+import { freshLocal } from './fresh-local.js';
 
 function scatterTargets(
   f: FuncDecl,
   structs: ReadonlyMap<string, StructDecl>,
   outName: (n: string) => string,
+  retName: string,
 ): Set<string> {
   const out = new Set<string>();
   if (f.ret.kind === 'struct') {
@@ -25,7 +27,7 @@ function scatterTargets(
     }
   } else if (f.ret.kind !== 'void') {
     const { builtin } = retIoAttrOf(f);
-    out.add(builtin ? builtinOut(builtin) : GLSL_FRAGMENT_OUTPUT);
+    out.add(builtin ? builtinOut(builtin) : retName);
   }
   return out;
 }
@@ -129,11 +131,6 @@ function topLevelLocals(body: readonly Stmt[]): string[] {
   return out;
 }
 
-function freshLocal(base: string, taken: readonly string[]): string {
-  if (!taken.includes(base)) return base;
-  for (let i = 0; ; i++) if (!taken.includes(`${base}${i}`)) return `${base}${i}`;
-}
-
 export function emitGlslEntry(
   f: FuncDecl,
   structs: ReadonlyMap<string, StructDecl>,
@@ -143,9 +140,10 @@ export function emitGlslEntry(
   const stage: 'vertex' | 'fragment' = stageOf(f) === 'fragment' ? 'fragment' : 'vertex';
   const lines: string[] = [];
 
-  const inName = (n: string) => (stage === 'vertex' ? `${GLSL_VERTEX_INPUT_PREFIX}${n}` : n);
+  const inName = (n: string) => (stage === 'vertex' ? glslVertexInputName(n) : n);
 
   const inNames = new Set<string>();
+  const retName = freshLocal(GLSL_FRAGMENT_OUTPUT, [...globals]);
   for (const p of f.params) {
     const fields =
       p.type.kind === 'struct'
@@ -212,7 +210,7 @@ export function emitGlslEntry(
         }))
       : f.ret.kind === 'void'
         ? []
-        : [{ name: GLSL_FRAGMENT_OUTPUT, type: f.ret, ...retIoAttrOf(f) }];
+        : [{ name: retName, type: f.ret, ...retIoAttrOf(f) }];
   for (const s of retFields) {
     if (s.builtin) continue;
     if (s.location === undefined)
@@ -224,7 +222,7 @@ export function emitGlslEntry(
     lines.push(`${qual}${flat}out ${glslType(s.type)} ${outName(s.name)};`);
   }
 
-  const outNames = scatterTargets(f, structs, outName);
+  const outNames = scatterTargets(f, structs, outName, retName);
   const shape = singleExitBody(f.body);
   const usable =
     shape !== undefined &&
@@ -341,9 +339,7 @@ export function emitGlslEntry(
     if (value !== undefined) body.push(`  ${value};`);
   } else {
     const { builtin } = retIoAttrOf(f);
-    body.push(
-      builtin ? `  ${builtinOut(builtin)} = ${value};` : `  ${GLSL_FRAGMENT_OUTPUT} = ${value};`,
-    );
+    body.push(builtin ? `  ${builtinOut(builtin)} = ${value};` : `  ${retName} = ${value};`);
   }
   lines.push('');
   lines.push(`void main() {\n${body.join('\n')}\n}`);

@@ -23,8 +23,7 @@ import { GLSL_FRAGMENT_OUTPUT, respellEntryInterface } from './spelling-entry-io
 import { UnsupportedFeatureError } from './backend.js';
 import {
   GLSL_ES300_BUILTIN_FUNCTIONS,
-  GLSL_ES300_RESERVED,
-  GLSL_WRITER_RESERVED,
+  glslCannotSpell,
   WGSL_PREDECLARED,
   WGSL_RESERVED,
 } from './reserved-words.js';
@@ -65,25 +64,13 @@ export interface SpellingPlan {
   readonly glsl: TargetSpellings;
 }
 
-/** Every spelling the GLSL writer cannot use for an identifier: the ES 3.00 list and the
- *  writer's own six. */
-const GLSL_SPELLING_RESERVED: ReadonlySet<string> = new Set([
-  ...GLSL_ES300_RESERVED,
-  ...GLSL_WRITER_RESERVED,
-]);
-
 /** Whether `target` cannot spell `name` as an identifier. The same predicates the two writers
  *  apply: `wgsl.ts` `preOptimize` and `glsl-sanitize.ts` `sanitizeReservedIdents`. */
 export function unspellable(target: SpellTarget, name: string): boolean {
   if (target === 'wgsl') {
     return WGSL_RESERVED.has(name) || name.includes('$') || name.startsWith('__') || name === '_';
   }
-  return (
-    GLSL_SPELLING_RESERVED.has(name) ||
-    /[^A-Za-z0-9_]/u.test(name) ||
-    name.startsWith('gl_') ||
-    name.includes('__')
-  );
+  return glslCannotSpell(name);
 }
 
 /** Whether no name of `t` is renamed. */

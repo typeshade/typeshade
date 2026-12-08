@@ -39,8 +39,8 @@ export interface VertexLayout {
  */
 export interface EntryIoField {
   /** The field's own identifier: a parameter's name, a flattened struct field's name, or
-   *  `_ret` for a bare non-struct return value (the name the GLSL backend gives that
-   *  output). */
+   *  `_ret` for a bare non-struct return value (the GLSL backend spells that output `_ret`
+   *  too, or `_ret0` where a name of the stage is `_ret`). */
   readonly name: string;
   /** The field's name in the emitted text (Rule 11.10). */
   readonly emitted: string;

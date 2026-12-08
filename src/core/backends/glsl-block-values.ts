@@ -34,8 +34,9 @@ import { structT, type ShaderType } from '../ir/index.js';
 import { typeStructNames } from '../ir/collect-refs.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { collectLocals } from '../passes/opt/expr-utils.js';
-import { RESERVED_WORDS } from '../reserved-words.js';
-import { GLSL_VERTEX_INPUT_PREFIX } from '../spelling-entry-io.js';
+import { glslCannotSpell, RESERVED_WORDS } from '../reserved-words.js';
+import { glslVertexInputName } from '../spelling-entry-io.js';
+import { glslSafeStem } from './glsl/fresh-local.js';
 
 /** Type every value of a uniform block's struct as its twin, and rebuild each whole read of the
  *  block from its members. See the module header. */
@@ -233,7 +234,7 @@ function twinNames(m: ModuleDecl, structs: readonly string[]): Map<string, strin
   for (const s of m.structs) {
     taken.add(s.name);
     // A field of an entry's IO struct is a global varying too, `a_`-prefixed on a vertex input.
-    for (const f of s.fields) taken.add(f.name).add(`${GLSL_VERTEX_INPUT_PREFIX}${f.name}`);
+    for (const f of s.fields) taken.add(f.name).add(glslVertexInputName(f.name));
   }
   // A parameter or a local of the name would hide the type inside its function.
   for (const f of m.funcs) {
@@ -243,9 +244,9 @@ function twinNames(m: ModuleDecl, structs: readonly string[]): Map<string, strin
   }
   for (const s of structs) {
     // No double underscore, which ANGLE refuses in any identifier: `Pad_` gives `Pad_value`.
-    const base = s.endsWith('_') ? `${s}value` : `${s}_value`;
+    const base = glslSafeStem(s.endsWith('_') ? `${s}value` : `${s}_value`);
     let name = base;
-    for (let i = 1; taken.has(name); i++) name = `${base}_${String(i)}`;
+    for (let i = 1; taken.has(name) || glslCannotSpell(name); i++) name = `${base}_${String(i)}`;
     taken.add(name);
     out.set(s, name);
   }

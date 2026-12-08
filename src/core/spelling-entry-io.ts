@@ -4,39 +4,40 @@ import { stageOf } from './ir/index.js';
 import { ioAttrOf } from './ir/entry-io.js';
 
 export const GLSL_FRAGMENT_OUTPUT = '_ret';
-export const GLSL_VERTEX_INPUT_PREFIX = 'a_';
+export const glslVertexInputName = (name: string): string =>
+  name.startsWith('_') ? `a0${name}` : `a_${name}`;
 
 function entryInterfaceGlobals(
   m: ModuleDecl,
   hostStructs: ReadonlySet<string>,
-): ReadonlyMap<string, ReadonlySet<string>> {
+): ReadonlyMap<string, ReadonlySet<boolean>> {
   const structs = new Map(m.structs.map((s) => [s.name, s] as const));
-  const out = new Map<string, Set<string>>();
-  const add = (name: string, prefix: string): void => {
-    const prefixes = out.get(name) ?? new Set<string>();
-    prefixes.add(prefix);
-    out.set(name, prefixes);
+  const out = new Map<string, Set<boolean>>();
+  const add = (name: string, vertexInput: boolean): void => {
+    const kinds = out.get(name) ?? new Set<boolean>();
+    kinds.add(vertexInput);
+    out.set(name, kinds);
   };
   const addAll = (
     type: { readonly kind: string; readonly name?: string },
     bare: { readonly name: string; readonly builtin?: string } | undefined,
-    prefix: string,
+    vertexInput: boolean,
   ): void => {
     const decl = type.kind === 'struct' ? structs.get(type.name!) : undefined;
     if (decl === undefined) {
-      if (bare !== undefined && ioAttrOf(bare).builtin === undefined) add(bare.name, prefix);
+      if (bare !== undefined && ioAttrOf(bare).builtin === undefined) add(bare.name, vertexInput);
       return;
     }
     if (hostStructs.has(decl.name)) return;
     for (const field of decl.fields)
-      if (ioAttrOf(field).builtin === undefined) add(field.name, prefix);
+      if (ioAttrOf(field).builtin === undefined) add(field.name, vertexInput);
   };
   for (const f of m.funcs) {
     const stage = stageOf(f);
     if (stage !== 'vertex' && stage !== 'fragment') continue;
-    const inputPrefix = stage === 'vertex' ? GLSL_VERTEX_INPUT_PREFIX : '';
-    for (const p of f.params) addAll(p.type, p, inputPrefix);
-    addAll(f.ret, undefined, '');
+    const vertexInput = stage === 'vertex';
+    for (const p of f.params) addAll(p.type, p, vertexInput);
+    addAll(f.ret, undefined, false);
   }
   return out;
 }
@@ -84,8 +85,9 @@ export function respellEntryInterface(
     ),
     ...(m.externs ?? []).map((x) => x.spelling?.glsl ?? x.name),
   ]);
-  for (const [name, prefixes] of entryInterfaceGlobals(m, hostStructs)) {
-    const clashes = (c: string): boolean => [...prefixes].some((p) => scope.has(p + c));
+  for (const [name, kinds] of entryInterfaceGlobals(m, hostStructs)) {
+    const clashes = (c: string): boolean =>
+      [...kinds].some((vertexInput) => scope.has(vertexInput ? glslVertexInputName(c) : c));
     if (!clashes(members.get(name) ?? name)) continue;
     const fresh = freshSpelling(name, (c) => taken.has(c) || clashes(c), unspell);
     taken.add(fresh);

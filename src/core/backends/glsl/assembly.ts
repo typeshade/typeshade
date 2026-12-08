@@ -257,12 +257,15 @@ function assembleGlslParts(
     parts.push(ordered.map((f) => glslEs300Backend.emitFunc(f, opts?.parens)).join('\n\n'));
   if (entries.length && omitEntries !== true) {
     const globals = new Set<string>([
-      ...lowered.bindings.map((b) => b.name),
+      ...lowered.bindings
+        .filter((b) => scope === null || scope.bindings.has(b.name))
+        .map((b) => b.name),
       ...lowered.consts.map((c) => c.name),
       ...(lowered.overrides ?? []).map((o) => o.name),
       ...(lowered.vars ?? []).map((v) => v.name),
       ...helpers.map((fn) => fn.name),
       ...lowered.structs.map((st) => st.name),
+      ...(lowered.externs ?? []).map((x) => x.spelling?.glsl ?? x.name),
     ]);
     parts.push(entries.map((f) => emitGlslEntry(f, structs, opts?.parens, globals)).join('\n\n'));
   }
