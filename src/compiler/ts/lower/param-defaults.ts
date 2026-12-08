@@ -4,7 +4,10 @@ import type { Expr, FuncDecl } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { absentOf, optionalInner, type StructLookup } from '../optional.js';
 
-type Slot = { readonly node: ts.Expression; expr?: Expr } | { readonly absent: ShaderType };
+type Slot =
+  | { readonly node: ts.Expression; expr?: Expr }
+  | { readonly absent: ShaderType }
+  | { readonly unsupported: ts.Expression };
 
 const DEFAULTS = new WeakMap<FuncDecl, (Slot | undefined)[]>();
 
@@ -26,6 +29,11 @@ export function recordParamDefaults(
     }
   }
   if (slots) DEFAULTS.set(stub, slots);
+}
+
+export function shiftParamDefaults(stub: FuncDecl, by: number): void {
+  const slots = DEFAULTS.get(stub);
+  if (slots) DEFAULTS.set(stub, [...new Array<Slot | undefined>(by).fill(undefined), ...slots]);
 }
 
 export function hasParamDefaults(stub: FuncDecl): boolean {
@@ -54,7 +62,7 @@ export function paramDefault(stub: FuncDecl, i: number, structs: StructLookup): 
   const slot = DEFAULTS.get(stub)?.[i];
   if (slot === undefined) return undefined;
   if ('absent' in slot) return absentOf(slot.absent, optionalInner(slot.absent)!, structs);
-  return slot.expr;
+  return 'unsupported' in slot ? undefined : slot.expr;
 }
 
 export function isOptionalParam(stub: FuncDecl, i: number): boolean {
@@ -81,7 +89,27 @@ export function requiredParamCount(stub: FuncDecl, leading = 0): number {
   if (!slots) return stub.params.length - leading;
   let n = stub.params.length;
   const filled = (slot: Slot | undefined): boolean =>
-    slot !== undefined && ('absent' in slot || slot.expr !== undefined);
+    slot !== undefined && ('absent' in slot || ('node' in slot && slot.expr !== undefined));
   while (n > leading && filled(slots[n - 1])) n--;
   return n - leading;
+}
+
+const LOCAL = new WeakSet<FuncDecl>();
+
+export function markLocalDefaults(stub: FuncDecl): void {
+  LOCAL.add(stub);
+}
+
+export function isLocalDefaults(stub: FuncDecl): boolean {
+  return LOCAL.has(stub);
+}
+
+export function deferUnsupportedDefault(stub: FuncDecl, i: number): void {
+  const slot = DEFAULTS.get(stub)?.[i];
+  if (slot && 'node' in slot) DEFAULTS.get(stub)![i] = { unsupported: slot.node };
+}
+
+export function unsupportedDefaultOf(stub: FuncDecl, i: number): ts.Expression | undefined {
+  const slot = DEFAULTS.get(stub)?.[i];
+  return slot && 'unsupported' in slot ? slot.unsupported : undefined;
 }

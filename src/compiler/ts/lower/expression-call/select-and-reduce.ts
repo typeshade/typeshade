@@ -11,6 +11,7 @@ import { retargetIntLit } from '../../lit-coerce.js';
 import { TS_CODES } from '../../codes.js';
 import { markOrderedSelect } from '../../sequence/ordered-select.js';
 import { pushDiag } from '../push-diag.js';
+import { selectArmRefusal } from './select-arm-refusal.js';
 
 export function lowerStructuredClone(
   node: ts.CallExpression,
@@ -122,6 +123,11 @@ export function lowerSelectCall(
       `select arm type mismatch: ${authorTypeText(ifFalse.type)} vs ${authorTypeText(ifTrue.type)}.`,
       TS_CODES.TYPE_MISMATCH,
     );
+    return undefined;
+  }
+  const refusal = selectArmRefusal(ifTrue.type, scope);
+  if (refusal !== undefined) {
+    pushDiag(diagnostics, sourceFile, node, refusal, TS_CODES.TYPE_MISMATCH);
     return undefined;
   }
   if (perComponent && cond.type.kind === 'vec') {

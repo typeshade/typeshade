@@ -133,6 +133,53 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A module `const` with a declared integer array type takes an untyped module list constant** (bug fix,
+  Rule 5.1; audit finding CMP-003, sibling). Before, `const xs = [1, 2, 3]; const ys: array<u32, 3> = xs;` at
+  module scope was refused with `TS8003` (_Module const "ys" is declared array<u32, 3> but its value is
+  array<f32, 3>._), while the same copy into a module `let` or inside a function compiled. Now the copy
+  compiles, and `xs` is `array<u32, 3>`. The change adds 0 bytes to each bundle. It closes the gap that the
+  entry of CMP-003 above leaves open.
+- **`b += -1` on an integer takes the literal as the integer** (bug fix, Rule 5.1, OD-12; audit finding
+  CMP-005, sibling). Before, `let b = a; b += -1;` with `a: i32` was refused with `TS8003` (_cannot += i32 and
+  f32_), while `b = b + -1` compiled. Now `+=`, `-=` and `*=` take a negated integer literal as the type of the
+  target. A literal that the target does not hold says the range sentence (`b += -1` on a `u32`: _The value has
+  to fit: -1 is outside u32, which holds 0 to 4294967295 (§13)._; `b += -2147483649` on an `i32`) in place of
+  the mismatch sentence. The plain form `b = b + -2147483649` keeps its sentence: that gap stays open. The
+  change adds 0 bytes to each bundle.
+- **A return sentence names a local function and a namespace function as the author wrote them** (bug fix,
+  Rule 12.5; audit finding CMP-007). Before, `function t(a: f32): f32 { return true; }` inside `g` gave `TS8003`
+  _Function "g_t" return type mismatch: declared f32, got bool._, and a function `t` of `namespace N` gave
+  _Function "N_t" …_, which name the emitted symbols. Now the sentences say `"t"` and `"N.t"`, as the sentences
+  of a method say `"P.m"`. The change adds 0 bytes to each bundle. It closes the gap that the entry of
+  CMP-007 above leaves open.
+- **The sentence of an unknown attribute lists `@workgroup_size`** (bug fix, Rule 12.5, OD-13). The
+  sentence of `TS8028` listed `@vertex, @fragment, @compute, @builtin, ...` and left out `@workgroup_size`,
+  which the compiler reads. It now lists `@vertex, @fragment, @compute, @workgroup_size, @builtin, @location,
+@interpolate, @invariant, @blend_src`, and `@workgroup_siz` gets `Did you mean "@workgroup_size"?`. The
+  change adds 0 bytes to each bundle.
+- **`select` over a texture, a sampler or a runtime-sized array is refused** (bug fix, Rule 12.6, Rule 12.7,
+  OD-13). Before, `compile()` took `select(a, b, c)` over two textures, two samplers or two runtime-sized
+  arrays and emitted a `var` of that type, which Tint refuses (`function-scope 'var' must have a constructible
+type`, `runtime-sized arrays cannot be used in the <function> address space`). Now both halves refuse it with
+  `TS8003`, `select cannot take texture_2d<f32> arms: a resource handle is not a value, and no variable can
+hold one. Read each resource where it is used, and select between the results.` A struct or an array that
+  holds a runtime-sized array has its own sentence. A matrix, a struct and a fixed-size array still lower to an
+  `if`. The editor showed `TS2769` for these forms since #2081; it now shows the sentence of the compiler alone.
+  The change adds 0 bytes to each bundle.
+- **The default of a parameter of a local function is filled in at the call** (bug fix, OD-13).
+  Before, `function f(a: f32, b: f32 = 2.)` or `const f = (a: f32, b: f32 = 2.) => a + b` inside a
+  function was read with the default dropped: `f(x)` was refused with `TS8019` (_"f" expects 2
+  argument(s), got 1._), and a default of the wrong type was not checked. Now `f(x)` is `f(x, 2.0)`, as
+  for a top-level function, and a default of the wrong type is refused with `TS8003`. A call with too few
+  arguments says `"f" takes 1 to 2 argument(s), got 0.` A default of a local function is lowered in the module's scope (surface
+  §14), so it cannot read a local of the enclosing function or another local function yet: the function
+  compiles where every call passes the argument, and a call that omits it is refused once, at the default,
+  with `TS8099` (_… not supported yet. Pass the argument at each call that omits "b"._). Before, such a
+  default was dropped with no word, and a call that omitted it was refused as too short. A default of a
+  function that captures a local lands on its own parameter (the hidden capture parameters no longer move
+  it). The editor showed `TS2322` beside the
+  compiler's sentence for a default of the wrong type in a local function; it shows the sentence alone
+  now. The change adds 0 bytes to each bundle.
 - **A module variable with a declared integer array type takes an untyped module list constant**
   (bug fix, Rule 5.1; audit finding CMP-003). Before, `const xs = [1, 2, 3];` with
   `let ys: array<u32, 3> = xs;` at module scope was refused with `TS8033` (_"ys" is declared

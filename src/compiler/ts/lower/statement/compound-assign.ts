@@ -12,7 +12,7 @@ import {
   twoReadingsOf,
 } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { takesIntLiteral } from '../written-type.js';
+import { takesIntLiteral, writesFloatLiteral } from '../written-type.js';
 import ts from 'typescript';
 import type { BinOp, Stmt } from '../../../../core/ir/nodes.js';
 import { isF64, isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
@@ -38,6 +38,7 @@ import {
   statesType,
   markReadingsWith,
   readingsOf,
+  retargetIntLit,
   retargetIntLitCtx,
   reportIntLitRange,
 } from '../../lit-coerce.js';
@@ -48,6 +49,19 @@ import { lowerLValue } from './lvalue.js';
 import { carriedOf } from '../../inferred-origin.js';
 import { undecidedTarget } from './undecided-target.js';
 import { lowerUnionCompound, takesUnionCompound } from '../../union/compound.js';
+
+function isNegatedIntegerLiteral(node: ts.Expression): boolean {
+  let inner = node;
+  let negated = false;
+  while (
+    ts.isParenthesizedExpression(inner) ||
+    (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.MinusToken)
+  ) {
+    negated ||= !ts.isParenthesizedExpression(inner);
+    inner = ts.isParenthesizedExpression(inner) ? inner.expression : inner.operand;
+  }
+  return negated && ts.isNumericLiteral(inner) && !writesFloatLiteral(node);
+}
 
 export function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
   switch (kind) {
@@ -204,6 +218,9 @@ function lowerAssignOpTo(
     }
   } else if (abstractLiteralOf(value) !== undefined && isNumericScalar(target.type)) {
     value = retargetLit(value, right, target.type);
+  } else if (isNegatedIntegerLiteral(right) && isIntScalar(target.type)) {
+    value = retargetIntLit(value, right, target.type);
+    value = reportIntLitRange(value, right, target.type, sourceFile, diagnostics) ?? value;
   } else if (
     value.op === 'lit' &&
     typeof value.value === 'number' &&

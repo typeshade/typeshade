@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves, bothTake } from '../testing/both-halves.js';
+import { bothHalves, bothRefuse, bothTake } from '../testing/both-halves.js';
 
 const PRELUDE = `"use typeshade";
 interface S { a: f32 }
 class K { x: f32 = 1.; constructor() {} }
 `;
+
+const HANDLE = (type: string): string =>
+  `select cannot take ${type} arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and select between the results.`;
+const RUNTIME_ARRAY = (type: string): string =>
+  `select cannot take ${type} arms: a runtime-sized array has no size to copy, and no variable can hold one. Select between the elements you read.`;
+const HOLDS_RUNTIME_ARRAY = (type: string): string =>
+  `select cannot take ${type} arms: ${type} holds a runtime-sized array, which has no size to copy, and no variable can hold it. Select between the values you read from it.`;
+
+const REFUSED: Readonly<Record<string, string>> = {
+  'texture_2d<f32>': HANDLE('texture_2d<f32>'),
+  texture_depth_2d: HANDLE('texture_depth_2d'),
+  sampler: HANDLE('sampler'),
+  sampler_comparison: HANDLE('sampler_comparison'),
+  'array<f32>': RUNTIME_ARRAY('array<f32>'),
+  P: HOLDS_RUNTIME_ARRAY('P'),
+  'array<array<f32>, 2>': HOLDS_RUNTIME_ARRAY('array<array<f32>, 2>'),
+};
 
 const pick = (type: string, condition = 'bool'): string =>
   `${PRELUDE}export function g(a: ${type}, b: ${type}, c: ${condition}) { return select(a, b, c); }\n`;
@@ -101,14 +118,21 @@ export function pick(a: S, b: S, c: bool): S { return select(a, b, c); }
   ];
 
   for (const [form, type, shown] of EXCLUDED) {
-    it(`reports select over ${form} in the editor`, () => {
-      const source = `${PRELUDE}interface P { xs: array<f32>; k: f32 }\nexport function g(a: ${type}, b: ${type}, c: bool) { return select(a, b, c); }\n`;
-      expect(bothHalves(source).editor).toEqual([NOT_TAKEN(shown)]);
-    });
+    if (REFUSED[type] === undefined) {
+      it(`reports select over ${form} in the editor`, () => {
+        const source = `${PRELUDE}interface P { xs: array<f32>; k: f32 }\nexport function g(a: ${type}, b: ${type}, c: bool) { return select(a, b, c); }\n`;
+        expect(bothHalves(source).editor).toEqual([NOT_TAKEN(shown)]);
+      });
+    }
 
-    it(`the compiler takes select over ${form} with no diagnostic: its open defect`, () => {
+    it(`refuses select over ${form} with the sentence of the compiler alone, in both halves`, () => {
       const source = `${PRELUDE}interface P { xs: array<f32>; k: f32 }\nexport function g(a: ${type}, b: ${type}, c: bool) { return select(a, b, c); }\n`;
-      expect(bothHalves(source).compiler).toEqual([]);
+      const sentence = REFUSED[type];
+      if (sentence === undefined) {
+        expect(bothHalves(source).compiler).toEqual([]);
+        return;
+      }
+      bothRefuse(source, 'TS8003', sentence);
     });
   }
 

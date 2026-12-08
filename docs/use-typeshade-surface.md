@@ -869,7 +869,7 @@ carries. Beyond the set that was already there (`sin` … `clamp`, `mix`, `smoot
 | `fwidth(x)`, `dpdx(x)`, `dpdy(x)` | screen-space derivatives (`dFdx` / `dFdy` in GLSL) |
 | `fma(a, b, c)` | `a·b + c`; GLSL ES 3.00 has no `fma`, so it is inlined there |
 | `atan(y, x)` | the two-argument arctangent (`atan2` in WGSL); `atan(x)` is still one argument |
-| `select(f, t, c)` | the value of `t` where `c` is true and of `f` elsewhere. **WGSL's order: the condition is last.** A call: `f`, `t` and `c` are all evaluated, in that order (Rule 7.9). Write `c ? t : f` to run one arm. A vector-of-bools `c` picks per component (§27). A matrix, a struct or a fixed-size array takes a `bool` `c` only (a texture, a sampler, a function and a runtime-sized array are not values it can hold), and lowers to an `if` on each target as `c ? t : f` does (§31), with `f`, `t` and `c` still evaluated in that order (Rule 7.9); the editor takes the same forms |
+| `select(f, t, c)` | the value of `t` where `c` is true and of `f` elsewhere. **WGSL's order: the condition is last.** A call: `f`, `t` and `c` are all evaluated, in that order (Rule 7.9). Write `c ? t : f` to run one arm. A vector-of-bools `c` picks per component (§27). A matrix, a struct or a fixed-size array takes a `bool` `c` only (a texture, a sampler, a function and a runtime-sized array are not values it can hold: `compile()` and the editor refuse the first, the second and the last with `TS8003`, `select cannot take texture_2d<f32> arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and select between the results.`, and Tint refuses the `var` that would hold each), and lowers to an `if` on each target as `c ? t : f` does (§31), with `f`, `t` and `c` still evaluated in that order (Rule 7.9); the editor takes the same forms |
 | `a ** b` | WGSL's `pow(a, b)`, the one spelling of it (change 0112). Both operands must have one type; splat a scalar exponent |
 | `reflect(i, n)`, `refract(i, n, eta)`, `faceForward(n, i, nref)` | the geometry three; `faceforward` in GLSL. `eta` is a scalar |
 | `transpose(m)`, `determinant(m)` | on a `mat4`; `determinant` is an `f32` |
@@ -1833,11 +1833,19 @@ vignette(uv)            // vignette(uv, 0.8, 1.35)
 vignette(uv, 0.5)       // vignette(uv, 0.5, 1.35)
 ```
 
-A default works on a function, a method, a static function and a constructor. It is lowered
+A default works on a function, a local function (a declaration or a `const` arrow), a method, a static
+function and a constructor. It is lowered
 once, at the declaration, in the module's scope, so it may read a module const, a binding, a
 module variable or an `override`, build a struct, and call another function, including one
 declared later or one with a default of its own. An integer default takes its parameter's kind
 the way a written argument does, so `b: i32 = 3` emits `3` and not `3.0`.
+
+A default of a local function is lowered in the module's scope too. It cannot read a local of the
+enclosing function or another local function yet (not supported yet). The function compiles where every
+call passes that argument. A call that omits it is refused once, at the default, with `TS8099`: `The
+default for "b" of "f" is "k", and a default of a local function is read in the module's scope, where it
+cannot read a local of the enclosing function: not supported yet. Pass the argument at each call that
+omits "b".`
 
 A default may not read another parameter of the same function, or `this`. At the call site that
 parameter is an expression rather than a value, so `b: f32 = a * 2.` would emit the argument for

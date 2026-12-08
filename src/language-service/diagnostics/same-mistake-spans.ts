@@ -177,9 +177,26 @@ export function sameMistakeSpans(
   }
   const declared = sameClassDeclaration(context, diagnostic, error);
   if (declared !== undefined) return declared;
+  if (sameParameterDefault(context, diagnostic, error)) return true;
   return (
     within(diagnostic.span, error.span) &&
     (diagnostic.span.start === error.span.start || spanEnd(diagnostic.span) === spanEnd(error.span))
+  );
+}
+
+function sameParameterDefault(
+  context: DiagnosticFilterContext,
+  diagnostic: TypeshadeDiagnostic,
+  error: TypeshadeDiagnostic,
+): boolean {
+  const name = nodeAtPosition(context.sourceFile, diagnostic.span.start);
+  const parameter = name.parent;
+  if (!ts.isParameter(parameter) || parameter.initializer === undefined) return false;
+  const whole = spanOfNode(parameter, context.sourceFile);
+  return (
+    whole.start === diagnostic.span.start &&
+    whole.length === diagnostic.span.length &&
+    within(error.span, spanOfNode(parameter.initializer, context.sourceFile))
   );
 }
 
