@@ -8,8 +8,6 @@ import type { LintRule } from '../engine.js';
 export function alwaysReturns(body: readonly Stmt[]): boolean {
   return exitsOnEveryPath(body, true);
 }
-/** Whether every path through `body` ends in a `return` or a `discard`, and one of them ends in
- *  a `discard`: WGSL reads a `discard` as a statement that falls through. */
 export const reachesEndOnlyThroughDiscard = (body: readonly Stmt[]): boolean =>
   exitsOnEveryPath(body, true) && !exitsOnEveryPath(body, false);
 function exitsOnEveryPath(body: readonly Stmt[], discardExits: boolean): boolean {
