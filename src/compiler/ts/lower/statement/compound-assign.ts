@@ -51,12 +51,16 @@ import { undecidedTarget } from './undecided-target.js';
 import { lowerUnionCompound, takesUnionCompound } from '../../union/compound.js';
 
 function isNegatedIntegerLiteral(node: ts.Expression): boolean {
-  return (
-    ts.isPrefixUnaryExpression(node) &&
-    node.operator === ts.SyntaxKind.MinusToken &&
-    ts.isNumericLiteral(node.operand) &&
-    !writesFloatLiteral(node)
-  );
+  let inner = node;
+  let negated = false;
+  while (
+    ts.isParenthesizedExpression(inner) ||
+    (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.MinusToken)
+  ) {
+    negated ||= !ts.isParenthesizedExpression(inner);
+    inner = ts.isParenthesizedExpression(inner) ? inner.expression : inner.operand;
+  }
+  return negated && ts.isNumericLiteral(inner) && !writesFloatLiteral(node);
 }
 
 export function assignOp(kind: ts.SyntaxKind): BinOp | undefined {

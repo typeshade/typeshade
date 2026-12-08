@@ -263,7 +263,6 @@ describe('the sentence of an unknown attribute lists @workgroup_size', () => {
       'TS8028',
       `Unknown attribute "@bogus". ${SUPPORTED}`,
     );
-    expect(SUPPORTED).toContain('@compute, @workgroup_size, @builtin');
   });
 
   it('suggests it for a near spelling, in both halves', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bothHalves } from '../../../testing/both-halves.js';
+import { bothHalves, bothRefuse } from '../../../testing/both-halves.js';
 
 const inside = (body: string): string =>
   `"use typeshade"\nexport function g(x: f32): f32 {\n  ${body}\n}\n`;
@@ -33,4 +33,12 @@ describe('the default of a parameter of a local function (OD-13, surface: a defa
       expect(h.editor).toContain(sentence);
     });
   }
+
+  it('counts a default as optional in the sentence of a call that is too short', () => {
+    bothRefuse(
+      inside('function f(a: f32, b: f32 = 2.): f32 { return a + b; } return f();'),
+      'TS8019',
+      '"f" takes 1 to 2 argument(s), got 0.',
+    );
+  });
 });
