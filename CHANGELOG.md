@@ -136,6 +136,21 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A function that ends in a loop that never exits needs no `return` after it** (bug fix, OD-13, Rule 12.6, left by
+  #2124). Before, `export function f(x: f32): f32 { while (true) { return x; } }` and `for (;;) { return x; }` were
+  refused in both halves with `TS8021`, whose sentence says the body holds a loop that never exits and asks for a `return` after it,
+  because Tint refuses the emitted `for (…; true; …)` at the end of a
+  function with "missing return at end of function". Now both halves take the program, and the lowering ends the function
+  with a `return` of the zero value of the result, as it does after a `discard`. The emit of a loop is unchanged. A
+  loop with a `break` that leaves it still needs a `return` after it, with the `TS8021` fall-through sentence. The
+  refusal sentence goes away on OD-13 (the program has one meaning) and Rule 12.6 (the refusal stood in for a Tint
+  error). Measured 2026-12-08 in Chromium: Tint takes the emit of 16 programs, among them a `return` or a `break` under
+  a constant-false `if`. WebGL2 takes the six programs whose loop has an exit, and says "Infinite loop detected" for
+  the nine whose loop a constant leaves with no exit, as it did on `main` for the four of them that a `return`
+  follows.
+
+- **Three budgets of `scripts/bundle-budget.json` rise for the closing return after a loop** (`Change: none, Rule 12.6`, OD-18). The `for` case of the return analysis adds code to three bundles. Before on `main` at `cd49ca9a`, after (all under the ceilings of `scripts/bundle-ceiling.json`): `typeshade/runtime` `bytes` 187108, 187174 and split total 188893, 188982 (ceilings 188665 and 190230); `typeshade/emit` `bytes`, split initial and split total 129072, 129142 (ceiling 130835); `typeshade/fuse` `bytes` 127568, 127628 and split total 127881, 127975 (ceilings 129785 and 130250). `typeshade/runtime` split initial 54001, 54000. No ceiling changes.
+
 - **A field that a derived type declares again without `readonly` is writable** (bug fix, Rule 12.4, OD-13). Before,
   `interface B { readonly r: f32 }` with `interface S extends B { r: f32 }` and a write to `t.r` was refused with `TS8005`,
   and so was the same shape with classes on `main`, where TypeScript takes both. Now the struct table drops the base's
