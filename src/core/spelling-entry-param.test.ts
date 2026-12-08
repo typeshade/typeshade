@@ -30,7 +30,11 @@ const shapes = {
 const glslOf = (source: string): string[] => {
   const { result } = bothTake(HEADER + source);
   const pack = packModule(result.module, { console: false });
-  const text = (s: PackGlVertex | PackGlDraw): string => ('vertex' in s ? s.vertex : (s as PackGlDraw).fragment);
+  const text = (s: PackGlVertex | PackGlDraw | { readonly none: string }): string => {
+    if ('vertex' in s) return s.vertex;
+    if ('fragment' in s) return s.fragment;
+    throw new Error(s.none);
+  };
   return [...Object.values(pack.gl!.vertices!), ...Object.values(pack.gl!.draws!)].map(text);
 };
 
