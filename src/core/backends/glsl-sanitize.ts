@@ -25,6 +25,7 @@ import type { ModuleDecl } from '../ir/index.js';
 import {
   GLSL_ES300_BUILTIN_FUNCTIONS,
   GLSL_ES300_RESERVED,
+  GLSL_WRITER_GLOBALS,
   GLSL_WRITER_RESERVED,
 } from '../reserved-words.js';
 import { sanitizeVariableNames } from '../passes/variable-names.js';
@@ -40,6 +41,11 @@ const GLSL_RESERVED: ReadonlySet<string> = new Set([
   ...GLSL_WRITER_RESERVED,
 ]);
 
+const GLSL_CALLABLE_NAMES: ReadonlySet<string> = new Set([
+  ...GLSL_ES300_BUILTIN_FUNCTIONS,
+  ...GLSL_WRITER_GLOBALS,
+]);
+
 /** Whether GLSL ES 3.00, or this writer, keeps `name` from a shader's own identifiers. */
 export const isGlslReserved = (name: string): boolean => GLSL_RESERVED.has(name);
 
@@ -53,6 +59,6 @@ export function sanitizeReservedIdents(m: ModuleDecl, plan: TargetSpellings): Mo
     m,
     (name) => unspellable('glsl', name),
     plannedNames(plan),
-    GLSL_ES300_BUILTIN_FUNCTIONS,
+    GLSL_CALLABLE_NAMES,
   );
 }
