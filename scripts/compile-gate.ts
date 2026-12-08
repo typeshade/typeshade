@@ -522,6 +522,7 @@ function deviceRangeJobs(): Job[] {
 const KERNEL_NAMES_SOURCE = `"use typeshade";
 const K: f32 = sqrt(-1.);
 const MC: f32 = 2.;
+const _dispatch: f32 = 3.;
 export function sqrtArray(out: array<f32>, sqrt: array<f32>): void {
   for (let i: u32 = 0; i < out.length; i++) { out[i] = sqrt[i] + K; }
 }
@@ -545,6 +546,9 @@ export function underscoreArray(out: array<f32>, _x: array<f32>): void {
 }
 export function underscoreScalar(out: array<f32>, _k: f32): void {
   for (let i: u32 = 0; i < out.length; i++) { out[i] = _k + K; }
+}
+export function dispatchConstant(out: array<f32>, a: array<f32>): void {
+  for (let i: u32 = 0; i < out.length; i++) { out[i] = a[i] * _dispatch; }
 }
 `;
 

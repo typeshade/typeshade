@@ -134,6 +134,12 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A module name `_dispatch` no longer makes a host kernel write nothing on WebGL2** (bug fix, Rule 3.2;
+  closes #2138). Before, `const _dispatch: f32 = 3.;` or a helper or a struct of that name took the GLSL
+  spelling of the writer's own uniform, so the program declared `uniform uvec4 _dispatch_;` and the host set
+  `_dispatch`. The uniform stayed 0, every fragment was discarded, and the call reported nothing. Now the
+  authored name is `_dispatch_` on GLSL and the uniform the host sets keeps `_dispatch`. WGSL, the CPU
+  oracle, the diagnostics and the debugger keep `_dispatch`. A program with no such name emits the same bytes.
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a

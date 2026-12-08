@@ -6,6 +6,7 @@ import { u32T } from '../ir/types.js';
 import { mapStmtExpr } from '../ir/visit.js';
 import { freshSpelling } from './variable-names.js';
 import { KERNEL_WORKGROUP } from '../kernel-tree.js';
+import { GL_DISPATCH, GL_START } from '../gl-host-uniforms.js';
 import {
   GLSL_ES300_BUILTIN_FUNCTIONS,
   GLSL_WRITER_GLOBALS,
@@ -53,7 +54,7 @@ export interface KernelGlLoopPlan {
 }
 
 /** The binding that carries the dispatch: `.x` the iteration count, `.y` the grid's width. */
-export const GL_DISPATCH = '_dispatch';
+export { GL_DISPATCH };
 
 /** The `R32UI` target the loop's writes land in. */
 export const GL_OUT = '_out';
@@ -82,7 +83,7 @@ export function lowerKernelGl(
       noWebgl2: `it takes the Map or Set "${collection.name}", which is not supported yet on the WebGL2 tier (Rule 11.8, change 0080)`,
     };
   const scalars = f.params.filter((p) => !isRuntimeArray(p.type));
-  const clash = scalars.find((p) => p.name === '_start');
+  const clash = scalars.find((p) => p.name === GL_START);
   if (clash !== undefined)
     return { noWebgl2: `the parameter "_start" has the name of the loop's own start uniform` };
   const arrays = f.params.filter((p) => isRuntimeArray(p.type));
@@ -167,7 +168,7 @@ export function lowerKernelGl(
         type: p.type,
         ...(glScalars.has(p.name) ? { glsl: glScalars.get(p.name)! } : {}),
       })),
-      { name: '_start', type: header.type },
+      { name: GL_START, type: header.type },
     ];
     const c: LoopCtx = {
       f,
@@ -256,7 +257,7 @@ export function lowerKernelGl(
       ...glNames.values(),
       argsStruct,
       argsBinding,
-      '_start',
+      GL_START,
       GL_DISPATCH,
       GL_OUT,
     ]);
@@ -336,7 +337,14 @@ export function lowerKernelGl(
         },
       ],
       bindings: [
-        { group: 0, binding: 0, name: GL_DISPATCH, space: 'uniform', type: dispatchT },
+        {
+          group: 0,
+          binding: 0,
+          name: GL_DISPATCH,
+          space: 'uniform',
+          type: dispatchT,
+          owner: 'host',
+        },
         {
           group: 0,
           binding: 1,

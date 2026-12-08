@@ -8110,6 +8110,8 @@ an entry parameter does. Otherwise `in float sqrt;` hides the function where the
 `emitted` in the reflection says the spelling. A local or a helper parameter named like a builtin
 its function calls takes a fresh spelling for the same reason.
 So does a local or a helper parameter named like a name the GLSL writer declares (`_sfetch`).
+A module constant, a helper function or a struct named `_dispatch` takes a fresh GLSL spelling too.
+The WebGL2 host sets the uniform `_dispatch` by name, so the uniform keeps it.
 A kernel scalar parameter named like
 a field that the call's WGSL args struct holds loses the WebGPU tier. `_start` loses WebGL2 too.
 The other tiers run it. GLSL ES 3.00 spells every entry

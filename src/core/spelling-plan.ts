@@ -27,7 +27,7 @@ import {
 import { UnsupportedFeatureError } from './backend.js';
 import {
   GLSL_ES300_BUILTIN_FUNCTIONS,
-  GLSL_WRITER_GLOBALS,
+  GLSL_WRITER_OWNED,
   glslCannotSpell,
   WGSL_PREDECLARED,
   WGSL_RESERVED,
@@ -189,7 +189,7 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
   const predeclared = predeclaredFunctionNames(t);
   const unspell = (name: string): boolean => unspellable(t, name);
   const writerOwned = (name: string): boolean =>
-    t === 'glsl' && (name === GLSL_FRAGMENT_OUTPUT || GLSL_WRITER_GLOBALS.has(name));
+    t === 'glsl' && (name === GLSL_FRAGMENT_OUTPUT || GLSL_WRITER_OWNED.has(name));
   const hidesPredeclared = (name: string): boolean =>
     unspell(name) || predeclared.has(name) || writerOwned(name);
   const hostStructs = hostStructNames(m);

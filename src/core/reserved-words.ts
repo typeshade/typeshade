@@ -1,3 +1,4 @@
+import { GL_DISPATCH, GL_START } from './gl-host-uniforms.js';
 // ═══ The two per-target sets: what an AUTHORED name may not be ═══
 //
 // A name the AUTHOR wrote has to be asked about per target: the two languages reserve
@@ -90,8 +91,15 @@ export const GLSL_WRITER_RESERVED: ReadonlySet<string> = new Set(
 );
 
 export const GLSL_WRITER_GLOBALS: ReadonlySet<string> = new Set(
-  `_start _sfetch _sfetchU _sfetchI _f2u _f2i typeshade_frag_pos`.split(/\s+/),
+  `${GL_START} _sfetch _sfetchU _sfetchI _f2u _f2i typeshade_frag_pos`.split(/\s+/),
 );
+
+export const GLSL_HOST_UNIFORMS: ReadonlySet<string> = new Set([GL_START, GL_DISPATCH]);
+
+export const GLSL_WRITER_OWNED: ReadonlySet<string> = new Set([
+  ...GLSL_WRITER_GLOBALS,
+  ...GLSL_HOST_UNIFORMS,
+]);
 
 export const GLSL_RESERVED_PREFIXES: readonly string[] = ['gl_', 'webgl_', '_webgl_'];
 
