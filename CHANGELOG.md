@@ -210,8 +210,8 @@ use parameter 'P' as type`). A vertex parameter `P` gave `float P = a_P;` beside
   `typeshade/emit` rises from 128437 to 128579 bytes gzipped (`bytes`, `split.initial`,
   `split.total`) and `typeshade/fuse` from 127433 to 127495 (`bytes`), `typeshade/algorithms` from 71934 to 71971
   (`bytes`; `split.initial` and `split.total` 70846 to 70869) and `typeshade/random` from 53362 to
-  53395 (`bytes`; `split.initial` and `split.total` 52318 to 52359); `typeshade/runtime` measures
-  186560, under its budget. Each stays under its ceiling.
+  53395 (`bytes`; `split.initial` and `split.total` 52318 to 52359); `typeshade/runtime` rises from
+  186784 to 186798 (`bytes`, measured on the merge with `main` at `38a6c7571`; ceiling 188665). Each stays under its ceiling.
   The other locals of the kernel lowering (`_lo`, `_hi`, `_sg…`) are not kept apart from array
   parameters; that stays open.
 - **A refused `blend_src` or `interpolate` value gives one diagnostic, and says why**
