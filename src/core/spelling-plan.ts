@@ -283,6 +283,7 @@ function planTarget(m: ModuleDecl, t: SpellTarget): TargetSpellings {
         (t === 'wgsl' ? WGSL_PREDECLARED : GLSL_ES300_BUILTIN_FUNCTIONS).has(name)) ||
       (entryParams.has(name) && helperNames.has(name)) ||
       (entryParams.has(name) && structNames.has(name)) ||
+      (t === 'glsl' && entryParams.has(name) && GLSL_WRITER_GLOBALS.has(name)) ||
       (glslInterfaceNames.has(name) && GLSL_ES300_BUILTIN_FUNCTIONS.has(name)),
     unspell,
   );

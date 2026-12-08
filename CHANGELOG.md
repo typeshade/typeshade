@@ -134,6 +134,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **An entry parameter named like a name the GLSL writer declares takes a fresh GLSL spelling in `main()`**
+  (bug fix, Rule 3.2; closes #2132). Before, a vertex parameter `_sfetch: location<0, f32>`, a builtin-typed
+  parameter of that name, or a parameter of that name that a helper `v_impl` or `f_impl` took, hid the helper
+  `_sfetch(...)` in the stage that reads `storage`. ANGLE refused the shader (`'_sfetch' : function name
+  expected`). The parameter now joins the GLSL `members` table, as one named like a built-in function does, so
+  the attribute reads `a0_sfetch_` and the copy `_sfetch_`. WGSL, the manifest, the CPU oracle and the
+  diagnostics keep the authored name. A program without such a parameter emits the same bytes.
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a
