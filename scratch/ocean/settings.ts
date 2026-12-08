@@ -2,28 +2,42 @@ export const N = 256;
 export const CASCADE_COUNT = 3;
 
 export interface OceanSettings {
+  /** U10, m/s. */
   wind: number;
+  /** Direction the waves travel to, rad from +x. */
   windAngle: number;
+  /** m. */
   fetch: number;
+  /** Water depth of the wave field, m. */
+  depth: number;
   choppy: number;
-  foamBias: number;
+  foamThreshold: number;
   foamGain: number;
-  foamDecay: number;
-  hs?: number;
+  /** Set to [x, y, amplitude, 1] to keep one spectral component only (validation). */
+  single?: [number, number, number, number];
 }
 
 export const DEFAULTS: OceanSettings = {
   wind: 10,
   windAngle: 0.6,
   fetch: 100000,
-  choppy: 1.2,
-  foamBias: 0.55,
-  foamGain: 1.5,
-  foamDecay: 0.8,
+  depth: 200,
+  choppy: 1,
+  foamThreshold: 0.3,
+  foamGain: 4,
 };
 
-export const PATCH = [400, 100, 15] as const;
-export const K_EDGES = [0, 1.5, 6, 45] as const;
+export const GRAVITY = 9.81;
+/** Patch lengths in m; no one is a multiple of another. */
+export const PATCH = [397, 97, 17] as const;
+export const K_EDGES = [0, 1.2, 6, 44] as const;
+export const FOAM_N = 1024;
+/** JONSWAP peak enhancement (Hasselmann et al. 1973, Eq. 2.4.5). */
+export const PEAK_ENHANCEMENT = 3.3;
+/** Whitecap foam time scale, s (Monahan and O'Muircheartaigh 1980, as Albert et al. 2016 report it). */
+export const FOAM_PERSISTENCE = 3.53;
+/** Time scale of the dense, active stage, s. Artistic: no published figure per stage was found. */
+export const FOAM_ACTIVE = 0.6;
 
 export function paramsFor(s: OceanSettings, time: number, dt: number) {
   return {
@@ -32,18 +46,17 @@ export function paramsFor(s: OceanSettings, time: number, dt: number) {
     wind: s.wind,
     windAngle: s.windAngle,
     fetch: s.fetch,
-    foamDecay: s.foamDecay,
-    foamBias: s.foamBias,
+    depth: s.depth,
+    peakEnhancement: PEAK_ENHANCEMENT,
+    foamThreshold: s.foamThreshold,
     foamGain: s.foamGain,
-    cascades: PATCH.map((length, c) => ({
-      length,
-      kLow: K_EDGES[c]!,
-      kHigh: K_EDGES[c + 1]!,
-      choppy: s.choppy * (c === 0 ? 1 : c === 1 ? 0.8 : 0.5),
-    })),
+    activeDecay: FOAM_ACTIVE,
+    residualDecay: FOAM_PERSISTENCE,
+    foamSize: PATCH[0],
+    single: s.single ?? [0, 0, 0, 0],
+    cascades: PATCH.map((length, c) => ({ length, kLow: K_EDGES[c]!, kHigh: K_EDGES[c + 1]!, choppy: s.choppy })),
   };
 }
-
 
 export const TERRAIN_N = 512;
 
@@ -133,7 +146,7 @@ export function seaState(s: OceanSettings) {
 /** Setup and swash of Stockdon et al. 2006, from H0, L0 and the foreshore slope. */
 export function shoreFor(s: OceanSettings) {
   const { peakPeriod } = seaState(s);
-  const h0 = s.hs ?? 1;
+  const h0 = significantHeight(s);
   const l0 = (G * peakPeriod * peakPeriod) / (2 * Math.PI);
   const beta = TERRAIN.foreshoreSlope;
   const root = Math.sqrt(h0 * l0);
@@ -149,4 +162,49 @@ export function shoreFor(s: OceanSettings) {
     filmRate: swash / 6,
     dampRate: swash / 600,
   };
+}
+
+export const omegaOf = (k: number, depth: number) => Math.sqrt(G * k * Math.tanh(Math.min(k * depth, 20)));
+export function groupSpeed(k: number, depth: number) {
+  const kh = Math.min(k * depth, 20), t = Math.tanh(kh);
+  return (G * (t + kh * (1 - t * t))) / (2 * omegaOf(k, depth));
+}
+/** TMA depth factor of Kitaigorodskii et al. 1975, in its wavenumber form. */
+export function depthFactor(k: number, depth: number) {
+  const kh = Math.min(k * depth, 20), t = Math.tanh(kh);
+  return (t * t) / (1 + (2 * kh) / Math.sinh(2 * kh));
+}
+/** Donelan, Hamilton and Hui 1985 with the extension of Banner 1990; r = omega / omega_p. */
+export function spreading(r: number, theta: number) {
+  const high = 10 ** (-0.4 + 0.8393 * Math.exp(-0.567 * Math.log(r * r)));
+  const beta = r < 0.95 ? 2.61 * r ** 1.3 : r < 1.6 ? 2.28 * r ** -1.3 : high;
+  const w = theta - 2 * Math.PI * Math.floor(theta / (2 * Math.PI) + 0.5);
+  const c = Math.cosh(Math.min(beta * Math.abs(w), 30));
+  return beta / (2 * Math.tanh(beta * Math.PI) * c * c);
+}
+/** Omnidirectional wavenumber spectrum S(k) in m^3: JONSWAP times the depth factor, as a density in k. */
+export function spectrumK(s: OceanSettings, k: number) {
+  const w = omegaOf(k, s.depth), u = s.wind;
+  const alpha = 0.076 * ((u * u) / (s.fetch * G)) ** 0.22;
+  const wp = 22 * ((G * G) / (u * s.fetch)) ** (1 / 3);
+  const sigma = w <= wp ? 0.07 : 0.09;
+  const r = Math.exp(-((w - wp) ** 2) / (2 * sigma * sigma * wp * wp));
+  const sw = ((alpha * G * G) / w ** 5) * Math.exp(-1.25 * (wp / w) ** 4) * PEAK_ENHANCEMENT ** r * depthFactor(k, s.depth);
+  return { density: sw * groupSpeed(k, s.depth), omega: w, peak: wp };
+}
+/** Moments of the modelled band [kLow, kHigh]: variance m0 (m^2) and mean square slope. */
+export function bandMoments(s: OceanSettings, kLow = 2 * Math.PI / PATCH[0], kHigh: number = K_EDGES[3]) {
+  let m0 = 0, mss = 0;
+  const steps = 40000, l0 = Math.log(kLow), l1 = Math.log(kHigh);
+  for (let i = 0; i < steps; i++) {
+    const k = Math.exp(l0 + ((i + 0.5) * (l1 - l0)) / steps);
+    const dk = k * ((l1 - l0) / steps);
+    const d = spectrumK(s, k).density;
+    m0 += d * dk;
+    mss += d * k * k * dk;
+  }
+  return { m0, mss };
+}
+export function significantHeight(s: OceanSettings) {
+  return 4 * Math.sqrt(bandMoments(s).m0);
 }

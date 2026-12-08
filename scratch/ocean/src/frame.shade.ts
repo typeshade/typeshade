@@ -2,9 +2,9 @@
 
 export class Cascade {
   length: f32;
-  fade: f32;
-  slopeFade: f32;
-  foamWeight: f32;
+  shortWave: f32;
+  longWave: f32;
+  variance: f32;
 }
 
 export class View {
@@ -32,7 +32,13 @@ export class View {
   filmRate: f32;
   dampRate: f32;
   waterOff: f32;
+  shoalDepth: f32;
+  hs: f32;
+  fadeOff: f32;
+  windAngle: f32;
   cascades: array<Cascade, 3>;
+  shoal: array<f32, 32>;
+  breaking: array<f32, 32>;
 }
 
 export declare const V: uniform<View>;

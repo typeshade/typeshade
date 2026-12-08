@@ -19,9 +19,14 @@ class Params {
   wind: f32;
   windAngle: f32;
   fetch: f32;
-  foamDecay: f32;
-  foamBias: f32;
+  depth: f32;
+  peakEnhancement: f32;
+  foamThreshold: f32;
   foamGain: f32;
+  activeDecay: f32;
+  residualDecay: f32;
+  foamSize: f32;
+  single: vec4;
   cascades: array<Cascade, 3>;
 }
 
@@ -30,9 +35,11 @@ declare const h0: storage<array<vec4>, "read_write">;
 declare const spec: storage<array<vec2>, "read_write">;
 declare const disp: texture_storage_2d_array<"rgba16float", "write">;
 declare const slope: texture_storage_2d_array<"rgba16float", "write">;
-declare const foamPrev: texture_2d_array<f32>;
-declare const foamNext: texture_storage_2d_array<"rgba16float", "write">;
+declare const foamPrev: texture_2d<f32>;
+declare const foamNext: texture_storage_2d<"rgba16float", "write">;
 declare const dispIn: texture_2d_array<f32>;
+declare const slopeIn: texture_2d_array<f32>;
+declare const wrap: sampler;
 
 let tile: workgroup<array<vec2, 256>>;
 
@@ -57,25 +64,50 @@ function gaussianPair(seed: u32): vec2 {
   return vec2(r * cos(2 * PI * u2), r * sin(2 * PI * u2));
 }
 
+function tanhKh(kl: f32): f32 {
+  return tanh(min(kl * P.depth, 20));
+}
+
+function omegaOf(kl: f32): f32 {
+  return sqrt(GRAVITY * kl * tanhKh(kl));
+}
+
+function groupSpeed(kl: f32): f32 {
+  const kh = min(kl * P.depth, 20);
+  const t = tanh(kh);
+  return (GRAVITY * (t + kh * (1 - t * t))) / (2 * omegaOf(kl));
+}
+
+function depthFactor(kl: f32): f32 {
+  const kh = min(kl * P.depth, 20);
+  const t = tanh(kh);
+  return (t * t) / (1 + (2 * kh) / sinh(2 * kh));
+}
+
+function spreading(r: f32, theta: f32): f32 {
+  const high = 10 ** (-0.4 + 0.8393 * exp(-0.567 * log(r * r)));
+  const beta = select(select(high, 2.28 * r ** -1.3, r < 1.6), 2.61 * r ** 1.3, r < 0.95);
+  const wrapped = theta - 2 * PI * floor(theta / (2 * PI) + 0.5);
+  const c = cosh(min(beta * abs(wrapped), 30));
+  return beta / (2 * tanh(beta * PI) * c * c);
+}
+
 function jonswapAmplitude(k: vec2, c: u32): f32 {
   const kl = length(k);
   const len = P.cascades[c].length;
   if (kl < P.cascades[c].kLow || kl >= P.cascades[c].kHigh || kl < 1e-5) {
     return 0;
   }
-  const w = sqrt(GRAVITY * kl);
+  const w = omegaOf(kl);
   const u = P.wind;
   const alpha = 0.076 * ((u * u) / (P.fetch * GRAVITY)) ** 0.22;
-  const wp = 22 * ((GRAVITY * GRAVITY) / (u * P.fetch)) ** (1 / 3);
+  const wp = 22 * ((GRAVITY * GRAVITY) / (u * P.fetch)) ** (1.0 / 3.0);
   const sigma = select(0.09, 0.07, w <= wp);
   const r = exp(-((w - wp) * (w - wp)) / (2 * sigma * sigma * wp * wp));
-  const s = ((alpha * GRAVITY * GRAVITY) / w ** 5) * exp(-1.25 * (wp / w) ** 4) * 3.3 ** r;
-  const theta = atan2(k.y, k.x) - P.windAngle;
-  const ct = cos(theta * 0.5);
-  const spread = (4 / (3 * PI)) * ct * ct * ct * ct;
-  const dwdk = (0.5 * GRAVITY) / w;
+  const s = ((alpha * GRAVITY * GRAVITY) / w ** 5) * exp(-1.25 * (wp / w) ** 4) * P.peakEnhancement ** r * depthFactor(kl);
+  const spread = spreading(w / wp, atan2(k.y, k.x) - P.windAngle);
   const dk = (2 * PI) / len;
-  return 0.5 * sqrt(s * spread * (dwdk / kl)) * dk;
+  return 0.5 * sqrt(s * spread * (groupSpeed(kl) / kl)) * dk;
 }
 
 function wavevector(x: u32, y: u32, c: u32): vec2 {
@@ -99,6 +131,10 @@ export function initSpectrum(gid: builtin<"global_invocation_id">): void {
     const b = h0At(N - x, N - y, c);
     v = vec4(a.x, a.y, b.x, -b.y);
   }
+  if (P.single.w > 0) {
+    const hit = c == 0 && f32(x) == P.single.x && f32(y) == P.single.y;
+    v = select(vec4(0, 0, 0, 0), vec4(P.single.z, 0, 0, 0), hit);
+  }
   h0[(c * N + y) * N + x] = v;
 }
 
@@ -114,12 +150,13 @@ export function evolve(gid: builtin<"global_invocation_id">): void {
   const idx = (c * N + y) * N + x;
   const k = wavevector(x, y, c);
   const kl = max(length(k), 1e-5);
-  const phase = sqrt(GRAVITY * kl) * P.time;
+  const phase = omegaOf(kl) * P.time;
   const e = vec2(cos(phase), sin(phase));
   const seed = h0[idx];
   const hk = cmul(seed.xy, e) + cmul(seed.zw, vec2(e.x, -e.y));
-  const nx = k.x / kl;
-  const nz = k.y / kl;
+  const orbit = 1 / max(tanhKh(kl), 0.05);
+  const nx = (k.x / kl) * orbit;
+  const nz = (k.y / kl) * orbit;
   const sDx = times_i(hk) * -nx;
   const sDz = times_i(hk) * -nz;
   const sSx = times_i(hk) * k.x;
@@ -196,18 +233,29 @@ export function resolve(gid: builtin<"global_invocation_id">): void {
   const dxx = f2.y * sgn * lam;
   const dzz = f3.x * sgn * lam;
   const dxz = f3.y * sgn * lam;
-  const jacobian = (1 + dxx) * (1 + dzz) - dxz * dxz;
-  textureStore(disp, vec2u(x, y), c, vec4(dx, height, dz, jacobian));
-  textureStore(slope, vec2u(x, y), c, vec4(sx, sz, 0, 0));
+  textureStore(disp, vec2u(x, y), c, vec4(dx, height, dz, dxz));
+  textureStore(slope, vec2u(x, y), c, vec4(sx, sz, dxx, dzz));
 }
 
 @compute([8, 8, 1])
 export function foam(gid: builtin<"global_invocation_id">): void {
-  const c = gid.z;
-  const at = vec2u(gid.x, gid.y);
-  const j = textureLoad(dispIn, at, c, 0).w;
-  const prev = textureLoad(foamPrev, at, c, 0).x;
-  const fresh = P.foamGain * clamp(P.foamBias - j, 0, 1);
-  const next = min(prev * exp(-P.dt * P.foamDecay) + fresh, 4);
-  textureStore(foamNext, at, c, vec4(next, 0, 0, 0));
+  const at = vec2u(gid.xy);
+  const size = f32(textureDimensions(foamPrev).x);
+  const label = ((vec2(f32(gid.x), f32(gid.y)) + 0.5) / size) * P.foamSize;
+  let dxx = 0.0;
+  let dzz = 0.0;
+  let dxz = 0.0;
+  for (let c: u32 = 0; c < 3; c++) {
+    const uv = label / P.cascades[c].length;
+    const s = textureSampleLevel(slopeIn, wrap, uv, c, 0);
+    dxx += s.z;
+    dzz += s.w;
+    dxz += textureSampleLevel(dispIn, wrap, uv, c, 0).w;
+  }
+  const jacobian = (1 + dxx) * (1 + dzz) - dxz * dxz;
+  const prev = textureLoad(foamPrev, at, 0);
+  const breaking = clamp((P.foamThreshold - jacobian) * P.foamGain, 0, 1);
+  const active = max(prev.x * exp(-P.dt / P.activeDecay), breaking);
+  const residual = max(prev.y * exp(-P.dt / P.residualDecay), breaking);
+  textureStore(foamNext, at, vec4(active, residual, jacobian, breaking));
 }

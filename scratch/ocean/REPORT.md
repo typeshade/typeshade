@@ -35,8 +35,8 @@ Target: WebGPU on headless Chromium, SwiftShader (`google / swiftshader`). Typed
 | 8. Shore: FFT waves attenuated by water depth, waterline foam, a wave train that runs up the beach | works (visual check only); wet sand is a static darkening by height, not a record of where the water was | `waveScale`, `swashLevel`, `fs` |
 | 5. Orbit camera, wind and sun controls | written (`index.html`, `main.ts` `interactive`), NOT run: canvas presentation is unusable in this Chromium (see finding 1) | `main.ts` |
 
-Screenshots (deviceScaleFactor 2, 1920x1080): open sea `shot-calm.png`, `shot-sunglint.png`, `shot-foam.png`; through shallow water at the bed `shot-shallow.png`; along the beach `shot-beach.png`. `shots.sh` holds the commands.
-Run: `bun scratch/ocean/run.ts render t=6 wind=16 az=6.0 sun=0.22 shot=x.png`, `bun scratch/ocean/run.ts bench`, `bun scratch/ocean/verify.ts`.
+Screenshots of the first session: replaced by the pictures of part 2 (the first set is in the history of the branch, commit 3ea460e).
+Run: `bun scratch/ocean/run.ts render t=6 wind=12 shot=x.png`, `bun scratch/ocean/run.ts bench`, `bun scratch/ocean/run.ts validate`.
 
 ## 2. Findings, most painful first
 
@@ -56,7 +56,7 @@ Run: `bun scratch/ocean/run.ts render t=6 wind=16 az=6.0 sun=0.22 shot=x.png`, `
 14. **`void x;` is refused** (TS8099, both halves). Kind: ergonomics, trivial.
 15. **An import needs `readDocument` in `compile()`** (TS8072 says so). With a relative file name the editor half of `bothHalves` reported TypeScript 2307 for `./terrain.shade.ts` while `compile()` took it; with an absolute name both took it. Not investigated further. Kind: documentation hole, or a difference of the two halves.
 16. The host casts its draw bindings (`as never`) where it spreads textures, so the typed bindings of the manifest were not exercised in `scene.ts`. This is the host's choice, not a fault.
-17. The editor and the compiler agreed on every other program in this work (`check.ts`, `probe.ts`; `results/probe.txt`).
+17. The editor and the compiler agreed on every other program in this work (`check.ts` and a probe script of the first session; `results/probe.txt`).
 
 Row numbers: findings 2 and 3 are in `docs/capability-coverage.md` (groups 4 and 6). Findings 1, 4 (speed), 5, 6, 7, 8, 9, 10, 11 are not listed there.
 
@@ -84,7 +84,7 @@ Configuration: `main` at 77143843 plus this branch; Chromium from `/opt/pw-brows
 | draw frame, open sea only (before layers 6 to 8) | 166 |
 | draw frame, two passes with terrain, caustics and refraction | 358 |
 
-Correctness (`results/verify.txt`, cascade 0, time 1.7 s): GPU h0 vs f64 TypeScript reference, relRMS 2.9e-4; GPU FFT of four fields vs reference, relRMS 6.0e-4; CPU oracle FFT vs reference, relRMS 7.0e-7; oracle vs GPU, 6.0e-4. Realised height RMS 0.528 m against the analytic 0.534 m from the integral of the spectrum (1 percent). One bug was found this way: the first amplitude formula had a factor of 2 too large in the standard deviation; the check found it and the formula was fixed in `sim.shade.ts` and `reference.ts`.
+Correctness of the first build (`results/verify.txt`, cascade 0, time 1.7 s; the script and its f64 reference are removed, since part 2 changed the spectrum and `validate.ts` replaces them): GPU h0 vs f64 TypeScript reference, relRMS 2.9e-4; GPU FFT of four fields vs reference, relRMS 6.0e-4; CPU oracle FFT vs reference, relRMS 7.0e-7; oracle vs GPU, 6.0e-4. Realised height RMS 0.528 m against the analytic 0.534 m from the integral of the spectrum (1 percent). One bug was found this way: the first amplitude formula had a factor of 2 too large in the standard deviation; the check found it and the formula was fixed in `sim.shade.ts` and `reference.ts`.
 
 Layers 6 to 8 have no numeric check: the result was compared by eye in the screenshots.
 

@@ -1,9 +1,11 @@
-import type { Runtime } from 'typeshade/runtime';
+import { array, type Runtime } from 'typeshade/runtime';
+import skyModule from './src/sky.shade.ts';
+import { atmosphereFor, cascadesFor, opticsFor, shoalTables } from './physics.ts';
 import sceneModule from './src/scene.shade.ts';
 import waterModule from './src/water.shade.ts';
 import shoreModule from './src/shore.shade.ts';
 import { invert, lookAt, mul, perspective, type Vec3 } from './mat.ts';
-import { MATERIALS, TERRAIN, TERRAIN_N, shoreFor, type OceanSettings } from './settings.ts';
+import { MATERIALS, PATCH, TERRAIN, TERRAIN_N, shoreFor, type OceanSettings } from './settings.ts';
 
 export interface CameraState {
   azimuth: number;
@@ -20,6 +22,8 @@ export interface SceneState {
   exposure: number;
   debug?: number;
   waterOff?: number;
+  fadeOff?: number;
+  chlorophyll?: number;
 }
 
 const q = new URLSearchParams(location.search);
@@ -31,12 +35,19 @@ export async function createScene(rt: Runtime, context: unknown | null, width: n
   const scene = rt.load(sceneModule);
   const waterProgram = rt.load(waterModule);
   const shore = rt.load(shoreModule);
+  const skyProgram = rt.load(skyModule);
+  const [skyBake, sunProbe] = await Promise.all([skyProgram.compute('skyBake'), skyProgram.compute('sunProbe')]);
+  const SKY: [number, number] = [256, 128];
+  const skyTex = rt.texture({ size: SKY, format: 'rgba16float', storage: true });
+  const sunOut = array(4, 'f32');
+  const skySmp = rt.sampler({ filter: 'linear', address: 'repeat' });
+  let light = { key: '', sun: [0, 0, 0], sky: [0, 0, 0], transmittance: [0, 0, 0] };
   const HDR = 'rgba16float';
   const sceneTargets = [HDR, 'r32float'];
   const [sky, terrain, blit, water, wetStep, wetInit] = await Promise.all([
     scene.render({ vertex: 'skyVs', fragment: 'skyFs', targets: sceneTargets, depth: { format: 'depth24plus', compare: 'always', write: false } }),
     scene.render({ vertex: 'terrainVs', fragment: 'terrainFs', targets: sceneTargets, depth: { format: 'depth24plus', compare: 'less' } }),
-    waterProgram.render({ vertex: 'skyVsW', fragment: 'blitFs', targets: [format], depth: { format: 'depth24plus', compare: 'always', write: false } }),
+    waterProgram.render({ vertex: 'screenVs', fragment: 'blitFs', targets: [format], depth: { format: 'depth24plus', compare: 'always', write: false } }),
     waterProgram.render({ vertex: 'vs', fragment: 'fs', targets: [format], depth: { format: 'depth24plus', compare: 'less' } }),
     shore.compute('wetStep'),
     shore.compute('wetInit'),
@@ -53,6 +64,36 @@ export async function createScene(rt: Runtime, context: unknown | null, width: n
   const wetGroups = [TERRAIN_N / 8, TERRAIN_N / 8, 1];
   const M = { ...MATERIALS, cell: TERRAIN.cell };
 
+  let tableKey = '', tableValue: ReturnType<typeof shoalTables> | undefined;
+  function tables(ocean: OceanSettings) {
+    const key = JSON.stringify(ocean);
+    if (key !== tableKey) { tableKey = key; tableValue = shoalTables(ocean); }
+    const { shoal, breaking, shoalDepth, hs } = tableValue!;
+    return { shoal, breaking, shoalDepth, hs };
+  }
+  const sunOf = (st: SceneState) => [Math.cos(st.sunElevation) * Math.sin(st.sunAzimuth), Math.sin(st.sunElevation), Math.cos(st.sunElevation) * Math.cos(st.sunAzimuth)];
+
+  /** Bake the sky for this sun, read the sun's transmittance, and integrate the sky's irradiance on a horizontal plane. */
+  async function lightFor(st: SceneState) {
+    const key = `${st.sunElevation},${st.sunAzimuth}`;
+    if (light.key === key) return light;
+    const A = atmosphereFor(sunOf(st));
+    const f = rt.frame();
+    f.dispatch(skyBake, { A, skyOut: skyTex } as never, [SKY[0] / 8, SKY[1] / 8, 1]);
+    f.dispatch(sunProbe, { A, sunOut } as never, [1, 1, 1]);
+    await f.submit();
+    const t = await sunOut.read();
+    const px = await skyTex.readFloats();
+    const sky = [0, 0, 0];
+    for (let y = 0; y < SKY[1]; y++) {
+      const v = y / (SKY[1] - 1), el = 0.5 * Math.PI * v * v;
+      const weight = Math.sin(el) * Math.cos(el) * (Math.PI * v / (SKY[1] - 1)) * ((2 * Math.PI) / SKY[0]) * (y === 0 || y === SKY[1] - 1 ? 0.5 : 1);
+      for (let x = 0; x < SKY[0]; x++) for (let c = 0; c < 3; c++) sky[c]! += px[(y * SKY[0] + x) * 4 + c]! * weight;
+    }
+    light = { key, sun: A.solar.map((e, c) => e * t[c]!), sky, transmittance: [t[0]!, t[1]!, t[2]!] };
+    return light;
+  }
+
   function view(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, dt: number) {
     const tx = cam.tx ?? 0, tz = cam.tz ?? 0;
     const eye: Vec3 = [
@@ -67,19 +108,16 @@ export async function createScene(rt: Runtime, context: unknown | null, width: n
     const fwd = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]];
     const pitch = Math.asin(fwd[1]! / Math.hypot(...fwd));
     const horizonY = Math.tan(-pitch) / Math.tan(fovY / 2);
-    const sx = Math.cos(st.sunElevation) * Math.sin(st.sunAzimuth);
-    const sz = Math.cos(st.sunElevation) * Math.cos(st.sunAzimuth);
-    const day = Math.max(0, Math.min(1, Math.sin(st.sunElevation) * 3));
     return {
       viewProj: vp,
       invViewProj: invert(vp),
       camera: eye,
       time,
-      sunDir: [sx, Math.sin(st.sunElevation), sz],
+      sunDir: sunOf(st),
       horizon: Math.min(1, horizonY + 0.02),
-      sunIrradiance: [3.1 * day, 2.9 * day, 2.5 * day],
+      sunIrradiance: light.sun,
       exposure: st.exposure,
-      skyIrradiance: [0.45, 0.6, 0.85],
+      skyIrradiance: light.sky,
       debug: st.debug ?? 0,
       grid: GRID,
       screen: [width, height],
@@ -89,11 +127,10 @@ export async function createScene(rt: Runtime, context: unknown | null, width: n
       dt,
       ...shoreFor(ocean),
       waterOff: st.waterOff ?? 0,
-      cascades: [
-        { length: 400, fade: 6000, slopeFade: 3500, foamWeight: 0.5 },
-        { length: 100, fade: 1600, slopeFade: 1000, foamWeight: 0.8 },
-        { length: 15, fade: 300, slopeFade: 160, foamWeight: 1.0 },
-      ],
+      fadeOff: st.fadeOff ?? 0,
+      windAngle: ocean.windAngle,
+      cascades: cascadesFor(ocean),
+      ...tables(ocean),
     };
   }
   const still: CameraState = { azimuth: 0, elevation: 0.3, radius: 10, height: 1 };
@@ -113,19 +150,25 @@ export async function createScene(rt: Runtime, context: unknown | null, width: n
       wetFlip = 1 - wetFlip;
       return f.submit();
     },
-    draw(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }) {
+    lightFor,
+    readSky: () => skyTex.readFloats(),
+    async draw(cam: CameraState, st: SceneState, ocean: OceanSettings, time: number, textures: { disp: unknown; slope: unknown; foam: unknown }) {
+      await lightFor(st);
       const V = view(cam, st, ocean, time, 0);
+      const A = atmosphereFor(sunOf(st));
+      const O = opticsFor(st.chlorophyll ?? 0.2, ocean);
+      const shared = { V, A, O, skyTex, skySmp, terrainTex, clampSmp, smp };
       const f = rt.frame();
       f.pass(
         { color: [{ target: sceneColor, clear: [0, 0, 0, 1] }, { target: sceneDepth, clear: [1, 0, 0, 0] }], depth: { target: sceneDepthBuffer, clear: 1 } },
         (p) => {
-          p.draw(sky, { V } as never, { count: 3 });
-          p.draw(terrain, { V, M, terrainTex, clampSmp, wetTex: wets[wetFlip]! } as never, { count: TERRAIN_GRID[0] * TERRAIN_GRID[1] * 6 });
+          p.draw(sky, { V, A, skyTex, skySmp } as never, { count: 3 });
+          p.draw(terrain, { ...shared, M, wetTex: wets[wetFlip]!, slope: textures.slope } as never, { count: TERRAIN_GRID[0] * TERRAIN_GRID[1] * 6 });
         },
       );
       f.pass({ color: [{ target: (context ?? colorTex) as never, clear: [0, 0, 0, 1] }], depth: { target: depth, clear: 1 } }, (p) => {
-        p.draw(blit, { V, sceneColor } as never, { count: 3 });
-        p.draw(water, { V, ...textures, smp, clampSmp, terrainTex, sceneColor, sceneDepth } as never, { count: GRID[0] * GRID[1] * 6 });
+        p.draw(blit, { V, O, sceneColor } as never, { count: 3 });
+        p.draw(water, { ...shared, ...textures, sceneColor, sceneDepth } as never, { count: GRID[0] * GRID[1] * 6 });
       });
       return f.submit();
     },

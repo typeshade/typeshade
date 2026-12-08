@@ -13,6 +13,21 @@ function alongshorePhase(p: vec2): f32 {
   return 1.7 * sin(p.x / 47 + 1.3 * sin(p.y / 61)) + 1.1 * sin(p.y / 38 + 0.6);
 }
 
+function table(depth: f32): vec2 {
+  const x = sqrt(clamp(depth / V.shoalDepth, 0, 1)) * 31;
+  const i = u32(min(floor(x), 30));
+  const f = x - f32(i);
+  return vec2(mix(V.shoal[i], V.shoal[i + 1], f), mix(V.breaking[i], V.breaking[i + 1], f));
+}
+
+export function waveFactor(depth: f32): f32 {
+  return table(depth).x;
+}
+
+export function surfBreaking(depth: f32): f32 {
+  return table(depth).y * step(0.02, depth);
+}
+
 export function surfFactor(offshore: f32): f32 {
   return clamp(1 - offshore / V.surfWidth, 0, 1);
 }

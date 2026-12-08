@@ -2,12 +2,12 @@
 
 import { V, viewDir, gridCorner } from "./frame.shade.ts";
 import { terrainSample, terrainNormal, terrainUv, bedHeight, clampSmp } from "./terrain.shade.ts";
-import { skyRadiance } from "./sky.shade.ts";
+import { skyRadiance, sunDisc, aerial } from "./sky.shade.ts";
+import { O, fresnel, transmittance } from "./optics.shade.ts";
 import { fbm, gnoise } from "./noise.shade.ts";
-import { shoreLevel } from "./shore.shade.ts";
+import { shoreLevel, waveFactor } from "./shore.shade.ts";
 
 const PI: f32 = 3.14159265358979;
-const WATER_N: f32 = 1.33;
 
 class Materials {
   sand: vec3;
@@ -22,6 +22,8 @@ class Materials {
 
 declare const M: uniform<Materials>;
 declare const wetTex: texture_2d<f32>;
+declare const slope: texture_2d_array<f32>;
+declare const smp: sampler;
 
 interface SceneOut {
   color: vec4;
@@ -42,7 +44,8 @@ export function skyVs(vi: builtin<"vertex_index">): vec4 {
 
 @fragment
 export function skyFs(p: builtin<"position">): SceneOut {
-  return { color: vec4(skyRadiance(viewDir(p.xy)), 1), depth: 1 };
+  const dir = viewDir(p.xy);
+  return { color: vec4(skyRadiance(dir) + sunDisc(dir, V.sunIrradiance), 1), depth: 1 };
 }
 
 @vertex
@@ -69,9 +72,33 @@ function sunShadow(world: vec3): f32 {
   return lit;
 }
 
-function schlickWater(cosine: f32): f32 {
-  const f0 = ((WATER_N - 1) / (WATER_N + 1)) ** 2;
-  return f0 + (1 - f0) * (1 - cosine) ** 5;
+function slopeAt(p: vec2, amplitude: f32, depth: f32): vec2 {
+  let sum = vec2(0, 0);
+  for (let c: u32 = 0; c < 3; c++) {
+    const sharp = exp(-depth / (0.15 * V.cascades[c].length));
+    sum += textureSampleLevel(slope, smp, p / V.cascades[c].length, c, 0).xy * sharp;
+  }
+  return sum * amplitude;
+}
+
+function bedOffset(surface: vec2, depth: f32, amplitude: f32): vec2 {
+  const s = slopeAt(surface, amplitude, depth);
+  const r = refract(-V.sunDir, normalize(vec3(-s.x, 1, -s.y)), 1 / O.index);
+  return surface + (r.xz / max(-r.y, 0.05)) * depth;
+}
+
+function caustic(bed: vec2, depth: f32, amplitude: f32): f32 {
+  const flat = refract(-V.sunDir, vec3(0, 1, 0), 1 / O.index);
+  const surface = bed - (flat.xz / max(-flat.y, 0.05)) * depth;
+  const e = max(0.1, 0.04 * depth);
+  const px = bedOffset(surface + vec2(e, 0), depth, amplitude);
+  const mx = bedOffset(surface - vec2(e, 0), depth, amplitude);
+  const pz = bedOffset(surface + vec2(0, e), depth, amplitude);
+  const mz = bedOffset(surface - vec2(0, e), depth, amplitude);
+  const dx = (px - mx) / (2 * e);
+  const dz = (pz - mz) / (2 * e);
+  const area = abs(dx.x * dz.y - dx.y * dz.x);
+  return min(1 / max(area, 0.15), 5);
 }
 
 @fragment
@@ -108,18 +135,29 @@ export function terrainFs(t: TerrainVarying): SceneOut {
   albedo *= mix(1, M.wetFactor, damp * (1 - grassW));
 
   const sun = V.sunDir;
-  const nl = clamp(dot(n, sun), 0, 1);
   const shadow = sunShadow(t.world);
   const skyVis = 0.5 + 0.5 * n.y;
-  const irradiance = V.sunIrradiance * nl * shadow + V.skyIrradiance * skyVis;
-  let radiance = (albedo / PI) * irradiance;
+  const depth = level - h;
+  let sunLight = V.sunIrradiance * clamp(dot(n, sun), 0, 1) * shadow;
+  let skyLight = V.skyIrradiance * skyVis;
+  if (under) {
+    const inWater = refract(-sun, vec3(0, 1, 0), 1 / O.index);
+    const down = max(-inWater.y, 0.05);
+    const enter = (1 - fresnel(sun.y, O.index)) * max(sun.y, 0) / down;
+    const focus = caustic(p, depth, waveFactor(-s.x));
+    sunLight = V.sunIrradiance * enter * clamp(dot(n, -inWater), 0, 1) * shadow * focus * transmittance(depth / down);
+    skyLight = V.skyIrradiance * skyVis * (1 - fresnel(0.5, O.index)) * transmittance(depth);
+  }
+  let radiance = (albedo / PI) * (sunLight + skyLight);
 
   const toEye = normalize(V.camera - t.world);
   const mirror = reflect(-toEye, coarse);
-  const fresnel = schlickWater(clamp(dot(coarse, toEye), 0, 1));
+  const shine = fresnel(clamp(dot(coarse, toEye), 0, 1), O.index);
   const reflected = skyRadiance(vec3(mirror.x, abs(mirror.y), mirror.z));
-  radiance = mix(radiance, radiance * (1 - fresnel) + reflected * fresnel, film);
-
+  radiance = mix(radiance, radiance * (1 - shine) + reflected * shine, film);
+  if (!under) {
+    radiance = aerial(radiance, -toEye, distance(V.camera, t.world));
+  }
   if (V.debug == 1) {
     radiance = vec3(sandW, grassW, rockW);
   }

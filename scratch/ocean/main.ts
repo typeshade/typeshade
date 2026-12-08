@@ -1,6 +1,7 @@
 import { createRuntime, createSim, DEFAULTS, N, type OceanSettings } from './sim.ts';
 import { createScene, type CameraState, type SceneState } from './scene.ts';
 import { createTerrain } from './terragen.ts';
+import { validate } from './validate.ts';
 import { TERRAIN, TERRAIN_N } from './settings.ts';
 
 const params = new URLSearchParams(location.search);
@@ -31,7 +32,9 @@ async function layer1() {
 }
 
 function settingsFromQuery(): OceanSettings {
-  return { ...DEFAULTS, wind: num('wind', DEFAULTS.wind), choppy: num('choppy', DEFAULTS.choppy), foamBias: num('fb', DEFAULTS.foamBias), foamGain: num('fg', DEFAULTS.foamGain) };
+  const s: Record<string, unknown> = { ...DEFAULTS };
+  for (const k of Object.keys(s)) if (params.has(k)) s[k] = Number(params.get(k));
+  return s as never as OceanSettings;
 }
 
 async function setup(withCanvas: boolean, W: number, H: number) {
@@ -86,10 +89,11 @@ async function render() {
     cam.tz = b.at[1]! + b.sea[1]! * off + b.sea[0]! * along;
     cam.azimuth = Math.atan2(b.sea[0]!, b.sea[1]!) + num('az', 0);
   }
-  const st: SceneState = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 1), debug: num('debug', 0), waterOff: num('nowater', 0) };
+  const st: SceneState = { sunElevation: num('sun', 0.5), sunAzimuth: num('saz', 2.9), exposure: num('exp', 4), debug: num('debug', 0), waterOff: num('nowater', 0), fadeOff: num('fadeoff', 0), chlorophyll: num('chl', 0.2) };
   const t0 = performance.now();
   await scene.draw(cam, st, s, time, { disp: sim.disp, slope: sim.slope, foam: sim.foamTexture });
   out.drawMs = performance.now() - t0;
+  out.light = await scene.lightFor(st);
   const px = await scene.read();
   const c = document.getElementById('p') as HTMLCanvasElement;
   c.width = W; c.height = H;
@@ -224,6 +228,7 @@ async function interactive() {
     else if (mode === 'render') await render();
     else if (mode === 'bench') await bench();
     else if (mode === 'terrain') await terrainMap();
+    else if (mode === 'validate') { out.validation = await validate((l) => console.log(l)); out.done = true; }
     else await interactive();
   } catch (e) {
     out.error = String((e as Error)?.stack ?? e);
