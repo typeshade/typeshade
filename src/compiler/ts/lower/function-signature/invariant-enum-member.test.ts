@@ -1,7 +1,13 @@
 // Verifies: Rule 6.6
 import { describe, expect, it } from 'vitest';
 import { bothHalves, bothTake } from '../../../../testing/both-halves.js';
-import { USE, bothSay, typeshadeLines } from '../../../../testing/option-value-fixtures.js';
+import {
+  USE,
+  bothSay,
+  fragmentResult,
+  oneField,
+  typeshadeLines,
+} from '../../../../testing/option-value-fixtures.js';
 
 const unreadable = (written: string): string =>
   `invariant is written "${written}", which the compiler does not read as true or false. It ` +
@@ -66,5 +72,40 @@ describe('the value of invariant that is an enum member is refused (OD-13, Rule 
         'invariant',
       );
     });
+  });
+});
+
+describe('an enum that a namespace of the same name extends (Rule 12.4)', () => {
+  const MERGED = 'enum E { A, B }\nnamespace E { export type T = true; export type S = "flat"; }';
+
+  it.each(PLACES)('%s: a type of the namespace is the TS8014 alone, as before', (_place, build) => {
+    const halves = bothHalves(build(MERGED, 'E.T'));
+    const lines = typeshadeLines(halves.compiler);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((line) => line.startsWith('typeshade TS8014: '))).toBe(true);
+    expect(typeshadeLines(halves.editor)).toEqual(lines);
+  });
+
+  it('interpolate and blend_src keep the TS8014 and their own sentence', () => {
+    for (const source of [
+      fragmentResult(MERGED, 'interpolate: E.S'),
+      oneField('enum E { A, B }\nnamespace E { export type Z = 0; }', 'blend_src: E.Z'),
+    ]) {
+      const halves = bothHalves(source);
+      const lines = typeshadeLines(halves.compiler);
+      expect(lines.some((line) => line.startsWith('typeshade TS8014: '))).toBe(true);
+      expect(lines.some((line) => line.includes('invariant'))).toBe(false);
+      expect(typeshadeLines(halves.editor)).toEqual(lines);
+    }
+  });
+});
+
+describe('an enum member at a location place', () => {
+  it('compile() gives the sentence and the editor gives it beside typescript 2344', () => {
+    const halves = bothHalves(fragmentResult('enum E { A, B }', 'invariant: E.A'));
+    const lines = typeshadeLines(halves.compiler);
+    expect(lines).toEqual([`typeshade TS8028: ${unreadable('E.A')}`]);
+    expect(typeshadeLines(halves.editor)).toEqual(lines);
+    expect(halves.editor.some((line) => line.startsWith('typescript 2344: '))).toBe(true);
   });
 });

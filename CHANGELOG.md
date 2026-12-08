@@ -122,7 +122,7 @@ OD-6).
   `invariant is written "E.A", which the compiler does not read as true or false. …`
   The same holds for a `const enum`, a member with a value and an alias of a member, at a vertex
   result, a struct field and a fragment parameter. A string enum keeps its `TS8003` beside it.
-  `true`, `false` and their aliases are read as before. No code or name is added.
+  `true`, `false` and their aliases are read as before. The same holds at a `location<…>` in `compile()`, for an imported or exported enum and for a computed or mixed enum. No code or name is added.
 - **An entry parameter named like a struct of the module is respelled, so its entry can build the
   struct** (bug fix, Rule 3.2 and Rule 13.1, closes #2053). Before, `interface P { a: f32; b: f32 }`,
   `const O: P = { a: sqrt(-1.), b: 3. }` and `@fragment function fs(P: location<0, f32>)` gave
