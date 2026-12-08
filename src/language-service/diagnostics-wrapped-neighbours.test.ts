@@ -27,8 +27,6 @@ const REFUSED_PLACES: Readonly<Record<string, string>> = {
     'array<vec2, 1> element 0 must be vec2, got vec3. There is no implicit conversion; cast it.',
 };
 
-const codesOf = (lines: readonly string[]): string[] => lines.map((line) => line.split(':')[0]!);
-
 const REFUSED_WRAPPINGS = ['plain', 'parenthesized', 'doubly parenthesized', 'non-null'];
 
 describe('a wrong size in each place of a value is refused once, however it is wrapped (Rule 12.7)', () => {
