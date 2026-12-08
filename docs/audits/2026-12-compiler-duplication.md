@@ -204,6 +204,12 @@ commit, in the repository root, and each `grep` excluded `*.test.ts`.
   lines: 18 programs gave the same result for `2.0` and `2.5`.
 - Canonical owner: `integer-written.ts:3` (`isIntegerWritten`).
 - Fits: a bug fix under Rule 6.3 (the rule number is the agent's citation and was not checked).
+- Update, 2026-12-07, at `main` `ffcaf1a`. The first fix (#2080) made the `u32` case refuse with
+  `TS8003` ("cannot compare i32 and u32"), so the record above no longer holds for it. The counter
+  was still an `i32` that the compiler made of a float-written start: `for (let i = 1.0; i < 10;
+i++)` gave `var i: i32 = 1`, with no word. Rule 7.5 gives such a counter its start's type, `f32`
+  (OD-13). The second fix keeps the start `1.0` and the type `f32`. A `1.0` against a `u32` bound
+  now refuses with "cannot compare f32 and u32". Record: `Change: none, Rule 7.5 and OD-13`.
 
 #### CMP-003. The scope binding of a module constant is built twice, and one field differs
 

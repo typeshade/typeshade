@@ -166,13 +166,14 @@ function optionArgumentsOf(
     const literal = resolvedLiteralOf(value, bindings);
     return literal === undefined ? [] : [literal];
   }
-  const unread = new Set(['unsupported', 'namespaced']);
-  if (read.elements.some((element) => unread.has(optionLiteralOf(element, bindings).kind)))
-    return undefined;
+  const kinds = read.elements.map((element) => optionLiteralOf(element, bindings).kind);
+  if (kinds.includes('unsupported')) return undefined;
   const literals = read.elements.map((element) => resolvedLiteralOf(element, bindings));
-  return literals.every((literal) => literal !== undefined)
-    ? (literals as readonly ts.Expression[])
-    : [];
+  const unread = literals.some(
+    (literal, at) => literal === undefined && kinds[at] !== 'namespaced',
+  );
+  if (unread) return [];
+  return kinds.includes('namespaced') ? undefined : (literals as readonly ts.Expression[]);
 }
 
 function calleeOf(member: ts.TypeElement | ts.ClassElement, name: string): ts.Identifier {

@@ -149,6 +149,20 @@ use parameter 'P' as type`). A vertex parameter `P` gave `float P = a_P;` beside
 or 1. …` and now gives `blend_src is written "Id<0>", which is not supported yet. Write the
 literal 0 or 1, or an alias of one: { blend_src: 0 } or { blend_src: 1 }.` No form is newly
   read, and no code or name is added.
+- **A `blend_src` or `invariant` value that is no readable value is refused, and says why** (bug fix, Rule 6.6
+  and Rule 12.4, closes #2098). Before, `class P { a: location<0, vec4, { blend_src: Q.Z }>; }` where
+  the file declares no namespace `Q` compiled with no `@blend_src` in the output, and the editor gave
+  only `typescript 2503`. The same value in a pair of fields gave the `TS8010` slot sentence. The
+  same hole was open for `N.Z` where `N` declares no `Z`, for `globalThis.X`, for a class of a namespace
+  (`N.B`), and for `{ invariant: Q.Z }` on `builtin<"position">`. Now each gives one `TS8028` in both halves, in one field and in a
+  pair:
+  `blend_src is written "Q.Z", which the compiler does not read as 0 or 1. It reads the literal 0 or 1, or an alias of one: write { blend_src: 0 } or { blend_src: 1 }.`
+  (the slot sentence is
+  hidden, as for every refused value), or the `invariant` sentence for a value that is not read as
+  true or false. A namespace member inside a union (`interpolate: N.Z | "flat"`, `blend_src: N.B | 0`,
+  `invariant: N.Z | true`, and a type at any depth, `N.I.B`) now gives the `TS8014` alone, and `interpolate: [N.Z, string]` gives the
+  `TS8014` and the sentence for `string`, as before change 0167. No form is newly read, and no code or
+  name is added.
 - **A GLSL fragment output no longer clashes with a fragment input of its name** (bug fix, Rule 3.2 and
   Rule 3.4, closes #2093). Before, `interface FO { v: location<0, vec4>; }` with
   `@fragment function fs(v: location<0, f32>): FO` gave `in float v;` and `out vec4 v;`, and ANGLE
@@ -232,10 +246,22 @@ reserved`), a fragment output field `gl`, `webgl` or `_webgl` named like its inp
   fix, Rules 7.5 and 5.1; audit finding CMP-002). Before, `for (let i = 1.0; i < n; i++)` with a
   `u32` `n` compiled to `for (var i: u32 = 1u; …)` with no diagnostic in either half: the test of
   "written as an integer" read the literal's normalised text. Now it reads the written form, as the
-  rest of the header does, and both halves give `TS8003` _Type mismatch: cannot compare i32 and u32
-  — WGSL has no implicit integer conversion. Cast one side: i32(…) or u32(…), e.g. a + i32(b)._
-  `1.5` keeps its `TS8003` (_cannot compare f32 and u32 …_). `let i = 1` beside a `u32` bound is
-  still a `u32` counter, and `let i = 1.0` beside an `f32` bound is still an `f32`.
+  rest of the header does, and both halves give `TS8003` _Type mismatch: cannot compare f32 and u32
+  — no implicit int/float conversion. Cast explicitly: f32(intVal) or i32(floatVal) / u32(floatVal)._
+  (This entry first gave the sentence _cannot compare i32 and u32_, because the counter was still an
+  `i32`; the next entry corrects it.) `1.5` keeps the same `TS8003`. `let i = 1` beside a `u32` bound
+  is still a `u32` counter, and `let i = 1.0` beside an `f32` bound is still an `f32`.
+- **A `for` counter written as a float is an `f32`, also beside an integer bound** (bug fix, Rule 7.5
+  and OD-13). Before, `for (let i = 1.0; i < 10; i++)` emitted `for (var i: i32 = 1; (i < 10); …)`
+  with no word in either half: an integer bound made the compiler read the float start as an
+  integer. Now it emits `for (var i: f32 = 1.0; (i < 10.0); i = (i + 1.0))` and the editor shows
+  `let i: f32`. `+1.0` and `+(1.0)` are floats too. An integer-written start (`1`, `+1`) keeps its
+  `i32`. Rule 7.5 makes a counter that is not an `i32` or a `u32` an open loop, so:
+  - A kernel loop with such a counter (`for (let i = 0.; i < 64; i++) { out[u32(i)] = … }`) runs on
+    the CPU, and both halves warn with `TS8070`. With `let i = 0` it stays counted, on the GPU.
+  - `xs[i]` (_Index must be i32 or u32._), `i & 3`, and `i + n` or `i < m` with a `u32` or `i32`
+    value now refuse with `TS8003`. They compiled before, with an integer counter.
+  - The remedy is an integer-written start (`let i = 0`) or an explicit conversion (`u32(i)`).
 - **A list assignment that writes a `readonly` field is refused, in both halves** (bug fix, Rule
   12.7; audit finding OUT-D9). Before, with `class S { a: f32; readonly r: f32; }`,
   `[s.r] = [5.]` compiled with no diagnostic and wrote the field, while the editor showed
