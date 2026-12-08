@@ -98,3 +98,26 @@ describe('lowerComputeToFragment and a compound write to the output', () => {
     expect(refusal(() => lowerComputeToFragment(kernel([store, nested])))).toBe(compoundSentence);
   });
 });
+
+describe('lowerComputeToFragment and the name of the fragment position parameter', () => {
+  const positionOf = (m: ModuleDecl): string =>
+    m.funcs[0]!.params.find((p) => p.builtin === 'position')!.name;
+  const localNamed = (name: string): Stmt => ({
+    s: 'let',
+    name,
+    expr: { op: 'lit', type: f32T, value: 1 },
+  });
+  it('names it typeshade_frag_pos when no declaration of the module has that name', () => {
+    expect(positionOf(lowerComputeToFragment(kernel([store])))).toBe('typeshade_frag_pos');
+  });
+  it('names it afresh when a local of the entry has that name', () => {
+    const lowered = lowerComputeToFragment(kernel([localNamed('typeshade_frag_pos'), store]));
+    expect(positionOf(lowered)).toBe('typeshade_frag_pos0');
+  });
+  it('names it afresh when the name and its first fresh spelling are both declared', () => {
+    const lowered = lowerComputeToFragment(
+      kernel([localNamed('typeshade_frag_pos'), localNamed('typeshade_frag_pos0'), store]),
+    );
+    expect(positionOf(lowered)).toBe('typeshade_frag_pos1');
+  });
+});
