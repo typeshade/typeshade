@@ -506,7 +506,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The sentence for a key an object does not take: `owner` is the object's name in the sentence. */
-const keyRefusal = (
+export const keyRefusal = (
   prefix: string,
   name: string,
   owner: string,

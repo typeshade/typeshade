@@ -46,7 +46,7 @@ import {
   SamplerImpl,
   TextureImpl,
   type Sampler,
-  type SamplerOptions,
+  type SamplerSource,
   type Texture,
   type TextureOptions,
 } from './resources.js';
@@ -252,7 +252,7 @@ export interface Runtime<D extends object = object> {
    *  program's draws and dispatches with the bindings each entry reaches (change 0030). */
   load<E extends PackBindings>(program: Pack<E>, options?: LoadOptions): Program<E>;
   texture(options: TextureOptions | object): Texture;
-  sampler(options?: SamplerOptions | object): Sampler;
+  sampler(options?: SamplerSource): Sampler;
   frame(): Frame;
   /** Submit the host's own encoders, after copying back the console buffers of the dispatches
    *  and draws recorded since the last submit; resolves once the lines are delivered, to what
@@ -352,7 +352,7 @@ export class RuntimeImpl implements Runtime {
     return textureOf(this.rhi, options, this.#textures.track);
   }
 
-  sampler(options?: SamplerOptions | object): Sampler {
+  sampler(options?: SamplerSource): Sampler {
     return new SamplerImpl(this.rhi, options);
   }
 

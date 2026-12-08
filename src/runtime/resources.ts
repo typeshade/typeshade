@@ -11,6 +11,7 @@ import type {
   RhiTextureView,
 } from '../rhi/rhi.js';
 import { DEVICE_VIEW } from '../core/host-entry.js';
+import { refuseUnknownSamplerKey, refuseUnknownTextureKey } from './option-keys.js';
 
 /** What `rt.texture()` makes. `format` is any `GPUTextureFormat` the device can render to or
  *  sample: `rgba8unorm`, `rgba16float`, `depth24plus`, `r32float`. */
@@ -80,6 +81,9 @@ export interface SamplerOptions {
   /** A comparison sampler, for a depth texture a shadow pass wrote: the comparison it makes. */
   readonly compare?: CompareFunction;
 }
+
+export type SamplerSource =
+  SamplerOptions | (object & { readonly [K in keyof SamplerOptions]?: never });
 
 /** A sampler the runtime binds by name. `sampler` is the `GPUSampler` itself. */
 export interface Sampler {
@@ -211,6 +215,7 @@ export class TextureImpl implements Texture {
       this.#owned = false;
       this.#options = undefined;
     } else {
+      refuseUnknownTextureKey(source);
       this.#options = source as TextureOptions;
       this.#gpu = this.#make(this.#options.size[0], this.#options.size[1]);
       this.#owned = true;
@@ -306,13 +311,14 @@ export class SamplerImpl implements Sampler {
   readonly handle: RhiSampler;
   constructor(
     private readonly device: RhiDevice,
-    source: SamplerOptions | object | undefined,
+    source: SamplerSource | undefined,
   ) {
     if (source !== undefined && !isSamplerOptions(source)) {
       this.handle = device.fromNative('sampler', source)!;
       return;
     }
     const o = (source ?? {}) as SamplerOptions;
+    refuseUnknownSamplerKey(o);
     const filter = o.filter ?? 'linear';
     const address = ADDRESS[o.address ?? 'clamp'];
     this.handle = device.createSampler({

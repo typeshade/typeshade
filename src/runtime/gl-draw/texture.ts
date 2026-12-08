@@ -1,6 +1,7 @@
 import { CPU_MEMORY, CpuTexture, type CpuMemory } from '../../core/cpu-texture.js';
 import { describe } from '../../core/host-entry.js';
 import { kernelQueue } from '../../core/resident.js';
+import { refuseUnknownTextureKey } from '../option-keys.js';
 import { layoutOf, type Texture, type TextureOptions } from '../resources.js';
 import type { RhiTexture } from '../../rhi/rhi.js';
 import { textureKindOf } from '../../rhi/webgl2/format.js';
@@ -30,6 +31,7 @@ export class GlTextureImpl implements Texture {
       throw new TypeError(
         `texture() on WebGL2 takes { size, format }; got ${describe(options)}. A host's own texture is bound as it is, not wrapped.`,
       );
+    refuseUnknownTextureKey(o);
     if ((o.dimension ?? '2d') !== '2d' || (o.size[2] ?? 1) !== 1)
       throw new TypeError(
         'texture(): the WebGL2 tier makes 2D textures of one layer; an array or a 3D texture is not here yet.',

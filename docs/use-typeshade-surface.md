@@ -11337,7 +11337,8 @@ await frame.submit(); // console lines print here
   ```
 - **What a host writes, and what it may leave out.** The JSDoc of `RenderState`, `PassTargets`,
   `Geometry`, `TextureOptions` and `SamplerOptions` gives each field's default, which the API
-  reference shows. `render()` picks the program's only vertex and fragment entry, or the ones
+  reference shows. A plain options object of `rt.sampler()` or `rt.texture()` that sets a key the options do not take
+  is refused with a `TypeError` that names the key and the keys taken (OD-13); `rt.sampler()`'s type refuses it too. `render()` picks the program's only vertex and fragment entry, or the ones
   `vertex` and `fragment` name, and `fragment: null` is a depth-only pipeline. A target is
   `rgba8unorm` unless named; depth compares `'less'` and writes; a primitive is a triangle list,
   counter-clockwise, not culled. A pass clears colour to transparent black and depth to 1, which
