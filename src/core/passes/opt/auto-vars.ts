@@ -12,7 +12,9 @@
 // Runs BEFORE lower/cse (which clone exprs and would break identity).
 
 import type { Expr, Stmt, FuncDecl, ModuleDecl, ShaderType } from '../../ir/index.js';
+import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { mapStmtExpr } from '../../ir/visit.js';
+import { freshTemp, namesVisibleIn, type TempCounter } from '../fresh-names.js';
 import { eachExpr, mapChildren } from './expr-utils.js';
 
 // The ROOT of an assign/assignOp target — peel any `.field` / `[i]` access so a member-assign
@@ -33,13 +35,13 @@ function isMaterialisable(e: Expr): boolean {
 function collectTargets(
   body: readonly Stmt[],
   out: Map<Expr, { name: string; type: ShaderType }>,
-  next: { n: number },
+  next: TempCounter,
 ): void {
   for (const s of body) {
     if (s.s === 'assign' || s.s === 'assignOp') {
       const root = targetRoot(s.target);
       if (isMaterialisable(root) && !out.has(root))
-        out.set(root, { name: `_av${next.n++}`, type: root.type });
+        out.set(root, { name: freshTemp('_av', next), type: root.type });
     }
     // recurse nested bodies
     if (s.s === 'if') {
@@ -108,9 +110,9 @@ function stmtRefs(s: Stmt, targets: ReadonlySet<Expr>): boolean {
   return hit;
 }
 
-function autoVarsFn(f: FuncDecl): FuncDecl {
+function autoVarsFn(f: FuncDecl, visibleIn: (f: FuncDecl) => Set<string>): FuncDecl {
   const targets = new Map<Expr, { name: string; type: ShaderType }>();
-  collectTargets(f.body, targets, { n: 0 });
+  collectTargets(f.body, targets, { n: 0, taken: visibleIn(f) });
   if (targets.size === 0) return f;
 
   // Rewrite every occurrence of a target Expr (by identity) to its varref; recurse otherwise.
@@ -186,5 +188,7 @@ function autoVarsFn(f: FuncDecl): FuncDecl {
  *  @returns A new module with the rewritten functions; `m` itself is unchanged.
  */
 export function autoVars(m: ModuleDecl): ModuleDecl {
-  return { ...m, funcs: m.funcs.map(autoVarsFn) };
+  const scope = moduleDeclaredNames(m);
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f, scope);
+  return { ...m, funcs: m.funcs.map((f) => autoVarsFn(f, visibleIn)) };
 }

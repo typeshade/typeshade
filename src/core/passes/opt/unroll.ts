@@ -1,5 +1,7 @@
 import type { Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
+import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { eachStmtExpr } from '../../ir/visit.js';
+import { namesVisibleIn } from '../fresh-names.js';
 import { fnWrites, type FnWrites } from '../effects.js';
 import { promoteWrites } from './promote-vars.js';
 import { bodyHasRaw, collectMutatedRoots } from './expr-utils.js';
@@ -63,6 +65,7 @@ function namesTheFunctionDeclares(f: FuncDecl): Set<string> {
 
 export function unrollLoops(m: ModuleDecl): ModuleDecl {
   const consts = intConsts(m);
+  const scope = moduleDeclaredNames(m);
   return {
     ...m,
     funcs: m.funcs.map((f): FuncDecl =>
@@ -71,7 +74,7 @@ export function unrollLoops(m: ModuleDecl): ModuleDecl {
         : {
             ...f,
             body: unrollInnerLoopsFirst(f.body, {
-              counter: { n: seedSuffix(f.body) },
+              counter: { n: seedSuffix(namesVisibleIn(m, f, scope)) },
               writes: fnWrites(m),
               taken: namesTheFunctionDeclares(f),
               consts,

@@ -5,6 +5,7 @@ import { mapExpr } from './opt/ir-transform.js';
 import { bodyHasRaw } from './opt/dce.js';
 import { fixpoint, LEVEL_PASSES, type OptPass } from './opt/optimize.js';
 import { inlineFn } from './inline.js';
+import { declaredNames } from './kernel-lower-ir/names.js';
 
 const isEntry = (f: FuncDecl): boolean => stageOf(f) !== undefined;
 
@@ -174,6 +175,10 @@ export function inlineLinearFn(m: ModuleDecl, name: string, counter: { n: number
   const target = m.funcs.find((f) => f.name === name);
   const lb = target && liftableBody(target);
   if (!target || !lb) return m;
+  for (const taken of declaredNames(m)) {
+    const hit = /^_inl(\d+)_/.exec(taken);
+    if (hit !== null) counter.n = Math.max(counter.n, Number(hit[1]) + 1);
+  }
 
   const usedParams = new Set<string>();
   const probeParam = (e: Expr): void => {

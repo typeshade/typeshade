@@ -1,5 +1,7 @@
 import type { Expr, Stmt, ModuleDecl, FuncDecl } from '../../ir/index.js';
+import { moduleDeclaredNames } from '../../ir/declared-names.js';
 import { eachStmtExpr } from '../../ir/visit.js';
+import { namesVisibleIn, tempCounter } from '../fresh-names.js';
 import {
   bodyHasEffectfulCall,
   fnReads,
@@ -25,27 +27,19 @@ function readsOfEachTemp(
   return out;
 }
 
-function firstFreeTempNumber(localSet: ReadonlySet<string>): number {
-  let next = 0;
-  for (const n of localSet) {
-    const match = /^_gv(\d+)$/.exec(n);
-    if (match) next = Math.max(next, Number(match[1]) + 1);
-  }
-  return next;
-}
-
 function numberFn(
   f: FuncDecl,
   loadRoots: ReadonlySet<string>,
   writes: FnWrites,
   reads: FnReads,
+  visibleIn: (f: FuncDecl) => Set<string>,
 ): FuncDecl {
   if (bodyHasRaw(f.body)) return f;
   if (bodyHasEffectfulCall(f.body, writes)) return f;
   const localSet = new Set<string>();
   collectLocals(f.body, localSet);
   collectMutatedRoots(f.body, localSet, writes);
-  const firstTemp = firstFreeTempNumber(localSet);
+  const visible = visibleIn(f);
   const deniedKeysByBlock = new Map<readonly Stmt[], Set<string>>();
   // Why: the denied set only grows, and a denied key is never minted in its block again,
   // so this loop ends.
@@ -55,7 +49,7 @@ function numberFn(
       localSet,
       loadRoots,
       reads,
-      next: { n: firstTemp },
+      next: tempCounter(['_gv'], localSet, visible),
       deny: deniedKeysByBlock,
       minted,
     });
@@ -77,5 +71,7 @@ export function gvn(m: ModuleDecl): ModuleDecl {
   const loadRoots = new Set(m.bindings.map((b) => b.name));
   const writes = fnWrites(m);
   const reads = fnReads(m);
-  return { ...m, funcs: m.funcs.map((f) => numberFn(f, loadRoots, writes, reads)) };
+  const scope = moduleDeclaredNames(m);
+  const visibleIn = (f: FuncDecl): Set<string> => namesVisibleIn(m, f, scope);
+  return { ...m, funcs: m.funcs.map((f) => numberFn(f, loadRoots, writes, reads, visibleIn)) };
 }

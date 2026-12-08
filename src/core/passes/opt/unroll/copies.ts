@@ -89,9 +89,7 @@ export function tryUnroll(
   return out;
 }
 
-export function seedSuffix(body: readonly Stmt[]): number {
-  const names = new Set<string>();
-  collectLocals(body, names);
+export function seedSuffix(names: Iterable<string>): number {
   let next = 0;
   for (const name of names) {
     const match = /^_u(\d+)_/.exec(name);

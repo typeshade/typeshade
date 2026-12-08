@@ -3,6 +3,7 @@
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/index.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
 import { bodyHasEffectfulCall, fnWrites } from './effects.js';
+import { entryFieldNames } from './fresh-names.js';
 import {
   bodyHasRaw,
   collectLocals,
@@ -48,6 +49,7 @@ export function storageLoadReuse(m: ModuleDecl): ModuleDecl {
   for (const f of m.funcs) {
     collectLocals(f.body, taken);
     for (const p of f.params) taken.add(p.name);
+    for (const field of entryFieldNames(m, f)) taken.add(field);
     for (const s of f.body)
       eachStmtExpr(s, (e) =>
         eachExpr(e, (x) => {

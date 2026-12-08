@@ -32,7 +32,9 @@
 // emulation, which can then read the element field by field.
 
 import type { Expr, FuncDecl, ModuleDecl, Stmt } from '../ir/nodes.js';
+import { moduleDeclaredNames } from '../ir/declared-names.js';
 import { eachExpr, eachStmtExpr, mapChildren, mapStmtExpr } from '../ir/visit.js';
+import { namesVisibleIn } from './fresh-names.js';
 import {
   atomicWriteRoot,
   callWrites,
@@ -237,10 +239,11 @@ export function readLocalsInPlace(m: ModuleDecl): ModuleDecl {
       .map((b) => b.name),
     ...(m.vars ?? []).filter((v) => v.space === 'workgroup').map((v) => v.name),
   ]);
+  const scope = moduleDeclaredNames(m);
   let changed = false;
   const funcs = m.funcs.map((f) => {
     if (bodyHasRaw(f.body)) return f;
-    const taken = namesOf(f);
+    const taken = new Set([...namesOf(f), ...namesVisibleIn(m, f, scope)]);
     const writtenAnywhere = writtenIn(f.body, writes);
     let n = 0;
     const fresh = (): string => {

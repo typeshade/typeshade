@@ -46,7 +46,7 @@ import type { ShaderType } from '../ir/types.js';
 import { eachExpr, eachStmtExpr, mapStmtExpr } from '../ir/visit.js';
 import { BARRIER_INTRINSICS, DERIVATIVE_INTRINSICS } from '../intrinsics.js';
 import { moduleDeclaredNames } from '../ir/declared-names.js';
-import { collectLocals } from './opt/expr-utils.js';
+import { namesVisibleIn } from './fresh-names.js';
 import { mapExpr } from './opt/ir-transform.js';
 
 interface Counter {
@@ -166,15 +166,12 @@ export function selectComposite(m: ModuleDecl): ModuleDecl {
   if (!m.funcs.some((f) => f.body.some((s) => holdsHoisted(s, cx)))) return m;
   return {
     ...m,
-    funcs: m.funcs.map((f) => ({ ...f, body: lowerStmtList(f.body, withLocals(cx, f)) })),
+    funcs: m.funcs.map((f) => ({ ...f, body: lowerStmtList(f.body, withLocals(cx, m, f)) })),
   };
 }
 
-function withLocals(cx: Cx, f: FuncDecl): Cx {
-  const taken = new Set(cx.taken);
-  for (const p of f.params) taken.add(p.name);
-  collectLocals(f.body, taken);
-  return { ...cx, taken };
+function withLocals(cx: Cx, m: ModuleDecl, f: FuncDecl): Cx {
+  return { ...cx, taken: namesVisibleIn(m, f, cx.taken) };
 }
 
 function freshSlotName(cx: Cx): string {

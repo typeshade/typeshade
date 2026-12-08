@@ -5,6 +5,7 @@ import { boolT } from '../../core/ir/types.js';
 import { eachExpr } from '../../core/ir/visit.js';
 import { isAtomicIntrinsic } from '../../core/intrinsics.js';
 import { callWrites, fnWrites, type FnWrites } from '../../core/passes/effects.js';
+import { namesVisibleIn } from '../../core/passes/fresh-names.js';
 import { collectLocals } from '../../core/passes/opt/expr-utils.js';
 import type { TsCompilerDiagnostic } from './diagnostic.js';
 import { diagnosticAtSpan } from './diagnostic.js';
@@ -59,7 +60,7 @@ export function sequenceEffects(
       writes,
       byName,
       locals,
-      taken: new Set([...moduleNames, ...locals, ...f.params.map((p) => p.name)]),
+      taken: namesVisibleIn(m, f, moduleNames),
       next: 0,
       sourceFile,
       diagnostics,

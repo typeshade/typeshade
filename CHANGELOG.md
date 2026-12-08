@@ -134,6 +134,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A compiler temporary no longer takes an authored name** (bug fix, Rule 3.2; closes #2140). Before, the
+  passes that bind a repeated value seeded their counter past the locals of the function only. A temporary
+  `_cse0` (GLSL), `_lc0` (WGSL), `_licm0` or `_gv0` took the name of an authored parameter, entry parameter,
+  vertex input, uniform, module constant or module variable of that spelling. WebGL2 drew 191 for an entry
+  parameter `_cse0`, and WebGPU drew 191 for a module constant `_lc0`, where the CPU oracle and the right
+  value are 159. A helper parameter of such a name made ANGLE or Tint refuse the shader. Now one allocator,
+  `namesVisibleIn` and `freshTemp` of `src/core/passes/fresh-names.ts`, gives each temporary a name that no
+  name visible in its function has. A program with no clashing name emits the same bytes.
 - **A local named like a name the GLSL writer declares takes a fresh GLSL spelling** (bug fix, Rule 3.2;
   closes #2129). Before, `let _sfetch = 0.25;` in a vertex or fragment entry, or a local or a parameter of
   that name in a helper that stays a function, hid the helper `_sfetch(...)` that the writer declares for a

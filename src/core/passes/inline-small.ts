@@ -4,6 +4,7 @@ import { eachBlockStmt as eachBodyStmt } from './opt/sroa/blocks.js';
 import { adoptTemp } from './inline-small-rename.js';
 import { exprHasEffect, fnWrites, type FnWrites } from './effects.js';
 import { bodyHasRaw } from './opt/expr-utils.js';
+import { declaredNames } from './kernel-lower-ir/names.js';
 import {
   settledPlan,
   isEntry,
@@ -264,14 +265,10 @@ function inlineOne(
 
 function nextTempIndex(m: ModuleDecl): number {
   let next = 0;
-  const note = (name: string): void => {
+  for (const name of declaredNames(m)) {
     const hit = /^_i(\d+)(?:_|[adr])/.exec(name);
     if (hit !== null) next = Math.max(next, Number(hit[1]) + 1);
-  };
-  for (const f of m.funcs)
-    eachBodyStmt(f.body, (s) => {
-      if (s.s === 'let' || s.s === 'var') note(s.name);
-    });
+  }
   return next;
 }
 
