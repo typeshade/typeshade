@@ -1,0 +1,35 @@
+## u32 shift by a u32 with a bare literal
+  compile: typeshade TS8003: Type mismatch: cannot assign i32 to u32 — WGSL has no implicit integer conversion. Cast the value: u32(…), e.g. a = u32(b).
+  warnings: -
+  editor : typeshade TS8003: Type mismatch: cannot assign i32 to u32 — WGSL has no implicit integer conversion. Cast the value: u32(…), e.g. a = u32(b).
+## vec scalar product read by field
+  compile: ok
+  warnings: -
+  editor : ok
+## two vertex entries (WebGPU only)
+  compile: ok
+  warnings: TS8015
+  editor : ok
+## storage texture array write with a layer
+  compile: ok
+  warnings: -
+  editor : ok
+## rg16float storage texture
+  compile: typeshade TS8002: texture_storage_2d<Format, Access> needs a texel format written as a string, one of "rgba8unorm", "rgba8snorm", "rgba8uint", "rgba8sint", "rgba16uint", "rgba16sint", "rgba16float", "r32uint", "r32sint", "r32float", "rg32uint", "rg32sint", "rg32float", "rgba32uint", "rgba32sint", "rgba32float", "bgra8unorm". All but the last are the formats every WebGPU device stores to with no feature requested, and "bgra8unorm" is the one that needs "bgra8unorm-storage"; a format outside them compiles and then fails when the host builds the bind group.
+  warnings: -
+  editor : typeshade TS8002: texture_storage_2d<Format, Access> needs a texel format written as a string, one of "rgba8unorm", "rgba8snorm", "rgba8uint", "rgba8sint", "rgba16uint", "rgba16sint", "rgba16float", "r32uint", "r32sint", "r32float", "rg32uint", "rg32sint", "rg32float", "rgba32uint", "rgba32sint", "rgba32float", "bgra8unorm". All but the last are the formats every WebGPU device stores to with no feature requested, and "bgra8unorm" is the one that needs "bgra8unorm-storage"; a format outside them compiles and then fails when the host builds the bind group. | typescript 2344: Type '"rg16float"' does not satisfy the constraint 'StorageFormat'. | typescript 2345: Argument of type '{ readonly [storageTextureTag]: readonly ["rg16float", "write", false]; }' is not assignable to parameter of type '{ readonly [storageTextureTag]: readonly [StorageFormat, "write", false]; }'.
+  Type at position 0 in source is not compatible with type at position 0 in target.
+    The types of '[storageTextureTag]' are incompatible between these types.
+      Type '"rg16float"' is not assignable to type 'StorageFormat'. Did you mean '"rgba16float"'?
+## pow call
+  compile: typeshade TS8004: pow was removed: write a ** b.
+  warnings: -
+  editor : typeshade TS8004: pow was removed: write a ** b.
+## vec3 ** f32
+  compile: typeshade TS8003: Type mismatch: cannot ** vec3 and f32. ** is pow(a, b), which takes two values of one type; splat the exponent, e.g. v ** vec3(2.).
+  warnings: -
+  editor : typeshade TS8003: Type mismatch: cannot ** vec3 and f32. ** is pow(a, b), which takes two values of one type; splat the exponent, e.g. v ** vec3(2.).
+## reverseBits
+  compile: ok
+  warnings: -
+  editor : ok

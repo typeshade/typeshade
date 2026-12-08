@@ -1,0 +1,1 @@
+{"tier":"webgpu","simMsPerStep":663.125,"pass.evolve":7.220000000018627,"pass.fftRows":311.5199999999721,"pass.fftColumns":271.8,"pass.resolve":8.539999999990687,"pass.foam":6.7,"sim.step.all":759.8600000000093,"draw.frame":165.6,"empty.frame":2.060000000009313,"adapter":"google / swiftshader / ","size":[640,360],"grid":[320,180],"done":true}
