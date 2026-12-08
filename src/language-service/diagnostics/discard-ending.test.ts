@@ -37,3 +37,20 @@ describe('a fragment whose last path is discard is taken by both halves (Rules 1
     );
   });
 });
+
+describe('a switch that ends every path in return or discard (Rules 12.7, 7.10)', () => {
+  it('is taken by both halves', () => {
+    const halves = bothTake(
+      fragment('switch (i32(p.x)) { case 0: { return vec4(1.); } default: { discard; } }'),
+    );
+    expect(halves.result.wgsl).toMatch(/return vec4<f32>\(0\.0, 0\.0, 0\.0, 0\.0\);\n\}/);
+  });
+
+  it('is refused when the switch has no default', () => {
+    bothRefuse(
+      fragment('switch (i32(p.x)) { case 0: { return vec4(1.); } case 1: { discard; } }'),
+      'TS8021',
+      'Function "fs" returns vec4 but a path reaches the end of its body without a "return". Return a value on every path.',
+    );
+  });
+});

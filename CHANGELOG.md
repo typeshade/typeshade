@@ -172,7 +172,8 @@ it.` for an interface or a type alias, and the sentence of a class field for a c
   old emit with "missing return at end of function", because WGSL reads `discard` as a statement that falls
   through. Now the editor takes the form, and WGSL and GLSL end the function with `return` of the zero value of
   the result when every path ends in a `return` or a `discard` and one of them is a `discard`. A path that
-  reaches the end with neither is still `TS8021`.
+  reaches the end with neither is still `TS8021`. The editor reads a `switch` with a `default` as the compiler does:
+  every clause ends in a return, a throw or a discard.
 
 - **A default of a local function that reads a name nothing declares is refused where it is written** (bug fix,
   OD-13, left by #2115). Before, `const f = (a: f32 = nope): f32 => a; return f(3.);` inside a function
