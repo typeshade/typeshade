@@ -133,6 +133,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A function that reaches the end of its body with no `return` is refused by the front end** (bug fix, Rule 12.6,
+  OD-13). Before, `function f(x: f32): f32 { if (x > 0.) return 1.; }` gave `TS8015` from the backend, `Backend emit
+failed: … all-paths-return (fn f): fn 'f' returns non-void but a code path falls through without return`, in
+  `compile()`, and `typescript 2366` in the editor. Now both halves give `TS8021`, `Function "f" returns f32 but a
+path reaches the end of its body without a "return". Return a value on every path.`, at the result type.
+  A function with an optional result, a `void` function and a body that ends in a `return` or a `discard` are
+  unchanged. The change adds 0 bytes to each bundle.
 - **A wrong option of `location<…>` reads as one sentence in the editor** (bug fix, Rule 12.4, OD-13, closes
   OUT-D27). Before, `location<0, vec4, { invariant: 1 }>` showed the `TS8028` sentence of the compiler and, beside it,
   `TS2344`, `Type '{ invariant: 1; }' does not satisfy the constraint …`. The same held for `interpolate: "bad"`,

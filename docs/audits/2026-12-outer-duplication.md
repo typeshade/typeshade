@@ -1449,6 +1449,8 @@ positions. `src/cli/ignore.ts` is the one reader of `.gitignore` in `src/`.
 - A false sentence of a guide: `src/AGENTS.md:134` (OUT-X4).
 - `tshc check` shows a missing `return` 2 times, as TS2366 and as TS8015 at another position;
   `sameReport` of `src/language-service/check.ts:120-121` joins equal spans only.
+  Status, 2026-12-08, branch `claude/halves-compiler-refusals`: fixed (`Change: none, Rule 12.6, OD-13`).
+  The front end gives `TS8021` at the result type, and the editor hides TS2366 and TS2355 beside it.
 - For the audit of `src/compiler/`: OUT-D9 and OUT-D23 are in its directory and are not in its
   report.
 

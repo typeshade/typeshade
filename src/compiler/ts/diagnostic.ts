@@ -1,6 +1,7 @@
 import ts from 'typescript';
 import { TS_CODES, type TsCode } from './codes.js';
 import type { SourceSpan } from '../../core/ir/span.js';
+import { dropFallThroughBesideErrors } from './fall-through-refusal.js';
 
 /**
  * A source diagnostic produced while TypeShade analyzes or compiles TypeScript shader code.
@@ -188,6 +189,7 @@ export function dropRepeatedDiagnostics(diagnostics: TsCompilerDiagnostic[]): vo
     diagnostics[kept++] = d;
   }
   diagnostics.length = kept;
+  dropFallThroughBesideErrors(diagnostics);
 }
 
 export function sortDiagnosticsByPosition(diagnostics: TsCompilerDiagnostic[]): void {
