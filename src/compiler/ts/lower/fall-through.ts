@@ -3,7 +3,7 @@ import type { Stmt } from '../../../core/ir/nodes.js';
 import type { ShaderType } from '../../../core/ir/types.js';
 import { alwaysReturns } from '../../../core/passes/lint/rules/all-paths-return.js';
 import { TS_CODES } from '../codes.js';
-import { FALL_THROUGH_TAIL } from '../fall-through-refusal.js';
+import { FALL_THROUGH_TAIL, leavesBodyShort } from '../fall-through-refusal.js';
 import { authorTypeText, type LoweringScope } from '../context.js';
 import type { TsCompilerDiagnostic } from '../diagnostic.js';
 import { absentOf, isOptional, optionalInner, logicalTypeKey as typeKey } from '../optional.js';
@@ -25,7 +25,7 @@ export function closeFallThrough(
     const inner = optionalInner(result)!;
     return [...body, { s: 'return', expr: absentOf(result, inner, (n) => scope.structByName(n)) }];
   }
-  if (typeKey(result) !== 'void') {
+  if (typeKey(result) !== 'void' && !leavesBodyShort(node)) {
     pushDiag(
       diagnostics,
       sourceFile,

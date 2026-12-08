@@ -1,14 +1,21 @@
-import { TS_CODES } from './codes.js';
-import type { TsCompilerDiagnostic } from './diagnostic.js';
+import ts from 'typescript';
 
 export const FALL_THROUGH_TAIL =
   'but a path reaches the end of its body without a "return". Return a value on every path.';
 
-const isFallThrough = (d: TsCompilerDiagnostic): boolean =>
-  d.code === TS_CODES.RETURN_SHAPE && d.message.endsWith(FALL_THROUGH_TAIL);
+const refusedReturnIn = new WeakSet<ts.Node>();
 
-export function dropFallThroughBesideErrors(diagnostics: TsCompilerDiagnostic[]): void {
-  if (!diagnostics.some((d) => d.category === 'error' && !isFallThrough(d))) return;
-  const kept = diagnostics.filter((d) => !isFallThrough(d));
-  diagnostics.splice(0, diagnostics.length, ...kept);
+const holdsReturn = (node: ts.Node): boolean =>
+  ts.isReturnStatement(node) ||
+  ts.isThrowStatement(node) ||
+  (!ts.isFunctionLike(node) &&
+    !ts.isClassLike(node) &&
+    ts.forEachChild(node, (c) => holdsReturn(c) || undefined) === true);
+
+export function noteRefusedStatement(statement: ts.Statement): void {
+  if (!holdsReturn(statement)) return;
+  const owner = ts.findAncestor(statement.parent, ts.isFunctionLike);
+  if (owner !== undefined) refusedReturnIn.add(owner);
 }
+
+export const leavesBodyShort = (fn: ts.Node): boolean => refusedReturnIn.has(fn);

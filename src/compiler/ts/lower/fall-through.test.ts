@@ -56,4 +56,24 @@ describe('a function whose result type is not void reaches the end of its body',
     const halves = bothHalves(program('if (x > 0.) return 1.;'));
     expect(halves.editor.some((line) => line.startsWith('typescript 2366'))).toBe(false);
   });
+
+  it('keeps the sentence of a function that holds no other error', () => {
+    const halves = bothHalves(
+      `"use typeshade";\nfunction g(x: f32): f32 { if (x > 0.) { return x; } }\nexport function h(x: f32): f32 { return g(x) + undefinedName; }\n`,
+    );
+    const want = [
+      `typeshade TS8021: ${SENTENCE('g', 'f32')}`,
+      'typeshade TS8022: Unknown identifier "undefinedName".',
+    ];
+    expect(halves.compiler).toEqual(want);
+    expect(halves.editor).toEqual(want);
+  });
+
+  it('drops the sentence of a function that holds the refused statement', () => {
+    const halves = bothHalves(
+      `"use typeshade";\nexport function h(x: f32): f32 { return undefinedName; }\n`,
+    );
+    expect(halves.compiler).toEqual(['typeshade TS8022: Unknown identifier "undefinedName".']);
+    expect(halves.editor).toEqual(halves.compiler);
+  });
 });
