@@ -146,6 +146,17 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
   dropped, so their two samplers were one; they now pass `filter`. Bytes: `typeshade/runtime` +183, split initial +131,
   split total +138 gzip (measured with `bun scripts/bundle-boundary.ts`).
 
+- **The editor reports a binding that two modules declare, and a relative file name reads its imports** (bug fix,
+  Rule 12.7, Rule 3.9; `Change: none`). Before, with `export declare const V: uniform<View>` in module A and
+  `declare const V: uniform<View>` in the module B that imports A, `compile()` reported `TS8023` and the editor
+  reported nothing, because the diagnostic was located in A and the editor lists the diagnostics located in the open
+  file. Now `TS8023` is located at the declaration in the entry file when the entry is one of the two declarers
+  (a binding, an override, an entry point), so both halves report one diagnostic with one text. Also, a file named
+  relative to the working directory (`sub/b.shade.ts`) imported `./a.shade.js` through the editor as TypeScript 2307,
+  because the host asked `readDocument` for `/sub/a.shade.ts`. Now it asks for `sub/a.shade.ts`, as `compile()` does.
+  An absolute file name reads absolute names, as before; closing a relative document makes the host read absolute names again. Open: two modules that the entry imports and that clash with
+  each other are still located in the later one, and the editor of the entry does not show them.
+
 - **A function that ends in a loop that never exits needs no `return` after it** (bug fix, OD-13, Rule 12.6, left by
   #2124). Before, `export function f(x: f32): f32 { while (true) { return x; } }` and `for (;;) { return x; }` were
   refused in both halves with `TS8021`, whose sentence says the body holds a loop that never exits and asks for a `return` after it,
