@@ -104,7 +104,7 @@ defects are in the order in which the audit would act on them.
 | OUT-D19   | C    | Two host encoders share the pooled buffers: a submit of one recycles the buffers of the other                               | Defect                                                              | S to M | BF             | Proposed                                                                      |
 | OUT-D23   | C    | `compile()` takes a `textureSample` call with no sampler and emits it (site in `src/compiler/`)                             | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D9    | C    | `compile()` takes a list assignment to a `readonly` field (site in `src/compiler/`)                                         | Defect                                                              | S      | BF             | Proposed                                                                      |
-| OUT-D8    | C    | The editor reports a TypeScript error for a wrapped vector expression that `compile()` takes                                | Defect                                                              | M      | BF             | Proposed                                                                      |
+| OUT-D8    | C    | The editor reports a TypeScript error for a wrapped vector expression that `compile()` takes                                | Defect                                                              | M      | BF             | Fixed, 2026-12-08                                                             |
 | OUT-D22   | B, C | The ambient library lacks `mod(vec, f32)`, `min`/`max` of an f64 vector, `vec2f64(v)`                                       | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D1    | C    | `BufferPool.destroy()` does not reach the buffers of an open frame                                                          | Defect                                                              | S      | BF             | Proposed                                                                      |
 | OUT-D20   | C    | A frame that is not submitted leaves its validation scope open                                                              | Defect                                                              | S to M | BF             | Proposed                                                                      |
@@ -556,6 +556,11 @@ No reproduction ran on a GPU or in a browser: the CPU RHI, the fake WebGL2 conte
   `diagnostics-class-literal.test.ts`. No test pins a row of the table.
 - Public export touched: no. Effort: M (the test matrix with `bothTake` is the work). Route: a bug
   fix that needs no proposal (`Change: none, Rule 12.7`).
+- Status (2026-12-08): fixed. An earlier change fixed the table above (`CHANGELOG.md`, Fixed). One
+  place stayed open: an array literal as an argument (`h([v * 2., q])` with `h(a: array<vec3, 2>)`).
+  `isGpuArithmeticArgument` read the shape of the list and not of its elements. It now reads the
+  elements as `isGpuArithmeticAssignment` does. The place is a row of
+  `src/language-service/diagnostics-wrapped-fixtures.ts`.
 
 #### OUT-D9. `compile()` takes a list assignment that writes a read-only field; the editor refuses it
 

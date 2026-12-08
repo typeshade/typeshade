@@ -48,6 +48,15 @@ export function isGpuArithmeticAssignment(
     ? (element: ts.Expression, type: ts.Type) => hasShapeOf(context, checker, element, type)
     : (element: ts.Expression) => isGpuValue(context, element);
   if (isGpuBrandedType(target)) return fits(value, target);
+  return isListOfFittingElements(context, checker, value, fits);
+}
+
+function isListOfFittingElements(
+  context: DiagnosticFilterContext,
+  checker: ts.TypeChecker,
+  value: ts.Expression,
+  fits: (element: ts.Expression, type: ts.Type) => boolean,
+): boolean {
   const list = unwrapped(value);
   return (
     ts.isArrayLiteralExpression(list) &&
@@ -190,9 +199,16 @@ export function isGpuArithmeticArgument(
   if (checker === undefined) return false;
   const position = argumentAt(context, diagnostic);
   if (position === undefined) return false;
+  const resolved = checker.getResolvedSignature(position.call);
+  if (
+    isListOfFittingElements(context, checker, position.argument, (element, type) =>
+      hasShapeOf(context, checker, element, type),
+    )
+  ) {
+    return otherArgumentsFit(context, checker, position, resolved, '');
+  }
   const shape = gpuValueShape(context, position.argument);
   if (shape === undefined) return false;
-  const resolved = checker.getResolvedSignature(position.call);
   if (
     hasGpuArithmetic(context, position.argument) &&
     parameterShapesAt(checker, position, resolved).has(shape)

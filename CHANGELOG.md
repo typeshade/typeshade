@@ -133,6 +133,13 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **The editor takes an array literal argument that holds an operation on a vector** (bug fix, Rule 12.7,
+  OD-12 and OD-13; finding OUT-D8 of `docs/audits/2026-12-outer-duplication.md`). Before,
+  `h([v * 2., q])` with `h(a: array<vec3, 2>)` compiled, and the editor drew `typescript 2345` on the list
+  (the editor read `v * 2.` as a `number`). Now both halves take it. The same list with an element of the wrong
+  size, `h([w * 2., q])` with a `vec2` `w`, is still refused by both halves with the one `TS8003`. The compiler
+  is unchanged, and no diagnostic text changes. The change adds 0 bytes to each bundle.
+
 - **A module `const` with a declared integer array type takes an untyped module list constant** (bug fix,
   Rule 5.1; audit finding CMP-003, sibling). Before, `const xs = [1, 2, 3]; const ys: array<u32, 3> = xs;` at
   module scope was refused with `TS8003` (_Module const "ys" is declared array<u32, 3> but its value is
