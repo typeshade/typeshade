@@ -313,7 +313,7 @@ describe('a while loop is an open loop', () => {
     expect(r.diagnostics.filter((d) => d.category === 'error')).toEqual([]);
     expect(r.eval('solve', [1])).toBeCloseTo(Math.SQRT2, 5);
     expect(r.eval('first', [50])).toBe(8);
-    expect(r.wgsl).toContain('for (var _w: i32 = 0; ; _w = (_w + 1)) {');
+    expect(r.wgsl).toContain('for (var _w: i32 = 0; true; _w = (_w + 1)) {');
   });
 
   it('refuses while (true) with nothing that leaves it', () => {

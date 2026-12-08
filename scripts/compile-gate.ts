@@ -1000,6 +1000,70 @@ interface VsOut {
 }
 `;
 
+/** Functions that end in a loop that never exits (change 0136, Rule 12.6, OD-13). Tint refuses
+ *  `for (…; true; …)` at the end of a function with no return after it, and WebGL2 refuses a loop
+ *  that nothing leaves, so the lowering closes such a function with a return of the zero value.
+ *  `renderable` is false for a loop that a constant leaves with no exit: ANGLE says "Infinite loop
+ *  detected" (the same on `main`), and Tint takes the emit. */
+const ENDLESS_LOOP_BODIES: readonly {
+  readonly id: string;
+  readonly body: string;
+  readonly renderable: boolean;
+}[] = [
+  { id: 'while-true return', body: 'while (true) { return x; }', renderable: true },
+  { id: 'for-empty return', body: 'for (;;) { return x; }', renderable: true },
+  {
+    id: 'while-true return on a path',
+    body: 'while (true) { if (x > 1.) { return x; } }',
+    renderable: true,
+  },
+  {
+    id: 'while-true break then return',
+    body: 'let i = 0; while (true) { i++; if (i > 3) { break; } } return x;',
+    renderable: true,
+  },
+  {
+    id: 'counted for, trailing return',
+    body: 'for (let i = 0; i < 4; i++) { if (x > 1.) { return x; } } return 0.;',
+    renderable: true,
+  },
+  {
+    id: 'inner break only',
+    body: 'while (true) { for (let i = 0; i < 2; i++) { if (x > 1.) { break; } } return x; }',
+    renderable: true,
+  },
+  {
+    id: 'folded: return under if (false), return after',
+    body: 'while (true) { if (false) { return x; } } return 0.;',
+    renderable: false,
+  },
+  {
+    id: 'folded: break under a false constant, return after',
+    body: 'const c = false; while (true) { if (c) { break; } } return 0.;',
+    renderable: false,
+  },
+  {
+    id: 'folded: return under if (false), none after',
+    body: 'while (true) { if (false) { return x; } }',
+    renderable: false,
+  },
+  {
+    id: 'folded: return under a false comparison, none after',
+    body: 'while (true) { if (1. > 2.) { return x; } }',
+    renderable: false,
+  },
+];
+
+const ENDLESS_LOOP_EXAMPLES = ENDLESS_LOOP_BODIES.map(({ id, body, renderable }) => {
+  const c = compile(`"use typeshade";
+function f(x: f32): f32 { ${body} }
+${discardEndedSource('return vec4(f(uv.x), 0., 0., 1.);').split('\n').slice(1).join('\n')}`);
+  const errors = c.diagnostics.filter((d) => d.category === 'error');
+  if (errors.length > 0)
+    throw new Error(`endless-loop/${id} does not compile: ${errors[0]!.message}`);
+  return { id: `endless-loop/${id}`, module: c.module, renderable };
+});
+
 /** The programs of #612 and their neighbours: `main` and `fs_` gave `main__impl` and `fs__impl`,
  *  `fs` is the name that always worked, and `fs` beside a helper `fs_impl` gave two definitions. */
 const ENTRY_WRAPPER_SOURCES: readonly { readonly id: string; readonly source: string }[] = [
@@ -2238,6 +2302,7 @@ function jobs(): Job[] {
     ...CONSOLE_EXAMPLES,
     ...DECLARED_NAMES_EXAMPLES,
     ...ENTRY_WRAPPER_EXAMPLES,
+    ...ENDLESS_LOOP_EXAMPLES,
     ...SHADOWED_CALL_EXAMPLES,
     ...CONST_CALL_EXAMPLES,
     ...CONST_BIND_EXAMPLES,

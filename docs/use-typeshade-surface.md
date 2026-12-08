@@ -12531,9 +12531,10 @@ include `undefined` and that has a path to the end of its body without a `return
 `TS8021` in the compiler and in the editor. A statement after a statement that returns on every
 path is unreachable, so it does not make such a path. A body that holds a loop that never exits
 (`for (;;)` or `while (true)` with no `break` that leaves it) ends every path, so `while (true) { return x; }` needs
-no `return` after it. The emit writes such a loop with no condition, `for (var _w: i32 = 0; ; _w = (_w + 1))`, which
-Tint reads as a loop with no way to the end of the function, where it read the same loop written with the condition
-`true` as one that falls through.
+no `return` after it. The lowering ends such a function with a `return` of the zero value of the result, because Tint
+reads `for (…; true; …)` at the end of a function as a loop that can fall through. A loop that a constant leaves with
+no exit (`while (true) { if (false) { return x; } }`) is taken in the same way, and WebGL2 refuses its GLSL with
+"Infinite loop detected", as it did before for such a loop with a `return` after it.
 
 Change 0098 adds `T | null` and `T | null | undefined` throughout function-scope declarations:
 classes and their fields, constructors, instance/static methods, getters/setters, callable

@@ -43,7 +43,7 @@ fn leaves(depth: i32) -> i32 {
 fn isqrt(x: f32) -> f32 {
   let a = max(x, 0.0);
   var r: f32 = max(a, 1.0);
-  for (var _w: i32 = 0; ; _w = (_w + 1)) {
+  for (var _w: i32 = 0; true; _w = (_w + 1)) {
     let next = (0.5 * (r + (a / r)));
     if ((abs((next - r)) < 0.0001)) {
       break;

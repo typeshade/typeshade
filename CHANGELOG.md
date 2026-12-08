@@ -73,7 +73,6 @@ OD-6).
 
 - **`barrierOutsideDispatch` moved to `src/core/barrier-error.ts`** (`Change: none`, internal cleanup). `src/core/cpu-codegen-runtime.ts` imported it from `src/core/intrinsics.ts`, which builds its tables at module scope, so every host bundle carried the whole module for one function. The name, the type and the import path `typeshade` do not change. Bundle bytes before on `main` at `847792a5`, after: `typeshade/algorithms` 71973, 69160; `typeshade/random` 53395, 50647; `typeshade/emit` 128578, 128579 (budget 128579); `typeshade/runtime` 186798, 186798; `typeshade/fuse` 127495, 127495. No budget or ceiling changes.
 - **Three budgets of `scripts/bundle-budget.json` are set to the measured size of `main`** (`Change: none`). `bun scripts/bundle-boundary.ts` failed on `main` at `aff222b9`. Pull requests #2116, #2114 and #2115 each passed alone and measure more together. Before, after: `typeshade/runtime` `bytes` 187057, 187060; `typeshade/fuse` `split.initial` 17837, 17839 and `split.total` 127823, 127830. Each number is under its ceiling (188665, 18300, 130250). No ceiling changes.
-- **Three budgets of `scripts/bundle-budget.json` rise for a loop that ends the function** (`Change: none, Rule 12.6`, OD-18). The `for` case of the return analysis and the empty condition of the emit add code to three bundles. Before on the branch of the pull request that precedes this one, after (all under the ceilings of `scripts/bundle-ceiling.json`): `typeshade/runtime` `bytes` 187108, 187184 and split total 188893, 188998 (ceilings 188665 and 190230); `typeshade/emit` `bytes`, split initial and split total 129072, 129155 (ceiling 130835); `typeshade/fuse` `bytes` 127568, 127643 and split total 127881, 127983 (ceilings 129785 and 130250). No ceiling changes.
 - **Four budgets of `scripts/bundle-budget.json` are set to the measured size of the pull request that closes five gaps of the two halves** (`Change: none, Rule 12.4`, OD-18). The editor filters, the readonly table of an interface, the check of the default of a local function and the return after a `discard` add code to three bundles. Before on `main` at `77143843`, after (all at or under the ceilings of `scripts/bundle-ceiling.json`): `typeshade/runtime` `bytes` 187102, 187108 and split total 188889, 188893 (ceilings 188665 and 190230); `typeshade/emit` `bytes`, split initial and split total 129042, 129072 (ceiling 130835); `typeshade/fuse` `bytes` 127567, 127568 and split total 127867, 127881 (ceilings 129785 and 130250). `typeshade/runtime` split initial stays 54001, under its budget 54004 and ceiling 54010. No ceiling changes.
 - **The budget of `typeshade/fuse` `bytes` rises by two bytes** (`Change: none, Rule 12.4`). The check of a missing return now reads every statement of a body, and a body that ends in a loop that never exits has its own sentence. Before on `main` at `7f32d285` merged into this branch, after: `typeshade/fuse` `bytes` 127565, 127567 (budget 127567, ceiling 129785). No ceiling changes.
 
@@ -139,12 +138,18 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 - **A function that ends in a loop that never exits needs no `return` after it** (bug fix, OD-13, Rule 12.6, left by
   #2124). Before, `export function f(x: f32): f32 { while (true) { return x; } }` and `for (;;) { return x; }` were
-  refused in both halves with `TS8021`, `… its body holds a loop that never exits, and a function needs a "return" after
-such a loop.`, because Tint refused the emitted `for (…; true; …)` with "missing return at end of function". Now the
-  emit omits the condition when it is the literal `true`, `for (var _w: i32 = 0; ; _w = (_w + 1))` in WGSL and in GLSL,
-  and both halves take the program. A loop with a `break` that leaves it still needs a `return` after it, with the
-  `TS8021` fall-through sentence. Measured 2026-12-08 in Chromium: Tint takes the new emit of six programs, and ANGLE
-  takes the GLSL. The budgets of `scripts/bundle-budget.json` rise to the measured size: see the next entry.
+  refused in both halves with `TS8021`, whose sentence says the body holds a loop that never exits and asks for a `return` after it,
+  because Tint refuses the emitted `for (…; true; …)` at the end of a
+  function with "missing return at end of function". Now both halves take the program, and the lowering ends the function
+  with a `return` of the zero value of the result, as it does after a `discard`. The emit of a loop is unchanged. A
+  loop with a `break` that leaves it still needs a `return` after it, with the `TS8021` fall-through sentence. The
+  refusal sentence goes away on OD-13 (the program has one meaning) and Rule 12.6 (the refusal stood in for a Tint
+  error). Measured 2026-12-08 in Chromium: Tint takes the emit of 16 programs, among them a `return` or a `break` under
+  a constant-false `if`. WebGL2 takes the six programs whose loop has an exit, and says "Infinite loop detected" for
+  the nine whose loop a constant leaves with no exit, as it did on `main` for the four of them that a `return`
+  follows.
+
+- **Three budgets of `scripts/bundle-budget.json` rise for the closing return after a loop** (`Change: none, Rule 12.6`, OD-18). The `for` case of the return analysis adds code to three bundles. Before on `main` at `cd49ca9a`, after (all under the ceilings of `scripts/bundle-ceiling.json`): `typeshade/runtime` `bytes` 187108, 187174 and split total 188893, 188982 (ceilings 188665 and 190230); `typeshade/emit` `bytes`, split initial and split total 129072, 129142 (ceiling 130835); `typeshade/fuse` `bytes` 127568, 127628 and split total 127881, 127975 (ceilings 129785 and 130250). `typeshade/runtime` split initial 54001, 54000. No ceiling changes.
 
 - **A field that a derived type declares again without `readonly` is writable** (bug fix, Rule 12.4, OD-13). Before,
   `interface B { readonly r: f32 }` with `interface S extends B { r: f32 }` and a write to `t.r` was refused with `TS8005`,

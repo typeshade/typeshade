@@ -46,7 +46,7 @@ int leaves(int depth) {
 float isqrt(float x) {
   float a = max(x, 0.0);
   float r = max(a, 1.0);
-  for (int _w = 0; ; _w = (_w + 1)) {
+  for (int _w = 0; true; _w = (_w + 1)) {
     float next = (0.5 * (r + (a / r)));
     if ((abs((next - r)) < 0.0001)) {
       break;

@@ -54,11 +54,9 @@ describe('a function whose result type is not void reaches the end of its body',
       'an infinite while with a break only in an inner loop',
       'while (true) { for (let i = 0; i < 2; i++) { if (x > 1.) { break; } } return x; }',
     ],
-  ])('takes %s, and the emit leaves the loop with no condition', (_name, body) => {
+  ])('takes %s, and the emit closes the function with a return', (_name, body) => {
     const halves = bothTake(program(body));
-    expect(halves.result.wgsl).toMatch(/for \(var _w: i32 = 0; ; _w = \(_w \+ 1\)\) \{/);
-    expect(halves.result.wgsl).not.toMatch(/; true;/);
-    expect(halves.result.glsl?.fragment ?? halves.result.glsl?.vertex ?? '').not.toMatch(/; true;/);
+    expect(halves.result.wgsl).toMatch(/\n  return 0\.0;\n\}/);
   });
 
   it('takes the infinite loop once a return follows it', () => {
