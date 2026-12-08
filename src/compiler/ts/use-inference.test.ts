@@ -862,7 +862,7 @@ describe('a bitwise operator over written integers takes an integer (issue 1261)
 
   it.each([
     ['let a: i32 = (1 << 30) * 2;\n  return a;', true],
-    ['let a: i32 = ii;\n  a += (1 << 30) * 2;\n  return a;', false],
+    ['let a: i32 = ii;\n  a += (1 << 30) * 2;\n  return a;', true],
     ['return (1 << 30) * 2;', true],
   ])(
     'an i32 position over 2147483648 is refused, and names -2147483648 where it compiles (D-a): %s',

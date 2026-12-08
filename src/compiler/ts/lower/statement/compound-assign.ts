@@ -12,7 +12,7 @@ import {
   twoReadingsOf,
 } from '../../abstract-const.js';
 import { logicalTypeKey as typeKey } from '../../optional.js';
-import { takesIntLiteral } from '../written-type.js';
+import { takesIntLiteral, writesFloatLiteral } from '../written-type.js';
 import ts from 'typescript';
 import type { BinOp, Stmt } from '../../../../core/ir/nodes.js';
 import { isF64, isVec, isVec64, type ShaderType } from '../../../../core/ir/types.js';
@@ -49,6 +49,15 @@ import { lowerLValue } from './lvalue.js';
 import { carriedOf } from '../../inferred-origin.js';
 import { undecidedTarget } from './undecided-target.js';
 import { lowerUnionCompound, takesUnionCompound } from '../../union/compound.js';
+
+function isNegatedIntegerLiteral(node: ts.Expression): boolean {
+  return (
+    ts.isPrefixUnaryExpression(node) &&
+    node.operator === ts.SyntaxKind.MinusToken &&
+    ts.isNumericLiteral(node.operand) &&
+    !writesFloatLiteral(node)
+  );
+}
 
 export function assignOp(kind: ts.SyntaxKind): BinOp | undefined {
   switch (kind) {
@@ -205,7 +214,7 @@ function lowerAssignOpTo(
     }
   } else if (abstractLiteralOf(value) !== undefined && isNumericScalar(target.type)) {
     value = retargetLit(value, right, target.type);
-  } else if (value.op === 'unop' && isIntScalar(target.type) && !statesType(right)) {
+  } else if (isNegatedIntegerLiteral(right) && isIntScalar(target.type)) {
     value = retargetIntLit(value, right, target.type);
     value = reportIntLitRange(value, right, target.type, sourceFile, diagnostics) ?? value;
   } else if (
