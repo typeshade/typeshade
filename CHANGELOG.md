@@ -133,6 +133,16 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A ternary over a texture, a sampler or a runtime-sized array is refused** (bug fix, Rule 12.6, Rule 12.7, OD-13,
+  the ternary half of #2115). Before, `compile()` took `c ? a : b` over two textures, two samplers or two
+  runtime-sized arrays, as `textureLoad(c ? a : b, …)` or `(c ? a : b)[0]`, and emitted a `var` of that type, which
+  Tint refuses (`function-scope 'var' must have a constructible type`, `runtime-sized arrays cannot be used in
+the <function> address space`). Now both halves refuse it with `TS8003`, `A ternary cannot take texture_2d<f32>
+arms: a resource handle is not a value, and no variable can hold one. Read each resource where it is used, and
+select between the results.` A struct that holds a runtime-sized array has its own sentence, as for `select`.
+  A vector, a matrix, a fixed-size array and a struct still lower to an `if`. Measured on Tint (Chromium,
+  SwiftShader, 2026-12-08): the three refused forms fail, and their neighbours pass. The change adds 0 bytes to
+  each bundle.
 - **A function that reaches the end of its body with no `return` is refused by the front end** (bug fix, Rule 12.6,
   OD-13). Before, `function f(x: f32): f32 { if (x > 0.) return 1.; }` gave `TS8015` from the backend, `Backend emit
 failed: … all-paths-return (fn f): fn 'f' returns non-void but a code path falls through without return`, in
