@@ -3,7 +3,7 @@ import { bothHalves, bothRefuse, bothTake } from '../../testing/both-halves.js';
 
 const USE = '"use typeshade"\n';
 const SUPPORTED =
-  'Supported attributes: @vertex, @fragment, @compute, @builtin, @location, @interpolate, @invariant, @blend_src.';
+  'Supported attributes: @vertex, @fragment, @compute, @workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.';
 const BINDING_SLOT =
   "is WGSL's attribute, and is not applied: reflect() reports the group and slot each binding " +
   'gets. Remove it, and read the slot from reflect() on the host.';
@@ -252,6 +252,25 @@ describe('the two entry IO attributes are read through one argument check', () =
   it('takes an invariant on the position, which WGSL lets it mark', () => {
     bothTake(
       `${USE}@fragment export function fs(p: builtin<"position", { invariant: true }>): vec4 { return p }`,
+    );
+  });
+});
+
+describe('the sentence of an unknown attribute lists @workgroup_size', () => {
+  it('lists it between @compute and @builtin, in both halves', () => {
+    bothRefuse(
+      `${USE}@bogus export function g(x: f32): f32 { return x }`,
+      'TS8028',
+      `Unknown attribute "@bogus". ${SUPPORTED}`,
+    );
+    expect(SUPPORTED).toContain('@compute, @workgroup_size, @builtin');
+  });
+
+  it('suggests it for a near spelling, in both halves', () => {
+    bothRefuse(
+      `${USE}@workgroup_siz(8) export function g(x: f32): f32 { return x }`,
+      'TS8028',
+      'Unknown attribute "@workgroup_siz". Did you mean "@workgroup_size"?',
     );
   });
 });

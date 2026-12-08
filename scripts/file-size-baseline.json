@@ -1,7 +1,7 @@
 {
   "src/compiler/ts/abstract-const.ts": 3694,
   "src/compiler/ts/bindings.ts": 611,
-  "src/compiler/ts/builtin-check.ts": 497,
+  "src/compiler/ts/builtin-check.ts": 493,
   "src/compiler/ts/context.ts": 981,
   "src/compiler/ts/host-face.ts": 774,
   "src/compiler/ts/host-view.ts": 805,

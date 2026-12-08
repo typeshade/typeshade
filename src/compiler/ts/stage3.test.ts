@@ -607,7 +607,7 @@ declare const s: sampler
 @fragment export function fs(): vec4 { return vec4(K) }`,
       [
         'Unknown attribute "@bogus". Supported attributes: @vertex, @fragment, @compute, ' +
-          '@builtin, @location, @interpolate, @invariant, @blend_src.',
+          '@workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.',
       ],
     ],
     [
@@ -682,7 +682,7 @@ declare const u: uniform<S>
       `@fragment export function fs(): vec4 { @bogus const k = 1.; return vec4(k) }`,
       [
         'Unknown attribute "@bogus". Supported attributes: @vertex, @fragment, @compute, ' +
-          '@builtin, @location, @interpolate, @invariant, @blend_src.',
+          '@workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.',
       ],
     ],
     [
@@ -691,7 +691,7 @@ declare const u: uniform<S>
 @fragment export function fs(): vec4 { return vec4(f32(Mode.B)) }`,
       [
         'Unknown attribute "@bogus". Supported attributes: @vertex, @fragment, @compute, ' +
-          '@builtin, @location, @interpolate, @invariant, @blend_src.',
+          '@workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.',
       ],
     ],
     [
@@ -714,7 +714,7 @@ declare const u: uniform<T>
 @fragment export function fs(): vec4 { return vec4(N.K) }`,
       [
         'Unknown attribute "@bogus". Supported attributes: @vertex, @fragment, @compute, ' +
-          '@builtin, @location, @interpolate, @invariant, @blend_src.',
+          '@workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.',
       ],
     ],
     [
@@ -723,7 +723,7 @@ declare const u: uniform<T>
 @fragment export function fs(): vec4 { return vec4(N.f()) }`,
       [
         'Unknown attribute "@bogus". Supported attributes: @vertex, @fragment, @compute, ' +
-          '@builtin, @location, @interpolate, @invariant, @blend_src.',
+          '@workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.',
       ],
     ],
     [
@@ -731,7 +731,7 @@ declare const u: uniform<T>
       `@fragment export function fs(): vec4 { @bogus function g(): f32 { return 1. } return vec4(g()) }`,
       [
         'Unknown attribute "@bogus". Supported attributes: @vertex, @fragment, @compute, ' +
-          '@builtin, @location, @interpolate, @invariant, @blend_src.',
+          '@workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.',
       ],
     ],
     [
@@ -745,7 +745,7 @@ declare const u: uniform<T>
 @fragment export function fs(): vec4 { return vec4(A.K) }`,
       [
         'Unknown attribute "@bogus". Supported attributes: @vertex, @fragment, @compute, ' +
-          '@builtin, @location, @interpolate, @invariant, @blend_src.',
+          '@workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.',
       ],
     ],
     [
@@ -819,7 +819,7 @@ const K: f32 = 1.;
 describe('a decorator where nothing reads it (Rule 6.7)', () => {
   const UNKNOWN_BOGUS =
     'Unknown attribute "@bogus". Supported attributes: @vertex, @fragment, @compute, ' +
-    '@builtin, @location, @interpolate, @invariant, @blend_src.';
+    '@workgroup_size, @builtin, @location, @interpolate, @invariant, @blend_src.';
   const NOT_A_NAME = (text: string): string =>
     `"${text}" is not applied: an attribute is written "@name" or "@name(...)". Remove it.`;
   const NOT_AN_ENTRY = (name: string): string =>

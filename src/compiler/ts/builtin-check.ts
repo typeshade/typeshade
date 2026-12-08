@@ -470,13 +470,9 @@ export function wgslAttributeSentence(name: string, site: AttributeSite): string
 }
 
 export function unknownAttribute(name: string): string {
-  return unknownNameSentence(
-    `Unknown attribute "@${name}".`,
-    name,
-    [ATTRIBUTE_NAMES],
-    `Supported attributes: ${ATTRIBUTE_NAMES.map((n) => `@${n}`).join(', ')}.`,
-    '@',
-  );
+  const listed = [...ATTRIBUTE_NAMES.slice(0, 3), 'workgroup_size', ...ATTRIBUTE_NAMES.slice(3)];
+  const supported = `Supported attributes: ${listed.map((n) => `@${n}`).join(', ')}.`;
+  return unknownNameSentence(`Unknown attribute "@${name}".`, name, [listed], supported, '@');
 }
 
 export function checkDeclarationDecorators(

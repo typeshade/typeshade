@@ -131,6 +131,11 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **The sentence of an unknown attribute lists `@workgroup_size`** (bug fix, Rule 12.5, OD-13). The
+  sentence of `TS8028` listed `@vertex, @fragment, @compute, @builtin, ...` and left out `@workgroup_size`,
+  which the compiler reads. It now lists `@vertex, @fragment, @compute, @workgroup_size, @builtin, @location,
+@interpolate, @invariant, @blend_src`, and `@workgroup_siz` gets `Did you mean "@workgroup_size"?`. The
+  change adds 0 bytes to each bundle.
 - **`select` over a texture, a sampler or a runtime-sized array is refused** (bug fix, Rule 12.6, Rule 12.7,
   OD-13). Before, `compile()` took `select(a, b, c)` over two textures, two samplers or two runtime-sized
   arrays and emitted a `var` of that type, which Tint refuses (`function-scope 'var' must have a constructible
