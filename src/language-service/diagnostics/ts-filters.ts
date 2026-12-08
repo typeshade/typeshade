@@ -17,6 +17,7 @@ import {
   isGpuAssertionOfOneShape,
   isLostBrandElement,
 } from './erased-value.js';
+import { isDiscardEndedBody } from './discard-ending.js';
 import { ruleCodeOf } from './rule-code.js';
 import {
   isAttributeOnTopLevelFunction,
@@ -50,6 +51,17 @@ const TS_DIAGNOSTIC_FILTERS: readonly DiagnosticFilterRule[] = [
     code: 2366,
     reason: 'Fall-through in a nullable result yields its absent value (0099 D3).',
     when: isNullableImplicitReturn,
+  },
+  {
+    code: 2366,
+    reason:
+      'A path that ends in "discard" leaves the function as a return does (Rules 7.10, 12.7).',
+    when: isDiscardEndedBody,
+  },
+  {
+    code: 2355,
+    reason: 'A body whose every path ends in "discard" has no return to write (Rules 7.10, 12.7).',
+    when: isDiscardEndedBody,
   },
   {
     code: 1206,

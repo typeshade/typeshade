@@ -979,6 +979,11 @@ vertex entry calls is rejected too, naming the helper and the entry. The three s
 derivatives (`fwidth`, `dpdx`, `dpdy`) are fragment-only by the same rule. `discard()` is refused
 with the remedy: `discard` is a statement, written without the parentheses.
 
+A function whose result is not `void` may end in `discard` on a path where another path returns: both
+halves read `if (p.x > 1.) { discard; } else { return vec4(1.); }` as returning on every path. The emit
+adds a `return` of the zero value of the result after it, because WGSL reads `discard` as a statement
+that falls through. A path that reaches the end with no `return` and no `discard` is still `TS8021`.
+
 `**` is float-only, as WGSL's `pow` is on both targets: `i32 ** i32` is rejected rather than emitted
 as `pow(i32, i32)`, which neither compiler accepts.
 

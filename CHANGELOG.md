@@ -135,6 +135,14 @@ workgroups, { encoder })` and `RenderPipeline.draw(pass, bindings, geometry, { e
 
 ### Fixed
 
+- **A function whose last path is `discard` is taken by the editor, and the emit returns after it** (bug fix,
+  Rule 7.10, Rule 12.7, OD-13). Before, `@fragment export function fs(p: builtin<"position">): vec4 { if (p.x > 1.) { discard; } else { return vec4(1.); } }`
+  compiled while the editor said `TS2366` (and `TS2355` for a body that is only `discard;`). Tint refuses the
+  old emit with "missing return at end of function", because WGSL reads `discard` as a statement that falls
+  through. Now the editor takes the form, and WGSL and GLSL end the function with `return` of the zero value of
+  the result when every path ends in a `return` or a `discard` and one of them is a `discard`. A path that
+  reaches the end with neither is still `TS8021`.
+
 - **A default of a local function that reads a name nothing declares is refused where it is written** (bug fix,
   OD-13, left by #2115). Before, `const f = (a: f32 = nope): f32 => a; return f(3.);` inside a function
   compiled, because the default of a local function is read where a call omits it and a name it could not find
