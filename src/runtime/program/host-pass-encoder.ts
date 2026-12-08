@@ -10,6 +10,7 @@ export interface PassCall {
 
 export const passEncoders = new WeakMap<object, object>();
 export const submittedEncoders = new WeakSet<object>();
+export const activeFramePasses = new WeakSet<object>();
 
 const PASS_NAME = { dispatch: 'GPUComputePassEncoder', draw: 'GPURenderPassEncoder' } as const;
 const SIGNATURE = {
@@ -22,11 +23,14 @@ const refusal = (message: string): TypeError => new TypeError(message);
 const isEncoder = (native: object): boolean =>
   'beginComputePass' in native || frameScopes.has(native);
 
-function hostPassOf(rhi: RhiDevice, target: object): object | undefined {
+export const notPassRefusal = (verb: PassVerb): TypeError =>
+  refusal(`${verb}() takes { encoder } only when it records into a ${PASS_NAME[verb]}.`);
+
+function hostPassOf(rhi: RhiDevice, target: object, verb: PassVerb): object | undefined {
   if ('rhiPass' in target) return undefined;
   const inner = 'raw' in target ? (target as { raw: object }).raw : target;
-  const host = rhi.fromNative('compute-pass', inner) ?? rhi.fromNative('render-pass', inner);
-  return host === undefined ? undefined : rhi.toNative(inner);
+  const kind = verb === 'dispatch' ? 'compute-pass' : 'render-pass';
+  return rhi.fromNative(kind, inner) === undefined ? undefined : rhi.toNative(inner);
 }
 
 function named(rhi: RhiDevice, pass: object, call: PassCall): object {
@@ -48,24 +52,30 @@ function named(rhi: RhiDevice, pass: object, call: PassCall): object {
     throw refusal(
       `${verb}() was given a GPUCommandEncoder that was submitted already: record into a new encoder.`,
     );
-  passEncoders.set(pass, native);
   return native;
 }
 
-export function recordsVia(
+export function recordsVia<T>(
   rhi: RhiDevice,
   target: object,
   call: PassCall,
-  scoped: boolean,
-): object {
-  const pass = hostPassOf(rhi, target);
+  record: () => T,
+): { readonly via: object; readonly record: () => T } {
+  const pass = hostPassOf(rhi, target, call.verb);
   if (pass === undefined) {
-    if (call.host !== undefined)
-      throw refusal(
-        `${call.verb}() takes { encoder } only when it records into a ${PASS_NAME[call.verb]}.`,
-      );
-    return (Object(target) as { encoder?: object }).encoder ?? target;
+    if (call.host !== undefined) throw notPassRefusal(call.verb);
+    return {
+      via: rhi.toNative((Object(target) as { encoder?: object }).encoder ?? target),
+      record,
+    };
   }
-  if (call.host === undefined && scoped) return target;
-  return named(rhi, pass, call);
+  if (call.host === undefined && activeFramePasses.has(pass))
+    return { via: rhi.toNative(target), record };
+  const encoder = named(rhi, pass, call);
+  const bound = (): T => {
+    const recorded = record();
+    passEncoders.set(pass, encoder);
+    return recorded;
+  };
+  return { via: encoder, record: bound };
 }

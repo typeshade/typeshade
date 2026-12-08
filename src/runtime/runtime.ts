@@ -422,8 +422,8 @@ export class RuntimeImpl implements Runtime {
   }
 
   recordingInto<T>(target: object, record: () => T, call: PassCall): T {
-    const native = this.rhi.toNative(recordsVia(this.rhi, target, call, this.pool.scoped));
-    const rolled = (): T => rolledBack(this.#pending, record);
+    const { via: native, record: hosted } = recordsVia(this.rhi, target, call, record);
+    const rolled = (): T => rolledBack(this.#pending, hosted);
     const frame = frameScopes.get(native);
     if (frame !== undefined && frame.owner !== this) return frame.scope(rolled);
     if (!('beginComputePass' in native)) return rolled();

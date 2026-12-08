@@ -11102,8 +11102,9 @@ await frame.submit(); // console lines print here
   `pipeline.draw(pass, …, { encoder })` into a pass, and submits with `rt.submit(encoder)`. A
   host pass needs `{ encoder }`, the `GPUCommandEncoder` that began the pass, because WebGPU gives
   no way from a pass to its encoder and the runtime holds the buffers of a record until that
-  encoder is submitted. A call into a host pass with no `{ encoder }`, outside `frame.pass`, is
-  refused. `{ encoder }` with a target that is not a host pass is refused. A pass that was given
+  encoder is submitted. A call into a host pass with no `{ encoder }` is
+  refused, except into the `raw` pass of the `frame.pass` that is running. `{ encoder }` with a target
+  that is not a host pass is refused, and so is `{ encoder }` on WebGL2. A pass that was given
   another encoder than before is refused, and so is an encoder that `rt.submit` took already. The
   runtime cannot check that the encoder is the one that began the pass. A host that submits with
   `device.queue.submit` gives the runtime no event, and the buffers of that encoder stay until
