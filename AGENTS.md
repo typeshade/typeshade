@@ -447,11 +447,17 @@ true is a set of steps with tools, each an industry practice, not a memory:
   actual message. A `Docs-Impact:` trailer says what you read and found
   (`Docs-Impact: reviewed, AUTHORING.md#fp64 still holds`, or `Docs-Impact: none, test-only`).
   The trailer answers only the review list; a must-fix or a suspect link is fixed or reviewed,
-  never declared away. A merge of two parents is judged against each parent, and a finding
-  counts only when both judgements give it (`scripts/commit-diffs.ts`): text taken whole from
-  one parent is never charged, and text that neither parent has is. To run the same policy
-  directly, `bun run precommit` checks staged
-  files, and `bun run precommit --message-file <path>` adds the message-dependent checks.
+  never declared away. A merge of two parents is judged like any commit, by one diff against
+  a base tree that holds no conflict marker (`scripts/commit-diffs.ts`, `scripts/settle-lines.ts`).
+  The base is the merge taken with `-X ours` and with `-X theirs`; for each conflicted text file
+  it is the resolution with the resolver's own lines taken out and the lines that both sides kept
+  put back. A merge is charged with text in a conflicted hunk that neither side has and with any
+  edit outside the conflicted hunks. It is not charged when the resolver takes ours, theirs or
+  both, nor for lines of a hunk that differ between the sides and that the resolver drops, nor
+  for a file that a parent deleted and the resolver deletes. Octopus merges and every commit that
+  is not a merge are judged against `HEAD`. To run the same policy directly, `bun run precommit`
+  checks staged files, and `bun run precommit --message-file <path>` adds the message-dependent
+  checks.
   `.claude/settings.json` retains `bun scripts/doc-impact.ts --hook` as an early working-tree
   preflight using the same policy. Its input is Claude's JSON tool event, not a Git hook's
   arguments. It judges the work tree that the commit runs in (the event's `cwd`, then a leading

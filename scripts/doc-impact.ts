@@ -601,8 +601,8 @@ function doorstopPython(): string | null {
 //                        an unreviewed rule, a suspect link or a lost reference (reqs/README.md)
 //   open review items    prose that describes what the commit changes, in files it leaves alone,
 //                        and no `Docs-Impact:` trailer
-//   (a merge is judged against each parent, and reports a finding only when both give it:
-//   scripts/commit-diffs.ts)
+//   (a merge of two parents is judged like any commit, against a synthetic base that holds no
+//   conflict marker: scripts/commit-diffs.ts)
 //   change proposal      the commit touches a rule, an export or a downstream-visible surface,
 //                        and the message names no accepted proposal it stays inside with a
 //                        `Change: NNNN` line, nor says `Change: none, <reason>` (scripts/changes.ts)
@@ -621,19 +621,9 @@ export async function checkCommit(
   diff: Diff,
   message: string,
   phase: CommitPhase = 'all',
-  other?: Diff,
 ): Promise<number> {
   const report: string[] = [];
-  const onBoth = <T>(own: T[], theirs: T[] | undefined, key: (item: T) => string): T[] => {
-    if (!theirs) return own;
-    const keys = new Set(theirs.map(key));
-    return own.filter((item) => keys.has(key(item)));
-  };
-  const impacts = onBoth(
-    impactOf(diff),
-    other && impactOf(other),
-    (impact) => `${impact.severity}\u0000${impact.subject}`,
-  );
+  const impacts = impactOf(diff);
   if (phase !== 'message') {
     const mustFix = impacts.filter((i) => i.severity === 'must-fix');
     if (mustFix.length) {
@@ -695,7 +685,7 @@ export async function checkCommit(
   }
   if (phase !== 'files') {
     const { unmet, describeUnmet, waiver } = await import('./ifchange.js');
-    const misses = onBoth(unmet(diff), other && unmet(other), describeUnmet);
+    const misses = unmet(diff);
     if (misses.length && !waiver(message)) {
       report.push(
         `LINT.IfChange blocks this commit changes without their ThenChange targets:\n${misses.map((u) => `    ${describeUnmet(u)}`).join('\n')}\n\n` +
@@ -719,13 +709,8 @@ export async function checkCommit(
       );
     }
 
-    const { intersectTouched, judge, touchedBy, proposalsAt } = await import('./changes.js');
-    const touched = touchedBy(diff);
-    const verdict = judge(
-      other ? intersectTouched(touched, touchedBy(other)) : touched,
-      message,
-      proposalsAt('HEAD'),
-    );
+    const { judge, touchedBy, proposalsAt } = await import('./changes.js');
+    const verdict = judge(touchedBy(diff), message, proposalsAt('HEAD'));
     if (verdict.problems.length) {
       report.push(
         `Change proposal (changes/README.md):\n${verdict.problems.map((p) => `    ${p}`).join('\n')}`,
@@ -780,11 +765,10 @@ async function hook(): Promise<number> {
   const file = messageFileOf(command, input?.cwd ?? process.cwd());
   if (file && existsSync(file)) message += readFileSync(file, 'utf8');
   const all = /\scommit\b[^|;&]*\s(-a|--all|-\w*a\w*)\b/.test(command);
-  // A merge in progress is judged by what it adds beyond both parents, as the Git hooks judge it
+  // A merge in progress is judged by what the resolver wrote, as the Git hooks judge it
   // (`scripts/commit-diffs.ts`). Any other commit is judged against HEAD.
-  const { readCommitDiffs } = await import('./commit-diffs.js');
-  const { diff, other } = readCommitDiffs(!all);
-  return checkCommit(diff, message, 'all', other);
+  const { readCommitDiff } = await import('./commit-diffs.js');
+  return checkCommit(readCommitDiff(!all), message);
 }
 
 // LINT.ThenChange(AGENTS.md:docs-follow-the-code, CLAUDE.md:the-prose-follows-the-code)

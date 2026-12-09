@@ -160,9 +160,11 @@ The graph covers code, not prose, so it cannot tell you which sentence your chan
   agent or person. `pre-commit` checks the active index's files; `commit-msg` checks proposal
   scope, `ThenChange` waivers and the review trailer against the actual message. The checks
   use an exported index snapshot, so partial staging and `git commit -a` are read as Git
-  will commit them. A merge of two parents is judged against each parent, and a finding counts
-  only when both judgements give it (`scripts/commit-diffs.ts`). Run `bun run precommit` for
-  staged file checks, or
+  will commit them. A merge of two parents is judged like any commit, by one diff against a
+  base tree with no conflict marker: the resolution minus the resolver's own lines, plus the lines
+  that both sides kept (`scripts/commit-diffs.ts`). It is charged with text that neither side has
+  and with edits outside the conflicted hunks, not with taking ours, theirs or both. Run
+  `bun run precommit` for staged file checks, or
   `bun run precommit --message-file <path>` for both files and the pending message.
   `.claude/settings.json` retains the same policy as an early working-tree preflight.
   A commit that reaches past its proposal needs the proposal widened first, in its own
