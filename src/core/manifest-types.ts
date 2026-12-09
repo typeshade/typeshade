@@ -211,7 +211,6 @@ export interface PackIo {
   readonly location?: number;
   readonly builtin?: string;
   readonly interpolate?: Interpolation;
-  /** The GLSL name of the varying, as `reflect()` gives it (its `EntryIoField.emittedGlsl`). */
   readonly emittedGlsl?: string;
 }
 
