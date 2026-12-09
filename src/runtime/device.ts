@@ -3,12 +3,10 @@ import { runScope, type FuseScope } from '../core/fuse-record.js';
 import type { FuseReport } from '../core/fuse-report.js';
 import { glContext } from '../core/gl-context.js';
 import { automaticFp64Flavor, deviceInfo, type DeviceInfo } from '../core/device-info.js';
-import { checkLimitValues, isMinimumLimit } from '../core/device-limits.js';
 import {
   pendingClears,
   reportOf,
   requestCallDevice,
-  type CallRequest,
   type GpuDevice,
   type Layout,
 } from '../core/host-entry.js';
@@ -39,10 +37,9 @@ import type { Pack, PackBindings } from '../core/manifest-types.js';
 import type { Frame, LoadOptions, Runtime } from './runtime.js';
 import type { Program } from './program.js';
 import { FrameLayer } from './device/frame-layer.js';
+import { checkCapabilities, instanceRequest, requestFor } from './device/request.js';
 import {
-  type FrameOptions,
   cpuRuntime,
-  derivedLimits,
   frameOptionsOf,
   webgl2Runtime,
   webgpuRuntime,
@@ -724,54 +721,4 @@ export async function createDevice(options: DeviceOptions = {}): Promise<Device>
   throw new Error(
     `createDevice(): no tier of prefer opened (${skipped.map((s) => `${s.tier}: ${s.reason}`).join('; ')}).`,
   );
-}
-
-function requestFor(request: CallRequest, frames: FrameOptions): CallRequest {
-  const wanted = (frames.programs ?? []).flatMap((p) => p.features);
-  return {
-    ...request,
-    features: Object.freeze([...new Set([...request.features, ...wanted])]),
-    derived: Object.freeze(derivedLimits(frames)),
-  };
-}
-
-function instanceRequest(options: DeviceOptions): CallRequest {
-  if (options.limits !== undefined) {
-    if (
-      typeof options.limits !== 'object' ||
-      options.limits === null ||
-      Array.isArray(options.limits)
-    )
-      throw new TypeError('createDevice({ limits }): limits takes an object of limit values.');
-    checkLimitValues(options.limits, 'createDevice({ limits })');
-  }
-  if (
-    options.features !== undefined &&
-    (!Array.isArray(options.features) || options.features.some((f) => typeof f !== 'string'))
-  )
-    throw new TypeError('createDevice({ features }): features takes a list of feature names.');
-  return {
-    limits: Object.freeze({ ...options.limits }),
-    features: Object.freeze([...new Set(options.features ?? [])]),
-  };
-}
-
-function checkCapabilities(device: GpuDevice, request: CallRequest): void {
-  const have = reportOf(device).limits;
-  for (const [name, asked] of Object.entries(request.limits)) {
-    const value = have[name];
-    if (value === undefined)
-      throw new TypeError(
-        `createDevice({ limits }): "${name}" is not a limit this device reports.`,
-      );
-    if (isMinimumLimit(name) ? asked < value : asked > value)
-      throw new TypeError(
-        `The device has ${name} ${value}; createDevice({ limits }) asks for ${asked}. Enable the limit when requesting this device, or omit device and runtime.`,
-      );
-  }
-  for (const name of request.features)
-    if (device.features?.has(name) !== true)
-      throw new TypeError(
-        `createDevice({ features }): the supplied device has not enabled "${name}". Enable it when requesting this device, or omit device and runtime.`,
-      );
 }
