@@ -18,6 +18,8 @@ export type { Interpolation } from './reflect/interpolation.js';
 export type { SamplerPair } from './reflect/sampler-pairs.js';
 export { typeLayout, wgslLayout } from './reflect/layout.js';
 export type { LayoutKind, FieldLayout, StructLayout } from './reflect/layout.js';
+export type { FieldShape } from './reflect/field-shape.js';
+export type { ReflectedStruct } from './reflect/structs.js';
 
 /** Recover a module's pipeline metadata from its IR. It is what a host reads to build bind
  *  groups, write uniform buffers, describe vertex state and check device features, without
@@ -33,6 +35,10 @@ export type { LayoutKind, FieldLayout, StructLayout } from './reflect/layout.js'
  *  - `uniforms` and `storage`: std140 and std430 struct layouts, per field offset, align and
  *    size plus the struct's own size and alignment. This is where a byte offset comes from,
  *    so nothing counts them by hand.
+ *  - `structs`: every struct of the module that is not only an entry's interface, whether or not
+ *    a binding names it, with its std140 layout (`uniform`) and its std430 layout (`storage`)
+ *    where each is valid. Each field of a layout carries its `shape`, so a host reads an
+ *    array's element, length and stride with no parsing of a type key.
  *  - `vertex`: the vertex entry's `@location` attributes with their offsets, the name the GLSL
  *    vertex shader declares for each, and the array stride. Attributes are tightly packed in
  *    declaration order, with no padding between them. The stride is the sum of their format

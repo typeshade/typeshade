@@ -643,7 +643,7 @@ export function buildManifest(
     bindings,
     ...(r.vertex !== undefined ? { vertexLayout: firstVertex } : {}),
     entries,
-    structs: packStructs(m, spelled.wgsl),
+    structs: packStructs(m, spelled.wgsl, r.structs),
     overrides: r.overrides.map((o) => ({
       name: o.name,
       emitted: o.emitted,

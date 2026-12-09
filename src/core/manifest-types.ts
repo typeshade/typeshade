@@ -12,6 +12,7 @@ import type { Layout } from './host-entry.js';
 import type { GpuVertexLayout } from './vertex-layout.js';
 import type { PortableIr } from './ir/portable.js';
 import type { Interpolation } from './reflect/interpolation.js';
+import type { StructLayout } from './reflect/layout.js';
 
 /** A compute entry as the WebGL2 executor runs it (change 0054): its pass program, a vertex
  *  stage whose records transform feedback captures, and what the executor needs to run it.
@@ -323,6 +324,12 @@ export interface Pack<E extends PackBindings = PackBindings> {
     readonly name: string;
     readonly emitted: string;
     readonly fields: readonly { name: string; emitted: string; type: string }[];
+    /** The std140 layout of the struct, where every field is host-shareable under it: the
+     *  `uniform` of its entry in `reflect().structs`. Absent on a struct that is only an
+     *  entry's interface. */
+    readonly uniform?: StructLayout;
+    /** The std430 layout, as `uniform` is the std140 one. */
+    readonly storage?: StructLayout;
   }[];
   readonly overrides: readonly PackOverride[];
   /** The `GPUFeatureName`s a device must have to create the program's pipelines. */
