@@ -200,3 +200,13 @@ describe('a module whose text the host cannot paste', () => {
     });
   });
 });
+
+describe('compiler-internal calls are not host symbols', () => {
+  it('gives a library to a helper module that logs or checks a cast, with no warning', () => {
+    const c = compile(`"use typeshade";
+export function t(n: u32): u32 { console.log(n); return u32(n); }
+`);
+    expect(c.diagnostics).toEqual([]);
+    expect(typeof c.glsl?.library).toBe('string');
+  });
+});
