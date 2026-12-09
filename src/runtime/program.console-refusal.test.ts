@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { packModule } from '../compiler/ts/pack.js';
 import { bothTake } from '../testing/both-halves.js';
-import { createRuntime } from './runtime.js';
+import { createDevice } from './device.js';
 import { poolDevice } from './program/testing/pool-device.js';
 
 const COMPUTE = `"use typeshade";
@@ -21,12 +21,15 @@ interface Color { c: location<0, vec4>; }
 @fragment export function fs(v: VsOut): Color { console.log("k", k); return { c: vec4(k, 0., 0., 1.) }; }
 `;
 
+const withLost = <D extends object>(device: D): D =>
+  Object.assign(device, { lost: new Promise<never>(() => undefined) });
+
 const manifestOf = (source: string, fileName: string) =>
   packModule(bothTake(source, { fileName }).result.module!);
 
 async function loaded() {
   const fake = poolDevice();
-  const rt = await createRuntime({ device: fake.device, console: () => undefined });
+  const rt = await createDevice({ device: withLost(fake.device), console: () => undefined });
   const program = (source: string, fileName: string) =>
     rt.load(manifestOf(source, fileName), { console: true });
   return { fake, rt, program };

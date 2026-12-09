@@ -12,7 +12,7 @@ import { GlRenderPrograms } from './gl-draw/render-programs.js';
 import { pinOverrides } from '../core/gl-overrides.js';
 import { graphicsWithBinding, recordingGl } from './testing/gl-names-fixtures.js';
 import { webgl2Device } from '../rhi/webgl2.js';
-import { createRuntime } from './runtime.js';
+import { createDevice } from './device.js';
 import { compile } from '../compiler/ts/compile.js';
 import { emitGlslStages } from '../core/backends/glsl.js';
 import { reflect, wgslLayout } from '../core/reflect.js';
@@ -284,7 +284,7 @@ declare const V: uniform<f32>;
     return data;
   };
   const programDraw = async (gl: WebGL2RenderingContext, values: Record<string, number>) => {
-    const rt = await createRuntime({ device: gl });
+    const rt = await createDevice({ device: gl });
     const pipeline = await rt.load(pack).render({ vertex: 'vs', fragment: 'fs' });
     const target = rt.texture({ size: [1, 1], format: 'rgba8unorm' });
     const frame = rt.frame();
