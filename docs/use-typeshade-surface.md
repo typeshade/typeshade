@@ -10211,7 +10211,7 @@ result may not read a texture, or the function runs on the CPU and says so.
 
 **Where it runs.** A texture call runs on WebGPU, and on the CPU tier where there is none. The
 CPU tier holds the texture in memory of its own: `device.texture()` on a device of the CPU tier
-makes one, of the formats that tier holds (every storage format but `rgba16float`), and an
+makes the tier's own texture (change 0174): `rgba8unorm`, `bgra8unorm`, `rgba8uint`, `r32float`, `rg32float`, `rgba32float`, `r32uint`, `rgba32uint`, `r32sint` and `rgba32sint` serve a kernel call and a frame; `rgba8snorm`, `rgba8sint`, `rgba16uint`, `rgba16sint`, `rg32uint` and `rg32sint` stay textures of kernel calls; `r8unorm`, `rg8unorm`, `rgba16float` and the depth formats (`depth16unorm`, `depth24plus`, `depth32float`, `depth24plus-stencil8`, `depth32float-stencil8`) are textures of frames, which a kernel call refuses; and an
 `ImageData` is copied into one. It reads no WebGPU texture, canvas or bitmap, and a call given one
 where WebGPU is missing fails with each tier's reason. A store there converts as WebGPU does for
 the format; a load outside the texture reads the nearest texel inside, and a store outside is
@@ -11506,6 +11506,41 @@ const program = rt.load(brick, { console: true }); // recorded, though the build
   two lists of names it reads are about 2 KB of that.
 
 **The fuse scope.** `device.fuse()` includes its recorder and needs no registration import (change 0085, Rule 11.11). The body runs synchronously. Its queued plan loads a package-owned executor automatically. `typeshade/fuse` retains the named `fuse` API for default-owner scopes and the types `FuseScope` and `FuseReport` (§71); existing registration-only imports remain accepted. The package root and `typeshade/runtime` export no named `fuse`. Production bundlers may create a deferred local chunk or inline the executor. Deploy every emitted asset for offline use and strict CSP. No compiler, external package, `eval` or `Function` is added to these assets; CI checks each chunk and records initial and aggregate sizes separately.
+
+**A device's frames (change 0174, milestone 1).** A `Device` that `createDevice()` returns has the
+members of a program runtime: `device.load(manifest)`, `device.texture(options)`,
+`device.sampler(options)`, `device.frame()` and `device.submit(...encoders)`, and `device.native`,
+the `GPUDevice`, the `WebGL2RenderingContext` or `null` on the CPU tier. `createDevice` takes
+`programs`, `console`, `consoleBytes` and `emit` with the meaning they have in `createRuntime`. A
+frame, a pass and a draw are as the program runtime has them. They are a transitional layer.
+
+```ts
+import { createDevice } from 'typeshade/runtime';
+import scene from './scene.shade.ts';
+
+const device = await createDevice({ prefer: ['webgpu'], programs: [scene] });
+const program = device.load(scene);
+const step = await program.compute('step');
+const particles = device.array(new Float32Array(1024 * 4));
+const frame = device.frame();
+frame.dispatch(step, { params: { dt: 0.016 }, particles }, 16);
+await frame.submit();
+await device.dispose();
+```
+
+- A texture of the device serves a kernel call and a frame on each tier. On the CPU and WebGL2
+  tiers a kernel call reads the texture through the CPU tier's memory and writes a storage
+  texture back.
+- `device.texture` takes a size of two numbers or three, `dimension` and `sampleCount`. A format
+  that only the CPU tier's memory holds stays a texture of kernel calls. On the CPU tier a
+  format that only the frame backend holds (`r8unorm`, `rg8unorm`, `rgba16float` and the depth
+  formats) is now accepted, and a kernel call on it is refused.
+- A frame binds a `Buffer` of the default owner and of the device. On the CPU tier it refuses a
+  `Buffer`, a texture or sampler binding and a colour target the backend does not hold with a
+  "not supported yet" sentence.
+- `device.dispose()` waits for each frame whose `submit()` has not settled, then releases the
+  frame layer. A use after it, of the device, a program, a pipeline or a frame, is a `TypeError`.
+- `createDevice({ device })` with a WebGL2 context is refused as not supported yet (milestone 2).
 
 The runtime runs on WebGPU and on WebGL2 (change 0054); the CPU tier stays the call layer's (§67).
 

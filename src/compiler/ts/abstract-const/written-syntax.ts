@@ -142,6 +142,23 @@ export function isTreeSource(n: ts.Node, typed: (e: ts.Expression) => boolean): 
   return operands.length > 0 && !operands.some(typed);
 }
 
+export function eachValueChild<T>(
+  node: ts.Node,
+  visit: (child: ts.Node) => T | undefined,
+): T | undefined {
+  if (ts.isElementAccessExpression(node)) return visit(node.expression);
+  if (ts.isConditionalExpression(node)) return visit(node.whenTrue) ?? visit(node.whenFalse);
+  if (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === 'select' &&
+    node.arguments.length === 3
+  ) {
+    return visit(node.arguments[0]!) ?? visit(node.arguments[1]!);
+  }
+  return ts.forEachChild(node, visit);
+}
+
 const PATTERN_PARTS = (n: ts.Node): boolean =>
   ts.isArrayLiteralExpression(n) ||
   ts.isObjectLiteralExpression(n) ||
@@ -337,7 +354,7 @@ export function reachedBy(
   const holds = (e: ts.Node): boolean =>
     (ts.isNumericLiteral(e) && isBigNumber(Number(e.text))) ||
     (ts.isIdentifier(e) && reads(e, reached)) ||
-    ts.forEachChild(e, (c) => (holds(c) ? true : undefined)) === true;
+    eachValueChild(e, (c) => (holds(c) ? true : undefined)) === true;
   for (let more = true; more;) {
     more = false;
     for (const [d, exprs] of entries) {

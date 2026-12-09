@@ -29,8 +29,24 @@ OD-6).
   writer declares no name, so `emittedGlsl` is absent on the attribute and the varyings of that entry, and `reflect()` does not throw. Rule 3.4 names the two records. The manifest follows: `PackIo.interpolate`
   is the pair on every varying, `PackIo` names `emitted` and `emittedGlsl`, and each attribute of a vertex entry's `vertex` and of `vertexLayout` carries `emitted` and `emittedGlsl`. **`PACK_SCHEMA` is 4**: `interpolate` was a string and only where the author wrote one, so a reader of schema 3 refuses a
   schema-4 manifest. The manifests of `typeshade/algorithms` and `typeshade/random` are baked again. `emitModuleWithReflection` moves from `src/core/emit.ts` to `src/core/emit-reflection.ts`, so that
-  `reflect()` reads the GLSL lowering without a cycle of files in `src/core`. Bundle: the budget `split.initial` of `typeshade/runtime` rises from 54135 to 54140 bytes, and no ceiling changes
-  (`scripts/bundle-ceiling.json`, ceiling 55759). The other budgets hold, and each bundle measures at or under its budget.
+  `reflect()` reads the GLSL lowering without a cycle of files in `src/core`. Bundle: the budget of `typeshade/emit` rises in `bytes`, `split.initial` and `split.total` from 129142 to 129307 bytes (gzip), the measured size, and its ceiling holds (133016, `scripts/bundle-ceiling.json`). The other budgets hold, and each bundle measures at or under its budget.
+- **A `Device` records frames, passes and draws** (change 0174, milestone 1). `device.load`, `device.texture(TextureOptions | object)`, `device.sampler`, `device.frame()`, `device.submit(...encoders)` and `device.native` join `Device`, and `createDevice` takes `programs`, `console`, `consoleBytes` and `emit`. A `Device` holds one program runtime (`GlRuntimeImpl` on `glContext()` for a `webgl2` device with no host context), made at the first use. On the CPU and webgl2 tiers a texture serves a kernel call and a frame. Behaviour changes for an existing caller: `device.texture()` accepts a size of three numbers, `dimension` and `sampleCount`; on `webgl2` and `cpu` it returns the program runtime's texture, not the call layer's `CpuTexture` (a format only that memory holds stays one); `dispose()` also releases the frame layer. `createRuntime()` and `runtime()` stay. Bundle, with the budgets and the ceilings re-baked as the amendment of 2026-12-08 under OD-18 says (`bun run bake:bundle-ceiling`, reference `5e5b12ec` to `bd3a85be`); `EAGER_SLACK_BYTES` 6000 to 6142:
+
+| Bundle                 | Number        | Budget before | Budget after | Ceiling before | Ceiling after |
+| ---------------------- | ------------- | ------------- | ------------ | -------------- | ------------- |
+| `typeshade/runtime`    | bytes         | 187357        | 196364       | 192977         | 202065        |
+| `typeshade/runtime`    | split.initial | 54135         | 63557        | 55759          | 65292         |
+| `typeshade/runtime`    | split.total   | 189120        | 198627       | 194793         | 204376        |
+| `typeshade/fuse`       | bytes         | 127628        | 127945       | 131456         | 131783        |
+| `typeshade/fuse`       | split.initial | 17839         | 17839        | 18374          | 18102         |
+| `typeshade/fuse`       | split.total   | 127975        | 128205       | 131814         | 132047        |
+| `typeshade/algorithms` | bytes         | 71234         | 71234        | 71234          | 71574         |
+| `typeshade/algorithms` | split.initial | 70343         | 70343        | 70343          | 70594         |
+| `typeshade/algorithms` | split.total   | 70343         | 70343        | 70343          | 70594         |
+| `typeshade/random`     | bytes         | 52166         | 52166        | 52166          | 52480         |
+| `typeshade/random`     | split.initial | 51101         | 51101        | 51101          | 51340         |
+| `typeshade/random`     | split.total   | 51101         | 51101        | 51101          | 51340         |
+
 - **An options object written as a named type is read as the options** (change 0171, closes #2015).
   `builtin<"position", Pos>` with `type Pos = { invariant: true }` and `location<0, vec4, Flat>` with
   `interface Flat { interpolate: "flat" }` give the options that the same object gives in place. An alias,

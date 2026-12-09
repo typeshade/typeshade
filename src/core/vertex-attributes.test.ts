@@ -126,7 +126,7 @@ describe('VertexAttr.emittedGlsl (Proposal 0175, P2)', () => {
   });
 
   it('is not always a_ and the authored name', () => {
-    const names = (source: string): string[] =>
+    const names = (source: string): (string | undefined)[] =>
       reflect(moduleOf(source)).vertex!.attributes.map((a) => a.emittedGlsl);
     expect(names(UNDERSCORE)[0]).toBe('a0_p');
     expect(names(RESERVED)).not.toEqual(
@@ -142,7 +142,7 @@ describe('VertexAttr.emittedGlsl (Proposal 0175, P2)', () => {
       const r = reflect(m);
       const p = buildManifest(m);
       const vs = p.entries.find((e) => e.stage === 'vertex')!;
-      const asRecord = (a: { name: string; emitted: string; emittedGlsl: string }): unknown => [
+      const asRecord = (a: { name: string; emitted: string; emittedGlsl?: string }): unknown => [
         a.name,
         a.emitted,
         a.emittedGlsl,
