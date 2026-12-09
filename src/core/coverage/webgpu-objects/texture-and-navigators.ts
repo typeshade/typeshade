@@ -253,7 +253,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`Navigator`',
     covers: ['Navigator'],
-    evidence: 'src/runtime/runtime.ts#createRuntime~"gpuOf()"',
+    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"gpuOf()"',
     webgpu: typed('src/runtime/runtime.test.ts', 'navigator.gpu through NavigatorGPU.gpu'),
     webgl2: na('navigator.gpu is the WebGPU entry point; WebGL2 has none'),
   },
@@ -262,7 +262,7 @@ export const TEXTURE_AND_NAVIGATORS_ROWS: readonly Row[] = [
     kind: 'WebGPU interface',
     name: '`WorkerNavigator`',
     covers: ['WorkerNavigator'],
-    evidence: 'src/runtime/runtime.ts#createRuntime~"gpuOf()"',
+    evidence: 'src/runtime/runtime/request-own-device.ts#requestOwnDevice~"gpuOf()"',
     webgpu: gap(
       15,
       'typed in code; no test reads it on this target (Rule 11.18): no test runs the runtime in a worker; navigator.gpu is read through NavigatorGPU.gpu',
