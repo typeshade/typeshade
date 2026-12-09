@@ -140,7 +140,9 @@ OD-6).
 - **`createRuntime()` and `runtime()` print a deprecation warning** (change 0174, milestone 3).
   Each prints one warning for the process, with the form that replaces it: `createDevice()`
   for both. The texts of `limitRemedy` and of the load refusals now name `createDevice({ programs })`,
-  `createDevice({ limits })` and `createDevice({ emit })` (deviation D7). Bundle budgets
+  `createDevice({ limits })` and `createDevice({ emit })` (deviation D7). The host of `examples/hosts/host-program` opens its device with
+  `await createDevice()` and disposes it. Before: `const rt = await runtime();`. After:
+  `const device = await createDevice();`. Bundle budgets
   set to the measured size (OD-18, ceilings unchanged): `typeshade/runtime` bytes 197428 to 197613
   (+185), split initial 64494 to 64667 (+173), split total 199719 to 199870 (+151).
 - **`barrierOutsideDispatch` moved to `src/core/barrier-error.ts`** (`Change: none`, internal cleanup). `src/core/cpu-codegen-runtime.ts` imported it from `src/core/intrinsics.ts`, which builds its tables at module scope, so every host bundle carried the whole module for one function. The name, the type and the import path `typeshade` do not change. Bundle bytes before on `main` at `847792a5`, after: `typeshade/algorithms` 71973, 69160; `typeshade/random` 53395, 50647; `typeshade/emit` 128578, 128579 (budget 128579); `typeshade/runtime` 186798, 186798; `typeshade/fuse` 127495, 127495. No budget or ceiling changes.
