@@ -111,6 +111,14 @@ describe('an index built with a bit operator reads the field type of the element
       sentence,
     );
     bothRefuse(
+      `${header}export function f(p: P): f32 {\n  let c = (3000000000 | 0);\n  return f32(p.opPos[c >> 30].x);\n}\n`,
+      'TS8003',
+      `${sentence} Write "i32(c)" for the i32 value.`,
+    );
+    bothTake(
+      `${header}export function f(p: P): f32 {\n  let c = (3000000000 | 0);\n  return f32(p.opPos[i32(c) >> 30].x);\n}\n`,
+    );
+    bothRefuse(
       `"use typeshade";\nexport interface Q { s: array<i32, 2> }\nexport function f(p: Q): f32 {\n  const c = (3000000000 | 0);\n  return f32(p.s[c >> 30]);\n}\n`,
       'TS8003',
       sentence,
