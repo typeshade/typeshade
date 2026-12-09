@@ -1,7 +1,7 @@
 ---
 id: '0177'
 title: A host makes a texture of several mip levels, fills the levels, samples them with a mip filter and LOD clamps, and reads or draws into one level, on all three tiers
-status: draft
+status: accepted
 rules:
   - '11.11'
   - '11.14'
@@ -34,13 +34,13 @@ downstream:
 
 | Field                         | Record                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Identity and status           | Proposal 0177, `status: draft`. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Date and attribution          | 2026-12-09, UTC (the drafting date, and the date of the revision after the orchestrating session's review). A Claude Code session drafted it for the orchestrating session. Three Sonnet sub-agents took the measurements and the code reading that this text cites. The need comes from issue #637 and from the scratch ocean of draft pull request #2146 (`scratch/ocean/REPORT.md`, findings 2 and 3, section 8). This row is attribution, not approval.                                                                                                                                                                                                                                                                                                                        |
+| Identity and status           | Proposal 0177, `status: accepted`. The status becomes `accepted` when this pull request merges. The front matter is the identity and lifecycle authority.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Date and attribution          | 2026-12-09, UTC (the drafting date, and the date of the revision after the orchestrating session's review and of the owner's decisions). A Claude Code session drafted it for the orchestrating session. Three Sonnet sub-agents took the measurements and the code reading that this text cites. The need comes from issue #637 and from the scratch ocean of draft pull request #2146 (`scratch/ocean/REPORT.md`, findings 2 and 3, section 8). This row is attribution, not approval.                                                                                                                                                                                                                                                                                           |
 | Applicability / Effectivity   | `src/runtime/resources.ts`, `src/runtime/gl-draw/texture.ts`, `src/runtime/gl-draw/sampler.ts`, `src/runtime/option-keys.ts`, `src/runtime/device/texture-options.ts`, `src/runtime/program.ts`, `src/runtime/runtime.ts` (`PassTargets`, `DepthAttachment`), `src/runtime/runtime/frame.ts` (`viewOf`), `src/runtime/gl/frame.ts`, `src/runtime/runtime/cpu-memory-texture.ts`, `src/rhi/rhi.ts`, `src/rhi/webgpu.ts`, `src/rhi/webgl2.ts` (`createView`, `createSampler`, `fromNative`), `src/rhi/webgl2/`, `src/rhi/cpu/`, `src/core/cpu-texture.ts`, `src/core/gl-compute/storage-textures.ts`, `GlTextureImpl[CPU_MEMORY]` in `src/runtime/gl-draw/texture.ts`, Rule 11.11 and surface §69. Targets: WebGPU, WebGL2 and CPU tiers of `Device`. No release is assigned (OD-6). |
 | Review baseline               | `origin/main` at `abddb2bf1`. Every "today" claim was read at that commit on 2026-12-09.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Review and revision authority | The draft pull request is #2182. Git records revisions. PR review and merge records establish decisions. This document does not name the hash of the commit that will contain it. An independent Opus review ran on the first revision. Its findings are answered in the "Revision after review" section.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Review and revision authority | The pull request is #2182. Git records revisions. PR review and merge records establish decisions. This document does not name the hash of the commit that will contain it. An independent Opus review ran on the first revision. Its findings are answered in the "Revision after review" section. The owner's decisions are in "Owner's decisions on this proposal (2026-12-09)".                                                                                                                                                                                                                                                                                                                                                                                                |
 
-Labels. **Fact** is read in the tree at the baseline. **Measured** is run on 2026-12-09, with the configuration given. **Specification** is read in WGSL, WebGPU, GLSL ES 3.00 or the OpenGL ES 3.0 and WebGL 2.0 texts, and not run here. **Inference** is the drafter's reading. **Proposal** is not implemented. **Question** goes to the owner.
+Labels. **Fact** is read in the tree at the baseline. **Measured** is run on 2026-12-09, with the configuration given. **Specification** is read in WGSL, WebGPU, GLSL ES 3.00 or the OpenGL ES 3.0 and WebGL 2.0 texts, and not run here. **Inference** is the drafter's reading. **Proposal** is not implemented. **Decision** is the owner's answer.
 
 ## What changes
 
@@ -82,7 +82,7 @@ No new author-facing name is proposed (`names: []`).
 - F14. `read()` calls `readTexture`, which copies level 0 of layer 0 (`src/rhi/webgpu.ts`). The JSDoc says "first layer or slice". It never says "level 0". On WebGL2 the readback binds level 0 as a literal (`src/rhi/webgl2/texel-readback.ts`). `resize()` makes a new texture with the same format and layers and drops the view. What the texture held is gone.
 - F15. The tiers differ in kind. `TextureImpl` serves the WebGPU and CPU RHIs. `GlTextureImpl` (`src/runtime/gl-draw/texture.ts`) serves WebGL2 and does not extend it. The CPU RHI binds buffers only. It refuses a texture binding and a sampler binding ("which the CPU tier does not support yet (Rule 8.24, Rule 11.7)", `src/rhi/cpu/device.ts`). The texture of the CPU RHI is one flat byte array. The core `CpuTexture` of a kernel (`src/core/cpu-texture.ts`) has no filtering ("a sampled read keeps the stub contract"). A texture reaches kernel memory through `[CPU_MEMORY]`: `CpuMemoryTexture` (`src/runtime/runtime/cpu-memory-texture.ts`) and `GlTextureImpl[CPU_MEMORY]` build a `CpuTexture` of level 0 only.
 - F16. A WebGL2 storage texture is a pass program over word textures (change 0054, Rule 10.5). `imageIn` and `imageOut` in `src/core/gl-compute/storage-textures.ts` attach and read level 0 only. `imageIn` reads with `texelFetch(u_src, …, 0)`. `depthToColour` in `src/rhi/webgl2/texel-readback.ts` reads with `texelFetch(d, …, 0)`. In GLSL ES 3.00 that `0` counts from the texture's base level (F30).
-- F17. `changes/0050-texture-write.md` is a draft of 2026-10-05. It already proposes `mipLevelCount`, `Texture.write({ layer, level })`, `generateMipmaps()` and level views, for WebGPU only. Its text is stale against `main`: it says the runtime runs on WebGPU only, it names `rt.texture()`, it does not know `GlTextureImpl`, the RHI (change 0120) or the CPU texture of kernels, and its bundle estimate is of 2026-10-05. `changes/0174-device-frames.md` (Decision 5) says mip levels "land on the shared `Texture` and on the RHI". 0050 attaches level 0 for a pass target and a storage binding that is a multi-level texture. This proposal refuses it (Question 6).
+- F17. `changes/0050-texture-write.md` is a draft of 2026-10-05. It already proposes `mipLevelCount`, `Texture.write({ layer, level })`, `generateMipmaps()` and level views, for WebGPU only. Its text is stale against `main`: it says the runtime runs on WebGPU only, it names `rt.texture()`, it does not know `GlTextureImpl`, the RHI (change 0120) or the CPU texture of kernels, and its bundle estimate is of 2026-10-05. `changes/0174-device-frames.md` (Decision 5) says mip levels "land on the shared `Texture` and on the RHI". 0050 attaches level 0 for a pass target and a storage binding that is a multi-level texture. This proposal refuses it (Decision 6).
 - F18. The coverage table (`docs/capability-coverage.md`) has these mip rows: `GPUTexture.mipLevelCount` and `GPUTextureDescriptor.mipLevelCount` (gap on WebGL2, planned on WebGPU), `GPUTextureViewDescriptor.baseMipLevel` and `mipLevelCount` (raw on WebGPU, gap on WebGL2), `GPUSamplerDescriptor.lodMinClamp` and `lodMaxClamp` (raw on both), `GPUSamplerDescriptor.mipmapFilter` and `GPUMipmapFilterMode` (gap, #645), `GPUTexelCopyTextureInfo.mipLevel` (gap, #645).
 - F19. The RHI conformance suite has 36 cases. `linear-minification` (`src/rhi/rhi-conformance/filtered-frame.ts`) uses `mipmapFilter: 'nearest'` and one level, so it pins the absence of mips. A case is a pair of files, `<case>.ts` and `<case>.test.ts`.
 
@@ -126,7 +126,7 @@ This proposal rests on these entries of `docs/owner-decisions.md`. It reverses n
 - OD-9. The runtime may produce a result by any code with the same meaning. The blit chain rests on it.
 - OD-11. "WebGL2 has no X" is no reason to drop the tier. A form with no fallback yet is refused as "not supported yet".
 - OD-13. A form with no single meaning is refused with its reason.
-- OD-14. Each new name is a question for the owner. Questions 1 to 6 list them.
+- OD-14. The owner decided each new name on 2026-12-09 (Decisions 1 to 3).
 - OD-15. WebGL2 reaches parity with WebGPU before the first release.
 - OD-17. The orchestrating agent decides what no entry leaves with the owner.
 - OD-18. A bundle ceiling is raised in the pull request that meets it, inside this milestone (amended 2026-12-08).
@@ -174,7 +174,7 @@ A compute entry has no derivatives (Rule 8.3). It samples with `textureSampleLev
 
 ## The host surface (proposed)
 
-All members below are host-facing. Each new name is in Question 1, 2 or 3 (OD-14).
+All members below are host-facing. Each new name was decided in Decision 1, 2 or 3 (OD-14).
 
 ### Before and after
 
@@ -239,7 +239,7 @@ export interface Frame {
 
 `lodMaxClamp` cannot default to "the last level": a sampler does not know its texture (F32). A level past the last level of the bound view is clamped by the sampler state of each target.
 
-Where each name comes from (Question 1): WebGPU `GPUTextureDescriptor.mipLevelCount`, `GPUTextureViewDescriptor.baseMipLevel` and `mipLevelCount`, `GPUSamplerDescriptor.mipmapFilter`, `lodMinClamp` and `lodMaxClamp`, and `GPUTexelCopyTextureInfo.mipLevel`. `view()` is the name that `TextureImpl.view()` has (F13). `generateMipmaps` is in neither WebGPU nor WGSL. WebGL2 has `generateMipmap` (singular), and 0050 uses `generateMipmaps()`.
+Where each name comes from (Decision 1): WebGPU `GPUTextureDescriptor.mipLevelCount`, `GPUTextureViewDescriptor.baseMipLevel` and `mipLevelCount`, `GPUSamplerDescriptor.mipmapFilter`, `lodMinClamp` and `lodMaxClamp`, and `GPUTexelCopyTextureInfo.mipLevel`. `view()` is the name that `TextureImpl.view()` has (F13). `generateMipmaps` is in neither WebGPU nor WGSL. WebGL2 has `generateMipmap` (singular), and 0050 uses `generateMipmaps()`.
 
 ### The rules of the options (Proposal)
 
@@ -248,7 +248,7 @@ Where each name comes from (Question 1): WebGPU `GPUTextureDescriptor.mipLevelCo
 - A host texture (`fromNative`) has the levels the host gave it. `mipLevelCount` reads them on WebGPU. A WebGL2 host texture is a 0×0 handle with no format today (`fromNative('texture', …)` in `src/rhi/webgl2.ts`), so its count is unknown. The runtime treats it as one level.
 - `lodMinClamp` and `lodMaxClamp` are numbers from 0. `lodMinClamp > lodMaxClamp` is refused with a `TypeError` on every tier. WebGPU refuses it and WebGL2 accepts it (F24), so the front check makes the tiers agree.
 - `view()` with no options is every level, which is today's default view. `view({ baseMipLevel, mipLevelCount: 1 })` is one level. `baseMipLevel + mipLevelCount` past the texture's count is a `TypeError`. The WebGL2 RHI's `createView` takes the view descriptor and caches one `GlView` for each range. `fromNative('view', …)` of both RHIs accepts the runtime's own `TextureView` through `viewOf` before it reaches `fromNative`.
-- A sampled binding takes a view of any range. A storage binding and a pass target take a view of exactly one level. A `Texture` of one level is accepted as it is today. A `Texture` of several levels given where a view of one level is needed is refused (Question 6).
+- A sampled binding takes a view of any range. A storage binding and a pass target take a view of exactly one level. A `Texture` of one level is accepted as it is today. A `Texture` of several levels given where a view of one level is needed is refused (Decision 6).
 - `resize(width, height)` keeps `mipLevelCount` and makes the levels of the new size. It is refused when the new size holds fewer levels than the texture has. A host that wants fewer levels makes a new texture. What the texture held is gone, as today (F14).
 - `read({ mipLevel })` reads one level, `0` when omitted. The default is unchanged, so no existing call changes. `mipLevel` past the count is a `TypeError`.
 
@@ -271,26 +271,50 @@ With `mipmapFilter` defaulting to `filter`, a default sampler is `LINEAR_MIPMAP_
 4. A host that reads `Texture.texture` on WebGL2 sees the state that the last runtime bind left. A host that draws with its own GL sets the values it needs (Rule 11.17).
 5. A draw that samples one texture through two different ranges, or a range that meets the attached level, is refused (Decisions applied, F23).
 
-### `generateMipmaps`: the filter rule (Proposal)
+### `generateMipmaps`: the filter rule (Proposal, decided in Decision 4)
 
-Level `n` of a 2D texture comes from level `n − 1`. Texel `(x, y)` of level `n` takes the four texels `(2x, 2y)`, `(2x + 1, 2y)`, `(2x, 2y + 1)` and `(2x + 1, 2y + 1)` of level `n − 1`. Each coordinate is clamped to the last column and row of that level.
+The rule works on each axis alone. Take a source level of size `n` on one axis. The next level has size `m = max(1, floor(n / 2))` on that axis. Destination index `i` of that axis reads these source indices, the taps of `i`:
 
-The clamp matters in one case only: a dimension of 1, whose one texel is read twice. For an odd dimension greater than 1, the last row or column of the source does not reach the next level. The 1×1 level of a 3×3 texture reads 4 of the 9 texels. Question 4 asks for the rule for odd sizes.
+- `n = 1`: one tap, index `0`.
+- `n = 2m` (even): two taps, indices `2i` and `2i + 1`.
+- `n = 2m + 1` with `n > 1` (odd): three taps, indices `2i`, `2i + 1` and `2i + 2`.
 
-What is promised, and what is not (Question 5):
+All taps of one axis have equal weight. The 2D filter is the product of the two axes. Destination texel `(x, y)` reads every texel `(u, v)` with `u` in the taps of `x` on the x axis and `v` in the taps of `y` on the y axis. The number of texels read is `d = tx * ty`, with `tx` and `ty` each 1, 2 or 3. So `d` is 1, 2, 3, 4, 6 or 9.
 
-- **Bit-exact against the CPU reference.** `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` and `rgb10a2unorm`. The blit shader loads each texel with `texelFetch` or `textureLoad` (never a sampler) and rebuilds the integer with `round(v * 255.0)` (`1023` for each 10-bit channel and `3` for the 2-bit channel of `rgb10a2unorm`). It adds the four integers in `u32`, computes `(s + 2) >> 2`, and writes `m / 255.0`, or the matching maximum. The store converts that float back to `m`. Inference: a stored value within a small fraction of a step of `m` converts back to `m`. The implementing pull request measures it on each tier.
-- **A tolerance, measured and recorded as a `target` row (OD-15).** `rgba8unorm-srgb` and `bgra8unorm-srgb` (the decode and the encode use the hardware's precision), `r16float`, `rg16float` and `rgba16float` (the store rounds once from f32, and the rounding is the hardware's), `rg11b10ufloat`, and `r32float`, `rg32float` and `rgba32float`. GLSL ES 3.00 has no `precise` qualifier, so the compiler of a driver can reorder the f32 additions of `((a + b) + (c + d)) * 0.25`. The float rule is stated as the f32 mean in this order. A tier that reorders it differs in the last bit.
-- **Why the integer rule, and not a shader mean.** A shader that writes the mean `s / 4 / 255.0` leaves the rounding of a tie to the target's float-to-unorm conversion. A tie is a sum with `s mod 4 = 2`, which is about one texel in four for uniform data (Inference). 0050's own caveats say the same: sRGB decode and encode, f16 stores and rg11b10 stores are implementation-precision, and the unorm rule is written to be exact for a CPU reference.
+Every source texel is read. An even axis reads `0` to `2m − 1` with no overlap. An odd axis reads `0` to `2m` and reads each even index from `2` to `2m − 2` twice, once for each of its two neighbours. The edge texels `0` and `2m` are read once.
+
+Three cases, written out:
+
+- **3×3 to 1×1.** `m = 1` on both axes. The taps are `{0, 1, 2}` on both. `d = 9`, and all 9 texels are read.
+- **5×3 to 2×1.** x: `n = 5`, `m = 2`. Destination 0 takes `{0, 1, 2}` and destination 1 takes `{2, 3, 4}`. y: `n = 3`, `m = 1`, taps `{0, 1, 2}`. `d = 9` for both texels. Column 2 is read by both. All 15 texels are read.
+- **3×1 to 1×1** with `r8unorm` texels `[0, 0, 255]`. x taps `{0, 1, 2}`, y has one tap. `d = 3` and `s = 255`. The result is `floor((2 * 255 + 3) / (2 * 3)) = floor(513 / 6) = 85`.
+
+The reason, which the owner was given: the 2×2 rule with a clamp drops the last row or column of an odd level. That shifts the image by up to a texel at each odd level and loses the edge. The 3-tap rule reads every texel.
+
+**The integer rule (unorm formats that are not sRGB).** Let `s` be the sum of the `d` stored integers. The result is `floor((2s + d) / (2d))`, which is `s / d` rounded half up. It checks as follows:
+
+- `d = 1`: `floor((2s + 1) / 2) = s`.
+- `d = 2`: `floor((2s + 2) / 4) = floor((s + 1) / 2)`.
+- `d = 4`: `floor((2s + 4) / 8) = floor((s + 2) / 4) = (s + 2) >> 2`. This is the rule of 0050 for the case where both axes are even.
+
+The largest `s` is `9 * 1023 = 9207` for a 10-bit channel, `9 * 255 = 2295` for an 8-bit channel and `9 * 3 = 27` for the 2-bit alpha of `rgb10a2unorm`. The value `2s + d` is at most 18423. A `u32` holds it with room to spare.
+
+**The float rule.** A float format takes the f32 mean. The sum runs over the taps in row order: the texels of each row from the lowest x, then the rows from the lowest y. Each row sum is built from left to right, and the row sums are added from top to bottom. The mean is the sum divided by `d` as an f32 division. For `d = 4` this is `((a + b) + (c + d)) / 4`, the rule of 0050. An sRGB format takes the same mean of the linear values that a load gives and encodes it again.
+
+What is promised, and what is not (Decision 5):
+
+- **Bit-exact against the CPU reference.** `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` and `rgb10a2unorm`. The blit shader loads each texel with `texelFetch` or `textureLoad` (never a sampler). It rebuilds the integer with `round(v * 255.0)` (`1023` for each 10-bit channel and `3` for the 2-bit channel of `rgb10a2unorm`). It adds the integers of the taps in `u32`, computes `floor((2s + d) / (2d))`, and writes `m / 255.0`, or the matching maximum. The store converts that float back to `m`. Inference: a stored value within a small fraction of a step of `m` converts back to `m`. The implementing pull request measures it on each tier.
+- **A tolerance, measured and recorded as a `target` row (OD-15).** `rgba8unorm-srgb` and `bgra8unorm-srgb` (the decode and the encode use the hardware's precision), `r16float`, `rg16float` and `rgba16float` (the store rounds once from f32, and the rounding is the hardware's), `rg11b10ufloat`, and `r32float`, `rg32float` and `rgba32float`. GLSL ES 3.00 has no `precise` qualifier, so the compiler of a driver can reorder the f32 additions of the float rule. The division by `d` is an f32 division, which the specifications do not make exact for `d` of 3, 6 or 9. A tier that reorders or rounds differently differs in the last bit.
+- **Why the integer rule, and not a shader mean.** A shader that writes `s / d / 255.0` leaves the rounding of a tie to the target's float-to-unorm conversion. For `d = 4`, a tie is a sum with `s mod 4 = 2`, which is about one texel in four for uniform data (Inference). 0050's own caveats say the same: sRGB decode and encode, f16 stores and rg11b10 stores are implementation-precision, and the unorm rule is written to be exact for a CPU reference.
 
 How each tier runs it (Proposal, OD-9 and OD-15):
 
 - **WebGPU.** A render pass for each level, with a blit shader. WebGPU has no built-in generation. The runtime makes one pipeline for each device and format.
 - **WebGL2.** The same blit in GLSL ES 3.00, drawn into `framebufferTexture2D(…, level)` with `BASE_LEVEL` and `MAX_LEVEL` set to the source level (F23, F30). It reads the source with `texelFetch(src, c, 0)`, which is then the source level.
-- **CPU tier.** A box filter over the bytes of the level. It is the reference the other two are held to.
+- **CPU tier.** The filter rule above, over the bytes of the level. It is the reference the other two are held to.
 - **Formats.** A format that the blit pass cannot draw into is refused by name: snorm, integer, depth and compressed formats, and a float format on a WebGL2 context that lacks `EXT_color_buffer_float` or `EXT_color_buffer_half_float` (F21). The text says what the context lacks. This follows Rule 12.6, and the refusal is measured against the real API: F21 is that measurement. The implementing pull request measures each refusal again with its valid neighbours (Rule 13.3).
-- **Non-power-of-two.** Level sizes follow `max(1, floor(size / 2))` on both tiers (F20).
-- **Order.** `frame.generateMipmaps(texture)` records into the frame's encoder, so it is ordered with the passes before and after it. `texture.generateMipmaps()` makes its own frame and submits it, as `read()` submits its copy. A frame that draws level 0 and has not been submitted is not seen by the second form (Question 3).
+- **Non-power-of-two.** Level sizes follow `max(1, floor(size / 2))` on both tiers (F20). The tap rule reads every source texel of an odd level.
+- **Order.** `frame.generateMipmaps(texture)` records into the frame's encoder, so it is ordered with the passes before and after it. `texture.generateMipmaps()` makes its own frame and submits it, as `read()` submits its copy. A frame that draws level 0 and has not been submitted is not seen by the second form (Decision 3).
 
 ### The WebGL2 tier: what it supports and what it refuses
 
@@ -319,12 +343,12 @@ The runtime does not work around a driver defect. A driver cost goes into the li
 
 - The CPU RHI binds buffers only (F15). A mip texture on the CPU RHI is created and read and written by level, and it cannot be bound for sampling. A sampling binding stays refused with today's text.
 - The core `CpuTexture` of a kernel gets levels in M5. `textureLoad(t, c, level)` and `textureDimensions(t, level)` follow WGSL (F8). Until M5, `CpuMemoryTexture` and `GlTextureImpl[CPU_MEMORY]` refuse a texture with more than one level as kernel memory, with "not supported yet". After M5 they expose the levels.
-- `generateMipmaps()` on a CPU texture runs the box filter over its bytes. It is the reference for the other two tiers.
+- `generateMipmaps()` on a CPU texture runs the filter rule over its bytes. It is the reference for the other two tiers.
 - The oracle's `textureSample*` stay stubs (Decisions applied). This proposal fixes the semantics of a level so that a software sampler of 0042 stage 2 can read them: the sample's level is clamped to `[lodMinClamp, min(lodMaxClamp, mipLevelCount − 1)]`, a `'nearest'` mip filter picks one level, a `'linear'` mip filter mixes two. The exact rounding of the nearest pick is a WebGPU Specification detail that this text does not quote. 0042's stage 2 pins it.
 
 ### Interactions
 
-- **Change 0050 (draft).** See Decisions applied. 0050's `write({ level })` takes a level of a texture that this proposal makes. 0050's `level` option and this proposal's `mipLevel` differ (Question 1). 0050 attaches level 0 for a multi-level target (Question 6).
+- **Change 0050 (draft).** See Decisions applied. 0050's `write({ level })` takes a level of a texture that this proposal makes. 0050's `level` option and this proposal's `mipLevel` differ (Decision 1). 0050 attaches level 0 for a multi-level target (Decision 6).
 - **`resize()`, `read()`, `readFloats()`.** Above. The JSDoc of `read()` gains "level 0 of the first layer" for the default.
 - **A storage texture binding of one level.** A `TextureView` of one level. WebGPU takes it. WebGL2 takes it through M3.
 - **A render target of one level.** A `TextureView` of one level. The pass size is the level's size, not the texture's. The viewport and the scissor default to the level size. `PassTargets` and `DepthAttachment` accept `Texture | TextureView`, in `src/runtime/runtime/frame.ts` and in `src/runtime/gl/frame.ts`.
@@ -333,9 +357,9 @@ The runtime does not work around a driver defect. A driver cost goes into the li
 
 ### Cost of the bundle (Estimate)
 
-- Measured (a scratch sample, gzip -9 after `bun build --minify`): a 13-line WGSL blit, an 11-line GLSL blit and a 6-line JS box filter are 654 bytes.
+- Measured (a scratch sample, gzip -9 after `bun build --minify`): a 13-line WGSL blit, an 11-line GLSL blit and a 6-line JS box filter are 654 bytes. That sample has the 2×2 taps only.
 - Fact: `typeshade/runtime` has a `bytes` budget of 197428 against a ceiling of 202065 (room 4637), and `split.initial` 64494 against 65292 (room 798). The figures are those of `scripts/bundle-budget.json` and `scripts/bundle-ceiling.json` at the baseline.
-- Estimate, with its basis: change 0050's prototype was +2,982 bytes for WebGPU only, of which the filter was about 820 (its own draft, 2026-10-05). Change 0173 was estimated at 150 to 350 bytes and measured +657. The drafter's estimate for this proposal is 3,000 to 5,000 bytes in all: WebGPU 2,000 to 3,000, WebGL2 800 to 1,500, CPU 300 to 800. `resources.ts` is in the eager entry, and `gl.js` is a deferred chunk. So the WebGPU part probably lands in `split.initial` and passes its ceiling. The figure is unknown until a prototype exists.
+- Estimate, with its basis: change 0050's prototype was +2,982 bytes for WebGPU only, of which the filter was about 820 (its own draft, 2026-10-05). Change 0173 was estimated at 150 to 350 bytes and measured +657. The drafter's estimate for this proposal is 3,100 to 5,200 bytes in all: WebGPU 2,100 to 3,200, WebGL2 800 to 1,500 (the GLSL blit included), CPU 300 to 800. The 3-tap rule adds about 100 to 200 bytes over the 2×2 rule, for the tap count and the loop in each of the three implementations (Inference, not measured). `resources.ts` is in the eager entry, and `gl.js` is a deferred chunk. So the WebGPU part probably lands in `split.initial` and passes its ceiling. The figure is unknown until a prototype exists.
 - The rule at the time of the work. Until the milestone ends, OD-18 (amended 2026-12-08) tells a pull request whose number would pass its ceiling to run `bun run bake:bundle-ceiling` and report each budget before and after. After the ceilings are set again, CLAUDE.md (Merging, the bundle budget) applies: if a number would pass its ceiling, stop and report to the owner.
 - Fact: `src/runtime/resources.ts` has 346 lines, and the limit is 400. The change adds more than 54 lines. CLAUDE.md (File size) requires a move of one responsibility out of it first, in a commit of its own. M2 does that.
 
@@ -345,7 +369,7 @@ The orchestrating session reviewed the first revision (head `f7e69ceb2`), and an
 
 | #   | Finding                                                                                          | Answer                                                                                                                                                                                     |
 | --- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | "Same bytes on all tiers" is not supported. 0050's caveats were dropped.                         | Fixed. The filter rule gives bit-exactness for the 8-bit and 10-bit unorm formats only. Question 5.                                                                                        |
+| 1   | "Same bytes on all tiers" is not supported. 0050's caveats were dropped.                         | Fixed. The filter rule gives bit-exactness for the 8-bit and 10-bit unorm formats only. Decision 5.                                                                                        |
 | 2   | A default `mipmapFilter` makes a host `WebGLTexture` of level 0 incomplete on WebGL2.            | Fixed. The GL sampler is chosen from the level count (F31, "The GL sampler of a binding").                                                                                                 |
 | 3   | `BASE_LEVEL` and `MAX_LEVEL` outlive a draw, and the runtime's own passes read relative to them. | Fixed. Five rules in "The level range on WebGL2".                                                                                                                                          |
 | 4   | The `lod` of `texelFetch` counts from the base level. "Last level" is a driver behaviour.        | Fixed. F29 and F30 are rewritten. The WebGL2 table rows are corrected. The base-level 1 result stays unexplained and is re-measured.                                                       |
@@ -353,99 +377,23 @@ The orchestrating session reviewed the first revision (head `f7e69ceb2`), and an
 | 6   | C1 is not a conflict.                                                                            | Fixed. It is an application of OD-15 under "Decisions applied". The question is dropped.                                                                                                   |
 | 7   | Exports, applicability, F13, F6 and F15 are incomplete.                                          | Fixed. `PassTargets` and `DepthAttachment` are exports. The paths, F6, F13 and F15 are corrected. One path differs from the finding: `cpu-memory-texture.ts` is in `src/runtime/runtime/`. |
 | 8   | The milestones leave no way to fill level 0 between generation and views. The bundle sentence.   | Fixed. Views in passes come before generation (the plan). The bundle rule has both cases.                                                                                                  |
-| 9   | The odd-size clamp and the quality cost are not stated.                                          | Fixed. Question 4 gives both rules with the bytes of the 3×1 example.                                                                                                                      |
-| 10  | A multi-level `Texture` as a target: 0050 attaches level 0, this text refuses.                   | Fixed. F17 states both. Question 6.                                                                                                                                                        |
+| 9   | The odd-size clamp and the quality cost are not stated.                                          | Fixed. The owner chose the 3-tap rule (Decision 4), written exactly with the 3×1 example.                                                                                                  |
+| 10  | A multi-level `Texture` as a target: 0050 attaches level 0, this text refuses.                   | Fixed. F17 states both. Decision 6.                                                                                                                                                        |
 | 11  | The scope note on 2D is missing.                                                                 | Fixed. "Scope: why 2D first".                                                                                                                                                              |
 | 12  | The questions were too many.                                                                     | Fixed. Six questions remain. Five are decisions applied.                                                                                                                                   |
 
 One point of the review is not settled by code: the `BASE_LEVEL` 1 result of F29 matches neither the specification reading nor the earlier "base plus the larger of `lod` and base" reading. The implementing pull request re-measures it.
 
-## Questions for the owner
+## Owner's decisions on this proposal (2026-12-09)
 
-Each question is a decision for the owner (OD-14). The recommendation is first. The proposal stays a draft until the owner answers.
+The orchestrating session showed the owner the six questions of the draft (head `23c5c9b51`), each with its recommendation. For Decision 4 it recommended the 3-tap rule, against the draft's own recommendation of the 2×2 rule, and said that "추천대로" would apply the 3-tap rule. The owner answered once, for all six: "추천대로 진행하세요." (English: "Go ahead as recommended.") Each decision below is that answer applied.
 
-1. **The host names, taken from WebGPU.**
-   - Action: add `TextureOptions.mipLevelCount`, `Texture.mipLevelCount`, `SamplerOptions.mipmapFilter`, `lodMinClamp` and `lodMaxClamp`, `view({ baseMipLevel, mipLevelCount })`, and `mipLevel` on `read()` and `readFloats()`. Add no `'full'` shortcut. `mipmapFilter` defaults to `filter`.
-   - Reason: each is the name of a WebGPU descriptor member (F18). The other new options use them, so the surface has one vocabulary. WGSL names the level argument `level`, and 0050 uses `level` for `write()`. A shortcut is a second construct (OD-3).
-   - Risk: 0050's `write({ level })` must follow `mipLevel`, or the host surface has two spellings. A host writes `Math.floor(Math.log2(Math.max(w, h))) + 1` by hand.
-   - Undoable: yes, before acceptance.
-   - Before and after:
-
-     ```ts
-     // before                                    // after
-     device.texture({ size: [256, 256], format }) device.texture({ size: [256, 256], format, mipLevelCount: 9 })
-     device.sampler({ filter: 'linear' })         device.sampler({ filter: 'linear', lodMaxClamp: 6 })
-     await t.read()                               await t.read({ mipLevel: 2 })
-     ```
-
-2. **The type that selects levels: `texture.view({ baseMipLevel, mipLevelCount })` and the new exported type `TextureView`.**
-   - Action: add `TextureView`, and let a binding and a pass target accept it. The alternative is `texture.level(n)`.
-   - Reason: it uses WebGPU's descriptor names, covers a sampled range and one level with one construct, and has a WebGL2 form (F23). `level(n)` is shorter and covers one level only.
-   - Risk: a new exported type, and one more thing for a host to learn. Layers extend the same `view()` later.
-   - Undoable: partly. A removed export breaks downstream hosts. Nothing is released (OD-6).
-   - Before and after:
-
-     ```ts
-     // before: refused by WebGPU for a texture of several levels
-     frame.pass({ color: [t] }, draw);
-     // after
-     frame.pass({ color: [t.view({ baseMipLevel: 2, mipLevelCount: 1 })] }, draw);
-     ```
-
-3. **The generate call: `frame.generateMipmaps(texture)` and `texture.generateMipmaps()`, or the frame form only.**
-   - Action: add both. The frame form records into the frame's encoder. The texture form makes its own frame and submits at once.
-   - Reason: a chain regenerated each frame after a pass needs the ordered form. A load-time bake is shorter with the texture form. 0174 makes a frame one encoder, and 0050 makes the call immediate.
-   - Risk: two ways to do one thing, and an unsubmitted frame is not seen by the texture form.
-   - Undoable: yes. Drop the texture form.
-   - Before and after:
-
-     ```ts
-     // before: the host writes a blit pass for each level
-     // after, in a frame
-     frame.pass({ color: [t.view()] }, drawScene);
-     frame.generateMipmaps(t);
-     // after, at load
-     t.generateMipmaps();
-     ```
-
-4. **The filter for an odd size.**
-   - Action: keep the 2×2 rule, which clamps and drops the last odd row and column. The alternative is a 3-tap box for an odd dimension.
-   - Reason: the 2×2 rule is the rule of 0050, and it needs no weights. The 3-tap rule uses every texel. For a dimension `2m + 1`, destination `i` takes the source texels `2i`, `2i + 1` and `2i + 2` with equal weights. An even dimension keeps two taps. The integer rounding is `floor((2s + d) / (2d))`, with `s` the weighted sum and `d` the number of taps.
-   - Risk of the 2×2 rule: the 1×1 level of a 3×3 texture reads 4 of 9 texels. Risk of the 3-tap rule: neighbouring destination texels share a source texel, and the CPU reference and the shader are both more complex.
-   - Undoable: yes, before acceptance. After implementation a change moves every level of every odd texture.
-   - Before and after, for a 3×1 `r8unorm` texture `[0, 0, 255]`, level 1 (1×1):
-
-     ```ts
-     // 2×2 rule: reads texels 0 and 1, twice each   -> (0 + 0 + 0 + 0 + 2) >> 2 = 0
-     // 3-tap rule: reads texels 0, 1 and 2          -> floor((2 * 255 + 3) / 6) = 85
-     ```
-
-5. **Which formats are promised bit-exact, and which get a measured tolerance.**
-   - Action: promise bit-exactness for `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` and `rgb10a2unorm`. Give each other format a tolerance that the implementing pull request measures and records as a `target` row.
-   - Reason: only the integer rule is exact across drivers. sRGB, 16-bit float, `rg11b10ufloat` and 32-bit float depend on hardware precision or on the order of f32 additions (GLSL ES 3.00 has no `precise`).
-   - Risk: a test cannot hold the tolerance until it is measured, and a host that compares bytes across tiers for a float chain sees a last-bit difference.
-   - Undoable: yes. The list of exact formats grows when a measurement shows a format exact on every tested driver.
-   - Before and after:
-
-     ```ts
-     // before: no chain. A host that compares levels across tiers has none to compare.
-     // after: rgba8unorm level 1 is the same bytes on WebGPU, WebGL2 and the CPU tier;
-     //        rgba16float level 1 agrees within the recorded tolerance.
-     ```
-
-6. **A multi-level `Texture` given as a pass target or a storage binding, with no view.**
-   - Action: refuse it, with a text that names `view({ baseMipLevel, mipLevelCount: 1 })`. The alternative, which 0050 proposes, attaches level 0.
-   - Reason: a quiet level 0 hides a mistake when the host meant another level. WebGPU already refuses the default view of several levels as an attachment, so the refusal gives the author's words for an error that exists.
-   - Risk: a host that means level 0 writes `t.view({ baseMipLevel: 0, mipLevelCount: 1 })`. 0050 and this proposal disagree until 0050 is amended.
-   - Undoable: yes. Attaching level 0 later accepts every program that the refusal rejected.
-   - Before and after:
-
-     ```ts
-     // before: WebGPU refuses it inside the driver, WebGL2 draws into level 0 of a one-level texture
-     frame.pass({ color: [t] }, draw);
-     // after, refused: "a texture of 11 mip levels is not a pass target. Use texture.view({ baseMipLevel, mipLevelCount: 1 })."
-     frame.pass({ color: [t.view({ baseMipLevel: 0, mipLevelCount: 1 })] }, draw);
-     ```
+1. **The host names.** Accepted as proposed. The names are the WebGPU names: `TextureOptions.mipLevelCount`, `Texture.mipLevelCount`, `SamplerOptions.mipmapFilter`, `lodMinClamp` and `lodMaxClamp`, `view({ baseMipLevel, mipLevelCount })`, and `mipLevel` on `read()` and `readFloats()`. There is no `'full'` shortcut. `mipmapFilter` defaults to `filter`, and `lodMaxClamp` defaults to 32. 0050's `level` follows `mipLevel` when 0050 is amended.
+2. **The level-selecting type.** Accepted: `texture.view({ baseMipLevel, mipLevelCount })` and the exported type `TextureView`. `texture.level(n)` is not added.
+3. **The generate call.** Accepted: both `frame.generateMipmaps(texture)` and `texture.generateMipmaps()`.
+4. **The filter for an odd size.** The 3-tap rule, not the 2×2 drop. The rule is written per axis in "`generateMipmaps`: the filter rule". The reason the owner was given: the 2×2 drop shifts the image at each odd level and loses the edge.
+5. **Which formats are bit-exact.** Accepted: `r8unorm`, `rg8unorm`, `rgba8unorm`, `bgra8unorm` and `rgb10a2unorm` are bit-exact against the CPU reference. Each other format has a tolerance that the implementing pull request measures and records as a `target` row.
+6. **A multi-level `Texture` as a pass target or a storage binding with no view.** Accepted: it is refused, with a text that names `view({ baseMipLevel, mipLevelCount: 1 })`. 0050 attaches level 0 here, so 0050 must follow when it is amended.
 
 ## What it touches
 
@@ -462,7 +410,7 @@ Each question is a decision for the owner (OD-14). The recommendation is first. 
 1. **M1. The RHI.** `RhiTextureDesc.mipLevelCount`, `RhiSamplerDesc.lodMinClamp` and `lodMaxClamp`, a view descriptor, a level on `readTexture` and `writeTexture`. WebGPU, WebGL2 (`texStorage2D` levels, the min filter map, the two native samplers, `samplerParameterf`, a `GlView` for each range) and CPU RHI. Conformance cases in `src/rhi/rhi-conformance/cases/`. Re-measure F20 to F30 with a kept script, and F29 and F30 on a second driver.
 2. **M2. The host options.** Move one responsibility out of `resources.ts` first (its own commit). Then `mipLevelCount`, the sampler options, `option-keys.ts` and its test, `texture.view()`, `read({ mipLevel })`, the refusals, on `TextureImpl` and `GlTextureImpl`.
 3. **M3. Views in passes and bindings.** A `TextureView` as a sampled range, a storage binding and a pass target on WebGPU. The same on WebGL2: the framebuffer level, the level-range rules, the feedback guard and the pass program's `imageIn` and `imageOut` by level. `PassTargets` and `DepthAttachment` accept it in both `frame.ts` files. After M3 a host fills level 0 of a texture with levels by a render pass, and the first test of generation can run.
-4. **M4. Generation.** The blit chain on WebGPU and WebGL2, the CPU box filter, `frame.generateMipmaps()` and `texture.generateMipmaps()`. A kept test holds the three tiers to the rule: bit-exact for the formats of Question 5, a measured tolerance for the others.
+4. **M4. Generation.** The blit chain on WebGPU and WebGL2, the CPU filter rule, `frame.generateMipmaps()` and `texture.generateMipmaps()`. A kept test holds the three tiers to the rule: bit-exact for the formats of Decision 5, a measured tolerance for the others.
 5. **M5. The CPU texture's levels.** `textureLoad` and `textureDimensions` by level in `src/core/cpu-texture.ts`, and the levels in `CpuMemoryTexture` and `GlTextureImpl[CPU_MEMORY]`. This follows Rule 11.5 and WGSL. It may be a `Change: none, Rule 11.5` fix on its own.
 6. **M6. Records.** The coverage rows, `CHANGELOG.md` with each bundle number, the API reference text, the downstream records. The amendment of 0050 is its own pull request, outside this plan.
 
@@ -479,15 +427,20 @@ Each milestone passes the gates of `AGENTS.md#tests` that it reaches. M1 and M4 
 
 ### Draft impact estimate
 
-Known: the files above and the three tiers. Unknown: the bytes (3,000 to 5,000 is an estimate with the basis given). Unknown: the WebGPU measurements of F29, the implicit-LOD tolerance and the tolerances of Question 5. Decisions to resolve before acceptance: Questions 1 to 6.
+Known: the files above and the three tiers. Unknown: the bytes (3,100 to 5,200 is an estimate with the basis given). Unknown: the WebGPU measurements of F29, the implicit-LOD tolerance and the tolerances of Decision 5. Decisions to resolve before acceptance: none open. The owner answered Questions 1 to 6 as Decisions 1 to 6.
 
 ### Independent review record
 
-An independent review of the first revision (head `f7e69ceb2`) ran: the orchestrating session read the text in full, and an Opus review ran. Their twelve findings and the answers are in "Revision after review". This record does not name the Opus reviewer's output beyond that, because this drafter did not receive it. A second review of this revision has not run.
+An independent review of the first revision (head `f7e69ceb2`) ran: the orchestrating session read the text in full, and an Opus review ran. Their twelve findings and the answers are in "Revision after review". The commit that applied them is `23c5c9b51`. This drafter did not receive the Opus reviewer's own output. A second review of this revision has not run. The change that the owner's Decision 4 made (the 3-tap rule) was written after the review and is not covered by it.
 
 ### Approval and plan record
 
-This record does not yet apply. Acceptance requires the actual decision, the PR evidence, the approved scope and the agreed milestones. The milestones above are the drafter's proposal.
+- **Decision.** The owner answered the six questions on 2026-12-09, in the conversation with the orchestrating session ("추천대로 진행하세요."). The decisions are in "Owner's decisions on this proposal (2026-12-09)". The answer covers the merge once the reviews and the required checks pass (OD-14, change 4).
+- **Pull request.** #2182. The orchestrating session marks it ready and merges it.
+- **Approved scope.** The front matter of this revision: rules 11.11 and 11.14, surface §15, §46 and §69, and the exports `Texture`, `TextureOptions`, `SamplerOptions`, `TextureView`, `Frame`, `PassTargets` and `DepthAttachment`. No code, no examples, no names and no diagnostic codes.
+- **Independent review.** One Opus review of head `f7e69ceb2`, with the orchestrating session's own read. Verdict: fix first. Twelve findings. The drafting session applied them in commit `23c5c9b51`. This drafter did not receive the Opus review's own output. The record cites the orchestrating session's summary of it.
+- **Milestones, as reordered after the review.** M1 the RHI. M2 the host options. M3 views in passes and bindings. M4 generation. M5 the CPU texture's levels. M6 records. Each is one pull request. Responsibilities and dates are not assigned.
+- **Estimates.** The bundle estimate has its basis in "Cost of the bundle". No duration or cost estimate is established.
 
 ### Configuration and validation record
 
