@@ -14,7 +14,7 @@ import { withoutKernels } from './ir/kernels.js';
 // manifest, the load-time emitter included (change 0025, section 5). The byte layouts are the
 // ones the emitted WGSL assumes, the same `reflect()` reports (Rule 6.8).
 
-import { emittedName, inheritSpellings, spellingsOf } from './spelling-plan.js';
+import { inheritSpellings, spellingsOf } from './spelling-plan.js';
 import {
   stageOf,
   type BindingDecl,
@@ -24,6 +24,7 @@ import {
 } from './ir/nodes.js';
 import { typeKey, type ShaderType } from './ir/types.js';
 import { layoutOf, roundUp } from './manifest/layout.js';
+import { packStructs } from './manifest/structs.js';
 export { layoutOf } from './manifest/layout.js';
 import { sourceSpanOf } from './ir/span.js';
 import { calleesOf, closureOf, reachOf } from './manifest/reach.js';
@@ -746,15 +747,7 @@ export function buildManifest(
     bindings,
     ...(r.vertex !== undefined ? { vertexLayout: firstVertex } : {}),
     entries,
-    structs: m.structs.map((s) => ({
-      name: s.name,
-      emitted: emittedName(spelled.wgsl.structs, s.name),
-      fields: s.fields.map((f) => ({
-        name: f.name,
-        emitted: emittedName(spelled.wgsl.members, f.name),
-        type: typeKey(f.type),
-      })),
-    })),
+    structs: packStructs(m, spelled.wgsl),
     overrides: r.overrides.map((o) => ({
       name: o.name,
       emitted: o.emitted,
