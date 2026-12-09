@@ -4,7 +4,7 @@ import { emitGlslEntries } from './backends/glsl.js';
 import { i32, matchExpr, u32, type Node } from './ir/node.js';
 import type { Expr, ModuleDecl, Stmt } from './ir/nodes.js';
 import { i32T, u32T } from './ir/types.js';
-import { ValidationError } from './passes/validate.js';
+import { ValidationError, validate } from './passes/validate.js';
 import { reflect } from './reflect.js';
 import { replaceScrutinee } from './testing/match-expr-fixtures.js';
 
@@ -19,6 +19,13 @@ describe('the GLSL names of reflect() and a refusal of validate()', () => {
     expect(() => emitGlslEntries(m, [{ stage: 'fragment' }])).not.toThrow();
     const entry = reflect(m).entries[0]!;
     expect(entry.io.outputs.every((o) => o.emittedGlsl === undefined)).toBe(true);
+  });
+
+  it('a module that is invalid only outside the closure of its entry does not throw in reflect()', () => {
+    const helper = { name: 'h', params: [], ret: { kind: 'void' as const }, body: [] };
+    const m: ModuleDecl = { ...VALID, funcs: [...VALID.funcs, helper, helper] };
+    expect(() => validate(m)).toThrow(ValidationError);
+    expect(() => reflect(m)).not.toThrow();
   });
 
   it('a ValidationError of a lowering pass on a module that validates is not hidden', () => {

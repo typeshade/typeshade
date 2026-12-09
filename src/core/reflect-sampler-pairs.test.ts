@@ -5,7 +5,7 @@ import { compile } from '../compiler/ts/compile.js';
 import { packModule } from '../compiler/ts/pack.js';
 import type { ModuleDecl } from './ir/index.js';
 import { reflect, type BindEntry, type SamplerPair } from './reflect.js';
-import { emitGlslModule } from './backends/glsl.js';
+import { emitGlslEntries, emitGlslModule } from './backends/glsl.js';
 import { buildManifest } from './manifest.js';
 
 const moduleOf = (source: string): ModuleDecl => {
@@ -158,7 +158,7 @@ describe('the representable cases', () => {
     expect(emitGlslModule(m, 'fragment')).toContain('uniform sampler2DShadow dtex;');
   });
 
-  it('a pair made through a helper and a let alias is read as the writer reads it', () => {
+  it('a pair made through a helper and a let alias has its row, and no glsl where the GLSL refuses the helper', () => {
     const m = moduleOf(
       program(
         `declare const tex: texture_2d<f32>;\ndeclare const smp: sampler;
@@ -166,7 +166,7 @@ function look(t: texture_2d<f32>, s: sampler, uv: vec2): vec4 { return textureSa
         entry('fs', `  const t = tex;\n  const s = smp;\n  return { c: look(t, s, p.xy) };`),
       ),
     );
-    expect(rows(m)).toEqual([{ entry: 'fs', texture: 'tex', sampler: 'smp', glsl: 'tex' }]);
+    expect(rows(m)).toEqual([{ entry: 'fs', texture: 'tex', sampler: 'smp' }]);
   });
 
   it('has no row for a texture only loaded and a sampler no call uses', () => {
@@ -318,5 +318,64 @@ declare const s1: sampler;\ndeclare const s2: sampler;`,
     const draw = buildManifest(m).gl?.draws?.fs as { samplers: Record<string, string | null> };
     const fromRows = Object.fromEntries(rows(m).map((r) => [r.texture, r.sampler]));
     expect(fromRows).toEqual(draw.samplers);
+  });
+});
+
+describe('a row names a uniform only where the GLSL of its entry declares it', () => {
+  const DECLS = `declare const tex: texture_2d<f32>;\ndeclare const smp: sampler;
+function look(t: texture_2d<f32>, s: sampler, uv: vec2): vec4 { return textureSample(t, s, uv); }`;
+  const PAIR = { entry: 'fs', texture: 'tex', sampler: 'smp' };
+  const draw = (m: ModuleDecl): Record<string, unknown> =>
+    (buildManifest(m).gl?.draws as Record<string, Record<string, unknown>>).fs!;
+  const texts = (m: ModuleDecl): string =>
+    String(emitGlslEntries(m, [{ stage: 'fragment', name: 'fs' }]).texts[0]);
+
+  it('has no glsl where the entry passes the sampler to a helper and the GLSL refuses it', () => {
+    const m = moduleOf(program(DECLS, entry('fs', `  return { c: look(tex, smp, p.xy) };`)));
+    expect(emitGlslEntries(m, [{ stage: 'fragment', name: 'fs' }]).programs[0]).toBeInstanceOf(
+      Error,
+    );
+    expect(rows(m)).toEqual([PAIR]);
+    expect(draw(m)).toHaveProperty('none');
+  });
+
+  it('has no glsl where the entry is refused for another reason', () => {
+    const m = moduleOf(`"use typeshade";
+interface VsIn { position: location<0, vec2>; }
+interface VsOut { pos: builtin<"position">; uv: location<0, vec2, { interpolate: "linear" }>; }
+declare const tex: texture_2d<f32>;\ndeclare const smp: sampler;
+@vertex export function vs(v: VsIn): VsOut { return { pos: vec4(v.position, 0., 1.), uv: v.position }; }
+${COLOR}
+@fragment export function fs(i: VsOut): Color { return { c: ${sample('tex', 'smp').replace('p.xy', 'i.uv')} }; }
+`);
+    expect(emitGlslEntries(m, [{ stage: 'fragment', name: 'fs' }]).programs[0]).toBeInstanceOf(
+      Error,
+    );
+    expect(rows(m)).toEqual([PAIR]);
+  });
+
+  it.each([
+    [
+      'in the entry',
+      program(
+        DECLS,
+        entry('fs', `  const u = ${sample('tex', 'smp')};\n  return { c: vec4(1.) };`),
+      ),
+    ],
+    [
+      'through a helper',
+      program(DECLS, entry('fs', `  const u = look(tex, smp, p.xy);\n  return { c: vec4(1.) };`)),
+    ],
+  ])('has no glsl for a sample call that is dead, %s', (_label, source) => {
+    const m = moduleOf(source);
+    expect(texts(m)).not.toContain('uniform');
+    expect(rows(m).map(({ glsl, ...row }) => [row, glsl])).toEqual([[PAIR, undefined]]);
+    expect(draw(m)).toHaveProperty('samplers', {});
+  });
+
+  it('keeps glsl on a live call, which the GLSL declares', () => {
+    const m = moduleOf(program(DECLS, entry('fs', `  return { c: ${sample('tex', 'smp')} };`)));
+    expect(rows(m)).toEqual([{ ...PAIR, glsl: 'tex' }]);
+    expect(glslUniforms(texts(m))).toEqual(['tex']);
   });
 });

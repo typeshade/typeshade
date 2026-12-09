@@ -38,6 +38,9 @@ import type { Reflection, ReflectOptions } from './reflection.js';
 const hasGlslUniform = (t: ShaderType): boolean =>
   t.kind !== 'sampler' && t.kind !== 'sampler-comparison';
 
+const declaresUniform = (glsl: string, name: string): boolean =>
+  new RegExp(`^uniform (?:\\w+ )*?${name};`, 'm').test(glsl);
+
 function glslSpelled(name: string, glsl: ReadonlyMap<string, string>): { emittedGlsl: string } {
   return { emittedGlsl: emittedName(glsl, name) };
 }
@@ -174,14 +177,14 @@ export function reflectModule(
     else storage.push(structLayout(s, 'std430', structs, plan.wgsl));
   }
 
-  const glslNames = glslNamesOf(
+  const glslSources =
     glsl ??
-      glslSourcesOf(
-        given,
-        opts?.fp64Flavor !== undefined ? { fp64Flavor: opts.fp64Flavor } : undefined,
-        false,
-      ),
-  );
+    glslSourcesOf(
+      given,
+      opts?.fp64Flavor !== undefined ? { fp64Flavor: opts.fp64Flavor } : undefined,
+      false,
+    );
+  const glslNames = glslNamesOf(glslSources);
   const entries: EntryInfo[] = [];
   for (const f of m.funcs) {
     const stage = stageOf(f);
@@ -227,17 +230,23 @@ export function reflectModule(
     default: o.default,
   }));
 
+  const textureGlsl = new Map(
+    [...byGroup.values()]
+      .flat()
+      .flatMap((e) =>
+        e.resourceKind === 'texture' && e.emittedGlsl !== undefined
+          ? [[e.name, e.emittedGlsl] as const]
+          : [],
+      ),
+  );
   const { pairs: samplerPairs, unknown: pairsUnknown } = samplerPairsOf(
     lowered,
-    new Map(
-      [...byGroup.values()]
-        .flat()
-        .flatMap((e) =>
-          e.resourceKind === 'texture' && e.emittedGlsl !== undefined
-            ? [[e.name, e.emittedGlsl] as const]
-            : [],
-        ),
-    ),
+    (entry, texture) => {
+      const name = textureGlsl.get(texture);
+      if (entry === undefined || name === undefined) return name;
+      const text = glslSources.entries.get(entry)?.text;
+      return typeof text === 'string' && declaresUniform(text, name) ? name : undefined;
+    },
   );
 
   const requiredFeatures = requiredCaps(m).sort();

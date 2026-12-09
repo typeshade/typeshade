@@ -21,15 +21,16 @@ export interface SamplerPair {
   /** The sampler binding's authored name. A sampler has no GLSL name of its own
    *  ({@link BindEntry.emittedGlsl}). */
   readonly sampler: string;
-  /** The combined uniform the GLSL declares for the pair: the texture binding's
-   *  `emittedGlsl`. Absent on each row of a texture that has two samplers in one entry, since the
-   *  GLSL emit refuses that entry and declares no uniform for it. */
+  /** The combined uniform the GLSL of the row's entry declares for the pair: the texture
+   *  binding's `emittedGlsl`. Absent where that GLSL declares no such uniform: the GLSL emit
+   *  refuses the entry (a texture with two samplers, a sampler passed to a helper, `linear`
+   *  interpolation), or the entry's calls do not reach the texture after the dead code is gone. */
   readonly glsl?: string;
 }
 
 export function samplerPairsOf(
   m: ModuleDecl,
-  glslOf: ReadonlyMap<string, string>,
+  glslOf: (entry: string | undefined, texture: string) => string | undefined,
 ): { readonly pairs: readonly SamplerPair[]; readonly unknown: boolean } {
   const { entries, unknown } = entryTexturePairs(m);
   const pairs: SamplerPair[] = [];
@@ -40,7 +41,9 @@ export function samplerPairsOf(
           ...(entry !== undefined ? { entry } : {}),
           texture,
           sampler,
-          ...(samplers.size === 1 ? { glsl: glslOf.get(texture)! } : {}),
+          ...(samplers.size === 1 && glslOf(entry, texture) !== undefined
+            ? { glsl: glslOf(entry, texture)! }
+            : {}),
         });
   return { pairs, unknown };
 }
