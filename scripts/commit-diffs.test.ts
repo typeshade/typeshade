@@ -1,0 +1,507 @@
+// A merge commit is charged with a finding only when the staged result gives it against both
+// parents (scripts/commit-diffs.ts). Each case builds a small repository with a real merge in
+// progress, stages a resolution, and reads what `scripts/changes.ts` and the real `checkCommit`
+// report.
+import { afterAll, describe, expect, it } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const dirs: string[] = [];
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
+
+type Tree = Record<string, string | null>;
+type Style = 'merge' | 'diff3' | 'zdiff3';
+const STYLES: Style[] = ['merge', 'diff3', 'zdiff3'];
+
+const DESIGN = 'docs/language-design.md';
+const SURFACE = 'src/__api__/surface.md';
+const doc = (name: string): string => `docs/${name}.md`;
+const TARGET = doc('target');
+const NOTES = doc('notes');
+const OTHER = doc('other');
+
+function git(root: string, ...args: string[]): string {
+  return execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+}
+
+function apply(root: string, tree: Tree): void {
+  for (const [path, text] of Object.entries(tree)) {
+    const file = join(root, path);
+    if (text === null) rmSync(file, { force: true });
+    else {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
+  }
+}
+
+function repository(style: Style): string {
+  const dir = mkdtempSync(join(tmpdir(), 'typeshade commit diffs '));
+  dirs.push(dir);
+  const root = join(dir, 'repository');
+  mkdirSync(root, { recursive: true });
+  git(root, 'init', '--quiet', '--initial-branch=main');
+  for (const [key, value] of [
+    ['user.name', 'Merge fixture'],
+    ['user.email', 'fixture@example.invalid'],
+    ['commit.gpgsign', 'false'],
+    ['core.autocrlf', 'false'],
+    ['core.hooksPath', join(dir, 'empty-hooks')],
+    ['merge.conflictStyle', style],
+  ] as const)
+    git(root, 'config', key, value);
+  return root;
+}
+
+function commitAll(root: string, tree: Tree, message: string): void {
+  apply(root, tree);
+  git(root, 'add', '-A');
+  git(root, 'commit', '--quiet', '--allow-empty', '-m', message);
+}
+
+function tryGit(root: string, ...args: string[]): void {
+  try {
+    git(root, ...args);
+  } catch {
+    /* A conflicting merge exits 1; MERGE_HEAD stays. */
+  }
+}
+
+/** HEAD is `topic`; the merge of `main` is in progress and the index holds its conflicts. */
+function mergeInProgress(
+  base: Tree,
+  topic: Tree,
+  main: Tree,
+  style: Style = 'merge',
+  unrelated = false,
+): string {
+  const root = repository(style);
+  commitAll(root, unrelated ? main : base, 'base');
+  if (unrelated) {
+    git(root, 'checkout', '--quiet', '--orphan', 'topic');
+    git(root, 'rm', '-rf', '--quiet', '.');
+    commitAll(root, topic, 'topic');
+    tryGit(root, 'merge', '--no-commit', '--allow-unrelated-histories', 'main');
+    return root;
+  }
+  git(root, 'checkout', '--quiet', '-b', 'topic');
+  commitAll(root, topic, 'topic');
+  git(root, 'checkout', '--quiet', 'main');
+  commitAll(root, main, 'main');
+  git(root, 'checkout', '--quiet', 'topic');
+  tryGit(root, 'merge', '--no-commit', '--no-ff', 'main');
+  return root;
+}
+
+function stage(root: string, resolution: Tree): void {
+  apply(root, resolution);
+  git(root, 'add', '-A');
+}
+
+const here = (name: string): string => pathToFileURL(resolve(import.meta.dirname, name)).href;
+
+function probe(root: string, source: string): { status: number | null; out: string; err: string } {
+  const file = join(root, '..', 'probe.ts');
+  writeFileSync(file, source);
+  const run = spawnSync('bun', [file], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, TYPESHADE_DOCS_ROOT: root },
+  });
+  return { status: run.status, out: run.stdout, err: run.stderr };
+}
+
+interface Charged {
+  rules: string[];
+  exports: string[];
+  exportsRemoved: string[];
+}
+
+function charged(root: string): Charged {
+  const run = probe(
+    root,
+    `import { readCommitDiffs } from ${JSON.stringify(here('commit-diffs.ts'))};
+import { intersectTouched, touchedBy } from ${JSON.stringify(here('changes.ts'))};
+const { diff, other } = readCommitDiffs(true);
+const own = touchedBy(diff);
+const t = other ? intersectTouched(own, touchedBy(other)) : own;
+const sorted = (s: ReadonlySet<unknown>) => [...s].sort();
+console.log(JSON.stringify({ rules: sorted(t.rules), exports: sorted(t.exports), exportsRemoved: sorted(t.exportsRemoved) }));
+`,
+  );
+  expect(run.err).toBe('');
+  return JSON.parse(run.out.trim().split('\n').pop()!);
+}
+
+function checkCommitOf(
+  root: string,
+  message: string,
+  phase: 'files' | 'message' = 'message',
+): { status: number | null; err: string } {
+  const run = probe(
+    root,
+    `import { readCommitDiffs } from ${JSON.stringify(here('commit-diffs.ts'))};
+import { checkCommit } from ${JSON.stringify(here('doc-impact.ts'))};
+const { diff, other } = readCommitDiffs(true);
+process.exitCode = await checkCommit(diff, ${JSON.stringify(message)}, ${JSON.stringify(phase)}, other);
+`,
+  );
+  return { status: run.status, err: run.err };
+}
+
+interface Shape {
+  rule11Tail?: string[];
+  middle?: string[];
+  rule12?: string | null;
+  last?: string;
+  tail?: string[];
+  eol?: string;
+}
+
+const design = ({
+  rule11Tail = ['- See §9.', '- `i32` is refused.'],
+  middle = [],
+  rule12 = '**Rule 1.2.** two.',
+  last = 'three.',
+  tail = ['- See §9.'],
+  eol = '\n',
+}: Shape = {}): string =>
+  [
+    '## 1. Intro',
+    '',
+    '**Rule 1.1.** one.',
+    ...rule11Tail,
+    '',
+    ...(rule12 === null ? [] : [rule12, '']),
+    ...middle,
+    '## 2. Next',
+    '',
+    `**Rule 2.1.** ${last}`,
+    ...tail,
+    '',
+  ].join(eol);
+
+const BRANCH_RULE = '**Rule 1.3.** branch rule.';
+const MAIN_RULE = '**Rule 1.4.** main rule.';
+const both = (...rules: string[]): string[] => rules.flatMap((r) => [r, '']);
+
+type Variant = 'add' | 'reword' | 'bullets' | 'two-rules';
+
+const SIDES: Record<Variant, [string, string]> = {
+  add: [BRANCH_RULE, MAIN_RULE],
+  reword: ['**Rule 1.2.** two, branch.', '**Rule 1.2.** two, main.'],
+  bullets: ['**Rule 1.2.** two, ours.\n- See §8.', '**Rule 1.2.** two, theirs.\n- See §9.'],
+  'two-rules': [
+    '**Rule 1.2.** two, ours.\n\n**Rule 1.3.** three, ours.',
+    '**Rule 1.2.** two, theirs.\n\n**Rule 1.3.** three, theirs.',
+  ],
+};
+
+function designMerge(style: Style, variant: Variant = 'add', eol = '\n'): string {
+  const shaped = (rule: string): string =>
+    variant === 'add' ? design({ middle: [rule, ''], eol }) : design({ rule12: rule, eol });
+  const base =
+    variant === 'two-rules'
+      ? design({ rule12: '**Rule 1.2.** two.\n\n**Rule 1.3.** three.', eol })
+      : design({ eol });
+  const [ours, theirs] = SIDES[variant];
+  return mergeInProgress(
+    { [DESIGN]: base },
+    { [DESIGN]: shaped(ours) },
+    { [DESIGN]: shaped(theirs) },
+    style,
+  );
+}
+
+describe.each(STYLES)('a merge resolution of a rule document, conflict style %s', (style) => {
+  const rulesOf = (root: string, shape: Shape | string): string[] => {
+    stage(root, { [DESIGN]: typeof shape === 'string' ? shape : design(shape) });
+    return charged(root).rules;
+  };
+
+  it('is charged nothing when the resolver keeps both sides', () => {
+    const root = designMerge(style);
+    expect(rulesOf(root, { middle: both(BRANCH_RULE, MAIN_RULE) })).toEqual([]);
+  });
+
+  it('is charged nothing when the resolver keeps both sides in the other order', () => {
+    const root = designMerge(style);
+    expect(rulesOf(root, { middle: both(MAIN_RULE, BRANCH_RULE) })).toEqual([]);
+  });
+
+  it('is charged nothing when the resolver takes the branch side', () => {
+    const root = designMerge(style);
+    expect(rulesOf(root, { middle: both(BRANCH_RULE) })).toEqual([]);
+  });
+
+  it('is charged nothing when the resolver takes the other side', () => {
+    const root = designMerge(style);
+    expect(rulesOf(root, { middle: both(MAIN_RULE) })).toEqual([]);
+  });
+
+  it('is charged nothing when the resolver takes one rewording of a rule both reworded', () => {
+    const root = designMerge(style, 'reword');
+    expect(rulesOf(root, { rule12: '**Rule 1.2.** two, main.' })).toEqual([]);
+  });
+
+  it('is charged with a rule that neither parent changed and the resolver edits', () => {
+    const root = designMerge(style);
+    const middle = both(BRANCH_RULE, MAIN_RULE);
+    expect(rulesOf(root, { middle, last: 'three, edited.' })).toEqual(['2.1']);
+  });
+
+  it('is charged with a conflicted rule that the resolver words anew', () => {
+    const root = designMerge(style);
+    const middle = both('**Rule 1.3.** a third wording.', MAIN_RULE);
+    expect(rulesOf(root, { middle })).toEqual(['1.3']);
+  });
+
+  it('is charged with a copy of a parent line that the resolver adds outside the regions', () => {
+    const root = designMerge(style);
+    const middle = both(BRANCH_RULE, MAIN_RULE);
+    expect(rulesOf(root, { middle, tail: ['- See §9.', '- `i32` is refused.'] })).toEqual(['2.1']);
+  });
+
+  it('is charged with a parent line that the resolver removes outside the regions', () => {
+    const root = designMerge(style);
+    expect(rulesOf(root, { middle: both(BRANCH_RULE, MAIN_RULE), tail: [] })).toEqual(['2.1']);
+  });
+
+  it('is charged with a content line that starts with two plus signs', () => {
+    const root = designMerge(style);
+    const middle = both(BRANCH_RULE, MAIN_RULE);
+    expect(rulesOf(root, { middle, tail: ['- See §9.', '++ not a header'] })).toEqual(['2.1']);
+  });
+
+  it('is charged with a parent line that the resolver copies right above a region', () => {
+    const root = designMerge(style);
+    const rule12 = '**Rule 1.2.** two.\n\n- See §9.';
+    expect(rulesOf(root, { rule12, middle: both(BRANCH_RULE, MAIN_RULE) })).toEqual(['1.2']);
+  });
+
+  it('is charged with a rule that both parents reworded and the resolver deletes', () => {
+    const root = designMerge(style, 'reword');
+    expect(rulesOf(root, { rule12: null })).toEqual(['1.2']);
+  });
+
+  it('is charged with a rule deleted when its sides share a line with another rule', () => {
+    const root = designMerge(style, 'bullets');
+    expect(rulesOf(root, { rule12: null })).toEqual(['1.2']);
+  });
+
+  it('is charged with a rule of a two-rule region that the resolver drops', () => {
+    const root = designMerge(style, 'two-rules');
+    expect(rulesOf(root, { rule12: '**Rule 1.2.** two, ours.' })).toEqual(['1.3']);
+  });
+
+  it('is charged nothing for a section returned to one parent: the limit, applied twice', () => {
+    const root = designMerge(style);
+    expect(rulesOf(root, {})).toEqual([]);
+  });
+
+  it('is charged nothing for a both-sides resolution of a CRLF file', () => {
+    const root = designMerge(style, 'add', '\r\n');
+    const middle = [BRANCH_RULE, '', MAIN_RULE, ''];
+    expect(rulesOf(root, design({ middle, eol: '\r\n' }))).toEqual([]);
+  });
+});
+
+const exportList = (names: string[]): string =>
+  `## \`.\` — ${names.length} exports\n\n\`\`\`\n${names.join('\n')}\n\`\`\`\n`;
+
+describe.each(STYLES)('a merge resolution of the API surface, conflict style %s', (style) => {
+  const surface = (names: string[]): Tree => ({ [SURFACE]: exportList(names) });
+  const merged = (): string =>
+    mergeInProgress(
+      surface(['alpha', 'beta', 'delta', 'gamma', 'omega']),
+      surface(['alpha', 'betaO', 'delta', 'gammaO', 'omega']),
+      surface(['alpha', 'betaT', 'delta', 'gammaT', 'omega']),
+      style,
+    );
+
+  it('is charged with an export that both sides share and the resolver drops', () => {
+    const root = merged();
+    stage(root, surface(['alpha', 'betaO', 'betaT', 'gammaO', 'gammaT', 'omega']));
+    expect(charged(root)).toEqual({ rules: [], exports: [], exportsRemoved: ['delta'] });
+  });
+
+  it('is charged nothing when the resolver keeps both sides and the shared export', () => {
+    const root = merged();
+    stage(root, surface(['alpha', 'betaO', 'betaT', 'delta', 'gammaO', 'gammaT', 'omega']));
+    expect(charged(root)).toEqual({ rules: [], exports: [], exportsRemoved: [] });
+  });
+
+  it('is charged with an export that neither parent has', () => {
+    const root = merged();
+    stage(root, surface(['alpha', 'betaO', 'betaT', 'delta', 'epsilon', 'gammaO', 'omega']));
+    expect(charged(root).exports).toEqual(['epsilon']);
+  });
+});
+
+describe('a merge resolution of a file that one parent deleted', () => {
+  const trees = (): [Tree, Tree, Tree] => [
+    { [DESIGN]: design() },
+    { [DESIGN]: design({ rule12: '**Rule 1.2.** two, ours.' }) },
+    { [DESIGN]: null },
+  ];
+
+  it('is charged nothing when the resolver settles it by the deletion', () => {
+    const root = mergeInProgress(...trees());
+    stage(root, { [DESIGN]: null });
+    expect(charged(root).rules).toEqual([]);
+  });
+
+  it('is charged nothing when the resolver keeps the file as the branch has it', () => {
+    const root = mergeInProgress(...trees());
+    stage(root, { [DESIGN]: design({ rule12: '**Rule 1.2.** two, ours.' }) });
+    expect(charged(root).rules).toEqual([]);
+  });
+
+  it('is charged with a rule that the resolver edits in the kept file', () => {
+    const root = mergeInProgress(...trees());
+    stage(root, { [DESIGN]: design({ rule12: '**Rule 1.2.** two, edited.' }) });
+    expect(charged(root).rules).toEqual(['1.2']);
+  });
+});
+
+describe('a merge of histories with no merge base', () => {
+  const unrelated = (): string =>
+    mergeInProgress(
+      {},
+      { [DESIGN]: design({ middle: both(BRANCH_RULE) }) },
+      { [DESIGN]: design() },
+      'merge',
+      true,
+    );
+
+  it('is charged nothing when the resolver takes the branch file', () => {
+    const root = unrelated();
+    stage(root, { [DESIGN]: design({ middle: both(BRANCH_RULE) }) });
+    expect(charged(root).rules).toEqual([]);
+  });
+
+  it('is charged with a rule that neither parent has in that form', () => {
+    const root = unrelated();
+    stage(root, { [DESIGN]: design({ middle: both(BRANCH_RULE), last: 'three, edited.' }) });
+    expect(charged(root).rules).toEqual(['2.1']);
+  });
+});
+
+describe('an octopus merge', () => {
+  it('is judged against HEAD alone, as before', () => {
+    const root = repository('merge');
+    commitAll(root, { [DESIGN]: design() }, 'base');
+    for (const [name, shape] of [
+      ['a', { middle: both(BRANCH_RULE) }],
+      ['b', { last: 'three, edited.' }],
+    ] as const) {
+      git(root, 'checkout', '--quiet', '-b', name, 'main');
+      commitAll(root, { [DESIGN]: design(shape) }, name);
+    }
+    git(root, 'checkout', '--quiet', 'main');
+    git(root, 'merge', '--no-commit', '--no-ff', 'a', 'b');
+    expect(charged(root).rules).toEqual(['1.3', '2.1']);
+  });
+});
+
+describe('a merge, through checkCommit', () => {
+  const ifBlock = (value: string): string =>
+    `// LINT.IfChange(value)\nexport const v = ${value};\n// LINT.ThenChange(${TARGET})\n`;
+  const ifTree = (value: string): Tree => ({ 'src/block.ts': ifBlock(value) });
+  const baseTree: Tree = { ...ifTree('1'), [TARGET]: '# target\n' };
+
+  const abTree = (value: string): Tree => ({ 'src/a.ts': `export const x = ${value};\n` });
+  const impactBase: Tree = { ...abTree('1'), [NOTES]: 'See `src/a.ts` for x.\n' };
+
+  const designRoot = (): string =>
+    mergeInProgress(
+      { [DESIGN]: design() },
+      { [DESIGN]: design({ middle: both(BRANCH_RULE) }) },
+      { [DESIGN]: design({ middle: both(MAIN_RULE) }) },
+    );
+
+  it('reports a rule that the resolver edits beyond both parents (change proposal)', () => {
+    const root = designRoot();
+    stage(root, { [DESIGN]: design({ middle: both(BRANCH_RULE, MAIN_RULE), last: 'edited.' }) });
+    const run = checkCommitOf(root, 'Merge main\n');
+    expect(run.status).toBe(2);
+    expect(run.err).toContain('needs a proposal');
+  });
+
+  it('reports nothing for a resolution that keeps both sides (change proposal)', () => {
+    const root = designRoot();
+    stage(root, { [DESIGN]: design({ middle: both(BRANCH_RULE, MAIN_RULE) }) });
+    expect(checkCommitOf(root, 'Merge main\n').status).toBe(0);
+  });
+
+  it('reports an IfChange block that the resolver edits beyond both parents', () => {
+    const root = mergeInProgress(baseTree, ifTree('2'), ifTree('3'));
+    stage(root, ifTree('4'));
+    const run = checkCommitOf(root, 'Merge main\n');
+    expect(run.status).toBe(2);
+    expect(run.err).toContain('LINT.IfChange blocks');
+  });
+
+  it('reports no IfChange block that the resolver takes from one parent', () => {
+    const root = mergeInProgress(baseTree, ifTree('2'), ifTree('3'));
+    stage(root, ifTree('2'));
+    expect(checkCommitOf(root, 'Merge main\n').status).toBe(0);
+  });
+
+  it('reports no IfChange block that only the other parent changed', () => {
+    const root = mergeInProgress(baseTree, { [OTHER]: '# other\n' }, ifTree('3'));
+    expect(git(root, 'status', '--short')).toContain('block.ts');
+    expect(checkCommitOf(root, 'Merge main\n').status).toBe(0);
+  });
+
+  it('reports a review item for a file that the resolver edits beyond both parents', () => {
+    const root = mergeInProgress(impactBase, abTree('2'), abTree('3'));
+    stage(root, abTree('4'));
+    const run = checkCommitOf(root, 'Merge main\n');
+    expect(run.status).toBe(2);
+    expect(run.err).toContain('Docs-Impact');
+  });
+
+  it('reports no review item for a file that the resolver takes from one parent', () => {
+    const root = mergeInProgress(impactBase, abTree('2'), abTree('3'));
+    stage(root, abTree('3'));
+    expect(checkCommitOf(root, 'Merge main\n').status).toBe(0);
+  });
+
+  it('reports no review item for a file that only the other parent changed', () => {
+    const root = mergeInProgress(impactBase, { [OTHER]: '# other\n' }, abTree('3'));
+    expect(checkCommitOf(root, 'Merge main\n').status).toBe(0);
+  });
+
+  it('reports a commit that is not a merge as before (the fixtures are not vacuous)', () => {
+    const root = repository('merge');
+    commitAll(root, { ...impactBase, ...baseTree }, 'base');
+    stage(root, abTree('2'));
+    expect(checkCommitOf(root, 'Edit a\n').status).toBe(2);
+    git(root, 'reset', '--hard', '--quiet');
+    stage(root, ifTree('2'));
+    expect(checkCommitOf(root, 'Edit block\n').status).toBe(2);
+  });
+
+  it('reports no block of a file whose name is not ASCII that the resolver takes from a parent', () => {
+    const name = doc('dëgn');
+    const block = (value: string): string =>
+      `<!-- LINT.IfChange(v) -->\n${value}\n<!-- LINT.ThenChange(${TARGET}) -->\n`;
+    const root = mergeInProgress(
+      { [name]: block('1'), [TARGET]: '# target\n' },
+      { [name]: block('2') },
+      { [name]: block('3') },
+    );
+    stage(root, { [name]: block('2') });
+    expect(checkCommitOf(root, 'Merge main\n').status).toBe(0);
+  });
+});

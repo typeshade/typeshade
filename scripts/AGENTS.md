@@ -31,7 +31,7 @@ Standalone tooling of the repository: gates, bakers, policy checks, benchmarks, 
 | Browser launch for a gate  | `gate-browser.ts`, `gate-children.ts`                                                                                                                                       |
 | Re-bake a generated file   | `bake-*.ts`; run the matching `bake:*` script                                                                                                                               |
 | Prose and trace checks     | `doc-refs.ts`, `doc-impact.ts`, `ifchange.ts`, `changes.ts`, `rule-citation.ts`, `reqs-sync.ts`, `doorstop-check.py`                                                        |
-| Commit policy              | `precommit.ts`, `merge-resolution.ts`, `hook-target.ts`, `install-hooks.ts`                                                                                                 |
+| Commit policy              | `precommit.ts`, `commit-diffs.ts`, `hook-target.ts`, `install-hooks.ts`                                                                                                     |
 | Move and comment policy    | `move-purity.ts`, `comment-policy.ts`, `file-size-policy.ts`, `test-location-policy.ts`                                                                                     |
 | Test selection             | `affected-tests.ts`, `typescript-tests.ts`, `doc-tests.ts`, `doc-test-selection.ts`, `run-sharded-tests.ts`                                                                 |
 | Packaging                  | `publish-manifest.ts`, `package-smoke.mjs`, `build-info.ts`                                                                                                                 |

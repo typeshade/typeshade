@@ -447,7 +447,10 @@ true is a set of steps with tools, each an industry practice, not a memory:
   actual message. A `Docs-Impact:` trailer says what you read and found
   (`Docs-Impact: reviewed, AUTHORING.md#fp64 still holds`, or `Docs-Impact: none, test-only`).
   The trailer answers only the review list; a must-fix or a suspect link is fixed or reviewed,
-  never declared away. To run the same policy directly, `bun run precommit` checks staged
+  never declared away. A merge of two parents is judged against each parent, and a finding
+  counts only when both judgements give it (`scripts/commit-diffs.ts`): text taken whole from
+  one parent is never charged, and text that neither parent has is. To run the same policy
+  directly, `bun run precommit` checks staged
   files, and `bun run precommit --message-file <path>` adds the message-dependent checks.
   `.claude/settings.json` retains `bun scripts/doc-impact.ts --hook` as an early working-tree
   preflight using the same policy. Its input is Claude's JSON tool event, not a Git hook's

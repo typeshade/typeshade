@@ -306,6 +306,22 @@ export interface Touched {
   readonly namesRemoved: ReadonlySet<string>;
 }
 
+/** What two diffs both touch: the criteria of a merge, judged against each of its parents. */
+export function intersectTouched(a: Touched, b: Touched): Touched {
+  const both = <T>(x: ReadonlySet<T>, y: ReadonlySet<T>): Set<T> =>
+    new Set([...x].filter((v) => y.has(v)));
+  return {
+    rules: both(a.rules, b.rules),
+    surface: both(a.surface, b.surface),
+    exports: both(a.exports, b.exports),
+    exportsRemoved: both(a.exportsRemoved, b.exportsRemoved),
+    codes: both(a.codes, b.codes),
+    examples: both(a.examples, b.examples),
+    names: both(a.names, b.names),
+    namesRemoved: both(a.namesRemoved, b.namesRemoved),
+  };
+}
+
 /** Whether a diff meets none of the criteria. A removed author-facing name is not one. */
 export const nothingTouched = (t: Touched): boolean =>
   t.rules.size +

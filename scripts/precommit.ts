@@ -86,9 +86,10 @@ if (import.meta.main) {
     if (snapshot) {
       if (process.env.TYPESHADE_COMMIT_SNAPSHOT !== '1') throw new Error('--snapshot is internal.');
       const { checkCommit } = await import('./doc-impact.js');
-      const { readCommitDiff } = await import('./merge-resolution.js');
+      const { readCommitDiffs } = await import('./commit-diffs.js');
       const message = messageFile ? readFileSync(messageFile, 'utf8') : '';
-      process.exitCode = await checkCommit(readCommitDiff(true), message, phase);
+      const { diff, other } = readCommitDiffs(true);
+      process.exitCode = await checkCommit(diff, message, phase, other);
     } else {
       const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
       process.exitCode = runStagedChecks(root, { phase, messageFile });
