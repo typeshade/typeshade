@@ -11516,7 +11516,6 @@ import scene from './scene.shade.ts';
 const device = await createDevice({ prefer: ['webgpu'], programs: [scene] });
 const program = device.load(scene);
 const step = await program.compute('step');
-const hdr = device.texture({ size: [256, 256, 4], format: 'rgba16float' });
 const particles = device.array(new Float32Array(1024 * 4));
 const frame = device.frame();
 frame.dispatch(step, { params: { dt: 0.016 }, particles }, 16);
