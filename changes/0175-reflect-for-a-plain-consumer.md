@@ -69,6 +69,10 @@ A pilot hands emitted GLSL ES 3.00, WGSL and the `reflect()` JSON to plain WebGL
 - F13. The manifest already has a structured description of a field's shape. `PackBinding.layout` is a `PackLayout` (`src/core/manifest-types.ts:111-143`), with `kind`, `type`, `size`, `columns`, `rows`, `columnStride`, `length`, `stride` and `element`. Measured 2026-12-09, for `ranges: array<f32, 4>` in a uniform: `{"kind":"array","length":4,"stride":16,"element":{"kind":"scalar","type":"f32"}}`. `reflect()` has none of it.
 - F14. A struct's layout depends on the address space (Rule 6.8). Measured 2026-12-09 with `wgslLayout` on #2162's `Params` (`ops: array<vec4i, 8>; ranges: array<f32, 4>; m: vec4u`): std140 gives size 208 with `ranges` at 128 of size 64 and `m` at 192. std430 gives size 160 with `ranges` at 128 of size 16 and `m` at 144.
 
+- F15. The manifest's vertex attribute has no `emitted`. Measured 2026-12-09 on the program of #2158: `packModule().entries[0].vertex.attributes[0]` is `{"name":"position","location":0,"offset":0,"format":"float32x2","type":"vec2<f32>"}`. `GpuVertexAttr` (`src/core/vertex-layout.ts:19`) declares `name`, `location`, `offset`, `format` and `type`. Rule 11.10 says the manifest carries each "vertex or varying name the host uses with its authored name and its emitted name". So the manifest deviates from Rule 11.10 for a vertex attribute today. `reflect().vertex.attributes[]` (`VertexAttr`) has `emitted`.
+- F16. `PackIo` declares no `emitted`, and the manifest JSON carries it. `ioOf` spreads `EntryIoField` into the record (`src/core/manifest.ts:818`), so `emitted` reaches the JSON, and the type (`src/core/manifest-types.ts`, `PackIo`) does not name it. The type and the JSON drift.
+- F17. Rule 3.4 says "The record of a struct or of a field carries `emitted` only (Proposal 0070, D3)". The owner decided 0070 D3 on 2026-10-13. A vertex attribute and a varying are each a parameter or a field of a struct parameter or return value. A yes to P2 or to Question 4 therefore amends a decision of the owner for those records.
+
 ### Proposal (not yet implemented)
 
 #### P1. `EntryIoField.interpolate` (issue #2158)
@@ -111,6 +115,8 @@ The GLSL of the same module reads `smooth out vec2 uv;`, `flat out uint flatId;`
 
 - The compiler does not compute `"a_" + name` for it (F5). The value is the GLSL writer's decision. The implementation puts that decision in one function that the writer and `reflect()` both call, or reads it from the spelling plan if the open pull requests below move it there. A second copy of the rule is the drift that Proposal 0151 removed for bindings.
 - `emitted` keeps its meaning, the WGSL spelling (Rule 11.10).
+- The manifest follows `reflect()` (Rule 11.10, Rule 12.7). Each attribute of `GpuVertexAttr` gets `emittedGlsl`, and also `emitted`, which Rule 11.10 already promises and the manifest lacks (F15). A consumer that has only the manifest JSON stays where #2158 left it without this. Question 9 asks.
+- A yes amends Rule 3.4 for a vertex attribute (F17). Question 9 says so.
 
 Before and after, `vertex.attributes[0]` of the repro:
 
@@ -133,19 +139,19 @@ export interface SamplerPair {
   readonly entry?: string; // the authored name of the entry whose calls make the pair (F12); absent for a module with no entry
   readonly texture: string; // the texture binding's authored name
   readonly sampler: string; // the sampler binding's authored name
-  readonly glsl: string; // the combined uniform the GLSL declares for the pair
+  readonly glsl?: string; // the combined uniform the GLSL declares for the pair; absent where the GLSL emit refuses the texture (more than one sampler)
 }
 ```
 
 - A row exists for each (entry, texture, sampler) triple that the calls of an entry make (F12). A pair that two entries make has two rows. The pair comes from `texturePairs` with `comparison = true`, so a depth texture pairs with its comparison sampler, and a call through a helper's parameters or a `let` alias pairs as the writer reads it (F7).
-- `glsl` is the GLSL spelling of the texture, the texture entry's `emittedGlsl`. It is read from the same plan the texture entry reads. It is not recomputed. The field is redundant with a join of `texture` to `bindGroups`. It stays because the consumer's complaint (#2159) is that it cannot find the uniform, and a row that names the uniform needs no join. A test holds the two equal.
+- `glsl` is absent on each row of a texture that has two samplers in one entry, since the GLSL emit refuses that entry (F7, `TS8015`) and declares no uniform for it. A row must not name an undeclared uniform. Everywhere else `glsl` is the GLSL spelling of the texture, the texture entry's `emittedGlsl`. It is read from the same plan the texture entry reads. It is not recomputed. The field is redundant with a join of `texture` to `bindGroups`. It stays because the consumer's complaint (#2159) is that it cannot find the uniform, and a row that names the uniform needs no join. A test holds the two equal.
 - All three cases are representable.
   - One texture, one sampler: one row.
   - Two textures, one sampler (the pilot's smoke): two rows with the same `sampler` and a different `texture` and `glsl`. GLSL fuses the sampler into each texture's own uniform, so the program declares two uniforms. Both emit.
-  - One texture, two samplers: two rows with the same `texture` and the same `glsl`. `reflect()` is target-neutral and reports both rows. The WGSL emits. The GLSL emit refuses with the sentence of F7, and the consumer can see why from the rows.
+  - One texture, two samplers: two rows with the same `texture` and no `glsl`. `reflect()` is target-neutral and reports both rows. The WGSL emits. The GLSL emit refuses with the sentence of F7, and the consumer can see why from the rows.
   - A depth texture with a comparison sampler: one row. `glsl` names the `sampler2DShadow` uniform.
 - Unpaired handles have no row: a texture that is only loaded, and a sampler that no call uses. Both stay in `bindGroups`.
-- A module with a `raw` statement in what its entries reach is opaque (`sampledTextures` returns `undefined`). The pairs of such a module are unknown. `samplerPairs` then lists every texture with every sampler of its kind: a plain sampler with each non-depth texture, and a comparison sampler with each depth texture. This is the conservative reading that `sampleType` already takes for the same module ("each of its `f32` textures but a multisampled one is `'float'`"). It is a choice of this draft, and Question 2 asks for it.
+- A module with a `raw` statement in what its entries reach is opaque (`sampledTextures` returns `undefined`). The pairs of such a module are unknown. `samplerPairs` then lists every texture with every sampler of its kind: a plain sampler with each non-depth texture, and a comparison sampler with each depth texture. This is the conservative reading that `sampleType` already takes for the same module ("each of its `f32` textures but a multisampled one is `'float'`"). The product is taken for each entry that reaches the `raw` statement, and its rows carry that entry's `entry`. An entry that reaches none keeps its exact rows. The product can show a texture with two samplers where the real program has one, and so can show a refusal the real program does not have. Its rows then carry no `glsl`. It is a choice of this draft, and Question 2 asks for it.
 - A module with no entry is read whole, as `sampledTextures` reads it, and its rows have no `entry`.
 
 Before and after, the repro (`tex`, `smp`, one entry):
@@ -175,6 +181,7 @@ export interface ReflectedStruct {
 ```
 
 - The list holds each struct of the module (`module.structs`) that is not only the interface of an entry. A struct that has a field with `location` or a builtin is an entry's IO struct. `entries[].io` flattens it, and the GLSL emit does not declare it. It is left out.
+- The manifest's `structs[]` entry gets the same `uniform` and `storage` members, so that a consumer with only the manifest JSON has the offsets of a helper-only module (F7). Question 8 asks. The closed pull request #2164 proposed the same.
 - The list holds a struct that no binding names. A helper-only module gets its `Params` (F8). A struct that a binding names appears here and in `uniforms` or `storage`, with equal layouts.
 - The list leaves out the structs the compiler makes (F9): `_Pad16_*`, `DF64Vec*` and `DF64Mat*`. This is a choice of this draft. The reason: they are not the author's, a plain consumer fills memory by the author's struct, and their bytes are the bytes of the author's field, which `FieldLayout` already gives (an `array<f32, 4>` has stride 16 with or without the wrapper). A field of an emulated-double type has no `shape` (P5). Question 3 asks whether the list should hold them.
 - `uniform` is present when the struct has a valid std140 layout. `storage` is present when it has a valid std430 layout. A layout is valid when each field is host-shareable under that rule: no `bool` (WGSL refuses it in host-shareable memory), no handle type, no two-row matrix under std140 (`twoRowStd140Reason`), and no runtime-sized array under std140. A struct with a runtime-sized array as its last field has `storage` and no `uniform`. The implementation tests these facts and does not catch an exception.
@@ -249,13 +256,14 @@ The consumer reads the stride 16 of `ranges` from the record. Before, it inferre
 ### Not in this proposal
 
 - N1. `EntryIoField` has no GLSL spelling of a varying. GLSL links varyings by name, and a field's GLSL spelling can differ from the WGSL one (the `members` table of the spelling plan). A consumer that attaches its own vertex stage reads `emitted`, the WGSL name. The pilot's issue says the attribute name "matters less". The varying name is the same gap one level up. Question 4 asks whether to add `EntryIoField.emittedGlsl` in this proposal. The recommendation is to add it, because the same fix reads the same plan.
-- N2. A GLSL struct or field spelling. Rule 3.4 says the record of a struct or a field carries `emitted` only (Proposal 0070, D3). That stands.
+- N2. A GLSL struct or field spelling. Rule 3.4 says the record of a struct or a field carries `emitted` only (Proposal 0070, D3). That stands for the struct and the field of the author's own types. It does not stand for an entry input or output and a vertex attribute, which are parameters or fields of an entry's interface. P2 and Question 4 ask to give those records `emittedGlsl`. A yes amends 0070 D3 for them (F17, Questions 4 and 9).
 - N3. Support for a texture with two samplers on GLSL (F7), and for `linear` and `sample` interpolation on GLSL. Both are refused now, with a sentence. Neither is changed here.
 
 ### Schema and old readers
 
 - `PACK_SCHEMA` goes from 3 to 4 (Rule 11.10). P1 changes the type of `PackIo.interpolate` from a string to a tuple. P3 makes `PackBinding.emittedGlsl` absent on a sampler. Each is a change of an existing field, so it is not additive.
 - A reader of schema 3 that is the program runtime refuses a schema-4 manifest with a `TypeError` that names both numbers (`src/runtime/program.ts:471`, the check is an equality). A plain consumer has no such check. It reads `interpolate` as a string and finds an array, and it reads `emittedGlsl` of a sampler and finds nothing. Nothing is released (OD-6), and the committed manifests are regenerated.
+- Precedent: change 0151 D2 bumped the schema from 2 to 3 for an `emittedGlsl` that became always present, for the reason that a refusal is safer than a silent misbind. The owner approved it on 2026-11-25. The same reason holds here.
 - `reflect()` has no schema number. A reader of the old `reflect()` shape reads the members it knows and ignores the new ones: `interpolate` on `EntryIoField`, `emittedGlsl` on `VertexAttr`, `samplerPairs`, `structs` and `shape`. The one change it can see is the absent `emittedGlsl` of a sampler.
 - An additive variant keeps the number at 3. It keeps the string in the manifest (Question 1, option) and flags the sampler (Question 5, option). It costs two spellings of interpolation and a record that names a name that does not exist.
 - No option removes or renames a field.
@@ -317,18 +325,19 @@ Not applicable: this proposal adds no author-facing name, rule for authors, diag
 
 ### Front matter
 
-- `rules` `3.4`. The sentence "the record of a binding or of an override carries that spelling as `emittedGlsl`, which equals `emitted` where the two spellings agree" gains the exception of a sampler, and the record of a vertex attribute carries `emittedGlsl` as well.
+- `rules` `3.4`. The sentence "the record of a binding or of an override carries that spelling as `emittedGlsl`, which equals `emitted` where the two spellings agree" gains the exception of a sampler, and the record of a vertex attribute carries `emittedGlsl` as well. Before: "The record of a struct or of a field carries `emitted` only (Proposal 0070, D3)." After: the same sentence, "except the record of an entry input or output and of a vertex attribute, which also carries `emittedGlsl`, the GLSL spelling (Proposal 0175)" (Questions 4 and 9; a yes amends 0070 D3 for these records, F17).
 - `rules` `6.8`. The vertex layout that `reflect().vertex` reports gains the GLSL name of each attribute, and `reflect()` reports the layout of every struct, not only of a bound one.
-- `rules` `11.10`. The manifest schema number goes from 3 to 4. Each varying carries its effective interpolation. A sampler binding has no `emittedGlsl`. The texture-sampler pairs the text names stay as they are.
+- `rules` `11.10`. The manifest schema number goes from 3 to 4. Each varying carries its effective interpolation. A sampler binding has no `emittedGlsl`. The texture-sampler pairs the text names stay as they are. The text of an interpolation says that `first` holds on a plain WebGL2 consumer only where it sets `WEBGL_provoking_vertex` (OD-13). A vertex attribute carries `emitted` and `emittedGlsl` in the manifest (F15).
 - `surface` `62` (a name a target reserves) says that a binding carries `emittedGlsl` "always". It changes for a sampler, and it adds the vertex attribute.
 - `surface` `69` (running a compiled program) quotes the manifest's schema number and its binding record.
 - `exports`:
   - `Reflection` gains `samplerPairs` and `structs`.
   - `BindEntry` makes `emittedGlsl` optional.
-  - `VertexAttr` gains `emittedGlsl`.
-  - `EntryIoField` gains `interpolate`.
+  - `VertexAttr` gains `emittedGlsl`. The manifest's vertex attribute (`GpuVertexAttr`, reached through `PackEntry`; it is not exported itself) gains `emitted` and `emittedGlsl`.
+  - `PackEntry` changes through its members: `inputs` and `outputs` carry `PackIo` with `interpolate` as a tuple (and `emitted` named in the type, F16, and `emittedGlsl` if Question 4 is yes), and `vertex` carries `GpuVertexAttr`. `PackIo` is not exported itself.
+  - `EntryIoField` gains `interpolate`, and `emittedGlsl` if Question 4 is yes.
   - `FieldLayout` gains `shape`.
-  - `Pack` changes its `schema` literal to 4.
+  - `Pack` changes its `schema` literal to 4, and its `structs[]` entries gain `uniform` and `storage` (Question 8).
   - `PackBinding` makes `emittedGlsl` optional.
   - `SamplerPair`, `ReflectedStruct`, `FieldShape` and `Interpolation` are new, each exported from `typeshade` as the types around them are.
 - `exports-removed`, `codes`, `examples` and `names` are empty. No diagnostic changes, and no example of `examples/` changes.
@@ -359,7 +368,7 @@ Not applicable: this proposal adds no author-facing name, rule for authors, diag
 - Known impact, compatibility. A reader of schema 3 refuses a schema-4 manifest. Nothing is released (OD-6). Committed manifests are regenerated.
 - Known impact, dependencies. #2135, #2137, #2144 and #2145 may change the file that P2 reads. The order of merges decides which pull request rebases.
 - Estimate, unknown. No effort or duration estimate is made. The basis would be the implementation's first measurement of the readers above.
-- Decisions to resolve before acceptance: Questions 1 to 8 below.
+- Decisions to resolve before acceptance: Questions 1 to 9 below.
 
 ### Questions for the owner
 
@@ -377,16 +386,20 @@ Each item gives the action, the reason, the risk and whether it can be undone. T
    - Risk: a consumer sets a sampler state on a texture that no call pairs. It does no harm.
    - Undone: yes.
    - Option: `samplerPairs` is empty for such a module. A consumer that needs a pair then has none, and cannot tell why.
+   - Option: write an explicit marker, `pairsUnknown: true`, on `Reflection` and list no row for such an entry. This is a new name, and it states the fact without a guess.
 3. `Reflection.structs` leaves out the compiler-made structs (`_Pad16_*`, `DF64*`) and the entry IO structs.
    - Action: list the author's structs that are not only an entry's IO.
    - Reason: P4 gives the reasons. The bytes of the author's fields are already complete.
    - Risk: a consumer that wants the wrapper struct's name reads the WGSL text.
    - Undone: yes, by adding the entries later.
    - Option: list everything the WGSL declares, with the layouts of the compiler's structs.
-4. `EntryIoField.emittedGlsl` joins this proposal (N1).
-   - Action: add the GLSL name of each varying beside `emitted`.
+4. `EntryIoField.emittedGlsl` joins this proposal (N1). A yes amends a decision of the owner.
+   - Warning: Rule 3.4 now says "The record of a struct or of a field carries `emitted` only (Proposal 0070, D3)", and the owner decided 0070 D3 on 2026-10-13. A yes changes the sentence for entry inputs and outputs.
+   - Rule 3.4, before: "The record of a struct or of a field carries `emitted` only (Proposal 0070, D3)."
+   - Rule 3.4, after: "The record of a struct or of a field carries `emitted` only (Proposal 0070, D3), except the record of an entry input or output and of a vertex attribute, which also carries `emittedGlsl`, the GLSL spelling (Proposal 0175)."
+   - Action: add the GLSL name of each varying beside `emitted`, in `reflect()` and in the manifest's `PackIo`.
    - Reason: GLSL links a varying by name, and the pilot attaches its own vertex stage.
-   - Risk: one more field, read from the plan that P2 reads.
+   - Risk: one more field, read from the plan that P2 reads. The owner changes a past decision of 2026-10-13.
    - Undone: yes.
    - Option: leave it for a later proposal, and keep N1 open.
 
@@ -405,6 +418,7 @@ Each item gives the action, the reason, the risk and whether it can be undone. T
 7. `FieldShape` uses the words of `PackLayout` (P5, F13).
    - Action: `length`, `stride`, `element`, `type`, `size`, `columns`, `rows`, `columnStride`.
    - Reason: one vocabulary in `reflect()` and the manifest.
+   - Differences from `PackLayout`, so that the claim of one vocabulary is not read as identity: a `struct` is a name that `Reflection.structs` resolves, where `PackLayout` inlines the fields. `atomic` is new. `f64` is not in `FieldShape`, since an emulated double has no `shape`. `vector.size` is a count of components, and `FieldLayout.size` is a size in bytes, so the word `size` has two meanings in one record.
    - Risk: the issue's author sees other words than the ones asked for (`count`, `components`, `scalar`, `elementType`).
    - Undone: yes.
    - Option: the issue's words (A9).
@@ -413,9 +427,20 @@ Each item gives the action, the reason, the risk and whether it can be undone. T
    - Reason: Rule 6.8 makes a layout depend on the address space, and #2162's `Params` has two different sizes.
    - Risk: repeated data where the two layouts are equal.
    - Undone: yes.
+   - The manifest's `structs[]` gets the same members, so a helper-only module has offsets in the manifest too. Without it the manifest still has no offset for such a struct.
    - Option: std140 only. It is wrong for a consumer that uses the struct in a storage buffer.
+   - Option: `reflect()` only. The manifest keeps names and types for a struct with no binding.
 
-The new names that a host reads are `interpolate`, `Interpolation`, `emittedGlsl` on `VertexAttr`, `samplerPairs`, `SamplerPair` and its members `entry`, `texture`, `sampler` and `glsl`, `structs`, `ReflectedStruct` with `uniform` and `storage`, `shape` and `FieldShape`. Questions 1 to 8 ask for them. An answer to a question covers the names it holds (OD-14).
+9. `VertexAttr.emittedGlsl`, and the manifest's attribute gets `emitted` and `emittedGlsl` (P2, F15). A yes amends a decision of the owner.
+   - Warning: Rule 3.4 says a struct and a field carry `emitted` only (0070 D3, decided on 2026-10-13). A yes gives a vertex attribute `emittedGlsl`. The sentence after is the one of Question 4.
+   - Action: add `emittedGlsl` to `VertexAttr` and to the manifest's `GpuVertexAttr`, and add `emitted` to `GpuVertexAttr`.
+   - Reason: the writer decides the name, and a consumer with only the manifest JSON needs it. `emitted` closes an existing deviation from Rule 11.10.
+   - Risk: low. The owner changes a past decision of 2026-10-13.
+   - Undone: yes.
+   - Option: `reflect()` only. The manifest keeps no GLSL name for an attribute, and the deviation of F15 stays.
+   - Option: make no change. #2158 says binding by location works.
+
+The new names that a host reads are `interpolate`, `Interpolation`, `emittedGlsl` on `VertexAttr`, `GpuVertexAttr` and (Question 4) `EntryIoField` and `PackIo`, `emitted` on `GpuVertexAttr`, `pairsUnknown` (Question 2, option), `samplerPairs`, `SamplerPair` and its members `entry`, `texture`, `sampler` and `glsl`, `structs`, `ReflectedStruct` with `uniform` and `storage`, `shape` and `FieldShape`. Questions 1 to 9 ask for them. An answer to a question covers the names it holds (OD-14).
 
 ### Independent review record
 
@@ -440,6 +465,25 @@ Findings and answers:
 
 Open: the draft's front matter lists `exports` for new types that the implementation names (`SamplerPair`, `ReflectedStruct`, `FieldShape`, `Interpolation`). `scripts/changes.ts` passes. The `names` of the `emittedGlsl` family are not author-facing, so `names: []` stands.
 
+**Second review.**
+
+- Reviewer: a Claude Code agent, Opus, an independent reviewer of the orchestrating session. It did not write the draft and did not write the first review.
+- Date: 2026-12-09, UTC. Revision reviewed: `9337a765`. It re-measured every measured fact above, and each holds.
+- The orchestrating session relayed the findings. The agent that holds this proposal fixed them in one commit.
+
+Findings and answers:
+
+1. B1 (blocking). Question 4 recommended `EntryIoField.emittedGlsl` while N2 said Rule 3.4 stands, and a yes amends 0070 D3, which the owner decided on 2026-10-13. Answer: fixed. F17 states it. Questions 4 and 9 say it in a warning and show the Rule 3.4 sentence before and after. N2 is reconciled. "What it touches" lists Rule 3.4 with the sentence.
+2. B2 (blocking). The manifest had no twin for P2, and its attributes carry no `emitted` (F15). Answer: fixed. P2 extends to `GpuVertexAttr`, Question 9 asks, and F15 records the deviation from Rule 11.10. The front matter lists `PackEntry`. `PackIo` and `GpuVertexAttr` are not in `surface.md`, so they are named in the text and not in `exports`.
+3. N-1. `SamplerPair.glsl` named an undeclared uniform where GLSL refuses. Answer: fixed. `glsl` is optional and absent on those rows.
+4. N-2. The `raw` product could show a refusal the program does not have, and its link to `entry` was not stated. Answer: fixed. The product is per entry that reaches the statement, rows carry no `glsl`, and Question 2 has the option `pairsUnknown`.
+5. N-3. `FieldShape` is not `PackLayout`'s vocabulary exactly. Answer: fixed. Question 7 lists the differences.
+6. N-4. `first` needs `WEBGL_provoking_vertex` on a plain WebGL2 consumer. Answer: fixed. The Rule 11.10 text in "What it touches" says so (OD-13).
+7. N-5. `PackIo` declares no `emitted`. Answer: recorded as F16.
+8. N-6. Cite 0151 D2. Answer: fixed in "Schema and old readers".
+9. N-7. The manifest `structs[]` has no offsets. Answer: fixed. P4 and Question 8 give the manifest the same members.
+10. N-8. The downstream search result. Answer: fixed in "What it owes downstream".
+
 ### Approval and plan record
 
 This record does not yet apply. Acceptance will require the actual decision and its review or merge reference, the approved revision and scope, assigned responsibilities, agreed milestones and the validation evidence below. No approver, schedule or estimate is recorded here.
@@ -450,7 +494,7 @@ This record does not yet apply. Delivery will require the accepted proposal revi
 
 ## What it owes downstream
 
-- `typeshade.github.io`: the API reference pages of the seven changed types and the three new ones, in English and in Korean, say what this text says. The pages that quote surface §62 and §69 follow. The pages that print a manifest or a reflection and show `schema` 3 print 4. Not searched in this draft. At acceptance the responsibility is assigned. Its pin pull request fails until `compiler-changes.md` records 0175.
-- `vscode-typeshade`: the skill's text on reflection and the manifest follows. Not searched. `compiler-changes.md` records 0175.
+- `typeshade.github.io`: the API reference pages of the seven changed types and the three new ones, in English and in Korean, say what this text says. The pages that quote surface §62 and §69 follow. The pages that print a manifest or a reflection and show `schema` 3 print 4. Search of 2026-12-09, code search only (the contents of the repository are not readable from this session): `typeshade/web` holds the API pages `bindentry.json`, `packbinding.json`, `overrideinfo.json`, `entryiofield.json`, `vertexattr.json`, `fieldlayout.json`, `structlayout.json`, `wgsllayout.json`, `reflection.json` and `packentry.json` (`apps/typeshade/content/api/ko/`), the guides `emitting-and-reflection.md`, `layouts-and-resources.md` and `migrating-a-glsl-shader.md`, and its `compiler-changes.md`, which names `EntryIoField` and `VertexAttr`. Its code reads `emittedGlsl` as the block name of a bare uniform (apps/typeshade/src/lib/bare-uniform.ts, a binding that is not a sampler) and binds a vertex attribute by `a.location` (apps/typeshade/src/lib/shader-runtime-webgl2.ts, unaffected). playground/cpu-program.ts and playground/reflection-view.ts read `reflect()` results, and their use of the new members is unchecked. At acceptance the responsibility is assigned. Its pin pull request fails until `compiler-changes.md` records 0175.
+- `vscode-typeshade`: the skill's text on reflection and the manifest follows. The search of `typeshade/vscode-typeshade` on 2026-12-09 found no file that names `reflect` or `emittedGlsl`. `compiler-changes.md` records 0175.
 - `radiance`, `typenn`, `typecv`, `typeaudio`: no work is expected. A host that reads `emittedGlsl` of a sampler entry, or `PackIo.interpolate` as a string, changes. Not searched. Zero hits there would not be evidence of absence.
 - The pilot that filed #2158, #2159, #2160 and #2162 is not a downstream repository of `scripts/changes.ts`. It reads each new field when its pin passes the implementing pull request. This is expected work, not agreed work.
