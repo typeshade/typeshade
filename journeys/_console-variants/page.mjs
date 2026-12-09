@@ -1,4 +1,4 @@
-import { createRuntime } from 'typeshade/runtime';
+import { createDevice } from 'typeshade/runtime';
 import { createRuntime as baselineRuntime } from './baseline.ts';
 import manifest from './program.json';
 import enabled from './enabled.json';
@@ -20,9 +20,9 @@ async function run() {
   );
   for (const [label, make, options, records] of [
     ['old reader default', baselineRuntime, undefined, false],
-    ['new reader default', createRuntime, undefined, false],
-    ['new reader enabled', createRuntime, { console: true }, true],
-    ['new reader disabled', createRuntime, { console: false }, false],
+    ['new reader default', createDevice, undefined, false],
+    ['new reader enabled', createDevice, { console: true }, true],
+    ['new reader disabled', createDevice, { console: false }, false],
   ]) {
     const events = [];
     const rt = await make({ device, console: (e) => events.push(e), consoleBytes: 256 });
@@ -69,9 +69,9 @@ async function run() {
         JSON.stringify(records ? [{ entry: 'main', lines: 1, dropped: 0 }] : []),
       `${label}: actual submit counts`,
     );
-    rt.destroy();
+    await (old ? rt.destroy() : rt.dispose());
   }
-  const rt = await createRuntime({ device });
+  const rt = await createDevice({ device });
   check(
     rt.load(enabled).recording && !rt.load(enabled, { console: false }).recording,
     'legacy enabled builds retain their defaults and explicit disable',
@@ -85,7 +85,7 @@ async function run() {
     refused = e instanceof TypeError && e.message.includes('no recorded variant');
   }
   check(refused, 'a stripped historical manifest refuses explicit recording without IR');
-  rt.destroy();
+  await rt.dispose();
   await device.queue.onSubmittedWorkDone();
   check(errors.length === 0, `no GPU validation errors: ${errors.join('; ')}`);
   device.destroy();

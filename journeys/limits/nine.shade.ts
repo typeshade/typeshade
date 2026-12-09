@@ -2,7 +2,7 @@
 
 // Nine storage buffers in one entry: eight arrays summed into a ninth. WebGPU's default device
 // binds eight storage buffers per stage, so the runtime refuses this entry on that device, by
-// name (Rule 11.11, refusal R4). A device that `createRuntime({ programs })` requests binds all
+// name (Rule 11.11, refusal R4). A device that `createDevice({ programs })` requests binds all
 // nine, where the adapter allows them.
 
 declare const a0: storage<array<f32>>;

@@ -68,15 +68,15 @@ const modules = {
 
 /** Runs INSIDE the page. `opts` is the length of the arrays, the samples and the warm-up runs. */
 async function measure(opts) {
-  const { createRuntime, configure, array } = await import('typeshade/runtime');
+  const { createDevice, configure, array } = await import('typeshade/runtime');
   const { fuse } = await import('typeshade/fuse');
   const plain = await import('/ops.shade.ts');
   const fusing = await import('/ops.fused.shade.ts');
-  const rt = await createRuntime({ prefer: ['webgpu'] });
-  if (rt.tier !== 'webgpu') throw new Error(`the runtime runs on ${rt.tier}, not webgpu`);
+  const dev = await createDevice({ prefer: ['webgpu'] });
+  if (dev.tier !== 'webgpu') throw new Error(`the runtime runs on ${dev.tier}, not webgpu`);
   // The kernel calls run on the runtime's device, so the page can wait for it.
-  configure({ runtime: rt });
-  const { queue } = rt.device;
+  configure({ runtime: { device: dev.native } });
+  const { queue } = dev.native;
 
   const N = opts.n;
   // Small dyadic numbers, so that every step is exact in f32 and the reference is the same bits.
@@ -180,8 +180,8 @@ async function measure(opts) {
       times[name].push(performance.now() - t0);
     }
   }
-  const info = rt.device.adapterInfo ?? {};
-  rt.destroy();
+  const info = dev.native.adapterInfo ?? {};
+  await dev.dispose();
   return {
     names,
     times,
